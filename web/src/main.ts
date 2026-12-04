@@ -4,9 +4,10 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { Feature, FeatureCollection } from "geojson";
 import "./style.css";
 import {
-  bicycleRoute, carRoute, placeAt, roughLocation, search, status, transit, tripRef, trips, type BicycleRoute, type Connection, type DataStatus, type Endpoint, type Place, type PlaceDetails, type Point, type RouteStep,
+  bicycleRoute, carRoute, placeAt, roughLocation, search, status, transit, trips, type BicycleRoute, type Connection, type DataStatus, type Endpoint, type Place, type PlaceDetails, type Point, type RouteStep,
 } from "./api";
 import { connectionRow, pendingRow, tripView } from "./connections";
+import { TransitSearch, type TransitChange } from "./transitSearch";
 import { ServiceError, explain } from "./failures";
 import { lineColors } from "./lines";
 import { arrival, distanceLabel, duration, instruction, kilometres, mapPointLabel, positionLabel, switchDuration } from "./directions";
@@ -18,8 +19,7 @@ import { qrSvg } from "./qr";
 import { androidIntent, parseRoute, ROUTE_PATH, routeLink, type SharedRoute } from "./share";
 import { isFavorite, loadSaved, storeSaved, withFavorite, withoutFavorite, withoutRecents, withRecent, type SavedDestinations } from "./saved";
 import {
-  atMostThreeRunning, cancelled, dayLabel, fasterBikeAndRide, onStreet, pageTime, planningInstant, punctuality, quickestBikeAndRide, quickestRental,
-  requestWall, rides, shortTimeLabel, timetableNotice, transferAfter, wallOf, withPage,
+  cancelled, dayLabel, onStreet, planningInstant, punctuality, requestWall, rides, shortTimeLabel, timetableNotice, transferAfter, wallOf,
   type PageDirection, type Wall,
 } from "./transit";
 
@@ -29,8 +29,6 @@ const SEARCH_FROM = 2;
 const SUGGEST_PAUSE_MS = 300;
 const LOCATE_ZOOM = 15;
 const STEP_ZOOM = 17;
-// The open connection's live state is asked for about once a minute, like the app does while guiding.
-const LIVE_REFRESH_MS = 60_000;
 
 type Target = "start" | "destination";
 type Mode = "bicycle" | "transit" | "car";
@@ -179,29 +177,31 @@ const plan = {
   editing: false,
   /** All three modes are asked for together (#232, as the app's #209); switching only shows another answer. */
   routes: { bicycle: answer(), car: answer() } as Record<Street, RouteAnswer>,
-  transitLoading: false,
-  transitFailure: null as ServiceError | null,
-  connections: null as Connection[] | null,
-  /** Whether Bike & Ride and the rental bicycle were asked for the shown connections: only once the list is shown. */
-  suggestionsAsked: false,
-  /** What the shown connections were asked for, so the suggestions ask the same. */
-  transitAsked: null as { wall: Wall; arriveBy: boolean; regionalOnly: boolean } | null,
-  /** The quickest Bike & Ride connection for the same request; shown only while it is faster than all [connections]. */
-  bikeAndRide: null as Connection | null,
-  /** Likewise the quickest connection with a rental bicycle (#78), asked for only where the service plans with them. */
-  rental: null as Connection | null,
-  /** The instant the connections were asked for: the reference day for "(+1)" marks. */
-  requestedAt: 0,
-  /** The connection opened as the trip (#233); the list stays a click away. */
-  open: null as Connection | null,
   /** The row under the pointer or the keyboard: the map shows it while the list is shown. */
   pointed: null as Connection | null,
   /** Rides of the open trip whose passed stops are shown. */
   openStops: new Set<number>(),
   /** Where the list was scrolled when the trip opened, so going back lands at the same place. */
   listScroll: 0,
-  paging: null as PageDirection | null,
 };
+
+/**
+ * Transit's connections, suggestions, pages and the open trip with its live state (#330): asked through the own gateway, with
+ * the browser's clock; the page only draws what it announces.
+ */
+const transitSearch = new TransitSearch(
+  { transit, trips },
+  {
+    now: () => Date.now(),
+    every: (ms, run) => {
+      const timer = window.setInterval(run, ms);
+      return () => window.clearInterval(timer);
+    },
+    visible: () => !document.hidden,
+  },
+  (change) => transitChanged(change),
+);
+const transitNow = () => transitSearch.state;
 /** The row of each listed connection, so pointing at one marks it without drawing the list anew (which would lose the focus). */
 const rows = new Map<Connection, HTMLLIElement>();
 
@@ -316,8 +316,9 @@ function addOverlays() {
  * else the first that runs (as the app's map strip).
  */
 function shownConnection(): Connection | null {
-  if (plan.mode !== "transit" || !plan.connections) return null;
-  return plan.open ?? plan.pointed ?? plan.connections.find((connection) => !cancelled(connection)) ?? null;
+  const { connections, open } = transitNow();
+  if (plan.mode !== "transit" || !connections) return null;
+  return open ?? plan.pointed ?? connections.find((connection) => !cancelled(connection)) ?? null;
 }
 
 /** The lines shown: the bicycle or car route, or the legs of the shown connection in their line colours. */
@@ -389,7 +390,7 @@ map.on("style.load", addOverlays);
 darkScheme.addEventListener("change", () => {
   map.setStyle(worldStyle(origin, darkScheme.matches));
   // Light line colours get their edge in another case at night (#233).
-  if (plan.connections && plan.mode === "transit") showConnections();
+  if (transitNow().connections && plan.mode === "transit") showConnections();
   // Place symbols that outlive the style change are redrawn for the new scheme; any other is asked for again.
   for (const [id, kind] of kinds) {
     const image = map.hasImage(id) && poiSymbol(kind, window.devicePixelRatio || 1, darkScheme.matches);
@@ -585,9 +586,6 @@ results.addEventListener("keydown", (event) => {
 });
 
 // --- Start and destination ----------------------------------------------------------------------------------------------
-let request: AbortController | null = null;
-let suggestionRequest: AbortController | null = null;
-let rentalRequest: AbortController | null = null;
 let locatingStart = false;
 
 /**
@@ -601,7 +599,7 @@ function showView() {
   const placing = placeView !== null;
   const searching = !results.hidden && !placing;
   // The trip has its own head in the colour of its first line, with the way back to the list (#233).
-  const trip = plan.open !== null && plan.mode === "transit" && !placing;
+  const trip = transitNow().open !== null && plan.mode === "transit" && !placing;
   searchForm.hidden = header || placing;
   routeBar.hidden = !header || trip || placing;
   placeBar.hidden = !placing;
@@ -650,22 +648,13 @@ function clearResults() {
 
 /** Drops the connections, their suggestions and requests: a new time or "Nur Nahverkehr" asks only transit again. */
 function clearTransit() {
-  request?.abort();
-  request = null;
-  suggestionRequest?.abort();
-  suggestionRequest = null;
-  rentalRequest?.abort();
-  rentalRequest = null;
-  plan.connections = null;
-  plan.transitLoading = false;
-  plan.transitFailure = null;
-  plan.suggestionsAsked = false;
-  plan.bikeAndRide = null;
-  plan.rental = null;
-  plan.open = null;
+  transitSearch.clear();
+  clearTransitView();
+}
+
+/** What the column showed of transit; the search was cleared or asks anew. */
+function clearTransitView() {
   plan.pointed = null;
-  plan.paging = null;
-  stopLiveRefresh();
   rows.clear();
   connectionList.replaceChildren();
   suggestionList.replaceChildren();
@@ -1096,7 +1085,7 @@ function showMode() {
     tab.tabIndex = selected ? 0 : -1;
     // Each field's duration once its answer is there, "…" until then and "–" without one (as the app, #209).
     const seconds = modeSeconds(mode);
-    const loading = complete && (mode === "transit" ? plan.transitLoading : plan.routes[mode].loading);
+    const loading = complete && (mode === "transit" ? transitNow().loading : plan.routes[mode].loading);
     const time = !complete ? "" : loading ? "…" : seconds !== null ? switchDuration(seconds, mode === "transit") : "–";
     tab.querySelector(".time")!.textContent = time;
     tab.querySelector(".time-said")!.textContent = !complete ? "" : loading ? " wird berechnet" : seconds !== null ? ` ${time}` : " keine Route";
@@ -1108,7 +1097,7 @@ function showMode() {
 /** The duration a field shows: the route's, or the quickest shown connection that runs. */
 function modeSeconds(mode: Mode): number | null {
   if (mode !== "transit") return plan.routes[mode].route?.seconds ?? null;
-  const running = (plan.connections ?? []).filter((connection) => !cancelled(connection));
+  const running = (transitNow().connections ?? []).filter((connection) => !cancelled(connection));
   return running.length > 0 ? Math.min(...running.map((connection) => (connection.arrival - connection.departure) / 1000)) : null;
 }
 
@@ -1116,10 +1105,7 @@ function modeSeconds(mode: Mode): number | null {
 function selectMode(mode: Mode) {
   if (mode === plan.mode) return;
   plan.mode = mode;
-  if (plan.open) {
-    plan.open = null;
-    stopLiveRefresh();
-  }
+  transitSearch.close();
   showMode();
   showView();
   showShare();
@@ -1159,7 +1145,8 @@ function showNotices() {
   regionalOnlyButton.hidden = !plan.regionalOnly && dataStatus?.regionalOnly !== true;
   regionalOnlyButton.setAttribute("aria-pressed", String(plan.regionalOnly));
   regionalOnlyNote.hidden = !plan.regionalOnly;
-  const live = plan.connections ? plan.connections.some((connection) => connection.live) : dataStatus?.realtime === true;
+  const connections = transitNow().connections;
+  const live = connections ? connections.some((connection) => connection.live) : dataStatus?.realtime === true;
   liveNotice.textContent = live
     ? "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
     : "Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt.";
@@ -1175,7 +1162,7 @@ function showNotices() {
     : plan.mode === "car" ? "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
     : [dataStatus?.transitAttribution ? `${dataStatus.transitAttribution}${dataStatus.feedVersion ? ` · ${dataStatus.feedVersion}` : ""}.` : null,
       // The source of the rental bicycles, while one is offered.
-      plan.rental && shownSuggestions().includes(plan.rental) && dataStatus?.rentalAttribution ? `${dataStatus.rentalAttribution}.` : null,
+      transitNow().rental && dataStatus?.rentalAttribution ? `${dataStatus.rentalAttribution}.` : null,
     ].filter(Boolean).join(" ");
 }
 
@@ -1294,7 +1281,7 @@ function showAnswer() {
   const complete = plan.start !== null && plan.destination !== null;
   const street = plan.mode === "transit" ? null : plan.routes[plan.mode];
   routeCard.hidden = !complete || !street?.route;
-  connectionsCard.hidden = !complete || plan.mode !== "transit" || !plan.connections;
+  connectionsCard.hidden = !complete || plan.mode !== "transit" || !transitNow().connections;
   if (!complete) return;
   if (street) {
     if (street.loading) say(planMessage, "Route wird berechnet …");
@@ -1303,10 +1290,11 @@ function showAnswer() {
     else say(planMessage, "");
     if (street.route) showRoute(street.route, new Date());
   } else {
-    if (plan.transitLoading) say(planMessage, "Verbindungen werden gesucht …");
-    else if (plan.transitFailure) showFailure(plan.transitFailure);
+    const found = transitNow();
+    if (found.loading) say(planMessage, "Verbindungen werden gesucht …");
+    else if (found.failure) showFailure(found.failure);
     else say(planMessage, "");
-    if (plan.connections) showConnections();
+    if (found.connections) showConnections();
   }
   showNotices();
 }
@@ -1372,38 +1360,46 @@ function requestedTime(): { at: number; arriveBy: boolean } {
   return time.kind === "now" ? { at: Date.now(), arriveBy: false } : { at: time.at, arriveBy: time.kind === "arrive" };
 }
 
-async function planConnections() {
+function planConnections() {
   const start = plan.start;
   const destination = plan.destination;
   if (!start || !destination) return;
-  clearTransit();
-  const controller = new AbortController();
-  request = controller;
+  clearTransitView();
   const { at, arriveBy } = requestedTime();
   const wall = plan.time.kind === "now" ? requestWall(at, false) : plan.time.wall;
-  const regionalOnly = plan.regionalOnly;
-  plan.transitLoading = true;
-  plan.transitAsked = { wall, arriveBy, regionalOnly };
-  try {
-    const found = await transit(start, destination, wall, arriveBy, "walk", regionalOnly, controller.signal);
-    if (request !== controller) return;
-    if (found.length === 0) plan.transitFailure = planningFailed(new ServiceError({ kind: "nothing_found", planning: "transit", regionalOnly }));
-    else {
-      plan.connections = atMostThreeRunning(found);
-      plan.requestedAt = at;
-    }
-  } catch (error) {
-    if (request !== controller || (error as Error).name === "AbortError") return;
-    plan.transitFailure = planningFailed(ServiceError.of(error, "connections"));
+  transitSearch.ask({ start, destination, wall, arriveBy, regionalOnly: plan.regionalOnly, at });
+}
+
+/** Draws what an answer of the transit search changed. */
+function transitChanged(change: TransitChange) {
+  const found = transitNow();
+  if (change.retired) tripClosed(null);
+  switch (change.kind) {
+    case "connections":
+      if (found.failure) planningFailed(found.failure);
+      showMode();
+      if (plan.mode !== "transit") return;
+      showAnswer();
+      suggestAlternatives();
+      drawOverlays();
+      if (found.connections) frame();
+      return;
+    case "suggestions":
+      if (found.connections) showSuggestion();
+      return;
+    case "page":
+      if (!change.retired) showConnections();
+      for (const direction of ["earlier", "later"] as const) {
+        const notice = found.pageNotice?.direction === direction ? found.pageNotice.text : null;
+        pageNotices[direction].textContent = notice ?? "";
+        pageNotices[direction].hidden = notice === null;
+      }
+      return;
+    case "live":
+      // Drawn anew, the keyboard stays on the same control.
+      if (!change.retired) showConnections();
+      return;
   }
-  request = null;
-  plan.transitLoading = false;
-  showMode();
-  if (plan.mode !== "transit") return;
-  showAnswer();
-  suggestAlternatives();
-  drawOverlays();
-  if (plan.connections) frame();
 }
 
 /**
@@ -1411,47 +1407,9 @@ async function planConnections() {
  * answers for the other modes never trigger them (as the app, #209).
  */
 function suggestAlternatives() {
-  const asked = plan.transitAsked;
-  if (plan.suggestionsAsked || plan.mode !== "transit" || !plan.connections || !asked || !plan.start || !plan.destination) return;
-  plan.suggestionsAsked = true;
-  suggestBikeAndRide(plan.start, plan.destination, asked.wall, asked.arriveBy, asked.regionalOnly);
-  if (dataStatus?.rental) suggestRental(plan.start, plan.destination, asked.wall, asked.arriveBy, asked.regionalOnly);
+  if (plan.mode !== "transit") return;
   // Their quiet stand-ins at the end of the list while they are asked.
-  showSuggestion();
-}
-
-/**
- * Asked only after the connections arrived, so it never takes the gateway's last transit token from them. Any refusal,
- * also "cycling is faster" or a rate limit, just leaves it out.
- */
-async function suggestBikeAndRide(start: Endpoint, destination: Endpoint, wall: Wall, arriveBy: boolean, regionalOnly: boolean) {
-  const controller = new AbortController();
-  suggestionRequest = controller;
-  try {
-    const found = await transit(start, destination, wall, arriveBy, "park", regionalOnly, controller.signal);
-    if (suggestionRequest !== controller) return;
-    plan.bikeAndRide = quickestBikeAndRide(found);
-  } catch {
-    if (suggestionRequest !== controller) return;
-  }
-  suggestionRequest = null;
-  // Only the suggestion is drawn anew, so the focus stays where it is in the list.
-  if (plan.connections) showSuggestion();
-}
-
-/** Like the Bike & Ride suggestion: asked after the connections, and any refusal just leaves it out. */
-async function suggestRental(start: Endpoint, destination: Endpoint, wall: Wall, arriveBy: boolean, regionalOnly: boolean) {
-  const controller = new AbortController();
-  rentalRequest = controller;
-  try {
-    const found = await transit(start, destination, wall, arriveBy, "rental", regionalOnly, controller.signal);
-    if (rentalRequest !== controller) return;
-    plan.rental = quickestRental(found);
-  } catch {
-    if (rentalRequest !== controller) return;
-  }
-  rentalRequest = null;
-  if (plan.connections) showSuggestion();
+  if (transitSearch.suggest(dataStatus?.rental === true)) showSuggestion();
 }
 
 /**
@@ -1459,16 +1417,17 @@ async function suggestRental(start: Endpoint, destination: Endpoint, wall: Wall,
  * quiet stand-in while they are asked; or, once one is opened, the trip in its place.
  */
 function showConnections() {
-  if (!showList()) return;
-  const trip = plan.open !== null && plan.mode === "transit";
+  showList();
+  const open = transitNow().open;
+  const trip = open !== null && plan.mode === "transit";
   tripSection.hidden = !trip;
-  if (plan.open) {
+  if (open) {
     // A live refresh draws the trip anew; the keyboard stays on the same control.
     const controls = () => [...tripSection.querySelectorAll<HTMLElement>("button, a")];
     const focused = controls().indexOf(document.activeElement as HTMLElement);
-    tripSection.replaceChildren(...tripView(plan.open, {
-      reference: plan.requestedAt, dark: darkScheme.matches, openStops: plan.openStops,
-      startName: plan.start?.label ?? "Start", destinationName: plan.destination?.label ?? "Ziel", back: () => closeTrip(true),
+    tripSection.replaceChildren(...tripView(open, {
+      reference: transitNow().query?.at ?? 0, dark: darkScheme.matches, openStops: plan.openStops,
+      startName: plan.start?.label ?? "Start", destinationName: plan.destination?.label ?? "Ziel", back: () => closeTrip(),
     }));
     if (focused >= 0) controls()[focused]?.focus({ preventScroll: true });
   } else {
@@ -1477,19 +1436,13 @@ function showConnections() {
   showNotices();
 }
 
-/**
- * The rows, drawn anew with the focus kept on the row that had it. False when the open trip is a suggestion that a faster
- * connection on a new page, or a cancellation, retired: then nothing of it stays open.
- */
-function showList(): boolean {
-  const connections = plan.connections ?? [];
+/** The rows, drawn anew with the focus kept on the row that had it. */
+function showList() {
+  const found = transitNow();
+  const connections = found.connections ?? [];
   const listed = plan.mode === "transit";
-  const trip = plan.open !== null && listed;
+  const trip = found.open !== null && listed;
   const suggestions = shownSuggestions();
-  if (plan.open && !connections.includes(plan.open) && !suggestions.includes(plan.open)) {
-    closeTrip(false);
-    return false;
-  }
   const focused = [...rows].find(([, item]) => item.contains(document.activeElement))?.[0] ?? null;
   const all = [...connections, ...suggestions];
   const liveColumn = all.some((connection) => punctuality(connection) !== null);
@@ -1497,7 +1450,7 @@ function showList(): boolean {
   const shown = all.length > 1 ? shownConnection() : null;
   const row = (connection: Connection, note: string | null = null) => {
     const item = connectionRow(connection, {
-      reference: plan.requestedAt, shown: connection === shown, liveColumn, dark: darkScheme.matches, note,
+      reference: found.query?.at ?? 0, shown: connection === shown, liveColumn, dark: darkScheme.matches, note,
       open: () => openTrip(connection), point: (on) => pointAt(on ? connection : null),
     });
     rows.set(connection, item);
@@ -1505,19 +1458,19 @@ function showList(): boolean {
   };
   rows.clear();
   connectionList.replaceChildren(...connections.map((connection) => row(connection)));
-  const [bikeAndRide, rental] = [fasterBikeAndRide(connections, plan.bikeAndRide), fasterBikeAndRide(connections, plan.rental)];
+  const { bikeAndRide, rental } = found;
   const systems = rental ? [...new Set(rental.legs.flatMap((leg) => (leg.rental?.system ? [leg.rental.system] : [])))].join(", ") : "";
   suggestionList.replaceChildren(
-    ...(suggestionRequest ? [pendingRow("Rad + Bahn wird gesucht …")] : bikeAndRide ? [row(bikeAndRide)] : []),
+    ...(found.askingBikeAndRide ? [pendingRow("Rad + Bahn wird gesucht …")] : bikeAndRide ? [row(bikeAndRide)] : []),
     // No own bicycle is needed, but an account with each system on the way.
-    ...(rentalRequest ? [pendingRow("Leihrad + Bahn wird gesucht …")] : rental ? [row(rental, systems ? `Braucht ein Konto bei ${systems}.` : null)] : []),
+    ...(found.askingRental ? [pendingRow("Leihrad + Bahn wird gesucht …")] : rental ? [row(rental, systems ? `Braucht ein Konto bei ${systems}.` : null)] : []),
   );
   suggestionList.hidden = suggestionList.childElementCount === 0;
   if (focused) rows.get(focused)?.querySelector<HTMLButtonElement>(".row")?.focus({ preventScroll: true });
   for (const direction of ["earlier", "later"] as const) {
     const button = pageButtons[direction];
-    const busy = plan.paging === direction;
-    button.disabled = plan.paging !== null;
+    const busy = found.paging === direction;
+    button.disabled = found.paging !== null;
     button.textContent = busy ? (direction === "earlier" ? "Frühere Verbindungen werden gesucht …" : "Spätere Verbindungen werden gesucht …")
       : direction === "earlier" ? "Früher" : "Später";
   }
@@ -1525,24 +1478,24 @@ function showList(): boolean {
   pageNotices.earlier.hidden ||= trip;
   connectionsCard.hidden = connections.length === 0 || trip || !listed;
   transitHeader.hidden = !listed || trip;
-  return true;
 }
 
 /** A suggestion's answer draws only the rows; an open trip stays as it is. */
 function showSuggestion() {
-  if (showList() && plan.open === null) drawOverlays();
+  showList();
+  if (transitNow().open === null) drawOverlays();
   showNotices();
 }
 
 /** Bike & Ride and the rental bicycle while they are faster than every connection in the list. */
 function shownSuggestions(): Connection[] {
-  const connections = plan.connections ?? [];
-  return [fasterBikeAndRide(connections, plan.bikeAndRide), fasterBikeAndRide(connections, plan.rental)].filter((it): it is Connection => it !== null);
+  const { bikeAndRide, rental } = transitNow();
+  return [bikeAndRide, rental].filter((it): it is Connection => it !== null);
 }
 
 /** The map follows the row under the pointer or the keyboard while the list is shown; it is not framed anew, so nothing jumps. */
 function pointAt(connection: Connection | null) {
-  if (plan.open || plan.pointed === connection) return;
+  if (transitNow().open || plan.pointed === connection) return;
   // Leaving a row only returns to the first one when no other row took over.
   plan.pointed = connection;
   drawOverlays();
@@ -1553,7 +1506,7 @@ function pointAt(connection: Connection | null) {
 /** Opens a connection as the trip in the column, framed on the map; the list keeps its place for the way back. */
 function openTrip(connection: Connection) {
   plan.listScroll = content.scrollTop;
-  plan.open = connection;
+  transitSearch.open(connection);
   plan.pointed = null;
   plan.openStops = new Set();
   showView();
@@ -1561,62 +1514,38 @@ function openTrip(connection: Connection) {
   drawOverlays();
   frame();
   content.scrollTop = 0;
-  startLiveRefresh();
   tripSection.querySelector<HTMLButtonElement>(".trip-back")?.focus();
 }
 
-/** Back to all connections, at the same place; [focus] returns to the row of the trip that was open. */
-function closeTrip(focus: boolean) {
-  const connection = plan.open;
-  plan.open = null;
-  stopLiveRefresh();
+/** Back to all connections, at the same place; the keyboard returns to the row of the trip that was open. */
+function closeTrip() {
+  const connection = transitNow().open;
+  transitSearch.close();
+  tripClosed(connection);
+}
+
+/** The list again after the trip closed; [connection], where the keyboard was in the trip, gets it back on its row. */
+function tripClosed(connection: Connection | null) {
   showView();
   showConnections();
   drawOverlays();
   content.scrollTop = plan.listScroll;
-  if (!focus || !connection) return;
-  const index = plan.connections?.indexOf(connection) ?? -1;
+  if (!connection) return;
+  const index = transitNow().connections?.indexOf(connection) ?? -1;
   const suggestion = shownSuggestions().indexOf(connection);
   const item = index >= 0 ? connectionList.children[index] : suggestion >= 0 ? suggestionList.children[suggestion] : null;
   item?.querySelector<HTMLButtonElement>(".row")?.focus();
 }
 
 tripSection.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && plan.open) closeTrip(true);
+  if (event.key === "Escape" && transitNow().open) closeTrip();
 });
 
 /** "Früher" / "Später": adds earlier or later connections to the shown ones; the open one stays open. */
-async function loadMore(direction: PageDirection) {
-  const shownConnections = plan.connections;
-  const start = plan.start;
-  const destination = plan.destination;
-  if (!shownConnections || !start || !destination || plan.paging || plan.mode !== "transit") return;
-  const time = pageTime(shownConnections, direction);
-  if (!time) return;
-  const controller = new AbortController();
-  request = controller;
-  plan.paging = direction;
+function loadMore(direction: PageDirection) {
+  if (plan.mode !== "transit" || !transitSearch.more(direction)) return;
   for (const notice of Object.values(pageNotices)) notice.hidden = true;
   showConnections();
-  const none = direction === "earlier" ? "Keine früheren Verbindungen gefunden." : "Keine späteren Verbindungen gefunden.";
-  let notice: string | null = null;
-  try {
-    const page = await transit(start, destination, requestWall(time.at, time.arriveBy), time.arriveBy, "walk", plan.regionalOnly, controller.signal);
-    if (request !== controller) return;
-    const merged = withPage(shownConnections, atMostThreeRunning(page));
-    if (merged.length === shownConnections.length) notice = none;
-    plan.connections = merged;
-  } catch (error) {
-    if (request !== controller || (error as Error).name === "AbortError") return;
-    const found = ServiceError.of(error, "more");
-    // No connection in that direction is no failure here: the shown ones are simply all there are.
-    notice = found.failure.kind === "nothing_found" ? none : found.message;
-  }
-  request = null;
-  plan.paging = null;
-  showConnections();
-  pageNotices[direction].textContent = notice ?? "";
-  pageNotices[direction].hidden = notice === null;
 }
 
 pageButtons.earlier.addEventListener("click", () => loadMore("earlier"));
@@ -1626,59 +1555,6 @@ refreshButton.addEventListener("click", () => {
   showMode();
   showAnswer();
 });
-
-// --- Live state of the open connection ----------------------------------------------------------------------------------
-let liveTimer: number | undefined;
-let liveRequest: AbortController | null = null;
-
-function startLiveRefresh() {
-  stopLiveRefresh();
-  liveTimer = window.setInterval(refreshLive, LIVE_REFRESH_MS);
-}
-
-function stopLiveRefresh() {
-  window.clearInterval(liveTimer);
-  liveTimer = undefined;
-  liveRequest?.abort();
-  liveRequest = null;
-}
-
-/**
- * Asks /trips for the rides of the open connection, while the page is visible, the gateway has live data and the
- * connection has not arrived yet. Times move by the change in delay; the walk after a ride starts when it arrives.
- */
-async function refreshLive() {
-  const connection = plan.open;
-  if (!connection || !connection.live || document.hidden || Date.now() > connection.arrival) return;
-  const asked = connection.legs.map((leg) => (onStreet(leg) || leg.cancelled ? null : tripRef(leg))).map((ref, index) => ({ ref, index }))
-    .filter((item): item is { ref: NonNullable<typeof item.ref>; index: number } => item.ref !== null).slice(0, 6);
-  if (asked.length === 0) return;
-  liveRequest?.abort();
-  const controller = new AbortController();
-  liveRequest = controller;
-  try {
-    const answers = await trips(asked.map((item) => item.ref), controller.signal);
-    if (liveRequest !== controller || plan.open !== connection) return;
-    liveRequest = null;
-    asked.forEach(({ index }, i) => {
-      const leg = connection.legs[index];
-      const state = answers[i];
-      const departure = leg.departure - (leg.departureDelay ?? 0) * 1000 + (state.departureDelay ?? 0) * 1000;
-      const arrival = leg.arrival - (leg.arrivalDelay ?? 0) * 1000 + (state.arrivalDelay ?? 0) * 1000;
-      const shift = arrival - leg.arrival;
-      Object.assign(leg, { departure, arrival, departureDelay: state.departureDelay, arrivalDelay: state.arrivalDelay, cancelled: state.cancelled });
-      for (let next = index + 1; next < connection.legs.length && onStreet(connection.legs[next]); next++) {
-        connection.legs[next].departure += shift;
-        connection.legs[next].arrival += shift;
-      }
-    });
-    connection.departure = connection.legs[0].departure;
-    connection.arrival = connection.legs[connection.legs.length - 1].arrival;
-    showConnections();
-  } catch {
-    // A failed refresh keeps what is shown; the next one tries again.
-  }
-}
 
 // --- Data status (timetable, live data, attribution) --------------------------------------------------------------------
 let statusRequest: Promise<void> | null = null;
@@ -1770,7 +1646,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) stopWatching();
   else if (wanted) startWatching();
   // Back on the page, the open connection's live state is brought up to date at once.
-  if (!document.hidden && plan.open) refreshLive();
+  if (!document.hidden) void transitSearch.tick();
 });
 
 // --- First view (#186): where the person is, without asking ------------------------------------------------------------
@@ -1903,7 +1779,7 @@ function openSharedRoute() {
 }
 
 // For the page's own tests (web/tests): the map, and a mark once its style has loaded.
-(window as unknown as { quervia: { map: MapLibreMap; refreshLive: () => Promise<void> } }).quervia = { map, refreshLive };
+(window as unknown as { quervia: { map: MapLibreMap } }).quervia = { map };
 map.once("load", () => {
   openSharedRoute();
   // After a route from a link, which is framed instead.

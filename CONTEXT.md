@@ -45,3 +45,15 @@ _Avoid_: error string
 **Nothing found** (`nothing_found`):
 The service planned and found no route or connection for the points and time. Not a failure of the service: when paging for earlier or later connections it only means there are no more.
 _Avoid_: no result, empty answer
+
+**Transit search** (`TransitSearch` in `web/src/transitSearch.ts`):
+Everything transit on the website asks and keeps for one query: the connections, the Bike & Ride and rental **suggestions**, earlier and later **pages**, the open **trip** and its **live state**. It owns every request and drops answers that came too late; the page only draws its state.
+_Avoid_: transit controller, planner (the app's `PlannerViewModel` is the planner)
+
+**Suggestion**:
+Bike & Ride or a rental bicycle beside the transit connections, asked once after them and shown only while it is at least a minute faster than every connection. A suggestion that stops being faster, or whose ride is cancelled, is **retired**: it leaves the list and, if it was open, the trip closes.
+_Avoid_: alternative, extra connection
+
+**Live state**:
+What `/trips` says about the rides of the open trip (delay, cancelled), asked once a minute while the page is visible. Applied by `withLiveStates`, which gives a new connection.
+_Avoid_: refresh, update

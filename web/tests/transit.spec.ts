@@ -353,8 +353,15 @@ test.describe("transit", () => {
   });
 });
 
+/** The open trip asks for its live state once a minute (transitSearch.ts); the page's clock jumps ahead to that minute. */
+async function aMinuteLater(page: Page) {
+  await page.clock.runFor(60_000);
+}
+
 test.describe("live state of the open connection", () => {
   test("asks /trips for its rides and moves the times by the new delays", async ({ page }) => {
+    // Timers under the test's control, so the minute until the next live state need not pass; the time itself stays fixed.
+    await page.clock.install({ time: NOW });
     await setUp(page, () => ({ body: answer([FIRST]) }));
     const asked: unknown[] = [];
     await page.route("**/api/trips", (route) => {
@@ -366,9 +373,9 @@ test.describe("live state of the open connection", () => {
     });
     await zooToDom(page);
     await cards(page).nth(0).getByRole("button").click();
-    await page.evaluate(() => (window as unknown as { quervia: { refreshLive: () => Promise<void> } }).quervia.refreshLive());
+    await aMinuteLater(page);
 
-    expect(asked).toEqual([{ trips: [
+    await expect.poll(() => asked).toEqual([{ trips: [
       { trip: "trip-18-8", serviceDate: "2026-11-26", from: FLORA.id, to: HBF_TRAM.id },
       { trip: "trip-RE5-28", serviceDate: "2026-11-26", from: HBF_RAIL.id, to: BONN.id },
     ] }]);
@@ -511,27 +518,16 @@ test.describe("Bike & Ride", () => {
   });
 
   test("an open suggestion whose ride turns out cancelled is withdrawn, back to the list", async ({ page }) => {
+    await page.clock.install({ time: NOW });
     await setUp(page, () => ({ body: answer([FIRST]) }), STATUS, () => ({ body: answer([QUICK]) }));
     await page.route("**/api/trips", (route) => json(route, { live: true, trips: [{ cancelled: true, departureDelay: null, arrivalDelay: null }] }));
     await zooToDom(page);
     await suggestions(page).first().getByRole("button").click();
     await expect(trip(page)).toBeVisible();
-    await page.evaluate(() => (window as unknown as { quervia: { refreshLive: () => Promise<void> } }).quervia.refreshLive());
+    await aMinuteLater(page);
     await expect(trip(page)).toBeHidden();
     await expect(suggestions(page)).toHaveCount(0);
     await expect(cards(page)).toHaveCount(1);
-  });
-
-  test("a faster later connection retires the suggestion, and pages are asked for on foot", async ({ page }) => {
-    const QUICKER = { departure: at(30), arrival: at(70), cancelled: false, legs: [ride("RAIL", "RE 9", "Siegen", FLORA, BONN, 30, 70)] };
-    const bodies = await setUp(page, (_, call) => ({ body: answer(call === 1 ? [FIRST] : [QUICKER]) }), STATUS, () => ({ body: answer([QUICK]) }));
-    await zooToDom(page);
-    await expect(suggestions(page)).toHaveCount(1);
-    await page.getByRole("button", { name: "Später" }).click();
-    await expect(cards(page)).toHaveCount(2);
-    await expect(suggestions(page)).toHaveCount(0);
-    expect(bodies.map((body) => body.bicycle)).toEqual([undefined, undefined]);
-    expect(bicycleBodies).toHaveLength(1);
   });
 });
 

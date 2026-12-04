@@ -1,0 +1,108 @@
+package de.quervia.app.car
+
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
+import androidx.car.app.AppManager
+import androidx.car.app.CarAppService
+import androidx.car.app.CarContext
+import androidx.car.app.Screen
+import androidx.car.app.ScreenManager
+import androidx.car.app.Session
+import androidx.car.app.model.CarIcon
+import androidx.car.app.navigation.NavigationManager
+import androidx.car.app.validation.HostValidator
+import androidx.core.graphics.drawable.IconCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
+import de.quervia.app.OpenMapsApplication
+import de.quervia.app.PreferencesDestinationStore
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+
+/**
+ * Entry point for Android Auto. The car display only shows what the phone app does: the one [de.quervia.app.NavigationSession]
+ * of the process. At start it asks once where the driver is, for the first view of the map (#186); beyond that nothing here starts
+ * location, asks a server or keeps data of its own.
+ */
+class QuerviaCarAppService : CarAppService() {
+    /** Only Google's Android Auto hosts may bind, except in a development build, where the Desktop Head Unit must too. */
+    override fun createHostValidator(): HostValidator =
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+        else HostValidator.Builder(applicationContext).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+
+    override fun onCreateSession(): Session = QuerviaCarSession()
+}
+
+class QuerviaCarSession : Session() {
+    private var map: CarMap? = null
+    private var planner: CarPlanner? = null
+    private val screens get() = carContext.getCarService(ScreenManager::class.java)
+    private var clock: () -> java.time.ZonedDateTime = { java.time.ZonedDateTime.now() }
+
+    override fun onCreateScreen(intent: Intent): Screen {
+        val app = carContext.applicationContext as OpenMapsApplication
+        val session = app.navigation
+        val clock = app.clock().also { this.clock = it }
+        val planner = CarPlanner({ app.planningService(app.currentEndpoint()) }, { PreferencesDestinationStore(app).load() }, app::locationSource, session)
+        this.planner = planner
+        lateinit var screen: NavigationCarScreen
+        val carMap = CarMap(carContext, { app.planningService(app.currentEndpoint()).mapStyle }) { screen.invalidate() }
+        map = carMap
+        screen = NavigationCarScreen(carContext, session, carMap, clock) {
+            screens.push(DestinationsCarScreen(carContext, planner, carMap, lifecycleScope, clock))
+        }
+        val turnIcons = mutableMapOf<Int, CarIcon>()
+        val link = CarNavigationLink(carContext.getCarService(NavigationManager::class.java), onStop = session::stop, clock = clock) { turn ->
+            turnIcon(turn).let { id -> turnIcons.getOrPut(id) { CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build() } }
+        }
+        carContext.getCarService(AppManager::class.java).setSurfaceCallback(carMap)
+        // The map opens where the driver is (#186): the last position, a new fix or the city of the IP address.
+        lifecycleScope.launch { planner.startView(carMap::startAt) }
+        lifecycleScope.launch {
+            var shown: Any? = null
+            session.state.combine(session.muted) { navigation, muted -> navigation to muted }.collect { (navigation, muted) ->
+                link.show(navigation)
+                carMap.show(navigation)
+                // A fix every second moves the map; the templates are sent again only when something on them changes.
+                val content = carScreenContent(navigation, muted, clock())
+                if (content != shown) {
+                    shown = content
+                    screen.invalidate()
+                }
+            }
+        }
+        lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                link.close()
+                carMap.release()
+                map = null
+            }
+        })
+        val target = target(intent) ?: return screen
+        screens.push(screen)
+        return target
+    }
+
+    /** Another app, or the driver's voice, asks Quervia to navigate somewhere: plan there, or search for it. */
+    override fun onNewIntent(intent: Intent) {
+        val screen = target(intent) ?: return
+        screens.popToRoot()
+        screens.push(screen)
+    }
+
+    private fun target(intent: Intent): Screen? {
+        if (intent.action != CarContext.ACTION_NAVIGATE) return null
+        val planner = planner ?: return null
+        return when (val target = carTarget(intent.dataString)) {
+            is CarTarget.Point -> RoutePreviewCarScreen(carContext, planner, map, lifecycleScope, clock, target.endpoint)
+            is CarTarget.Search -> SearchCarScreen(carContext, planner, map, lifecycleScope, clock, target.query)
+            null -> null
+        }
+    }
+
+    override fun onCarConfigurationChanged(newConfiguration: Configuration) {
+        map?.setDark(carContext.isDarkMode)
+    }
+}

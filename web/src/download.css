@@ -1,0 +1,52 @@
+@import "./theme.css";
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--text);
+  /* As on the map page: the browser's own text size, so a larger setting enlarges the whole page. */
+  font: 100%/1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+/* Long German words wrap rather than push the page sideways at a large text size on a small phone. */
+main { max-width: 40rem; margin: 0 auto; padding: 16px 16px 48px; overflow-wrap: break-word; hyphens: auto; }
+h1 { font-size: 1.75rem; line-height: 1.2; margin: 12px 0 8px; }
+h2 { font-size: 1.2rem; margin: 28px 0 8px; }
+h3 { font-size: 1rem; margin: 16px 0 4px; }
+p, ul, ol { margin: 0 0 8px; }
+li + li { margin-top: 6px; }
+a { color: var(--accent); text-underline-offset: 0.15em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.lead { color: var(--muted); }
+.muted { color: var(--muted); }
+.small { font-size: 0.875rem; }
+.back { display: inline-block; padding: 6px 0; }
+
+.card {
+  margin-top: 20px; padding: 16px;
+  background: var(--surface); border: 1px solid var(--edge); border-radius: 12px;
+}
+.card h2 { margin-top: 0; }
+.version { font-weight: 600; }
+.version .muted { font-weight: normal; }
+
+a.primary {
+  display: inline-block; max-width: 100%; margin: 8px 0 12px; padding: 12px 20px; border-radius: 999px;
+  background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none;
+}
+a.primary:hover { opacity: 0.88; }
+
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--muted); }
+.hash { display: block; font-size: 0.8rem; overflow-wrap: anywhere; padding: 8px 10px; border-radius: 12px; background: var(--track); }
+
+.phone { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.qr { width: min(11rem, 100%); background: #ffffff; line-height: 0; }
+.qr svg { width: 100%; height: auto; }
+
+.warn { padding: 8px 12px; border-radius: 12px; background: var(--warn-surface); }
+
+/* Imprint and privacy page, at the foot of the download page (#127). */
+.legal-links { max-width: 40rem; margin: -32px auto 0; padding: 0 16px 32px; color: var(--muted); }

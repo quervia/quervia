@@ -1,0 +1,924 @@
+package de.quervia.app
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
+import java.util.Collections
+
+/**
+ * Accompanying a connection: walk to the stop, wait, count the stops, get off. A cancellation is replaced by a new connection by
+ * itself, and the rest of the way can be searched again by hand (#163).
+ */
+@RunWith(AndroidJUnit4::class)
+class TransitGuidanceFlowTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private fun at(hour: Int, minute: Int): ZonedDateTime = LocalDateTime.of(2026, 11, 18, hour, minute).atZone(PlanningZone)
+    @Volatile private var now = at(7, 58)
+    private val home = MapPoint(50.9060, 6.9440)
+    private val stopPoint = MapPoint(50.9050, 6.9440)
+    private val end = MapPoint(50.9510, 6.9594)
+    // On the tram's straight line from the stop to the end (#164): the passed stops at 30 % and 60 % of it, and where the tram
+    // is at 08:05 and 08:17 when it runs the minute late the live data says.
+    private val gottesweg = MapPoint(50.9188, 6.94862)
+    private val friesenplatz = MapPoint(50.9326, 6.95324)
+    private val at0805 = MapPoint(50.9096, 6.94554)
+    private val at0817 = MapPoint(50.935222, 6.954118)
+    private val at0821 = MapPoint(50.9487, 6.95863)
+    private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", home)
+    private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", end)
+    private val board = TransitStop("Zollstockgürtel", "1", "nv:a")
+    private val alight = TransitStop("Ebertplatz", null, "nv:b")
+    private fun connection(): TransitConnection {
+        fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
+        return TransitConnection(i(7, 58), i(8, 23), listOf(
+            TransitLeg("WALK", null, null, null, null, null, board, i(7, 58), i(8, 3), 111.0, listOf(home, stopPoint),
+                steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))),
+            TransitLeg("TRAM", "12", null, null, "Merkenich", board, alight, i(8, 3), i(8, 22), 6_000.0, listOf(stopPoint, end),
+                stops = listOf(PassedStop("Gottesweg", gottesweg, i(8, 6)), PassedStop("Friesenplatz", friesenplatz, i(8, 15))),
+                trip = "nv:t1", serviceDate = "2026-11-18"),
+            TransitLeg("WALK", null, null, null, null, alight, null, i(8, 22), i(8, 23), 40.0, listOf(end, MapPoint(50.9513, 6.9597))),
+        ))
+    }
+    /** The tram 16 ten minutes later, from the same stop. */
+    private fun later(): TransitConnection {
+        fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
+        val planned = connection()
+        return TransitConnection(i(7, 58), i(8, 33), listOf(planned.legs[0].copy(arrival = i(8, 13)),
+            planned.legs[1].copy(line = "16", headsign = "Niehl", departure = i(8, 13), arrival = i(8, 32), trip = "nv:t9"),
+            planned.legs[2].copy(departure = i(8, 32), arrival = i(8, 33))))
+    }
+    /** From Ebertplatz, where the tram 12 arrives: the tram 16 at 08:26 a stop further, then on foot. */
+    private fun fromEbertplatz(): TransitConnection {
+        fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
+        val zooStop = MapPoint(50.9530, 6.9620)
+        return TransitConnection(i(8, 26), i(8, 33), listOf(
+            TransitLeg("TRAM", "16", null, null, "Niehl", alight, TransitStop("Zoo/Flora", null, "nv:z"), i(8, 26), i(8, 31), 800.0,
+                listOf(end, zooStop), trip = "nv:t9", serviceDate = "2026-11-18"),
+            TransitLeg("WALK", null, null, null, null, TransitStop("Zoo/Flora", null, "nv:z"), null, i(8, 31), i(8, 33), 120.0,
+                listOf(zooStop, MapPoint(50.9513, 6.9597))),
+        ))
+    }
+    private val fixes = Channel<LocationOutcome>(Channel.UNLIMITED)
+    private val said = Collections.synchronizedList(mutableListOf<Announcement>())
+    /** Trips the live data says are cancelled. */
+    @Volatile private var cancelled = emptySet<String>()
+    /** Seconds the live data says a trip runs late; a minute where not given. */
+    @Volatile private var delays = emptyMap<String, Long>()
+    /** Seconds the live data says a trip arrives late, where it departs as [delays] says. */
+    @Volatile private var arrivalDelays = emptyMap<String, Long>()
+    private val asked = Collections.synchronizedList(mutableListOf<List<TripRef>>())
+    /** Each search for connections: the first is the planning, later ones come from the guidance (#163). */
+    private val searches = Collections.synchronizedList(mutableListOf<MapPoint>())
+    @Volatile private var replacement: TransitConnection? = null
+
+    @Before fun setUp() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.grantRuntimePermission(application.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
+        if (Build.VERSION.SDK_INT >= 33) automation.grantRuntimePermission(application.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        application.testClock = { now }
+        application.testGuidance = object : Guidance {
+            override fun announce(announcement: Announcement, speak: Boolean) { said += announcement }
+        }
+        application.testService = object : PlanningService {
+            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override suspend fun search(query: String) = listOf(if (query.startsWith("Bonn")) bonn else zoo)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 6_000.0, 1_200.0)
+            override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean): List<TransitConnection> {
+                searches += start
+                return listOfNotNull(connection(), replacement.takeIf { searches.size > 1 })
+            }
+            override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> {
+                asked += trips
+                return trips.map { TripStatus(it.trip in cancelled, delays[it.trip] ?: 60L, arrivalDelays[it.trip] ?: delays[it.trip] ?: 60L) }
+            }
+        }
+        application.testLocation = object : LocationSource {
+            override fun access() = LocationAccess.PRECISE
+            override suspend fun currentFix() = LocationOutcome.Fix(home, 10f, false)
+            override fun fixes(): Flow<LocationOutcome> = this@TransitGuidanceFlowTest.fixes.receiveAsFlow()
+        }
+    }
+
+    @After fun reset() {
+        application.navigation.stop()
+        application.testService = null
+        application.testLocation = null
+        application.testGuidance = null
+        application.testClock = null
+    }
+
+    private fun waitForText(tag: String, text: String) = compose.waitUntil(5_000) {
+        compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    private fun startGuidance(planned: () -> Unit = {}): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also {
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("destinationField").performTextInput("Köln Zoo")
+        compose.onNodeWithTag("destinationField").performImeAction()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
+        compose.onAllNodesWithTag("searchResult")[0].performClick()
+        // Location is granted, so the start comes from the own position by itself.
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("modeTransit").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithTag("connection").performScrollTo().performClick()
+        planned()
+        // "Begleiten" stays at the bottom edge of the chosen trip (#211), outside its scrolling band.
+        compose.onNodeWithTag("guideConnection").performClick()
+        // Until the guidance screen shows, the planner may still be listening for the position dot.
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun walkWaitRideAndGetOffWithLiveDelays() {
+        val scenario = startGuidance()
+        try {
+            compose.waitUntil(5_000) { asked.isNotEmpty() }
+            assertEquals(listOf(TripRef("nv:t1", "2026-11-18", "nv:a", "nv:b")), asked.first())
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+            compose.onNodeWithTag("maneuverDistance").assertTextEquals("100 m")
+            // Below the head the ride walked to (#230): its number, stop, departure with the live delay and platform, and how punctual it is.
+            compose.onNodeWithTag("thenManeuver").assertTextContains("ab Zollstockgürtel 08:04\u00A0· Gleis\u00A01\u00A0· in\u00A06\u00A0Min.", substring = true)
+            lineNumberIn("thenManeuver", "12").assertIsDisplayed()
+            compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("+1\u00A0Min.")
+
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            lineNumberIn("maneuver", "12").assertIsDisplayed()
+            compose.onNodeWithTag("maneuverDistance").assertTextEquals("in\u00A06\u00A0Min.")
+            compose.onNodeWithTag("thenManeuver").assertTextContains("Abfahrt 08:04", substring = true)
+
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            waitForText("maneuverDistance", "Noch 3 Halte")
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Aussteigen: Ebertplatz · 08:23")
+            // The next stops up to the one to get off at, after the stop left.
+            stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+
+            // Past Friesenplatz, the stop before Ebertplatz: the position, not only the clock, says the next stop is the one to get off at.
+            now = at(8, 17)
+            fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+            waitForText("maneuverDistance", "Gleich aussteigen")
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz · 08:23")
+            // #268: large stands what to do, in one line at normal font size, so the head does not grow and jump; TalkBack hears the sentence.
+            assertEquals(1, lineCount("maneuverDistance"))
+            compose.onNodeWithTag("maneuverDistance").assertContentDescriptionEquals("Nächster Halt Ebertplatz, dort aussteigen")
+            // Nothing to change to: the walk to the destination follows.
+            compose.onNodeWithTag("transferNext").assertDoesNotExist()
+            assertTrue(said.contains(Announcement("Nächste Haltestelle aussteigen: Ebertplatz.", Haptic.ARRIVE)))
+            compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
+
+            // 260 m before Ebertplatz: time to get ready, said once and shown.
+            now = at(8, 21)
+            fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
+            waitForText("maneuverDistance", "Jetzt aussteigen")
+            compose.onNodeWithTag("maneuverDistance").assertIsDisplayed()
+            assertEquals(1, said.count { it == Announcement("Gleich aussteigen: Ebertplatz.", Haptic.ARRIVE) })
+        } finally {
+            scenario.close()
+        }
+    }
+
+    private fun marker() = compose.onNodeWithTag("hereMarker", useUnmergedTree = true)
+    private fun markerSays(text: String) = compose.waitUntil(5_000) {
+        compose.onAllNodes(hasTestTag("hereMarker") and hasContentDescription(text, substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+    }
+    private fun stop(tag: String, name: String) = compose.onNode(hasTestTag(tag) and hasText(name, substring = true), useUnmergedTree = true)
+
+    /**
+     * #162: the course of the connection opens during guidance above the bar, stays open while the stage changes, and marks
+     * where the rider is: on the walk, at the stop before departure, and on the ride between the passed and the next stops.
+     */
+    @Test fun theCourseOfTheConnectionShowsWhereTheRiderIs() {
+        val scenario = startGuidance {
+            // In the planner the stops of a ride are folded behind their number.
+            compose.onNodeWithTag("stopsToggle").performScrollTo().assertTextContains("2 Halte", substring = true)
+            compose.onNodeWithTag("passedStops", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("stopsToggle").performClick()
+            stop("stopAhead", "08:06 Gottesweg").performScrollTo().assertIsDisplayed()
+            stop("stopAhead", "08:15 Friesenplatz").performScrollTo().assertIsDisplayed()
+        }
+        try {
+            compose.waitUntil(5_000) { asked.isNotEmpty() }
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+            compose.onNodeWithTag("timelineSheet").assertDoesNotExist()
+            compose.onNodeWithTag("showTimeline").performClick()
+            compose.onNodeWithTag("timelineSheet").assertIsDisplayed()
+            markerSays("Aktuell: zu Fuß zur Haltestelle Zollstockgürtel, noch 100 m")
+            marker().assertIsDisplayed()
+            // Live times from the guidance, not the planned ones: the tram leaves a minute late.
+            compose.onAllNodes(hasTestTag("stopTime") and hasText("08:04 ab Zollstockgürtel · Gleis 1 · +1 Min.", substring = true), useUnmergedTree = true)
+                .assertCountEquals(1)
+            compose.onNodeWithTag("passedStops", useUnmergedTree = true).assertDoesNotExist()
+
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            markerSays("Aktuell: an der Haltestelle Zollstockgürtel, Stadtbahn 12 fährt um 08:04, Gleis 1")
+            compose.onNodeWithTag("legBehind", useUnmergedTree = true).inColumn().assertIsDisplayed()
+            compose.onNodeWithTag("stopsToggle").performScrollTo().performClick()
+            stop("stopAhead", "08:07 Gottesweg").performScrollTo().assertIsDisplayed()
+            stop("stopAhead", "08:16 Friesenplatz").performScrollTo().assertIsDisplayed()
+
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            markerSays("Aktuell: Fahrt mit Stadtbahn 12, noch 3 Halte bis Ebertplatz")
+            compose.onNodeWithTag("timelineSheet").assertIsDisplayed()
+            compose.onAllNodesWithTag("stopAhead", useUnmergedTree = true).assertCountEquals(2)
+            compose.onNodeWithTag("stopPassed", useUnmergedTree = true).assertDoesNotExist()
+            assertTrue(marker().getUnclippedBoundsInRoot().bottom <= stop("stopAhead", "Gottesweg").getUnclippedBoundsInRoot().top)
+
+            // Past Friesenplatz by the position: both stops are behind, the marker sits between them and Ebertplatz.
+            now = at(8, 17)
+            fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+            markerSays("Aktuell: Fahrt mit Stadtbahn 12, nächste Haltestelle aussteigen: Ebertplatz")
+            compose.onAllNodesWithTag("stopPassed", useUnmergedTree = true).assertCountEquals(2)
+            assertTrue(marker().getUnclippedBoundsInRoot().top >= stop("stopPassed", "Friesenplatz").getUnclippedBoundsInRoot().bottom)
+            assertTrue(marker().getUnclippedBoundsInRoot().bottom <= stop("stopTime", "an Ebertplatz").getUnclippedBoundsInRoot().top)
+            marker().assertIsDisplayed()
+
+            compose.onNodeWithTag("closeTimeline").performClick()
+            compose.onNodeWithTag("timelineSheet").assertDoesNotExist()
+            compose.onNodeWithTag("showTimeline").performClick()
+            compose.onNodeWithTag("timelineSheet").assertIsDisplayed()
+            // The back key closes the course, not the guidance.
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithTag("timelineSheet").assertDoesNotExist()
+            compose.onNodeWithTag("maneuver").assertIsDisplayed()
+        } finally {
+            scenario.close()
+        }
+    }
+
+    private fun shell(command: String) = String(ParcelFileDescriptor.AutoCloseInputStream(
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).use { it.readBytes() }).trim()
+    private fun lineCount(tag: String) = mutableListOf<TextLayoutResult>().also {
+        compose.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+    }.single().lineCount
+    /**
+     * How the text tagged [tag] inside a merged row is cut short, ellipsized or running out of its box, for the failure message;
+     * null when it stands whole.
+     */
+    private fun cutShort(tag: String) = cutShort(compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
+    private fun cutShort(node: androidx.compose.ui.semantics.SemanticsNode) = mutableListOf<TextLayoutResult>().also {
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+    }.single().let { layout ->
+        val ellipsized = (0 until layout.lineCount).filter { layout.isLineEllipsized(it) }
+        ("„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, ${layout.lineCount} Zeilen, gekürzt in $ellipsized, " +
+            "zu hoch ${layout.didOverflowHeight}, Zeilenbreiten ${(0 until layout.lineCount).map { layout.getLineRight(it) - layout.getLineLeft(it) }}")
+            // Not hasVisualOverflow: centred text is laid out over the full width, so its paragraph is always wider than its box. Nor
+            // a line against the text's own width, which is its intrinsic width rounded and may be a pixel under the line's glyphs.
+            // Cut short is: ellipsized, too high, a line wider than the room the text was given, or a name broken inside a word.
+            .takeIf { ellipsized.isNotEmpty() || layout.didOverflowHeight ||
+                (0 until layout.lineCount).any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.layoutInput.constraints.maxWidth + .5f } ||
+                (0 until layout.lineCount - 1).any { line -> layout.layoutInput.text.text[layout.getLineEnd(line) - 1] !in " -/" } }
+    }
+
+    /** Across, the guidance stands as a column beside the map (#265). */
+    private fun across() = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().isNotEmpty()
+
+    /** Across, the rows between head and foot scroll in the column: the node is scrolled into view there; upright nothing scrolls. */
+    private fun SemanticsNodeInteraction.inColumn(): SemanticsNodeInteraction {
+        if (!across()) return this
+        var parent = fetchSemanticsNode().parent
+        while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+        return if (parent != null) performScrollTo() else this
+    }
+
+    /**
+     * The part of the screen, top to bottom, where the rows between head and foot show: from below the head (across with a large font,
+     * where the head scrolls with the rows, from the top of the column) to the top of the foot, which begins with the line band.
+     * Measured at the fixed parts, not at the scrolling rows, whose bounds may be those of their whole content.
+     */
+    private fun rowsArea(): Pair<Float, Float> {
+        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode()
+        var parent = head.parent
+        while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+        val from = if (parent != null) compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot.top else head.boundsInRoot.bottom
+        val foot = compose.onAllNodesWithTag("guidanceBand").fetchSemanticsNodes().firstOrNull() ?: compose.onNodeWithTag("navigationArrival").fetchSemanticsNode()
+        return from to foot.boundsInRoot.top
+    }
+
+    /**
+     * Where [tag] lies whole in what the rider sees without scrolling, the bounds of what is cut off; null where nothing is: between
+     * head and foot (#265).
+     */
+    private fun cutOff(tag: String, index: Int = 0): String? {
+        val node = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()[index]
+        val top = node.positionInRoot.y
+        val bottom = top + node.size.height
+        val (from, to) = rowsArea()
+        return "$tag[$index] $top..$bottom, zu sehen $from..$to".takeIf { top < from - 1 || bottom > to + 1 }
+    }
+
+    /** Fails where [tag] does not lie whole between the top of the column, below the status bar, and the bottom of the window. */
+    private fun assertWholeOnScreen(tag: String) {
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+        val bar = compose.onNodeWithTag("maneuver").fetchSemanticsNode().let { head ->
+            var parent = head.parent
+            while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+            parent
+        }
+        val top = node.positionInRoot.y
+        assertTrue("$tag bei $top..${top + node.size.height} nicht ganz in der Spalte $column (Kopf scrollt: ${bar != null})",
+            bar == null && top >= column.top - 1 && top + node.size.height <= column.bottom + 1)
+    }
+
+    /** Waits until [tag] lies whole in view, e.g. once scrolled there, and fails with what is cut off where it does not. */
+    private fun assertWholeInView(tag: String, index: Int = 0) {
+        runCatching { compose.waitUntil(3_000) { cutOff(tag, index) == null } }
+        cutOff(tag, index)?.let { fail("Nicht ganz zu sehen: $it") }
+    }
+
+    /** The stops ahead in the vehicle: upright the short band, across the stops one below the other (#265). */
+    private fun stops() = compose.onNodeWithTag(if (across()) "stopColumn" else "nextStops")
+
+    /**
+     * #268: at 1.3 times the font size the band of the next stops in the vehicle keeps the stop to get off at and the next stop whole;
+     * the stop passed last makes room first, where before it was cut short ("Zollstockgü…").
+     */
+    @Test fun atLargerFontTheBandKeepsTheStopToGetOffAtWhole() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        shell("settings put system font_scale 1.3")
+        try {
+            val scenario = startGuidance()
+            try {
+                compose.waitUntil(5_000) { asked.isNotEmpty() }
+                now = at(8, 5)
+                fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+                waitForText("maneuverDistance", "Noch 3 Halte")
+                stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+                // Upright the short band, across the stops one below the other (#265): the same names, whole.
+                val band = if (across()) "stopColumn" else "nextStops"
+                compose.onNodeWithTag("${band}Exit", useUnmergedTree = true).assertTextEquals("Ebertplatz")
+                cutShort("${band}Exit")?.let { fail("Ausstieg gekürzt: $it") }
+                val between = compose.onAllNodesWithTag("${band}Stop", useUnmergedTree = true).fetchSemanticsNodes()
+                assertEquals("Gottesweg", between.first().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString())
+                cutShort(between.first())?.let { fail("Nächster Halt gekürzt: $it") }
+                // The passed stop is either gone or whole, never "Zollstockgü…".
+                if (compose.onAllNodesWithTag("${band}Passed", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+                    cutShort("${band}Passed")?.let { fail("Gefahrener Halt gekürzt: $it") }
+                // Across, the exit is in view without scrolling, and the foot with the arrival and "Beenden" stays below the rows (#265).
+                assertWholeInView("${band}Exit")
+                if (across()) {
+                    val rows = rowsArea()
+                    val window = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+                    listOf("navigationArrival", "stopNavigation").forEach { tag ->
+                        val node = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                        assertTrue("$tag $node nicht ganz unter den Zeilen $rows in $window", node.top >= rows.second - 1 && node.bottom <= window.bottom + 1)
+                    }
+                    // At 1.3 times the font size the head still stands whole above the rows, at the upright size where needed.
+                    assertWholeOnScreen("maneuverDistance")
+                }
+            } finally {
+                scenario.close()
+            }
+        } finally {
+            shell("settings put system font_scale $fontScale")
+        }
+    }
+
+    /** #162: at twice the font size the open course leaves the current step in view, and the time of arrival stays on one line. */
+    @Test fun atTwiceTheFontSizeTheCourseLeavesTheStepAndTheArrivalReadable() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        shell("settings put system font_scale 2.0")
+        try {
+            val scenario = startGuidance()
+            try {
+                compose.waitUntil(5_000) { asked.isNotEmpty() }
+                fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+                waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+                compose.onNodeWithTag("showTimeline").inColumn().performClick()
+                compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
+                assertTrue(compose.onNodeWithTag("maneuver").getUnclippedBoundsInRoot().bottom <= compose.onNodeWithTag("timelineSheet").getUnclippedBoundsInRoot().top)
+                assertEquals(1, lineCount("navigationArrival"))
+                listOf("showTimeline", "replanTransit", "muteNavigation", "stopNavigation").forEach { compose.onNodeWithTag(it).inColumn().assertIsDisplayed() }
+            } finally {
+                scenario.close()
+            }
+        } finally {
+            shell("settings put system font_scale $fontScale")
+        }
+    }
+
+    private fun waitForNotification(title: String) = compose.waitUntil(5_000) {
+        application.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull()?.notification
+            ?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.contains(title) == true
+    }
+
+    /**
+     * #159: reaching the stop on foot must not end the foreground service. Without it Android 17 silences the announcements of
+     * the wait and the ride while the screen is off. 45 m is precise enough for the walk's navigator, not to leave the walk.
+     */
+    @Test fun theNavigationServiceStaysFromTheWalkToTheRide() {
+        val scenario = startGuidance()
+        try {
+            waitForNotification("Zur Haltestelle Zollstockgürtel")
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 45f, false))
+            compose.waitUntil(5_000) {
+                (application.navigation.state.value?.transit?.stage as? TransitStage.Walk)?.progress?.arrived == true
+            }
+            // The service reads the state on the main thread; sent at once, the next fix conflates this state away before it looks.
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            waitForNotification("Stadtbahn 12 um 08:04")
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun aCancelledRideIsReplacedByANewConnectionByItself() {
+        cancelled = setOf("nv:t1")
+        replacement = later()
+        val scenario = startGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("transitProblem", "Stadtbahn 12 fällt aus. Neue Verbindung, an 08:3")
+            compose.onNodeWithTag("transitProblem").assertIsDisplayed()
+            // Searched again from the own position, and said in one go with what to do now.
+            assertEquals(home, searches.last())
+            assertTrue(said.joinToString { it.text }, said.any { it.text.startsWith("Stadtbahn 12 fällt aus. Neue Verbindung, Ankunft 08:33. Zu Fuß zur Haltestelle Zollstockgürtel.") })
+            // The live data of the new tram is asked at once: a minute late.
+            waitForText("thenManeuver", "ab Zollstockgürtel 08:14\u00A0· Gleis\u00A01")
+            lineNumberIn("thenManeuver", "16").assertIsDisplayed()
+            // The new connection's times stand again (#281): minutes to its departure and its arrival, 08:33 by the timetable and,
+            // like every ride here, a minute late by the live data.
+            compose.onNodeWithTag("thenManeuver").assertTextContains("Min.", substring = true)
+            compose.onNodeWithTag("navigationArrival").assertTextEquals("08:34")
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("noch", substring = true)
+            compose.onNodeWithTag("dismissReplan").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("transitProblem").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("maneuver").assertIsDisplayed()
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * #281: with the tram cancelled and no other connection, nothing on screen says it still runs: its departure is struck through,
+     * without minutes to it or punctuality, also for TalkBack; the band says so; and no time of arrival is given.
+     */
+    @Test fun aCancelledRideWithoutANewConnectionNoLongerStandsAsIfItRan() {
+        cancelled = setOf("nv:t1")
+        val scenario = startGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("replanFailure", "Keine andere Verbindung gefunden.")
+            compose.onNodeWithTag("transitProblem").assertTextEquals("Stadtbahn 12 fällt aus.")
+            val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
+            departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
+            val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
+            assertTrue("Noch Minuten bis zur Abfahrt: $texts", texts.none { "Min." in it.text })
+            assertTrue("Abfahrt nicht durchgestrichen: $texts", texts.any { text ->
+                text.spanStyles.any { it.item.textDecoration == TextDecoration.LineThrough && it.start == 0 && it.end == text.length } })
+            departure.assert(SemanticsMatcher("TalkBack hört „fällt aus“") { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") } })
+            compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertDoesNotExist()
+            // Across the band above the controls gives way to the message where the column is short (#282); upright it always stands.
+            val bands = compose.onAllNodes(hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")))
+            if (!across()) bands.assertCountEquals(1)
+            bands.fetchSemanticsNodes().forEach { node ->
+                assertTrue("Band sagt nicht „fällt aus“", node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") })
+            }
+            // The message carries the new search; the foot does not offer it a second time (#282).
+            compose.onNodeWithTag("replanTransit").assertDoesNotExist()
+            compose.onNodeWithTag("navigationArrival").assertContentDescriptionEquals("Ankunft offen")
+            // Beside it the controls keep their row, as beside a time of arrival.
+            val arrival = compose.onNodeWithTag("navigationArrival").getUnclippedBoundsInRoot()
+            val stop = compose.onNodeWithTag("stopNavigation").getUnclippedBoundsInRoot()
+            assertTrue("Knöpfe umgebrochen: Ankunft $arrival, Beenden $stop", stop.top < arrival.bottom && stop.bottom > arrival.top)
+            compose.onNodeWithTag("navigationRemaining").assertDoesNotExist()
+            compose.onAllNodes(hasText("08:24") or hasText("08:23") or hasText("noch", substring = true)).assertCountEquals(0)
+            // On the map the tram and the way after it are as pale as on the band; the walk to the stop before it stays (#301).
+            val map = compose.loadedMap(scenario)
+            val drawn = java.util.concurrent.atomic.AtomicReference<Map<String, Set<Number?>>>()
+            compose.waitUntil(10_000) {
+                scenario.onActivity { activity ->
+                    val view = findMapView(activity.window.decorView)!!
+                    val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+                    drawn.set(listOf("bicycle-route", "walk-route").associateWith { layer ->
+                        map.queryRenderedFeatures(screen, layer).map { it.getNumberProperty(OPACITY) }.toSet() })
+                }
+                drawn.get().values.all { it.isNotEmpty() }
+            }
+            fun near(value: Number?, to: Float) = value != null && kotlin.math.abs(value.toDouble() - to) < .001
+            assertTrue("Straßenbahn auf der Karte nicht blass: ${drawn.get()["bicycle-route"]}", drawn.get()["bicycle-route"]!!.all { near(it, GONE_ALPHA) })
+            assertTrue("Fußweg zur Haltestelle nicht voll: ${drawn.get()["walk-route"]}", drawn.get()["walk-route"]!!.any { near(it, 1f) })
+            scenario.onActivity {
+                listOf("bicycle-route", "route-casing", "walk-route").forEach { layer ->
+                    val opacity = (map.style!!.getLayer(layer) as org.maplibre.android.style.layers.LineLayer).lineOpacity
+                    assertTrue("$layer: Deckkraft nicht aus der Strecke: $opacity", opacity.isExpression && OPACITY in opacity.expression.toString())
+                }
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * #282: across, the message about a cancelled ride stands fixed below the head: its headline and both buttons are in view
+     * together at the usual font and at 1.3 times its size, with arrival and "Beenden"; no row lies cut off under the head.
+     */
+    @Test fun acrossTheMessageStandsFixedBelowTheHeadWithItsButtons() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        try {
+            for (scale in listOf("1.0", "1.3")) {
+                shell("settings put system font_scale $scale")
+                cancelled = setOf("nv:t1")
+                searches.clear()
+                val scenario = startGuidance()
+                try {
+                    compose.turnTo(scenario, across = true)
+                    fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+                    waitForText("replanFailure", "Keine andere Verbindung gefunden.")
+                    compose.waitForIdle()
+                    val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
+                    val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+                    val foot = compose.onNodeWithTag("navigationArrival").fetchSemanticsNode().boundsInRoot.top
+                    // Head, the message with both buttons, arrival and "Beenden": all whole in view at once, without scrolling.
+                    listOf("transitProblem", "replanFailure", "replanConnection", "searchAgain").forEach { tag ->
+                        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+                        val top = node.positionInRoot.y
+                        assertTrue("$scale: $tag bei $top..${top + node.size.height} nicht ganz zwischen Kopf ${head.bottom} und Fuß $foot",
+                            top >= head.bottom - 1 && top + node.size.height <= foot + 1)
+                    }
+                    assertWholeOnScreen("maneuverDistance")
+                    listOf("navigationArrival", "stopNavigation").forEach { tag ->
+                        val node = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                        assertTrue("$scale: $tag $node nicht ganz in der Spalte $column", node.top >= head.bottom && node.bottom <= column.bottom + 1)
+                    }
+                    // The message itself does not scroll here: it is whole, not cut at its own edge.
+                    val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode()
+                    assertTrue("$scale: Meldung scrollt", SemanticsActions.ScrollBy !in message.config || message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f)
+                    // What the rows still show starts below the message, never under the head.
+                    compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().forEach { row ->
+                        assertTrue("$scale: Abfahrtszeile bei ${row.positionInRoot.y} unter Kopf oder Meldung (${message.boundsInRoot.bottom})",
+                            row.positionInRoot.y >= message.boundsInRoot.bottom - 1)
+                    }
+                } finally {
+                    application.navigation.stop()
+                    scenario.close()
+                }
+            }
+        } finally {
+            shell("settings put system font_scale $fontScale")
+        }
+    }
+
+    @Test fun inTheTramTheRestOfTheWayIsSearchedByHandFromTheStopToGetOffAt() {
+        replacement = fromEbertplatz()
+        val scenario = startGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            waitForText("maneuverDistance", "Noch 3 Halte")
+            compose.onNodeWithTag("replanTransit").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().isNotEmpty() }
+            // From Ebertplatz, where the tram arrives; the planned connection itself is no other one and not offered.
+            assertEquals(end, searches.last())
+            compose.onNodeWithTag("transitProblem").assertTextEquals("Neue Verbindungen ab Ebertplatz")
+            compose.onAllNodesWithTag("replanOption").assertCountEquals(1)
+            compose.onNodeWithTag("replanOption").inColumn().assertIsDisplayed().assertTextContains("Stadtbahn 16 Richtung Niehl um 08:26", substring = true)
+            compose.onNodeWithTag("adoptConnection").inColumn().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().isEmpty() }
+            // The tram 12 stays ahead; the guidance counts its stops on.
+            compose.onNodeWithTag("maneuverDistance").assertTextContains("Halte", substring = true)
+            assertTrue(said.last().text, said.last().text.startsWith("Neue Verbindung, Ankunft 08:33."))
+            assertEquals(listOf("12", "16"), application.navigation.state.value!!.connection!!.rides.map { it.line })
+            // The tram 12 arrives at 08:23, before the 16 leaves: nothing to warn about.
+            compose.onNodeWithTag("transitProblem").assertDoesNotExist()
+
+            // Before getting off, the transfer to the 16 (#230): the minutes from the 12's arrival to the 16's departure, both a minute late.
+            now = at(8, 17)
+            fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+            waitForText("maneuverDistance", "Gleich aussteigen")
+            waitForText("transferNext", "Umstieg 4\u00A0Min.")
+            compose.onNodeWithTag("transferNext").assertTextContains("ab 08:27", substring = true)
+            lineNumberIn("transferNext", "16").assertIsDisplayed()
+            // The transfer is in view whole, also across in the short column (#265).
+            assertWholeInView("transferNext")
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun withoutAnotherConnectionThePlanningOpensFromHere() {
+        cancelled = setOf("nv:t1")
+        val scenario = startGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("replanFailure", "Keine andere Verbindung gefunden.")
+            compose.onNodeWithTag("transitProblem").assertTextEquals("Stadtbahn 12 fällt aus.")
+            assertTrue(said.any { it.text == "Stadtbahn 12 fällt aus. Gerade keine neue Verbindung gefunden." })
+            // #268: closing is a cross at the top right of the block, the two ways on stand side by side from the left below the message.
+            val failure = compose.onNodeWithTag("replanFailure").getUnclippedBoundsInRoot()
+            val close = compose.onNodeWithTag("dismissReplan").assertContentDescriptionEquals("Schließen").getUnclippedBoundsInRoot()
+            val again = compose.onNodeWithTag("replanConnection").assertTextEquals("Erneut suchen").getUnclippedBoundsInRoot()
+            val planning = compose.onNodeWithTag("searchAgain").assertTextEquals("In der Planung suchen").getUnclippedBoundsInRoot()
+            assertTrue("Kreuz $close nicht oben rechts über $failure", close.bottom <= failure.top + 1.dp && close.right >= planning.right)
+            assertTrue("Kreuz kleiner als 48 dp: $close", close.right - close.left >= 47.5.dp && close.bottom - close.top >= 47.5.dp)
+            assertTrue("Knöpfe nicht nebeneinander unter der Meldung: $again $planning", again.top >= failure.bottom && planning.top == again.top &&
+                again.right <= planning.left && kotlin.math.abs((again.left - failure.left).value) <= 1f)
+            // Both ways on are in view without scrolling, also across in the short column, where they were under its foot (#265).
+            assertWholeInView("replanConnection")
+            assertWholeInView("searchAgain")
+            // The cross closes the search; the problem stays with "Neu berechnen", which searches again, as "Erneut suchen" does.
+            compose.onNodeWithTag("dismissReplan").inColumn().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanFailure").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("transitProblem").assertTextEquals("Stadtbahn 12 fällt aus.")
+            val before = searches.size
+            compose.onNodeWithTag("replanConnection").assertTextEquals("Neu berechnen").inColumn().performClick()
+            waitForText("replanFailure", "Keine andere Verbindung gefunden.")
+            compose.onNodeWithTag("replanConnection").inColumn().performClick()
+            compose.waitUntil(5_000) { searches.size >= before + 2 }
+            waitForText("replanFailure", "Keine andere Verbindung gefunden.")
+            compose.onNodeWithTag("searchAgain").inColumn().assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("maneuver").assertDoesNotExist()
+            compose.onNodeWithTag("modeTransit").assertIsSelected()
+            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Mein Standort", substring = true)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * #265: across, the stops up to the one to get off at stand one below the other in the column, in their order, instead of the
+     * short band; the head is a size larger than upright, and turning the phone keeps the stage. #291: at the usual font and at 1.3
+     * times its size the next stop and the exit are whole in view; where only two rows fit, the stop between gives way.
+     */
+    @Test fun acrossTheStopsInTheVehicleStandOneBelowTheOther() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        try {
+            for (scale in listOf("1.0", "1.3")) {
+                shell("settings put system font_scale $scale")
+                now = at(7, 58)
+                asked.clear()
+                val scenario = startGuidance()
+                try {
+                    stopsAcrossOneBelowTheOther(scenario, scale)
+                } finally {
+                    application.navigation.stop()
+                    scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                    scenario.close()
+                }
+            }
+        } finally {
+            shell("settings put system font_scale $fontScale")
+        }
+    }
+
+    /**
+     * #301: across, at 1.3 and twice the font size, each row of stops in the vehicle stands whole between the head (or the message
+     * below it) and the foot, or not at all: with and without a message, a few stops before the exit and just before getting off.
+     * Measured at the fixed parts, not at the scrolling rows (#265). Before, a row was cut through under the head.
+     */
+    @Test fun acrossAtLargeFontsEachStopRowStandsWholeOrNotAtAll() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        try {
+            for (scale in listOf("1.3", "2.0")) for (late in listOf(false, true)) {
+                shell("settings put system font_scale $scale")
+                now = at(7, 58)
+                asked.clear()
+                // Departing a minute late, the tram arrives five minutes late: the delay stands as a message below the head (#282).
+                arrivalDelays = if (late) mapOf("nv:t1" to 300L) else emptyMap()
+                val scenario = startGuidance()
+                try {
+                    compose.waitUntil(5_000) { asked.isNotEmpty() }
+                    now = at(8, 5)
+                    fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+                    waitForText("maneuverDistance", "Noch 3 Halte")
+                    compose.turnTo(scenario, across = true)
+                    waitForText("maneuverDistance", "Noch 3 Halte")
+                    if (late) compose.waitUntil(5_000) { compose.onAllNodesWithTag("guidanceMessage").fetchSemanticsNodes().isNotEmpty() }
+                    compose.waitForIdle()
+                    assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, unterwegs")
+                    now = at(8, 17)
+                    fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+                    waitForText("maneuverDistance", "Gleich aussteigen")
+                    compose.waitForIdle()
+                    assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, gleich aussteigen")
+                } finally {
+                    application.navigation.stop()
+                    scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                    scenario.close()
+                }
+            }
+        } finally {
+            arrivalDelays = emptyMap()
+            shell("settings put system font_scale $fontScale")
+        }
+    }
+
+    /**
+     * Fails where a row of the stop column is not whole in view: from below the head, or the message where one stands, or across with
+     * a large font where the head scrolls with the rows the top of the column, to the top of the foot. A row reaches 6 dp beyond its
+     * name above and below.
+     */
+    private fun assertStopRowsWhole(what: String) {
+        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode()
+        var parent = head.parent
+        while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+        val message = compose.onAllNodesWithTag("guidanceMessage").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.bottom
+        val from = listOfNotNull(if (parent != null) compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot.top else head.boundsInRoot.bottom, message).max()
+        val foot = (compose.onAllNodesWithTag("guidanceBand").fetchSemanticsNodes().firstOrNull() ?: compose.onNodeWithTag("navigationArrival").fetchSemanticsNode()).boundsInRoot.top
+        val margin = with(compose.onRoot().fetchSemanticsNode().layoutInfo.density) { 6.dp.toPx() }
+        val rows = listOf("stopColumnPassed", "stopColumnStop", "stopColumnFolded", "stopColumnExit").flatMap { tag ->
+            compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().map { node ->
+                Triple(node.config[SemanticsProperties.Text].joinToString(), node.positionInRoot.y - margin, node.positionInRoot.y + node.size.height + margin)
+            }
+        }
+        rows.forEach { (name, top, bottom) ->
+            assertTrue("$what: Haltezeile „$name“ bei $top..$bottom nicht ganz zwischen $from und $foot", top >= from - 1 && bottom <= foot + 1)
+        }
+        // Where a stop shows, the exit is among them: it goes last.
+        if (rows.isNotEmpty()) assertEquals("$what: Ausstieg unter den Halten ${rows.map { it.first }}", "Ebertplatz", rows.last().first)
+    }
+
+    private fun stopsAcrossOneBelowTheOther(scenario: ActivityScenario<MainActivity>, scale: String) {
+        compose.waitUntil(5_000) { asked.isNotEmpty() }
+        now = at(8, 5)
+        fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+        waitForText("maneuverDistance", "Noch 3 Halte")
+        compose.turnTo(scenario, across = false)
+        waitForText("maneuverDistance", "Noch 3 Halte")
+        val upright = headSize()
+        compose.onNodeWithTag("nextStops").assertIsDisplayed()
+        compose.onNodeWithTag("stopColumn").assertDoesNotExist()
+
+        compose.turnTo(scenario, across = true)
+        waitForText("maneuverDistance", "Noch 3 Halte")
+        compose.onNodeWithTag("guidanceColumn").assertIsDisplayed()
+        compose.onNodeWithTag("nextStops").assertDoesNotExist()
+        // TalkBack still hears every stop, also one that gives way.
+        compose.onNodeWithTag("stopColumn").assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+        fun rows(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() to it.positionInRoot.y }
+        val passed = rows("stopColumnPassed").singleOrNull()
+        val between = rows("stopColumnStop")
+        val exit = rows("stopColumnExit").single()
+        assertEquals("Ebertplatz", exit.first)
+        // Two stops ahead never fold into a row; where all four do not fit between head and foot, the passed stop gives way (#265),
+        // and where not even three fit, the stop between the next one and the exit (#291).
+        compose.onNodeWithTag("stopColumnFolded", useUnmergedTree = true).assertDoesNotExist()
+        val room = rowsArea().let { (from, to) -> to - from }
+        val stopsHeight = compose.onNodeWithTag("stopColumn").fetchSemanticsNode().size.height
+        val oneRow = exit.second - between.last().second
+        if (between.size == 1) {
+            assertEquals("$scale: nächster Halt", "Gottesweg", between.single().first)
+            assertEquals("$scale: gefahrener Halt trotz zu wenig Platz", null, passed)
+            assertTrue("$scale: Friesenplatz fehlt, obwohl drei Zeilen ($stopsHeight + $oneRow) in $room passen", stopsHeight + oneRow > room)
+        } else assertEquals("$scale: Halte", listOf("Gottesweg", "Friesenplatz"), between.map { it.first })
+        if (passed != null) assertEquals("Zollstockgürtel", passed.first)
+        else if (between.size == 2) assertTrue("$scale: Gefahrener Halt fehlt, obwohl vier Zeilen ($stopsHeight + $oneRow) in $room passen", stopsHeight + oneRow > room)
+        val tops = listOfNotNull(passed?.second) + between.map { it.second } + exit.second
+        assertEquals("$scale: Halte von oben nach unten: $tops", tops.sorted(), tops)
+        // The next stop and the exit are in view without scrolling; before, the exit lay half under the foot (#265) and at 1.3
+        // times the font size the next stop lay above the rows in view (#291).
+        assertWholeInView("stopColumnExit")
+        between.indices.forEach { assertWholeInView("stopColumnStop", it) }
+        if (passed != null) assertWholeInView("stopColumnPassed")
+        cutShort("stopColumnExit")?.let { fail("$scale: Ausstieg gekürzt: $it") }
+        // Across the head is a size larger; where that leaves the rows less than about two rows, as at 1.3 times the font size
+        // here, it gives up its larger size first (#265), but it is never smaller than upright.
+        if (scale == "1.0") assertTrue("Kopf quer ${headSize()} nicht größer als hochkant $upright", headSize() > upright)
+        else assertTrue("$scale: Kopf quer ${headSize()} kleiner als hochkant $upright", headSize() >= upright)
+        // The line band of the whole connection stays above the bar at the bottom, in the column.
+        val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+        val band = compose.onNodeWithTag("guidanceBand").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue("$scale: Band $band nicht in der Spalte $column", band.left >= column.left - 1 && band.right <= column.right + 1)
+    }
+
+    /** The font size of the large text in the head, in pixels as laid out. */
+    private fun headSize() = mutableListOf<TextLayoutResult>().also {
+        compose.onNodeWithTag("maneuverDistance").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+    }.single().layoutInput.let { with(it.density) { it.style.fontSize.toPx() } }
+
+    /** The line number [line] drawn inside the node tagged [tag]. */
+    private fun lineNumberIn(tag: String, line: String) =
+        compose.onNode(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+
+    /** The colour of the head beside its text, at its right edge halfway down. */
+    private fun headColour(): Int = compose.onNodeWithTag("maneuver").captureToImage().asAndroidBitmap().let { it.getPixel(it.width - 3, it.height / 2) }
+
+    private fun sameColour(a: Int, b: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 0xff) - (b shr it and 0xff)) <= 3 }
+
+    /** Waits until the head is filled with [rgb]. */
+    private fun waitForHead(rgb: Int, what: String) {
+        var seen = 0
+        runCatching { compose.waitUntil(5_000) { headColour().also { seen = it }.let { sameColour(it, rgb) } } }
+            .onFailure { throw AssertionError("Kopf $what: ${Integer.toHexString(seen)} statt ${Integer.toHexString(rgb)}", it) }
+    }
+
+    /** The middle of the rider's dot on the line band at the bottom, and the bounds of the pill of [line] there. */
+    private fun bandDot() = compose.onNode(hasTestTag("bandHere") and hasAnyAncestor(hasTestTag("guidanceBand")), useUnmergedTree = true)
+        .getUnclippedBoundsInRoot().let { (it.left + it.right) / 2 }
+    private fun bandPill(line: String) = lineNumberIn("guidanceBand", line).getUnclippedBoundsInRoot()
+
+    /**
+     * #230: on foot the head is the ink banner, at the stop and in the tram it takes the tram's line colour, and the rider's dot on
+     * the line band at the bottom moves on with each stage: on the walk before the tram's pill, at its start while waiting, inside it
+     * while riding, and further along it once the stops are passed.
+     */
+    @Test fun theHeadTakesTheLineColourAndTheDotMovesAlongTheBand() {
+        val scenario = startGuidance()
+        try {
+            val palette = paletteOf(scenario)
+            val tram = 0xff000000.toInt() or modeColor("TRAM")
+            compose.waitUntil(5_000) { asked.isNotEmpty() }
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+            waitForHead(palette.banner.toArgb(), "zu Fuß")
+            val walking = bandDot()
+            assertTrue("Punkt zu Fuß $walking vor der 12 ${bandPill("12")}", walking < bandPill("12").left)
+
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            waitForHead(tram, "an der Haltestelle")
+            compose.waitUntil(5_000) { bandDot() > walking }
+            val waiting = bandDot()
+            assertTrue("Punkt an der Haltestelle $waiting am Anfang der 12 ${bandPill("12")}", waiting <= bandPill("12").left + 1.dp)
+
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            waitForText("maneuverDistance", "Noch 3 Halte")
+            waitForHead(tram, "in der Bahn")
+            compose.waitUntil(5_000) { bandDot() > waiting }
+            val riding = bandDot()
+            assertTrue("Punkt in der Bahn $riding in der 12 ${bandPill("12")}", riding > bandPill("12").left && riding < bandPill("12").right)
+
+            now = at(8, 17)
+            fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+            waitForText("maneuverDistance", "Gleich aussteigen")
+            compose.waitUntil(5_000) { bandDot() > riding }
+            // Both stops between are behind: the dot stands in the last third of the pill, between Friesenplatz and Ebertplatz.
+            val pill = bandPill("12")
+            assertTrue("Punkt vor dem Ausstieg ${bandDot()} im letzten Drittel der 12 $pill", bandDot() >= pill.left + (pill.right - pill.left) * 2 / 3 - 1.dp)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * #230: a delay at the destination stands as a warning row below the head, not in it, with "Neu berechnen", which searches the rest
+     * of the way again; the ride walked to shows the same delay beside its departure.
+     */
+    @Test fun aDelayStandsBelowTheHeadWithANewSearch() {
+        delays = mapOf("nv:t1" to 300L)
+        replacement = later()
+        val scenario = startGuidance()
+        try {
+            val palette = paletteOf(scenario)
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("transitDelay", "+5\u00A0Min.\u00A0· Ankunft später")
+            // In view with its button, also across in the short column (#265).
+            assertWholeInView("replanDelay")
+            compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("+5\u00A0Min.")
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")
+            waitForHead(palette.banner.toArgb(), "zu Fuß trotz Verspätung")
+            compose.onNodeWithTag("replanDelay").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(home, searches.last())
+            compose.onNodeWithTag("replanOption").assertTextContains("Stadtbahn 16 Richtung Niehl", substring = true)
+            // While the search shows, the delay row gives way to it.
+            compose.onNodeWithTag("transitDelay").assertDoesNotExist()
+        } finally {
+            scenario.close()
+        }
+    }
+}

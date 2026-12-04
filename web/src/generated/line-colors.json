@@ -1,0 +1,20 @@
+{
+"modes":{"RAIL/LONG_DISTANCE":"#a3122a","RAIL/SUBURBAN":"#1f7a3a","RAIL":"#006e7a","SUBWAY":"#1456b8","TRAM":"#d4007a","BUS":"#7a3fa0","COACH":"#7a3fa0","FERRY":"#0a75a3","*":"#5a6068"},
+"cases":[
+  {"mode":"RAIL","service":"REGIONAL","color":"#c00000","textColor":"#ffffff","background":"#c00000","content":"#ffffff","edgedLight":false,"edgedDark":false},
+  {"mode":"RAIL","service":null,"color":"#ffc82e","textColor":"#000000","background":"#ffc82e","content":"#000000","edgedLight":true,"edgedDark":false},
+  {"mode":"RAIL","service":null,"color":"#ff6418","textColor":"#ffffff","background":"#ff6418","content":"#111418","edgedLight":true,"edgedDark":false},
+  {"mode":"RAIL","service":null,"color":"#ffc82e","textColor":null,"background":"#ffc82e","content":"#111418","edgedLight":true,"edgedDark":false},
+  {"mode":"RAIL","service":null,"color":"#0066ad","textColor":null,"background":"#0066ad","content":"#ffffff","edgedLight":false,"edgedDark":false},
+  {"mode":"TRAM","service":null,"color":null,"textColor":"#d4007a","background":"#d4007a","content":"#ffffff","edgedLight":false,"edgedDark":false},
+  {"mode":"BUS","service":null,"color":"#000000","textColor":null,"background":"#000000","content":"#ffffff","edgedLight":false,"edgedDark":true},
+  {"mode":"BUS","service":null,"color":"#ffffff","textColor":null,"background":"#ffffff","content":"#111418","edgedLight":true,"edgedDark":false},
+  {"mode":"BUS","service":null,"color":"#777777","textColor":null,"background":"#777777","content":"#000000","edgedLight":false,"edgedDark":false},
+  {"mode":"BUS","service":null,"color":"#816da6","textColor":null,"background":"#816da6","content":"#000000","edgedLight":false,"edgedDark":false},
+  {"mode":"BUS","service":null,"color":"#00ff00","textColor":null,"background":"#00ff00","content":"#111418","edgedLight":true,"edgedDark":false},
+  {"mode":"BUS","service":null,"color":"#2a2f35","textColor":null,"background":"#2a2f35","content":"#ffffff","edgedLight":false,"edgedDark":true},
+  {"mode":"RAIL","service":"LONG_DISTANCE","color":null,"textColor":null,"background":"#a3122a","content":"#ffffff","edgedLight":false,"edgedDark":false},
+  {"mode":"RAIL","service":"SUBURBAN","color":null,"textColor":null,"background":"#1f7a3a","content":"#ffffff","edgedLight":false,"edgedDark":false},
+  {"mode":"GONDOLA","service":null,"color":null,"textColor":null,"background":"#5a6068","content":"#ffffff","edgedLight":false,"edgedDark":false}
+]
+}

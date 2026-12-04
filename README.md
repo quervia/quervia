@@ -1,0 +1,92 @@
+# Quervia
+
+Maps and routes for Germany without tracking: search, bicycle, car and public transport with live delays, as an
+Android app (with Android Auto), as a website at [quervia.de](https://quervia.de), and as a backend anyone can run on
+their own server.
+
+- **Own services only.** The app and the website talk to one gateway, which answers from its own map tiles, search
+  index and routers. No Google services, no analytics, no accounts, no third-party fallbacks.
+- **Nothing kept.** The server writes no access logs and stores no searches or routes; favourites and recent places stay
+  on the device. Details: [docs/operations-privacy.md](docs/operations-privacy.md) (German).
+- **Open data.** OpenStreetMap, the national timetable data of DELFI e.V., realtime feeds and bike sharing data, see
+  [Data](#data).
+
+Quervia is a non-commercial project, free of charge and without ads. Most documentation and all user-facing text are
+German; code, comments and this README are English.
+
+## Repository
+
+| Folder | What | Stack |
+| --- | --- | --- |
+| [`app/`](app) | Android app `de.quervia.app` (min. Android 8, target 16), Android Auto | Kotlin, Jetpack Compose, MapLibre Native |
+| [`backend/`](backend) | Gateway, data builds and the Docker Compose stack: tiles, search, bicycle, car and transit routing, realtime, bike sharing | Python, Docker, Caddy, Martin, Photon, GraphHopper, MOTIS |
+| [`web/`](web) | Website: map, search, routes, imprint and privacy page | TypeScript, Vite, MapLibre GL JS |
+| [`tools/`](tools) | Measurement and fixture scripts for transit and bike sharing | Python |
+| [`docs/`](docs) | Hosting, privacy in operation, critical flows and their tests, brand | Markdown (German) |
+
+App, website and gateway share one API and usually change together, which is why they live in one repository. The
+backend runs on its own; see [backend/README.md](backend/README.md).
+
+## Getting started
+
+**Backend.** Needs Docker Compose and, for all of Germany, a server with 32 GB RAM and about 250 GB SSD.
+[backend/README.md](backend/README.md) walks through the first data build.
+
+**App.** JDK 17 and the Android SDK (platform 36). Point the app at your backend when building:
+
+```sh
+./gradlew assembleDebug                                   # talks to http://127.0.0.1:18750
+adb reverse tcp:18750 tcp:18750                           # a backend on your machine, reached from a device or emulator
+./gradlew assembleRelease -PopenMapsEndpoint=https://api.example.org
+```
+
+The endpoint can also be changed in the app. Release builds are signed with the key named in a `keystore.properties`
+you keep outside the repository (`app/build.gradle.kts`), otherwise with the debug key.
+
+**Website.** Node.js 22. The imprint and the privacy page name the operator from `web/operator.json`; copy
+`web/operator.example.json` and fill in your own details.
+
+```sh
+cp web/operator.example.json web/operator.json            # then edit it
+npm --prefix web ci && npm --prefix web run dev            # http://localhost:5173, /api goes to 127.0.0.1:18750
+npm --prefix web run build                                 # web/dist, served by backend/Caddyfile
+```
+
+## Checks
+
+```sh
+python3 -m unittest discover -s backend/tests
+./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+./gradlew connectedDebugAndroidTest                        # with an emulator; the tests clear the app's saved places
+QUERVIA_EXAMPLE_OPERATOR=1 npm --prefix web run build && web/tests/e2e.sh   # website and proxy, needs Docker
+```
+
+CI runs the first, second and fourth line for every pull request. The critical flows and the tests that guard them
+are listed in [docs/feature-map.md](docs/feature-map.md).
+
+## Data
+
+The repository contains no map, timetable or search data. A backend downloads and builds its own from public sources:
+OpenStreetMap (ODbL), OpenMapTiles tiles from OpenFreeMap, timetables of DELFI e.V. via gtfs.de (CC BY 4.0) with
+gtfs.de realtime (CC BY-SA 4.0), DB-IP Lite (CC BY 4.0) for a rough start position, and bike sharing from nextbike and
+Call a Bike via MobiData BW. Who runs an instance has to credit them where their data is shown; the app and the website
+do. Details: [NOTICE](NOTICE).
+
+## Contributing
+
+Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Security problems go to
+the address in [SECURITY.md](SECURITY.md), not to a public issue.
+
+Comments like `(#238)` in the code refer to the project's internal tracker, not to issues of this repository.
+
+## License
+
+The code is licensed under the [GNU Affero General Public License 3.0](LICENSE). If you run a modified version as a
+service, its users are entitled to its source. The name Quervia and its logo are not part of that licence; forks use
+their own ([TRADEMARK.md](TRADEMARK.md)).
+
+## Auf Deutsch
+
+Quervia ist eine Karten- und Routen-App für Deutschland ohne Tracking: Suche, Fahrrad, Auto und ÖPNV mit Echtzeit, als
+Android-App, als Website [quervia.de](https://quervia.de) und als Backend zum Selbstbetreiben. Der Code steht unter der
+AGPL-3.0. Fehler und Wünsche gern als Issue, auf Deutsch oder Englisch.

@@ -1,0 +1,35 @@
+# Germany-wide bicycle routing; built by data_release.py, served by the bicycle service. No request log, no file log.
+graphhopper:
+  datareader.file: /source/bicycle.osm.pbf
+  graph.location: /graph
+  profiles:
+    - name: bike
+      custom_model_files: [bike.json]
+  # Precomputed shortcuts: measured 0.13 s for 1,000 km on the VPS, at the price of a fixed profile.
+  profiles_ch:
+    - profile: bike
+  profiles_lm: []
+  graph.encoded_values: bike_priority, bike_access, roundabout, bike_average_speed, bike_road_access, foot_road_access, mtb_rating, hike_rating, country, road_class
+  import.osm.ignored_highways: motorway,motorway_link
+  prepare.min_network_size: 200
+  prepare.subnetworks.threads: 4
+  prepare.ch.threads: 4
+  routing.snap_preventions_default: tunnel, bridge, ferry
+  routing.non_ch.max_waypoint_distance: 1000000
+  graph.dataaccess.default_type: RAM_STORE
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      bind_host: 0.0.0.0
+  request_log:
+    appenders: []
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: 127.0.0.1
+logging:
+  level: WARN
+  appenders:
+    - type: console
+      time_zone: UTC

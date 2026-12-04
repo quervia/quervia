@@ -1,0 +1,216 @@
+package de.quervia.app
+
+import android.os.ParcelFileDescriptor
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
+
+/** What a screen reader announces and how the flow holds up with large system fonts; only the planning boundary is fixed. */
+@RunWith(AndroidJUnit4::class)
+class AccessibilityFlowTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    @Before fun withoutLocation() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation }
+    @After fun locationBack() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null }
+
+    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
+    private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
+    private fun at(hour: Int, minute: Int): Instant = LocalDateTime.of(2026, 11, 18, hour, minute).atZone(PlanningZone).toInstant()
+    private val campus = TransitStop("Bonn UN Campus", "1")
+    private val hbf = TransitStop("Köln Hbf", "4")
+    private val connections = listOf(
+        TransitConnection(at(8, 2), at(9, 5), listOf(
+            TransitLeg("RAIL", null, null, "RB 26", "Köln-Mülheim", campus, hbf, at(8, 10), at(8, 40), 25_000.0, listOf(bonn.point, zoo.point)),
+            TransitLeg("TRAM", "18", null, null, "Thielenbruch", hbf, null, at(8, 49), at(9, 5), 3_000.0, listOf(zoo.point, bonn.point)),
+        )),
+        TransitConnection(at(8, 20), at(9, 21), listOf(
+            TransitLeg("TRAM", "16", null, null, null, null, null, at(8, 20), at(9, 21), 27_000.0, listOf(bonn.point, zoo.point)),
+        )),
+    )
+    private var fontScale = "1.0"
+
+    private fun shell(command: String) =
+        String(ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }).trim()
+
+    @Before fun setUp() {
+        fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
+        application.testService = object : PlanningService {
+            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override suspend fun search(query: String) = listOf(if (query.startsWith("Bonn")) bonn else zoo)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
+            override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean) = connections
+        }
+    }
+
+    @After fun reset() {
+        shell("settings put system font_scale $fontScale")
+        application.testService = null
+        application.testClock = null
+    }
+
+    private fun launchAndPlan(): ActivityScenario<MainActivity> {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+        for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
+            compose.onNodeWithTag(field).performTextInput(query)
+            compose.onNodeWithTag(field).performImeAction()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodesWithTag("searchResult")[0].performScrollTo().performClick()
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+        return scenario
+    }
+
+    private fun unnamedControls(): List<String> = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().filter { node ->
+        val config = node.config
+        val spoken = listOfNotNull(
+            config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text },
+            config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
+            config.getOrNull(SemanticsProperties.EditableText)?.text,
+            config.getOrNull(SemanticsActions.OnClick)?.label,
+        ) + node.children.mapNotNull { child -> child.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } }
+        spoken.all { it.isBlank() }
+    }.map(SemanticsNode::toString)
+
+    @Test fun everyControlIsNamedAndSelectionIsAnnounced() {
+        val scenario = launchAndPlan()
+        try {
+            assertEquals(emptyList<String>(), unnamedControls())
+            compose.onNodeWithTag("modeBicycle").assertIsSelected()
+            compose.onNodeWithTag("modeTransit").assertIsNotSelected().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 2 }
+            val first = compose.onAllNodesWithTag("connection")[0]
+            first.assert(SemanticsMatcher("names its action") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Fahrt ansehen" })
+            first.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
+            first.performScrollTo().performClick()
+            // The chosen trip (#211): its head is a heading, the way back and every control are named.
+            compose.onNodeWithTag("tripHead").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+            compose.onNodeWithTag("closeConnection").assertContentDescriptionEquals("Zurück zu den Verbindungen")
+            assertEquals(emptyList<String>(), unnamedControls())
+            compose.onNodeWithTag("closeConnection").performClick()
+            compose.onNodeWithTag("toggleFavorite").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "kein Favorit"))
+            // The saved destinations are part of editing start and destination, which the header opens (#209).
+            compose.onNodeWithTag("routeHeader").performClick()
+            assertEquals(emptyList<String>(), unnamedControls())
+            compose.onNodeWithTag("destinationField").performClick()
+            compose.onNodeWithTag("savedList").assertIsDisplayed()
+            assertEquals(emptyList<String>(), unnamedControls())
+            compose.onNodeWithTag("closeSearch").performClick()
+            compose.onNodeWithTag("closeEditing").performClick()
+            compose.transitTimeInView().performClick()
+            compose.onNodeWithTag("timeArrive").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton))
+            assertEquals(emptyList<String>(), unnamedControls())
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * #298: across at 1.3 times the font size the panel below the fields is hardly higher than "Hinweise". A tap on it brings the
+     * notes into view, the first of them whole, instead of folding them out below the panel's edge with only the arrow turning.
+     */
+    @Test fun acrossWithALargeFontTheOpenedNotesComeIntoView() {
+        shell("settings put system font_scale 1.3")
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+            compose.waitUntil(10_000) {
+                val size = java.util.concurrent.atomic.AtomicReference<IntArray>()
+                scenario.onActivity { size.set(intArrayOf(it.window.decorView.width, it.window.decorView.height)) }
+                size.get()[0] > size.get()[1]
+            }
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            // Only the destination: the fields stay open above the panel, which leaves it low.
+            compose.onNodeWithTag("destinationField").performTextInput("Köln Zoo")
+            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodesWithTag("searchResult")[0].performScrollTo().performClick()
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.onNodeWithTag("planColumn").assertIsDisplayed()
+            compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
+            compose.waitForIdle()
+            // Measured unclipped: the whole first note within the panel's window.
+            val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
+            val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
+            assertTrue("first note $notice whole in the panel $panel", notice.first >= panel.first && notice.second <= panel.second)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun twiceTheSystemFontSizeKeepsEveryStepReachable() {
+        shell("settings put system font_scale 2.0")
+        val scenario = launchAndPlan()
+        try {
+            compose.onNodeWithTag("routeDuration").assertIsDisplayed()
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
+            compose.onAllNodesWithTag("connection")[1].performScrollTo().assertIsDisplayed().performClick()
+            // The trip's band scrolls between its head and "Begleiten", which stays reachable at the bottom edge (#211).
+            compose.onNodeWithTag("rideLine", useUnmergedTree = true).performScrollTo().assertIsDisplayed().assertTextContains("Stadtbahn 16", substring = true)
+            compose.onNodeWithTag("guideConnection").assertIsDisplayed()
+            compose.onNodeWithTag("closeConnection").assertIsDisplayed().performClick()
+            compose.transitTimeInView().assertIsDisplayed().performClick()
+            compose.onNodeWithTag("timeDepart").performScrollTo().performClick()
+            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
+            compose.onNodeWithTag("confirmTime").assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("transitTime").performScrollTo().assert(hasContentDescription("Abfahrt Do 19.11.", substring = true))
+            compose.onNodeWithTag("toggleFavorite").assertIsDisplayed()
+            compose.onNodeWithTag("swapEndpoints").assertIsDisplayed()
+            // The switch grows with the font instead of cutting the durations.
+            for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) compose.onNodeWithTag(tag).assertIsDisplayed()
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34 Std.")
+            compose.onNodeWithTag("modeBicycle").performClick()
+            compose.onNodeWithTag("startNavigation").performScrollTo().assertIsDisplayed()
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun theHeaderAndTheSwitchSayWhatTheyDo() {
+        val scenario = launchAndPlan()
+        try {
+            compose.onNodeWithTag("closeRoute").assertContentDescriptionEquals("Route schließen")
+            compose.onNodeWithTag("swapEndpoints").assertContentDescriptionEquals("Start und Ziel tauschen")
+            compose.onNodeWithTag("routeHeader")
+                .assert(SemanticsMatcher("names its action") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Start und Ziel ändern" })
+            // The switch is a group of tabs; "Bahn" is read out as bus and train, a duration still loading or missing says so.
+            for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
+                compose.onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab))
+            }
+            compose.onNodeWithTag("modeTransit").assertContentDescriptionContains("Bus und Bahn", substring = true)
+            // The test service plans no cars: the car field stays, without a duration.
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("modeCarDuration") and hasContentDescription("keine Route"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
+            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1:34 Std.", substring = true)
+            compose.onNodeWithTag("routeNotes").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt")).performClick()
+            compose.onNodeWithTag("routeNotes").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "aufgeklappt"))
+            assertEquals(emptyList<String>(), unnamedControls())
+        } finally {
+            scenario.close()
+        }
+    }
+}

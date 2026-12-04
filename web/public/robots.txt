@@ -1,0 +1,6 @@
+# Public since #127; the tester download page and its APKs stay behind a password and out of search engines.
+User-agent: *
+Disallow: /app$
+Disallow: /app.html
+Disallow: /app/
+Disallow: /downloads/

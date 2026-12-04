@@ -1,0 +1,25 @@
+{
+ "request": {
+  "path": "/api/v6/stoptimes",
+  "params": {
+   "stopId": "nv_5zu5",
+   "time": "2026-12-06T06:00:00Z",
+   "n": "8"
+  }
+ },
+ "status": 200,
+ "ms": 1,
+ "body": {
+  "stopTimes": [],
+  "place": {
+   "name": "Chempark Löwe, Leverkusen",
+   "stopId": "nv_5zu5",
+   "parentId": "nv_6tkg",
+   "lat": 51.0149,
+   "lon": 6.991853000000001,
+   "vertexType": "TRANSIT"
+  },
+  "previousPageCursor": "",
+  "nextPageCursor": ""
+ }
+}

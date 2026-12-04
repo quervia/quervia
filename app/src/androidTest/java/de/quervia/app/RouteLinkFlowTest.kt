@@ -1,0 +1,135 @@
+package de.quervia.app
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.time.ZonedDateTime
+import java.util.Collections
+
+/** A route sent from the website (#126) as https://quervia.de/route#… opens planned in the app, cold or while it runs. */
+@RunWith(AndroidJUnit4::class)
+class RouteLinkFlowTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
+    private val transit = Collections.synchronizedList(mutableListOf<Pair<Endpoint, Endpoint>>())
+
+    // As written by the website (web/tests/share.spec.ts).
+    private val zooToDom = "https://quervia.de/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle"
+    private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit"
+
+    private fun clearStore() = application.getSharedPreferences("destinations", Context.MODE_PRIVATE).edit().clear().commit()
+
+    @Before fun setUp() {
+        clearStore()
+        application.testLocation = NoLocation
+        application.testService = object : PlanningService {
+            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override suspend fun search(query: String) = emptyList<Place>()
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
+                routes += start to destination
+                return BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
+            }
+            override suspend fun transitConnections(start: Endpoint, destination: Endpoint, time: ZonedDateTime, arriveBy: Boolean,
+                                                    regionalOnly: Boolean): List<TransitConnection> {
+                transit += start to destination
+                return emptyList()
+            }
+        }
+    }
+
+    @After fun tearDown() {
+        application.testService = null
+        application.testLocation = null
+        clearStore()
+    }
+
+    private fun link(address: String) = Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)
+
+    /** As a browser or the camera opens a link: from outside, in a new task. */
+    private fun open(address: String) =
+        application.startActivity(link(address).setClass(application, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    private fun waitForMap() =
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun theSystemHandsRouteLinksToThisApp() {
+        // The manifest's filter, which App Links verification (quervia.de/.well-known/assetlinks.json) then makes the default.
+        val handler = application.packageManager.resolveActivity(link(zooToDom).setPackage(application.packageName), 0)
+        assertNotNull(handler)
+        assertEquals(MainActivity::class.java.name, handler!!.activityInfo.name)
+        assertEquals(null, application.packageManager.resolveActivity(link("https://quervia.de/").setPackage(application.packageName), 0))
+    }
+
+    @Test fun aLinkOpensTheAppWithTheRoutePlanned() {
+        val scenario = ActivityScenario.launch<MainActivity>(link(zooToDom).setClass(application, MainActivity::class.java))
+        try {
+            waitForMap()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Kölner Zoo")
+            compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Kölner Dom")
+            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertIsDisplayed()
+            compose.onNodeWithTag("routeDuration").assertIsDisplayed()
+            assertEquals(listOf(MapPoint(50.9584, 6.9739) to MapPoint(50.9413, 6.9583)), routes.toList())
+            // Turning the phone or switching the design rebuilds the screen; the link is not applied again.
+            scenario.recreate()
+            waitForMap()
+            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Kölner Zoo")
+            compose.onNodeWithTag("routeDuration").assertIsDisplayed()
+            assertEquals(1, routes.size)
+            // Like a destination chosen here, it becomes a recent one; the saved destinations come with the fields.
+            compose.onNodeWithTag("routeHeader").performClick()
+            compose.onNodeWithTag("destinationField").performClick()
+            compose.onNodeWithTag("recentDestination").assertTextContains("Kölner Dom")
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun aLinkWhileTheAppRunsReplacesTheRouteInTheSameScreen() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            waitForMap()
+            compose.onNodeWithTag("startField").assertDoesNotExist()
+            var running: android.app.Activity? = null
+            scenario.onActivity { running = it }
+            open(hbfToDom)
+            compose.waitUntil(10_000) { transit.isNotEmpty() }
+            compose.onNodeWithTag("modeTransit").assertIsSelected()
+            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Köln Hbf")
+            // The station mark travels along, so transit starts at the trains.
+            assertEquals(listOf(Endpoint(MapPoint(50.9429, 6.9589), "Köln Hbf", station = true) to Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")), transit.toList())
+            // The running screen took the link; no second copy of the app opened over it.
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                assertEquals(listOf(running), ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).toList())
+            }
+
+            // Without a start the app asks for one (the own position is not allowed in this test) and plans nothing.
+            compose.waitUntil(5_000) { routes.size == 1 }
+            val asked = routes.toList()
+            open("https://quervia.de/route#to=50.9584%2C6.9739&toName=K%C3%B6lner+Zoo")
+            compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("destinationField").assertTextContains("Kölner Zoo") }.isSuccess }
+            compose.onNodeWithTag("modeBicycle").assertIsSelected()
+            compose.onNodeWithTag("startField").assert(!hasText("Köln Hbf", substring = true))
+            assertEquals(asked, routes.toList())
+        } finally {
+            scenario.close()
+        }
+    }
+}

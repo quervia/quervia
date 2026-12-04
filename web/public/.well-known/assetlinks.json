@@ -1,0 +1,26 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "de.quervia.app",
+      "sha256_cert_fingerprints": [
+        "8A:C6:55:B2:C3:EB:AA:1A:7A:C7:B7:C1:CE:8D:D5:9D:49:7E:DB:76:D1:2B:BF:48:E6:23:7F:7D:4A:31:2F:FA"
+      ]
+    }
+  },
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "de.quervia.app.dev",
+      "sha256_cert_fingerprints": [
+        "93:7E:63:49:CA:04:F1:9E:D7:B9:E9:BF:37:F6:29:4D:1B:C9:87:75:12:29:FA:2E:B8:B3:70:57:60:38:3C:55"
+      ]
+    }
+  }
+]

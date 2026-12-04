@@ -1,0 +1,24 @@
+# Stands in for the gateway (backend/server.py) in web/tests/e2e.sh: answers like it, echoes what it received.
+{
+	admin off
+}
+
+:8080 {
+	header Content-Type application/json
+	header Cache-Control no-store
+	respond /tiles/14/0/0 `{"error": "rate_limited"}` 429
+	respond /tiles/* `{"path": "{path}"}` 200
+	respond /search `{"places": [{"name": "Stub-Ort", "locality": "Köln", "category": "place", "type": "square", "lat": 50.94, "lon": 6.96}]}` 200
+	@route {
+		method POST
+		path /route
+	}
+	respond @route `{"coordinates": [[6.96, 50.94], [6.965, 50.945], [6.97, 50.95]], "meters": 1500, "seconds": 600, "steps": [{"turn": "DEPART", "street": "Stub-Weg", "at": [6.96, 50.94], "meters": 800}, {"turn": "RIGHT", "street": "Stub-Straße", "at": [6.965, 50.945], "meters": 700}]}` 200
+	@transit {
+		method POST
+		path /transit
+	}
+	respond @transit `{"schedule": "planned", "connections": [{"departure": 1795716000000, "arrival": 1795717200000, "legs": [{"mode": "RAIL", "line": "Stub 1", "lineName": null, "tripName": null, "headsign": "Stub-Ende", "from": {"name": "Stub-Halt", "platform": "1", "id": "stub:1"}, "to": {"name": "Stub-Ende", "platform": null, "id": "stub:2"}, "departure": 1795716000000, "arrival": 1795717200000, "departureDelay": null, "arrivalDelay": null, "cancelled": false, "meters": 9000, "coordinates": [[6.96, 50.94], [6.97, 50.95]], "steps": [], "stops": [], "trip": "stub-trip", "serviceDate": "2026-11-26"}]}]}` 200
+	respond /status `{"maintenance": false, "release": {"id": "e2e-stub"}, "path": "{path}"}` 200
+	respond `{"error": "not_found", "path": "{path}", "forwardedFor": "{header.X-Forwarded-For}"}` 404
+}

@@ -1,0 +1,63 @@
+{
+ "request": {
+  "path": "/api/v6/plan",
+  "params": {
+   "fromPlace": "52.5219,13.4132",
+   "toPlace": "50.9413,6.9583",
+   "time": "2026-12-02T07:00:00Z",
+   "detailedTransfers": "true",
+   "detailedLegs": "true",
+   "numItineraries": "5",
+   "language": "de"
+  }
+ },
+ "status": 200,
+ "ms": 40,
+ "body": {
+  "requestParameters": {},
+  "debugOutput": {
+   "algorithm": 1,
+   "direct": 1,
+   "execute_time": 5,
+   "fares": 0,
+   "fastest_direct": 0,
+   "fp_update_prevented_by_lower_bound": 0,
+   "interval_extensions": 0,
+   "lb_time": 1,
+   "n_dest_offsets": 36,
+   "n_earliest_arrival_updated_by_footpath": 0,
+   "n_earliest_arrival_updated_by_route": 0,
+   "n_earliest_trip_calls": 0,
+   "n_events_skipped_by_early_termination": 0,
+   "n_execute_bwd": 0,
+   "n_execute_fwd": 1,
+   "n_footpaths_visited": 0,
+   "n_routes_visited": 0,
+   "n_routing_time": 0,
+   "n_start_offsets": 0,
+   "n_td_dest_offsets": 0,
+   "n_td_start_offsets": 0,
+   "prepare": 17,
+   "prepare_backward_WALK": 17,
+   "prepare_forward_WALK": 0,
+   "route_update_prevented_by_lower_bound": 0,
+   "search_interval_reduction_by_early_termination": 0
+  },
+  "from": {
+   "name": "START",
+   "lat": 52.5219,
+   "lon": 13.4132,
+   "vertexType": "NORMAL"
+  },
+  "to": {
+   "name": "END",
+   "lat": 50.9413,
+   "lon": 6.9583,
+   "vertexType": "NORMAL"
+  },
+  "direct": [],
+  "itineraries": [],
+  "previousPageCursor": "EARLIER|1796194800",
+  "nextPageCursor": "LATER|1796194800"
+ }
+}

@@ -1,0 +1,53 @@
+/*
+ * Colours of the app's Theme.kt (Palette, light and dark): map grey, white surfaces and ink. There is no brand colour; the
+ * accent is the ink that controls are drawn in. Colour belongs to what runs and to states (live, warn, transfer).
+ */
+@import "./fonts.css";
+
+:root {
+  color-scheme: light;
+  --ground: #efefeb;
+  --surface: #ffffff;
+  --text: #111418;
+  --muted: #5a6068;
+  --accent: #111418;
+  --on-accent: #ffffff;
+  --line: #e0e1dd;
+  /* The outline of a surface over the map: layers are told apart by tone and this edge, not by shadows. */
+  --edge: #c3c6c1;
+  /* The edge of a control (buttons with an edge, chips, inputs): at least 3:1 on the surface, unlike the quiet edge and line (#242). */
+  --control: #81868d;
+  --track: #eeefeb;
+  --live: #0a6b35;
+  --warn: #b42318;
+  --warn-surface: #fbeceb;
+  --transfer: #8a4b00;
+  --transfer-surface: #fff1dc;
+  --walk: #8e9399;
+  --banner: #111418;
+  /* The app's Barlow, with the system's sans as long as it loads. Figures are tabular everywhere: times stand below each other. */
+  --font: "Barlow", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-numbers: "Barlow Semi Condensed", "Barlow", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #101316;
+    --surface: #20252b;
+    --text: #f1f2f3;
+    --muted: #a3a9b0;
+    --accent: #f1f2f3;
+    --on-accent: #101316;
+    --line: #363c44;
+    --edge: #4a515b;
+    --control: #6f7680;
+    --track: #171b1f;
+    --live: #6fd49a;
+    --warn: #ff8a7a;
+    --warn-surface: #3a2220;
+    --transfer: #f5b25a;
+    --transfer-surface: #33281a;
+    --walk: #7d848c;
+    --banner: #2c323a;
+  }
+}

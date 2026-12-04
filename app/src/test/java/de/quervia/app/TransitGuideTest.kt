@@ -1,0 +1,413 @@
+package de.quervia.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDateTime
+
+class TransitGuideTest {
+    private fun at(hour: Int, minute: Int, second: Int = 0): Instant = LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
+    private val home = MapPoint(50.9060, 6.9440)
+    private val a = MapPoint(50.9050, 6.9440)
+    private val b = MapPoint(50.9510, 6.9594)
+    private val c = MapPoint(50.9517, 6.9604)
+    private val d = MapPoint(50.9661, 6.9878)
+    private val goal = MapPoint(50.9620, 6.9900)
+    private val stopA = TransitStop("Zollstockgürtel", "1", "nv:a")
+    private val stopB = TransitStop("Ebertplatz", null, "nv:b")
+    private val stopC = TransitStop("Ebertplatz", "2", "nv:c")
+    private val stopD = TransitStop("Slabystr.", null, "nv:d")
+    private val connection = TransitConnection(at(16, 58), at(17, 49), listOf(
+        TransitLeg("WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 3), 111.0, listOf(home, a),
+            steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))),
+        TransitLeg("TRAM", "12", null, null, "Merkenich", stopA, stopB, at(17, 3), at(17, 22), 6_000.0, listOf(a, b),
+            stops = listOf(PassedStop("Gottesweg", a, at(17, 6)), PassedStop("Rudolfplatz", a, at(17, 10)), PassedStop("Friesenplatz", b, at(17, 15))),
+            trip = "nv:t1", serviceDate = "2026-11-24"),
+        TransitLeg("WALK", null, null, null, null, stopB, stopC, at(17, 22), at(17, 23), 30.0, listOf(b, c)),
+        TransitLeg("TRAM", "18", null, null, "Thielenbruch", stopC, stopD, at(17, 34), at(17, 41), 2_500.0, listOf(c, d),
+            stops = listOf(PassedStop("Zoo/Flora", c, at(17, 37))), trip = "nv:t2", serviceDate = "2026-11-24"),
+        TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 41), at(17, 49), 450.0, listOf(d, goal)),
+    ))
+
+    private fun fix(point: MapPoint) = LocationOutcome.Fix(point, 8f, false)
+
+    @Test fun walkWaitRideGetOffAndTransferFollowTheClockAndThePosition() {
+        val guide = TransitGuide(connection)
+        val announcer = TransitAnnouncer { 0L }
+        fun step(time: Instant, point: MapPoint? = null) = guide.update(point?.let(::fix), time).also { progress ->
+            announcer.next(progress)?.let { said += it }
+        }
+        val walk = step(at(17, 0), home).stage as TransitStage.Walk
+        assertEquals(0, walk.leg)
+        assertEquals(at(17, 3), walk.departure)
+        assertEquals(Announcement("Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.", null), said.last())
+
+        assertTrue(step(at(17, 1), a).stage is TransitStage.Wait)
+        assertEquals("Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.", said.last().text)
+
+        val riding = step(at(17, 4)).stage as TransitStage.Ride
+        assertEquals(4, riding.stopsLeft)
+        assertEquals("4 Halte bis Ebertplatz.", said.last().text)
+
+        val last = step(at(17, 16)).stage as TransitStage.Ride
+        assertTrue(last.getOffNext)
+        assertEquals(Announcement("Nächste Haltestelle aussteigen: Ebertplatz.", Haptic.ARRIVE), said.last())
+
+        val transfer = step(at(17, 22), b).stage as TransitStage.Walk
+        assertEquals(2, transfer.leg)
+        assertEquals("Umsteigen. Zu Fuß zur Haltestelle Ebertplatz. Stadtbahn 18 Richtung Thielenbruch, Gleis 2 um 17:34.", said.last().text)
+
+        assertTrue(step(at(17, 23), c).stage is TransitStage.Wait)
+        assertTrue(step(at(17, 50), goal).arrived)
+        assertEquals(Announcement("Ziel erreicht.", Haptic.ARRIVE), said.last())
+    }
+
+    private val said = mutableListOf<Announcement>()
+
+    @Test fun liveDelaysMoveTheRideAndAMissedTransferOrACancellationAsksForANewSearch() {
+        val guide = TransitGuide(connection)
+        assertEquals(listOf(1 to TripRef("nv:t1", "2026-11-24", "nv:a", "nv:b"), 3 to TripRef("nv:t2", "2026-11-24", "nv:c", "nv:d")), guide.trips)
+        guide.update(fix(a), at(17, 1))
+
+        guide.live(mapOf(1 to TripStatus(false, 120, 120)))
+        val waiting = guide.update(null, at(17, 4)).stage as TransitStage.Wait
+        assertEquals(at(17, 5), waiting.departure)
+        val late = guide.update(null, at(17, 7))
+        assertEquals(4, (late.stage as TransitStage.Ride).stopsLeft)
+        assertNull(late.problem)
+
+        // Only foreseen from the live data: the connecting tram may still wait.
+        guide.live(mapOf(1 to TripStatus(false, 120, 700)))
+        assertEquals(TransitProblem("Anschluss an Stadtbahn 18 ist laut Live-Daten nicht zu schaffen.", certain = false, leg = 3), guide.update(null, at(17, 8)).problem)
+
+        guide.live(mapOf(1 to TripStatus(false, 120, 120), 3 to TripStatus(true, null, null)))
+        assertEquals(TransitProblem("Stadtbahn 18 fällt aus.", certain = true, leg = 3), guide.update(null, at(17, 9)).problem)
+        assertEquals(at(17, 49), guide.update(null, at(17, 9)).arrival)
+    }
+
+    /** #162: the timeline during guidance shows live times and the marker before the next stop to pass. */
+    @Test fun theTimelineKnowsTheNextStopAndTheLiveTimesOfEveryLeg() {
+        val guide = TransitGuide(connection)
+        guide.update(fix(a), at(17, 1))
+        guide.live(mapOf(1 to TripStatus(false, 120, 120)))
+        val boarded = guide.update(null, at(17, 6))
+        assertEquals(0, (boarded.stage as TransitStage.Ride).nextStop)
+        val ride = boarded.times[1]
+        assertEquals(LegTimes(at(17, 5), 120, at(17, 24), 120, listOf(at(17, 8), at(17, 12), at(17, 17))), ride)
+        // Without live data neither delay is known; a walk never has one, even when the ride before it is late.
+        assertEquals(LegTimes(at(17, 34), null, at(17, 41), null, listOf(at(17, 37))), boarded.times[3])
+        assertEquals(LegTimes(at(17, 22), null, at(17, 25), null), boarded.times[2])
+        assertEquals(5, boarded.times.size)
+
+        // Gottesweg (17:08 with the delay) is behind, Rudolfplatz (17:12) is next.
+        assertEquals(1, (guide.update(null, at(17, 12)).stage as TransitStage.Ride).nextStop)
+        val last = guide.update(null, at(17, 18)).stage as TransitStage.Ride
+        assertTrue(last.getOffNext)
+        assertEquals(3, last.nextStop)
+    }
+
+    @Test fun aTransferForeseenToFailIsGoneOnceItsDepartureIsOverEvenByTheClockAlone() {
+        // #163: the tram arrives at 17:33:40 by the live data, the walk takes a minute, the Stadtbahn 18 leaves at 17:34.
+        val guide = TransitGuide(connection)
+        guide.live(mapOf(1 to TripStatus(false, 0, 700)))
+        assertEquals(false, guide.update(null, at(17, 10)).problem?.certain)
+        assertEquals(false, guide.update(null, at(17, 34, 59)).problem?.certain)
+        // A minute after its departure the clock has moved on to the Stadtbahn 18, but nothing says the rider made it.
+        val gone = guide.update(null, at(17, 35))
+        assertEquals(3, (gone.stage as TransitStage.Ride).leg)
+        assertEquals(TransitProblem("Anschluss an Stadtbahn 18 verpasst.", certain = true, leg = 3), gone.problem)
+        // The new search starts where the rider is, now, not at the stop the Stadtbahn 18 would arrive at.
+        assertEquals(ReplanStart(b, null, at(17, 35)), guide.replanFrom(at(17, 35), b))
+    }
+
+    @Test fun aRiderSeenOnTheConnectingLineMadeTheTransferWhateverTheLiveDataSaid() {
+        val guide = TransitGuide(connection)
+        guide.live(mapOf(1 to TripStatus(false, 0, 700)))
+        guide.update(fix(b), at(17, 33, 40))
+        guide.update(fix(c), at(17, 33, 50))
+        // About 400 m along the line of the Stadtbahn 18: on board.
+        val onBoard = MapPoint(c.latitude + 0.15 * (d.latitude - c.latitude), c.longitude + 0.15 * (d.longitude - c.longitude))
+        guide.update(fix(onBoard), at(17, 35))
+        assertNull(guide.update(fix(onBoard), at(17, 36)).problem)
+    }
+
+    @Test fun aRideLeftWithoutTheRiderIsMissedOnlyWhenTheFixesSaySo() {
+        val guide = TransitGuide(connection)
+        guide.update(fix(a), at(17, 2))
+        // Still at the stop: the tram may be late beyond any live data, so only five minutes after its departure is it gone.
+        assertNull(guide.update(fix(a), at(17, 7)).problem)
+        assertEquals(TransitProblem("Stadtbahn 12 verpasst.", certain = true, leg = 1), guide.update(fix(a), at(17, 8)).problem)
+        assertEquals(ReplanStart(a, null, at(17, 8)), guide.replanFrom(at(17, 8), null))
+        // Without a fresh fix nothing is known, and the clock goes on as if on board.
+        assertNull(guide.update(null, at(17, 9)).problem)
+
+        // Never at the stop or on the line since the walk ended, and a kilometre away: not on this tram either.
+        val elsewhere = TransitGuide(connection)
+        val away = MapPoint(a.latitude, a.longitude - 0.015)
+        elsewhere.update(fix(home), at(17, 0))
+        assertNull(elsewhere.update(fix(away), at(17, 4, 59)).problem)
+        assertEquals(TransitProblem("Stadtbahn 12 verpasst.", certain = true, leg = 1), elsewhere.update(fix(away), at(17, 5)).problem)
+    }
+
+    @Test fun aWalkTooSlowForTheRideIsForeseenNotCertain() {
+        // 700 m on foot to the tram, planned from 16:53 to 17:03.
+        val start = MapPoint(a.latitude - 0.0063, a.longitude)
+        val long = connection.copy(legs = listOf(connection.legs[0].copy(departure = at(16, 53), meters = 700.0, points = listOf(start, a),
+            steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", start, 700.0)))) + connection.legs.drop(1))
+        val guide = TransitGuide(long)
+        assertNull(guide.update(fix(start), at(16, 54)).problem)
+        // 400 m to go at 16:58: briskly that is under five minutes, before 17:04, a minute after the tram's departure.
+        assertNull(guide.update(fix(MapPoint(a.latitude - 0.0036, a.longitude)), at(16, 58)).problem)
+        // Still 300 m to go at 17:01: even briskly that is past 17:04.
+        assertEquals(TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1),
+            guide.update(fix(MapPoint(a.latitude - 0.0027, a.longitude)), at(17, 1)).problem)
+    }
+
+    @Test fun inATramTheSearchStartsAtTheStopToGetOffAtWithTheLiveArrival() {
+        val guide = TransitGuide(connection)
+        guide.update(fix(a), at(17, 1))
+        guide.live(mapOf(1 to TripStatus(false, 0, 180)))
+        guide.update(null, at(17, 10))
+        assertEquals(ReplanStart(b, stopB, at(17, 25), ride = 1), guide.replanFrom(at(17, 10), a))
+        // Waiting at the stop the search starts where the rider is.
+        val waiting = TransitGuide(connection)
+        waiting.update(fix(a), at(17, 1))
+        assertEquals(ReplanStart(a, null, at(17, 1)), waiting.replanFrom(at(17, 1), a))
+    }
+
+    @Test fun aConnectionFoundFromTheStopKeepsTheRideAheadWithWhatIsKnownAboutIt() {
+        val guide = TransitGuide(connection)
+        guide.update(fix(a), at(17, 1))
+        guide.live(mapOf(1 to TripStatus(false, 0, 180)))
+        guide.update(null, at(17, 10))
+        val bus = TransitLeg("BUS", "140", null, null, "Ostheim", TransitStop("Ebertplatz", "B", "nv:e"), TransitStop("Slabystr.", null, "nv:d"),
+            at(17, 30), at(17, 40), 2_000.0, listOf(c, d), trip = "nv:t3", serviceDate = "2026-11-24")
+        val fresh = TransitConnection(at(17, 30), at(17, 48), listOf(bus, connection.legs.last().copy(departure = at(17, 40), arrival = at(17, 48))))
+        val next = guide.continueWith(1, fresh)!!
+        assertEquals(listOf(connection.legs[1]) + fresh.legs, next.connection.legs)
+        val riding = next.update(null, at(17, 11))
+        // The live delay of the tram is still known: it arrives at 17:25, not 17:22.
+        assertEquals(at(17, 25), (riding.stage as TransitStage.Ride).arrival)
+        assertEquals(listOf(0 to TripRef("nv:t1", "2026-11-24", "nv:a", "nv:b"), 1 to TripRef("nv:t3", "2026-11-24", "nv:e", "nv:d")), next.trips)
+        // Once off the tram there is no ride left to keep.
+        guide.update(null, at(17, 26))
+        assertNull(guide.continueWith(1, fresh))
+    }
+
+    @Test fun aNewConnectionIsSaidInOneGoWithWhatToDoNow() {
+        val announcer = TransitAnnouncer("Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48.") { 0L }
+        val guide = TransitGuide(connection)
+        assertEquals("Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48. Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+            announcer.next(guide.update(fix(home), at(17, 0)))!!.text)
+        assertEquals("Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.", announcer.next(guide.update(fix(a), at(17, 1)))!!.text)
+    }
+
+    @Test fun bikeAndRideIsCycledTurnByTurnToTheStopWhereTheBicycleStays() {
+        // As MOTIS plans it: the bicycle leg ends at the stop of the first ride, without a walk or a transfer in between.
+        val bike = TransitConnection(at(16, 50), at(17, 49), listOf(
+            TransitLeg("BICYCLE", null, null, null, null, null, stopA, at(16, 50), at(17, 0), 1_800.0, listOf(home, a),
+                steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 1_800.0))),
+        ) + connection.legs.drop(1))
+        val guide = TransitGuide(bike)
+        val announcer = TransitAnnouncer { 0L }
+        fun step(time: Instant, point: MapPoint? = null) = guide.update(point?.let(::fix), time).also { progress ->
+            announcer.next(progress)?.let { said += it }
+        }
+        val cycling = step(at(16, 51), home).stage as TransitStage.Walk
+        assertTrue(cycling.cycling && !cycling.transfer)
+        assertEquals("Zur Haltestelle Zollstockgürtel", cycling.goal())
+        assertTrue(cycling.progress != null)
+        assertEquals("Mit dem Rad zur Haltestelle Zollstockgürtel. Rad dort abstellen, dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+            said.single().text)
+        // The rides are only the vehicles: the bicycle is no trip to ask about.
+        assertEquals(listOf(1, 3), guide.trips.map { it.first })
+        // At the stop the bicycle ride is done; then the tram is awaited and the walk after it is a transfer again.
+        assertTrue(step(at(17, 1), a).stage is TransitStage.Wait)
+        val transfer = step(at(17, 22), b).stage as TransitStage.Walk
+        assertTrue(!transfer.cycling && transfer.transfer)
+        assertTrue(said.last().text.startsWith("Umsteigen. Zu Fuß zur Haltestelle Ebertplatz."))
+    }
+
+    @Test fun aRentalBicycleIsPickedUpAtItsStationAndReturnedAtAnotherOneBeforeTheRide() {
+        // As MOTIS plans it (#78): on foot to the rental station, by rental bicycle to the station near the stop, on foot to the stop.
+        val kvb = Rental("KVB Rad", "Zollstock Süd", "Zollstockgürtel/Höninger Weg", link = "https://nxtb.it/p/1")
+        val station = MapPoint(50.9055, 6.9440)
+        val rented = TransitConnection(at(16, 48), at(17, 49), listOf(
+            TransitLeg("WALK", null, null, null, null, null, null, at(16, 48), at(16, 50), 100.0, listOf(home, station),
+                steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 100.0))),
+            TransitLeg("BICYCLE", null, null, null, null, null, null, at(16, 50), at(16, 58), 1_700.0, listOf(station, a),
+                steps = listOf(RouteStep(Turn.DEPART, "Höninger Weg", station, 1_700.0)), rental = kvb),
+            TransitLeg("WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 0), 60.0, listOf(a, a)),
+        ) + connection.legs.drop(1))
+        assertTrue(rented.rented)
+        val guide = TransitGuide(rented)
+        val announcer = TransitAnnouncer { 0L }
+        fun step(time: Instant, point: MapPoint? = null) = guide.update(point?.let(::fix), time).also { progress ->
+            announcer.next(progress)?.let { said += it }
+        }
+        val walk = step(at(16, 48), home).stage as TransitStage.Walk
+        assertEquals(kvb, walk.pickUp)
+        assertEquals("Zur Leihradstation Zollstock Süd", walk.goal())
+        assertEquals("Dann Leihrad ausleihen (KVB Rad)", walk.then { "x" })
+        assertEquals("Zu Fuß zur Leihradstation Zollstock Süd. Dort ein Rad von KVB Rad ausleihen.", said.single().text)
+        val riding = step(at(16, 50), station).stage as TransitStage.Walk
+        assertTrue(riding.cycling && riding.pickUp == null)
+        assertEquals(kvb, riding.rental)
+        assertEquals("Zur Leihradstation Zollstockgürtel/Höninger Weg", riding.goal())
+        assertEquals("Leihrad zurückgeben, dann Stadtbahn 12", riding.then { lineOf(it) })
+        assertEquals("Mit dem Leihrad zur Station Zollstockgürtel/Höninger Weg. Rad dort zurückgeben, dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+            said.last().text)
+        // The own bicycle stays at the stop; a rental one is never "abgestellt" there.
+        assertTrue(said.none { it.text.contains("abstellen") })
+        assertEquals(listOf(3, 5), guide.trips.map { it.first })
+        val free = Rental("nextbike", null, null)
+        val freeLeg = rented.legs[1].copy(rental = free)
+        val stage = TransitStage.Walk(1, null, rented.legs[3], at(17, 3), cycling = true, rental = free)
+        assertEquals("Zur Haltestelle Zollstockgürtel", stage.goal())
+        assertTrue(freeLeg.rented)
+        // nextbike Düsseldorf: back to a station, though the planner names none.
+        assertEquals(listOf("abstellen, wo es das System erlaubt", "an einer Station zurückgeben", "an der Ausleihstation zurückgeben", "an X zurückgeben"),
+            listOf(free, free.copy(returnTo = "station"), free.copy(returnTo = "same_station"), free.copy(dropOff = "X", returnTo = "station")).map { it.giveBack })
+    }
+
+    @Test fun withoutAFixUndergroundTheStopsAreCountedByTheClock() {
+        val guide = TransitGuide(connection)
+        val stops = listOf(at(17, 5), at(17, 7), at(17, 12), at(17, 20)).map { (guide.update(null, it).stage as? TransitStage.Ride)?.stopsLeft }
+        assertEquals(listOf(4, 3, 2, 1), stops)
+    }
+
+    @Test fun aRideWhoseLineIsASinglePointIsCountedByTheClock() {
+        val flat = connection.copy(legs = connection.legs.mapIndexed { i, leg -> if (i == 1) leg.copy(points = listOf(a, a)) else leg })
+        val guide = TransitGuide(flat)
+        guide.update(fix(a), at(17, 1))
+        // Right at that point, but a line without length cannot tell how far the tram has come.
+        assertEquals(4, (guide.update(fix(a), at(17, 5)).stage as TransitStage.Ride).stopsLeft)
+        assertEquals(1, (guide.update(fix(a), at(17, 16)).stage as TransitStage.Ride).stopsLeft)
+    }
+
+    // Niels' ride on 28.11.2026 (#164): RB from Bonn Hbf, off at Köln West, then on foot to the Stadtbahn. Köln Süd is the stop
+    // before Köln West. The line runs straight from stop to stop; the train stands a minute at each one.
+    private fun on28(hour: Int, minute: Int, second: Int = 0): Instant = LocalDateTime.of(2026, 11, 28, hour, minute, second).atZone(PlanningZone).toInstant()
+    private val rbLine = listOf(MapPoint(50.7320, 7.0973), MapPoint(50.7553, 7.0384), MapPoint(50.7898, 7.0028), MapPoint(50.8287, 6.9050),
+        MapPoint(50.8810, 6.9149), MapPoint(50.9236, 6.9386), MapPoint(50.9441, 6.9324))
+    private val rbDue = listOf(on28(12, 33), on28(12, 38), on28(12, 42), on28(12, 48), on28(12, 53), on28(12, 57), on28(13, 0))
+    private val tramStop = MapPoint(50.9425, 6.9345)
+    private val friesenplatz = MapPoint(50.9405, 6.9395)
+    private val toKoelnWest = TransitConnection(on28(12, 33), on28(13, 20), listOf(
+        TransitLeg("RAIL", "RB48", null, null, "Wuppertal Hbf", TransitStop("Bonn Hbf", "1", "de:bonn"), TransitStop("Köln West", "2", "de:west"),
+            on28(12, 33), on28(13, 0), 26_000.0, rbLine,
+            stops = listOf("Roisdorf", "Sechtem", "Brühl", "Hürth-Kalscheuren", "Köln Süd").mapIndexed { k, name -> PassedStop(name, rbLine[k + 1], rbDue[k + 1]) },
+            trip = "de:rb", serviceDate = "2026-11-28"),
+        TransitLeg("WALK", null, null, null, null, TransitStop("Köln West", "2", "de:west"), TransitStop("Hans-Böckler-Platz", null, "de:hbp"),
+            on28(13, 0), on28(13, 4), 250.0, listOf(rbLine.last(), tramStop)),
+        TransitLeg("TRAM", "5", null, null, "Am Butzweilerhof", TransitStop("Hans-Böckler-Platz", null, "de:hbp"), TransitStop("Friesenplatz", null, "de:fp"),
+            on28(13, 12), on28(13, 15), 700.0, listOf(tramStop, friesenplatz), trip = "de:5", serviceDate = "2026-11-28"),
+        TransitLeg("WALK", null, null, null, null, TransitStop("Friesenplatz", null, "de:fp"), null, on28(13, 15), on28(13, 20), 300.0,
+            listOf(friesenplatz, MapPoint(50.9385, 6.9420))),
+    ))
+
+    /** Where the train is at [time] when it runs [late] seconds behind the timetable. */
+    private fun train(time: Instant, late: Long): MapPoint {
+        for (k in 0 until rbLine.size - 1) {
+            val leave = rbDue[k].plusSeconds(late + if (k == 0) 0 else 60)
+            val arrive = rbDue[k + 1].plusSeconds(late)
+            if (time.isBefore(leave)) return rbLine[k]
+            if (time.isBefore(arrive)) {
+                val f = (time.epochSecond - leave.epochSecond).toDouble() / (arrive.epochSecond - leave.epochSecond)
+                return MapPoint(rbLine[k].latitude + f * (rbLine[k + 1].latitude - rbLine[k].latitude),
+                    rbLine[k].longitude + f * (rbLine[k + 1].longitude - rbLine[k].longitude))
+            }
+        }
+        return rbLine.last()
+    }
+
+    private class Ridden(val said: List<Pair<Instant, Announcement>>, val stages: Map<Instant, TransitProgress>) {
+        fun firstSaid(start: String) = said.firstOrNull { it.second.text.startsWith(start) }?.first
+    }
+
+    /** Rides from 12:32 to 13:06 with a step every 15 seconds; [where] gives the position at each step, null where there is none. */
+    private fun rideToKoelnWest(status: TripStatus?, where: (Instant) -> MapPoint?): Ridden {
+        val guide = TransitGuide(toKoelnWest)
+        val announcer = TransitAnnouncer { 0L }
+        val said = mutableListOf<Pair<Instant, Announcement>>()
+        val stages = mutableMapOf<Instant, TransitProgress>()
+        status?.let { guide.live(mapOf(0 to it)) }
+        var time = on28(12, 32)
+        while (time.isBefore(on28(13, 6))) {
+            val progress = guide.update(where(time)?.let(::fix), time)
+            stages[time] = progress
+            announcer.next(progress)?.let { said += time to it }
+            time = time.plusSeconds(15)
+        }
+        return Ridden(said, stages)
+    }
+
+    private fun rideStage(ridden: Ridden, time: Instant) = ridden.stages.getValue(time).stage as TransitStage.Ride
+
+    @Test fun aTrainLaterThanKnownIsFollowedByItsPositionSoGettingOffAndTransferComeAtTheRightStop() {
+        // 3 minutes late, without live data: by the timetable alone the ride ended at 13:00, while the train stood in Köln Süd.
+        val ridden = rideToKoelnWest(TripStatus(false, null, null)) { train(it, 180) }
+        // 13:00 to 13:01 in Köln Süd: still two stops, no word about getting off or changing.
+        assertEquals(2, rideStage(ridden, on28(13, 0)).stopsLeft)
+        assertEquals(2, rideStage(ridden, on28(13, 0, 45)).stopsLeft)
+        // Getting off is announced once the train has left Köln Süd, changing once it is in Köln West.
+        val getOff = ridden.firstSaid("Nächste Haltestelle aussteigen: Köln West.")!!
+        assertTrue("$getOff", !getOff.isBefore(on28(13, 1)) && getOff.isBefore(on28(13, 2)))
+        // Half a kilometre before Köln West, not a minute before the timetable's 13:00 while the train is still before Köln Süd.
+        val soon = ridden.firstSaid("Gleich aussteigen: Köln West.")!!
+        assertTrue("$soon", !soon.isBefore(on28(13, 2, 30)) && soon.isBefore(on28(13, 3)))
+        assertEquals(Haptic.ARRIVE, ridden.said.single { it.first == soon }.second.haptic)
+        val change = ridden.firstSaid("Umsteigen. Zu Fuß zur Haltestelle Hans-Böckler-Platz.")!!
+        assertTrue("$change", !change.isBefore(on28(13, 2, 45)) && !change.isAfter(on28(13, 3, 15)))
+        assertTrue(ridden.said.single { it.first == getOff }.second.haptic == Haptic.ARRIVE)
+        // The delay seen on the line moves the arrival, which the feed did not know.
+        assertTrue("${rideStage(ridden, on28(13, 1, 30)).arrival}", !rideStage(ridden, on28(13, 1, 30)).arrival.isBefore(on28(13, 3)))
+        assertNull(ridden.stages.values.firstNotNullOfOrNull { it.problem })
+    }
+
+    @Test fun onTimeGettingOffIsAnnouncedWhenLeavingTheStopBeforeNotWhenReachingIt() {
+        val ridden = rideToKoelnWest(TripStatus(false, 0, 0)) { train(it, 0) }
+        assertEquals(6, rideStage(ridden, on28(12, 34)).stopsLeft)
+        // Standing in Köln Süd from 12:57 to 12:58.
+        assertEquals(2, rideStage(ridden, on28(12, 57, 30)).stopsLeft)
+        val getOff = ridden.firstSaid("Nächste Haltestelle aussteigen: Köln West.")!!
+        assertTrue("$getOff", !getOff.isBefore(on28(12, 58)) && getOff.isBefore(on28(12, 59)))
+        val soon = ridden.firstSaid("Gleich aussteigen: Köln West.")!!
+        assertTrue("$soon", !soon.isBefore(on28(12, 59, 30)) && soon.isBefore(on28(13, 0)))
+        val change = ridden.firstSaid("Umsteigen.")!!
+        assertTrue("$change", !change.isBefore(on28(12, 59, 45)) && !change.isAfter(on28(13, 0, 15)))
+    }
+
+    @Test fun inATunnelTheClockGoesOnWithTheDelaySeenOnTheLine() {
+        // Fixes until 12:50 between Sechtem and Brühl, then none: the 3 minutes seen there carry the count to Köln West.
+        val ridden = rideToKoelnWest(TripStatus(false, null, null)) { if (it.isBefore(on28(12, 50, 1))) train(it, 180) else null }
+        assertEquals(2, rideStage(ridden, on28(13, 0)).stopsLeft)
+        val getOff = ridden.firstSaid("Nächste Haltestelle aussteigen: Köln West.")!!
+        assertTrue("$getOff", !getOff.isBefore(on28(13, 0, 30)) && getOff.isBefore(on28(13, 2)))
+        // By the clock a minute before the arrival with the delay seen on the line.
+        val soon = ridden.firstSaid("Gleich aussteigen: Köln West.")!!
+        assertTrue("$soon", !soon.isBefore(on28(13, 2)) && soon.isBefore(on28(13, 3)))
+        val change = ridden.firstSaid("Umsteigen.")!!
+        assertTrue("$change", !change.isBefore(on28(13, 3)) && change.isBefore(on28(13, 5)))
+    }
+
+    @Test fun fixesBesideTheLineSayNothingAboutTheRideAndTheClockCounts() {
+        // Two kilometres east of the line once on board, as with a line drawn far from the track: the timetable counts as before.
+        val beside = rideToKoelnWest(TripStatus(false, null, null)) {
+            if (it.isBefore(on28(12, 33))) rbLine.first() else MapPoint(train(it, 180).latitude, train(it, 180).longitude + 0.03)
+        }
+        val byClock = rideToKoelnWest(TripStatus(false, null, null)) { null }
+        // Up to the end of the ride; on foot afterwards the walk is guided by the fixes, wherever they are.
+        fun ride(ridden: Ridden) = ridden.said.filter { !it.first.isAfter(on28(13, 0)) }.map { it.first to it.second.text }
+        assertEquals(ride(byClock), ride(beside))
+        assertEquals(on28(12, 57, 30), byClock.firstSaid("Nächste Haltestelle aussteigen"))
+        assertEquals(on28(12, 59), byClock.firstSaid("Gleich aussteigen"))
+        assertEquals(on28(13, 0), byClock.firstSaid("Umsteigen."))
+        assertNull(beside.stages.values.firstNotNullOfOrNull { it.problem })
+        // Never at Bonn Hbf or on the line, two kilometres away from the start: that rider is not on the train (#163).
+        val elsewhere = rideToKoelnWest(TripStatus(false, null, null)) { MapPoint(train(it, 180).latitude, train(it, 180).longitude + 0.03) }
+        assertEquals(on28(12, 35), elsewhere.firstSaid("Zug RB48 verpasst."))
+    }
+}

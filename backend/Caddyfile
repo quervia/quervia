@@ -1,0 +1,108 @@
+{
+	admin off
+}
+
+# The gateway itself is recreated during a data switch; for those seconds clients should still read "maintenance".
+(gateway) {
+	reverse_proxy edge:8080 {
+		header_down -Server
+	}
+}
+
+(maintenance) {
+	handle_errors 502 {
+		@switching file {
+			root /state
+			try_files /maintenance
+		}
+		header @switching Content-Type application/json
+		header @switching Cache-Control no-store
+		respond @switching `{"error": "maintenance"}` 503
+	}
+}
+
+# The app's endpoint (api.quervia.de and the hoster's name).
+{$OPEN_MAPS_HOST} {
+	import gateway
+	import maintenance
+}
+
+# The website (#117): static files from web/dist, the same gateway on the own origin under /api.
+{$OPEN_MAPS_WEB_HOST} {
+	# Public since #127, except the tester download page and its APKs: they keep the password and stay out of search
+	# engines until the app is meant for everyone (Niels, 04.12.2026).
+	@tester path /app /app/* /app.html /downloads /downloads/*
+	basic_auth @tester {
+		{$OPEN_MAPS_WEB_USER} {$OPEN_MAPS_WEB_PASSWORD_HASH}
+	}
+	header @tester X-Robots-Tag "noindex, nofollow"
+	header {
+		# Only own files and the own gateway; MapLibre runs its workers from blob: URLs.
+		Content-Security-Policy "default-src 'self'; img-src 'self' data: blob:; worker-src 'self' blob:; child-src blob:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+		Permissions-Policy "geolocation=(self), camera=(), microphone=()"
+		-Server
+	}
+
+	# Tiles may stay in the browser for a day, so moving the map back does not load them again; only successful
+	# answers, so a rate limit or an outage is never kept. The app's endpoint above stays as it is.
+	@tiles path /api/tiles/*
+	handle @tiles {
+		uri strip_prefix /api
+		reverse_proxy edge:8080 {
+			header_down -Server
+			@tile status 200
+			handle_response @tile {
+				# Deferred, so it replaces the gateway's no-store instead of joining it.
+				header >Cache-Control "public, max-age=86400"
+				copy_response
+			}
+		}
+	}
+
+	handle_path /api/* {
+		import gateway
+	}
+
+	# The tester APK and its latest.json (scripts/publish-apk.sh). Uploaded next to web/dist, not into it, so a website
+	# deploy never removes it. Behind the tester password (@tester above).
+	handle_path /downloads/* {
+		root * /srv/downloads
+		header Cache-Control no-cache
+		@apk path *.apk
+		header @apk Content-Type application/vnd.android.package-archive
+		header @apk Content-Disposition attachment
+		# An upload in progress lies in a hidden folder until it is complete.
+		file_server {
+			hide .*
+		}
+	}
+
+	handle {
+		root * /srv/web
+		# A route link (#126) that no app took opens the page, which reads the route from the part after "#".
+		rewrite /route /index.html
+		# The Android download page.
+		rewrite /app /app.html
+		redir /app/ /app
+		# The privacy page (#85).
+		rewrite /datenschutz /datenschutz.html
+		# The imprint (#127).
+		rewrite /impressum /impressum.html
+		@hashed path /assets/*
+		header @hashed Cache-Control "public, max-age=31536000, immutable"
+		# Caddy does not know .pbf; MapLibre reads the glyphs either way, but they should say what they are.
+		@glyphs path /glyphs/*
+		header @glyphs Content-Type application/x-protobuf
+		@page not path /assets/*
+		header @page Cache-Control no-cache
+		file_server
+	}
+
+	import maintenance
+}
+
+www.{$OPEN_MAPS_WEB_HOST} {
+	redir https://{$OPEN_MAPS_WEB_HOST}{uri} permanent
+}

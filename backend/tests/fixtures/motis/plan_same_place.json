@@ -1,0 +1,97 @@
+{
+ "request": {
+  "path": "/api/v6/plan",
+  "params": {
+   "fromPlace": "50.9413,6.9583",
+   "toPlace": "50.9414,6.9584",
+   "time": "2026-12-02T07:00:00Z",
+   "detailedTransfers": "true",
+   "detailedLegs": "true",
+   "numItineraries": "5",
+   "language": "de"
+  }
+ },
+ "status": 200,
+ "ms": 3,
+ "body": {
+  "requestParameters": {},
+  "debugOutput": {},
+  "from": {
+   "name": "",
+   "lat": 50.9413,
+   "lon": 6.9583,
+   "vertexType": "NORMAL"
+  },
+  "to": {
+   "name": "",
+   "lat": 50.9414,
+   "lon": 6.9584,
+   "vertexType": "NORMAL"
+  },
+  "direct": [
+   {
+    "duration": 57,
+    "startTime": "2026-12-02T07:00:00Z",
+    "endTime": "2026-12-02T07:00:00Z",
+    "transfers": 0,
+    "id": "",
+    "legs": [
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "START",
+       "lat": 50.9413,
+       "lon": 6.9583,
+       "departure": "2026-12-02T07:00:00Z",
+       "scheduledDeparture": "2026-12-02T07:00:00Z",
+       "vertexType": "NORMAL"
+      },
+      "to": {
+       "name": "END",
+       "lat": 50.9414,
+       "lon": 6.9584,
+       "arrival": "2026-12-02T07:00:00Z",
+       "scheduledArrival": "2026-12-02T07:00:00Z",
+       "vertexType": "NORMAL"
+      },
+      "duration": 57,
+      "startTime": "2026-12-02T07:00:00Z",
+      "endTime": "2026-12-02T07:00:00Z",
+      "scheduledStartTime": "2026-12-02T07:00:00Z",
+      "scheduledEndTime": "2026-12-02T07:00:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 0.0,
+      "legGeometry": {
+       "points": "wlfd`BgpugL??",
+       "precision": 6,
+       "length": 2
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 0.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1534396210,
+        "polyline": {
+         "points": "wlfd`BgpugL??",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "itineraries": [],
+  "previousPageCursor": "",
+  "nextPageCursor": ""
+ }
+}

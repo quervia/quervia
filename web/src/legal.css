@@ -1,0 +1,5 @@
+/* The privacy page and the imprint (datenschutz.html, impressum.html): their own file, because they are the pages served
+   without the website password. */
+@import "./download.css";
+
+.legal address { font-style: normal; margin-bottom: 0.75em; }

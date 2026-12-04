@@ -1,0 +1,42 @@
+# Germany-wide car routing with turn restrictions; built by data_release.py, served by the car service. No request log, no file log.
+# Measured on the VPS on 26.11.2026: 65 min and 10.5 GiB to build, 2.5 GB graph, 0.025 s median for routes across Germany.
+graphhopper:
+  datareader.file: /source/car.osm.pbf
+  graph.location: /graph
+  profiles:
+    - name: car
+      custom_model_files: [car.json]
+      turn_costs:
+        vehicle_types: [motorcar, motor_vehicle]
+        u_turn_costs: 60
+  profiles_ch:
+    - profile: car
+  profiles_lm: []
+  graph.encoded_values: car_access, car_average_speed, road_access, max_speed, road_class, road_class_link, road_environment, roundabout, country
+  import.osm.ignored_highways: footway,cycleway,path,pedestrian,steps,bridleway,construction
+  prepare.min_network_size: 200
+  prepare.subnetworks.threads: 4
+  prepare.ch.threads: 4
+  routing.snap_preventions_default: tunnel, bridge, ferry
+  routing.non_ch.max_waypoint_distance: 1000000
+  # The import builds in the heap; the car service overrides this with MMAP_RO (see compose.yaml).
+  graph.dataaccess.default_type: RAM_STORE
+  # Mapped files are read into the page cache on start (the key ends in a regex over the file names). Without it, freshly
+  # activated, routes across Germany took a median 0.7 s and up to 15 s while pages came from disk (27.11.2026).
+  "graph.dataaccess.mmap.preload.[a-z_]+": 100
+server:
+  application_connectors:
+    - type: http
+      port: 8989
+      bind_host: 0.0.0.0
+  request_log:
+    appenders: []
+  admin_connectors:
+    - type: http
+      port: 8990
+      bind_host: 127.0.0.1
+logging:
+  level: WARN
+  appenders:
+    - type: console
+      time_zone: UTC

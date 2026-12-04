@@ -1,0 +1,17 @@
+{
+ "request": {
+  "path": "/api/v6/plan",
+  "params": {
+   "fromPlace": "50.7317,7.0969",
+   "toPlace": "50.943,6.9589",
+   "time": "2026-10-01T07:00:00Z",
+   "detailedTransfers": "true",
+   "detailedLegs": "true",
+   "numItineraries": "5",
+   "language": "de"
+  }
+ },
+ "status": 400,
+ "ms": 2,
+ "body": "{\"error\":\"query time 2026-10-01 07:00 is outside of loaded timetable window [2026-11-25 00:00, 2027-01-05 00:00[\"}"
+}

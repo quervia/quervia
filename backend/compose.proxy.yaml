@@ -1,0 +1,41 @@
+# Separate project so data releases never restart the TLS endpoint; it reaches the live stack through its edge network.
+name: open-maps-proxy
+services:
+  proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    environment:
+      OPEN_MAPS_HOST: ${OPEN_MAPS_HOST:?OPEN_MAPS_HOST must name the server}
+      # The website (#117), e.g. quervia.de; www.<name> redirects there. Public; the tester page /app and its APKs need the login.
+      OPEN_MAPS_WEB_HOST: ${OPEN_MAPS_WEB_HOST:?OPEN_MAPS_WEB_HOST must name the website}
+      OPEN_MAPS_WEB_USER: ${OPEN_MAPS_WEB_USER:?OPEN_MAPS_WEB_USER must name the test login}
+      OPEN_MAPS_WEB_PASSWORD_HASH: ${OPEN_MAPS_WEB_PASSWORD_HASH:?OPEN_MAPS_WEB_PASSWORD_HASH must hold a bcrypt hash (caddy hash-password)}
+    ports:
+      - "${OPEN_MAPS_HTTP_PORT:-80}:80"
+      - "${OPEN_MAPS_HTTPS_PORT:-443}:443"
+      - "${OPEN_MAPS_HTTPS_PORT:-443}:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./data/state:/state:ro
+      # Built website (npm --prefix web run build); deployed next to backend/, not inside it.
+      - ../web/dist:/srv/web:ro
+      # The tester APK (scripts/publish-apk.sh), apart from web/dist so a website deploy keeps it. web/tests/e2e.sh
+      # mounts its own files here.
+      - ${OPEN_MAPS_DOWNLOADS:-../web/downloads}:/srv/downloads:ro
+      - proxy-data:/data
+      - proxy-config:/config
+    networks: [edge]
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    logging:
+      driver: none
+networks:
+  edge:
+    name: open-maps-app_edge
+    external: true
+volumes:
+  proxy-data:
+  proxy-config:

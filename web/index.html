@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Quervia</title>
+  </head>
+  <body>
+    <section class="panel" aria-label="Routenplanung">
+      <!-- Start and destination as fields: while a point is missing, or opened from the header to change them. -->
+      <form id="search-form" class="fields bar" role="search">
+        <div id="start-field" class="field" hidden>
+          <span class="mark start" aria-hidden="true"></span>
+          <label class="visually-hidden" for="start-query">Start</label>
+          <input id="start-query" type="search" placeholder="Start" autocomplete="off" enterkeyhint="search" spellcheck="false"
+                 aria-controls="results" aria-describedby="search-message" />
+        </div>
+        <div class="field">
+          <span id="destination-mark" class="mark destination" aria-hidden="true" hidden></span>
+          <label class="visually-hidden" for="query">Wohin?</label>
+          <input id="query" type="search" placeholder="Wohin?" autocomplete="off" enterkeyhint="search" spellcheck="false"
+                 aria-controls="results" aria-describedby="search-message" />
+        </div>
+        <button id="close-route" class="close" type="button" aria-label="Route schließen" title="Route schließen" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </form>
+      <!-- The route's header (as the app's RouteHeader, #209): back, the destination with "von …", the star and the swap. -->
+      <div id="route-bar" class="route-bar bar" hidden>
+        <button id="route-back" class="icon" type="button" aria-label="Route schließen" title="Route schließen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <button id="route-edit" class="route-title" type="button" title="Start und Ziel ändern">
+          <strong id="route-title"></strong>
+          <span id="route-from" class="muted"></span>
+          <span class="visually-hidden">, Start und Ziel ändern</span>
+        </button>
+        <button id="favorite" class="icon star" type="button" aria-pressed="false" aria-label="Ziel merken" title="Ziel merken">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z" /></svg>
+        </button>
+        <button id="swap" class="icon" type="button" aria-label="Start und Ziel tauschen" title="Start und Ziel tauschen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4 8l4-4 4 4M16 20V5M12 16l4 4 4-4" /></svg>
+        </button>
+      </div>
+      <!-- While a place is open (#244, as the app's PlaceBar, #227): back to the map or the planning, and the place's name. -->
+      <div id="place-bar" class="place-bar bar" hidden>
+        <button id="close-place" class="icon" type="button" aria-label="Ortsansicht schließen" title="Ortsansicht schließen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+        </button>
+        <span id="place-bar-name" class="place-bar-name"></span>
+      </div>
+      <!-- Three fields with their durations (#232): under the destination on a computer, at the thumb on a phone. -->
+      <div id="modes" class="modes" role="tablist" aria-label="Verkehrsmittel" hidden>
+        <button id="mode-transit" type="button" role="tab" data-mode="transit" aria-selected="false" tabindex="-1">
+          <span class="name">Bahn</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
+        </button>
+        <button id="mode-bicycle" type="button" role="tab" data-mode="bicycle" aria-selected="true">
+          <span class="name">Rad</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
+        </button>
+        <button id="mode-car" type="button" role="tab" data-mode="car" aria-selected="false" tabindex="-1" hidden>
+          <span class="name">Auto</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
+        </button>
+      </div>
+      <div id="content" class="content">
+        <!-- The destination's place from the planning (#244, as the app's #228): open or closed now, and the way to the place view. -->
+        <button id="place-line" class="place-line" type="button" hidden>
+          <span id="place-line-state" class="place-line-state"></span>
+          <span class="place-line-link">Ort ansehen<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></span>
+        </button>
+        <!-- A place tapped on the map, or the destination's (#244, as the app's PlaceSheet, #227): what OSM knows about it. -->
+        <section id="place" class="place" aria-labelledby="place-name" hidden>
+          <div class="place-body">
+            <h2 id="place-name" class="place-name"></h2>
+            <p id="place-kind" class="place-kind" hidden></p>
+            <div id="place-loading" class="place-loading" role="status" hidden>
+              <span class="progress" aria-hidden="true"></span>
+              <span>Angaben werden geladen …</span>
+            </div>
+            <div id="place-hours" class="place-hours" hidden></div>
+            <ul id="place-rows" class="place-rows" hidden></ul>
+            <p id="place-source" class="place-source" hidden></p>
+          </div>
+          <div class="place-actions">
+            <button id="place-route" class="primary" type="button">Route hierhin</button>
+            <button id="place-favorite" class="icon star round" type="button" aria-pressed="false" aria-label="Ort merken" title="Ort merken">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.85L12 16.9l-5.25 2.75 1-5.85L3.5 9.7l5.9-.9z" /></svg>
+            </button>
+          </div>
+        </section>
+        <button id="use-position" class="secondary use-position" type="button" hidden>Mein Standort als Start</button>
+        <div id="search-message" class="message" role="status" aria-live="polite"></div>
+        <ul id="results" aria-label="Suchergebnisse" hidden></ul>
+        <!-- Favourites and recent destinations, right on the start (#232). -->
+        <section id="saved" class="saved" aria-label="Gespeicherte Ziele">
+          <h2>Favoriten</h2>
+          <p id="no-favorites" class="muted small">Noch keine Favoriten. Ein gewähltes Ziel lässt sich mit dem Stern merken.</p>
+          <ul id="favorites" aria-label="Favoriten"></ul>
+          <h2>Zuletzt</h2>
+          <p id="no-recents" class="muted small">Keine letzten Ziele.</p>
+          <ul id="recents" aria-label="Letzte Ziele"></ul>
+          <button id="clear-recents" class="link" type="button">Letzte Ziele löschen</button>
+          <p id="saved-note" class="muted small">Nur in diesem Browser gespeichert, nicht auf dem Server.</p>
+        </section>
+        <div id="sheet" class="sheet" hidden>
+          <div id="transit-header" class="transit-header" hidden>
+            <!-- The line above the connections (#233, as the app's #210): the time, "Nur Nahverkehr" and, once there are connections, "Früher". -->
+            <div class="transit-options">
+              <button id="time-button" class="time-button" type="button" aria-expanded="false" aria-controls="time-form">
+                <span id="time-label">Ab jetzt</span><span class="visually-hidden">, Reisezeit ändern</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              <button id="regional-only" class="option" type="button" aria-pressed="false" aria-describedby="regional-only-note" hidden>Nur Nahverkehr</button>
+              <button id="earlier" class="page earlier" type="button" hidden>Früher</button>
+            </div>
+            <span id="earlier-notice" class="muted small page-notice earlier-notice" role="status" hidden></span>
+            <span id="regional-only-note" class="muted small" hidden>Ohne Fernverkehr wie ICE, EC, FlixTrain und Nachtzüge – für das Deutschlandticket.</span>
+            <form id="time-form" class="time-form" aria-label="Reisezeit für ÖPNV" hidden>
+              <fieldset class="kinds">
+                <legend class="visually-hidden">Reisezeit</legend>
+                <label><input type="radio" name="time-kind" value="now" checked /> Jetzt</label>
+                <label><input type="radio" name="time-kind" value="depart" /> Abfahrt</label>
+                <label><input type="radio" name="time-kind" value="arrive" /> Ankunft bis</label>
+              </fieldset>
+              <div id="time-fields" class="time-fields">
+                <label>Datum <input id="time-date" type="date" /></label>
+                <label>Uhrzeit <input id="time-time" type="time" /></label>
+              </div>
+              <span class="muted small">Ortszeit Europe/Berlin. Verbindungen gibt es nur im geladenen Fahrplanzeitraum.</span>
+              <div id="time-error" class="message error" role="alert" hidden></div>
+              <div class="actions">
+                <button class="primary" type="submit">Übernehmen</button>
+                <button id="time-cancel" class="secondary" type="button">Abbrechen</button>
+              </div>
+            </form>
+            <span id="timetable-warning" class="notice small warning" hidden></span>
+          </div>
+          <div id="plan-message" class="message" role="status" aria-live="polite"></div>
+          <section id="route" class="route" aria-label="Fahrradroute" hidden>
+            <strong id="route-duration" class="duration"></strong>
+            <span id="route-details" class="muted"></span>
+            <ol id="steps" aria-label="Abbiegungen"></ol>
+          </section>
+          <section id="connections" class="connections" aria-label="Verbindungen" hidden>
+            <ol id="connection-list"></ol>
+            <!-- Bike & Ride and the rental bicycle at the end of the first page, loaded after it without moving anything (#210). -->
+            <ol id="suggestion-list" aria-label="Mit dem Rad"></ol>
+            <button id="later" class="page later" type="button">Später</button>
+            <span id="later-notice" class="muted small page-notice" role="status" hidden></span>
+            <button id="refresh" class="secondary" type="button">Verbindungen aktualisieren</button>
+          </section>
+          <!-- The chosen connection (#233): head in the colour of its first line, the way back, the vertical line band. -->
+          <section id="trip" class="trip" aria-labelledby="trip-title" hidden></section>
+          <div id="transit-notes" class="transit-notes" hidden>
+            <span id="live-notice" class="notice"></span>
+            <span id="timetable-notice" class="notice muted small" hidden></span>
+          </div>
+          <span id="footnote" class="muted small footnote"></span>
+          <section id="share" class="share" aria-label="Route an die App senden" hidden>
+            <a id="open-app" class="primary" hidden>In der App öffnen</a>
+            <p id="share-hint" class="muted small"></p>
+            <div id="share-qr" class="qr" role="img" aria-label="QR-Code mit dem Link zur Route"></div>
+            <div class="share-link">
+              <input id="share-link" type="text" readonly aria-label="Link zur Route" />
+              <button id="copy-link" class="secondary" type="button">Link kopieren</button>
+            </div>
+            <span id="copy-status" class="muted small" role="status"></span>
+          </section>
+        </div>
+        <!-- At the foot of the column: the app on the start, "An die App senden" once a destination is chosen. -->
+        <div class="foot">
+          <!-- Hidden while the download page keeps the tester password (APP_PAGE_PUBLIC in main.ts, #127). -->
+          <p id="app-hint" class="app-hint" hidden>Unterwegs mit Abbiegeansagen navigieren: <a href="/app">Quervia für Android</a>.</p>
+          <!-- Imprint and privacy page on the start view, one click away (§ 5 DDG, #127). -->
+          <p id="legal-links" class="legal-links"><a href="/impressum">Impressum</a> · <a href="/datenschutz">Datenschutz</a></p>
+          <button id="share-button" class="primary share-button" type="button" aria-expanded="false" aria-controls="share" hidden>An die App senden</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- After the planning column, so the keyboard reaches the search first. -->
+    <div id="map" role="region" aria-label="Karte"></div>
+
+    <button id="locate" class="locate" type="button" aria-label="Mein Standort" title="Mein Standort">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>
+    </button>
+    <div class="floating">
+      <div id="map-message" class="message" role="status" hidden></div>
+      <div id="position-message" class="message" role="alert" hidden></div>
+    </div>
+
+    <noscript>Die Karte braucht JavaScript.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

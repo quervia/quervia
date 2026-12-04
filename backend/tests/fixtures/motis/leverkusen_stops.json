@@ -1,0 +1,251 @@
+{
+ "request": {
+  "path": "/api/v6/map/stops",
+  "params": {
+   "min": "51.010999999999996,6.981000000000001",
+   "max": "51.027,7.005"
+  }
+ },
+ "status": 200,
+ "ms": 2,
+ "body": [
+  {
+   "name": "Leverkusen Wiesdorf Chempark S-Bahn",
+   "stopId": "rv_ecqt",
+   "parentId": "rv_d6bm",
+   "lat": 51.01141,
+   "lon": 6.996675000000001,
+   "level": 1.0,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "REGIONAL_RAIL"
+   ]
+  },
+  {
+   "name": "Chempark Löwe, Leverkusen",
+   "stopId": "nv_5zu5",
+   "parentId": "nv_6tkg",
+   "lat": 51.0149,
+   "lon": 6.991853000000001,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Chempark Löwe, Leverkusen",
+   "stopId": "nv_b2z1",
+   "parentId": "nv_6tkg",
+   "lat": 51.015106,
+   "lon": 6.992204,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Manfort Karl-Krekeler Str.",
+   "stopId": "nv_afoi",
+   "parentId": "nv_axhk",
+   "lat": 51.024364,
+   "lon": 7.004389,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf Jenaer Str.",
+   "stopId": "nv_138z",
+   "parentId": "nv_541z",
+   "lat": 51.026897,
+   "lon": 6.999179000000001,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf Heymannstr.",
+   "stopId": "nv_69zg",
+   "parentId": "nv_b2hc",
+   "lat": 51.023117000000006,
+   "lon": 6.999286000000001,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf Heymannstr.",
+   "stopId": "nv_38iw",
+   "parentId": "nv_b2hc",
+   "lat": 51.02297200000001,
+   "lon": 7.000769000000001,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf Carl-Duisberg-Str./Willy-Brand",
+   "stopId": "nv_et8x",
+   "parentId": "nv_es9c",
+   "lat": 51.02276200000001,
+   "lon": 6.993025,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf CHEMPARK Tor 1",
+   "stopId": "nv_hwa",
+   "parentId": "nv_98yx",
+   "lat": 51.01928699999999,
+   "lon": 6.990878,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf CHEMPARK Tor 1",
+   "stopId": "nv_6ayc",
+   "parentId": "nv_98yx",
+   "lat": 51.018750000000004,
+   "lon": 6.990681,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf Feuerwache Wiesdorf",
+   "stopId": "nv_2e6r",
+   "parentId": "nv_al6k",
+   "lat": 51.017894999999996,
+   "lon": 6.997095,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf Feuerwache Wiesdorf",
+   "stopId": "nv_c1hq",
+   "parentId": "nv_al6k",
+   "lat": 51.017844999999994,
+   "lon": 6.9970680000000005,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf CHEMPARK Löwe",
+   "stopId": "nv_drwu",
+   "parentId": "nv_beyk",
+   "lat": 51.015100000000004,
+   "lon": 6.992172,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf CHEMPARK Löwe",
+   "stopId": "nv_1hcv",
+   "parentId": "nv_beyk",
+   "lat": 51.01489599999999,
+   "lon": 6.991839000000001,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf CHEMPARK Löwe",
+   "stopId": "nv_1fxw",
+   "parentId": "nv_beyk",
+   "lat": 51.01442699999999,
+   "lon": 6.991875,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf Chempark S-Bahn",
+   "stopId": "nv_b675",
+   "parentId": "nv_d6bm",
+   "lat": 51.011239999999994,
+   "lon": 6.995738,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf Chempark S-Bahn",
+   "stopId": "nv_2azf",
+   "parentId": "nv_d6bm",
+   "lat": 51.011368,
+   "lon": 6.995262000000001,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf CHEMPARK Kasino",
+   "stopId": "nv_c80b",
+   "parentId": "nv_bjeu",
+   "lat": 51.014156,
+   "lon": 6.9858839999999995,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Leverkusen Wiesdorf CHEMPARK Kasino",
+   "stopId": "nv_atky",
+   "parentId": "nv_bjeu",
+   "lat": 51.01433,
+   "lon": 6.986117,
+   "scheduledTrack": "-",
+   "track": "-",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  }
+ ]
+}

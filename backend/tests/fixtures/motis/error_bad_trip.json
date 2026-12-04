@@ -1,0 +1,11 @@
+{
+ "request": {
+  "path": "/api/v6/trip",
+  "params": {
+   "tripId": "does-not-exist"
+  }
+ },
+ "status": 400,
+ "ms": 1,
+ "body": "{\"error\":\"invalid tripId start_time does-not-exist\"}"
+}

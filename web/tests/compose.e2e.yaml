@@ -1,0 +1,17 @@
+# Overlay for backend/compose.proxy.yaml in the website checks (web/tests/e2e.sh): the real proxy service with
+# its Caddyfile and mounts, but on its own network with a stub gateway, so a running stack is never touched.
+services:
+  edge-stub:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+    volumes:
+      # Relative paths resolve against backend/, the directory of the first compose file.
+      - ../web/tests/edge.Caddyfile:/etc/caddy/Caddyfile:ro
+    networks:
+      edge:
+        aliases: [edge]
+networks:
+  edge:
+    # One network per run (web/tests/e2e.sh), so parallel runs never share containers.
+    name: ${E2E_NETWORK:?E2E_NETWORK is set by web/tests/e2e.sh}
+    external: true

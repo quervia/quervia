@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Quervia für Android</title>
+  </head>
+  <body class="download-page">
+    <main>
+      <header>
+        <a class="back" href="/">Zur Karte</a>
+        <h1>Quervia für Android</h1>
+        <p class="lead">Fahrrad- und ÖPNV-Routen in ganz Deutschland, mit Abbiegeansagen unterwegs. Ohne Google-Dienste, ohne Werbung, ohne Konto.</p>
+      </header>
+
+      <section class="card" aria-labelledby="download-title">
+        <h2 id="download-title">Testversion herunterladen</h2>
+        <p id="release-message" class="muted" role="status">Version wird geladen …</p>
+        <div id="release" hidden>
+          <p class="version"><span id="release-version"></span> <span class="muted">vom <span id="release-date"></span></span></p>
+          <a id="download" class="primary" href="/downloads/" download>APK herunterladen</a>
+          <p class="muted small">Für Android ab 8. Das ist eine frühe Testversion: Es kann etwas nicht klappen, und genau das wollen wir wissen.</p>
+          <div id="release-changes-block" hidden>
+            <h3>Neu in dieser Version</h3>
+            <p id="release-changes"></p>
+          </div>
+          <details>
+            <summary>Prüfsumme (SHA-256)</summary>
+            <p class="muted small">Wer prüfen möchte, dass die Datei unverändert ist: Diese Summe muss mit der der heruntergeladenen Datei übereinstimmen.</p>
+            <code id="release-sha256" class="hash"></code>
+          </details>
+        </div>
+        <div id="phone" class="phone" hidden>
+          <p>Auf dem Handy öffnen: QR-Code mit der Kamera scannen.</p>
+          <div id="phone-qr" class="qr" role="img" aria-label="QR-Code mit dem Link zu dieser Seite"></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="install-title">
+        <h2 id="install-title">Installieren</h2>
+        <ol>
+          <li>Oben auf <strong>APK herunterladen</strong> tippen.</li>
+          <li>Die heruntergeladene Datei antippen. Android fragt beim ersten Mal, ob der Browser Apps installieren darf: <strong>Einstellungen</strong>, dann <strong>Dieser Quelle vertrauen</strong> einschalten, zurück und <strong>Installieren</strong>.</li>
+          <li>Warnt Google Play Protect vor einer unbekannten App, <strong>Weitere Details</strong> und dann <strong>Trotzdem installieren</strong> wählen. Die Warnung kommt, weil die App nicht aus dem Play Store stammt.</li>
+        </ol>
+        <p>Danach kannst du die Erlaubnis für den Browser wieder ausschalten (Einstellungen, Apps, Browser, Unbekannte Apps installieren).</p>
+      </section>
+
+      <section aria-labelledby="update-title">
+        <h2 id="update-title">Neue Versionen</h2>
+        <p>Die App aktualisiert sich nicht selbst. Für eine neue Version diese Seite wieder öffnen, die neue Datei herunterladen und genauso installieren. Sie ersetzt die alte, deine gespeicherten Ziele bleiben.</p>
+        <p class="warn"><strong>Nicht vorher deinstallieren.</strong> Beim Deinstallieren löscht Android alle gespeicherten Ziele.</p>
+      </section>
+
+      <section aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Was die App an unseren Server schickt</h2>
+        <ul>
+          <li>Was du ins Suchfeld tippst, dazu den Start oder die Kartenmitte, damit Treffer in der Nähe zuerst kommen. Der Server rundet diesen Punkt auf etwa einen Kilometer.</li>
+          <li>Start und Ziel einer Route, bei ÖPNV dazu Datum und Uhrzeit.</li>
+          <li>Welche Kartenausschnitte du ansiehst, weil die Karte von unserem Server kommt.</li>
+          <li>Wie bei jeder Internetverbindung deine IP-Adresse.</li>
+        </ul>
+        <p>Der Server speichert davon nichts: keine Zugriffsprotokolle, keine Suchbegriffe, keine Routen. Deinen Standort fragt die App nur ab, wenn du ihn antippst oder eine Navigation startest. Gespeicherte Ziele bleiben auf dem Handy.</p>
+        <p>Ausführlich in der <a href="/datenschutz">Datenschutzerklärung</a>.</p>
+      </section>
+
+      <section aria-labelledby="feedback-title">
+        <h2 id="feedback-title">Rückmeldung</h2>
+        <p>Schreib Niels einfach direkt, so wie du ihn sonst auch erreichst. Am meisten hilft: was du gesucht oder geplant hast, was du erwartet hast und was passiert ist.</p>
+      </section>
+    </main>
+    <footer class="legal-links"><a href="/impressum">Impressum</a> · <a href="/datenschutz">Datenschutz</a></footer>
+    <script type="module" src="/src/download.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,6 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="24" android:viewportHeight="24">
+    <!-- The ring, driven counter-clockwise as in Germany: in from below, round the right side, out at the exit. -->
+    <path android:strokeColor="#ffffff" android:strokeWidth="2.6" android:strokeAlpha=".4" android:pathData="M12,13m-5,0a5,5 0 1,0 10,0a5,5 0 1,0 -10,0"/>
+    <path android:strokeColor="#ffffff" android:strokeWidth="2.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,22.5L12,18A5,5 0 0,0 17,13A5,5 0 0,0 12,8L12,7"/>
+    <path android:fillColor="#ffffff" android:pathData="M12,1.5L16.5,8L7.5,8Z"/>
+</vector>

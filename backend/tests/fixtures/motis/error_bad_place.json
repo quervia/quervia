@@ -1,0 +1,13 @@
+{
+ "request": {
+  "path": "/api/v6/plan",
+  "params": {
+   "fromPlace": "abc",
+   "toPlace": "50.9413,6.9583",
+   "time": "2026-12-02T07:00:00Z"
+  }
+ },
+ "status": 404,
+ "ms": 1,
+ "body": "{\"error\":\"unknown feed id \\\"\\\"\"}"
+}

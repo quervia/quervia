@@ -1,0 +1,212 @@
+name: open-maps-app
+services:
+  # Docker cannot publish a port from an internal-only network, so this plain TCP relay is the only service with an
+  # outside network; the gateway and everything behind it have no route to the internet.
+  edge:
+    restart: unless-stopped
+    image: alpine/socat@sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e
+    command: ["TCP-LISTEN:8080,fork,reuseaddr", "TCP:gateway:8080"]
+    ports:
+      - "127.0.0.1:${OPEN_MAPS_PORT:-18750}:8080"
+    networks: [edge, internal]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 64m
+    logging:
+      driver: none
+  gateway:
+    restart: unless-stopped
+    build: .
+    environment:
+      TILES_URL: http://tiles:3000/${OPEN_MAPS_TILES_SOURCE:-world}
+    networks: [internal]
+    volumes:
+      - ${OPEN_MAPS_DATA_DIR:-./data}:/release:ro
+      - ./data/state:/state:ro
+      # DB-IP's city table for Germany (#186), built on the host by geoip.py; read only, without it /locate finds nothing.
+      - ./data/geoip:/geoip:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    logging:
+      driver: none
+  # The only runtime service besides the TLS proxy that reaches the internet: it fetches one fixed public realtime file
+  # on a timer and writes the matching part to a volume. It has no route into the internal network and takes no requests.
+  realtime-fetch:
+    restart: unless-stopped
+    build: .
+    command: ["python", "realtime.py", "fetch"]
+    networks: [outside]
+    volumes:
+      - ${OPEN_MAPS_DATA_DIR:-./data}:/release:ro
+      - realtime-snapshot:/snapshot
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Holds the trip ids of the release's timetables; MOTIS releases keep all of Germany's (#93), cut ones fit in far less.
+    mem_limit: 1g
+    logging:
+      driver: none
+  # Rental bicycles (#78): fetches the public GBFS files of nextbike's systems in Germany once a minute and writes them to a
+  # volume, which the transit service reads. Like realtime-fetch it reaches the internet, has no route into the internal network
+  # and takes no requests; only releases whose MOTIS reads rentals start it.
+  rental-fetch:
+    restart: unless-stopped
+    build: .
+    command: ["python", "rental.py"]
+    networks: [outside]
+    volumes:
+      - rental:/rental
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    logging:
+      driver: none
+  # Serves the fetcher's snapshot to OTP and the gateway and judges its age itself, so a dead or hung fetcher still sends
+  # OTP back to the timetable.
+  realtime:
+    restart: unless-stopped
+    build: .
+    command: ["python", "realtime.py"]
+    networks: [internal]
+    volumes:
+      - realtime-snapshot:/snapshot:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Reading the Germany-wide snapshot (25 MB JSON with base64) holds text, dict and decoded bytes at once: over 130 MB.
+    # With 128m it was killed after every new snapshot, and MOTIS built those cycles without realtime (#94).
+    mem_limit: 512m
+    logging:
+      driver: none
+  search:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: photon.Dockerfile
+    image: open-maps-photon:1.3.0
+    # The same term list the gateway uses for category searches; Photon reads it on every start, so "Restaurant Früh"
+    # also finds a restaurant whose name lacks the word. Changing the list needs only a restart, no new import.
+    command: ["serve", "-listen-ip", "0.0.0.0", "-data-dir", "/photon", "-synonym-file", "/etc/photon/search_terms.json"]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx2g -XX:-HeapDumpOnOutOfMemoryError
+    volumes:
+      - search-data:/photon
+      - ./search_terms.json:/etc/photon/search_terms.json:ro
+    networks: [internal]
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Germany-wide index (8.9 GB): measured 754 MiB after the samples; the index files sit in the page cache next to the heap.
+    mem_limit: 4g
+    cpus: 4
+    logging:
+      driver: none
+  # Germany-wide bicycle routes; only releases with a bicycle graph start it, older ones route bicycles with OTP. GraphHopper
+  # writes nothing but its lock file into the graph folder.
+  bicycle:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: graphhopper.Dockerfile
+    image: open-maps-graphhopper:11.1
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx6g -XX:-HeapDumpOnOutOfMemoryError
+    volumes:
+      - ${OPEN_MAPS_BICYCLE_DIR:-./data/bicycle/none}:/graph
+    networks: [internal]
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 8g
+    cpus: 4
+    logging:
+      driver: none
+  # Germany-wide car routes; only releases with a car graph start it. It reads the graph as mapped files instead of loading it
+  # into the heap: the validation stack maps the same files and shares their pages, and under memory pressure, while a release
+  # builds, the kernel drops pages instead of killing a service (docs/evidence/car.md).
+  car:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: graphhopper.Dockerfile
+    image: open-maps-graphhopper:11.1
+    command: ["server", "/opt/car.yml"]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx1g -XX:-HeapDumpOnOutOfMemoryError -Ddw.graphhopper.graph.dataaccess.default_type=MMAP_RO
+    volumes:
+      - ${OPEN_MAPS_CAR_DIR:-./data/car/none}:/graph
+    networks: [internal]
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 4g
+    cpus: 4
+    logging:
+      driver: none
+  # Transit in all of Germany (#37); only releases built with MOTIS start it, older ones plan transit with OTP. MOTIS
+  # reads the data the release import wrote under motis/data and writes nothing while serving.
+  transit:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: motis.Dockerfile
+    image: open-maps-motis:2.11.4
+    command: ["server"]
+    working_dir: /release/motis
+    volumes:
+      - ${OPEN_MAPS_DATA_DIR:-./data}:/release:ro
+      # The rental bicycles rental-fetch writes; releases without rentals never look there.
+      - rental:/rental:ro
+    networks: [internal]
+    tmpfs: [/tmp]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # Germany: measured 3 GiB while serving, also under load from four users (#37).
+    mem_limit: 6g
+    cpus: 4
+    logging:
+      driver: none
+  otp:
+    restart: unless-stopped
+    image: opentripplanner/opentripplanner:2.10.0@sha256:8d54e5c589186707ee365417f2202dc878c451fa3001b8edff07019531100933
+    environment:
+      JAVA_TOOL_OPTIONS: -Xmx6g -XX:-HeapDumpOnOutOfMemoryError
+    command: [--load, --serve]
+    volumes:
+      - ${OPEN_MAPS_DATA_DIR:-./data}:/var/opentripplanner:ro
+      - ./logback.xml:/logback-include-extensions.xml:ro
+    networks: [internal]
+    mem_limit: 8g
+    cpus: 4
+    logging:
+      driver: none
+  tiles:
+    restart: unless-stopped
+    image: ghcr.io/maplibre/martin@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
+    command: ["/data/${OPEN_MAPS_TILES_FILE:-world.pmtiles}"]
+    volumes:
+      - ${OPEN_MAPS_DATA_DIR:-./data}:/data:ro
+    networks: [internal]
+    mem_limit: 512m
+    logging:
+      driver: none
+networks:
+  edge:
+  outside:
+  internal:
+    internal: true
+volumes:
+  realtime-snapshot:
+  rental:
+  # One search volume per data release, created and removed by data_release.py; switching releases switches the volume.
+  search-data:
+    name: ${OPEN_MAPS_SEARCH_VOLUME:-open-maps-app_search-data}
+    external: true

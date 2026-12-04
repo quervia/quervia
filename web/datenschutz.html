@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <title>Datenschutz – Quervia</title>
+    <!-- Served without the website password (backend/Caddyfile): Google Play links here from the store listing (#85). -->
+    <link rel="stylesheet" href="/src/legal.css" />
+  </head>
+  <body class="download-page legal">
+    <main>
+      <header>
+        <h1>Datenschutzerklärung</h1>
+        <p class="lead">Für die Android-App Quervia und die Website quervia.de. Stand: 30. November 2026.</p>
+      </header>
+
+      <section aria-labelledby="short-title">
+        <h2 id="short-title">Kurz gesagt</h2>
+        <p>Quervia plant Fahrrad-, Auto- und ÖPNV-Routen. Dafür schicken App und Website deine Suche und deine Route an unseren eigenen Server. Der Server beantwortet die Anfrage und vergisst sie: keine Zugriffsprotokolle, keine Suchbegriffe, keine Routen, keine Konten. Es gibt keine Werbung, kein Tracking, keine Analysedienste, und die App enthält keine Google-Dienste.</p>
+      </section>
+
+      <section aria-labelledby="controller-title">
+        <h2 id="controller-title">Verantwortlich</h2>
+        <address id="controller"><!--operator:address--></address>
+        <p>Quervia ist ein privates, nicht kommerzielles Projekt. Einen Datenschutzbeauftragten gibt es nicht und muss es nicht geben. Siehe auch das <a href="/impressum">Impressum</a>.</p>
+      </section>
+
+      <section aria-labelledby="server-title">
+        <h2 id="server-title">Was an unseren Server geht</h2>
+        <ul>
+          <li><strong>Suche:</strong> was du ins Suchfeld tippst, dazu der Start oder die Kartenmitte, damit Treffer in der Nähe zuerst kommen. Der Server rundet diesen Punkt auf etwa einen Kilometer, bevor er sucht.</li>
+          <li><strong>Routen:</strong> Start und Ziel, bei ÖPNV dazu Datum und Uhrzeit. Ist der Start dein Standort, ist das deine Position zu diesem Zeitpunkt.</li>
+          <li><strong>Orte auf der Karte:</strong> tippst du auf ein Symbol, etwa ein Café, Name und Lage dieses öffentlichen Ortes, um Öffnungszeiten und Kontaktdaten zu holen.</li>
+          <li><strong>Karte:</strong> welche Kartenausschnitte du ansiehst, weil die Karte von unserem Server kommt.</li>
+          <li><strong>IP-Adresse:</strong> wie bei jeder Internetverbindung.</li>
+        </ul>
+        <p>Das verarbeiten wir nur, um dir die Suche, die Route oder die Karte zu liefern, um die du gebeten hast (Art. 6 Abs. 1 lit. b DSGVO). Die IP-Adresse brauchen wir außerdem, um den Server vor zu vielen Anfragen zu schützen, und um die Karte beim Start der App ungefähr an deinem Ort zu öffnen (beides Art. 6 Abs. 1 lit. f DSGVO).</p>
+        <p><strong>Ungefährer Ort beim Start:</strong> Kennen App, Website oder Android Auto deinen Standort nicht, weil du ihn nicht freigegeben hast oder das Gerät noch keinen hat, fragen sie beim Start unseren Server, in welcher Stadt die Verbindung ungefähr ist. Der Server schlägt dafür die IP-Adresse, von der die Anfrage kommt, in einer Tabelle nach, die auf dem Server selbst liegt, und antwortet mit der Mitte der Stadt. Kein anderer Dienst wird dabei gefragt, und die Adresse wird nicht gespeichert. Die Tabelle enthält nur Adressen in Deutschland und stammt aus der freien Datenbank „IP to City Lite“ von <a href="https://db-ip.com">DB-IP</a> (Lizenz CC BY 4.0). Sie ist oft nur auf die Stadt oder die Region genau, bei Mobilfunk manchmal auch daneben; sobald dein Standort bekannt ist, zählt nur noch er.</p>
+        <p><strong>Was davon gespeichert wird:</strong> nichts. Der Server schreibt keine Zugriffsprotokolle und speichert keine Suchbegriffe, Positionen oder Routen. Gegen zu viele Anfragen hält er nur im Arbeitsspeicher fest, wie oft eine unkenntlich gemachte Adresse gefragt hat (ein Schlüsselwert, aus dem sich die IP-Adresse nicht zurückrechnen lässt). Dieser Zähler verfällt fünf Minuten nach der letzten Anfrage.</p>
+        <p>Der Server steht in einem Rechenzentrum der netcup GmbH in Deutschland. netcup betreibt die Technik für uns. Was ein Hoster an Verbindungsdaten sieht, können wir nicht selbst kontrollieren. Wir geben keine Daten an Dritte weiter und verkaufen keine.</p>
+        <p>Fahrpläne, Echtzeitdaten und Leihräder (nextbike) holt der Server selbst, in festen Abständen und ohne jeden Bezug zu deinen Anfragen. Diese Anbieter erfahren nichts über dich.</p>
+      </section>
+
+      <section aria-labelledby="location-title">
+        <h2 id="location-title">Standort</h2>
+        <p>Die App bittet erst um die Freigabe deines Standorts, wenn du ihn antippst oder eine Navigation startest. Hast du ihn freigegeben, zeigt die Karte ihn als Punkt, solange die App offen ist, und öffnet sich beim Start dort; dafür bleibt er auf dem Gerät. Während einer Navigation läuft die App als Vordergrunddienst mit sichtbarer Benachrichtigung weiter, damit Abbiegeansagen auch bei ausgeschaltetem Bildschirm kommen. Danach endet die Standortabfrage. Die Berechtigung für den Standort im Hintergrund fordert die App nie an.</p>
+        <p>An den Server geht dein Standort nur als Start einer Route. Wenn du unterwegs von der Route abkommst, berechnet die App die Route ab deiner aktuellen Position neu und schickt diese dafür ebenfalls. Die Website bittet um den Standort nur über die Abfrage deines Browsers, wenn du ihn antippst. Hast du ihn der Website schon einmal freigegeben, öffnet sie die Karte beim Start dort; auch dafür bleibt er in deinem Browser.</p>
+      </section>
+
+      <section aria-labelledby="device-title">
+        <h2 id="device-title">Was auf deinem Gerät bleibt</h2>
+        <p>Favoriten, letzte Ziele, deine Einstellungen und zwischengespeicherte Kartenausschnitte liegen nur auf deinem Handy bzw. in deinem Browser. Die App nimmt sie von Googles Sicherung und von der Übertragung auf ein neues Gerät aus. Das ist für die Funktionen nötig, die du nutzt (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
+        <p>Löschen kannst du sie in der App mit „Letzte Ziele löschen“, durch Entfernen der Favoriten, über „App-Daten löschen“ in den Android-Einstellungen oder durch Deinstallieren. Auf der Website löschst du sie über die Website-Daten deines Browsers.</p>
+      </section>
+
+      <section aria-labelledby="others-title">
+        <h2 id="others-title">Andere Apps und Dienste</h2>
+        <ul>
+          <li><strong>Android Auto:</strong> Nutzt du Quervia im Auto, bekommt Googles App Android Auto, was Quervia im Auto anzeigt (Abbiegehinweise, Straßennamen, das Kartenbild), um es an das Auto weiterzureichen. Was Google davon speichert, regelt Googles Datenschutzerklärung. Quervia selbst schickt nichts an Google.</li>
+          <li><strong>Google Play:</strong> Lädst du die App aus Google Play, verarbeitet Google dabei Daten nach seiner eigenen Datenschutzerklärung. Absturzberichte, die Android an Google schickt, enthalten keine Such- oder Ortsdaten der App.</li>
+          <li><strong>Telefon und Websites von Orten:</strong> öffnet die App nur, wenn du sie antippst, in deiner Telefon- bzw. Browser-App.</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="rights-title">
+        <h2 id="rights-title">Deine Rechte</h2>
+        <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch (Art. 15 bis 21 DSGVO). Weil wir nichts über dich speichern, können wir in der Regel nur genau das mitteilen. Schreib uns dafür an die E-Mail-Adresse oben.</p>
+        <p>Du kannst dich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren, zum Beispiel der deines Wohnorts.</p>
+      </section>
+
+      <section aria-labelledby="children-title">
+        <h2 id="children-title">Kinder</h2>
+        <p>Quervia richtet sich nicht an Kinder unter 13 Jahren und erhebt wissentlich keine Daten von ihnen. Da die App keine Konten kennt und nichts speichert, unterscheidet sie aber auch nicht nach Alter.</p>
+      </section>
+
+      <section aria-labelledby="changes-title">
+        <h2 id="changes-title">Änderungen</h2>
+        <p>Ändert sich, was die App oder die Website verarbeitet, passen wir diese Seite an und ändern das Datum oben.</p>
+      </section>
+    </main>
+  </body>
+</html>

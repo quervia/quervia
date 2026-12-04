@@ -1,0 +1,6581 @@
+{
+ "request": {
+  "path": "/api/v6/plan",
+  "params": {
+   "fromPlace": "50.7322,7.0972",
+   "toPlace": "50.9430,6.9589",
+   "time": "2026-11-26T12:20:00Z",
+   "arriveBy": "false",
+   "numItineraries": "6",
+   "detailedTransfers": "true",
+   "detailedLegs": "true",
+   "maxPreTransitTime": "1800",
+   "maxPostTransitTime": "1800",
+   "language": "de",
+   "realtimeMode": "REALTIME"
+  }
+ },
+ "status": 200,
+ "ms": null,
+ "body": {
+  "requestParameters": {},
+  "debugOutput": {
+   "algorithm": 1,
+   "direct": 4,
+   "execute_time": 206,
+   "fares": 0,
+   "fastest_direct": 0,
+   "fp_update_prevented_by_lower_bound": 6736,
+   "interval_extensions": 0,
+   "lb_time": 32,
+   "n_dest_offsets": 139,
+   "n_earliest_arrival_updated_by_footpath": 11100,
+   "n_earliest_arrival_updated_by_route": 81082,
+   "n_earliest_trip_calls": 249504,
+   "n_events_skipped_by_early_termination": 0,
+   "n_execute_bwd": 6,
+   "n_execute_fwd": 6,
+   "n_footpaths_visited": 57446,
+   "n_routes_visited": 99107,
+   "n_routing_time": 0,
+   "n_start_offsets": 191,
+   "n_td_dest_offsets": 0,
+   "n_td_start_offsets": 0,
+   "prepare": 75,
+   "prepare_backward_WALK": 40,
+   "prepare_forward_WALK": 34,
+   "route_update_prevented_by_lower_bound": 0,
+   "search_interval_reduction_by_early_termination": 0
+  },
+  "from": {
+   "name": "START",
+   "lat": 50.7322,
+   "lon": 7.0972,
+   "vertexType": "NORMAL"
+  },
+  "to": {
+   "name": "END",
+   "lat": 50.943,
+   "lon": 6.9589,
+   "vertexType": "NORMAL"
+  },
+  "direct": [],
+  "itineraries": [
+   {
+    "duration": 2040,
+    "startTime": "2026-11-26T12:31:00Z",
+    "endTime": "2026-11-26T13:05:00Z",
+    "transfers": 0,
+    "id": "CkohyxDHurhdSUApT6+UZYhjHEAyB3J2XzYzZTA5WsAEbt1dSUBB/bypSIVhHEBIhM2g2AZQ9M6g2AZaBFdBTEtgAXEAAAAAAAAAwAqEAQoEUkIyNhIXMjAyNjExMjZfMTE6MDJfcnZfMTN1NjgaB3J2XzYzZTAhWsAEbt1dSUAp/bypSIVhHEAyB3J2XzZ4bmQ5zZIANbV4SUBBO+gSDr3VG0BI/M2g2AZQyNug2AZaDVJFR0lPTkFMX1JBSUxgAWkAAAAAAAAAwHEAAAAAAADwPwpKGgdydl82eG5kIc2SADW1eElAKTvoEg691RtAOWIQWDm0eElAQaCJsOHp1RtASITcoNgGUPzcoNgGWgRXQUxLYAFpAAAAAAAA8D8=",
+    "legs": [
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "START",
+       "lat": 50.7322,
+       "lon": 7.0972,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T12:31:00Z",
+       "scheduledDeparture": "2026-11-26T12:31:00Z",
+       "vertexType": "NORMAL"
+      },
+      "to": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T12:35:00Z",
+       "scheduledArrival": "2026-11-26T12:35:00Z",
+       "vertexType": "TRANSIT"
+      },
+      "duration": 240,
+      "startTime": "2026-11-26T12:31:00Z",
+      "endTime": "2026-11-26T12:35:00Z",
+      "scheduledStartTime": "2026-11-26T12:31:00Z",
+      "scheduledEndTime": "2026-11-26T12:35:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 230.0,
+      "legGeometry": {
+       "points": "wjmw_B_wdpL_ClK??[vA??iBmA??m@_@??WQ??YS??[Q??aAo@??k@a@??g@[??QK??MI??KI??MG??UO??k@a@??]~AGEIG??aCyA}@g@??cCyA??{@fF??g@lC??aGv[??WQwV`tA",
+       "precision": 6,
+       "length": 50
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 15.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "toOsmNode": 4547977992,
+        "polyline": {
+         "points": "wjmw_B_wdpL_ClK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 448059084,
+        "fromOsmNode": 4547977992,
+        "toOsmNode": 4451073490,
+        "polyline": {
+         "points": "wnmw_BqjdpL[vA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 458865581,
+        "fromOsmNode": 4451073490,
+        "toOsmNode": 324744527,
+        "polyline": {
+         "points": "somw_BygdpLiBmA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 473031939,
+        "fromOsmNode": 324744527,
+        "toOsmNode": 4672053054,
+        "polyline": {
+         "points": "}rmw_BgjdpLm@_@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466175,
+        "fromOsmNode": 4672053054,
+        "toOsmNode": 324744529,
+        "polyline": {
+         "points": "ktmw_BgkdpLWQ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586474,
+        "fromOsmNode": 324744529,
+        "toOsmNode": 12471498703,
+        "polyline": {
+         "points": "cumw_BykdpLYS",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 12471498703,
+        "toOsmNode": 1811099930,
+        "polyline": {
+         "points": "}umw_BmldpL[Q",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 1811099930,
+        "toOsmNode": 324744528,
+        "polyline": {
+         "points": "yvmw_B_mdpLaAo@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 324744528,
+        "toOsmNode": 1811099937,
+        "polyline": {
+         "points": "{xmw_BondpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 1811099937,
+        "toOsmNode": 12470890670,
+        "polyline": {
+         "points": "gzmw_BqodpLg@[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12470890670,
+        "toOsmNode": 12471498706,
+        "polyline": {
+         "points": "o{mw_BmpdpLQK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12471498706,
+        "toOsmNode": 12471498704,
+        "polyline": {
+         "points": "a|mw_BypdpLMI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271745,
+        "fromOsmNode": 12471498704,
+        "toOsmNode": 8150912808,
+        "polyline": {
+         "points": "o|mw_BcqdpLKI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 8150912808,
+        "toOsmNode": 12684137837,
+        "polyline": {
+         "points": "{|mw_BmqdpLMG",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12684137837,
+        "toOsmNode": 12471498708,
+        "polyline": {
+         "points": "i}mw_BuqdpLUO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12471498708,
+        "toOsmNode": 5414871250,
+        "polyline": {
+         "points": "_~mw_BerdpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 680952426,
+        "fromOsmNode": 5414871250,
+        "toOsmNode": 6358914711,
+        "polyline": {
+         "points": "k_nw_BgsdpL]~AGEIG",
+         "precision": 6,
+         "length": 4
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 12.0,
+        "fromLevel": 0.0,
+        "toLevel": -1.0,
+        "osmWay": 679088994,
+        "fromOsmNode": 6358914711,
+        "toOsmNode": 6441307522,
+        "polyline": {
+         "points": "{`nw_BupdpLaCyA}@g@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 8.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 553297290,
+        "fromOsmNode": 6441307522,
+        "toOsmNode": 6441307521,
+        "polyline": {
+         "points": "{fnw_BwtdpLcCyA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 9.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 1364592639,
+        "fromOsmNode": 6441307521,
+        "toOsmNode": 150983675,
+        "polyline": {
+         "points": "_knw_BqwdpL{@fF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 409775028,
+        "fromOsmNode": 150983675,
+        "toOsmNode": 4116349369,
+        "polyline": {
+         "points": "{lnw_BipdpLg@lC",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 35.0,
+        "fromLevel": -2.0,
+        "toLevel": -1.0,
+        "osmWay": 409775014,
+        "fromOsmNode": 4116349369,
+        "toOsmNode": 4116349378,
+        "polyline": {
+         "points": "cnnw_B{kdpLaGv[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 106.0,
+        "fromLevel": -2.0,
+        "toLevel": -2.0,
+        "fromOsmNode": 4116349378,
+        "polyline": {
+         "points": "evnw_BcocpLWQwV`tA",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     },
+     {
+      "mode": "REGIONAL_RAIL",
+      "from": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T12:35:00Z",
+       "scheduledDeparture": "2026-11-26T12:33:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "to": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:03:00Z",
+       "scheduledArrival": "2026-11-26T13:02:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NOT_ALLOWED",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED",
+       "departureTimestampReason": "PREDICTED"
+      },
+      "duration": 1680,
+      "startTime": "2026-11-26T12:35:00Z",
+      "endTime": "2026-11-26T13:03:00Z",
+      "scheduledStartTime": "2026-11-26T12:33:00Z",
+      "scheduledEndTime": "2026-11-26T13:02:00Z",
+      "realTime": true,
+      "scheduled": true,
+      "interlineWithPreviousLeg": false,
+      "headsign": "Köln Messe/Deutz",
+      "tripFrom": {
+       "name": "Mainz, Hauptbahnhof",
+       "stopId": "rv_c1ky",
+       "parentId": "rv_800a",
+       "lat": 50.001118000000005,
+       "lon": 8.258719999999999,
+       "level": 0.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T10:05:00Z",
+       "scheduledDeparture": "2026-11-26T10:02:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NOT_ALLOWED",
+       "cancelled": false,
+       "departureTimestampReason": "PREDICTED"
+      },
+      "tripTo": {
+       "name": "Köln Messe/Deutz Bf",
+       "stopId": "rv_b4c3",
+       "parentId": "rv_bnzf",
+       "lat": 50.940872,
+       "lon": 6.975001000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:08:00Z",
+       "scheduledArrival": "2026-11-26T13:08:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NOT_ALLOWED",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED"
+      },
+      "routeId": "rv_ju",
+      "routeUrl": "",
+      "directionId": "0",
+      "routeType": 2,
+      "agencyName": "MittelrheinBahn (Trans Regio)",
+      "agencyUrl": "https://www.bahn.de",
+      "agencyFareUrl": "",
+      "agencyId": "l",
+      "tripId": "20261126_11:02_rv_13u68",
+      "routeShortName": "RB26",
+      "routeLongName": "",
+      "tripShortName": "",
+      "displayName": "RB26",
+      "cancelled": false,
+      "source": "/release/rv.gtfs.zip/stop_times.txt:1335896:1335940",
+      "intermediateStops": [
+       {
+        "name": "Bornheim Roisdorf Bf",
+        "stopId": "rv_axuy",
+        "parentId": "rv_ain6",
+        "lat": 50.75318,
+        "lon": 7.01614,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T12:38:00Z",
+        "departure": "2026-11-26T12:39:00Z",
+        "scheduledArrival": "2026-11-26T12:36:00Z",
+        "scheduledDeparture": "2026-11-26T12:37:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Bornheim Sechtem Bf",
+        "stopId": "rv_4ops",
+        "parentId": "rv_b87y",
+        "lat": 50.795710000000014,
+        "lon": 6.957453999999999,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T12:43:00Z",
+        "departure": "2026-11-26T12:43:00Z",
+        "scheduledArrival": "2026-11-26T12:41:00Z",
+        "scheduledDeparture": "2026-11-26T12:41:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Brühl Bf",
+        "stopId": "rv_emzn",
+        "parentId": "rv_ebqt",
+        "lat": 50.82865,
+        "lon": 6.913105,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T12:46:00Z",
+        "departure": "2026-11-26T12:47:00Z",
+        "scheduledArrival": "2026-11-26T12:44:00Z",
+        "scheduledDeparture": "2026-11-26T12:45:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Hürth Kalscheuren Bf",
+        "stopId": "rv_6mfc",
+        "parentId": "rv_9isb",
+        "lat": 50.87567,
+        "lon": 6.910223000000001,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T12:49:00Z",
+        "departure": "2026-11-26T12:50:00Z",
+        "scheduledArrival": "2026-11-26T12:48:00Z",
+        "scheduledDeparture": "2026-11-26T12:49:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PREDICTED",
+        "departureTimestampReason": "PREDICTED"
+       },
+       {
+        "name": "Köln Süd Bf",
+        "stopId": "rv_2hyd",
+        "parentId": "rv_7lt3",
+        "lat": 50.9273,
+        "lon": 6.938059000000001,
+        "level": 1.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T12:54:00Z",
+        "departure": "2026-11-26T12:55:00Z",
+        "scheduledArrival": "2026-11-26T12:53:00Z",
+        "scheduledDeparture": "2026-11-26T12:54:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Köln West Bf",
+        "stopId": "rv_cw6f",
+        "parentId": "rv_3heo",
+        "lat": 50.942885999999994,
+        "lon": 6.933397000000001,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T12:57:00Z",
+        "departure": "2026-11-26T12:57:00Z",
+        "scheduledArrival": "2026-11-26T12:56:00Z",
+        "scheduledDeparture": "2026-11-26T12:56:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       }
+      ],
+      "legGeometry": {
+       "points": "ooow_Be{`pLgxe@lnyCcarAzrqBwi_AxruAwyzAbsD{ycBwju@cm]jbH_Hgnp@",
+       "precision": 6,
+       "length": 8
+      },
+      "bikesAllowed": false,
+      "wheelchairAccessible": "NOT_ACCESSIBLE",
+      "reservation": "NONE",
+      "alternatives": []
+     },
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:03:00Z",
+       "departure": "2026-11-26T13:03:00Z",
+       "scheduledArrival": "2026-11-26T13:02:00Z",
+       "scheduledDeparture": "2026-11-26T13:03:00Z",
+       "vertexType": "TRANSIT",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED",
+       "departureTimestampReason": "PREDICTED"
+      },
+      "to": {
+       "name": "END",
+       "lat": 50.943,
+       "lon": 6.9589,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:05:00Z",
+       "scheduledArrival": "2026-11-26T13:05:00Z",
+       "vertexType": "NORMAL"
+      },
+      "duration": 120,
+      "startTime": "2026-11-26T13:03:00Z",
+      "endTime": "2026-11-26T13:05:00Z",
+      "scheduledStartTime": "2026-11-26T13:03:00Z",
+      "scheduledEndTime": "2026-11-26T13:05:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 81.0,
+      "legGeometry": {
+       "points": "sbid`BchvgLxEgF??f@~A??r@s@??p@s@??NO??p@u@??NO??p@u@??j@o@??[eA??yCuJ??m@p@??s@t@??MN??s@t@??MN??s@r@??m@r@??n@tB??[\\s@t@",
+       "precision": 6,
+       "length": 41
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 14.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "toOsmNode": 4744870265,
+        "polyline": {
+         "points": "sbid`BchvgLxEgF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570237,
+        "fromOsmNode": 4744870265,
+        "toOsmNode": 4744870256,
+        "polyline": {
+         "points": "y{hd`BkovgLf@~A",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570230,
+        "fromOsmNode": 4744870256,
+        "toOsmNode": 4190003918,
+        "polyline": {
+         "points": "qzhd`BklvgLr@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 0.5,
+        "osmWay": 418617293,
+        "fromOsmNode": 4190003918,
+        "toOsmNode": 4190003910,
+        "polyline": {
+         "points": "}xhd`B_nvgLp@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617198,
+        "fromOsmNode": 4190003910,
+        "toOsmNode": 4190003907,
+        "polyline": {
+         "points": "kwhd`BsovgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.25,
+        "osmWay": 418617187,
+        "fromOsmNode": 4190003907,
+        "toOsmNode": 4190003904,
+        "polyline": {
+         "points": "{vhd`BcpvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617243,
+        "fromOsmNode": 4190003904,
+        "toOsmNode": 4190003900,
+        "polyline": {
+         "points": "iuhd`ByqvgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.0,
+        "osmWay": 418617260,
+        "fromOsmNode": 4190003900,
+        "toOsmNode": 4190003896,
+        "polyline": {
+         "points": "ythd`BirvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811398,
+        "fromOsmNode": 4190003896,
+        "toOsmNode": 4189701296,
+        "polyline": {
+         "points": "gshd`B_tvgLj@o@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4189701296,
+        "toOsmNode": 4190081089,
+        "polyline": {
+         "points": "{qhd`BouvgL[eA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 16.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4190081089,
+        "toOsmNode": 4189701300,
+        "polyline": {
+         "points": "wrhd`BuwvgLyCuJ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811397,
+        "fromOsmNode": 4189701300,
+        "toOsmNode": 2389650633,
+        "polyline": {
+         "points": "qwhd`BkcwgLm@p@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.25,
+        "osmWay": 418617237,
+        "fromOsmNode": 2389650633,
+        "toOsmNode": 4190003923,
+        "polyline": {
+         "points": "_yhd`ByawgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617251,
+        "fromOsmNode": 4190003923,
+        "toOsmNode": 4190003926,
+        "polyline": {
+         "points": "szhd`Bc`wgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.5,
+        "osmWay": 418617181,
+        "fromOsmNode": 4190003926,
+        "toOsmNode": 4190003929,
+        "polyline": {
+         "points": "a{hd`Bs_wgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617272,
+        "fromOsmNode": 4190003929,
+        "toOsmNode": 4190003932,
+        "polyline": {
+         "points": "u|hd`B}}vgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 1.0,
+        "osmWay": 418617217,
+        "fromOsmNode": 4190003932,
+        "toOsmNode": 4190003935,
+        "polyline": {
+         "points": "c}hd`Bm}vgLs@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570231,
+        "fromOsmNode": 4190003935,
+        "toOsmNode": 4744870257,
+        "polyline": {
+         "points": "w~hd`By{vgLm@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570236,
+        "fromOsmNode": 4744870257,
+        "toOsmNode": 4744870264,
+        "polyline": {
+         "points": "e`id`BezvgLn@tB",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "fromOsmNode": 4744870264,
+        "polyline": {
+         "points": "u~hd`BovvgL[\\s@t@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "duration": 1560,
+    "startTime": "2026-11-26T12:42:00Z",
+    "endTime": "2026-11-26T13:08:00Z",
+    "transfers": 0,
+    "id": "CkohyxDHurhdSUApT6+UZYhjHEAyB2Z2XzYzZTA5WsAEbt1dSUBB/bypSIVhHEBImNKg2AZQiNSg2AZaBFdBTEtgAXEAAAAAAAAAwAqGAQoGSUNFIDkxEhcyMDI2MTEyNl8xMTo0M19mdl8xMWtoMBoHZnZfNjNlMCFawARu3V1JQCn9vKlIhWEcQDIHZnZfNnhuZDnNkgA1tXhJQEE76BIOvdUbQEiQ06DYBlC43aDYBloNUkVHSU9OQUxfUkFJTGABaQAAAAAAAADAcQAAAAAAAPA/CkoaB2Z2XzZ4bmQhzZIANbV4SUApO+gSDr3VG0A5YhBYObR4SUBBoImw4enVG0BIuN2g2AZQsN6g2AZaBFdBTEtgAWkAAAAAAADwPw==",
+    "legs": [
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "START",
+       "lat": 50.7322,
+       "lon": 7.0972,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T12:42:00Z",
+       "scheduledDeparture": "2026-11-26T12:42:00Z",
+       "vertexType": "NORMAL"
+      },
+      "to": {
+       "name": "Bonn Hbf",
+       "stopId": "fv_63e0",
+       "parentId": "fv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T12:46:00Z",
+       "scheduledArrival": "2026-11-26T12:46:00Z",
+       "vertexType": "TRANSIT"
+      },
+      "duration": 240,
+      "startTime": "2026-11-26T12:42:00Z",
+      "endTime": "2026-11-26T12:46:00Z",
+      "scheduledStartTime": "2026-11-26T12:42:00Z",
+      "scheduledEndTime": "2026-11-26T12:46:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 230.0,
+      "legGeometry": {
+       "points": "wjmw_B_wdpL_ClK??[vA??iBmA??m@_@??WQ??YS??[Q??aAo@??k@a@??g@[??QK??MI??KI??MG??UO??k@a@??]~AGEIG??aCyA}@g@??cCyA??{@fF??g@lC??aGv[??WQwV`tA",
+       "precision": 6,
+       "length": 50
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 15.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "toOsmNode": 4547977992,
+        "polyline": {
+         "points": "wjmw_B_wdpL_ClK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 448059084,
+        "fromOsmNode": 4547977992,
+        "toOsmNode": 4451073490,
+        "polyline": {
+         "points": "wnmw_BqjdpL[vA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 458865581,
+        "fromOsmNode": 4451073490,
+        "toOsmNode": 324744527,
+        "polyline": {
+         "points": "somw_BygdpLiBmA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 473031939,
+        "fromOsmNode": 324744527,
+        "toOsmNode": 4672053054,
+        "polyline": {
+         "points": "}rmw_BgjdpLm@_@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466175,
+        "fromOsmNode": 4672053054,
+        "toOsmNode": 324744529,
+        "polyline": {
+         "points": "ktmw_BgkdpLWQ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586474,
+        "fromOsmNode": 324744529,
+        "toOsmNode": 12471498703,
+        "polyline": {
+         "points": "cumw_BykdpLYS",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 12471498703,
+        "toOsmNode": 1811099930,
+        "polyline": {
+         "points": "}umw_BmldpL[Q",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 1811099930,
+        "toOsmNode": 324744528,
+        "polyline": {
+         "points": "yvmw_B_mdpLaAo@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 324744528,
+        "toOsmNode": 1811099937,
+        "polyline": {
+         "points": "{xmw_BondpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 1811099937,
+        "toOsmNode": 12470890670,
+        "polyline": {
+         "points": "gzmw_BqodpLg@[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12470890670,
+        "toOsmNode": 12471498706,
+        "polyline": {
+         "points": "o{mw_BmpdpLQK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12471498706,
+        "toOsmNode": 12471498704,
+        "polyline": {
+         "points": "a|mw_BypdpLMI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271745,
+        "fromOsmNode": 12471498704,
+        "toOsmNode": 8150912808,
+        "polyline": {
+         "points": "o|mw_BcqdpLKI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 8150912808,
+        "toOsmNode": 12684137837,
+        "polyline": {
+         "points": "{|mw_BmqdpLMG",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12684137837,
+        "toOsmNode": 12471498708,
+        "polyline": {
+         "points": "i}mw_BuqdpLUO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12471498708,
+        "toOsmNode": 5414871250,
+        "polyline": {
+         "points": "_~mw_BerdpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 680952426,
+        "fromOsmNode": 5414871250,
+        "toOsmNode": 6358914711,
+        "polyline": {
+         "points": "k_nw_BgsdpL]~AGEIG",
+         "precision": 6,
+         "length": 4
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 12.0,
+        "fromLevel": 0.0,
+        "toLevel": -1.0,
+        "osmWay": 679088994,
+        "fromOsmNode": 6358914711,
+        "toOsmNode": 6441307522,
+        "polyline": {
+         "points": "{`nw_BupdpLaCyA}@g@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 8.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 553297290,
+        "fromOsmNode": 6441307522,
+        "toOsmNode": 6441307521,
+        "polyline": {
+         "points": "{fnw_BwtdpLcCyA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 9.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 1364592639,
+        "fromOsmNode": 6441307521,
+        "toOsmNode": 150983675,
+        "polyline": {
+         "points": "_knw_BqwdpL{@fF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 409775028,
+        "fromOsmNode": 150983675,
+        "toOsmNode": 4116349369,
+        "polyline": {
+         "points": "{lnw_BipdpLg@lC",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 35.0,
+        "fromLevel": -2.0,
+        "toLevel": -1.0,
+        "osmWay": 409775014,
+        "fromOsmNode": 4116349369,
+        "toOsmNode": 4116349378,
+        "polyline": {
+         "points": "cnnw_B{kdpLaGv[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 106.0,
+        "fromLevel": -2.0,
+        "toLevel": -2.0,
+        "fromOsmNode": 4116349378,
+        "polyline": {
+         "points": "evnw_BcocpLWQwV`tA",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     },
+     {
+      "mode": "REGIONAL_RAIL",
+      "from": {
+       "name": "Bonn Hbf",
+       "stopId": "fv_63e0",
+       "parentId": "fv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T12:46:00Z",
+       "scheduledDeparture": "2026-11-26T12:44:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED",
+       "departureTimestampReason": "PREDICTED"
+      },
+      "to": {
+       "name": "Köln Hbf",
+       "stopId": "fv_6xnd",
+       "parentId": "fv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:06:00Z",
+       "scheduledArrival": "2026-11-26T13:06:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED",
+       "departureTimestampReason": "PREDICTED"
+      },
+      "duration": 1200,
+      "startTime": "2026-11-26T12:46:00Z",
+      "endTime": "2026-11-26T13:06:00Z",
+      "scheduledStartTime": "2026-11-26T12:44:00Z",
+      "scheduledEndTime": "2026-11-26T13:06:00Z",
+      "realTime": true,
+      "scheduled": true,
+      "interlineWithPreviousLeg": false,
+      "headsign": "Dortmund Hbf",
+      "tripFrom": {
+       "name": "Frankfurt (Main) Hauptbahnhof",
+       "stopId": "fv_1433",
+       "parentId": "fv_bxxg",
+       "lat": 50.10668,
+       "lon": 8.662828,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T10:47:00Z",
+       "scheduledDeparture": "2026-11-26T10:43:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NOT_ALLOWED",
+       "cancelled": false,
+       "departureTimestampReason": "PREDICTED"
+      },
+      "tripTo": {
+       "name": "Dortmund Hbf",
+       "stopId": "fv_1r5a",
+       "parentId": "fv_3qek",
+       "lat": 51.517894999999996,
+       "lon": 7.459290000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:21:00Z",
+       "scheduledArrival": "2026-11-26T14:21:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NOT_ALLOWED",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED"
+      },
+      "routeId": "fv_1m",
+      "routeUrl": "",
+      "directionId": "0",
+      "routeType": 2,
+      "agencyName": "DB Fernverkehr AG",
+      "agencyUrl": "https://www.bahn.de",
+      "agencyFareUrl": "",
+      "agencyId": "b",
+      "tripId": "20261126_11:43_fv_11kh0",
+      "routeShortName": "ICE 91",
+      "routeLongName": "",
+      "tripShortName": "",
+      "displayName": "ICE 91",
+      "cancelled": false,
+      "source": "/release/fv.gtfs.zip/stop_times.txt:22056:22064",
+      "intermediateStops": [],
+      "legGeometry": {
+       "points": "ooow_Be{`pL{qxKrriG",
+       "precision": 6,
+       "length": 2
+      },
+      "bikesAllowed": false,
+      "wheelchairAccessible": "NOT_ACCESSIBLE",
+      "reservation": "NONE",
+      "alternatives": []
+     },
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "Köln Hbf",
+       "stopId": "fv_6xnd",
+       "parentId": "fv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:06:00Z",
+       "departure": "2026-11-26T13:06:00Z",
+       "scheduledArrival": "2026-11-26T13:06:00Z",
+       "scheduledDeparture": "2026-11-26T13:06:00Z",
+       "vertexType": "TRANSIT",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED",
+       "departureTimestampReason": "PREDICTED"
+      },
+      "to": {
+       "name": "END",
+       "lat": 50.943,
+       "lon": 6.9589,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:08:00Z",
+       "scheduledArrival": "2026-11-26T13:08:00Z",
+       "vertexType": "NORMAL"
+      },
+      "duration": 120,
+      "startTime": "2026-11-26T13:06:00Z",
+      "endTime": "2026-11-26T13:08:00Z",
+      "scheduledStartTime": "2026-11-26T13:06:00Z",
+      "scheduledEndTime": "2026-11-26T13:08:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 81.0,
+      "legGeometry": {
+       "points": "sbid`BchvgLxEgF??f@~A??r@s@??p@s@??NO??p@u@??NO??p@u@??j@o@??[eA??yCuJ??m@p@??s@t@??MN??s@t@??MN??s@r@??m@r@??n@tB??[\\s@t@",
+       "precision": 6,
+       "length": 41
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 14.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "toOsmNode": 4744870265,
+        "polyline": {
+         "points": "sbid`BchvgLxEgF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570237,
+        "fromOsmNode": 4744870265,
+        "toOsmNode": 4744870256,
+        "polyline": {
+         "points": "y{hd`BkovgLf@~A",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570230,
+        "fromOsmNode": 4744870256,
+        "toOsmNode": 4190003918,
+        "polyline": {
+         "points": "qzhd`BklvgLr@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 0.5,
+        "osmWay": 418617293,
+        "fromOsmNode": 4190003918,
+        "toOsmNode": 4190003910,
+        "polyline": {
+         "points": "}xhd`B_nvgLp@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617198,
+        "fromOsmNode": 4190003910,
+        "toOsmNode": 4190003907,
+        "polyline": {
+         "points": "kwhd`BsovgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.25,
+        "osmWay": 418617187,
+        "fromOsmNode": 4190003907,
+        "toOsmNode": 4190003904,
+        "polyline": {
+         "points": "{vhd`BcpvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617243,
+        "fromOsmNode": 4190003904,
+        "toOsmNode": 4190003900,
+        "polyline": {
+         "points": "iuhd`ByqvgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.0,
+        "osmWay": 418617260,
+        "fromOsmNode": 4190003900,
+        "toOsmNode": 4190003896,
+        "polyline": {
+         "points": "ythd`BirvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811398,
+        "fromOsmNode": 4190003896,
+        "toOsmNode": 4189701296,
+        "polyline": {
+         "points": "gshd`B_tvgLj@o@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4189701296,
+        "toOsmNode": 4190081089,
+        "polyline": {
+         "points": "{qhd`BouvgL[eA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 16.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4190081089,
+        "toOsmNode": 4189701300,
+        "polyline": {
+         "points": "wrhd`BuwvgLyCuJ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811397,
+        "fromOsmNode": 4189701300,
+        "toOsmNode": 2389650633,
+        "polyline": {
+         "points": "qwhd`BkcwgLm@p@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.25,
+        "osmWay": 418617237,
+        "fromOsmNode": 2389650633,
+        "toOsmNode": 4190003923,
+        "polyline": {
+         "points": "_yhd`ByawgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617251,
+        "fromOsmNode": 4190003923,
+        "toOsmNode": 4190003926,
+        "polyline": {
+         "points": "szhd`Bc`wgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.5,
+        "osmWay": 418617181,
+        "fromOsmNode": 4190003926,
+        "toOsmNode": 4190003929,
+        "polyline": {
+         "points": "a{hd`Bs_wgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617272,
+        "fromOsmNode": 4190003929,
+        "toOsmNode": 4190003932,
+        "polyline": {
+         "points": "u|hd`B}}vgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 1.0,
+        "osmWay": 418617217,
+        "fromOsmNode": 4190003932,
+        "toOsmNode": 4190003935,
+        "polyline": {
+         "points": "c}hd`Bm}vgLs@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570231,
+        "fromOsmNode": 4190003935,
+        "toOsmNode": 4744870257,
+        "polyline": {
+         "points": "w~hd`By{vgLm@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570236,
+        "fromOsmNode": 4744870257,
+        "toOsmNode": 4744870264,
+        "polyline": {
+         "points": "e`id`BezvgLn@tB",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "fromOsmNode": 4744870264,
+        "polyline": {
+         "points": "u~hd`BovvgL[\\s@t@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "duration": 2040,
+    "startTime": "2026-11-26T12:50:00Z",
+    "endTime": "2026-11-26T13:24:00Z",
+    "transfers": 0,
+    "id": "CkohyxDHurhdSUApT6+UZYhjHEAyB3J2XzYzZTA5WsAEbt1dSUBB/bypSIVhHEBI+NWg2AZQ6Neg2AZaBFdBTEtgAXEAAAAAAAAAwAqDAQoEUkI0OBIWMjAyNjExMjZfMTM6NDNfcnZfeHk0eBoHcnZfNjNlMCFawARu3V1JQCn9vKlIhWEcQDIHcnZfNnhuZDnNkgA1tXhJQEE76BIOvdUbQEjo16DYBlD45KDYBloNUkVHSU9OQUxfUkFJTGABaQAAAAAAAADAcQAAAAAAAPA/CkoaB3J2XzZ4bmQhzZIANbV4SUApO+gSDr3VG0A5YhBYObR4SUBBoImw4enVG0BI+OSg2AZQ8OWg2AZaBFdBTEtgAWkAAAAAAADwPw==",
+    "legs": [
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "START",
+       "lat": 50.7322,
+       "lon": 7.0972,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T12:50:00Z",
+       "scheduledDeparture": "2026-11-26T12:50:00Z",
+       "vertexType": "NORMAL"
+      },
+      "to": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T12:54:00Z",
+       "scheduledArrival": "2026-11-26T12:54:00Z",
+       "vertexType": "TRANSIT"
+      },
+      "duration": 240,
+      "startTime": "2026-11-26T12:50:00Z",
+      "endTime": "2026-11-26T12:54:00Z",
+      "scheduledStartTime": "2026-11-26T12:50:00Z",
+      "scheduledEndTime": "2026-11-26T12:54:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 230.0,
+      "legGeometry": {
+       "points": "wjmw_B_wdpL_ClK??[vA??iBmA??m@_@??WQ??YS??[Q??aAo@??k@a@??g@[??QK??MI??KI??MG??UO??k@a@??]~AGEIG??aCyA}@g@??cCyA??{@fF??g@lC??aGv[??WQwV`tA",
+       "precision": 6,
+       "length": 50
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 15.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "toOsmNode": 4547977992,
+        "polyline": {
+         "points": "wjmw_B_wdpL_ClK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 448059084,
+        "fromOsmNode": 4547977992,
+        "toOsmNode": 4451073490,
+        "polyline": {
+         "points": "wnmw_BqjdpL[vA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 458865581,
+        "fromOsmNode": 4451073490,
+        "toOsmNode": 324744527,
+        "polyline": {
+         "points": "somw_BygdpLiBmA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 473031939,
+        "fromOsmNode": 324744527,
+        "toOsmNode": 4672053054,
+        "polyline": {
+         "points": "}rmw_BgjdpLm@_@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466175,
+        "fromOsmNode": 4672053054,
+        "toOsmNode": 324744529,
+        "polyline": {
+         "points": "ktmw_BgkdpLWQ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586474,
+        "fromOsmNode": 324744529,
+        "toOsmNode": 12471498703,
+        "polyline": {
+         "points": "cumw_BykdpLYS",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 12471498703,
+        "toOsmNode": 1811099930,
+        "polyline": {
+         "points": "}umw_BmldpL[Q",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 1811099930,
+        "toOsmNode": 324744528,
+        "polyline": {
+         "points": "yvmw_B_mdpLaAo@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 324744528,
+        "toOsmNode": 1811099937,
+        "polyline": {
+         "points": "{xmw_BondpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 1811099937,
+        "toOsmNode": 12470890670,
+        "polyline": {
+         "points": "gzmw_BqodpLg@[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12470890670,
+        "toOsmNode": 12471498706,
+        "polyline": {
+         "points": "o{mw_BmpdpLQK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12471498706,
+        "toOsmNode": 12471498704,
+        "polyline": {
+         "points": "a|mw_BypdpLMI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271745,
+        "fromOsmNode": 12471498704,
+        "toOsmNode": 8150912808,
+        "polyline": {
+         "points": "o|mw_BcqdpLKI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 8150912808,
+        "toOsmNode": 12684137837,
+        "polyline": {
+         "points": "{|mw_BmqdpLMG",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12684137837,
+        "toOsmNode": 12471498708,
+        "polyline": {
+         "points": "i}mw_BuqdpLUO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12471498708,
+        "toOsmNode": 5414871250,
+        "polyline": {
+         "points": "_~mw_BerdpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 680952426,
+        "fromOsmNode": 5414871250,
+        "toOsmNode": 6358914711,
+        "polyline": {
+         "points": "k_nw_BgsdpL]~AGEIG",
+         "precision": 6,
+         "length": 4
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 12.0,
+        "fromLevel": 0.0,
+        "toLevel": -1.0,
+        "osmWay": 679088994,
+        "fromOsmNode": 6358914711,
+        "toOsmNode": 6441307522,
+        "polyline": {
+         "points": "{`nw_BupdpLaCyA}@g@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 8.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 553297290,
+        "fromOsmNode": 6441307522,
+        "toOsmNode": 6441307521,
+        "polyline": {
+         "points": "{fnw_BwtdpLcCyA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 9.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 1364592639,
+        "fromOsmNode": 6441307521,
+        "toOsmNode": 150983675,
+        "polyline": {
+         "points": "_knw_BqwdpL{@fF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 409775028,
+        "fromOsmNode": 150983675,
+        "toOsmNode": 4116349369,
+        "polyline": {
+         "points": "{lnw_BipdpLg@lC",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 35.0,
+        "fromLevel": -2.0,
+        "toLevel": -1.0,
+        "osmWay": 409775014,
+        "fromOsmNode": 4116349369,
+        "toOsmNode": 4116349378,
+        "polyline": {
+         "points": "cnnw_B{kdpLaGv[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 106.0,
+        "fromLevel": -2.0,
+        "toLevel": -2.0,
+        "fromOsmNode": 4116349378,
+        "polyline": {
+         "points": "evnw_BcocpLWQwV`tA",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     },
+     {
+      "mode": "REGIONAL_RAIL",
+      "from": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T12:54:00Z",
+       "scheduledDeparture": "2026-11-26T12:54:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "to": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:22:00Z",
+       "scheduledArrival": "2026-11-26T13:22:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "duration": 1680,
+      "startTime": "2026-11-26T12:54:00Z",
+      "endTime": "2026-11-26T13:22:00Z",
+      "scheduledStartTime": "2026-11-26T12:54:00Z",
+      "scheduledEndTime": "2026-11-26T13:22:00Z",
+      "realTime": true,
+      "scheduled": true,
+      "interlineWithPreviousLeg": false,
+      "headsign": "Wuppertal-Oberbarmen",
+      "tripFrom": {
+       "name": "Bonn Lannesdorf Mehlem Bf",
+       "stopId": "rv_657k",
+       "parentId": "rv_crgk",
+       "lat": 50.66915000000001,
+       "lon": 7.181342000000001,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T12:43:00Z",
+       "scheduledDeparture": "2026-11-26T12:43:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NOT_ALLOWED",
+       "cancelled": false,
+       "departureTimestampReason": "PREDICTED"
+      },
+      "tripTo": {
+       "name": "Wuppertal Oberbarmen Bf",
+       "stopId": "rv_nis",
+       "parentId": "rv_efc7",
+       "lat": 51.273838000000005,
+       "lon": 7.221483,
+       "level": 0.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:18:00Z",
+       "scheduledArrival": "2026-11-26T14:18:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NOT_ALLOWED",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED"
+      },
+      "routeId": "rv_d4",
+      "routeUrl": "",
+      "directionId": "0",
+      "routeColor": "ffc82e",
+      "routeTextColor": "000000",
+      "routeType": 2,
+      "agencyName": "National Express",
+      "agencyUrl": "https://www.bahn.de",
+      "agencyFareUrl": "",
+      "agencyId": "1k",
+      "tripId": "20261126_13:43_rv_xy4x",
+      "routeShortName": "RB48",
+      "routeLongName": "",
+      "tripShortName": "",
+      "displayName": "RB48",
+      "cancelled": false,
+      "source": "/release/rv.gtfs.zip/stop_times.txt:766113:766135",
+      "intermediateStops": [
+       {
+        "name": "Bornheim Roisdorf Bf",
+        "stopId": "rv_axuy",
+        "parentId": "rv_ain6",
+        "lat": 50.75318,
+        "lon": 7.01614,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T12:57:00Z",
+        "departure": "2026-11-26T12:58:00Z",
+        "scheduledArrival": "2026-11-26T12:57:00Z",
+        "scheduledDeparture": "2026-11-26T12:58:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Bornheim Sechtem Bf",
+        "stopId": "rv_4ops",
+        "parentId": "rv_b87y",
+        "lat": 50.795710000000014,
+        "lon": 6.957453999999999,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:02:00Z",
+        "departure": "2026-11-26T13:02:00Z",
+        "scheduledArrival": "2026-11-26T13:02:00Z",
+        "scheduledDeparture": "2026-11-26T13:02:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Brühl Bf",
+        "stopId": "rv_emzn",
+        "parentId": "rv_ebqt",
+        "lat": 50.82865,
+        "lon": 6.913105,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:05:00Z",
+        "departure": "2026-11-26T13:06:00Z",
+        "scheduledArrival": "2026-11-26T13:05:00Z",
+        "scheduledDeparture": "2026-11-26T13:06:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Hürth Kalscheuren Bf",
+        "stopId": "rv_6mfc",
+        "parentId": "rv_9isb",
+        "lat": 50.87567,
+        "lon": 6.910223000000001,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:09:00Z",
+        "departure": "2026-11-26T13:10:00Z",
+        "scheduledArrival": "2026-11-26T13:09:00Z",
+        "scheduledDeparture": "2026-11-26T13:10:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Köln Süd Bf",
+        "stopId": "rv_2hyd",
+        "parentId": "rv_7lt3",
+        "lat": 50.9273,
+        "lon": 6.938059000000001,
+        "level": 1.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:14:00Z",
+        "departure": "2026-11-26T13:15:00Z",
+        "scheduledArrival": "2026-11-26T13:14:00Z",
+        "scheduledDeparture": "2026-11-26T13:15:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Köln West Bf",
+        "stopId": "rv_cw6f",
+        "parentId": "rv_3heo",
+        "lat": 50.942885999999994,
+        "lon": 6.933397000000001,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:17:00Z",
+        "departure": "2026-11-26T13:17:00Z",
+        "scheduledArrival": "2026-11-26T13:17:00Z",
+        "scheduledDeparture": "2026-11-26T13:17:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       }
+      ],
+      "legGeometry": {
+       "points": "ooow_Be{`pLgxe@lnyCcarAzrqBwi_AxruAwyzAbsD{ycBwju@cm]jbH_Hgnp@",
+       "precision": 6,
+       "length": 8
+      },
+      "bikesAllowed": false,
+      "wheelchairAccessible": "NOT_ACCESSIBLE",
+      "reservation": "NONE",
+      "alternatives": []
+     },
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:22:00Z",
+       "departure": "2026-11-26T13:22:00Z",
+       "scheduledArrival": "2026-11-26T13:22:00Z",
+       "scheduledDeparture": "2026-11-26T13:22:00Z",
+       "vertexType": "TRANSIT",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "to": {
+       "name": "END",
+       "lat": 50.943,
+       "lon": 6.9589,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:24:00Z",
+       "scheduledArrival": "2026-11-26T13:24:00Z",
+       "vertexType": "NORMAL"
+      },
+      "duration": 120,
+      "startTime": "2026-11-26T13:22:00Z",
+      "endTime": "2026-11-26T13:24:00Z",
+      "scheduledStartTime": "2026-11-26T13:22:00Z",
+      "scheduledEndTime": "2026-11-26T13:24:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 81.0,
+      "legGeometry": {
+       "points": "sbid`BchvgLxEgF??f@~A??r@s@??p@s@??NO??p@u@??NO??p@u@??j@o@??[eA??yCuJ??m@p@??s@t@??MN??s@t@??MN??s@r@??m@r@??n@tB??[\\s@t@",
+       "precision": 6,
+       "length": 41
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 14.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "toOsmNode": 4744870265,
+        "polyline": {
+         "points": "sbid`BchvgLxEgF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570237,
+        "fromOsmNode": 4744870265,
+        "toOsmNode": 4744870256,
+        "polyline": {
+         "points": "y{hd`BkovgLf@~A",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570230,
+        "fromOsmNode": 4744870256,
+        "toOsmNode": 4190003918,
+        "polyline": {
+         "points": "qzhd`BklvgLr@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 0.5,
+        "osmWay": 418617293,
+        "fromOsmNode": 4190003918,
+        "toOsmNode": 4190003910,
+        "polyline": {
+         "points": "}xhd`B_nvgLp@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617198,
+        "fromOsmNode": 4190003910,
+        "toOsmNode": 4190003907,
+        "polyline": {
+         "points": "kwhd`BsovgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.25,
+        "osmWay": 418617187,
+        "fromOsmNode": 4190003907,
+        "toOsmNode": 4190003904,
+        "polyline": {
+         "points": "{vhd`BcpvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617243,
+        "fromOsmNode": 4190003904,
+        "toOsmNode": 4190003900,
+        "polyline": {
+         "points": "iuhd`ByqvgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.0,
+        "osmWay": 418617260,
+        "fromOsmNode": 4190003900,
+        "toOsmNode": 4190003896,
+        "polyline": {
+         "points": "ythd`BirvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811398,
+        "fromOsmNode": 4190003896,
+        "toOsmNode": 4189701296,
+        "polyline": {
+         "points": "gshd`B_tvgLj@o@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4189701296,
+        "toOsmNode": 4190081089,
+        "polyline": {
+         "points": "{qhd`BouvgL[eA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 16.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4190081089,
+        "toOsmNode": 4189701300,
+        "polyline": {
+         "points": "wrhd`BuwvgLyCuJ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811397,
+        "fromOsmNode": 4189701300,
+        "toOsmNode": 2389650633,
+        "polyline": {
+         "points": "qwhd`BkcwgLm@p@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.25,
+        "osmWay": 418617237,
+        "fromOsmNode": 2389650633,
+        "toOsmNode": 4190003923,
+        "polyline": {
+         "points": "_yhd`ByawgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617251,
+        "fromOsmNode": 4190003923,
+        "toOsmNode": 4190003926,
+        "polyline": {
+         "points": "szhd`Bc`wgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.5,
+        "osmWay": 418617181,
+        "fromOsmNode": 4190003926,
+        "toOsmNode": 4190003929,
+        "polyline": {
+         "points": "a{hd`Bs_wgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617272,
+        "fromOsmNode": 4190003929,
+        "toOsmNode": 4190003932,
+        "polyline": {
+         "points": "u|hd`B}}vgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 1.0,
+        "osmWay": 418617217,
+        "fromOsmNode": 4190003932,
+        "toOsmNode": 4190003935,
+        "polyline": {
+         "points": "c}hd`Bm}vgLs@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570231,
+        "fromOsmNode": 4190003935,
+        "toOsmNode": 4744870257,
+        "polyline": {
+         "points": "w~hd`By{vgLm@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570236,
+        "fromOsmNode": 4744870257,
+        "toOsmNode": 4744870264,
+        "polyline": {
+         "points": "e`id`BezvgLn@tB",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "fromOsmNode": 4744870264,
+        "polyline": {
+         "points": "u~hd`BovvgL[\\s@t@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "duration": 1800,
+    "startTime": "2026-11-26T13:00:00Z",
+    "endTime": "2026-11-26T13:30:00Z",
+    "transfers": 0,
+    "id": "CkohyxDHurhdSUApT6+UZYhjHEAyB3J2XzYzZTA5WsAEbt1dSUBB/bypSIVhHEBI0Nqg2AZQwNyg2AZaBFdBTEtgAXEAAAAAAAAAwAqCAQoDUkU1EhYyMDI2MTEyNl8xMzoxNl9ydl95bmI5Ggdydl82M2UwIVrABG7dXUlAKf28qUiFYRxAMgdydl82eG5kOc2SADW1eElAQTvoEg691RtASMDcoNgGUODnoNgGWg1SRUdJT05BTF9SQUlMYAFpAAAAAAAAAMBxAAAAAAAA8D8KShoHcnZfNnhuZCHNkgA1tXhJQCk76BIOvdUbQDliEFg5tHhJQEGgibDh6dUbQEjg56DYBlDY6KDYBloEV0FMS2ABaQAAAAAAAPA/",
+    "legs": [
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "START",
+       "lat": 50.7322,
+       "lon": 7.0972,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T13:00:00Z",
+       "scheduledDeparture": "2026-11-26T13:00:00Z",
+       "vertexType": "NORMAL"
+      },
+      "to": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:04:00Z",
+       "scheduledArrival": "2026-11-26T13:04:00Z",
+       "vertexType": "TRANSIT"
+      },
+      "duration": 240,
+      "startTime": "2026-11-26T13:00:00Z",
+      "endTime": "2026-11-26T13:04:00Z",
+      "scheduledStartTime": "2026-11-26T13:00:00Z",
+      "scheduledEndTime": "2026-11-26T13:04:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 230.0,
+      "legGeometry": {
+       "points": "wjmw_B_wdpL_ClK??[vA??iBmA??m@_@??WQ??YS??[Q??aAo@??k@a@??g@[??QK??MI??KI??MG??UO??k@a@??]~AGEIG??aCyA}@g@??cCyA??{@fF??g@lC??aGv[??WQwV`tA",
+       "precision": 6,
+       "length": 50
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 15.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "toOsmNode": 4547977992,
+        "polyline": {
+         "points": "wjmw_B_wdpL_ClK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 448059084,
+        "fromOsmNode": 4547977992,
+        "toOsmNode": 4451073490,
+        "polyline": {
+         "points": "wnmw_BqjdpL[vA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 458865581,
+        "fromOsmNode": 4451073490,
+        "toOsmNode": 324744527,
+        "polyline": {
+         "points": "somw_BygdpLiBmA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 473031939,
+        "fromOsmNode": 324744527,
+        "toOsmNode": 4672053054,
+        "polyline": {
+         "points": "}rmw_BgjdpLm@_@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466175,
+        "fromOsmNode": 4672053054,
+        "toOsmNode": 324744529,
+        "polyline": {
+         "points": "ktmw_BgkdpLWQ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586474,
+        "fromOsmNode": 324744529,
+        "toOsmNode": 12471498703,
+        "polyline": {
+         "points": "cumw_BykdpLYS",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 12471498703,
+        "toOsmNode": 1811099930,
+        "polyline": {
+         "points": "}umw_BmldpL[Q",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 1811099930,
+        "toOsmNode": 324744528,
+        "polyline": {
+         "points": "yvmw_B_mdpLaAo@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 324744528,
+        "toOsmNode": 1811099937,
+        "polyline": {
+         "points": "{xmw_BondpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 1811099937,
+        "toOsmNode": 12470890670,
+        "polyline": {
+         "points": "gzmw_BqodpLg@[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12470890670,
+        "toOsmNode": 12471498706,
+        "polyline": {
+         "points": "o{mw_BmpdpLQK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12471498706,
+        "toOsmNode": 12471498704,
+        "polyline": {
+         "points": "a|mw_BypdpLMI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271745,
+        "fromOsmNode": 12471498704,
+        "toOsmNode": 8150912808,
+        "polyline": {
+         "points": "o|mw_BcqdpLKI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 8150912808,
+        "toOsmNode": 12684137837,
+        "polyline": {
+         "points": "{|mw_BmqdpLMG",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12684137837,
+        "toOsmNode": 12471498708,
+        "polyline": {
+         "points": "i}mw_BuqdpLUO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12471498708,
+        "toOsmNode": 5414871250,
+        "polyline": {
+         "points": "_~mw_BerdpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 680952426,
+        "fromOsmNode": 5414871250,
+        "toOsmNode": 6358914711,
+        "polyline": {
+         "points": "k_nw_BgsdpL]~AGEIG",
+         "precision": 6,
+         "length": 4
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 12.0,
+        "fromLevel": 0.0,
+        "toLevel": -1.0,
+        "osmWay": 679088994,
+        "fromOsmNode": 6358914711,
+        "toOsmNode": 6441307522,
+        "polyline": {
+         "points": "{`nw_BupdpLaCyA}@g@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 8.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 553297290,
+        "fromOsmNode": 6441307522,
+        "toOsmNode": 6441307521,
+        "polyline": {
+         "points": "{fnw_BwtdpLcCyA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 9.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 1364592639,
+        "fromOsmNode": 6441307521,
+        "toOsmNode": 150983675,
+        "polyline": {
+         "points": "_knw_BqwdpL{@fF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 409775028,
+        "fromOsmNode": 150983675,
+        "toOsmNode": 4116349369,
+        "polyline": {
+         "points": "{lnw_BipdpLg@lC",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 35.0,
+        "fromLevel": -2.0,
+        "toLevel": -1.0,
+        "osmWay": 409775014,
+        "fromOsmNode": 4116349369,
+        "toOsmNode": 4116349378,
+        "polyline": {
+         "points": "cnnw_B{kdpLaGv[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 106.0,
+        "fromLevel": -2.0,
+        "toLevel": -2.0,
+        "fromOsmNode": 4116349378,
+        "polyline": {
+         "points": "evnw_BcocpLWQwV`tA",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     },
+     {
+      "mode": "REGIONAL_RAIL",
+      "from": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T13:04:00Z",
+       "scheduledDeparture": "2026-11-26T13:04:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED",
+       "departureTimestampReason": "PREDICTED"
+      },
+      "to": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:28:00Z",
+       "scheduledArrival": "2026-11-26T13:28:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "duration": 1440,
+      "startTime": "2026-11-26T13:04:00Z",
+      "endTime": "2026-11-26T13:28:00Z",
+      "scheduledStartTime": "2026-11-26T13:04:00Z",
+      "scheduledEndTime": "2026-11-26T13:28:00Z",
+      "realTime": true,
+      "scheduled": true,
+      "interlineWithPreviousLeg": false,
+      "headsign": "Wesel",
+      "tripFrom": {
+       "name": "Koblenz Hauptbahnhof",
+       "stopId": "rv_d0ka",
+       "parentId": "rv_aqgi",
+       "lat": 50.35093,
+       "lon": 7.588345,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T12:17:00Z",
+       "scheduledDeparture": "2026-11-26T12:16:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NOT_ALLOWED",
+       "cancelled": false,
+       "departureTimestampReason": "PREDICTED"
+      },
+      "tripTo": {
+       "name": "Wesel Bahnhof",
+       "stopId": "rv_4518",
+       "parentId": "rv_6m3c",
+       "lat": 51.65584,
+       "lon": 6.627133999999998,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:50:00Z",
+       "scheduledArrival": "2026-11-26T14:50:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NOT_ALLOWED",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED"
+      },
+      "routeId": "rv_48",
+      "routeUrl": "",
+      "directionId": "0",
+      "routeColor": "ff6418",
+      "routeTextColor": "ffffff",
+      "routeType": 2,
+      "agencyName": "National Express",
+      "agencyUrl": "https://www.bahn.de",
+      "agencyFareUrl": "",
+      "agencyId": "1k",
+      "tripId": "20261126_13:16_rv_ynb9",
+      "routeShortName": "RE5",
+      "routeLongName": "",
+      "tripShortName": "",
+      "displayName": "RE5",
+      "cancelled": false,
+      "source": "/release/rv.gtfs.zip/stop_times.txt:155691:155715",
+      "intermediateStops": [
+       {
+        "name": "Brühl Bf",
+        "stopId": "rv_emzn",
+        "parentId": "rv_ebqt",
+        "lat": 50.82865,
+        "lon": 6.913105,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:13:00Z",
+        "departure": "2026-11-26T13:14:00Z",
+        "scheduledArrival": "2026-11-26T13:13:00Z",
+        "scheduledDeparture": "2026-11-26T13:14:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Köln Süd Bf",
+        "stopId": "rv_2hyd",
+        "parentId": "rv_7lt3",
+        "lat": 50.9273,
+        "lon": 6.938059000000001,
+        "level": 1.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:21:00Z",
+        "departure": "2026-11-26T13:22:00Z",
+        "scheduledArrival": "2026-11-26T13:21:00Z",
+        "scheduledDeparture": "2026-11-26T13:22:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       }
+      ],
+      "legGeometry": {
+       "points": "ooow_Be{`pLceyDbvbJst_Esvo@cv]{jg@",
+       "precision": 6,
+       "length": 4
+      },
+      "bikesAllowed": false,
+      "wheelchairAccessible": "NOT_ACCESSIBLE",
+      "reservation": "NONE",
+      "alternatives": []
+     },
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:28:00Z",
+       "departure": "2026-11-26T13:28:00Z",
+       "scheduledArrival": "2026-11-26T13:28:00Z",
+       "scheduledDeparture": "2026-11-26T13:28:00Z",
+       "vertexType": "TRANSIT",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "to": {
+       "name": "END",
+       "lat": 50.943,
+       "lon": 6.9589,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:30:00Z",
+       "scheduledArrival": "2026-11-26T13:30:00Z",
+       "vertexType": "NORMAL"
+      },
+      "duration": 120,
+      "startTime": "2026-11-26T13:28:00Z",
+      "endTime": "2026-11-26T13:30:00Z",
+      "scheduledStartTime": "2026-11-26T13:28:00Z",
+      "scheduledEndTime": "2026-11-26T13:30:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 81.0,
+      "legGeometry": {
+       "points": "sbid`BchvgLxEgF??f@~A??r@s@??p@s@??NO??p@u@??NO??p@u@??j@o@??[eA??yCuJ??m@p@??s@t@??MN??s@t@??MN??s@r@??m@r@??n@tB??[\\s@t@",
+       "precision": 6,
+       "length": 41
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 14.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "toOsmNode": 4744870265,
+        "polyline": {
+         "points": "sbid`BchvgLxEgF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570237,
+        "fromOsmNode": 4744870265,
+        "toOsmNode": 4744870256,
+        "polyline": {
+         "points": "y{hd`BkovgLf@~A",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570230,
+        "fromOsmNode": 4744870256,
+        "toOsmNode": 4190003918,
+        "polyline": {
+         "points": "qzhd`BklvgLr@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 0.5,
+        "osmWay": 418617293,
+        "fromOsmNode": 4190003918,
+        "toOsmNode": 4190003910,
+        "polyline": {
+         "points": "}xhd`B_nvgLp@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617198,
+        "fromOsmNode": 4190003910,
+        "toOsmNode": 4190003907,
+        "polyline": {
+         "points": "kwhd`BsovgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.25,
+        "osmWay": 418617187,
+        "fromOsmNode": 4190003907,
+        "toOsmNode": 4190003904,
+        "polyline": {
+         "points": "{vhd`BcpvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617243,
+        "fromOsmNode": 4190003904,
+        "toOsmNode": 4190003900,
+        "polyline": {
+         "points": "iuhd`ByqvgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.0,
+        "osmWay": 418617260,
+        "fromOsmNode": 4190003900,
+        "toOsmNode": 4190003896,
+        "polyline": {
+         "points": "ythd`BirvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811398,
+        "fromOsmNode": 4190003896,
+        "toOsmNode": 4189701296,
+        "polyline": {
+         "points": "gshd`B_tvgLj@o@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4189701296,
+        "toOsmNode": 4190081089,
+        "polyline": {
+         "points": "{qhd`BouvgL[eA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 16.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4190081089,
+        "toOsmNode": 4189701300,
+        "polyline": {
+         "points": "wrhd`BuwvgLyCuJ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811397,
+        "fromOsmNode": 4189701300,
+        "toOsmNode": 2389650633,
+        "polyline": {
+         "points": "qwhd`BkcwgLm@p@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.25,
+        "osmWay": 418617237,
+        "fromOsmNode": 2389650633,
+        "toOsmNode": 4190003923,
+        "polyline": {
+         "points": "_yhd`ByawgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617251,
+        "fromOsmNode": 4190003923,
+        "toOsmNode": 4190003926,
+        "polyline": {
+         "points": "szhd`Bc`wgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.5,
+        "osmWay": 418617181,
+        "fromOsmNode": 4190003926,
+        "toOsmNode": 4190003929,
+        "polyline": {
+         "points": "a{hd`Bs_wgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617272,
+        "fromOsmNode": 4190003929,
+        "toOsmNode": 4190003932,
+        "polyline": {
+         "points": "u|hd`B}}vgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 1.0,
+        "osmWay": 418617217,
+        "fromOsmNode": 4190003932,
+        "toOsmNode": 4190003935,
+        "polyline": {
+         "points": "c}hd`Bm}vgLs@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570231,
+        "fromOsmNode": 4190003935,
+        "toOsmNode": 4744870257,
+        "polyline": {
+         "points": "w~hd`By{vgLm@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570236,
+        "fromOsmNode": 4744870257,
+        "toOsmNode": 4744870264,
+        "polyline": {
+         "points": "e`id`BezvgLn@tB",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "fromOsmNode": 4744870264,
+        "polyline": {
+         "points": "u~hd`BovvgL[\\s@t@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "duration": 2100,
+    "startTime": "2026-11-26T13:29:00Z",
+    "endTime": "2026-11-26T14:04:00Z",
+    "transfers": 0,
+    "id": "CkohyxDHurhdSUApT6+UZYhjHEAyB3J2XzYzZTA5WsAEbt1dSUBB/bypSIVhHEBInOig2AZQjOqg2AZaBFdBTEtgAXEAAAAAAAAAwAqDAQoEUkIyNhIWMjAyNjExMjZfMTI6MDJfcnZfeTlqeRoHcnZfNjNlMCFawARu3V1JQCn9vKlIhWEcQDIHcnZfNnhuZDnNkgA1tXhJQEE76BIOvdUbQEiM6qDYBlDY96DYBloNUkVHSU9OQUxfUkFJTGABaQAAAAAAAADAcQAAAAAAAPA/CkoaB3J2XzZ4bmQhzZIANbV4SUApO+gSDr3VG0A5YhBYObR4SUBBoImw4enVG0BI2Peg2AZQ0Pig2AZaBFdBTEtgAWkAAAAAAADwPw==",
+    "legs": [
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "START",
+       "lat": 50.7322,
+       "lon": 7.0972,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T13:29:00Z",
+       "scheduledDeparture": "2026-11-26T13:29:00Z",
+       "vertexType": "NORMAL"
+      },
+      "to": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:33:00Z",
+       "scheduledArrival": "2026-11-26T13:33:00Z",
+       "vertexType": "TRANSIT"
+      },
+      "duration": 240,
+      "startTime": "2026-11-26T13:29:00Z",
+      "endTime": "2026-11-26T13:33:00Z",
+      "scheduledStartTime": "2026-11-26T13:29:00Z",
+      "scheduledEndTime": "2026-11-26T13:33:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 230.0,
+      "legGeometry": {
+       "points": "wjmw_B_wdpL_ClK??[vA??iBmA??m@_@??WQ??YS??[Q??aAo@??k@a@??g@[??QK??MI??KI??MG??UO??k@a@??]~AGEIG??aCyA}@g@??cCyA??{@fF??g@lC??aGv[??WQwV`tA",
+       "precision": 6,
+       "length": 50
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 15.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "toOsmNode": 4547977992,
+        "polyline": {
+         "points": "wjmw_B_wdpL_ClK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 448059084,
+        "fromOsmNode": 4547977992,
+        "toOsmNode": 4451073490,
+        "polyline": {
+         "points": "wnmw_BqjdpL[vA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 458865581,
+        "fromOsmNode": 4451073490,
+        "toOsmNode": 324744527,
+        "polyline": {
+         "points": "somw_BygdpLiBmA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 473031939,
+        "fromOsmNode": 324744527,
+        "toOsmNode": 4672053054,
+        "polyline": {
+         "points": "}rmw_BgjdpLm@_@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466175,
+        "fromOsmNode": 4672053054,
+        "toOsmNode": 324744529,
+        "polyline": {
+         "points": "ktmw_BgkdpLWQ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586474,
+        "fromOsmNode": 324744529,
+        "toOsmNode": 12471498703,
+        "polyline": {
+         "points": "cumw_BykdpLYS",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 12471498703,
+        "toOsmNode": 1811099930,
+        "polyline": {
+         "points": "}umw_BmldpL[Q",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 1811099930,
+        "toOsmNode": 324744528,
+        "polyline": {
+         "points": "yvmw_B_mdpLaAo@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 324744528,
+        "toOsmNode": 1811099937,
+        "polyline": {
+         "points": "{xmw_BondpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 1811099937,
+        "toOsmNode": 12470890670,
+        "polyline": {
+         "points": "gzmw_BqodpLg@[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12470890670,
+        "toOsmNode": 12471498706,
+        "polyline": {
+         "points": "o{mw_BmpdpLQK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12471498706,
+        "toOsmNode": 12471498704,
+        "polyline": {
+         "points": "a|mw_BypdpLMI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271745,
+        "fromOsmNode": 12471498704,
+        "toOsmNode": 8150912808,
+        "polyline": {
+         "points": "o|mw_BcqdpLKI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 8150912808,
+        "toOsmNode": 12684137837,
+        "polyline": {
+         "points": "{|mw_BmqdpLMG",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12684137837,
+        "toOsmNode": 12471498708,
+        "polyline": {
+         "points": "i}mw_BuqdpLUO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12471498708,
+        "toOsmNode": 5414871250,
+        "polyline": {
+         "points": "_~mw_BerdpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 680952426,
+        "fromOsmNode": 5414871250,
+        "toOsmNode": 6358914711,
+        "polyline": {
+         "points": "k_nw_BgsdpL]~AGEIG",
+         "precision": 6,
+         "length": 4
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 12.0,
+        "fromLevel": 0.0,
+        "toLevel": -1.0,
+        "osmWay": 679088994,
+        "fromOsmNode": 6358914711,
+        "toOsmNode": 6441307522,
+        "polyline": {
+         "points": "{`nw_BupdpLaCyA}@g@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 8.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 553297290,
+        "fromOsmNode": 6441307522,
+        "toOsmNode": 6441307521,
+        "polyline": {
+         "points": "{fnw_BwtdpLcCyA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 9.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 1364592639,
+        "fromOsmNode": 6441307521,
+        "toOsmNode": 150983675,
+        "polyline": {
+         "points": "_knw_BqwdpL{@fF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 409775028,
+        "fromOsmNode": 150983675,
+        "toOsmNode": 4116349369,
+        "polyline": {
+         "points": "{lnw_BipdpLg@lC",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 35.0,
+        "fromLevel": -2.0,
+        "toLevel": -1.0,
+        "osmWay": 409775014,
+        "fromOsmNode": 4116349369,
+        "toOsmNode": 4116349378,
+        "polyline": {
+         "points": "cnnw_B{kdpLaGv[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 106.0,
+        "fromLevel": -2.0,
+        "toLevel": -2.0,
+        "fromOsmNode": 4116349378,
+        "polyline": {
+         "points": "evnw_BcocpLWQwV`tA",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     },
+     {
+      "mode": "REGIONAL_RAIL",
+      "from": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T13:33:00Z",
+       "scheduledDeparture": "2026-11-26T13:33:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "to": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:02:00Z",
+       "scheduledArrival": "2026-11-26T14:02:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NOT_ALLOWED",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "duration": 1740,
+      "startTime": "2026-11-26T13:33:00Z",
+      "endTime": "2026-11-26T14:02:00Z",
+      "scheduledStartTime": "2026-11-26T13:33:00Z",
+      "scheduledEndTime": "2026-11-26T14:02:00Z",
+      "realTime": true,
+      "scheduled": true,
+      "interlineWithPreviousLeg": false,
+      "headsign": "Köln Messe/Deutz",
+      "tripFrom": {
+       "name": "Mainz, Hauptbahnhof",
+       "stopId": "rv_c1ky",
+       "parentId": "rv_800a",
+       "lat": 50.001118000000005,
+       "lon": 8.258719999999999,
+       "level": 0.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T11:03:00Z",
+       "scheduledDeparture": "2026-11-26T11:02:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NOT_ALLOWED",
+       "cancelled": false,
+       "departureTimestampReason": "PREDICTED"
+      },
+      "tripTo": {
+       "name": "Köln Messe/Deutz Bf",
+       "stopId": "rv_b4c3",
+       "parentId": "rv_bnzf",
+       "lat": 50.940872,
+       "lon": 6.975001000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:08:00Z",
+       "scheduledArrival": "2026-11-26T14:08:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NOT_ALLOWED",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED"
+      },
+      "routeId": "rv_ju",
+      "routeUrl": "",
+      "directionId": "0",
+      "routeType": 2,
+      "agencyName": "MittelrheinBahn (Trans Regio)",
+      "agencyUrl": "https://www.bahn.de",
+      "agencyFareUrl": "",
+      "agencyId": "l",
+      "tripId": "20261126_12:02_rv_y9jy",
+      "routeShortName": "RB26",
+      "routeLongName": "",
+      "tripShortName": "",
+      "displayName": "RB26",
+      "cancelled": false,
+      "source": "/release/rv.gtfs.zip/stop_times.txt:1342125:1342169",
+      "intermediateStops": [
+       {
+        "name": "Bornheim Roisdorf Bf",
+        "stopId": "rv_axuy",
+        "parentId": "rv_ain6",
+        "lat": 50.75318,
+        "lon": 7.01614,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:36:00Z",
+        "departure": "2026-11-26T13:37:00Z",
+        "scheduledArrival": "2026-11-26T13:36:00Z",
+        "scheduledDeparture": "2026-11-26T13:37:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Bornheim Sechtem Bf",
+        "stopId": "rv_4ops",
+        "parentId": "rv_b87y",
+        "lat": 50.795710000000014,
+        "lon": 6.957453999999999,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:41:00Z",
+        "departure": "2026-11-26T13:41:00Z",
+        "scheduledArrival": "2026-11-26T13:41:00Z",
+        "scheduledDeparture": "2026-11-26T13:41:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Brühl Bf",
+        "stopId": "rv_emzn",
+        "parentId": "rv_ebqt",
+        "lat": 50.82865,
+        "lon": 6.913105,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:44:00Z",
+        "departure": "2026-11-26T13:45:00Z",
+        "scheduledArrival": "2026-11-26T13:44:00Z",
+        "scheduledDeparture": "2026-11-26T13:45:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Hürth Kalscheuren Bf",
+        "stopId": "rv_6mfc",
+        "parentId": "rv_9isb",
+        "lat": 50.87567,
+        "lon": 6.910223000000001,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:48:00Z",
+        "departure": "2026-11-26T13:49:00Z",
+        "scheduledArrival": "2026-11-26T13:48:00Z",
+        "scheduledDeparture": "2026-11-26T13:49:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Köln Süd Bf",
+        "stopId": "rv_2hyd",
+        "parentId": "rv_7lt3",
+        "lat": 50.9273,
+        "lon": 6.938059000000001,
+        "level": 1.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:53:00Z",
+        "departure": "2026-11-26T13:54:00Z",
+        "scheduledArrival": "2026-11-26T13:53:00Z",
+        "scheduledDeparture": "2026-11-26T13:54:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Köln West Bf",
+        "stopId": "rv_cw6f",
+        "parentId": "rv_3heo",
+        "lat": 50.942885999999994,
+        "lon": 6.933397000000001,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:56:00Z",
+        "departure": "2026-11-26T13:56:00Z",
+        "scheduledArrival": "2026-11-26T13:56:00Z",
+        "scheduledDeparture": "2026-11-26T13:56:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       }
+      ],
+      "legGeometry": {
+       "points": "ooow_Be{`pLgxe@lnyCcarAzrqBwi_AxruAwyzAbsD{ycBwju@cm]jbH_Hgnp@",
+       "precision": 6,
+       "length": 8
+      },
+      "bikesAllowed": false,
+      "wheelchairAccessible": "NOT_ACCESSIBLE",
+      "reservation": "NONE",
+      "alternatives": []
+     },
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:02:00Z",
+       "departure": "2026-11-26T14:02:00Z",
+       "scheduledArrival": "2026-11-26T14:02:00Z",
+       "scheduledDeparture": "2026-11-26T14:02:00Z",
+       "vertexType": "TRANSIT",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "to": {
+       "name": "END",
+       "lat": 50.943,
+       "lon": 6.9589,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:04:00Z",
+       "scheduledArrival": "2026-11-26T14:04:00Z",
+       "vertexType": "NORMAL"
+      },
+      "duration": 120,
+      "startTime": "2026-11-26T14:02:00Z",
+      "endTime": "2026-11-26T14:04:00Z",
+      "scheduledStartTime": "2026-11-26T14:02:00Z",
+      "scheduledEndTime": "2026-11-26T14:04:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 81.0,
+      "legGeometry": {
+       "points": "sbid`BchvgLxEgF??f@~A??r@s@??p@s@??NO??p@u@??NO??p@u@??j@o@??[eA??yCuJ??m@p@??s@t@??MN??s@t@??MN??s@r@??m@r@??n@tB??[\\s@t@",
+       "precision": 6,
+       "length": 41
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 14.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "toOsmNode": 4744870265,
+        "polyline": {
+         "points": "sbid`BchvgLxEgF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570237,
+        "fromOsmNode": 4744870265,
+        "toOsmNode": 4744870256,
+        "polyline": {
+         "points": "y{hd`BkovgLf@~A",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570230,
+        "fromOsmNode": 4744870256,
+        "toOsmNode": 4190003918,
+        "polyline": {
+         "points": "qzhd`BklvgLr@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 0.5,
+        "osmWay": 418617293,
+        "fromOsmNode": 4190003918,
+        "toOsmNode": 4190003910,
+        "polyline": {
+         "points": "}xhd`B_nvgLp@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617198,
+        "fromOsmNode": 4190003910,
+        "toOsmNode": 4190003907,
+        "polyline": {
+         "points": "kwhd`BsovgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.25,
+        "osmWay": 418617187,
+        "fromOsmNode": 4190003907,
+        "toOsmNode": 4190003904,
+        "polyline": {
+         "points": "{vhd`BcpvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617243,
+        "fromOsmNode": 4190003904,
+        "toOsmNode": 4190003900,
+        "polyline": {
+         "points": "iuhd`ByqvgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.0,
+        "osmWay": 418617260,
+        "fromOsmNode": 4190003900,
+        "toOsmNode": 4190003896,
+        "polyline": {
+         "points": "ythd`BirvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811398,
+        "fromOsmNode": 4190003896,
+        "toOsmNode": 4189701296,
+        "polyline": {
+         "points": "gshd`B_tvgLj@o@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4189701296,
+        "toOsmNode": 4190081089,
+        "polyline": {
+         "points": "{qhd`BouvgL[eA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 16.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4190081089,
+        "toOsmNode": 4189701300,
+        "polyline": {
+         "points": "wrhd`BuwvgLyCuJ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811397,
+        "fromOsmNode": 4189701300,
+        "toOsmNode": 2389650633,
+        "polyline": {
+         "points": "qwhd`BkcwgLm@p@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.25,
+        "osmWay": 418617237,
+        "fromOsmNode": 2389650633,
+        "toOsmNode": 4190003923,
+        "polyline": {
+         "points": "_yhd`ByawgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617251,
+        "fromOsmNode": 4190003923,
+        "toOsmNode": 4190003926,
+        "polyline": {
+         "points": "szhd`Bc`wgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.5,
+        "osmWay": 418617181,
+        "fromOsmNode": 4190003926,
+        "toOsmNode": 4190003929,
+        "polyline": {
+         "points": "a{hd`Bs_wgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617272,
+        "fromOsmNode": 4190003929,
+        "toOsmNode": 4190003932,
+        "polyline": {
+         "points": "u|hd`B}}vgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 1.0,
+        "osmWay": 418617217,
+        "fromOsmNode": 4190003932,
+        "toOsmNode": 4190003935,
+        "polyline": {
+         "points": "c}hd`Bm}vgLs@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570231,
+        "fromOsmNode": 4190003935,
+        "toOsmNode": 4744870257,
+        "polyline": {
+         "points": "w~hd`By{vgLm@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570236,
+        "fromOsmNode": 4744870257,
+        "toOsmNode": 4744870264,
+        "polyline": {
+         "points": "e`id`BezvgLn@tB",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "fromOsmNode": 4744870264,
+        "polyline": {
+         "points": "u~hd`BovvgL[\\s@t@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "duration": 2040,
+    "startTime": "2026-11-26T13:50:00Z",
+    "endTime": "2026-11-26T14:24:00Z",
+    "transfers": 0,
+    "id": "CkohyxDHurhdSUApT6+UZYhjHEAyB3J2XzYzZTA5WsAEbt1dSUBB/bypSIVhHEBIiPKg2AZQ+POg2AZaBFdBTEtgAXEAAAAAAAAAwAqEAQoEUkI0OBIXMjAyNjExMjZfMTQ6NDNfcnZfMTNmY2caB3J2XzYzZTAhWsAEbt1dSUAp/bypSIVhHEAyB3J2XzZ4bmQ5zZIANbV4SUBBO+gSDr3VG0BI+POg2AZQiIGh2AZaDVJFR0lPTkFMX1JBSUxgAWkAAAAAAAAAwHEAAAAAAADwPwpKGgdydl82eG5kIc2SADW1eElAKTvoEg691RtAOWIQWDm0eElAQaCJsOHp1RtASIiBodgGUICCodgGWgRXQUxLYAFpAAAAAAAA8D8=",
+    "legs": [
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "START",
+       "lat": 50.7322,
+       "lon": 7.0972,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T13:50:00Z",
+       "scheduledDeparture": "2026-11-26T13:50:00Z",
+       "vertexType": "NORMAL"
+      },
+      "to": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T13:54:00Z",
+       "scheduledArrival": "2026-11-26T13:54:00Z",
+       "vertexType": "TRANSIT"
+      },
+      "duration": 240,
+      "startTime": "2026-11-26T13:50:00Z",
+      "endTime": "2026-11-26T13:54:00Z",
+      "scheduledStartTime": "2026-11-26T13:50:00Z",
+      "scheduledEndTime": "2026-11-26T13:54:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 230.0,
+      "legGeometry": {
+       "points": "wjmw_B_wdpL_ClK??[vA??iBmA??m@_@??WQ??YS??[Q??aAo@??k@a@??g@[??QK??MI??KI??MG??UO??k@a@??]~AGEIG??aCyA}@g@??cCyA??{@fF??g@lC??aGv[??WQwV`tA",
+       "precision": 6,
+       "length": 50
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 15.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "toOsmNode": 4547977992,
+        "polyline": {
+         "points": "wjmw_B_wdpL_ClK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 448059084,
+        "fromOsmNode": 4547977992,
+        "toOsmNode": 4451073490,
+        "polyline": {
+         "points": "wnmw_BqjdpL[vA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 458865581,
+        "fromOsmNode": 4451073490,
+        "toOsmNode": 324744527,
+        "polyline": {
+         "points": "somw_BygdpLiBmA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 473031939,
+        "fromOsmNode": 324744527,
+        "toOsmNode": 4672053054,
+        "polyline": {
+         "points": "}rmw_BgjdpLm@_@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466175,
+        "fromOsmNode": 4672053054,
+        "toOsmNode": 324744529,
+        "polyline": {
+         "points": "ktmw_BgkdpLWQ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586474,
+        "fromOsmNode": 324744529,
+        "toOsmNode": 12471498703,
+        "polyline": {
+         "points": "cumw_BykdpLYS",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 12471498703,
+        "toOsmNode": 1811099930,
+        "polyline": {
+         "points": "}umw_BmldpL[Q",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 29466176,
+        "fromOsmNode": 1811099930,
+        "toOsmNode": 324744528,
+        "polyline": {
+         "points": "yvmw_B_mdpLaAo@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 324744528,
+        "toOsmNode": 1811099937,
+        "polyline": {
+         "points": "{xmw_BondpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 2.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271744,
+        "fromOsmNode": 1811099937,
+        "toOsmNode": 12470890670,
+        "polyline": {
+         "points": "gzmw_BqodpLg@[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12470890670,
+        "toOsmNode": 12471498706,
+        "polyline": {
+         "points": "o{mw_BmpdpLQK",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1369586473,
+        "fromOsmNode": 12471498706,
+        "toOsmNode": 12471498704,
+        "polyline": {
+         "points": "a|mw_BypdpLMI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 1348271745,
+        "fromOsmNode": 12471498704,
+        "toOsmNode": 8150912808,
+        "polyline": {
+         "points": "o|mw_BcqdpLKI",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Postraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 8150912808,
+        "toOsmNode": 12684137837,
+        "polyline": {
+         "points": "{|mw_BmqdpLMG",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12684137837,
+        "toOsmNode": 12471498708,
+        "polyline": {
+         "points": "i}mw_BuqdpLUO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 569321362,
+        "fromOsmNode": 12471498708,
+        "toOsmNode": 5414871250,
+        "polyline": {
+         "points": "_~mw_BerdpLk@a@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 680952426,
+        "fromOsmNode": 5414871250,
+        "toOsmNode": 6358914711,
+        "polyline": {
+         "points": "k_nw_BgsdpL]~AGEIG",
+         "precision": 6,
+         "length": 4
+        },
+        "streetName": "Poststraße",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 12.0,
+        "fromLevel": 0.0,
+        "toLevel": -1.0,
+        "osmWay": 679088994,
+        "fromOsmNode": 6358914711,
+        "toOsmNode": 6441307522,
+        "polyline": {
+         "points": "{`nw_BupdpLaCyA}@g@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 8.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 553297290,
+        "fromOsmNode": 6441307522,
+        "toOsmNode": 6441307521,
+        "polyline": {
+         "points": "{fnw_BwtdpLcCyA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 9.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 1364592639,
+        "fromOsmNode": 6441307521,
+        "toOsmNode": 150983675,
+        "polyline": {
+         "points": "_knw_BqwdpL{@fF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 6.0,
+        "fromLevel": -1.0,
+        "toLevel": -1.0,
+        "osmWay": 409775028,
+        "fromOsmNode": 150983675,
+        "toOsmNode": 4116349369,
+        "polyline": {
+         "points": "{lnw_BipdpLg@lC",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 35.0,
+        "fromLevel": -2.0,
+        "toLevel": -1.0,
+        "osmWay": 409775014,
+        "fromOsmNode": 4116349369,
+        "toOsmNode": 4116349378,
+        "polyline": {
+         "points": "cnnw_B{kdpLaGv[",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 106.0,
+        "fromLevel": -2.0,
+        "toLevel": -2.0,
+        "fromOsmNode": 4116349378,
+        "polyline": {
+         "points": "evnw_BcocpLWQwV`tA",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     },
+     {
+      "mode": "REGIONAL_RAIL",
+      "from": {
+       "name": "Bonn Hbf",
+       "stopId": "rv_63e0",
+       "parentId": "rv_4n16",
+       "lat": 50.733320000000006,
+       "lon": 7.095235,
+       "level": -2.0,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T13:54:00Z",
+       "scheduledDeparture": "2026-11-26T13:54:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "to": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:22:00Z",
+       "scheduledArrival": "2026-11-26T14:22:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "duration": 1680,
+      "startTime": "2026-11-26T13:54:00Z",
+      "endTime": "2026-11-26T14:22:00Z",
+      "scheduledStartTime": "2026-11-26T13:54:00Z",
+      "scheduledEndTime": "2026-11-26T14:22:00Z",
+      "realTime": true,
+      "scheduled": true,
+      "interlineWithPreviousLeg": false,
+      "headsign": "Wuppertal-Oberbarmen",
+      "tripFrom": {
+       "name": "Bonn Lannesdorf Mehlem Bf",
+       "stopId": "rv_657k",
+       "parentId": "rv_crgk",
+       "lat": 50.66915000000001,
+       "lon": 7.181342000000001,
+       "tz": "Europe/Berlin",
+       "departure": "2026-11-26T13:43:00Z",
+       "scheduledDeparture": "2026-11-26T13:43:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NORMAL",
+       "dropoffType": "NOT_ALLOWED",
+       "cancelled": false,
+       "departureTimestampReason": "PREDICTED"
+      },
+      "tripTo": {
+       "name": "Wuppertal Oberbarmen Bf",
+       "stopId": "rv_nis",
+       "parentId": "rv_efc7",
+       "lat": 51.273838000000005,
+       "lon": 7.221483,
+       "level": 0.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T15:18:00Z",
+       "scheduledArrival": "2026-11-26T15:18:00Z",
+       "vertexType": "TRANSIT",
+       "pickupType": "NOT_ALLOWED",
+       "dropoffType": "NORMAL",
+       "cancelled": false,
+       "arrivalTimestampReason": "PREDICTED"
+      },
+      "routeId": "rv_d4",
+      "routeUrl": "",
+      "directionId": "0",
+      "routeColor": "ffc82e",
+      "routeTextColor": "000000",
+      "routeType": 2,
+      "agencyName": "National Express",
+      "agencyUrl": "https://www.bahn.de",
+      "agencyFareUrl": "",
+      "agencyId": "1k",
+      "tripId": "20261126_14:43_rv_13fcg",
+      "routeShortName": "RB48",
+      "routeLongName": "",
+      "tripShortName": "",
+      "displayName": "RB48",
+      "cancelled": false,
+      "source": "/release/rv.gtfs.zip/stop_times.txt:762648:762670",
+      "intermediateStops": [
+       {
+        "name": "Bornheim Roisdorf Bf",
+        "stopId": "rv_axuy",
+        "parentId": "rv_ain6",
+        "lat": 50.75318,
+        "lon": 7.01614,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T13:57:00Z",
+        "departure": "2026-11-26T13:58:00Z",
+        "scheduledArrival": "2026-11-26T13:57:00Z",
+        "scheduledDeparture": "2026-11-26T13:58:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Bornheim Sechtem Bf",
+        "stopId": "rv_4ops",
+        "parentId": "rv_b87y",
+        "lat": 50.795710000000014,
+        "lon": 6.957453999999999,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T14:02:00Z",
+        "departure": "2026-11-26T14:02:00Z",
+        "scheduledArrival": "2026-11-26T14:02:00Z",
+        "scheduledDeparture": "2026-11-26T14:02:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Brühl Bf",
+        "stopId": "rv_emzn",
+        "parentId": "rv_ebqt",
+        "lat": 50.82865,
+        "lon": 6.913105,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T14:05:00Z",
+        "departure": "2026-11-26T14:06:00Z",
+        "scheduledArrival": "2026-11-26T14:05:00Z",
+        "scheduledDeparture": "2026-11-26T14:06:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Hürth Kalscheuren Bf",
+        "stopId": "rv_6mfc",
+        "parentId": "rv_9isb",
+        "lat": 50.87567,
+        "lon": 6.910223000000001,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T14:09:00Z",
+        "departure": "2026-11-26T14:10:00Z",
+        "scheduledArrival": "2026-11-26T14:09:00Z",
+        "scheduledDeparture": "2026-11-26T14:10:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Köln Süd Bf",
+        "stopId": "rv_2hyd",
+        "parentId": "rv_7lt3",
+        "lat": 50.9273,
+        "lon": 6.938059000000001,
+        "level": 1.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T14:14:00Z",
+        "departure": "2026-11-26T14:15:00Z",
+        "scheduledArrival": "2026-11-26T14:14:00Z",
+        "scheduledDeparture": "2026-11-26T14:15:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       },
+       {
+        "name": "Köln West Bf",
+        "stopId": "rv_cw6f",
+        "parentId": "rv_3heo",
+        "lat": 50.942885999999994,
+        "lon": 6.933397000000001,
+        "level": 0.0,
+        "tz": "Europe/Berlin",
+        "arrival": "2026-11-26T14:17:00Z",
+        "departure": "2026-11-26T14:17:00Z",
+        "scheduledArrival": "2026-11-26T14:17:00Z",
+        "scheduledDeparture": "2026-11-26T14:17:00Z",
+        "vertexType": "TRANSIT",
+        "pickupType": "NORMAL",
+        "dropoffType": "NORMAL",
+        "cancelled": false,
+        "arrivalTimestampReason": "PROPAGATED",
+        "departureTimestampReason": "PROPAGATED"
+       }
+      ],
+      "legGeometry": {
+       "points": "ooow_Be{`pLgxe@lnyCcarAzrqBwi_AxruAwyzAbsD{ycBwju@cm]jbH_Hgnp@",
+       "precision": 6,
+       "length": 8
+      },
+      "bikesAllowed": false,
+      "wheelchairAccessible": "NOT_ACCESSIBLE",
+      "reservation": "NONE",
+      "alternatives": []
+     },
+     {
+      "mode": "WALK",
+      "from": {
+       "name": "Köln Hbf",
+       "stopId": "rv_6xnd",
+       "parentId": "rv_aa8",
+       "lat": 50.94303,
+       "lon": 6.958729000000001,
+       "level": 1.0,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:22:00Z",
+       "departure": "2026-11-26T14:22:00Z",
+       "scheduledArrival": "2026-11-26T14:22:00Z",
+       "scheduledDeparture": "2026-11-26T14:22:00Z",
+       "vertexType": "TRANSIT",
+       "cancelled": false,
+       "arrivalTimestampReason": "PROPAGATED",
+       "departureTimestampReason": "PROPAGATED"
+      },
+      "to": {
+       "name": "END",
+       "lat": 50.943,
+       "lon": 6.9589,
+       "tz": "Europe/Berlin",
+       "arrival": "2026-11-26T14:24:00Z",
+       "scheduledArrival": "2026-11-26T14:24:00Z",
+       "vertexType": "NORMAL"
+      },
+      "duration": 120,
+      "startTime": "2026-11-26T14:22:00Z",
+      "endTime": "2026-11-26T14:24:00Z",
+      "scheduledStartTime": "2026-11-26T14:22:00Z",
+      "scheduledEndTime": "2026-11-26T14:24:00Z",
+      "realTime": false,
+      "scheduled": false,
+      "distance": 81.0,
+      "legGeometry": {
+       "points": "sbid`BchvgLxEgF??f@~A??r@s@??p@s@??NO??p@u@??NO??p@u@??j@o@??[eA??yCuJ??m@p@??s@t@??MN??s@t@??MN??s@r@??m@r@??n@tB??[\\s@t@",
+       "precision": 6,
+       "length": 41
+      },
+      "steps": [
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 14.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "toOsmNode": 4744870265,
+        "polyline": {
+         "points": "sbid`BchvgLxEgF",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 4.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570237,
+        "fromOsmNode": 4744870265,
+        "toOsmNode": 4744870256,
+        "polyline": {
+         "points": "y{hd`BkovgLf@~A",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570230,
+        "fromOsmNode": 4744870256,
+        "toOsmNode": 4190003918,
+        "polyline": {
+         "points": "qzhd`BklvgLr@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 0.5,
+        "osmWay": 418617293,
+        "fromOsmNode": 4190003918,
+        "toOsmNode": 4190003910,
+        "polyline": {
+         "points": "}xhd`B_nvgLp@s@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617198,
+        "fromOsmNode": 4190003910,
+        "toOsmNode": 4190003907,
+        "polyline": {
+         "points": "kwhd`BsovgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.25,
+        "osmWay": 418617187,
+        "fromOsmNode": 4190003907,
+        "toOsmNode": 4190003904,
+        "polyline": {
+         "points": "{vhd`BcpvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617243,
+        "fromOsmNode": 4190003904,
+        "toOsmNode": 4190003900,
+        "polyline": {
+         "points": "iuhd`ByqvgLNO",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.0,
+        "osmWay": 418617260,
+        "fromOsmNode": 4190003900,
+        "toOsmNode": 4190003896,
+        "polyline": {
+         "points": "ythd`BirvgLp@u@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811398,
+        "fromOsmNode": 4190003896,
+        "toOsmNode": 4189701296,
+        "polyline": {
+         "points": "gshd`B_tvgLj@o@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4189701296,
+        "toOsmNode": 4190081089,
+        "polyline": {
+         "points": "{qhd`BouvgL[eA",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 16.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 418587814,
+        "fromOsmNode": 4190081089,
+        "toOsmNode": 4189701300,
+        "polyline": {
+         "points": "wrhd`BuwvgLyCuJ",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "A-Passage",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "osmWay": 230811397,
+        "fromOsmNode": 4189701300,
+        "toOsmNode": 2389650633,
+        "polyline": {
+         "points": "qwhd`BkcwgLm@p@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.25,
+        "osmWay": 418617237,
+        "fromOsmNode": 2389650633,
+        "toOsmNode": 4190003923,
+        "polyline": {
+         "points": "_yhd`ByawgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.25,
+        "osmWay": 418617251,
+        "fromOsmNode": 4190003923,
+        "toOsmNode": 4190003926,
+        "polyline": {
+         "points": "szhd`Bc`wgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.25,
+        "toLevel": 0.5,
+        "osmWay": 418617181,
+        "fromOsmNode": 4190003926,
+        "toOsmNode": 4190003929,
+        "polyline": {
+         "points": "a{hd`Bs_wgLs@t@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 1.0,
+        "fromLevel": 0.5,
+        "toLevel": 0.5,
+        "osmWay": 418617272,
+        "fromOsmNode": 4190003929,
+        "toOsmNode": 4190003932,
+        "polyline": {
+         "points": "u|hd`B}}vgLMN",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "STAIRS",
+        "distance": 3.0,
+        "fromLevel": 0.5,
+        "toLevel": 1.0,
+        "osmWay": 418617217,
+        "fromOsmNode": 4190003932,
+        "toOsmNode": 4190003935,
+        "polyline": {
+         "points": "c}hd`Bm}vgLs@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 3.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570231,
+        "fromOsmNode": 4190003935,
+        "toOsmNode": 4744870257,
+        "polyline": {
+         "points": "w~hd`By{vgLm@r@",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 1.0,
+        "toLevel": 1.0,
+        "osmWay": 481570236,
+        "fromOsmNode": 4744870257,
+        "toOsmNode": 4744870264,
+        "polyline": {
+         "points": "e`id`BezvgLn@tB",
+         "precision": 6,
+         "length": 2
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       },
+       {
+        "relativeDirection": "CONTINUE",
+        "distance": 5.0,
+        "fromLevel": 0.0,
+        "toLevel": 0.0,
+        "fromOsmNode": 4744870264,
+        "polyline": {
+         "points": "u~hd`BovvgL[\\s@t@",
+         "precision": 6,
+         "length": 3
+        },
+        "streetName": "",
+        "exit": "",
+        "stayOn": false,
+        "area": false,
+        "toll": false
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "previousPageCursor": "EARLIER|1795695600",
+  "nextPageCursor": "LATER|1795701060"
+ }
+}

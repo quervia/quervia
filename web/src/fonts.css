@@ -1,0 +1,13 @@
+/*
+ * Barlow (SIL Open Font License, /fonts/Barlow-OFL.txt), the app's typeface, served from the own origin. Made from the
+ * app's files in app/src/main/res/font with web/fonts.sh: Latin only, every OpenType feature kept (tnum for times).
+ */
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap; src: url("./fonts/barlow-regular.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap; src: url("./fonts/barlow-medium.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap; src: url("./fonts/barlow-semibold.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 700; font-display: swap; src: url("./fonts/barlow-bold.woff2") format("woff2"); }
+/* The narrow bold cut for line numbers, as on the signs of a network diagram. */
+@font-face {
+  font-family: "Barlow Semi Condensed"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("./fonts/barlow-semicondensed-bold.woff2") format("woff2");
+}

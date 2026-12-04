@@ -1,0 +1,29 @@
+Quervia
+Copyright (C) 2026 Niels Stüttgen and the Quervia contributors
+
+The source code in this repository is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License as published by the Free Software Foundation, version 3 (see LICENSE).
+Until 4 December 2026 it was published under the Apache License 2.0.
+
+The name "Quervia" and its logo are not covered by that licence; see TRADEMARK.md. The logo appears in
+docs/brand/, app/src/main/res/drawable/ic_launcher*.xml, app/src/main/res/mipmap-anydpi-v26/, web/public/favicon.*,
+web/public/apple-touch-icon.png and wherever the code draws it.
+
+Bundled third-party files keep their own licences:
+  - Barlow (app/src/main/res/font, app/src/main/assets/fonts, web/public/fonts, web/src/fonts):
+    SIL Open Font License 1.1, see app/src/main/assets/fonts/Barlow-OFL.txt
+  - Noto Sans glyphs from openmaptiles/fonts v2.0 (app/src/main/assets/glyphs):
+    SIL Open Font License 1.1, see app/src/main/assets/glyphs/OFL.txt
+
+Data
+This repository contains no map, timetable or search data; every instance downloads and builds its own. The test
+fixtures under backend/tests/fixtures are small recorded answers derived from these sources. Whoever runs an
+instance has to credit them where their data is shown, as the app and the website do:
+  - OpenStreetMap contributors, Open Database License 1.0 (map, search, bicycle and car routing, places):
+    https://www.openstreetmap.org/copyright
+  - OpenMapTiles schema, CC BY 4.0; world tiles built by OpenFreeMap: https://openmaptiles.org, https://openfreemap.org
+  - Timetables: DELFI e.V. via gtfs.de, CC BY 4.0: https://gtfs.de/de/feeds/
+  - Realtime: gtfs.de GTFS-RT, CC BY-SA 4.0: https://gtfs.de/de/realtime/
+  - Rough position at start: IP Geolocation by DB-IP (db-ip.com), "IP to City Lite", CC BY 4.0
+  - Call a Bike via MobiData BW (NVBW), Datenlizenz Deutschland – Namensnennung 2.0: https://www.mobidata-bw.de
+  - nextbike GBFS: https://gbfs.nextbike.net (nextbike GmbH)

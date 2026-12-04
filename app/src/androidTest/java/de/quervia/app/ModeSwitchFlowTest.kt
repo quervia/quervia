@@ -192,6 +192,9 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("startField").assertIsDisplayed().assertTextContains("Köln Zoo/Flora")
             compose.onNodeWithTag("destinationField").assertTextContains("Bonn UN Campus")
             compose.onNodeWithTag("routeBar").assertDoesNotExist()
+            // The route stays below the fields (#344); the start is not the own position, so that is offered.
+            compose.onNodeWithTag("routeDuration").assertIsDisplayed().assertTextEquals("20 Min.")
+            compose.onNodeWithTag("selectionHint").assertDoesNotExist()
             compose.onNodeWithTag("useLocation").assertIsDisplayed()
             // The saved destinations come with the search, once a field is tapped (#226).
             compose.onNodeWithTag("searchList").assertDoesNotExist()

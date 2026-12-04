@@ -374,10 +374,9 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
             frameKey = if (wide) 31 * statusBarPx.toInt() + endBarPx.toInt() else 0)
     }
     val quickChips: @Composable () -> Unit = {
-        QuickChip(if (state.locating) "Standort wird ermittelt …" else "Mein Standort als Start", Glyphs.Locate, "useLocation", enabled = !state.locating) {
-            releaseFocus(); useLocation()
-        }
-        if (state.destination == null) {
+        if (state.locationChipShown) QuickChip(if (state.locating) "Standort wird ermittelt …" else "Mein Standort als Start", Glyphs.Locate, "useLocation",
+            enabled = !state.locating) { releaseFocus(); useLocation() }
+        if (state.savedChipsShown) {
             (state.saved.favorites.take(2).map { it to Glyphs.StarFilled } + state.saved.recents.take(2).map { it to Glyphs.Recent })
                 .distinctBy { it.first }.forEach { (endpoint, glyph) ->
                     QuickChip(endpoint.fieldText(), glyph, "quickDestination") { releaseFocus(); model.chooseSaved(endpoint) }
@@ -447,6 +446,10 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
     Column(Modifier.fillMaxSize()) {
         restingPlace()
         bars()
+        // Over the map strip of the connections, changed from the header (#344), the quick choices would hide the strip.
+        if (chipsShown && listShown) Row(Modifier.fillMaxWidth().background(colors.surface).horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 10.dp).onGloballyPositioned { topControlsEnd = it.boundsInWindow().bottom },
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) { quickChips() }
         // One place in the tree for the map in every layout, so it keeps its camera when the layout changes.
         Box(Modifier.fillMaxWidth().then(if (trip != null) Modifier.height(tripMap()) else if (listShown) Modifier.height(mapStrip()) else Modifier.weight(1f))
             .onGloballyPositioned { mapBounds = it.boundsInWindow() }) {

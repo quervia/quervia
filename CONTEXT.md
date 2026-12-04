@@ -61,3 +61,7 @@ _Avoid_: refresh, update
 **Column view** (`columnView`, `modeFields`, `answerView` in `web/src/view.ts`):
 What the website's column shows for a state of the planning: which parts are visible, the header, each mode field's duration and the line above the answer. Derived, never set by hand; `render()` in `main.ts` applies it after every change.
 _Avoid_: show calls, screen state
+
+**Scene** (`sceneOf` in `web/src/scene.ts`):
+What the website's map draws above its own layers: start and destination, the open place, the route or the shown connection with the stops where rides begin and end and its transfers, and the own position with its accuracy. Built from the state; the **map adapter** (`MapScene`) owns the sources and layers, makes them again after a style change, shows the last scene and frames it.
+_Avoid_: overlays

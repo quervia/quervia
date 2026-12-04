@@ -52,11 +52,11 @@ const mapState = (page: Page) =>
     return { lat: center.lat, lon: center.lng, zoom: map.getZoom(), moving: map.isMoving() };
   });
 
+/** Start and destination as the map draws them; which ones the state calls for, scene.test.ts checks without a browser (#332). */
 const renderedEndpoints = (page: Page) =>
   page.evaluate(() => {
     const map = (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map;
-    const source = map.getSource("endpoints") as import("maplibre-gl").GeoJSONSource;
-    return source.getData().then((data) => (data as import("geojson").FeatureCollection).features.map((feature) => feature.properties!.kind as string));
+    return map.queryRenderedFeatures({ layers: ["endpoints"] }).map((feature) => feature.properties.kind as string).sort();
   });
 
 async function settled(page: Page) {
@@ -261,13 +261,13 @@ test.describe("search", () => {
     expect(view.lat).toBeCloseTo(ZOO.lat, 3);
     expect(view.lon).toBeCloseTo(ZOO.lon, 3);
     expect(view.zoom).toBeGreaterThanOrEqual(15);
-    expect(await renderedEndpoints(page)).toEqual(["destination"]);
+    await expect.poll(() => renderedEndpoints(page)).toEqual(["destination"]);
 
     await page.getByRole("button", { name: "Route schließen" }).click();
     await expect(page.getByRole("searchbox", { name: "Start" })).toBeHidden();
     await expect(search).toHaveValue("");
     await expect(search).toBeFocused();
-    expect(await renderedEndpoints(page)).toEqual([]);
+    await expect.poll(() => renderedEndpoints(page)).toEqual([]);
   });
 
   test("Enter searches two letters at once and keyboard reaches the hits", async ({ page }) => {
@@ -576,8 +576,8 @@ test.describe("bicycle route", () => {
     expect(bodies).toEqual([{ start: { lat: ZOO.lat, lon: ZOO.lon }, destination: { lat: DOM.lat, lon: DOM.lon } }]);
 
     await expect.poll(() => routeDrawn(page)).toBe(true);
-    expect((await renderedEndpoints(page)).sort()).toEqual(["destination", "start"]);
     await settled(page);
+    await expect.poll(() => renderedEndpoints(page)).toEqual(["destination", "start"]);
     inFreeView(await layout(page, [ZOO.lon, ZOO.lat], [DOM.lon, DOM.lat]));
     // The route lies below the map's names, so it cuts no letters out of them; start and destination lie above them, and the
     // names keep out of their way (#280, #284).
@@ -739,7 +739,7 @@ test.describe("bicycle route", () => {
     await expect(page.getByRole("searchbox", { name: "Start" })).toBeHidden();
     await expect(page.getByRole("searchbox", { name: "Wohin?" })).toHaveValue("");
     await expect.poll(() => routeDrawn(page)).toBe(false);
-    expect(await renderedEndpoints(page)).toEqual([]);
+    await expect.poll(() => renderedEndpoints(page)).toEqual([]);
   });
 
   test("after closing the route the modes show no durations of the old one (#337)", async ({ page }) => {

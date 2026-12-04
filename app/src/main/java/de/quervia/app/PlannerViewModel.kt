@@ -66,8 +66,9 @@ data class MapStop(val point: MapPoint, val line: LineColors? = null, val transf
 
 /**
  * The planning screen's main view (#334). START: only the search and the map. SEARCH: the search as a list. PLACE: the place
- * view. CHOOSING: start and destination as fields, while one is missing or changed. ROUTE: the bicycle or car route.
- * CONNECTIONS: the list of connections. TRIP: the chosen connection, in place of the list (#211).
+ * view. CHOOSING: start and destination as fields, while one is missing. ROUTE: the bicycle or car route. CONNECTIONS: the list
+ * of connections. TRIP: the chosen connection, in place of the list (#211). While start or destination of a whole route are
+ * changed, the route or the list stays below the fields (#344): only the [PlannerState.bar] changes.
  */
 enum class PlannerView { START, SEARCH, PLACE, CHOOSING, ROUTE, CONNECTIONS, TRIP }
 
@@ -170,7 +171,7 @@ data class PlannerState(
         placeView != null -> PlannerView.PLACE
         (searchOpen || search != null) && !headerShown -> PlannerView.SEARCH
         idle -> PlannerView.START
-        !headerShown -> PlannerView.CHOOSING
+        !complete -> PlannerView.CHOOSING
         mode != TravelMode.TRANSIT -> PlannerView.ROUTE
         openConnection != null -> PlannerView.TRIP
         else -> PlannerView.CONNECTIONS
@@ -181,7 +182,7 @@ data class PlannerState(
         PlannerView.PLACE, PlannerView.START -> PlannerBar.SEARCH
         PlannerView.SEARCH -> if (idle) PlannerBar.SEARCH else PlannerBar.FIELDS
         PlannerView.CHOOSING -> PlannerBar.FIELDS
-        PlannerView.ROUTE, PlannerView.CONNECTIONS -> PlannerBar.HEADER
+        PlannerView.ROUTE, PlannerView.CONNECTIONS -> if (headerShown) PlannerBar.HEADER else PlannerBar.FIELDS
         PlannerView.TRIP -> PlannerBar.TRIP
     }
 
@@ -191,14 +192,23 @@ data class PlannerState(
     /** The chosen trip (#211), shown in place of the list. */
     val trip get() = openConnection.takeIf { view == PlannerView.TRIP }
 
-    /** The quick choices beside the fields ("Mein Standort als Start", saved destinations); they belong to the fields. */
-    val chipsShown get() = fieldsShown && view != PlannerView.SEARCH
+    /** The quick choices belong to the fields, but not to the search, which offers its own. */
+    private val quickChoices get() = fieldsShown && view != PlannerView.SEARCH
+
+    /** "Mein Standort als Start" beside the fields, unless the start is the own position already (#344). */
+    val locationChipShown get() = quickChoices && start?.isOwnPosition != true
+
+    /** Saved destinations beside the fields, while the destination is missing. */
+    val savedChipsShown get() = quickChoices && destination == null && (saved.favorites.isNotEmpty() || saved.recents.isNotEmpty())
+
+    /** The row of quick choices beside the fields; none where it would be empty. */
+    val chipsShown get() = locationChipShown || savedChipsShown
 
     /** On the start screen the saved destinations lie at the thumb (#225), while there are any. */
     val savedRowShown get() = view == PlannerView.START && (saved.favorites.isNotEmpty() || saved.recents.isNotEmpty())
 
     /** The destination's place stays at hand in the planning (#228), not in the chosen trip. */
-    val placeLineShown get() = (view == PlannerView.ROUTE || view == PlannerView.CONNECTIONS) && destination?.placeLike == true
+    val placeLineShown get() = bar == PlannerBar.HEADER && destination?.placeLike == true
 
     /**
      * What back does now (#179, #300), the first that applies: the trip returns to the list, the place to where it was opened
@@ -765,7 +775,8 @@ class PlannerViewModel(
     fun toggleConnection(index: Int) {
         val current = state.value
         if (current.connectionAt(index) == null) return
-        mutableState.value = current.copy(expanded = if (current.expanded == index) null else index, picked = current.connectionAt(index))
+        // From the list below the fields (#344) the trip opens with its own bar; back from it finds the header.
+        mutableState.value = current.copy(expanded = if (current.expanded == index) null else index, picked = current.connectionAt(index), editing = false)
     }
 
     /** Back from the chosen trip to the list (#211); the map strip keeps drawing that connection. */

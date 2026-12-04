@@ -377,8 +377,9 @@ class PlannerViewModelTest {
         assertFalse(model.state.value.chipsShown)
         val asked = service.routes.size
 
+        // The route stays below the fields while they are open (#344).
         model.edit()
-        assertEquals(PlannerView.CHOOSING, model.state.value.view)
+        assertEquals(PlannerView.ROUTE, model.state.value.view)
         assertEquals(PlannerBar.FIELDS, model.state.value.bar)
         assertEquals(PlannerBack.STOP_EDITING, model.state.value.back)
         assertTrue(model.back())
@@ -392,9 +393,11 @@ class PlannerViewModelTest {
         model.openSearch(PointSelection.START)
         assertEquals(PlannerView.SEARCH, model.state.value.view)
         assertTrue(model.back())
-        assertEquals(PlannerView.CHOOSING, model.state.value.view)
+        assertEquals(PlannerView.ROUTE, model.state.value.view)
+        assertEquals(PlannerBar.FIELDS, model.state.value.bar)
         assertTrue(model.back())
         assertEquals(PlannerView.ROUTE, model.state.value.view)
+        assertEquals(PlannerBar.HEADER, model.state.value.bar)
         assertEquals(asked, service.routes.size)
 
         // A new start closes the fields: the planning answers at once below the header.
@@ -416,6 +419,50 @@ class PlannerViewModelTest {
         model.reset()
         model.edit()
         assertFalse(model.state.value.editing)
+    }
+
+    @Test fun `changing a whole route keeps its answer below the fields and offers the own position only where it is not the start`() = runTest(dispatcher) {
+        // Bicycle from the own position (#344): the fields open over the route, not over a hint to choose a destination.
+        val model = PlannerViewModel(TransitService(listOf(direct, withTransfer))) { morning }
+        model.chooseSaved(Endpoint(end, "Bäckerei", detail = "Bäckerei · Köln"))
+        assertTrue(model.state.value.locationChipShown)
+        model.useLocation(FakeLocation(LocationOutcome.Fix(start, 5f, false)), parked = false); advanceUntilIdle()
+        assertTrue(model.state.value.start!!.isOwnPosition)
+        assertNotNull(model.state.value.route)
+        model.edit()
+        assertEquals(PlannerView.ROUTE, model.state.value.view)
+        assertEquals(PlannerBar.FIELDS, model.state.value.bar)
+        assertNotNull(model.state.value.route)
+        assertFalse(model.state.value.locationChipShown)
+        assertFalse(model.state.value.savedChipsShown)
+        assertFalse(model.state.value.chipsShown)
+        // The place of the destination belongs to the header, which the fields replace.
+        assertFalse(model.state.value.placeLineShown)
+
+        // Bus and train: the list stays, with the own position offered for a start that is not it.
+        model.stopEditing()
+        model.selectMode(TravelMode.TRANSIT)
+        model.select(PointSelection.START); model.place(amHofNorth.point); advanceUntilIdle()
+        assertEquals(PlannerView.CONNECTIONS, model.state.value.view)
+        model.edit()
+        assertEquals(PlannerView.CONNECTIONS, model.state.value.view)
+        assertEquals(PlannerBar.FIELDS, model.state.value.bar)
+        assertTrue(model.state.value.listShown)
+        assertTrue(model.state.value.locationChipShown)
+        assertTrue(model.state.value.chipsShown)
+
+        // A connection tapped below the fields opens the trip; back from it finds the header, not the fields.
+        model.toggleConnection(0)
+        assertEquals(PlannerView.TRIP, model.state.value.view)
+        assertTrue(model.back())
+        assertEquals(PlannerView.CONNECTIONS, model.state.value.view)
+        assertEquals(PlannerBar.HEADER, model.state.value.bar)
+
+        // While a point is missing, the panel still asks for it.
+        model.reset()
+        model.chooseSaved(Endpoint(end, "Bäckerei"))
+        assertEquals(PlannerView.CHOOSING, model.state.value.view)
+        assertEquals(PlannerBar.FIELDS, model.state.value.bar)
     }
 
     @Test fun `a new start or destination closes the open search, also one from the own position`() = runTest(dispatcher) {

@@ -87,6 +87,11 @@ class LocationFlowTest {
 
             // Replace the location start manually; no further position is read for it. The header opens the fields (#209).
             compose.onNodeWithTag("routeHeader").performClick()
+            // The route stays below the fields, and the own position is not offered again as the start it already is (#344).
+            compose.onNodeWithTag("startField").assertIsDisplayed()
+            compose.onNodeWithTag("routeDuration").assertIsDisplayed()
+            compose.onNodeWithTag("selectionHint").assertDoesNotExist()
+            compose.onNodeWithTag("useLocation").assertDoesNotExist()
             compose.onNodeWithTag("startField").performTextClearance()
             compose.onNodeWithTag("startField").performTextInput("Am Hof 1")
             compose.onNodeWithTag("startFieldSearch").performClick()

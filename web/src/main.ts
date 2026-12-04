@@ -1,16 +1,16 @@
-import { AttributionControl, LngLatBounds, Map as MapLibreMap, NavigationControl, setWorkerUrl, type ExpressionSpecification, type GeoJSONSource } from "maplibre-gl";
+import { AttributionControl, Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 // Bundled under its own hashed name; MapLibre would otherwise look for it next to the main bundle.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
-import type { Feature, FeatureCollection } from "geojson";
 import "./style.css";
 import {
   bicycleRoute, carRoute, placeAt, roughLocation, search, status, transit, trips, type BicycleRoute, type Connection, type DataStatus, type Endpoint, type Place, type PlaceDetails, type Point, type RouteStep,
 } from "./api";
 import { connectionRow, pendingRow, tripView } from "./connections";
 import { TransitSearch, type TransitChange } from "./transitSearch";
+import { MapScene } from "./mapScene";
+import { sceneOf, type Scene } from "./scene";
 import { answerView, columnView, modeFields, type Mode, type Planned } from "./view";
 import { ServiceError } from "./failures";
-import { lineColors } from "./lines";
 import { arrival, distanceLabel, duration, instruction, kilometres, mapPointLabel, positionLabel } from "./directions";
 import { POI_KINDS, STOP_IMAGE, poiSymbol, stopSymbol, worldStyle } from "./mapStyle";
 import { isStation, placeKind, placeLike } from "./places";
@@ -20,7 +20,7 @@ import { qrSvg } from "./qr";
 import { androidIntent, parseRoute, ROUTE_PATH, routeLink, type SharedRoute } from "./share";
 import { isFavorite, loadSaved, storeSaved, withFavorite, withoutFavorite, withoutRecents, withRecent, type SavedDestinations } from "./saved";
 import {
-  cancelled, dayLabel, onStreet, planningInstant, punctuality, requestWall, rides, shortTimeLabel, timetableNotice, transferAfter, wallOf,
+  cancelled, dayLabel, planningInstant, punctuality, requestWall, shortTimeLabel, timetableNotice, wallOf,
   type PageDirection, type Wall,
 } from "./transit";
 
@@ -237,79 +237,13 @@ let position: GeolocationCoordinates | null = null;
 let dataStatus: DataStatus | null = null;
 
 // --- Own overlays: route, start and destination, own position; re-added whenever the style changes (light/dark) ----
-const empty = { type: "FeatureCollection", features: [] } as FeatureCollection;
 
 function colour(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-function addOverlays() {
-  const accent = colour("--accent", "#1f6b4a");
-  const surface = colour("--surface", "#ffffff");
-  const ink = colour("--text", "#111418");
-  for (const id of ["route", "stops", "transfers", "endpoints", "place", "position", "accuracy"]) {
-    if (!map.getSource(id)) map.addSource(id, { type: "geojson", data: empty });
-  }
-  if (!map.getLayer("accuracy")) {
-    map.addLayer({ id: "accuracy", type: "fill", source: "accuracy", paint: { "fill-color": accent, "fill-opacity": 0.12, "fill-outline-color": accent } });
-    // As in the app's RouteMap: rides in their line colours (#233) and the bicycle route in ink, solid with a light casing; walks
-    // dotted in ink. Each line carries its colour. The route with its stops lies below the map's names (#284), so a name keeps
-    // its letters over it; start, destination, place and own position stay on top.
-    const names = map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
-    const line = { "line-cap": "round", "line-join": "round" } as const;
-    const ridden: ExpressionSpecification = ["==", ["get", "walk"], false];
-    const own: ExpressionSpecification = ["coalesce", ["get", "color"], accent];
-    map.addLayer({ id: "route-casing", type: "line", source: "route", filter: ridden, layout: line, paint: { "line-color": surface, "line-width": 10 } }, names);
-    map.addLayer({ id: "route", type: "line", source: "route", filter: ridden, layout: line, paint: { "line-color": own, "line-width": 6 } }, names);
-    map.addLayer({
-      id: "route-walk", type: "line", source: "route", filter: ["==", ["get", "walk"], true], layout: { "line-cap": "round" },
-      paint: { "line-color": ink, "line-width": 4, "line-dasharray": [0, 2] },
-    }, names);
-    // A transfer as the app draws it: a white capsule with an ink edge around the stop of arrival and the one of departure.
-    map.addLayer({ id: "transfer-edge", type: "line", source: "transfers", layout: line, paint: { "line-color": ink, "line-width": 18 } }, names);
-    map.addLayer({ id: "transfer", type: "line", source: "transfers", layout: line, paint: { "line-color": surface, "line-width": 14 } }, names);
-    // Getting on and off: white points with a ring in the line's colour.
-    map.addLayer({
-      id: "stops-ridden", type: "circle", source: "stops",
-      paint: { "circle-radius": 5, "circle-color": surface, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 3 },
-    }, names);
-    // Same symbols as the app: the start a hollow ring, the destination a filled dot.
-    const start: ExpressionSpecification = ["==", ["get", "kind"], "start"];
-    map.addLayer({
-      id: "endpoints", type: "circle", source: "endpoints",
-      paint: {
-        "circle-radius": 7,
-        "circle-color": ["case", start, surface, accent],
-        "circle-stroke-color": ["case", start, accent, surface],
-        "circle-stroke-width": ["case", start, 3, 2],
-      },
-    });
-    // The open place (#244, as the app's #227): a point in ink with a halo.
-    map.addLayer({ id: "place-halo", type: "circle", source: "place", paint: { "circle-radius": 15, "circle-color": ink, "circle-opacity": 0.16 } });
-    map.addLayer({
-      id: "place-point", type: "circle", source: "place",
-      paint: { "circle-radius": 7, "circle-color": ink, "circle-stroke-color": surface, "circle-stroke-width": 2 },
-    });
-    map.addLayer({ id: "position-halo", type: "circle", source: "position", paint: { "circle-radius": 14, "circle-color": accent, "circle-opacity": 0.2 } });
-    map.addLayer({
-      id: "position", type: "circle", source: "position",
-      paint: { "circle-radius": 7, "circle-color": accent, "circle-stroke-color": surface, "circle-stroke-width": 2 },
-    });
-    // Room for start, destination and the own position among the names (#280, as in the app): an empty symbol of the dot's size,
-    // placed before the names below it, so a town's name moves beside the dot or yields instead of being cut by it.
-    if (!map.hasImage("dot-room")) map.addImage("dot-room", { width: 24, height: 24, data: new Uint8Array(24 * 24 * 4) });
-    for (const source of ["endpoints", "position"]) {
-      map.addLayer({ id: `${source}-room`, type: "symbol", source, layout: { "icon-image": "dot-room", "icon-allow-overlap": true } });
-    }
-  }
-  // DB-IP's licence (CC BY 4.0) asks for its name where its data is used: the attribution shows it with the map's own,
-  // through an empty source that only carries it, once the map opened on the city it found (#186).
-  if (roughStart && !map.getSource("geoip")) {
-    map.addSource("geoip", { type: "geojson", data: empty, attribution: GEOIP_ATTRIBUTION });
-    map.addLayer({ id: "geoip", type: "circle", source: "geoip" });
-  }
-  drawOverlays();
-}
+/** The map's own layers: start, destination, place, route or connection, own position (#332). */
+const mapScene = new MapScene(map, () => ({ accent: colour("--accent", "#1f6b4a"), surface: colour("--surface", "#ffffff"), ink: colour("--text", "#111418") }));
 
 /**
  * The connection the map shows (#233): the open trip; else, while the list is shown, the row under the pointer or the keyboard,
@@ -321,72 +255,19 @@ function shownConnection(): Connection | null {
   return open ?? plan.pointed ?? connections.find((connection) => !cancelled(connection)) ?? null;
 }
 
-/** The lines shown: the bicycle or car route, or the legs of the shown connection in their line colours. */
-function routeLines(): { coordinates: [number, number][]; walk: boolean; color: string | null }[] {
-  if (plan.mode !== "transit") {
-    const route = plan.routes[plan.mode].route;
-    return route ? [{ coordinates: route.coordinates, walk: false, color: null }] : [];
-  }
-  return (shownConnection()?.legs ?? []).filter((leg) => leg.coordinates.length >= 2).map((leg) => ({
-    coordinates: leg.coordinates, walk: leg.mode === "WALK", color: onStreet(leg) ? null : lineColors(leg).background,
-  }));
-}
-
-/** Where the shown connection's rides start and end, in their colours, and its transfers as capsules from one stop to the next. */
-function rideStops(): { stops: Feature[]; transfers: Feature[] } {
-  const connection = shownConnection();
-  if (!connection) return { stops: [], transfers: [] };
-  const ridden = rides(connection).filter((leg) => leg.coordinates.length >= 2);
-  const point = (coordinates: [number, number], color: string): Feature => ({ type: "Feature", properties: { color }, geometry: { type: "Point", coordinates } });
-  const stops = ridden.flatMap((leg) => [point(leg.coordinates[0], lineColors(leg).background), point(leg.coordinates[leg.coordinates.length - 1], lineColors(leg).background)]);
-  const transfers = ridden.flatMap((leg, index): Feature[] => {
-    const next = ridden[index + 1];
-    if (!next || !transferAfter(connection, leg)) return [];
-    const between = connection.legs.slice(connection.legs.indexOf(leg) + 1, connection.legs.indexOf(next));
-    if (!between.every((other) => other.mode === "WALK")) return [];
-    return [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [leg.coordinates[leg.coordinates.length - 1], next.coordinates[0]] } }];
+/** What the map shows now (scene.ts). */
+function currentScene(): Scene {
+  return sceneOf({
+    start: plan.start, destination: plan.destination, place: placeView?.place ?? null,
+    route: plan.mode === "transit" ? null : plan.routes[plan.mode].route, connection: shownConnection(),
+    position: position ? { lat: position.latitude, lon: position.longitude, accuracy: position.accuracy } : null,
   });
-  return { stops, transfers };
 }
 
 function drawOverlays() {
-  const source = (id: string) => map.getSource(id) as GeoJSONSource | undefined;
-  const points: Feature[] = [];
-  for (const kind of ["start", "destination"] as const) {
-    const point = plan[kind];
-    if (point) points.push({ type: "Feature", properties: { kind }, geometry: { type: "Point", coordinates: [point.lon, point.lat] } });
-  }
-  source("endpoints")?.setData({ type: "FeatureCollection", features: points });
-  source("place")?.setData(placeView
-    ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [placeView.place.lon, placeView.place.lat] } }] }
-    : empty);
-  source("route")?.setData({
-    type: "FeatureCollection",
-    features: routeLines().map(({ coordinates, walk, color }) => ({ type: "Feature", properties: { walk, color }, geometry: { type: "LineString", coordinates } })),
-  });
-  const { stops, transfers } = rideStops();
-  source("stops")?.setData({ type: "FeatureCollection", features: stops });
-  source("transfers")?.setData({ type: "FeatureCollection", features: transfers });
-  source("position")?.setData(
-    position ? { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [position.longitude, position.latitude] } }] } : empty,
-  );
-  source("accuracy")?.setData(position ? accuracyCircle(position) : empty);
+  mapScene.show(currentScene());
 }
 
-function accuracyCircle(fix: GeolocationCoordinates): FeatureCollection {
-  const metresPerDegree = 111_320;
-  const ring: [number, number][] = [];
-  for (let i = 0; i <= 64; i++) {
-    const angle = (i / 64) * 2 * Math.PI;
-    ring.push([
-      fix.longitude + (fix.accuracy * Math.cos(angle)) / (metresPerDegree * Math.cos((fix.latitude * Math.PI) / 180)),
-      fix.latitude + (fix.accuracy * Math.sin(angle)) / metresPerDegree,
-    ]);
-  }
-  return { type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } }] };
-}
-
-map.on("style.load", addOverlays);
 darkScheme.addEventListener("change", () => {
   map.setStyle(worldStyle(origin, darkScheme.matches));
   // Light line colours get their edge in another case at night (#233).
@@ -400,23 +281,10 @@ darkScheme.addEventListener("change", () => {
   if (stop) map.updateImage(STOP_IMAGE, stop);
 });
 
-/**
- * Shows the lines and both chosen points on the map, which lies beside the column or between the bars and never under them
- * (#232); a route begins and ends on the nearest way, which can lie well beside a point chosen on the map or a place's centre.
- */
+/** Shows the lines and both chosen points on the map, which lies beside the column or between the bars and never under them (#232). */
 function frame() {
-  const points = routeLines().flatMap((line) => line.coordinates);
-  for (const point of [plan.start, plan.destination]) if (point) points.push([point.lon, point.lat]);
-  if (points.length === 0) return;
-  const bounds = points.reduce((box, point) => box.extend(point), new LngLatBounds(points[0], points[0]));
   measureBars();
-  map.resize();
-  const width = map.getContainer().clientWidth;
-  const height = map.getContainer().clientHeight;
-  // Room for the zoom and position buttons on the right, the attribution below; a small map strip (a phone's transit list) less.
-  const room = (size: number, wanted: number) => Math.max(8, Math.min(wanted, size / 6));
-  const padding = { top: room(height, 40), bottom: room(height, 50), left: room(width, 40), right: room(width, 80) };
-  map.fitBounds(bounds, { padding, maxZoom: 17 });
+  mapScene.frame(currentScene());
 }
 
 /**
@@ -1643,7 +1511,6 @@ document.addEventListener("visibilitychange", () => {
 const GEOIP_ATTRIBUTION = '<a href="https://db-ip.com">IP Geolocation by DB-IP</a> (CC BY 4.0)';
 const AREA_ZOOM = 13;
 const ROUGH_ZOOM = 11;
-let roughStart = false;
 let startViewOpen = true;
 map.on("movestart", (event) => { if ((event as { originalEvent?: Event }).originalEvent) startViewOpen = false; });
 
@@ -1652,8 +1519,7 @@ function startAt(point: Point, zoom: number, rough = false) {
   startViewOpen = false;
   map.jumpTo({ center: [point.lon, point.lat], zoom });
   if (rough) {
-    roughStart = true;
-    if (map.isStyleLoaded()) addOverlays();
+    mapScene.credit("geoip", GEOIP_ATTRIBUTION);
   }
 }
 

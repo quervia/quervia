@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "vitest";
 import { OpeningHours, localTime, openStateShort, openStateText, openWithoutWarning } from "../src/hours";
 
 // The website reads opening hours itself (#244); the app's WebOpeningHoursTest writes what the app makes of each case.

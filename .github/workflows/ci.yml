@@ -53,6 +53,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm --prefix web ci --no-fund --no-audit
+      - run: npm --prefix web run test
       - run: npm --prefix web run build
       - run: cd web && npx tsc --noEmit -p tsconfig.tests.json
       - run: cd web && npx playwright install --with-deps chromium

@@ -1,5 +1,5 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": { "types": ["node"], "lib": ["ES2022", "DOM"] },
-  "include": ["tests", "playwright.config.ts", "operator.ts"]
+  "include": ["tests", "playwright.config.ts", "vitest.config.ts", "operator.ts"]
 }

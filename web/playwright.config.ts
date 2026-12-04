@@ -5,6 +5,8 @@ const port = process.env.E2E_HTTPS_PORT ?? "18444";
 
 export default defineConfig({
   testDir: "tests",
+  // tests/*.test.ts are unit tests without a browser (vitest.config.ts, npm run test).
+  testMatch: "**/*.spec.ts",
   timeout: 30_000,
   retries: 0,
   reporter: [["list"]],

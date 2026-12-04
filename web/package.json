@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
     "e2e": "playwright test"
   },
   "devDependencies": {
@@ -15,7 +16,8 @@
     "axe-core": "4.14.0",
     "jsqr": "1.4.0",
     "typescript": "7.0.2",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "maplibre-gl": "6.18.0",

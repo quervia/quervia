@@ -4,10 +4,10 @@ import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { Feature, FeatureCollection } from "geojson";
 import "./style.css";
 import {
-  MAINTENANCE, NO_CAR_SERVICE, NO_CONNECTION, NO_REGIONAL_CONNECTION, ServiceError, bicycleRoute, carRoute, placeAt, roughLocation, search, status, transit,
-  tripRef, trips, type BicycleRoute, type Connection, type DataStatus, type Endpoint, type Place, type PlaceDetails, type Point, type RouteStep,
+  bicycleRoute, carRoute, placeAt, roughLocation, search, status, transit, tripRef, trips, type BicycleRoute, type Connection, type DataStatus, type Endpoint, type Place, type PlaceDetails, type Point, type RouteStep,
 } from "./api";
 import { connectionRow, pendingRow, tripView } from "./connections";
+import { ServiceError, explain } from "./failures";
 import { lineColors } from "./lines";
 import { arrival, distanceLabel, duration, instruction, kilometres, mapPointLabel, positionLabel, switchDuration } from "./directions";
 import { POI_KINDS, STOP_IMAGE, poiSymbol, stopSymbol, worldStyle } from "./mapStyle";
@@ -497,7 +497,7 @@ async function find(target: Target, text: string) {
     pending = null;
     shown = { target, text: "" };
     closeResults();
-    const failure = error instanceof ServiceError ? error : new ServiceError("Die Suche konnte nicht geladen werden. Bitte erneut versuchen.");
+    const failure = ServiceError.of(error, "search");
     say(searchMessage, failure.message, true, failure.recovery === "retry" ? retryWith(() => find(target, text)) : undefined);
   }
 }
@@ -1252,8 +1252,6 @@ regionalOnlyButton.addEventListener("click", () => {
   }
 });
 
-const noConnection = () => (plan.regionalOnly ? NO_REGIONAL_CONNECTION : NO_CONNECTION);
-
 // --- Planning -----------------------------------------------------------------------------------------------------------
 /** Asks every mode at once for the chosen start and destination (#232, as the app's plan()); the shown one first. */
 function planAll() {
@@ -1276,12 +1274,11 @@ function planNow() {
   showAnswer();
 }
 
-/** What went wrong, as the person reads it; a point outside the data is pre-selected for the next search or map click. */
-function failure(error: unknown, fallback: string): ServiceError {
-  const found = error instanceof ServiceError ? error : new ServiceError(fallback);
+/** A planning failure, kept for its mode: a point outside the data is pre-selected for the next search or map click. */
+function planningFailed(found: ServiceError): ServiceError {
   if (found.recovery === "start" || found.recovery === "destination") plan.selection = found.recovery;
   // Maintenance ends with a data switch; the shown data stand must follow it.
-  if (found.message === MAINTENANCE) refreshStatus();
+  if (found.failure.kind === "maintenance") refreshStatus();
   return found;
 }
 
@@ -1302,7 +1299,7 @@ function showAnswer() {
   if (street) {
     if (street.loading) say(planMessage, "Route wird berechnet …");
     else if (street.failure) showFailure(street.failure);
-    else if (!street.route && plan.mode === "car" && !dataStatus?.carArea) say(planMessage, NO_CAR_SERVICE);
+    else if (!street.route && plan.mode === "car" && !dataStatus?.carArea) say(planMessage, explain({ kind: "not_offered", what: "car" }).text);
     else say(planMessage, "");
     if (street.route) showRoute(street.route, new Date());
   } else {
@@ -1327,7 +1324,7 @@ async function askRoute(mode: Street) {
     asked.route = await (mode === "car" ? carRoute : bicycleRoute)(start, destination, controller.signal);
   } catch (error) {
     if ((error as Error).name === "AbortError" || plan.routes[mode] !== asked) return;
-    asked.failure = failure(error, "Die Route konnte nicht geladen werden. Bitte erneut versuchen.");
+    asked.failure = planningFailed(ServiceError.of(error, "route"));
   }
   if (plan.routes[mode] !== asked) return;
   asked.loading = false;
@@ -1390,14 +1387,14 @@ async function planConnections() {
   try {
     const found = await transit(start, destination, wall, arriveBy, "walk", regionalOnly, controller.signal);
     if (request !== controller) return;
-    if (found.length === 0) plan.transitFailure = failure(new ServiceError(regionalOnly ? NO_REGIONAL_CONNECTION : NO_CONNECTION, "time"), "");
+    if (found.length === 0) plan.transitFailure = planningFailed(new ServiceError({ kind: "nothing_found", planning: "transit", regionalOnly }));
     else {
       plan.connections = atMostThreeRunning(found);
       plan.requestedAt = at;
     }
   } catch (error) {
     if (request !== controller || (error as Error).name === "AbortError") return;
-    plan.transitFailure = failure(error, "Die Verbindungen konnten nicht geladen werden. Bitte erneut versuchen.");
+    plan.transitFailure = planningFailed(ServiceError.of(error, "connections"));
   }
   request = null;
   plan.transitLoading = false;
@@ -1611,8 +1608,9 @@ async function loadMore(direction: PageDirection) {
     plan.connections = merged;
   } catch (error) {
     if (request !== controller || (error as Error).name === "AbortError") return;
-    const message = error instanceof ServiceError ? error.message : "Weitere Verbindungen konnten nicht geladen werden. Bitte erneut versuchen.";
-    notice = message === noConnection() ? none : message;
+    const found = ServiceError.of(error, "more");
+    // No connection in that direction is no failure here: the shown ones are simply all there are.
+    notice = found.failure.kind === "nothing_found" ? none : found.message;
   }
   request = null;
   plan.paging = null;

@@ -1,6 +1,5 @@
+import { ServiceError, type Failure, type Planning, type Service } from "./failures";
 import { parseLineColor } from "./lines";
-import { distanceLabel, minutes } from "./directions";
-import { dayLabel, type Wall } from "./transit";
 
 /** The gateway is reached on the own origin under /api (backend/Caddyfile), so the browser never talks to anyone else. */
 export const API = "/api";
@@ -39,34 +38,19 @@ export interface Place extends Point {
   details?: PlaceDetails;
 }
 
-/** What can make the next attempt succeed, as the app's Recovery: ask again, choose another time, start or destination, or nothing. */
-export type Recovery = "retry" | "time" | "start" | "destination" | "none";
-
-/** A failure the page explains in words; the same wording as the app's PlanningService. */
-export class ServiceError extends Error {
-  constructor(message: string, readonly recovery: Recovery = "retry") {
-    super(message);
-  }
+/** A wall-clock time in Europe/Berlin, "YYYY-MM-DD" and "HH:MM" (transit.ts's Wall). */
+interface WallTime {
+  date: string;
+  time: string;
 }
 
-export const MAINTENANCE =
-  "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. Eingaben bleiben erhalten – bitte in ein paar Minuten erneut versuchen.";
+/**
+ * The reason of its own the gateway gives when it refuses a request (status and parsed JSON body, if any); null for a refusal
+ * without one. The page explains every failure through failures.ts; this adapter only reads what the gateway says.
+ */
+type Refused = (status: number, answer: Record<string, unknown> | null) => Failure | null;
 
-export function rateLimited(retryAfter: string | null): string {
-  const raw = retryAfter?.trim() ?? "";
-  const seconds = /^\d+$/.test(raw) ? Number(raw) : NaN;
-  const wait =
-    !(seconds >= 1 && seconds <= 3600) ? "gleich"
-    : seconds === 1 ? "in einer Sekunde"
-    : seconds < 120 ? `in ${seconds} Sekunden`
-    : `in ${Math.ceil(seconds / 60)} Minuten`;
-  return `Zu viele Anfragen in kurzer Zeit – der eigene Dienst bremst kurz, damit er für alle erreichbar bleibt. Eingaben bleiben erhalten, bitte ${wait} erneut versuchen.`;
-}
-
-/** What the page says when the gateway refuses a request with a reason of its own (status and parsed JSON body, if any). */
-type Refused = (status: number, answer: Record<string, unknown> | null) => ServiceError | null;
-
-async function post<T>(path: string, body: unknown, service: string, signal?: AbortSignal, refused?: Refused): Promise<T> {
+async function post<T>(path: string, body: unknown, service: Service, signal?: AbortSignal, refused?: Refused): Promise<T> {
   let response: Response;
   try {
     response = await fetch(API + path, {
@@ -78,24 +62,24 @@ async function post<T>(path: string, body: unknown, service: string, signal?: Ab
     });
   } catch (error) {
     if ((error as Error).name === "AbortError") throw error;
-    throw new ServiceError(`Keine Verbindung zum eigenen ${service}. Prüfe die Internetverbindung und versuche es erneut.`);
+    throw new ServiceError({ kind: "unreachable", service });
   }
   if (response.status !== 200) {
     const answer = await response.json().catch(() => null);
     if (signal?.aborted) throw new DOMException("aborted", "AbortError");
-    if (response.status === 503 && answer?.error === "maintenance") throw new ServiceError(MAINTENANCE);
-    if (response.status === 429) throw new ServiceError(rateLimited(response.headers.get("Retry-After")));
-    throw refused?.(response.status, answer) ?? new ServiceError(`Der eigene ${service} ist gerade nicht verfügbar. Bitte erneut versuchen.`);
+    if (response.status === 503 && answer?.error === "maintenance") throw new ServiceError({ kind: "maintenance" });
+    if (response.status === 429) throw new ServiceError({ kind: "rate_limited", retryAfter: response.headers.get("Retry-After") });
+    throw new ServiceError(refused?.(response.status, answer) ?? { kind: "unavailable", service });
   }
   return (await response.json()) as T;
 }
 
 /** Up to eight places; with [near], places close to it first (the gateway rounds it before passing it on). */
 export async function search(query: string, near: Point | null, signal?: AbortSignal): Promise<Place[]> {
-  const answer = await post<{ places?: unknown }>("/search", near ? { query, near } : { query }, "Suchdienst", signal, (status) =>
-    status === 400 ? new ServiceError("Diesen Suchtext kann die Suche nicht verarbeiten. Bitte kürzer und ohne Sonderzeichen eingeben.", "none") : null,
+  const answer = await post<{ places?: unknown }>("/search", near ? { query, near } : { query }, "search", signal, (status) =>
+    status === 400 ? { kind: "query_refused" } : null,
   );
-  if (!Array.isArray(answer.places)) throw new ServiceError("Der eigene Suchdienst hat unverständlich geantwortet. Bitte erneut versuchen.");
+  if (!Array.isArray(answer.places)) throw new ServiceError({ kind: "invalid_answer", service: "search" });
   return answer.places.map(placeFrom).filter((place): place is Place => place !== null);
 }
 
@@ -104,8 +88,8 @@ export async function search(query: string, near: Point | null, signal?: AbortSi
  * address and details; null when the search does not know it. Only the place's own position goes to the service.
  */
 export async function placeAt(name: string, point: Point, signal?: AbortSignal): Promise<Place | null> {
-  const answer = await post<{ place?: unknown }>("/place", { name, point: { lat: point.lat, lon: point.lon } }, "Suchdienst", signal, (status) =>
-    status === 400 ? new ServiceError("Zu diesem Ort kann die Suche nichts nachschlagen.", "none") : null,
+  const answer = await post<{ place?: unknown }>("/place", { name, point: { lat: point.lat, lon: point.lon } }, "search", signal, (status) =>
+    status === 400 ? { kind: "place_refused" } : null,
   );
   return answer.place ? placeFrom(answer.place) : null;
 }
@@ -181,30 +165,21 @@ export interface BicycleRoute {
 const TURNS = new Set<string>(["DEPART", "CONTINUE", "SLIGHT_LEFT", "LEFT", "SHARP_LEFT", "SLIGHT_RIGHT", "RIGHT", "SHARP_RIGHT", "UTURN", "ROUNDABOUT",
   "KEEP_LEFT", "KEEP_RIGHT"]);
 
-export const NO_ROUTE = "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen.";
-export const NO_CAR_ROUTE = "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen.";
-export const NO_CAR_SERVICE = "Der eigene Dienst plant gerade keine Autorouten. Fahrrad oder ÖPNV wählen.";
-
 /**
- * Reasons the gateway proves in a 422 answer, worded as in the app's PlanningService. Anything it does not state stays
- * [nothing], so a generic failure is never presented as missing coverage or as an outdated timetable.
+ * Reasons the gateway proves in a 422 answer when it could not plan [planning]. Anything it does not state stays [nothing], so a
+ * generic failure is never presented as missing coverage or as an outdated timetable.
  */
-export function notPlannable(answer: Record<string, unknown> | null, nothing: ServiceError, planning: string): ServiceError {
+export function notPlannable(answer: Record<string, unknown> | null, planning: Planning, nothing: Failure): Failure {
   if (answer?.error === "outside_area") {
     const points = new Set(Array.isArray(answer.points) ? answer.points : []);
-    const name = typeof answer.area === "string" && answer.area.trim() !== "" && answer.area.trim().length <= 60 ? answer.area.trim() : null;
-    const area = `außerhalb des Gebiets${name ? ` ${name}` : ""}, in dem der eigene Dienst bisher ${planning} kann`;
-    if (points.has("start") && points.has("destination")) return new ServiceError(`Start und Ziel liegen ${area}. Beide im Planungsgebiet suchen oder auf der Karte antippen.`, "start");
-    if (points.has("start")) return new ServiceError(`Der Start liegt ${area}. Start im Planungsgebiet suchen oder auf der Karte antippen.`, "start");
-    if (points.has("destination")) return new ServiceError(`Das Ziel liegt ${area}. Ziel im Planungsgebiet suchen oder auf der Karte antippen.`, "destination");
+    const area = typeof answer.area === "string" && answer.area.trim() !== "" && answer.area.trim().length <= 60 ? answer.area.trim() : null;
+    const which = points.has("start") && points.has("destination") ? "both" : points.has("start") ? "start" : points.has("destination") ? "destination" : null;
+    if (which) return { kind: "outside_area", planning, points: which, area };
   }
   if (answer?.error === "outside_schedule") {
     const days = Array.isArray(answer.serviceDays) ? answer.serviceDays : [];
     const valid = days.length === 2 && days.every((day) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) && days[0] <= days[1];
-    const loaded = valid
-      ? ` Geladen ist der Fahrplan von ${dayLabel(days[0], true)} bis ${dayLabel(days[1], true)} – bitte eine Zeit in diesem Zeitraum wählen.`
-      : " Bitte eine andere Zeit wählen.";
-    return new ServiceError(`Für diese Zeit liegt kein Sollfahrplan vor.${loaded}`, "time");
+    return { kind: "outside_schedule", days: valid ? [days[0], days[1]] : null };
   }
   return nothing;
 }
@@ -221,14 +196,15 @@ export async function carRoute(start: Point, destination: Point, signal?: AbortS
 
 async function streetRoute(start: Point, destination: Point, car: boolean, signal?: AbortSignal): Promise<BicycleRoute> {
   const body = { start: { lat: start.lat, lon: start.lon }, destination: { lat: destination.lat, lon: destination.lon }, ...(car ? { mode: "car" } : {}) };
-  const answer = await post<Partial<BicycleRoute>>("/route", body, "Routendienst", signal, (status, refusal) => {
+  const planning = car ? "car" : "bicycle";
+  const answer = await post<Partial<BicycleRoute>>("/route", body, "route", signal, (status, refusal) => {
     if (status !== 422) return null;
-    if (car && refusal?.error === "no_car") return new ServiceError(NO_CAR_SERVICE, "none");
-    return notPlannable(refusal, new ServiceError(car ? NO_CAR_ROUTE : NO_ROUTE, "none"), car ? "Autorouten planen" : "Fahrradrouten planen");
+    if (car && refusal?.error === "no_car") return { kind: "not_offered", what: "car" };
+    return notPlannable(refusal, planning, { kind: "nothing_found", planning, regionalOnly: false });
   });
   const coordinates = Array.isArray(answer.coordinates) ? answer.coordinates.filter(isPosition) : [];
   if (coordinates.length < 2 || !isDistance(answer.meters) || !isDistance(answer.seconds)) {
-    throw new ServiceError("Der eigene Routendienst hat unverständlich geantwortet. Bitte erneut versuchen.");
+    throw new ServiceError({ kind: "invalid_answer", service: "route" });
   }
   const steps = (Array.isArray(answer.steps) ? answer.steps : []).filter(isStep).map(cleanStep);
   return { coordinates, meters: answer.meters, seconds: answer.seconds, steps };
@@ -333,26 +309,13 @@ export interface Connection {
   live: boolean;
 }
 
-export const NO_CONNECTION = "Keine ÖPNV-Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder Start bzw. Ziel ändern.";
-export const NO_REGIONAL_CONNECTION = "Nur mit Nahverkehr keine Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder „Nur Nahverkehr“ ausschalten.";
-export const NO_REGIONAL_SERVICE = "Der eigene Dienst kann gerade nicht nur mit Nahverkehr planen. „Nur Nahverkehr“ ausschalten, um alle Verbindungen zu sehen.";
-// Bike & Ride is only a suggestion beside transit; these refusals leave it out and are never shown.
-export const NO_BIKE_AND_RIDE = "Keine Verbindung mit Rad und ÖPNV für diese Punkte zur gewählten Zeit gefunden.";
-export const NO_BIKE_AND_RIDE_SERVICE = "Der eigene Dienst plant Rad + ÖPNV noch nicht.";
-// The rental suggestion likewise; worded as the app's NO_RENTAL and NO_RENTAL_SERVICE.
-export const NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für diese Punkte zur gewählten Zeit gefunden.";
-export const NO_RENTAL_SERVICE = "Der eigene Dienst plant gerade nicht mit Leihrädern.";
-
-export const CYCLING_FASTER = "Mit dem Rad direkt bist du schneller am Ziel";
-
 /** Every connection with the bicycle took longer than cycling the whole way (#137); gateways before it never send this. */
-export function cyclingFaster(answer: Record<string, unknown> | null): ServiceError | null {
+export function cyclingFaster(answer: Record<string, unknown> | null): Failure | null {
   if (answer?.error !== "cycling_faster") return null;
   const cycling = answer.cycling as Record<string, unknown> | null | undefined;
   const seconds = cycling?.seconds, meters = cycling?.meters;
-  const way = typeof seconds === "number" && seconds >= 1 && seconds <= 86_400 && typeof meters === "number" && Number.isFinite(meters) && meters > 0
-    ? ` (${minutes(seconds)}, ${distanceLabel(meters)})` : "";
-  return new ServiceError(`${CYCLING_FASTER}${way} als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.`, "none");
+  const known = typeof seconds === "number" && seconds >= 1 && seconds <= 86_400 && typeof meters === "number" && Number.isFinite(meters) && meters > 0;
+  return { kind: "cycling_faster", seconds: known ? seconds : null, meters: known ? meters : null };
 }
 
 function transitPoint(point: Endpoint) {
@@ -367,30 +330,29 @@ export type Access = "walk" | "park" | "rental";
  * the first stop, with "rental" also by rental bicycle to the first stop and from the last one. [regionalOnly] leaves out what a
  * Deutschlandticket does not cover.
  */
-export async function transit(start: Endpoint, destination: Endpoint, at: Wall, arriveBy: boolean, access: Access, regionalOnly: boolean,
+export async function transit(start: Endpoint, destination: Endpoint, at: WallTime, arriveBy: boolean, access: Access, regionalOnly: boolean,
                               signal?: AbortSignal): Promise<Connection[]> {
   const body = {
     start: transitPoint(start), destination: transitPoint(destination), date: at.date, time: at.time, arriveBy,
     ...(access !== "walk" ? { bicycle: access } : {}),
     ...(regionalOnly ? { regionalOnly: true } : {}),
   };
-  const answer = await post<Record<string, unknown>>("/transit", body, "ÖPNV-Dienst", signal, (status, refusal) =>
+  const planning: Planning = access === "walk" ? "transit" : access;
+  const answer = await post<Record<string, unknown>>("/transit", body, "transit", signal, (status, refusal) =>
     status !== 422 ? null
-    : refusal?.error === "regional_unavailable" ? new ServiceError(NO_REGIONAL_SERVICE, "none")
-    : access === "rental" && refusal?.error === "rental_unavailable" ? new ServiceError(NO_RENTAL_SERVICE, "none")
-    : access === "rental" ? notPlannable(refusal, new ServiceError(NO_RENTAL, "time"), "mit Leihrad planen")
-    : access === "park" ? cyclingFaster(refusal) ?? notPlannable(refusal, new ServiceError(NO_BIKE_AND_RIDE, "time"), "Rad + ÖPNV planen")
-    : notPlannable(refusal, new ServiceError(regionalOnly ? NO_REGIONAL_CONNECTION : NO_CONNECTION, "time"), "ÖPNV planen"),
+    : refusal?.error === "regional_unavailable" ? { kind: "not_offered", what: "regional_only" }
+    : access === "rental" && refusal?.error === "rental_unavailable" ? { kind: "not_offered", what: "rental" }
+    : (access === "park" ? cyclingFaster(refusal) : null) ?? notPlannable(refusal, planning, { kind: "nothing_found", planning, regionalOnly }),
   );
   let connections: Connection[];
   try {
     connections = parseConnections(answer);
   } catch {
-    throw new ServiceError("Der eigene ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.");
+    throw new ServiceError({ kind: "invalid_answer", service: "transit" });
   }
   // A gateway from before Bike & Ride ignores the bicycle and answers with walks; those are no answer to this mode.
   if (access === "park" && connections.length > 0 && !connections.some((c) => c.legs.some((leg) => leg.mode === "BICYCLE"))) {
-    throw new ServiceError(NO_BIKE_AND_RIDE_SERVICE, "none");
+    throw new ServiceError({ kind: "not_offered", what: "bike_and_ride" });
   }
   return connections;
 }
@@ -499,16 +461,16 @@ export function tripRef(leg: Leg): TripRef | null {
 
 /** The live state of up to six rides, in the order asked. */
 export async function trips(refs: TripRef[], signal?: AbortSignal): Promise<TripStatus[]> {
-  const answer = await post<{ trips?: unknown }>("/trips", { trips: refs }, "ÖPNV-Dienst", signal);
+  const answer = await post<{ trips?: unknown }>("/trips", { trips: refs }, "transit", signal);
   const list = Array.isArray(answer.trips) && answer.trips.length === refs.length ? answer.trips : null;
-  if (!list) throw new ServiceError("Der eigene ÖPNV-Dienst hat unverständlich geantwortet.");
+  if (!list) throw new ServiceError({ kind: "invalid_answer", service: "transit" });
   try {
     return list.map((value) => {
       const json = value as Record<string, unknown>;
       return { cancelled: json.cancelled === true, departureDelay: delay(json.departureDelay), arrivalDelay: delay(json.arrivalDelay) };
     });
   } catch {
-    throw new ServiceError("Der eigene ÖPNV-Dienst hat unverständlich geantwortet.");
+    throw new ServiceError({ kind: "invalid_answer", service: "transit" });
   }
 }
 

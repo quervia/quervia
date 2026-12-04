@@ -31,3 +31,17 @@ _Avoid_: itinerary (MOTIS' word for its raw answer), trip (one ride of one vehic
 **Router** (`transit.py`'s port, `motis.MotisRouter`):
 What finds connections for the transit planner: places a start or destination, plans a query in the timetable as planned or as it runs, tells how one trip runs. In production the own MOTIS.
 _Avoid_: backend, engine
+
+### Website
+
+**Failure** (`Failure` in `web/src/failures.ts`):
+Why a request to the own services failed, as a fixed kind (`maintenance`, `rate_limited`, `outside_area`, `nothing_found`, …) with what its explanation needs. `web/src/api.ts` reads the gateway's answers into one; the page decides by the kind, never by the wording.
+_Avoid_: error message, error text
+
+**Explanation** (`explain(failure)`):
+The sentence a person reads for a failure and the next step that can help (**Recovery**: retry, another time, another start or destination, nothing). Worded as the app's `PlanningService`.
+_Avoid_: error string
+
+**Nothing found** (`nothing_found`):
+The service planned and found no route or connection for the points and time. Not a failure of the service: when paging for earlier or later connections it only means there are no more.
+_Avoid_: no result, empty answer

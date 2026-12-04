@@ -174,14 +174,21 @@ fun paletteOf(scenario: ActivityScenario<MainActivity>): Palette {
 
 /**
  * Start and destination in the endpoint layer, read from the rendered map and a snapshot of its pixels;
- * null while the map has not answered the snapshot within 5 s (e.g. a just recreated map under load).
+ * null while the map has not answered the snapshot within 5 s (e.g. a just recreated map under load), or while the camera moved
+ * between asking and the answer.
  */
 fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): List<DrawnEndpoint>? {
     val result = AtomicReference<List<DrawnEndpoint>>()
     val snapped = CountDownLatch(1)
     scenario.onActivity { activity ->
         val view = findMapView(activity.window.decorView)!!
+        val asked = map.cameraPosition
         map.snapshot { bitmap ->
+            // The picture is a frame drawn after the asking, the answer comes later on the main thread, where a running animation has
+            // moved the camera on: the points would be projected to where they are now and read where the picture does not show them
+            // (#352, a dot's middle read beside it while the route was framed). Only a camera that stood still the whole time drew the
+            // picture where the projection puts the points.
+            if (map.cameraPosition != asked) { snapped.countDown(); return@snapshot }
             val features = map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), "endpoints")
             result.set(features.mapNotNull { feature ->
                 val point = feature.geometry() as? Point ?: return@mapNotNull null
@@ -341,7 +348,7 @@ fun ComposeTestRule.assertEndpointsLikeTheFields(scenario: ActivityScenario<Main
     fun near(a: MapPoint, b: MapPoint) = LatLng(a.latitude, a.longitude).distanceTo(LatLng(b.latitude, b.longitude)) < 30.0
     var last: List<DrawnEndpoint>? = emptyList()
     fun likeTheFields(): Boolean {
-        // A missing snapshot counts as "not yet": the wait is for the drawn frame, a lasting gap still fails below.
+        // A missing snapshot counts as "not yet": the wait is for a frame drawn by a still camera, a lasting gap still fails below.
         // A point on a tile border comes back once per tile, a few metres apart; it is still drawn once (#264, seen across).
         val drawn = drawnEndpoints(scenario, map)?.fold(emptyList<DrawnEndpoint>()) { kept, it ->
             if (kept.any { other -> other.kind == it.kind && near(other.point, it.point) }) kept else kept + it
@@ -351,11 +358,13 @@ fun ComposeTestRule.assertEndpointsLikeTheFields(scenario: ActivityScenario<Main
         return drawn.size == 2 && starts.size == 1 && destinations.size == 1 && near(starts[0].point, start) && near(destinations[0].point, destination) &&
             (!checkStartMiddle || sameColour(starts[0].middle, surface)) && sameColour(destinations[0].middle, accent)
     }
-    // The camera may still be moving to frame the route; wait for a drawn frame that shows both, not for a fixed time.
-    try { waitUntil(10_000) { likeTheFields() } } catch (_: ComposeTimeoutException) { }
-    if (likeTheFields()) return
+    // The camera may still be moving to frame the route; wait for a drawn frame that shows both, not for a fixed time. The frame
+    // that showed them is the answer: a second picture taken afterwards could only catch a later move and is not needed.
+    var seen = false
+    try { waitUntil(10_000) { likeTheFields().also { seen = it } } } catch (_: ComposeTimeoutException) { }
+    if (seen) return
     val drawn = last
-    if (drawn == null) fail("Karte lieferte kein Bild")
+    if (drawn == null) fail("Karte lieferte kein Bild bei stillstehender Kamera")
     else fail("Start und Ziel nicht wie die Eingabefelder gezeichnet (erwartet Start ${hex(surface)} hohl, Ziel ${hex(accent)} gefüllt): " +
         drawn.joinToString("; ") { "${it.kind} ${it.point} Mitte ${hex(it.middle)} ${it.where}" })
 }

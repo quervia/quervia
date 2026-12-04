@@ -8,9 +8,10 @@ import {
 } from "./api";
 import { connectionRow, pendingRow, tripView } from "./connections";
 import { TransitSearch, type TransitChange } from "./transitSearch";
-import { ServiceError, explain } from "./failures";
+import { answerView, columnView, modeFields, type Mode, type Planned } from "./view";
+import { ServiceError } from "./failures";
 import { lineColors } from "./lines";
-import { arrival, distanceLabel, duration, instruction, kilometres, mapPointLabel, positionLabel, switchDuration } from "./directions";
+import { arrival, distanceLabel, duration, instruction, kilometres, mapPointLabel, positionLabel } from "./directions";
 import { POI_KINDS, STOP_IMAGE, poiSymbol, stopSymbol, worldStyle } from "./mapStyle";
 import { isStation, placeKind, placeLike } from "./places";
 import { detailRows, hoursBlock, lineState, nowInKoeln } from "./placeView";
@@ -31,7 +32,6 @@ const LOCATE_ZOOM = 15;
 const STEP_ZOOM = 17;
 
 type Target = "start" | "destination";
-type Mode = "bicycle" | "transit" | "car";
 type Street = Exclude<Mode, "transit">;
 /** One street mode's answer: asking, the route, or why there is none. */
 interface RouteAnswer {
@@ -443,6 +443,7 @@ interface Action {
 }
 
 function say(box: HTMLElement, text: string, error = false, action?: Action) {
+  delete box.dataset.said;
   box.textContent = text;
   box.classList.toggle("error", error);
   if (action) {
@@ -471,7 +472,7 @@ function near(): Point {
 function closeResults() {
   results.hidden = true;
   results.replaceChildren();
-  showView();
+  render();
 }
 
 function cancelSearch() {
@@ -534,7 +535,7 @@ function showResults(target: Target, text: string, places: Place[]) {
   }
   // A search field may not say "expanded" (axe: aria-allowed-attr); the hits are announced through the status line instead.
   results.hidden = false;
-  showView();
+  render();
 }
 
 for (const target of ["start", "destination"] as const) {
@@ -588,48 +589,86 @@ results.addEventListener("keydown", (event) => {
 // --- Start and destination ----------------------------------------------------------------------------------------------
 let locatingStart = false;
 
+/** What the view rules (view.ts) need to know of the page's state. */
+function planned(): Planned {
+  const found = transitNow();
+  const street = (mode: Street) => ({ loading: plan.routes[mode].loading, seconds: plan.routes[mode].route?.seconds ?? null });
+  return {
+    start: plan.start, destination: plan.destination, editing: plan.editing, mode: plan.mode,
+    placing: placeView !== null, searching: !results.hidden, tripOpen: found.open !== null,
+    destinationIsPlace: placeLike(plan.destination), appPagePublic: APP_PAGE_PUBLIC,
+    answers: { transit: { loading: found.loading, seconds: transitSeconds() }, bicycle: street("bicycle"), car: street("car") },
+    carOffered: Boolean(dataStatus?.carArea),
+  };
+}
+
 /**
- * What the column shows (#232): on the start the search with favourites and recent destinations; with a point missing (or opened
- * from the header) the two fields; with both chosen the header. The modes and the answer as soon as anything is chosen.
+ * Shows the column as the state says (#331): which parts are visible, the header, the mode switch with its durations, the line
+ * above the answer and the notes below it. Cheap and without focus changes, so every change of state just calls it; the
+ * content of an answer (route steps, connection rows) is drawn by showAnswer.
  */
-function showView() {
-  const planning = plan.start !== null || plan.destination !== null;
-  const header = plan.start !== null && plan.destination !== null && !plan.editing;
-  // A place view takes the whole column, or the sheet at the bottom on a phone (#244); the rest waits behind it.
-  const placing = placeView !== null;
-  const searching = !results.hidden && !placing;
-  // The trip has its own head in the colour of its first line, with the way back to the list (#233).
-  const trip = transitNow().open !== null && plan.mode === "transit" && !placing;
-  searchForm.hidden = header || placing;
-  routeBar.hidden = !header || trip || placing;
-  placeBar.hidden = !placing;
-  placeSection.hidden = !placing;
-  placeLine.hidden = !header || trip || placing || !placeLike(plan.destination);
+function render() {
+  const now = planned();
+  const column = columnView(now);
+  searchForm.hidden = !column.search;
+  routeBar.hidden = !column.header;
+  placeBar.hidden = !column.placeBar;
+  placeSection.hidden = !column.placeSection;
+  placeLine.hidden = !column.placeLine;
   if (!placeLine.hidden) showPlaceLine();
-  startField.hidden = !planning;
-  destinationMark.hidden = !planning;
-  closeButton.hidden = !planning;
-  const editing = plan.editing && plan.start !== null && plan.destination !== null;
-  closeButton.setAttribute("aria-label", editing ? "Zurück zur Route" : "Route schließen");
-  closeButton.title = editing ? "Zurück zur Route" : "Route schließen";
-  usePositionButton.hidden = !planning || header || placing;
-  modesBar.hidden = !planning || trip || placing;
-  sheet.hidden = !planning || placing;
-  savedCard.hidden = planning || searching || placing;
-  appHint.hidden = !APP_PAGE_PUBLIC || planning || placing;
-  legalLinks.hidden = planning || placing;
-  if (placing) shareButton.hidden = true;
-  if (header) {
-    routeTitle.textContent = plan.destination!.label;
-    routeFrom.textContent = `von ${plan.start!.label}`;
+  startField.hidden = !column.startField;
+  destinationMark.hidden = !column.destinationMark;
+  closeButton.hidden = !column.close.shown;
+  closeButton.setAttribute("aria-label", column.close.label);
+  closeButton.title = column.close.label;
+  usePositionButton.hidden = !column.usePosition;
+  modesBar.hidden = !column.modes;
+  sheet.hidden = !column.sheet;
+  savedCard.hidden = !column.saved;
+  appHint.hidden = !column.appHint;
+  legalLinks.hidden = !column.legal;
+  if (column.shareHidden) shareButton.hidden = true;
+  if (column.title) {
+    routeTitle.textContent = column.title.destination;
+    routeFrom.textContent = column.title.from;
   }
-  document.body.classList.toggle("planning", planning);
-  document.body.classList.toggle("transit", planning && plan.mode === "transit" && !searching && !placing);
-  document.body.classList.toggle("searching", searching);
-  document.body.classList.toggle("trip", trip);
-  document.body.classList.toggle("place", placing);
+  for (const [name, on] of Object.entries(column.body)) document.body.classList.toggle(name, on);
+
+  for (const field of modeFields(now)) {
+    const tab = modeTab(field.mode);
+    tab.hidden = field.hidden;
+    tab.setAttribute("aria-selected", String(field.selected));
+    // Only the chosen field is in the Tab order; the arrow keys move between them.
+    tab.tabIndex = field.selected ? 0 : -1;
+    tab.querySelector(".time")!.textContent = field.time;
+    tab.querySelector(".time-said")!.textContent = field.said;
+  }
+  transitHeader.hidden = plan.mode !== "transit" || now.tripOpen;
+
+  const street = plan.mode === "transit" ? null : plan.routes[plan.mode];
+  const found = transitNow();
+  const answer = answerView(now, street
+    ? { loading: street.loading, failure: street.failure?.failure ?? null, route: street.route !== null, connections: false }
+    : { loading: found.loading, failure: found.failure?.failure ?? null, route: false, connections: (found.connections?.length ?? 0) > 0 });
+  routeCard.hidden = !answer.routeCard;
+  connectionsCard.hidden = !answer.connectionsCard;
+  if (answer.message) showMessage(answer.message);
+  showNotices();
   measureBars();
 }
+
+/** The line above the answer; drawn anew only when it changed, so a focused "Erneut versuchen" keeps the focus. */
+function showMessage(message: NonNullable<ReturnType<typeof answerView>["message"]>) {
+  const key = JSON.stringify(message);
+  if (planMessage.dataset.said === key) return;
+  const action = message.recovery === "retry" ? retryWith(planNow)
+    : message.recovery === "time" ? { label: "Andere Zeit wählen", run: () => openTimeForm(true) }
+    : undefined;
+  say(planMessage, message.text, message.error, action);
+  planMessage.dataset.said = key;
+}
+
+const modeTab = (mode: Mode) => modeTabs.find((tab) => tab.dataset.mode === mode)!;
 
 function showLocating(on: boolean) {
   locatingStart = on;
@@ -677,15 +716,14 @@ function setEndpoint(target: Target, endpoint: Endpoint) {
   plan.selection = target === "destination" && !plan.start ? "start" : "destination";
   for (const kind of ["start", "destination"] as const) inputs[kind].value = plan[kind]?.label ?? "";
   shown = { target, text: "" };
-  showView();
+  render();
   drawOverlays();
   showShare();
   if (plan.start && plan.destination) {
     planAll();
     return;
   }
-  // The answers were just dropped: the fields lose their old durations (#337).
-  showMode();
+  // The answers were just dropped: render() inside showAnswer() takes the old durations off the fields (#337).
   showAnswer();
   say(planMessage, `${plan.selection === "start" ? "Start" : "Ziel"} suchen oder auf die Karte tippen.`);
   if (target === "destination") {
@@ -711,9 +749,7 @@ function reset() {
   shown = { target: "destination", text: "" };
   say(searchMessage, "");
   say(planMessage, "");
-  showView();
-  // The modes show again with the next point; without this they would still carry the closed route's durations (#337).
-  showMode();
+  // Also the modes lose the closed route's durations (#337).
   showAnswer();
   showFavorite();
   showShare();
@@ -735,7 +771,7 @@ function editRoute(open: boolean) {
   closeResults();
   say(searchMessage, "");
   for (const kind of ["start", "destination"] as const) inputs[kind].value = plan[kind]?.label ?? "";
-  showView();
+  render();
   (open ? inputs.destination : element<HTMLButtonElement>("route-edit")).focus();
 }
 
@@ -754,7 +790,7 @@ swapButton.addEventListener("click", () => {
   plan.start = destination;
   plan.destination = start;
   showFavorite();
-  showView();
+  render();
   drawOverlays();
   showShare();
   planAll();
@@ -832,7 +868,7 @@ function openPlace(place: ShownPlace, target: Target, planned: boolean, ask: boo
   const view = { place, target, loading, planned, request };
   placeView = view;
   showPlace();
-  showView();
+  render();
   drawOverlays();
   placeInSight(place);
   element<HTMLButtonElement>("close-place").focus({ preventScroll: true });
@@ -914,7 +950,7 @@ function closePlace(focus: boolean) {
   if (!view) return;
   view.request?.abort();
   placeView = null;
-  showView();
+  render();
   showShare();
   drawOverlays();
   if (!focus) return;
@@ -1073,30 +1109,8 @@ function startUnavailable(text: string) {
 }
 
 // --- Mode and time -------------------------------------------------------------------------------------------------------
-function showMode() {
-  const complete = plan.start !== null && plan.destination !== null;
-  for (const tab of modeTabs) {
-    const mode = tab.dataset.mode as Mode;
-    const selected = mode === plan.mode;
-    // The car only where the own service plans car routes; a chosen car field stays until the user switches.
-    if (mode === "car") tab.hidden = !dataStatus?.carArea && !selected;
-    tab.setAttribute("aria-selected", String(selected));
-    // Only the chosen field is in the Tab order; the arrow keys move between them.
-    tab.tabIndex = selected ? 0 : -1;
-    // Each field's duration once its answer is there, "…" until then and "–" without one (as the app, #209).
-    const seconds = modeSeconds(mode);
-    const loading = complete && (mode === "transit" ? transitNow().loading : plan.routes[mode].loading);
-    const time = !complete ? "" : loading ? "…" : seconds !== null ? switchDuration(seconds, mode === "transit") : "–";
-    tab.querySelector(".time")!.textContent = time;
-    tab.querySelector(".time-said")!.textContent = !complete ? "" : loading ? " wird berechnet" : seconds !== null ? ` ${time}` : " keine Route";
-  }
-  transitHeader.hidden = plan.mode !== "transit";
-  showNotices();
-}
-
-/** The duration a field shows: the route's, or the quickest shown connection that runs. */
-function modeSeconds(mode: Mode): number | null {
-  if (mode !== "transit") return plan.routes[mode].route?.seconds ?? null;
+/** The duration of the transit field: the quickest shown connection that runs. */
+function transitSeconds(): number | null {
   const running = (transitNow().connections ?? []).filter((connection) => !cancelled(connection));
   return running.length > 0 ? Math.min(...running.map((connection) => (connection.arrival - connection.departure) / 1000)) : null;
 }
@@ -1106,8 +1120,7 @@ function selectMode(mode: Mode) {
   if (mode === plan.mode) return;
   plan.mode = mode;
   transitSearch.close();
-  showMode();
-  showView();
+  render();
   showShare();
   if (plan.start && plan.destination) {
     // A car field shown before the service named its area was never asked.
@@ -1218,11 +1231,7 @@ timeForm.addEventListener("submit", (event) => {
   // A new time keeps start and destination; old connections disappear at once and a late answer is dropped.
   plan.time = time;
   showNotices();
-  if (plan.start && plan.destination) {
-    planConnections();
-    showMode();
-    showAnswer();
-  }
+  askTransitAgain();
 });
 
 // Like a new time: the shown connections were found with the other setting, so they go and the search runs again.
@@ -1232,11 +1241,7 @@ regionalOnlyButton.addEventListener("click", () => {
   showNotices();
   // Switched off where the service cannot plan it, the button goes; the focus must not fall back to the page start.
   if (regionalOnlyButton.hidden) timeButton.focus();
-  if (plan.start && plan.destination) {
-    planConnections();
-    showMode();
-    showAnswer();
-  }
+  askTransitAgain();
 });
 
 // --- Planning -----------------------------------------------------------------------------------------------------------
@@ -1249,7 +1254,6 @@ function planAll() {
     // The car only where the own service plans car routes (it says so in its status), or when it is the chosen mode (a link).
     else if (mode === "bicycle" || dataStatus?.carArea || plan.mode === "car") askRoute(mode);
   }
-  showMode();
   showAnswer();
 }
 
@@ -1257,7 +1261,13 @@ function planAll() {
 function planNow() {
   if (plan.mode === "transit") planConnections();
   else askRoute(plan.mode);
-  showMode();
+  showAnswer();
+}
+
+/** A new time, "Nur Nahverkehr" or "Verbindungen aktualisieren": only transit is asked again, start and destination stay. */
+function askTransitAgain() {
+  if (!plan.start || !plan.destination) return;
+  planConnections();
   showAnswer();
 }
 
@@ -1269,34 +1279,16 @@ function planningFailed(found: ServiceError): ServiceError {
   return found;
 }
 
-function showFailure(found: ServiceError) {
-  const action = found.recovery === "retry" ? retryWith(planNow)
-    : found.recovery === "time" ? { label: "Andere Zeit wählen", run: () => openTimeForm(true) }
-    : undefined;
-  say(planMessage, found.message, true, action);
-}
-
-/** The shown mode's answer: asking, the route or the connections, or why there is none. */
+/** The shown mode's answer: the column as the state says, then the route or the connections themselves. */
 function showAnswer() {
-  const complete = plan.start !== null && plan.destination !== null;
-  const street = plan.mode === "transit" ? null : plan.routes[plan.mode];
-  routeCard.hidden = !complete || !street?.route;
-  connectionsCard.hidden = !complete || plan.mode !== "transit" || !transitNow().connections;
-  if (!complete) return;
-  if (street) {
-    if (street.loading) say(planMessage, "Route wird berechnet …");
-    else if (street.failure) showFailure(street.failure);
-    else if (!street.route && plan.mode === "car" && !dataStatus?.carArea) say(planMessage, explain({ kind: "not_offered", what: "car" }).text);
-    else say(planMessage, "");
-    if (street.route) showRoute(street.route, new Date());
-  } else {
-    const found = transitNow();
-    if (found.loading) say(planMessage, "Verbindungen werden gesucht …");
-    else if (found.failure) showFailure(found.failure);
-    else say(planMessage, "");
-    if (found.connections) showConnections();
+  render();
+  if (!plan.start || !plan.destination) return;
+  if (plan.mode !== "transit") {
+    const route = plan.routes[plan.mode].route;
+    if (route) showRoute(route, new Date());
+  } else if (transitNow().connections) {
+    showConnections();
   }
-  showNotices();
 }
 
 /** A bicycle or car route; its answer is kept for the switch and shown at once if its mode is the shown one. */
@@ -1317,7 +1309,7 @@ async function askRoute(mode: Street) {
   if (plan.routes[mode] !== asked) return;
   asked.loading = false;
   asked.request = null;
-  showMode();
+  render();
   if (plan.mode !== mode) return;
   showAnswer();
   drawOverlays();
@@ -1377,7 +1369,7 @@ function transitChanged(change: TransitChange) {
   switch (change.kind) {
     case "connections":
       if (found.failure) planningFailed(found.failure);
-      showMode();
+      render();
       if (plan.mode !== "transit") return;
       showAnswer();
       suggestAlternatives();
@@ -1509,7 +1501,7 @@ function openTrip(connection: Connection) {
   transitSearch.open(connection);
   plan.pointed = null;
   plan.openStops = new Set();
-  showView();
+  render();
   showConnections();
   drawOverlays();
   frame();
@@ -1526,7 +1518,7 @@ function closeTrip() {
 
 /** The list again after the trip closed; [connection], where the keyboard was in the trip, gets it back on its row. */
 function tripClosed(connection: Connection | null) {
-  showView();
+  render();
   showConnections();
   drawOverlays();
   content.scrollTop = plan.listScroll;
@@ -1550,11 +1542,7 @@ function loadMore(direction: PageDirection) {
 
 pageButtons.earlier.addEventListener("click", () => loadMore("earlier"));
 pageButtons.later.addEventListener("click", () => loadMore("later"));
-refreshButton.addEventListener("click", () => {
-  planConnections();
-  showMode();
-  showAnswer();
-});
+refreshButton.addEventListener("click", askTransitAgain);
 
 // --- Data status (timetable, live data, attribution) --------------------------------------------------------------------
 let statusRequest: Promise<void> | null = null;
@@ -1566,14 +1554,13 @@ function refreshStatus() {
     // Car routes where the status names a car area that was not known when the route was asked for.
     const car = plan.routes.car;
     if (dataStatus?.carArea && plan.start && plan.destination && !car.loading && !car.route && !car.failure) askRoute("car");
-    showMode();
     if (plan.mode === "car") showAnswer();
+    else render();
   });
 }
 
 refreshStatus();
-showMode();
-showView();
+render();
 
 // --- Own position: only after a click, only while the page is visible --------------------------------------------
 let watch: number | null = null;
@@ -1772,7 +1759,7 @@ function openSharedRoute() {
   }
   if (route.mode !== plan.mode) {
     plan.mode = route.mode;
-    showMode();
+    render();
   }
   if (route.start) setEndpoint("start", route.start);
   setEndpoint("destination", route.destination);

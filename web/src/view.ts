@@ -1,0 +1,162 @@
+import { switchDuration } from "./directions";
+import { explain, type Failure, type Recovery } from "./failures";
+
+/**
+ * What the column shows, derived from what is planned (#331): which parts are visible, how the modes and the header read, and
+ * what the line above the answer says. Pure functions; main.ts applies the result to the page in render() and keeps only
+ * the focus to itself.
+ */
+
+export type Mode = "bicycle" | "transit" | "car";
+export const MODES: readonly Mode[] = ["transit", "bicycle", "car"];
+
+/** What the view depends on. */
+export interface Planned {
+  start: { label: string } | null;
+  destination: { label: string } | null;
+  /** Start and destination are open as fields although both are chosen (from the header, #232). */
+  editing: boolean;
+  mode: Mode;
+  /** A place view is open (#244); it takes the whole column, or the sheet on a phone. */
+  placing: boolean;
+  /** Search hits are listed. */
+  searching: boolean;
+  /** A transit connection is open as the trip (#233). */
+  tripOpen: boolean;
+  /** The destination is a place with a view of its own (not an address or a point on the map). */
+  destinationIsPlace: boolean;
+  /** The Android download page is public, so the start may point there. */
+  appPagePublic: boolean;
+  /** Each mode's answer: being asked, its duration in seconds, or neither (no route). */
+  answers: Record<Mode, { loading: boolean; seconds: number | null }>;
+  /** The own service plans car routes (its status names an area for them). */
+  carOffered: boolean;
+}
+
+export interface ColumnView {
+  search: boolean;
+  header: boolean;
+  placeBar: boolean;
+  placeSection: boolean;
+  placeLine: boolean;
+  startField: boolean;
+  destinationMark: boolean;
+  close: { shown: boolean; label: "Zurück zur Route" | "Route schließen" };
+  usePosition: boolean;
+  modes: boolean;
+  sheet: boolean;
+  saved: boolean;
+  appHint: boolean;
+  legal: boolean;
+  /** "An die App senden" only goes, it is never forced on: a place view hides it, otherwise showShare decides. */
+  shareHidden: boolean;
+  /** The header's title and "von …", while it is shown. */
+  title: { destination: string; from: string } | null;
+  /** Classes of the body, which the layout (style.css) and the phone's sheet heights follow. */
+  body: { planning: boolean; transit: boolean; searching: boolean; trip: boolean; place: boolean };
+}
+
+/**
+ * What the column shows (#232): on the start the search with favourites and recent destinations; with a point missing (or opened
+ * from the header) the two fields; with both chosen the header. The modes and the answer as soon as anything is chosen.
+ */
+export function columnView(planned: Planned): ColumnView {
+  const planning = planned.start !== null || planned.destination !== null;
+  const complete = planned.start !== null && planned.destination !== null;
+  const header = complete && !planned.editing;
+  // A place view takes the whole column, or the sheet at the bottom on a phone (#244); the rest waits behind it.
+  const placing = planned.placing;
+  const searching = planned.searching && !placing;
+  // The trip has its own head in the colour of its first line, with the way back to the list (#233).
+  const trip = planned.tripOpen && planned.mode === "transit" && !placing;
+  const editing = planned.editing && complete;
+  return {
+    search: !header && !placing,
+    header: header && !trip && !placing,
+    placeBar: placing,
+    placeSection: placing,
+    placeLine: header && !trip && !placing && planned.destinationIsPlace,
+    startField: planning,
+    destinationMark: planning,
+    close: { shown: planning, label: editing ? "Zurück zur Route" : "Route schließen" },
+    usePosition: planning && !header && !placing,
+    modes: planning && !trip && !placing,
+    sheet: planning && !placing,
+    saved: !planning && !searching && !placing,
+    appHint: planned.appPagePublic && !planning && !placing,
+    legal: !planning && !placing,
+    shareHidden: placing,
+    title: header ? { destination: planned.destination!.label, from: `von ${planned.start!.label}` } : null,
+    body: { planning, transit: planning && planned.mode === "transit" && !searching && !placing, searching, trip, place: placing },
+  };
+}
+
+export interface ModeField {
+  mode: Mode;
+  hidden: boolean;
+  selected: boolean;
+  /** What the field shows below its name: the duration, "…" while asked, "–" without a route, nothing before both points. */
+  time: string;
+  /** The same for a screen reader. */
+  said: string;
+}
+
+/**
+ * The mode switch (#232, as the app's #209): each field's duration once its answer is there, "…" until then and "–" without
+ * one. Before start and destination are both chosen no field shows any time, so a closed route leaves none behind (#337).
+ */
+export function modeFields(planned: Planned): ModeField[] {
+  const complete = planned.start !== null && planned.destination !== null;
+  return MODES.map((mode) => {
+    const selected = mode === planned.mode;
+    const { loading, seconds } = planned.answers[mode];
+    const time = !complete ? "" : loading ? "…" : seconds !== null ? switchDuration(seconds, mode === "transit") : "–";
+    return {
+      mode,
+      // The car only where the own service plans car routes; a chosen car field stays until the user switches.
+      hidden: mode === "car" && !planned.carOffered && !selected,
+      selected,
+      time,
+      said: !complete ? "" : loading ? " wird berechnet" : seconds !== null ? ` ${time}` : " keine Route",
+    };
+  });
+}
+
+/** The shown mode's state of asking, as the line above the answer and which card is shown. */
+export interface AnswerState {
+  loading: boolean;
+  failure: Failure | null;
+  /** A bicycle or car route is there. */
+  route: boolean;
+  /** Transit connections are there (at least one). */
+  connections: boolean;
+}
+
+export interface AnswerView {
+  routeCard: boolean;
+  connectionsCard: boolean;
+  /**
+   * The line above the answer with the next step it offers, or null while start or destination is still missing: then the
+   * page's own hints there ("Ziel suchen …", the own position) stay.
+   */
+  message: { text: string; error: boolean; recovery: Recovery | null } | null;
+}
+
+export function answerView(planned: Planned, answer: AnswerState): AnswerView {
+  const complete = planned.start !== null && planned.destination !== null;
+  const transit = planned.mode === "transit";
+  const view = {
+    routeCard: complete && !transit && answer.route,
+    connectionsCard: complete && transit && answer.connections && !planned.tripOpen,
+  };
+  if (!complete) return { ...view, message: null };
+  if (answer.loading) return { ...view, message: { text: transit ? "Verbindungen werden gesucht …" : "Route wird berechnet …", error: false, recovery: null } };
+  if (answer.failure) {
+    const { text, recovery } = explain(answer.failure);
+    return { ...view, message: { text, error: true, recovery: recovery === "retry" || recovery === "time" ? recovery : null } };
+  }
+  if (planned.mode === "car" && !answer.route && !planned.carOffered) {
+    return { ...view, message: { text: explain({ kind: "not_offered", what: "car" }).text, error: false, recovery: null } };
+  }
+  return { ...view, message: { text: "", error: false, recovery: null } };
+}

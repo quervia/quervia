@@ -57,3 +57,7 @@ _Avoid_: alternative, extra connection
 **Live state**:
 What `/trips` says about the rides of the open trip (delay, cancelled), asked once a minute while the page is visible. Applied by `withLiveStates`, which gives a new connection.
 _Avoid_: refresh, update
+
+**Column view** (`columnView`, `modeFields`, `answerView` in `web/src/view.ts`):
+What the website's column shows for a state of the planning: which parts are visible, the header, each mode field's duration and the line above the answer. Derived, never set by hand; `render()` in `main.ts` applies it after every change.
+_Avoid_: show calls, screen state

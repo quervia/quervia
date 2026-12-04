@@ -695,6 +695,8 @@ function setEndpoint(target: Target, endpoint: Endpoint) {
     planAll();
     return;
   }
+  // The answers were just dropped: the fields lose their old durations (#337).
+  showMode();
   showAnswer();
   say(planMessage, `${plan.selection === "start" ? "Start" : "Ziel"} suchen oder auf die Karte tippen.`);
   if (target === "destination") {
@@ -721,6 +723,8 @@ function reset() {
   say(searchMessage, "");
   say(planMessage, "");
   showView();
+  // The modes show again with the next point; without this they would still carry the closed route's durations (#337).
+  showMode();
   showAnswer();
   showFavorite();
   showShare();

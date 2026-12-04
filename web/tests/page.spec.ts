@@ -742,6 +742,23 @@ test.describe("bicycle route", () => {
     expect(await renderedEndpoints(page)).toEqual([]);
   });
 
+  test("after closing the route the modes show no durations of the old one (#337)", async ({ page }) => {
+    await searchPlaces(page);
+    await routes(page, () => ({ body: ROUTE }));
+    await openMap(page);
+    await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
+    await choose(page, "Start", "Zoo", /Kölner Zoo/);
+    const bicycle = page.getByRole("tab", { name: /^Rad/ });
+    await expect(bicycle).toHaveText("Rad13 Min. 13 Min.");
+
+    await page.getByRole("button", { name: "Route schließen" }).click();
+    // Only a destination: the modes are shown again, but without a start nothing is planned yet.
+    await choose(page, "Wohin?", "Kölner Zoo", /Kölner Zoo/);
+    await expect(page.getByRole("searchbox", { name: "Start" })).toBeVisible();
+    await expect(bicycle).toBeVisible();
+    for (const name of ["Bahn", "Rad"]) await expect(page.getByRole("tab", { name: new RegExp(`^${name}`) })).toHaveText(name);
+  });
+
   test("explains a destination outside the area and lets the next click replace it", async ({ page }) => {
     await searchPlaces(page);
     const bodies = await routes(page, (_, call) =>

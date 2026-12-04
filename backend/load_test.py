@@ -27,7 +27,7 @@ from quality_samples import BICYCLE, POINTS, SEARCHES, TRANSIT
 AREA = (50.62, 51.05, 6.05, 7.60)
 WORLD = [(35.68, 139.69), (40.71, -74.0), (-33.87, 151.21), (-1.29, 36.82), (-22.91, -43.17), (55.75, 37.62), (28.61, 77.21),
          (48.86, 2.35), (34.05, -118.24), (30.04, 31.24), (1.35, 103.82), (64.15, -21.94)]
-SERVICES = ("gateway", "search", "otp", "tiles")
+SERVICES = ("gateway", "search", "bicycle", "transit", "tiles")
 
 
 def point(name):

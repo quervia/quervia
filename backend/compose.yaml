@@ -65,8 +65,8 @@ services:
     mem_limit: 256m
     logging:
       driver: none
-  # Serves the fetcher's snapshot to OTP and the gateway and judges its age itself, so a dead or hung fetcher still sends
-  # OTP back to the timetable.
+  # Serves the fetcher's snapshot to MOTIS and the gateway and judges its age itself, so a dead or hung fetcher still sends
+  # MOTIS back to the timetable.
   realtime:
     restart: unless-stopped
     build: .
@@ -106,7 +106,7 @@ services:
     cpus: 4
     logging:
       driver: none
-  # Germany-wide bicycle routes; only releases with a bicycle graph start it, older ones route bicycles with OTP. GraphHopper
+  # Germany-wide bicycle routes from the release's bicycle graph. GraphHopper
   # writes nothing but its lock file into the graph folder.
   bicycle:
     restart: unless-stopped
@@ -150,7 +150,7 @@ services:
     cpus: 4
     logging:
       driver: none
-  # Transit in all of Germany (#37); only releases built with MOTIS start it, older ones plan transit with OTP. MOTIS
+  # Transit in all of Germany (#37). MOTIS
   # reads the data the release import wrote under motis/data and writes nothing while serving.
   transit:
     restart: unless-stopped
@@ -171,20 +171,6 @@ services:
     security_opt: [no-new-privileges:true]
     # Germany: measured 3 GiB while serving, also under load from four users (#37).
     mem_limit: 6g
-    cpus: 4
-    logging:
-      driver: none
-  otp:
-    restart: unless-stopped
-    image: opentripplanner/opentripplanner:2.10.0@sha256:8d54e5c589186707ee365417f2202dc878c451fa3001b8edff07019531100933
-    environment:
-      JAVA_TOOL_OPTIONS: -Xmx6g -XX:-HeapDumpOnOutOfMemoryError
-    command: [--load, --serve]
-    volumes:
-      - ${OPEN_MAPS_DATA_DIR:-./data}:/var/opentripplanner:ro
-      - ./logback.xml:/logback-include-extensions.xml:ro
-    networks: [internal]
-    mem_limit: 8g
     cpus: 4
     logging:
       driver: none

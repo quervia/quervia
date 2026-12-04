@@ -1,7 +1,7 @@
 """Fetches the public GTFS-Realtime stream on a fixed timer (`realtime.py fetch`) and serves only the trips of the active
 release inside the internal network (`realtime.py`). The two run as separate services that share only a snapshot file: the
 fetcher is the only one with internet and takes no requests, and the server judges the snapshot's age itself, so a dead or
-hung fetcher still makes OTP fall back to the timetable."""
+hung fetcher still makes the router fall back to the timetable."""
 import array
 import base64
 import collections
@@ -25,7 +25,7 @@ RELEASE_DIR = os.environ.get("RELEASE_DIR", "/release")
 SNAPSHOT_FILE = os.environ.get("REALTIME_SNAPSHOT", "/snapshot/current.json")
 FEEDS = ("fv", "rv", "nv")
 INTERVAL = 60
-# Older delays mislead more than the timetable does; OTP then gets an empty dataset and plans by timetable again.
+# Older delays mislead more than the timetable does; the router then gets an empty dataset and plans by timetable again.
 STALE_AFTER = 300
 MAX_BYTES = 256 << 20
 USER_AGENT = "open-maps-realtime"
@@ -140,7 +140,7 @@ def trip_id(entity):
 
 
 def skipped_everywhere(entity, stops):
-    """gtfs.de reports a cancelled trip as every stop SKIPPED; OTP then drops the stops but still calls the trip running."""
+    """gtfs.de reports a cancelled trip as every stop SKIPPED; a router then drops the stops but may still call the trip running."""
     update = next((value for number, value in fields(entity) if number == 3), b"")
     relations = [dict(fields(value)).get(5, 0) for number, value in fields(update) if number == 2]
     return len(relations) == stops and all(relation == SKIPPED for relation in relations)
@@ -238,7 +238,7 @@ def feed_message(header, entities):
 
 
 def empty_message(now):
-    """A full dataset without updates: OTP drops what it applied before and plans by timetable."""
+    """A full dataset without updates: the router drops what it applied before and plans by timetable."""
     return feed_message(field(1, b"2.0") + field(2, 0) + field(3, int(now)), [])
 
 
@@ -361,7 +361,7 @@ def keep_fetching(path, trips, stopped):
             if body is not None:
                 write_snapshot(path, split(body, trips))
         except Exception:
-            # Stays on the last snapshot; once that is stale, OTP is told to plan by timetable.
+            # Stays on the last snapshot; once that is stale, the router is told to plan by timetable.
             etag = None
         stopped.wait(INTERVAL)
 

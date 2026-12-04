@@ -165,34 +165,6 @@ class InputChecksTest(unittest.TestCase):
         # Feeds without corrections are not even opened.
         self.assertEqual({}, releases.correct_stops(self.folder / "absent.zip", releases.STOP_CORRECTIONS.get("fv", {})))
 
-    def test_timetable_cut_keeps_whole_trips_that_stop_in_the_area_and_what_they_reference(self):
-        feed = {
-            "agency.txt": "agency_id,agency_name\n1,KVB\n2,Elsewhere\n",
-            "stops.txt": "stop_name,parent_station,stop_id,stop_lat,stop_lon,location_type\n"
-                         "Köln Hbf,,10,50.94,6.95,1\nKöln Hbf Gleis 1,10,11,50.94,6.95,\nBerlin Hbf,,20,52.52,13.36,\nMünchen,,30,48.14,11.56,\nUnused,,40,50.9,6.9,\n",
-            "routes.txt": "route_id,agency_id,route_short_name,route_type\nr1,1,ICE,2\nr2,2,S1,2\n",
-            "trips.txt": "route_id,service_id,trip_id\nr1,s1,t1\nr2,s2,t2\n",
-            "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
-                              "t1,08:00:00,08:00:00,11,0\nt1,12:00:00,12:00:00,20,1\nt2,09:00:00,09:00:00,20,0\nt2,15:00:00,15:00:00,30,1\n",
-            "calendar.txt": "monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date,service_id\n1,1,1,1,1,0,0,20261114,20261212,s1\n1,1,1,1,1,0,0,20261114,20261212,s2\n",
-            "feed_info.txt": "feed_publisher_name,feed_version\ngtfs.de,latest\n",
-        }
-        target = self.folder / "nv.gtfs.zip"
-        kept = releases.cut_gtfs(self.write("raw.zip", gtfs(feed)), target, (5.52, 50.23, 7.79, 51.25))
-        self.assertEqual({"trips": 1, "stops": 3}, kept)
-        with zipfile.ZipFile(target) as cut:
-            table = {name: cut.read(name).decode().splitlines() for name in cut.namelist()}
-        self.assertEqual(["t1,08:00:00,08:00:00,11,0", "t1,12:00:00,12:00:00,20,1"], table["stop_times.txt"][1:])
-        self.assertEqual(["10", "11", "20"], [line.split(",")[2] for line in table["stops.txt"][1:]])
-        self.assertEqual(["r1,s1,t1"], table["trips.txt"][1:])
-        self.assertEqual(["r1,1,ICE,2"], table["routes.txt"][1:])
-        self.assertEqual(["1,KVB"], table["agency.txt"][1:])
-        self.assertEqual(1, len(table["calendar.txt"][1:]))
-        self.assertIn("feed_info.txt", table)
-        self.assertEqual("2026-12-12", releases.inspect_gtfs(target, date(2026, 11, 20))["lastDay"])
-        with self.assertRaisesRegex(releases.Rejected, "no trip inside"):
-            releases.cut_gtfs(self.folder / "raw.zip", self.folder / "far.zip", (0.0, 0.0, 1.0, 1.0))
-
     def test_world_tiles_must_be_a_whole_world_vector_archive_with_the_styled_layers(self):
         info = releases.check_pmtiles(self.write("world.pmtiles", pmtiles()))
         self.assertEqual((0, 14, "2026-11-09"), (info["minzoom"], info["maxzoom"], info["osmDate"]))
@@ -269,80 +241,14 @@ class WorldTilesTest(unittest.TestCase):
         self.assertEqual([path], sorted(releases.WORLD.glob("*.pmtiles")))
 
 
-class TimetableOnlyBuildTest(unittest.TestCase):
-    def setUp(self):
-        root = Path(tempfile.mkdtemp())
-        self.saved = {name: getattr(releases, name) for name in ("RELEASES", "REGISTRY", "run", "import_search", "volume_bytes")}
-        releases.RELEASES, releases.REGISTRY = root / "releases", root / "releases.json"
-        self.inputs, self.imports = root / "inputs", []
-        self.inputs.mkdir()
-        for feed in releases.TRANSIT_FEEDS:
-            (self.inputs / f"gtfs-de-{feed}.zip").write_bytes(gtfs(AREA_FEED))
-        (releases.RELEASES / "old").mkdir(parents=True)
-        (releases.RELEASES / "old" / "region.osm.pbf").write_bytes(pbf(1_794_787_200))
-        self.osm_source = {"url": releases.SOURCES["region.osm.pbf"]["url"], "sha256": "abc", "retrievedAt": "2026-11-18T02:00:00+00:00"}
-        releases.save_manifest("old", {"id": "old", "searchVolume": "open-maps-search-old", "planningArea": "Köln–Bonn", "sources": {"region.osm.pbf": self.osm_source},
-                                       "build": {"searchVolumeBytes": 7_000_000_000}})
-        self.world = root / "world.pmtiles"
-        self.world.write_bytes(pmtiles())
-        releases.run = self.graph
-        releases.import_search = lambda folder, volume, name: self.imports.append(volume) or 1_466_960
-        releases.volume_bytes = lambda volume: 1
-
-    def tearDown(self):
-        for name, value in self.saved.items():
-            setattr(releases, name, value)
-
-    def graph(self, command, **options):
-        (Path(command[command.index("-v") + 1].split(":")[0]) / "graph.obj").write_bytes(b"graph")
-
-    def test_new_timetables_take_over_osm_search_and_world_tiles_and_build_only_the_graph(self):
-        release = releases.build(self.inputs, today=date(2026, 11, 21), world=(self.world, {"file": "world.pmtiles"}), base="old")
-        value = releases.manifest(release)
-        self.assertEqual([], self.imports)
-        self.assertEqual(("open-maps-search-old", "old", 7_000_000_000), (value["searchVolume"], value["reusedFrom"], value["build"]["searchVolumeBytes"]))
-        self.assertEqual(self.osm_source, value["sources"]["region.osm.pbf"])
-        self.assertTrue((releases.RELEASES / release / "region.osm.pbf").samefile(releases.RELEASES / "old" / "region.osm.pbf"))
-        self.assertTrue((releases.RELEASES / release / "graph.obj").exists())
-        self.assertEqual("2026-12-20", value["timetable"]["lastDay"])
-        # The old release's search index was cut to Köln–Bonn; taking it over must not claim Germany.
-        self.assertEqual({"search": "Köln–Bonn", "bicycle": "Köln–Bonn", "transit": "Köln–Bonn"}, value["planningAreas"])
-
-    def test_a_failed_timetable_only_build_never_removes_the_search_volume_it_shares(self):
-        def broken(command, **options):
-            raise releases.subprocess.CalledProcessError(1, command)
-        releases.run = broken
-        with mock.patch.object(releases.subprocess, "run") as docker, self.assertRaisesRegex(releases.Rejected, "graph build failed"):
-            releases.build(self.inputs, today=date(2026, 11, 21), world=(self.world, {"file": "world.pmtiles"}), base="old")
-        self.assertFalse(any("volume" in call.args[0] for call in docker.call_args_list))
-        self.assertEqual(["old"], [folder.name for folder in releases.RELEASES.iterdir()])
-
-    def test_a_full_build_imports_its_own_search_volume_and_drops_the_germany_wide_dump(self):
-        (self.inputs / "region.osm.pbf").write_bytes(pbf(1_794_787_200))
-        (self.inputs / "search.jsonl.zst").write_bytes(b"dump")
-        bicycle = {"graph": "g1", "area": "Deutschland", "image": releases.GRAPHHOPPER_IMAGE, "bounds": [5.8, 47.2, 15.1, 55.1]}
-        release = releases.build(self.inputs, today=date(2026, 11, 21), world=(self.world, {"file": "world.pmtiles"}), bicycle=bicycle)
-        value = releases.manifest(release)
-        self.assertEqual((bicycle, releases.GRAPHHOPPER_IMAGE), (value["bicycle"], value["images"]["graphhopper"]))
-        self.assertEqual([f"open-maps-search-{release.lower()}"], self.imports)
-        self.assertNotIn("reusedFrom", value)
-        self.assertEqual((1_466_960, releases.PHOTON_IMAGE), (value["build"]["searchPlaces"], value["images"]["photon"]))
-        self.assertFalse((releases.RELEASES / release / "search.jsonl.zst").exists())
-        self.assertIn("search.jsonl.zst", value["sources"])
-        self.assertEqual({"search": "Deutschland", "bicycle": "Deutschland", "transit": "Köln–Bonn"}, value["planningAreas"])
-        self.assertEqual("Köln–Bonn", value["planningArea"])
-
-
-
-
 class MotisBuildTest(unittest.TestCase):
-    """Releases built for MOTIS (#93): Germany's streets, whole timetables, an import without network and no OTP graph."""
+    """Releases plan transit with MOTIS (#93, OTP is gone since #325): Germany's streets, whole timetables, an import without network."""
 
     def setUp(self):
         root = Path(tempfile.mkdtemp())
         self.saved = {name: getattr(releases, name) for name in ("RELEASES", "REGISTRY", "run", "import_search", "volume_bytes")}
         releases.RELEASES, releases.REGISTRY = root / "releases", root / "releases.json"
-        self.inputs, self.commands = root / "inputs", []
+        self.inputs, self.commands, self.imports = root / "inputs", [], []
         self.inputs.mkdir()
         for feed in releases.TRANSIT_FEEDS:
             (self.inputs / f"gtfs-de-{feed}.zip").write_bytes(gtfs(AREA_FEED))
@@ -353,7 +259,7 @@ class MotisBuildTest(unittest.TestCase):
         self.bicycle = {"graph": "g1", "area": "Deutschland", "image": releases.GRAPHHOPPER_IMAGE, "bounds": [5.8, 47.2, 15.1, 55.1]}
         releases.RELEASES.mkdir()
         releases.run = self.importer
-        releases.import_search = lambda folder, volume, name: 1_466_960
+        releases.import_search = lambda folder, volume, name: self.imports.append(volume) or 1_466_960
         releases.volume_bytes = lambda volume: 1
 
     def tearDown(self):
@@ -374,7 +280,7 @@ class MotisBuildTest(unittest.TestCase):
 
     def build(self, **options):
         with mock.patch.object(releases.os, "chown") as chown:
-            release = releases.build(self.inputs, today=date(2026, 11, 21), world=(self.world, {"file": "world.pmtiles"}), router="motis", **options)
+            release = releases.build(self.inputs, today=date(2026, 11, 21), world=(self.world, {"file": "world.pmtiles"}), **options)
         self.assertIn(mock.call(releases.RELEASES / f"{release}.partial" / "motis", 65534, 65534), chown.call_args_list)
         return release, releases.manifest(release)
 
@@ -383,8 +289,13 @@ class MotisBuildTest(unittest.TestCase):
         folder = releases.RELEASES / release
         self.assertEqual(("motis", {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"}, "Deutschland"),
                          (value["transitRouter"], value["planningAreas"], value["planningArea"]))
-        self.assertEqual(releases.MOTIS_IMAGE, value["images"]["motis"])
-        self.assertNotIn("otp", value["images"])
+        self.assertEqual({"motis": releases.MOTIS_IMAGE, "photon": releases.PHOTON_IMAGE, "graphhopper": releases.GRAPHHOPPER_IMAGE}, value["images"])
+        self.assertEqual(self.bicycle, value["bicycle"])
+        # A full build imports its own search volume and drops the Germany-wide dump.
+        self.assertEqual([f"open-maps-search-{release.lower()}"], self.imports)
+        self.assertNotIn("reusedFrom", value)
+        self.assertEqual(1_466_960, value["build"]["searchPlaces"])
+        self.assertFalse((folder / "search.jsonl.zst").exists())
         self.assertEqual([5.86, 47.27, 15.04, 55.06], value["osm"]["bounds"])
         self.assertEqual({"germany.osm.pbf", "search.jsonl.zst", "gtfs-de-fv.zip", "gtfs-de-rv.zip", "gtfs-de-nv.zip"}, set(value["sources"]))
         # Not cut: the feeds are the downloads, renamed; in the train feeds the long-distance routes are marked.
@@ -417,11 +328,9 @@ class MotisBuildTest(unittest.TestCase):
         self.assertTrue(value["routeShapes"])
         self.assertEqual(["docker", "build", "-q", "-t", releases.MOTIS_IMAGE], self.commands[0][:5])
 
-    def test_without_the_bicycle_graph_or_with_an_unknown_router_nothing_is_built(self):
+    def test_without_the_bicycle_graph_nothing_is_built(self):
         with self.assertRaisesRegex(releases.Rejected, "bicycle graph"):
-            releases.build(self.inputs, router="motis")
-        with self.assertRaisesRegex(releases.Rejected, "unknown transit router"):
-            releases.build(self.inputs, router="graphhopper")
+            releases.build(self.inputs)
         self.assertEqual([], list(releases.RELEASES.iterdir()))
 
     def test_a_failed_import_leaves_nothing_behind(self):
@@ -433,17 +342,49 @@ class MotisBuildTest(unittest.TestCase):
             self.build(bicycle=self.bicycle)
         self.assertEqual([], list(releases.RELEASES.iterdir()))
 
-    def test_the_first_motis_release_after_otp_takes_over_the_search_but_not_the_regional_streets(self):
+    def old_release(self, osm=True):
+        """An active release whose Germany extract, search volume and world tiles a timetable-only build takes over."""
         (releases.RELEASES / "old").mkdir()
-        (releases.RELEASES / "old" / "region.osm.pbf").write_bytes(pbf(1_794_787_200))
+        if osm:
+            (releases.RELEASES / "old" / "germany.osm.pbf").write_bytes(pbf(1_794_787_200, bounds=(5.86, 47.27, 15.04, 55.06)))
+        self.osm_source = {"url": releases.BICYCLE_SOURCE["url"], "sha256": "abc", "retrievedAt": "2026-11-18T02:00:00+00:00"}
+        releases.save_manifest("old", {"id": "old", "searchVolume": "open-maps-search-old", "planningAreas": {"search": "Köln–Bonn"},
+                                       "sources": {"germany.osm.pbf": self.osm_source}, "build": {"searchVolumeBytes": 7_000_000_000}})
+
+    def test_new_timetables_take_over_osm_search_and_world_tiles_and_import_only_the_timetables(self):
+        self.old_release()
+        (self.inputs / "germany.osm.pbf").unlink()
+        (self.inputs / "search.jsonl.zst").unlink()
+        release, value = self.build(bicycle=self.bicycle, base="old")
+        self.assertEqual([], self.imports)
+        self.assertEqual(("open-maps-search-old", "old", 7_000_000_000), (value["searchVolume"], value["reusedFrom"], value["build"]["searchVolumeBytes"]))
+        self.assertEqual(self.osm_source, value["sources"]["germany.osm.pbf"])
+        self.assertTrue((releases.RELEASES / release / "germany.osm.pbf").samefile(releases.RELEASES / "old" / "germany.osm.pbf"))
+        self.assertTrue((releases.RELEASES / release / "motis" / "data" / "tt.bin").exists())
+        self.assertEqual("2026-12-20", value["timetable"]["lastDay"])
+        # A taken-over search index covers what it covered when it was built, not what a new full build would cover.
+        self.assertEqual({"search": "Köln–Bonn", "bicycle": "Deutschland", "transit": "Deutschland"}, value["planningAreas"])
+
+    def test_a_failed_timetable_only_build_never_removes_the_search_volume_it_shares(self):
+        self.old_release()
+        def broken(command, **options):
+            if command[:2] == ["docker", "run"]:
+                raise releases.subprocess.CalledProcessError(1, command)
+        releases.run = broken
+        with mock.patch.object(releases.subprocess, "run") as docker, self.assertRaisesRegex(releases.Rejected, "transit import failed"):
+            self.build(bicycle=self.bicycle, base="old")
+        self.assertFalse(any("volume" in call.args[0] for call in docker.call_args_list))
+        self.assertEqual(["old"], [folder.name for folder in releases.RELEASES.iterdir()])
+
+    def test_a_base_without_germanys_extract_gives_only_its_search_and_the_streets_are_downloaded(self):
+        (releases.RELEASES / "old").mkdir()
         search = {"url": releases.SOURCES["search.jsonl.zst"]["url"], "sha256": "abc"}
         releases.save_manifest("old", {"id": "old", "searchVolume": "open-maps-search-old", "planningAreas": {"search": "Deutschland"},
-                                       "sources": {"region.osm.pbf": {"sha256": "r"}, "search.jsonl.zst": search}, "build": {"searchVolumeBytes": 7}})
+                                       "sources": {"search.jsonl.zst": search}, "build": {"searchVolumeBytes": 7}})
         release, value = self.build(bicycle=self.bicycle, base="old")
         self.assertEqual(("open-maps-search-old", search), (value["searchVolume"], value["sources"]["search.jsonl.zst"]))
-        self.assertNotIn("region.osm.pbf", value["sources"])
         self.assertEqual(hashlib.sha256((self.inputs / "germany.osm.pbf").read_bytes()).hexdigest(), value["sources"]["germany.osm.pbf"]["sha256"])
-        # The next one links Germany's extract like OTP releases link the regional one (renamed: both are built in one second).
+        # The next one links Germany's extract (renamed: both are built in one second).
         (releases.RELEASES / release).rename(releases.RELEASES / "first")
         (self.inputs / "germany.osm.pbf").unlink()
         newer, _ = self.build(bicycle=self.bicycle, base="first")
@@ -461,7 +402,7 @@ class MotisBuildTest(unittest.TestCase):
                                                                      "route_shapes_mode": 0, "cache_reuse_old_osm_data": False}))
         (data / "meta" / "tt.json").write_text("{}")
         with mock.patch.object(releases.os, "chown") as chown:
-            weekly = releases.build(self.inputs, today=date(2026, 11, 21), world=(self.world, {"file": "world.pmtiles"}), router="motis",
+            weekly = releases.build(self.inputs, today=date(2026, 11, 21), world=(self.world, {"file": "world.pmtiles"}),
                                     bicycle=self.bicycle, base="first")
         self.assertEqual({"routed_shapes_data.bin", "routed_shapes_cache.mdb", "meta/route_shapes.json"}, set(self.found))
         self.assertEqual((b"+route", b"cache"), (self.found["routed_shapes_data.bin"], self.found["routed_shapes_cache.mdb"]))
@@ -621,7 +562,7 @@ class UpdateScheduleTest(unittest.TestCase):
         sunday = self.SATURDAY + timedelta(days=1)
 
         def current(age):
-            return {"sources": {"region.osm.pbf": {"retrievedAt": (self.at(2, day=sunday) - age).isoformat()}}}
+            return {"sources": {"germany.osm.pbf": {"retrievedAt": (self.at(2, day=sunday) - age).isoformat()}}}
         self.assertTrue(releases.base_refresh_due(self.at(2, day=sunday), current(timedelta(days=6)), None))
         self.assertFalse(releases.base_refresh_due(self.at(2, day=sunday), current(timedelta(days=5, hours=23)), None))
         self.assertFalse(releases.base_refresh_due(self.at(10, day=sunday), current(timedelta(days=9)), None))
@@ -703,7 +644,9 @@ class ActivationTest(unittest.TestCase):
         for release, validated in (("old", True), ("new", True), ("unchecked", False)):
             (releases.RELEASES / release).mkdir(parents=True)
             releases.save_manifest(release, {"id": release, "searchVolume": f"search-{release}", "timetable": {"firstDay": "2026-09-02", "lastDay": "2026-12-12"},
-                                             "validation": {"passed": validated}})
+                                             "transitRouter": "motis", "validation": {"passed": validated},
+                                             # A young graph, so an update never renews it here (see renewed_graph).
+                                             "bicycle": {"graph": f"g-{release}", "source": {"retrievedAt": "2026-11-20T02:00:00+00:00"}}})
         releases.save_registry({"active": "old", "previous": None})
 
     def tearDown(self):
@@ -732,7 +675,20 @@ class ActivationTest(unittest.TestCase):
         self.assertEqual([True], self.maintenance_seen)
         self.assertFalse(releases.MAINTENANCE.exists())
         self.assertIn("OPEN_MAPS_SEARCH_VOLUME=search-new", releases.ENV.read_text())
+        self.assertIn("OPEN_MAPS_BICYCLE_DIR=" + str(releases.BICYCLE / "g-new" / "graph"), releases.ENV.read_text())
         self.assertEqual(1, len(releases.manifest("new")["activations"]))
+
+    def test_a_release_from_before_motis_is_never_switched_in_again_also_not_by_a_rollback(self):
+        """OTP is gone (#325): the gateway could neither route bicycles nor plan transit with such a release."""
+        releases.save_manifest("old", {"id": "old", "searchVolume": "search-old", "planningArea": "Köln–Bonn", "validation": {"passed": True}})
+        releases.activate("new")
+        with self.assertRaisesRegex(releases.Rejected, "not built for MOTIS"):
+            releases.rollback()
+        with self.assertRaisesRegex(releases.Rejected, "not built for MOTIS"):
+            releases.activate("old")
+        self.assertEqual({"active": "new", "previous": "old"}, releases.registry())
+        self.assertEqual(["new"], [Path(path).name for _, path in self.switches])
+        self.assertFalse(releases.MAINTENANCE.exists())
 
     def test_failing_release_brings_the_last_good_one_back(self):
         self.failing.add("new")
@@ -747,10 +703,9 @@ class ActivationTest(unittest.TestCase):
     def run_update(self, now, announced):
         calls, saved = [], {name: getattr(releases, name) for name in ("published", "build", "validate", "activate", "prune")}
         releases.published = lambda url, since=None: calls.append(("head", since)) or announced
-        self.routers = []
         self.graphs = []
-        releases.build = lambda world=None, base=None, bicycle=None, router="otp", car=None: (calls.append(("build", world, base)) or self.routers.append(router)
-                                                                                           or self.graphs.append((bicycle, car)) or "fresh")
+        releases.build = lambda world=None, base=None, bicycle=None, car=None: (calls.append(("build", world, base)) or self.graphs.append((bicycle, car))
+                                                                               or "fresh")
         releases.validate = lambda release, timeout=900: calls.append(("validate", release))
         releases.activate = lambda release, timeout=900: calls.append(("activate", release))
         releases.prune = lambda: calls.append(("prune",))
@@ -765,9 +720,9 @@ class ActivationTest(unittest.TestCase):
         published = "Sat, 14 Nov 2026 09:28:21 GMT"
         old = releases.manifest("old")
         osm = {"retrievedAt": "2026-11-26T02:00:00+00:00"}
-        releases.save_manifest("old", {**old, "sources": {"gtfs-de-nv.zip": {"lastModified": published}, "region.osm.pbf": osm},
+        releases.save_manifest("old", {**old, "sources": {"gtfs-de-nv.zip": {"lastModified": published}, "germany.osm.pbf": osm},
                                        "tiles": {"file": "world.pmtiles", "run": "r1"}, "images": {"photon": releases.PHOTON_IMAGE}})
-        (releases.RELEASES / "old" / "region.osm.pbf").write_bytes(b"osm")
+        (releases.RELEASES / "old" / "germany.osm.pbf").write_bytes(b"osm")
         saturday = datetime(2026, 11, 28, 9, 45, tzinfo=timezone.utc)
         self.assertEqual([("head", published)], self.run_update(saturday, published))
         newer = "Sat, 28 Nov 2026 09:42:00 GMT"
@@ -782,7 +737,7 @@ class ActivationTest(unittest.TestCase):
         old = releases.manifest("old")
         releases.save_manifest("old", {**old, "sources": {"gtfs-de-nv.zip": {"lastModified": "Sat, 14 Nov 2026 09:28:21 GMT"}}})
         saved = releases.build
-        releases.build = lambda world=None, base=None, bicycle=None, router="otp", car=None: (_ for _ in ()).throw(releases.Rejected("download failed"))
+        releases.build = lambda world=None, base=None, bicycle=None, car=None: (_ for _ in ()).throw(releases.Rejected("download failed"))
         try:
             with self.assertRaises(releases.Rejected):
                 releases.update(now=datetime(2026, 11, 28, 9, 45, tzinfo=timezone.utc))
@@ -795,9 +750,9 @@ class ActivationTest(unittest.TestCase):
     def test_new_timetables_on_a_release_with_a_nominatim_search_rebuild_the_search_too(self):
         published = "Sat, 14 Nov 2026 09:28:21 GMT"
         old = releases.manifest("old")
-        releases.save_manifest("old", {**old, "sources": {"gtfs-de-nv.zip": {"lastModified": published}, "region.osm.pbf": {"retrievedAt": "2026-11-26T02:00:00+00:00"}},
+        releases.save_manifest("old", {**old, "sources": {"gtfs-de-nv.zip": {"lastModified": published}, "germany.osm.pbf": {"retrievedAt": "2026-11-26T02:00:00+00:00"}},
                                        "images": {"nominatim": "mediagis/nominatim:5.3"}})
-        (releases.RELEASES / "old" / "region.osm.pbf").write_bytes(b"osm")
+        (releases.RELEASES / "old" / "germany.osm.pbf").write_bytes(b"osm")
         calls = self.run_update(datetime(2026, 11, 28, 9, 50, tzinfo=timezone.utc), "Sat, 28 Nov 2026 09:42:00 GMT")
         self.assertIn(("build", None, None), calls)
 
@@ -805,8 +760,8 @@ class ActivationTest(unittest.TestCase):
         published = "Sat, 21 Nov 2026 09:42:00 GMT"
         old = releases.manifest("old")
         releases.save_manifest("old", {**old, "sources": {"gtfs-de-nv.zip": {"lastModified": published},
-                                                          "region.osm.pbf": {"retrievedAt": "2026-11-21T10:03:47+00:00"}}})
-        (releases.RELEASES / "old" / "region.osm.pbf").write_bytes(b"osm")
+                                                          "germany.osm.pbf": {"retrievedAt": "2026-11-21T10:03:47+00:00"}}})
+        (releases.RELEASES / "old" / "germany.osm.pbf").write_bytes(b"osm")
         self.assertEqual([("head", published)], self.run_update(datetime(2026, 11, 27, 2, 0, tzinfo=timezone.utc), published))
         self.assertEqual([("head", published)], self.run_update(datetime(2026, 11, 28, 2, 0, tzinfo=timezone.utc), published))
         night = datetime(2026, 11, 29, 2, 0, tzinfo=timezone.utc)
@@ -818,7 +773,7 @@ class ActivationTest(unittest.TestCase):
     def test_validation_leaves_out_the_search_the_live_stack_runs_on_and_activation_probes_it(self):
         releases.save_manifest("new", {**releases.manifest("new"), "searchVolume": "search-old", "validation": {}})
         releases.validate("new")
-        self.assertEqual((releases.VALIDATION_PROJECT, "search-old", ("up", "-d", "--build", "--quiet-pull", "edge", "gateway", "realtime-fetch", "realtime", "otp", "tiles")),
+        self.assertEqual((releases.VALIDATION_PROJECT, "search-old", ("up", "-d", "--build", "--quiet-pull", "edge", "gateway", "realtime-fetch", "realtime", "bicycle", "transit", "tiles")),
                          self.compose_calls[0])
         services = re.findall(r"^  ([a-z-]+):$", (releases.ROOT / "compose.yaml").read_text().split("\nnetworks:")[0], re.M)
         self.assertEqual(sorted(services), sorted(releases.SERVICES))
@@ -830,34 +785,21 @@ class ActivationTest(unittest.TestCase):
 
     def test_a_release_with_its_own_search_volume_is_validated_with_search(self):
         releases.validate("new")
-        self.assertEqual(("up", "-d", "--build", "--quiet-pull", "edge", "gateway", "realtime-fetch", "realtime", "search", "otp", "tiles"), self.compose_calls[0][2])
+        self.assertEqual(("up", "-d", "--build", "--quiet-pull", "edge", "gateway", "realtime-fetch", "realtime", "search", "bicycle", "transit", "tiles"),
+                         self.compose_calls[0][2])
         self.assertTrue(self.validation_search)
-
-    def test_a_release_with_a_germany_wide_bicycle_graph_runs_it_and_one_without_stops_it(self):
-        bicycle = {"graph": "g1", "area": "Deutschland", "bounds": [5.8, 47.2, 15.1, 55.1]}
-        releases.save_manifest("new", {**releases.manifest("new"), "bicycle": bicycle})
-        releases.validate("new")
-        project, _, arguments = self.compose_calls[0]
-        self.assertIn("bicycle", arguments)
-        releases.activate("new")
-        self.assertIn("OPEN_MAPS_BICYCLE_DIR=" + str(releases.BICYCLE / "g1" / "graph"), releases.ENV.read_text())
-        # The bicycle service keeps running; the car service and the other transit router, which this release lacks, are removed.
-        self.assertEqual([("rm", "--stop", "--force", "car", "transit", "rental-fetch")], [call[2] for call in self.compose_calls if call[2][0] == "rm"])
-        releases.rollback()
-        self.assertEqual((releases.LIVE_PROJECT, "search-old", ("rm", "--stop", "--force", "bicycle", "car", "transit", "rental-fetch")), self.compose_calls[-1])
-        self.assertNotIn("OPEN_MAPS_BICYCLE_DIR", releases.ENV.read_text())
 
     def test_a_release_with_a_car_graph_runs_the_car_service_and_a_rollback_stops_it(self):
         car = {"graph": "c1", "area": "Deutschland", "bounds": [5.8, 47.2, 15.1, 55.1]}
-        releases.save_manifest("new", {**releases.manifest("new"), "transitRouter": "motis", "bicycle": {"graph": "g1"}, "car": car})
+        releases.save_manifest("new", {**releases.manifest("new"), "car": car})
         releases.validate("new")
         self.assertEqual(("up", "-d", "--build", "--quiet-pull", "edge", "gateway", "realtime-fetch", "realtime", "search", "bicycle", "car", "transit", "tiles"),
                          self.compose_calls[0][2])
         releases.activate("new")
         self.assertIn("OPEN_MAPS_CAR_DIR=" + str(releases.CAR / "c1" / "graph"), releases.ENV.read_text())
-        self.assertEqual(("rm", "--stop", "--force", "otp", "rental-fetch"), self.compose_calls[-1][2])
+        self.assertEqual(("rm", "--stop", "--force", "rental-fetch"), self.compose_calls[-1][2])
         releases.rollback()
-        self.assertEqual(("rm", "--stop", "--force", "bicycle", "car", "transit", "rental-fetch"), self.compose_calls[-1][2])
+        self.assertEqual(("rm", "--stop", "--force", "car", "rental-fetch"), self.compose_calls[-1][2])
         self.assertNotIn("OPEN_MAPS_CAR_DIR", releases.ENV.read_text())
 
     def test_a_full_refresh_renews_the_car_graph_only_in_a_night_the_bicycle_graph_stays(self):
@@ -878,31 +820,18 @@ class ActivationTest(unittest.TestCase):
         self.assertEqual(["bicycle", "car"], built)
         self.assertEqual({"graph": "car-new"}, self.graphs[-1][1])
 
-    def test_a_motis_release_runs_transit_instead_of_otp_and_a_rollback_brings_otp_back(self):
-        releases.save_manifest("new", {**releases.manifest("new"), "transitRouter": "motis", "bicycle": {"graph": "g1"}})
-        releases.validate("new")
-        self.assertEqual(("up", "-d", "--build", "--quiet-pull", "edge", "gateway", "realtime-fetch", "realtime", "search", "bicycle", "transit", "tiles"),
-                         self.compose_calls[0][2])
-        releases.activate("new")
-        self.assertEqual(("rm", "--stop", "--force", "car", "otp", "rental-fetch"), self.compose_calls[-1][2])
-        releases.rollback()
-        self.assertIn("otp", self.compose_calls[-2][2])
-        self.assertEqual(("rm", "--stop", "--force", "bicycle", "car", "transit", "rental-fetch"), self.compose_calls[-1][2])
-
-    def test_rental_bicycles_are_fetched_only_for_motis_releases_that_read_them(self):
+    def test_rental_bicycles_are_fetched_only_for_releases_that_read_them(self):
         """#78: rental-fetch talks to nextbike; it runs only where MOTIS plans with its files, and a rollback stops it."""
-        releases.save_manifest("new", {**releases.manifest("new"), "transitRouter": "motis", "bicycle": {"graph": "g1"}, "rental": releases.RENTAL})
+        releases.save_manifest("new", {**releases.manifest("new"), "rental": releases.RENTAL})
         releases.validate("new")
         self.assertEqual(("up", "-d", "--build", "--quiet-pull", "edge", "gateway", "realtime-fetch", "rental-fetch", "realtime", "search", "bicycle",
                           "transit", "tiles"), self.compose_calls[0][2])
         releases.activate("new")
-        self.assertEqual(("rm", "--stop", "--force", "car", "otp"), self.compose_calls[-1][2])
+        self.assertEqual(("rm", "--stop", "--force", "car"), self.compose_calls[-1][2])
         releases.rollback()
-        self.assertEqual(("rm", "--stop", "--force", "bicycle", "car", "transit", "rental-fetch"), self.compose_calls[-1][2])
-        # An OTP release never fetches rentals, whatever its manifest says.
-        self.assertNotIn("rental-fetch", releases.stack_services({"rental": releases.RENTAL}))
+        self.assertEqual(("rm", "--stop", "--force", "car", "rental-fetch"), self.compose_calls[-1][2])
 
-    def test_nightly_releases_keep_the_router_of_the_active_release_and_its_germany_wide_streets(self):
+    def test_nightly_releases_take_over_the_active_releases_germany_wide_streets_when_it_has_them(self):
         published = "Sat, 14 Nov 2026 09:28:21 GMT"
         old = releases.manifest("old")
         releases.save_manifest("old", {**old, "transitRouter": "motis", "images": {"photon": releases.PHOTON_IMAGE},
@@ -910,30 +839,23 @@ class ActivationTest(unittest.TestCase):
         calls = self.run_update(datetime(2026, 11, 28, 9, 50, tzinfo=timezone.utc), "Sat, 28 Nov 2026 09:42:00 GMT")
         # Germany's extract is not in the release folder, so nothing can be taken over.
         self.assertIn(("build", None, None), calls)
-        self.assertEqual(["motis"], self.routers)
         (releases.RELEASES / "old" / "germany.osm.pbf").write_bytes(b"osm")
         releases.save_registry({"active": "old", "previous": None})
         calls = self.run_update(datetime(2026, 11, 28, 10, 50, tzinfo=timezone.utc), "Sat, 28 Nov 2026 10:42:00 GMT")
         self.assertIn(("build", None, "old"), calls)
-        self.assertEqual(["motis"], self.routers)
         self.assertFalse(releases.base_refresh_due(datetime(2026, 11, 30, 2, 0, tzinfo=timezone.utc), releases.manifest("old"), None))
         self.assertTrue(releases.base_refresh_due(datetime(2026, 12, 2, 2, 0, tzinfo=timezone.utc), releases.manifest("old"), None))
 
-    def test_the_first_motis_release_is_built_on_the_active_search_and_world_tiles(self):
+    def test_a_release_can_be_built_on_the_active_search_streets_and_world_tiles(self):
         old = releases.manifest("old")
         tiles = {"file": "world.pmtiles", "run": "r1"}
         releases.save_manifest("old", {**old, "images": {"photon": releases.PHOTON_IMAGE}, "tiles": tiles, "bicycle": {"graph": "g1"}})
         builds = []
         with mock.patch.object(releases, "build", lambda *args, **options: builds.append((args, options))), \
-                mock.patch.object(sys, "argv", ["data_release.py", "build", "--router", "motis", "--keep-active-base"]):
+                mock.patch.object(sys, "argv", ["data_release.py", "build", "--keep-active-base"]):
             releases.main()
-        self.assertEqual([((None,), {"extract": None, "bicycle": {"graph": "g1"}, "router": "motis", "car": None,
+        self.assertEqual([((None,), {"extract": None, "bicycle": {"graph": "g1"}, "car": None,
                                      "world": (releases.RELEASES / "old" / "world.pmtiles", tiles), "base": "old"})], builds)
-        with mock.patch.object(releases, "build", lambda *args, **options: builds.append(options["router"])), \
-                mock.patch.object(sys, "argv", ["data_release.py", "build"]):
-            releases.main()
-        # Without --router the active release's router; releases from before MOTIS name none and run OTP.
-        self.assertEqual("otp", builds[-1])
 
     def test_a_new_car_graph_is_built_on_request_and_otherwise_taken_over_from_the_active_release(self):
         releases.save_manifest("old", {**releases.manifest("old"), "images": {"photon": releases.PHOTON_IMAGE}, "bicycle": {"graph": "g1"}})
@@ -987,15 +909,15 @@ class ActivationTest(unittest.TestCase):
         self.assertEqual({"active": "old", "previous": "new"}, releases.registry())
 
 
-
 class ProbeTest(unittest.TestCase):
-    """The probes ask the release's own gateway real public cases; Bike & Ride only on MOTIS releases."""
+    """The probes ask the release's own gateway real public cases."""
 
     value = {"timetable": {"firstDay": "2026-11-01", "lastDay": "2026-12-31"}, "tiles": {}}
 
     def setUp(self):
-        self.saved = {name: getattr(releases, name) for name in ("request", "SEARCH_PROBES", "BICYCLE_PROBES", "TILE_PROBES", "GERMANY_TRANSIT_PROBES")}
-        releases.SEARCH_PROBES, releases.BICYCLE_PROBES, releases.TILE_PROBES, releases.GERMANY_TRANSIT_PROBES = {}, [], [], []
+        self.saved = {name: getattr(releases, name) for name in ("request", "SEARCH_PROBES", "BICYCLE_PROBES", "GERMANY_BICYCLE_PROBES", "TILE_PROBES",
+                                                                 "GERMANY_TRANSIT_PROBES")}
+        releases.SEARCH_PROBES, releases.BICYCLE_PROBES, releases.GERMANY_BICYCLE_PROBES, releases.TILE_PROBES, releases.GERMANY_TRANSIT_PROBES = {}, [], [], [], []
         self.requests, self.cycled = [], [{"mode": "BICYCLE"}, {"mode": "RAIL"}, {"mode": "WALK"}]
         self.regional = [{"mode": "RAIL", "line": "RB26"}]
         self.request_legs = [{"mode": "WALK"}, {"mode": "RAIL"}]
@@ -1013,10 +935,8 @@ class ProbeTest(unittest.TestCase):
         legs = self.cycled if body.get("bicycle") == "park" else self.regional if body.get("regionalOnly") else self.request_legs
         return 200, json.dumps({"connections": [{"legs": legs}]}).encode()
 
-    def test_regional_only_is_probed_on_motis_releases_and_must_avoid_long_distance_trains(self):
+    def test_regional_only_is_probed_and_must_avoid_long_distance_trains(self):
         self.regional = [{"mode": "RAIL", "line": "RE5"}, {"mode": "RAIL", "line": "RE2"}]
-        releases.probe(1, self.value)
-        self.assertFalse(any(body.get("regionalOnly") for body in self.requests))
         motis = {**self.value, "transitRouter": "motis"}
         self.assertEqual([], releases.probe(1, motis))
         self.assertEqual([(50.943, 50.1072)], [(body["start"]["lat"], body["destination"]["lat"]) for body in self.requests if body.get("regionalOnly")])
@@ -1029,9 +949,7 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(1, len(failures))
             self.assertIn("regional only", failures[0])
 
-    def test_bike_and_ride_is_probed_on_motis_releases_and_must_cycle_to_a_ride(self):
-        self.assertEqual([], releases.probe(1, self.value))
-        self.assertFalse(any(body.get("bicycle") for body in self.requests))
+    def test_bike_and_ride_is_probed_and_must_cycle_to_a_ride(self):
         motis = {**self.value, "transitRouter": "motis"}
         self.assertEqual([], releases.probe(1, motis))
         bike = [body for body in self.requests if body.get("bicycle") == "park"]
@@ -1048,7 +966,7 @@ class ProbeTest(unittest.TestCase):
                     {"mode": "RAIL", "coordinates": [[7.11, 50.71], [7.0, 50.8], [6.97, 50.94]], "stops": [{"name": "Sechtem"}]}]
         self.request_legs = straight
         motis = {**self.value, "transitRouter": "motis"}
-        # Older releases (and a rollback to one) still draw straight lines.
+        # Releases built before #190 (and a rollback to one) still draw straight lines.
         self.assertEqual([], releases.probe(1, motis))
         shaped = {**motis, "routeShapes": True}
         self.assertEqual(["transit: no ride follows its tracks or roads"], releases.probe(1, shaped))

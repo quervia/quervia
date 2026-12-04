@@ -14,15 +14,12 @@ import urllib.request
 
 LOOPBACK = "http://127.0.0.1:18750"
 GATEWAY = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else LOOPBACK
-CONTAINERS = {service: f"open-maps-app-{service}-1" for service in ("edge", "gateway", "realtime-fetch", "realtime", "search", "tiles")}
-# Only releases with a Germany-wide bicycle graph run the bicycle service; older ones route bicycles with OTP. Only releases with
-# a car graph run the car service. Transit runs either on OTP or, in releases built with MOTIS, on the transit service; whichever
-# runs is checked. Only MOTIS releases with rental bicycles run their fetcher (#78).
-OPTIONAL = {service: f"open-maps-app-{service}-1" for service in ("bicycle", "car", "otp", "transit", "rental-fetch")}
+CONTAINERS = {service: f"open-maps-app-{service}-1" for service in ("edge", "gateway", "realtime-fetch", "realtime", "search", "bicycle", "transit", "tiles")}
+# Only releases with a car graph run the car service, and only releases with rental bicycles run their fetcher (#78).
+OPTIONAL = {service: f"open-maps-app-{service}-1" for service in ("car", "rental-fetch")}
 PROXY = "open-maps-proxy-proxy-1"
 WATCHED = {
     "search": ["/tmp", "/photon"],
-    "otp": ["/tmp", "/var/log"],
     # The only writable place of the bicycle service besides /tmp is its graph folder, where GraphHopper keeps its lock file.
     "bicycle": ["/tmp", "/graph"],
     "car": ["/tmp", "/graph"],
@@ -125,8 +122,6 @@ def main():
     print(f"Sent {len(statuses)} synthetic requests, answers {statuses}")
     found = []
     containers = CONTAINERS | {service: name for service, name in OPTIONAL.items() if running(name)} | ({"proxy": PROXY} if running(PROXY) else {})
-    if not running(OPTIONAL["otp"]) and not running(OPTIONAL["transit"]):
-        found.append("transit: neither otp nor transit is running")
     for service, name in containers.items():
         logs = subprocess.run(["docker", "logs", name], capture_output=True, text=True)
         readable = logs.returncode == 0

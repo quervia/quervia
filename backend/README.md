@@ -8,7 +8,7 @@ Everything the app and the website talk to, as one Docker Compose stack behind o
 | `tiles` | World vector tiles | Martin, tiles from OpenFreeMap |
 | `search` | Places and addresses in Germany | Photon |
 | `bicycle`, `car` | Routes in Germany | GraphHopper |
-| `transit` | Public transport in Germany, bike & ride, bike sharing | MOTIS (OTP for older data releases) |
+| `transit` | Public transport in Germany, bike & ride, bike sharing | MOTIS |
 | `realtime-fetch`, `realtime` | Delays and cancellations from gtfs.de | Python (`realtime.py`) |
 | `rental-fetch` | Bike sharing (nextbike, Call a Bike) | Python (`rental.py`) |
 | `edge`, `proxy` | Loopback port and HTTPS with Let's Encrypt | socat, Caddy (`compose.proxy.yaml`) |
@@ -31,7 +31,7 @@ Germany is the only area the data builds support today. A smaller region to star
 On the server, from the repository root (in `tmux`: a build outlives an SSH session only there):
 
 ```sh
-python3 backend/data_release.py build --router motis --new-bicycle-graph   # prints the release id
+python3 backend/data_release.py build --new-bicycle-graph   # prints the release id
 python3 backend/data_release.py validate <ID>    # starts it next to the live stack on port 18751 and checks samples
 python3 backend/data_release.py activate <ID>    # switches the stack over
 curl http://127.0.0.1:18750/status

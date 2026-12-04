@@ -20,8 +20,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import geoip
 
-OTP_URL = os.environ.get("OTP_URL", "http://otp:8080/otp/gtfs/v1")
-# Releases whose manifest names MOTIS as transit router plan transit there; older ones keep OTP.
 MOTIS_URL = os.environ.get("MOTIS_URL", "http://transit:8080")
 TILES_URL = os.environ.get("TILES_URL", "http://tiles:3000/world")
 SEARCH_URL = os.environ.get("SEARCH_URL", "http://search:2322")
@@ -32,9 +30,8 @@ TILE_PATH = re.compile(r"/tiles/(\d{1,2})/(\d{1,7})/(\d{1,7})\Z")
 BERLIN = ZoneInfo("Europe/Berlin")
 RELEASE_DIR = os.environ.get("RELEASE_DIR", "/release")
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
-ENDPOINTS = {"FROM": "start", "TO": "destination"}
-# Burst size and refill per second for one sender. Measured on the VPS (#20): about 3.4 transit plans/s saturate four
-# OTP cores, so one sender gets a small share of that; a map view needs up to a few hundred tiles at once.
+# Burst size and refill per second for one sender. Measured on the VPS (#20): about 3.4 transit plans/s saturated four
+# cores of the router then, so one sender gets a small share of that; a map view needs up to a few hundred tiles at once.
 # A guided connection asks for its live state about once a minute; the bucket leaves room for a few riders behind one address.
 LIMITS = {"transit": (10, 0.2), "route": (20, 0.5), "search": (60, 3.0), "place": (60, 3.0), "trips": (10, 0.1), "tiles": (600, 30.0),
           # The app asks once when it starts without a known position (#186).
@@ -67,7 +64,7 @@ def transit_point(value):
 
 
 def decode_polyline(encoded, precision=5):
-    """Google's polyline format; OTP encodes with 5 decimals, MOTIS states its precision per line."""
+    """Google's polyline format; MOTIS states its precision per line."""
     if type(precision) is not int or not 1 <= precision <= 7:
         raise ValueError("geometry")
     factor = 10 ** precision
@@ -96,38 +93,11 @@ def decode_polyline(encoded, precision=5):
 
 
 class NotPlannable(Exception):
-    """A plan OTP answered without any itinerary; carries the client-facing reason."""
+    """A request the own services understood but cannot plan; carries the client-facing reason."""
 
     def __init__(self, body):
         super().__init__(body["error"])
         self.body = body
-
-
-def otp(query, variables=None):
-    payload = {"query": query, "variables": variables or {}}
-    request = urllib.request.Request(OTP_URL, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(request, timeout=20) as response:
-        data = json.load(response)
-    if data.get("errors"):
-        raise RuntimeError("upstream")
-    return data.get("data") or {}
-
-
-def service_days():
-    """First and last day of the loaded timetable, or None when OTP does not say."""
-    try:
-        span = otp("{ serviceTimeRange { start end } }").get("serviceTimeRange") or {}
-        start, end = span.get("start"), span.get("end")
-        if type(start) is not int or type(end) is not int or not 0 < start < end:
-            return None
-        # end is the exclusive end of the last service day.
-        return [datetime.fromtimestamp(start, BERLIN).date().isoformat(), datetime.fromtimestamp(end - 1, BERLIN).date().isoformat()]
-    except Exception:
-        return None
-
-
-def routing_errors(plan):
-    return [error for error in plan.get("routingErrors") or [] if isinstance(error, dict)]
 
 
 def active_manifest():
@@ -163,53 +133,9 @@ def outside_area(location, bounds):
     return not (west <= location["lon"] <= east and south <= location["lat"] <= north)
 
 
-def not_plannable(plan, nothing, locations, kind):
-    """Only reasons OTP itself reports are passed on; everything else stays the plain "nothing found".
-
-    A point outside comes with the name of the area this kind of planning covers, when the release states it.
-
-    Timetables keep whole trips, so far-away stops widen OTP's own bounds; a point OTP cannot place on the streets then
-    counts as outside only when it also lies outside the extract the streets come from."""
-    errors = routing_errors(plan)
-    bounds = planning_bounds()
-    outside = sorted({ENDPOINTS[error.get("inputField")] for error in errors if error.get("inputField") in ENDPOINTS and (
-        error.get("code") == "OUTSIDE_BOUNDS"
-        or (error.get("code") == "LOCATION_NOT_FOUND" and bounds and outside_area(locations[ENDPOINTS[error["inputField"]]], bounds)))})
-    if outside:
-        area = planning_areas(active_manifest()).get(kind)
-        return {"error": "outside_area", "points": outside, **({"area": area} if area else {})}
-    if any(error.get("code") == "OUTSIDE_SERVICE_PERIOD" for error in errors):
-        days = service_days()
-        return {"error": "outside_schedule", **({"serviceDays": days} if days else {})}
-    return {"error": nothing}
-
-
-BICYCLE_QUERY = """query Bicycle($from: InputCoordinates!, $to: InputCoordinates!) {
-  plan(from: $from, to: $to, transportModes: [{mode: BICYCLE}], numItineraries: 1) {
-    routingErrors { code inputField }
-    itineraries { duration legs { distance legGeometry { points } steps { distance relativeDirection streetName bogusName exit lat lon } } }
-  }
-}"""
-
 TURNS = {"DEPART": "DEPART", "CONTINUE": "CONTINUE", "SLIGHTLY_LEFT": "SLIGHT_LEFT", "LEFT": "LEFT", "HARD_LEFT": "SHARP_LEFT",
          "SLIGHTLY_RIGHT": "SLIGHT_RIGHT", "RIGHT": "RIGHT", "HARD_RIGHT": "SHARP_RIGHT", "UTURN_LEFT": "UTURN", "UTURN_RIGHT": "UTURN",
          "CIRCLE_CLOCKWISE": "ROUNDABOUT", "CIRCLE_COUNTERCLOCKWISE": "ROUNDABOUT"}
-# OTP names unnamed ways after their kind in English; the app speaks German, and unknown kinds stay unnamed.
-UNNAMED_WAYS = {"path": "Weg", "bike path": "Radweg", "service road": "Zufahrt", "underpass": "Unterführung", "footbridge": "Brücke",
-                "bridge": "Brücke", "tunnel": "Tunnel", "steps": "Treppe", "sidewalk": "Gehweg", "track": "Feldweg",
-                "road": "Straße", "ramp": "Rampe", "open area": "Platz", "parking lot": "Parkplatz", "platform": "Bahnsteig"}
-
-
-def step(value):
-    """One manoeuvre for turn-by-turn guidance, or None when OTP gives no usable position."""
-    lat, lon, meters = value.get("lat"), value.get("lon"), value.get("distance")
-    if not all(type(x) in (int, float) and math.isfinite(x) for x in [lat, lon, meters]):
-        return None
-    name = value.get("streetName") if isinstance(value.get("streetName"), str) else None
-    street = UNNAMED_WAYS.get(name) if value.get("bogusName") else name
-    exit_number = value.get("exit") if isinstance(value.get("exit"), str) and value.get("exit").isdigit() else None
-    return {"turn": TURNS.get(value.get("relativeDirection"), "CONTINUE"), "street": street, "at": [lon, lat], "meters": meters,
-            **({"exit": exit_number} if exit_number else {})}
 
 
 # GraphHopper's instruction signs; leaving a roundabout is part of its USE_ROUNDABOUT instruction, arrival and via points are no turn.
@@ -224,7 +150,7 @@ ROUTE_MODES = ("bicycle", "car")
 
 
 def graphhopper_not_plannable(answer, locations, bounds, kind="bicycle"):
-    """Like OTP: a point is outside only when GraphHopper says so, or cannot place it and it lies beyond the extract."""
+    """A point is outside only when GraphHopper says so, or cannot place it and it lies beyond the extract."""
     outside = set()
     hints = answer.get("hints") if isinstance(answer, dict) else None
     for hint in hints if isinstance(hints, list) else []:
@@ -258,7 +184,7 @@ def graphhopper_step(instruction, coordinates, first, car=False):
 
 
 def graphhopper_route(start, destination, graph, mode="bicycle"):
-    """Germany-wide bicycle or car route from the own GraphHopper; bicycle routes in the same shape as an OTP route."""
+    """Germany-wide bicycle or car route from the own GraphHopper."""
     car = mode == "car"
     query = urllib.parse.urlencode([("point", f"{start['lat']},{start['lon']}"), ("point", f"{destination['lat']},{destination['lon']}"),
                                     ("profile", "car" if car else "bike"), ("locale", "de"), ("instructions", "true"), ("points_encoded", "false")])
@@ -296,61 +222,19 @@ def route(start, destination, mode="bicycle"):
         if not isinstance(car, dict):
             raise NotPlannable({"error": "no_car"})
         return graphhopper_route(start, destination, car, "car")
-    # Releases with a Germany-wide bicycle graph route bicycles there; older ones still route them with OTP.
+    # Every release since #91 has a Germany-wide bicycle graph; one without it cannot be planned with (OTP is gone, #325).
     bicycle = active_manifest().get("bicycle")
-    if isinstance(bicycle, dict):
-        return graphhopper_route(start, destination, bicycle)
-    plan = otp(BICYCLE_QUERY, {"from": point(start), "to": point(destination)}).get("plan") or {}
-    itineraries = plan.get("itineraries") or []
-    if not itineraries:
-        raise NotPlannable(not_plannable(plan, "no_route", {"start": start, "destination": destination}, "bicycle"))
-    itinerary = itineraries[0]
-    coordinates, meters, steps = [], 0, []
-    for leg in itinerary["legs"]:
-        meters += leg["distance"]
-        steps.extend(filter(None, map(step, leg.get("steps") or [])))
-        geometry = decode_polyline(leg["legGeometry"]["points"])
-        if coordinates and geometry and coordinates[-1] == geometry[0]:
-            geometry = geometry[1:]
-        coordinates.extend(geometry)
-    seconds = itinerary["duration"]
-    if len(coordinates) < 2 or not all(math.isfinite(x) and x >= 0 for x in [meters, seconds]):
+    if not isinstance(bicycle, dict):
         raise RuntimeError("upstream")
-    return {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
-
-
-TRANSIT_QUERY = """query Transit($from: InputCoordinates!, $to: InputCoordinates!, $date: String!, $time: String!, $arriveBy: Boolean!,
-                 $omitCanceled: Boolean!) {
-  plan(from: $from, to: $to, date: $date, time: $time, arriveBy: $arriveBy, omitCanceled: $omitCanceled,
-       transportModes: [{mode: WALK}, {mode: TRANSIT}], numItineraries: 3) {
-    routingErrors { code inputField }
-    itineraries {
-      startTime endTime duration
-      legs {
-        mode startTime endTime distance headsign serviceDate
-        from { name stop { gtfsId name platformCode } }
-        to { name stop { gtfsId name platformCode } }
-        route { shortName longName }
-        trip { gtfsId tripShortName }
-        intermediatePlaces { name lat lon arrival { scheduledTime estimated { time } } }
-        steps { distance relativeDirection streetName bogusName exit lat lon }
-        start { estimated { delay } }
-        end { estimated { delay } }
-        tripOnServiceDate { realTimeTripState { canceled } }
-        legGeometry { points }
-      }
-    }
-  }
-}"""
+    return graphhopper_route(start, destination, bicycle)
 
 
 def departure(date, time):
-    """Local date/time in the data region (Europe/Berlin); OTP interprets it in the feed's own time zone.
+    """Local date/time in the data region (Europe/Berlin), see motis_time.
 
-    OTP's legacy plan() resolves date+time like java.time's ZonedDateTime.of(date, time, feedZone): a time in the
-    spring-forward gap is moved forward by the gap length, a time in the autumn overlap gets the earlier (summer
-    time) offset. The app therefore never sends a planned time from a gap or overlap (the user has to pick an
-    unambiguous one) and maps "now" inside the repeated hour conservatively before it gets here.
+    A time in the spring-forward gap does not exist and one in the autumn overlap is ambiguous. The app therefore never sends a
+    planned time from a gap or overlap (the user has to pick an unambiguous one) and maps "now" inside the repeated hour
+    conservatively before it gets here.
     """
     if not isinstance(date, str) or not isinstance(time, str):
         raise ValueError("time")
@@ -371,57 +255,6 @@ def text(value):
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def stop(place):
-    """Only real stops are named; OTP's generic Origin/Destination placeholders stay unnamed."""
-    stop_data = (place or {}).get("stop")
-    if not stop_data:
-        return None
-    name = text(stop_data.get("name")) or text(place.get("name"))
-    return {"name": name, "platform": text(stop_data.get("platformCode")), "id": text(stop_data.get("gtfsId"))} if name else None
-
-
-def iso_millis(value):
-    try:
-        return int(datetime.fromisoformat(value).timestamp() * 1000)
-    except (TypeError, ValueError):
-        return None
-
-
-def passed_stop(place):
-    """A stop the vehicle passes on the way, with its live arrival when there is one; without position or time it is left out."""
-    lat, lon, arrival = place.get("lat"), place.get("lon"), place.get("arrival") or {}
-    if not all(type(x) in (int, float) and math.isfinite(x) for x in [lat, lon]):
-        return None
-    scheduled = iso_millis(arrival.get("scheduledTime"))
-    if scheduled is None:
-        return None
-    live = iso_millis((arrival.get("estimated") or {}).get("time"))
-    return {"name": text(place.get("name")), "at": [lon, lat], "arrival": live or scheduled, "live": live is not None}
-
-
-def timestamp(value):
-    if type(value) is not int or value <= 0:
-        raise RuntimeError("upstream")
-    return value
-
-
-# Java's Duration.toString signs each part ("PT-1M-30S"); a leading minus is accepted as well.
-ISO_DURATION = re.compile(r"(-)?P(?:(-?\d+)D)?(?:T(?:(-?\d+)H)?(?:(-?\d+)M)?(?:(-?\d+)(?:\.\d+)?S)?)?")
-
-
-def delay(time):
-    """Seconds of OTP's realtime estimate, or None when the trip has no live data at that stop."""
-    estimated = (time or {}).get("estimated")
-    if not estimated:
-        return None
-    match = ISO_DURATION.fullmatch(estimated.get("delay") or "")
-    if not match or not any(match.groups()[1:]):
-        raise RuntimeError("upstream")
-    sign, *parts = match.groups()
-    total = sum(int(part or 0) * factor for part, factor in zip(parts, (86400, 3600, 60, 1)))
-    return -total if sign else total
-
-
 def realtime_available():
     try:
         with urllib.request.urlopen(f"{REALTIME_URL}/status", timeout=2) as response:
@@ -430,58 +263,6 @@ def realtime_available():
         return False
 
 
-def transit_leg(leg):
-    route_data, trip = leg.get("route") or {}, leg.get("trip") or {}
-    meters = leg.get("distance")
-    if type(meters) not in (int, float) or not math.isfinite(meters) or meters < 0:
-        raise RuntimeError("upstream")
-    mode = leg.get("mode")
-    if not isinstance(mode, str) or not mode:
-        raise RuntimeError("upstream")
-    start, end = timestamp(leg.get("startTime")), timestamp(leg.get("endTime"))
-    if end < start:
-        raise RuntimeError("upstream")
-    trip_state = ((leg.get("tripOnServiceDate") or {}).get("realTimeTripState") or {})
-    return {
-        "mode": mode,
-        "line": text(route_data.get("shortName")),
-        "lineName": text(route_data.get("longName")),
-        "tripName": text(trip.get("tripShortName")),
-        "headsign": text(leg.get("headsign")),
-        "from": stop(leg.get("from")),
-        "to": stop(leg.get("to")),
-        "departure": start,
-        "arrival": end,
-        "departureDelay": None if mode == "WALK" else delay(leg.get("start")),
-        "arrivalDelay": None if mode == "WALK" else delay(leg.get("end")),
-        "cancelled": trip_state.get("canceled") is True,
-        "meters": meters,
-        "coordinates": decode_polyline((leg.get("legGeometry") or {}).get("points") or ""),
-        "steps": list(filter(None, map(step, leg.get("steps") or []))) if mode == "WALK" else [],
-        "stops": [] if mode == "WALK" else list(filter(None, map(passed_stop, leg.get("intermediatePlaces") or []))),
-        **({} if mode == "WALK" else {"trip": text(trip.get("gtfsId")), "serviceDate": text(leg.get("serviceDate"))}),
-    }
-
-
-def connections_of(plan):
-    connections = []
-    for itinerary in (plan.get("itineraries") or [])[:3]:
-        legs = [transit_leg(leg) for leg in itinerary.get("legs") or []]
-        if not legs:
-            raise RuntimeError("upstream")
-        connections.append({
-            "departure": timestamp(itinerary.get("startTime")),
-            "arrival": timestamp(itinerary.get("endTime")),
-            "cancelled": any(leg["cancelled"] for leg in legs),
-            "legs": legs,
-        })
-    return connections
-
-
-TRIP_QUERY = """query Trip($id: String!, $date: String!) {
-  trip(id: $id) { stoptimesForDate(serviceDate: $date) {
-    stop { gtfsId } scheduledArrival realtimeArrival scheduledDeparture realtimeDeparture realtimeState } }
-}"""
 TRIP_ID = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
 SERVICE_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
@@ -502,22 +283,9 @@ def trip_requests(body):
 
 def trip_status(trip, service_date, boarding, alighting):
     """The live state of one ride for a guided connection: cancelled, and delays at the boarding and alighting stop."""
-    if motis_router():
-        return motis_trip_status(trip, boarding, alighting)
-    times = ((otp(TRIP_QUERY, {"id": trip, "date": service_date}).get("trip") or {}).get("stoptimesForDate")) or []
-    by_stop = {((t.get("stop") or {}).get("gtfsId")): t for t in times}
-    def shift(stop_id, kind):
-        t = by_stop.get(stop_id)
-        if not t or t.get("realtimeState") in (None, "SCHEDULED"):
-            return None
-        scheduled, live = t.get(f"scheduled{kind}"), t.get(f"realtime{kind}")
-        return live - scheduled if type(scheduled) is int and type(live) is int else None
-    states = {t.get("realtimeState") for t in (by_stop.get(boarding), by_stop.get(alighting)) if t}
-    return {
-        "cancelled": bool(states & {"CANCELED", "SKIPPED"}),
-        "departureDelay": shift(boarding, "Departure"),
-        "arrivalDelay": shift(alighting, "Arrival"),
-    }
+    if not motis_router():
+        raise RuntimeError("upstream")
+    return motis_trip_status(trip, boarding, alighting)
 
 
 def bicycle_access(value):
@@ -529,40 +297,18 @@ def bicycle_access(value):
 
 
 def transit(start, destination, date, time, latest_arrival=False, bicycle=None, regional=False):
-    """With latest_arrival, OTP searches backwards: itineraries arrive at or before date/time. regional leaves out what a
-    Deutschlandticket does not cover."""
+    """With latest_arrival, connections arrive at or before date/time. regional leaves out what a Deutschlandticket does not cover.
+    Only releases built for MOTIS can be planned with (OTP is gone, #325)."""
+    if not motis_router():
+        raise RuntimeError("upstream")
     if regional and not regional_only(active_manifest()):
         raise NotPlannable({"error": "regional_unavailable"})
     if bicycle == "rental" and not rental_available(active_manifest()):
         raise NotPlannable({"error": "rental_unavailable"})
-    if motis_router():
-        return motis_transit(start, destination, date, time, latest_arrival, bicycle, regional)
-    if bicycle:
-        # OTP releases are only kept for a rollback (#95); their graphs hold no bicycle parkings, so OTP finds no Bike & Ride.
-        raise NotPlannable({"error": "no_connection"})
-    variables = {"from": point(start), "to": point(destination), "date": date, "time": time, "arriveBy": latest_arrival}
-    live = realtime_available()
-    plan = otp(TRANSIT_QUERY, variables | {"omitCanceled": not live}).get("plan") or {}
-    connections = connections_of(plan)
-    cancelled = [c for c in connections if c["cancelled"]]
-    if cancelled:
-        # A cancelled trip may have taken the place of a running one among the three; those come from a second search.
-        plan = otp(TRANSIT_QUERY, variables | {"omitCanceled": True}).get("plan") or {}
-        connections = connections_of(plan)
-        if connections:
-            first, last = min(c["departure"] for c in connections), max(c["departure"] for c in connections)
-            connections = sorted(connections + [c for c in cancelled if first <= c["departure"] <= last],
-                                 key=lambda c: (c["departure"], c["arrival"]))
-    rides = any(leg["mode"] != "WALK" for connection in connections for leg in connection["legs"])
-    # Outside the loaded timetable OTP may still offer a pure walk, which is no answer to a transit request.
-    no_timetable = any(error.get("code") == "OUTSIDE_SERVICE_PERIOD" for error in routing_errors(plan))
-    if not connections or (no_timetable and not rides):
-        raise NotPlannable(not_plannable(plan, "no_connection", {"start": start, "destination": destination}, "transit"))
-    # Skipped single stops stay out of OTP's answer; legs carry delays only where live data exists.
-    return {"schedule": "realtime" if live else "planned", "connections": connections}
+    return motis_transit(start, destination, date, time, latest_arrival, bicycle, regional)
 
 
-# MOTIS (releases whose manifest says "transitRouter": "motis"): the same answers to the app from MOTIS' REST interface.
+# MOTIS (releases whose manifest says "transitRouter": "motis"): connections from MOTIS' REST interface.
 MOTIS_MODES = {"HIGHSPEED_RAIL": "RAIL", "LONG_DISTANCE": "RAIL", "NIGHT_RAIL": "RAIL", "REGIONAL_RAIL": "RAIL", "REGIONAL_FAST_RAIL": "RAIL",
                "SUBURBAN": "RAIL", "RAIL": "RAIL", "SUBWAY": "SUBWAY", "METRO": "SUBWAY", "TRAM": "TRAM", "BUS": "BUS", "COACH": "COACH",
                "FERRY": "FERRY", "FUNICULAR": "FUNICULAR", "AERIAL_LIFT": "GONDOLA", "AREAL_LIFT": "GONDOLA", "CABLE_CAR": "CABLE_CAR",
@@ -595,7 +341,7 @@ RENTAL_DIRECT_METERS = 10_000
 REGIONAL_MODES = "TRAM,SUBWAY,METRO,FERRY,BUS,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,FUNICULAR,AERIAL_LIFT,AREAL_LIFT,CABLE_CAR,OTHER"
 # MOTIS is asked for more than three and the slower ones are left out, so the three shown are worth taking.
 MOTIS_ITINERARIES = 6
-# Walks to the first and from the last stop up to 30 minutes, like OTP; MOTIS' own 15 minutes missed the S6 at Leverkusen (#90).
+# Walks to the first and from the last stop up to 30 minutes; MOTIS' own 15 minutes missed the S6 at Leverkusen (#90).
 MOTIS_ACCESS_SECONDS = 1800
 # Unnamed walking steps shorter than this are no manoeuvre of their own.
 MOTIS_JOG_METERS = 15
@@ -653,7 +399,7 @@ def motis(path, params):
 
 
 def instant(value):
-    """MOTIS times are ISO 8601 with offset or Z; milliseconds like OTP's."""
+    """MOTIS times are ISO 8601 with offset or Z; the app gets epoch milliseconds."""
     if not isinstance(value, str):
         raise RuntimeError("upstream")
     try:
@@ -666,7 +412,7 @@ def instant(value):
 
 
 def motis_time(date, time):
-    """Local date/time in Europe/Berlin as an instant; like OTP the earlier offset in the autumn overlap (the app never sends one)."""
+    """Local date/time in Europe/Berlin as an instant; the earlier offset in the autumn overlap (the app never sends one)."""
     local = datetime.strptime(f"{date} {time}", "%Y-%m-%d %H:%M").replace(tzinfo=BERLIN, fold=0)
     return local.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
 

@@ -1,4 +1,0 @@
-<included>
-    <logger name="org.opentripplanner" level="WARN"/>
-    <logger name="org.glassfish.grizzly" level="WARN"/>
-</included>

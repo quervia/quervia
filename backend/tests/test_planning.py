@@ -23,29 +23,23 @@ POLL = 0.02  # seconds between shutdown checks of the test servers
 
 class GatewayTestCase(unittest.TestCase):
     def setUp(self):
+        # Every request that reaches a router or the search; the realtime status is left out.
         self.upstream_requests = []
         self.search_requests = []
         self.search_status = 200
         self.search_answer = {"features": []}
-        self.answer = {"data": {"plan": {"itineraries": [{"duration": 600, "legs": [
-            {"distance": 2000, "legGeometry": {"points": "_p~iF~ps|U_ulLnnqC_mqNvxq`@"}}
-        ]}]}}}
-        self.service_answer = {"data": {"serviceTimeRange": {"start": 1788300000, "end": 1797116400}}}
         self.realtime_status = {"fresh": False}
-        self.cancelled_answer = None
-        self.bicycle_requests, self.bicycle_status, self.bicycle_answer = [], 200, {"paths": []}
+        self.bicycle_requests, self.bicycle_status = [], 200
+        self.bicycle_answer = {"paths": [{"distance": 2000, "time": 600000, "points": {"coordinates": [[6.958, 50.943], [6.974, 50.937]]},
+                                          "instructions": []}]}
         self.motis_requests, self.motis_answer = [], lambda path, params: (500, {"error": "unexpected"})
         test = self
 
         class Upstream(BaseHTTPRequestHandler):
             def log_message(self, *_): pass
-            def do_POST(self):
-                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                test.upstream_requests.append(request)
-                with_cancelled = request.get("variables", {}).get("omitCanceled") is False and test.cancelled_answer
-                body = json.dumps(test.service_answer if "serviceTimeRange" in request["query"] else with_cancelled or test.answer).encode()
-                self.send_response(200); self.end_headers(); self.wfile.write(body)
             def do_GET(self):
+                if self.path != "/status":
+                    test.upstream_requests.append(self.path)
                 if self.path.startswith("/api/v6/"):
                     path, _, query = self.path.partition("?")
                     params = dict(urllib.parse.parse_qsl(query))
@@ -71,7 +65,13 @@ class GatewayTestCase(unittest.TestCase):
 
         self.upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
         self.gateway = server.Server(("127.0.0.1", 0), server.Handler)
-        server.OTP_URL = f"http://127.0.0.1:{self.upstream.server_port}"
+        # A release as data_release.py builds it: MOTIS for transit, GraphHopper for bicycles; tests that need another write their own.
+        release = Path(tempfile.mkdtemp())
+        server.RELEASE_DIR = str(release)
+        (release / "manifest.json").write_text(json.dumps({
+            "transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+            "timetable": {"firstDay": "2026-11-01", "lastDay": "2026-12-31"},
+            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"}}))
         server.SEARCH_URL = f"http://127.0.0.1:{self.upstream.server_port}"
         server.REALTIME_URL = f"http://127.0.0.1:{self.upstream.server_port}"
         server.BICYCLE_URL = f"http://127.0.0.1:{self.upstream.server_port}"
@@ -101,7 +101,7 @@ class GatewayTestCase(unittest.TestCase):
 
 
 class GermanyBicycleTest(GatewayTestCase):
-    """Releases with a Germany-wide bicycle graph route bicycles with the own GraphHopper instead of OTP."""
+    """Bicycles are routed with the own GraphHopper on the release's Germany-wide graph."""
 
     def setUp(self):
         super().setUp()
@@ -130,7 +130,6 @@ class GermanyBicycleTest(GatewayTestCase):
         ], route["steps"])
         request = self.bicycle_requests[0]
         self.assertEqual((["50.9364,6.9469", "48.1402,11.56"], ["bike"], ["de"]), (request["point"], request["profile"], request["locale"]))
-        self.assertEqual([], self.upstream_requests)
 
     def test_points_outside_are_named_with_the_bicycle_area_and_everything_else_stays_no_route(self):
         def refused(details, index):
@@ -213,33 +212,6 @@ class GermanyCarTest(GatewayTestCase):
 
 
 class PlanningEndpointTest(GatewayTestCase):
-    def test_complete_bicycle_request_converts_upstream_geometry_and_metrics(self):
-        status, route = self.post({"start": {"lat": 50.943, "lon": 6.958}, "destination": {"lat": 50.937, "lon": 6.974}})
-        self.assertEqual(200, status)
-        self.assertEqual(2000, route["meters"])
-        self.assertEqual([-120.2, 38.5], route["coordinates"][0])
-        self.assertEqual(3, len(route["coordinates"]))
-        self.assertEqual({"lat": 50.943, "lon": 6.958}, self.upstream_requests[0]["variables"]["from"])
-        self.assertIn("BICYCLE", self.upstream_requests[0]["query"])
-
-    def test_bicycle_route_carries_its_turns_with_german_names_for_unnamed_ways(self):
-        self.answer["data"]["plan"]["itineraries"][0]["legs"][0]["steps"] = [
-            {"distance": 57.1, "relativeDirection": "DEPART", "streetName": "path", "bogusName": True, "exit": None, "lat": 50.9049, "lon": 6.9304},
-            {"distance": 100.7, "relativeDirection": "LEFT", "streetName": "Gottesweg", "bogusName": False, "exit": None, "lat": 50.9123, "lon": 6.9367},
-            {"distance": 40.0, "relativeDirection": "CIRCLE_CLOCKWISE", "streetName": "Venloer Straße", "bogusName": False, "exit": "2", "lat": 50.95, "lon": 6.92},
-            {"distance": 12.0, "relativeDirection": "HARD_RIGHT", "streetName": "unknown kind", "bogusName": True, "exit": None, "lat": 50.951, "lon": 6.918},
-            {"distance": 3.0, "relativeDirection": "RIGHT", "streetName": "x", "bogusName": False, "exit": None, "lat": None, "lon": 6.9},
-        ]
-        status, route = self.post({"start": {"lat": 50.943, "lon": 6.958}, "destination": {"lat": 50.937, "lon": 6.974}})
-        self.assertEqual(200, status)
-        self.assertEqual([
-            {"turn": "DEPART", "street": "Weg", "at": [6.9304, 50.9049], "meters": 57.1},
-            {"turn": "LEFT", "street": "Gottesweg", "at": [6.9367, 50.9123], "meters": 100.7},
-            {"turn": "ROUNDABOUT", "street": "Venloer Straße", "at": [6.92, 50.95], "meters": 40.0, "exit": "2"},
-            {"turn": "SHARP_RIGHT", "street": None, "at": [6.918, 50.951], "meters": 12.0},
-        ], route["steps"])
-        self.assertIn("relativeDirection", self.upstream_requests[0]["query"])
-
     def test_invalid_coordinates_never_reach_upstream(self):
         for invalid in [True, "50.0", float("nan"), 91]:
             status, _ = self.post({"start": {"lat": invalid, "lon": 6}, "destination": {"lat": 50, "lon": 7}})
@@ -248,25 +220,23 @@ class PlanningEndpointTest(GatewayTestCase):
 
     def test_missing_route_is_distinct_from_upstream_failure_and_no_access_log(self):
         body = {"start": {"lat": 50, "lon": 6}, "destination": {"lat": 51, "lon": 7}}
-        self.answer = {"data": {"plan": {"itineraries": []}}}
+        self.bicycle_answer = {"paths": []}
         output = io.StringIO()
         with contextlib.redirect_stderr(output):
             self.assertEqual((422, {"error": "no_route"}), self.post(body))
-            self.answer = {"errors": [{"message": "PRIVATE_SENTINEL"}]}
+            self.bicycle_status, self.bicycle_answer = 500, {"message": "PRIVATE_SENTINEL"}
             self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body))
         self.assertEqual("", output.getvalue())
 
-    def test_point_outside_the_routing_data_is_named_only_when_otp_reports_it(self):
-        body = {"start": {"lat": 50.94, "lon": 6.96}, "destination": {"lat": 48.14, "lon": 11.58}}
-        self.answer = {"data": {"plan": {"routingErrors": [{"code": "OUTSIDE_BOUNDS", "inputField": "TO"}], "itineraries": []}}}
-        self.assertEqual((422, {"error": "outside_area", "points": ["destination"]}), self.post(body))
-        self.answer = {"data": {"plan": {"routingErrors": [{"code": "OUTSIDE_BOUNDS", "inputField": "FROM"},
-                                                           {"code": "OUTSIDE_BOUNDS", "inputField": "TO"}], "itineraries": []}}}
-        self.assertEqual((422, {"error": "outside_area", "points": ["destination", "start"]}), self.post(body))
-        for unproven in [{"code": "NO_DIRECT_MODE_CONNECTION", "inputField": None}, {"code": "OUTSIDE_BOUNDS", "inputField": None},
-                         {"code": "LOCATION_NOT_FOUND", "inputField": "TO"}]:
-            self.answer = {"data": {"plan": {"routingErrors": [unproven], "itineraries": []}}}
-            self.assertEqual((422, {"error": "no_route"}), self.post(body))
+    def test_a_release_from_before_motis_plans_nothing_and_asks_no_router(self):
+        """OTP is gone (#325): such a release can no longer be switched in, and if one were active the gateway would not guess."""
+        (Path(server.RELEASE_DIR) / "manifest.json").write_text(json.dumps({"planningArea": "Köln–Bonn", "osm": {"bounds": [5.8, 50.3, 7.9, 51.4]}}))
+        route = {"start": {"lat": 50.943, "lon": 6.958}, "destination": {"lat": 50.937, "lon": 6.974}}
+        trip = {"trip": "nv:w6cu", "serviceDate": "2026-11-24", "from": "nv:a", "to": "nv:b"}
+        self.assertEqual((502, {"error": "routing_unavailable"}), self.post(route))
+        self.assertEqual((502, {"error": "routing_unavailable"}), self.post({**route, "date": "2026-11-18", "time": "08:00"}, "/transit"))
+        self.assertEqual(502, self.post({"trips": [trip]}, "/trips")[0])
+        self.assertEqual([], self.upstream_requests)
 
     def test_unexpected_handler_failure_prints_nothing(self):
         output = io.StringIO()
@@ -287,7 +257,7 @@ class PlanningEndpointTest(GatewayTestCase):
         self.assertEqual({"maintenance": False, "release": None, "realtime": False}, status())
         (release / "manifest.json").write_text(json.dumps({"id": "20261117T120000Z", "searchVolume": "private-host-detail",
             "timetable": {"firstDay": "2026-09-02", "lastDay": "2026-12-12", "feedVersion": "V1", "feedStart": "20260801", "attribution": "Fahrplandaten: gtfs.de"},
-            "osm": {"replicationTimestamp": "2026-11-16T21:21:00+00:00"}, "planningArea": "Köln–Bonn",
+            "osm": {"replicationTimestamp": "2026-11-16T21:21:00+00:00"}, "planningArea": "Köln–Bonn", "bicycle": {"graph": "private-build-detail"},
             "tiles": {"osmDate": "2026-11-09", "sha256": "private-build-detail"}}))
         self.realtime_status = {"fresh": True, "tripUpdates": {"nv": 3}}
         self.assertEqual({"maintenance": False, "realtime": True, "release": {"id": "20261117T120000Z", "osmTimestamp": "2026-11-16T21:21:00+00:00",
@@ -621,94 +591,8 @@ class PlanningEndpointTest(GatewayTestCase):
             self.assertEqual((200, {"places": []}), self.post({"query": "PRIVATE_SENTINEL"}, "/search"))
         self.assertEqual("", output.getvalue())
 
-    def transit_answer(self):
-        def leg(mode, start, end, **extra):
-            return {"mode": mode, "startTime": start, "endTime": end, "distance": 300.0, "headsign": None,
-                    "from": {"name": "Origin", "stop": None}, "to": {"name": "Destination", "stop": None},
-                    "route": None, "trip": None, "legGeometry": {"points": "_p~iF~ps|U_ulLnnqC"}, **extra}
-        bonn = {"name": "Bonn UN Campus", "stop": {"name": "Bonn UN Campus", "platformCode": "1"}}
-        hbf = {"name": "Köln Hbf", "stop": {"name": "Köln Hbf", "platformCode": " "}}
-        dom = {"name": "Köln Dom/Hbf (U)", "stop": {"name": "Köln Dom/Hbf (U)", "platformCode": "1"}}
-        zoo = {"name": "Köln Zoo/Flora", "stop": {"name": "Köln Zoo/Flora", "platformCode": None}}
-        transfer = {"startTime": 1_000, "endTime": 9_000, "duration": 8, "legs": [
-            leg("WALK", 1_000, 2_000, to=bonn),
-            leg("RAIL", 2_000, 5_000, **{"from": bonn, "to": hbf, "route": {"shortName": None, "longName": ""},
-                                         "trip": {"tripShortName": "RB 12345"}, "headsign": "Köln-Mülheim"}),
-            leg("WALK", 5_000, 6_000, **{"from": hbf, "to": dom}),
-            leg("TRAM", 7_000, 8_000, **{"from": dom, "to": zoo, "route": {"shortName": "18", "longName": "Bonn - Thielenbruch"}}),
-            leg("WALK", 8_000, 9_000, **{"from": zoo}),
-        ]}
-        return {"data": {"plan": {"itineraries": [transfer, transfer, transfer, transfer]}}}
-
-    def test_transit_returns_at_most_three_scheduled_connections_with_stops_lines_and_times(self):
-        self.answer = self.transit_answer()
-        body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-11-18", "time": "08:00"}
-        status, result = self.post(body, "/transit")
-        self.assertEqual(200, status)
-        self.assertEqual("planned", result["schedule"])
-        self.assertEqual(3, len(result["connections"]))
-        connection = result["connections"][0]
-        self.assertEqual((1_000, 9_000), (connection["departure"], connection["arrival"]))
-        walk, rail, change, tram, _ = connection["legs"]
-        self.assertIsNone(walk["from"])
-        self.assertEqual({"name": "Bonn UN Campus", "platform": "1", "id": None}, walk["to"])
-        self.assertEqual({"mode": "RAIL", "line": None, "lineName": None, "tripName": "RB 12345", "headsign": "Köln-Mülheim"},
-                         {key: rail[key] for key in ("mode", "line", "lineName", "tripName", "headsign")})
-        self.assertEqual({"name": "Köln Hbf", "platform": None, "id": None}, rail["to"])
-        self.assertEqual(("18", 7_000, 8_000), (tram["line"], tram["departure"], tram["arrival"]))
-        self.assertEqual([[-120.2, 38.5], [-120.95, 40.7]], tram["coordinates"])
-        request = self.upstream_requests[0]
-        self.assertEqual({"lat": 50.72, "lon": 7.115}, request["variables"]["from"])
-        self.assertEqual(("2026-11-18", "08:00", False), (request["variables"]["date"], request["variables"]["time"], request["variables"]["arriveBy"]))
-        self.assertIn("arriveBy: $arriveBy", request["query"])
-        self.assertIn("TRANSIT", request["query"])
-        self.assertIn("numItineraries: 3", request["query"])
-
-    def test_guidance_gets_walking_turns_the_stops_passed_and_what_identifies_each_ride(self):
-        answer = self.transit_answer()
-        walk, rail = answer["data"]["plan"]["itineraries"][0]["legs"][:2]
-        walk["steps"] = [{"distance": 120.0, "relativeDirection": "DEPART", "streetName": "Alfterstraße", "bogusName": False, "lat": 50.906, "lon": 6.944}]
-        rail.update({"serviceDate": "2026-11-24", "trip": {"gtfsId": "nv:w6cu", "tripShortName": None},
-                     "from": {"name": "Bonn", "stop": {"gtfsId": "nv:8cy1", "name": "Bonn UN Campus", "platformCode": "1"}},
-                     "intermediatePlaces": [
-                         {"name": "Köln Zollstock Gottesweg", "lat": 50.91021, "lon": 6.941516,
-                          "arrival": {"scheduledTime": "2026-11-24T17:05:00+01:00", "estimated": {"time": "2026-11-24T17:06:00+01:00"}}},
-                         {"name": "Köln Zollstock Herthastr.", "lat": 50.91321, "lon": 6.940851,
-                          "arrival": {"scheduledTime": "2026-11-24T17:07:00+01:00", "estimated": None}},
-                         {"name": "ohne Zeit", "lat": 50.9, "lon": 6.9, "arrival": None}]})
-        self.answer = answer
-        body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-11-18", "time": "08:00"}
-        legs = self.post(body, "/transit")[1]["connections"][0]["legs"]
-        self.assertEqual([{"turn": "DEPART", "street": "Alfterstraße", "at": [6.944, 50.906], "meters": 120.0}], legs[0]["steps"])
-        self.assertEqual([], legs[0]["stops"])
-        self.assertNotIn("trip", legs[0])
-        self.assertEqual(("nv:w6cu", "2026-11-24", "nv:8cy1"), (legs[1]["trip"], legs[1]["serviceDate"], legs[1]["from"]["id"]))
-        self.assertEqual([
-            {"name": "Köln Zollstock Gottesweg", "at": [6.941516, 50.91021], "arrival": 1_795_536_360_000, "live": True},
-            {"name": "Köln Zollstock Herthastr.", "at": [6.940851, 50.91321], "arrival": 1_795_536_420_000, "live": False},
-        ], legs[1]["stops"])
-        self.assertEqual([], legs[1]["steps"])
-
-    def test_trip_status_reports_delays_at_both_stops_and_cancellation(self):
-        def stoptime(stop, scheduled, live, state):
-            return {"stop": {"gtfsId": stop}, "scheduledArrival": scheduled, "realtimeArrival": live,
-                    "scheduledDeparture": scheduled, "realtimeDeparture": live, "realtimeState": state}
-        self.answer = {"data": {"trip": {"stoptimesForDate": [
-            stoptime("nv:a", 61_320, 61_440, "UPDATED"), stoptime("nv:b", 62_000, 62_000, "UPDATED"), stoptime("nv:c", 63_000, 63_000, "SCHEDULED")]}}}
-        trip = {"trip": "nv:w6cu", "serviceDate": "2026-11-24", "from": "nv:a", "to": "nv:b"}
-        status, result = self.post({"trips": [trip, dict(trip, to="nv:c"), dict(trip, to="nv:missing")]}, "/trips")
-        self.assertEqual(200, status)
-        self.assertEqual([
-            {"cancelled": False, "departureDelay": 120, "arrivalDelay": 0},
-            {"cancelled": False, "departureDelay": 120, "arrivalDelay": None},
-            {"cancelled": False, "departureDelay": 120, "arrivalDelay": None},
-        ], result["trips"])
-        self.assertEqual({"id": "nv:w6cu", "date": "2026-11-24"}, self.upstream_requests[0]["variables"])
-        self.answer = {"data": {"trip": {"stoptimesForDate": [stoptime("nv:a", 1, 1, "CANCELED"), stoptime("nv:b", 2, 2, "CANCELED")]}}}
-        self.assertTrue(self.post({"trips": [trip]}, "/trips")[1]["trips"][0]["cancelled"])
-
     def test_trip_status_through_the_proxy_is_rate_limited_like_every_other_request(self):
-        self.answer = {"data": {"trip": {"stoptimesForDate": []}}}
+        self.motis_answer = lambda path, params: (404, {"error": "unknown trip"})
         body = {"trips": [{"trip": "nv:w6cu", "serviceDate": "2026-11-24", "from": "nv:a", "to": "nv:b"}]}
         statuses = [self.post(body, "/trips", sender="203.0.113.7")[0] for _ in range(11)]
         self.assertEqual([200] * 10 + [429], statuses)
@@ -720,135 +604,13 @@ class PlanningEndpointTest(GatewayTestCase):
             self.assertEqual((400, {"error": "invalid_request"}), self.post(invalid, "/trips"))
         self.assertEqual([], self.upstream_requests)
 
-    def test_live_delays_reach_the_app_only_where_otp_has_them_and_the_feed_is_fresh(self):
-        answer = self.transit_answer()
-        rail, tram = answer["data"]["plan"]["itineraries"][0]["legs"][1], answer["data"]["plan"]["itineraries"][0]["legs"][3]
-        rail.update({"start": {"estimated": {"delay": "PT4M"}}, "end": {"estimated": {"delay": "PT-1M-30S"}}})
-        tram.update({"start": {"estimated": None}, "end": {"estimated": None}})
-        answer["data"]["plan"]["itineraries"][0]["legs"][0]["start"] = {"estimated": {"delay": "PT1M"}}
-        self.answer = answer
-        body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-11-18", "time": "08:00"}
-        status, result = self.post(body, "/transit")
-        walk, rail, _, tram, _ = result["connections"][0]["legs"]
-        self.assertEqual((240, -90), (rail["departureDelay"], rail["arrivalDelay"]))
-        self.assertEqual((None, None), (tram["departureDelay"], tram["arrivalDelay"]))
-        self.assertEqual((None, None), (walk["departureDelay"], walk["arrivalDelay"]))
-        self.assertEqual("planned", result["schedule"])
-        self.assertIn("estimated { delay }", self.upstream_requests[0]["query"])
-        self.realtime_status = {"fresh": True}
-        self.assertEqual("realtime", self.post(body, "/transit")[1]["schedule"])
-        rail_leg = answer["data"]["plan"]["itineraries"][0]["legs"][1]
-        rail_leg["start"] = {"estimated": {"delay": "soon"}}
-        output = io.StringIO()
-        with contextlib.redirect_stderr(output):
-            self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body, "/transit"))
-        self.assertEqual("", output.getvalue())
-
-    def test_bike_and_ride_on_an_otp_release_finds_nothing_without_asking_otp(self):
-        """OTP releases are only kept for a rollback (#95); their graphs hold no bicycle parkings."""
-        body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-12-02", "time": "08:00"}
-        self.assertEqual((422, {"error": "no_connection"}), self.post({**body, "bicycle": "park"}, "/transit"))
-        self.assertEqual((400, {"error": "invalid_request"}), self.post({**body, "bicycle": "carry"}, "/transit"))
-        self.assertEqual([], self.upstream_requests)
-
-    def test_cancelled_connections_are_marked_between_the_running_ones_without_pushing_one_out(self):
-        def connection(start, canceled=False):
-            itinerary = json.loads(json.dumps(self.transit_answer()["data"]["plan"]["itineraries"][0]))
-            for index, leg in enumerate(itinerary["legs"]):
-                leg.update(startTime=start + index * 1_000, endTime=start + index * 1_000 + 1_000)
-                if leg["mode"] == "RAIL":
-                    leg["tripOnServiceDate"] = {"realTimeTripState": {"canceled": canceled}}
-            itinerary.update(startTime=start, endTime=start + 5_000)
-            return itinerary
-        running = [connection(10_000), connection(20_000), connection(30_000)]
-        self.answer = {"data": {"plan": {"itineraries": running}}}
-        self.cancelled_answer = {"data": {"plan": {"itineraries": [connection(10_000), connection(15_000, canceled=True), connection(40_000, canceled=True)]}}}
-        body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-11-18", "time": "08:00"}
-        self.realtime_status = {"fresh": True}
-        status, result = self.post(body, "/transit")
-        self.assertEqual(200, status)
-        self.assertEqual([(10_000, False), (15_000, True), (20_000, False), (30_000, False)],
-                         [(c["departure"], c["cancelled"]) for c in result["connections"]])
-        self.assertEqual([False, True, False, False, False], [leg["cancelled"] for leg in result["connections"][1]["legs"]])
-        self.assertEqual([False, True], [r["variables"]["omitCanceled"] for r in self.upstream_requests])
-        self.assertIn("omitCanceled: $omitCanceled", self.upstream_requests[0]["query"])
-        self.assertIn("realTimeTripState { canceled }", self.upstream_requests[0]["query"])
-
-        self.upstream_requests.clear()
-        self.cancelled_answer = None
-        self.assertEqual([False] * 3, [c["cancelled"] for c in self.post(body, "/transit")[1]["connections"]])
-        self.assertEqual([False], [r["variables"]["omitCanceled"] for r in self.upstream_requests])
-
-        self.upstream_requests.clear()
-        self.realtime_status = {"fresh": False}
-        self.post(body, "/transit")
-        self.assertEqual([True], [r["variables"]["omitCanceled"] for r in self.upstream_requests])
-
-    def test_transit_without_connection_invalid_time_or_broken_upstream(self):
+    def test_transit_with_an_invalid_time_never_reaches_the_router(self):
         body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-11-18", "time": "08:00"}
         for date, time in [("2026-02-30", "08:00"), ("18.11.2026", "08:00"), ("2026-11-18", "25:00"), ("2026-11-18", 800), (None, "08:00")]:
             self.assertEqual((400, {"error": "invalid_request"}), self.post({**body, "date": date, "time": time}, "/transit"))
         for invalid in ["true", 1, 0, None, [], {}]:
             self.assertEqual((400, {"error": "invalid_request"}), self.post({**body, "arriveBy": invalid}, "/transit"))
         self.assertEqual([], self.upstream_requests)
-        output = io.StringIO()
-        with contextlib.redirect_stderr(output):
-            self.answer = {"data": {"plan": {"itineraries": []}}}
-            self.assertEqual((422, {"error": "no_connection"}), self.post(body, "/transit"))
-            broken = self.transit_answer()
-            broken["data"]["plan"]["itineraries"][0]["legs"][1]["endTime"] = 1
-            self.answer = broken
-            self.assertEqual((502, {"error": "routing_unavailable"}), self.post(body, "/transit"))
-        self.assertEqual("", output.getvalue())
-
-    def test_transit_outside_loaded_timetable_or_area_is_distinct_from_no_connection(self):
-        body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2020-01-15", "time": "08:00"}
-        self.answer = {"data": {"plan": {"routingErrors": [{"code": "OUTSIDE_SERVICE_PERIOD", "inputField": "DATE_TIME"}], "itineraries": []}}}
-        self.assertEqual((422, {"error": "outside_schedule", "serviceDays": ["2026-09-02", "2026-12-12"]}), self.post(body, "/transit"))
-        self.assertIn("serviceTimeRange", self.upstream_requests[-1]["query"])
-        for unknown in [{"errors": [{"message": "no"}]}, {"data": {"serviceTimeRange": {"start": 5, "end": 5}}}, {"data": {}}]:
-            self.service_answer = unknown
-            self.assertEqual((422, {"error": "outside_schedule"}), self.post(body, "/transit"))
-        self.answer = {"data": {"plan": {"routingErrors": [{"code": "OUTSIDE_BOUNDS", "inputField": "FROM"}], "itineraries": []}}}
-        self.assertEqual((422, {"error": "outside_area", "points": ["start"]}), self.post(body, "/transit"))
-        self.answer = {"data": {"plan": {"routingErrors": [{"code": "WALKING_BETTER_THAN_TRANSIT", "inputField": None}], "itineraries": []}}}
-        self.assertEqual((422, {"error": "no_connection"}), self.post(body, "/transit"))
-
-    def test_a_point_off_the_streets_is_outside_only_beyond_the_extract(self):
-        munich = {"start": {"lat": 48.14, "lon": 11.56}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-11-18", "time": "08:00"}
-        lake = {**munich, "start": {"lat": 50.80, "lon": 6.50}}
-        self.answer = {"data": {"plan": {"routingErrors": [{"code": "LOCATION_NOT_FOUND", "inputField": "FROM"}], "itineraries": []}}}
-        self.assertEqual((422, {"error": "no_connection"}), self.post(munich, "/transit"))
-        release = Path(tempfile.mkdtemp())
-        server.RELEASE_DIR = str(release)
-        (release / "manifest.json").write_text(json.dumps({"osm": {"bounds": [5.52, 50.23, 7.79, 51.25]}}))
-        self.assertEqual((422, {"error": "outside_area", "points": ["start"]}), self.post(munich, "/transit"))
-        self.assertEqual((422, {"error": "no_connection"}), self.post(lake, "/transit"))
-        self.assertEqual((422, {"error": "outside_area", "points": ["start"]}), self.post({key: munich[key] for key in ("start", "destination")}))
-        (release / "manifest.json").write_text(json.dumps({"osm": {"bounds": [5.52, 50.23, 7.79, 51.25]}, "planningArea": "Köln–Bonn",
-                                                           "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Köln–Bonn"}}))
-        self.assertEqual((422, {"error": "outside_area", "points": ["start"], "area": "Köln–Bonn"}), self.post(munich, "/transit"))
-        self.assertEqual((422, {"error": "outside_area", "points": ["start"], "area": "Deutschland"}), self.post({key: munich[key] for key in ("start", "destination")}))
-
-    def test_a_pure_walk_is_no_transit_answer_outside_the_timetable_but_stays_one_inside(self):
-        body = {"start": {"lat": 50.73, "lon": 7.10}, "destination": {"lat": 50.79, "lon": 7.20}, "date": "2026-12-21", "time": "16:30"}
-        walk = {"mode": "WALK", "startTime": 1_000, "endTime": 9_000, "distance": 11_000,
-                "from": {"name": "Origin"}, "to": {"name": "Destination"}, "legGeometry": {"points": "_p~iF~ps|U_ulLnnqC"}}
-        itinerary = {"startTime": 1_000, "endTime": 9_000, "legs": [walk]}
-        self.answer = {"data": {"plan": {"routingErrors": [{"code": "OUTSIDE_SERVICE_PERIOD", "inputField": "DATE_TIME"}], "itineraries": [itinerary]}}}
-        self.assertEqual((422, {"error": "outside_schedule", "serviceDays": ["2026-09-02", "2026-12-12"]}), self.post(body, "/transit"))
-        self.answer = {"data": {"plan": {"routingErrors": [{"code": "WALKING_BETTER_THAN_TRANSIT", "inputField": None}], "itineraries": [itinerary]}}}
-        status, result = self.post(body, "/transit")
-        self.assertEqual((200, ["WALK"]), (status, [leg["mode"] for leg in result["connections"][0]["legs"]]))
-
-    def test_latest_arrival_and_planned_departure_reach_otp_unchanged(self):
-        self.answer = self.transit_answer()
-        body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-11-19", "time": "23:45"}
-        self.assertEqual(200, self.post({**body, "arriveBy": True}, "/transit")[0])
-        self.assertEqual(200, self.post({**body, "date": "2026-12-31", "time": "00:05", "arriveBy": False}, "/transit")[0])
-        latest, planned = (request["variables"] for request in self.upstream_requests)
-        self.assertEqual(("2026-11-19", "23:45", True), (latest["date"], latest["time"], latest["arriveBy"]))
-        self.assertEqual(("2026-12-31", "00:05", False), (planned["date"], planned["time"], planned["arriveBy"]))
 
 
 class StalledRequestTest(GatewayTestCase):
@@ -975,7 +737,7 @@ BRUEHL = {"name": "Brühl", "stopId": "rv_de:05362:12345:1:1", "lat": 50.83, "lo
 
 
 class MotisTransitTest(GatewayTestCase):
-    """Releases whose manifest names MOTIS plan transit there, in the same answer shape the app knows from OTP."""
+    """Releases whose manifest names MOTIS plan transit there, in the answer shape the app knows."""
 
     def setUp(self):
         super().setUp()
@@ -1027,7 +789,6 @@ class MotisTransitTest(GatewayTestCase):
         path, params = self.motis_requests[0]
         self.assertEqual(("/api/v6/plan", "50.72,7.115", "50.958,6.973", "2026-12-02T07:00:00Z", "false", "OFF"),
                          (path, params["fromPlace"], params["toPlace"], params["time"], params["arriveBy"], params["realtimeMode"]))
-        self.assertEqual([], self.upstream_requests)
 
     def test_line_colours_from_the_timetable_reach_the_app_and_anything_else_is_left_out(self):
         coloured = motis_ride("2026-12-02T07:05:00Z", "2026-12-02T07:50:00Z", BONN, KOELN, "RB48") | {"routeColor": "FF6418", "routeTextColor": "#000000"}
@@ -1641,7 +1402,7 @@ class MotisRecordedAnswersTest(GatewayTestCase):
                   [(leg["line"] or leg["tripName"], leg["departureDelay"]) for leg in c["legs"] if leg["mode"] != "WALK"])
                  for c in answer["connections"]]
         # The ICE 50 runs 36 minutes late and its connection moves with it; the S3 to it has no live data. The cancelled IC 55 (13:39)
-        # leaves before the first running connection, so like with OTP it is not listed.
+        # leaves before the first running connection, so it is not listed.
         self.assertEqual([("13:43", "15:35", False, [("RE50", 0)]), ("13:50", "15:35", False, [("S1", 0), ("RE50", 0)]),
                           ("15:05", "16:20", False, [("S3", None), ("ICE 50", 2160)])], shown)
 

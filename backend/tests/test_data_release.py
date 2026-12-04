@@ -5,7 +5,9 @@ import io
 import json
 import os
 import re
+import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -19,6 +21,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import data_release as releases
+import rental
 from release import Release
 
 
@@ -679,7 +682,9 @@ class ActivationTest(unittest.TestCase):
         if project == releases.LIVE_PROJECT and arguments[0] == "up":
             self.switches.append((project, environment["OPEN_MAPS_DATA_DIR"]))
 
-    def answer(self, port, value, timeout, token=None, search=True):
+    def answer(self, port, value, timeout, token=None, search=True, project=None):
+        # Each stack's rental bicycles are in its own volume, which the rental probe reads (#354).
+        self.assertEqual(releases.VALIDATION_PROJECT if port == releases.VALIDATION_PORT else releases.LIVE_PROJECT, project)
         if port == releases.VALIDATION_PORT:
             self.validation_search = search
             return []
@@ -941,6 +946,7 @@ class ProbeTest(unittest.TestCase):
         releases.SEARCH_PROBES, releases.BICYCLE_PROBES, releases.GERMANY_BICYCLE_PROBES, releases.TILE_PROBES, releases.GERMANY_TRANSIT_PROBES = {}, [], [], [], []
         self.requests, self.cycled = [], [{"mode": "BICYCLE"}, {"mode": "RAIL"}, {"mode": "WALK"}]
         self.regional = [{"mode": "RAIL", "line": "RB26"}]
+        self.rented = []
         self.request_legs = [{"mode": "WALK"}, {"mode": "RAIL"}]
         self.car_status, self.car_steps = 200, [{"turn": "KEEP_RIGHT", "towards": "Frankfurt am Main", "ref": "A 3"}]
         releases.request = self.request
@@ -953,8 +959,60 @@ class ProbeTest(unittest.TestCase):
         self.requests.append(body)
         if path == "/route":
             return self.car_status, json.dumps({"steps": self.car_steps}).encode()
-        legs = self.cycled if body.get("bicycle") == "park" else self.regional if body.get("regionalOnly") else self.request_legs
+        legs = (self.cycled if body.get("bicycle") == "park" else self.rented if body.get("bicycle") == "rental" else self.regional if body.get("regionalOnly")
+                else self.request_legs)
         return 200, json.dumps({"connections": [{"legs": legs}]}).encode()
+
+    def offer(self, systems):
+        """rental-fetch's volume of the probed stack, as data_release finds it through docker volume inspect."""
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder)
+        for group, listed in systems.items():
+            (folder / group).mkdir()
+            (folder / group / "manifest.json").write_text(json.dumps({"systems": [{"id": system, "url": system} for system in listed]}))
+        inspected = []
+
+        def inspect(command, **options):
+            inspected.append(command)
+            return subprocess.CompletedProcess(command, 0, f"{folder}\n", "")
+        patcher = mock.patch.object(releases.subprocess, "run", inspect)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return inspected
+
+    def test_rental_bicycles_are_probed_now_and_one_trip_must_take_one(self):
+        rented = {**self.value, "transitRouter": "motis", "rental": {"attribution": "nextbike"}}
+        inspected = self.offer({"nextbike": ["nextbike_kg", "nextbike_bn"], "callabike": ["callabike"]})
+        self.rented = [{"mode": "WALK"}, {"mode": "BICYCLE", "rental": {"system": "KVB Rad"}}, {"mode": "WALK"}]
+        before = datetime.now(releases.BERLIN)
+        self.assertEqual([], releases.probe(1, rented, project="open-maps-validate"))
+        self.assertEqual(["docker", "volume", "inspect", "-f", "{{ .Mountpoint }}", "open-maps-validate_rental"], inspected[0])
+        asked = [body for body in self.requests if body.get("bicycle") == "rental"]
+        # Where the bicycles stand is only known now, not on the timetable's probe day.
+        self.assertEqual((50.923, before.date().isoformat()), (asked[0]["start"]["lat"], asked[0]["date"]))
+        self.assertLessEqual(abs(datetime.strptime(f"{asked[0]['date']} {asked[0]['time']}", "%Y-%m-%d %H:%M").replace(tzinfo=releases.BERLIN) - before),
+                             timedelta(minutes=2))
+        # MOTIS without the rental bicycles (#354) answers with walks and rides only; every trip is asked before failing.
+        self.rented = [{"mode": "WALK"}, {"mode": "TRAM"}, {"mode": "WALK"}]
+        self.requests.clear()
+        self.assertEqual(["rental: 3 systems offered, no rental bicycle on 3 trips"], releases.probe(1, rented, project="open-maps-validate"))
+        self.assertEqual(len(releases.RENTAL_PROBES), len([body for body in self.requests if body.get("bicycle") == "rental"]))
+        # Releases without rental bicycles are not asked.
+        self.requests.clear()
+        self.assertEqual([], releases.probe(1, {**self.value, "transitRouter": "motis"}))
+        self.assertFalse([body for body in self.requests if body.get("bicycle") == "rental"])
+
+    def test_rental_bicycles_wait_for_rental_fetch_and_are_not_probed_when_no_system_is_reachable(self):
+        rented = {**self.value, "transitRouter": "motis", "rental": {"attribution": "nextbike"}}
+        self.rented = [{"mode": "WALK"}]
+        # A fresh volume: rental-fetch has not listed anything yet, so the probe is tried again.
+        self.offer({})
+        self.assertEqual(["rental: rental-fetch has listed no systems yet"], releases.probe(1, rented))
+        # nextbike and Call a Bike unreachable: both groups list only the stand-in, nothing MOTIS could plan with.
+        self.offer({"nextbike": [rental.EMPTY], "callabike": [rental.EMPTY]})
+        self.requests.clear()
+        self.assertEqual([], releases.probe(1, rented))
+        self.assertFalse([body for body in self.requests if body.get("bicycle") == "rental"])
 
     def test_regional_only_is_probed_and_must_avoid_long_distance_trains(self):
         self.regional = [{"mode": "RAIL", "line": "RE5"}, {"mode": "RAIL", "line": "RE2"}]

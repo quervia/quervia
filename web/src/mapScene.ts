@@ -23,7 +23,20 @@ const FRAME_ROOM = { top: 40, bottom: 50, left: 40, right: 80 };
 const FRAME_ROOM_SHARE = 1 / 6;
 const FRAME_ROOM_LEAST = 8;
 /** A framed scene is never shown closer than this: a short walk would otherwise fill the screen with a few houses. */
-const FRAME_MAX_ZOOM = 17;
+export const CLOSE_ZOOM = 17;
+
+/** A source of data named in the map's attribution: its name, where it comes from and under which licence. */
+export interface Credit {
+  text: string;
+  link: string;
+  licence: string;
+}
+
+/** MapLibre shows a source's attribution as HTML; the parts are escaped, so a name can never become markup. */
+function attribution({ text, link, licence }: Credit): string {
+  const escape = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  return `<a href="${escape(link)}">${escape(text)}</a> (${escape(licence)})`;
+}
 
 /**
  * The map's own layers for the scene (#332): it owns their sources and layers, makes them again whenever the map's style is
@@ -31,7 +44,7 @@ const FRAME_MAX_ZOOM = 17;
  */
 export class MapScene {
   #scene = EMPTY_SCENE;
-  #credits = new Map<string, string>();
+  #credits = new Map<string, Credit>();
 
   constructor(private readonly map: SceneMap, private readonly colours: () => SceneColours) {
     map.on("style.load", () => this.#build());
@@ -47,8 +60,8 @@ export class MapScene {
    * Names a source of data the map uses in its attribution, with the map's own. The licence of DB-IP (CC BY 4.0) asks for that
    * where its data is used: once the map opened on the city it found (#186).
    */
-  credit(id: string, attribution: string) {
-    this.#credits.set(id, attribution);
+  credit(id: string, credit: Credit) {
+    this.#credits.set(id, credit);
     // Before the style has loaded, its "style.load" adds it with the rest.
     if (this.map.isStyleLoaded()) this.#addCredits();
   }
@@ -65,7 +78,7 @@ export class MapScene {
     const { clientWidth: width, clientHeight: height } = this.map.getContainer();
     const room = (size: number, wanted: number) => Math.max(FRAME_ROOM_LEAST, Math.min(wanted, size * FRAME_ROOM_SHARE));
     const padding = { top: room(height, FRAME_ROOM.top), bottom: room(height, FRAME_ROOM.bottom), left: room(width, FRAME_ROOM.left), right: room(width, FRAME_ROOM.right) };
-    this.map.fitBounds(bounds, { padding, maxZoom: FRAME_MAX_ZOOM });
+    this.map.fitBounds(bounds, { padding, maxZoom: CLOSE_ZOOM });
   }
 
   #draw() {
@@ -74,9 +87,9 @@ export class MapScene {
   }
 
   #addCredits() {
-    for (const [id, attribution] of this.#credits) {
+    for (const [id, credit] of this.#credits) {
       if (this.map.getSource(id)) continue;
-      this.map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution });
+      this.map.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] }, attribution: attribution(credit) });
       // A source shows its attribution only while a layer uses it.
       this.map.addLayer({ id, type: "circle", source: id });
     }

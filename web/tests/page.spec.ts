@@ -599,6 +599,26 @@ test.describe("bicycle route", () => {
     expect(view.zoom).toBeGreaterThanOrEqual(17);
   });
 
+  test("with reduced motion a turn in the list moves the map at once, without a flight (#333)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await searchPlaces(page);
+    await routes(page, () => ({ body: ROUTE }));
+    await serveTiles(page);
+    await openMap(page);
+    await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
+    await choose(page, "Start", "Zoo", /Kölner Zoo/);
+    const card = page.getByRole("region", { name: "Fahrradroute" });
+    await expect(card.getByRole("button", { name: /Links abbiegen/ })).toBeVisible();
+    await settled(page);
+
+    // MapLibre turns every move not marked essential into a jump here; the page marks none, so the turn is there at once.
+    await card.getByRole("button", { name: /Links abbiegen/ }).click();
+    const view = await mapState(page);
+    expect(view.moving).toBe(false);
+    expect(view.lat).toBeCloseTo(50.95, 3);
+    expect(view.lon).toBeCloseTo(6.965, 3);
+  });
+
   test("by car the tab appears where the service plans cars, and the turns name the motorway signs", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-11-26T21:00:00Z"));
     await page.route("**/api/status", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({

@@ -4,7 +4,8 @@ internet, takes no requests and sends nothing that depends on a user: the same f
 
 Layout, as MOTIS reads a GBFS directory: per group (nextbike, callabike) <RENTAL_DIR>/<group>/manifest.json lists the systems
 (Lamassu format), and each system has its own folder with gbfs.json and one <feed>.json per feed. A system whose station status is older than STALE_AFTER leaves
-the manifest, so MOTIS never sends anyone to bicycles that may long be gone."""
+the manifest, so MOTIS never sends anyone to bicycles that may long be gone. A group without any such system lists the stand-in
+EMPTY instead: MOTIS 2.11.4 stops updating rentals for good at a manifest without systems (#354)."""
 import gzip
 import io
 import json
@@ -33,6 +34,13 @@ GROUP = "nextbike"
 GROUPS = (GROUP, *FIXED)
 # The feeds MOTIS reads; system_hours, system_regions and system_pricing_plans stay out.
 FEEDS = ("system_information", "vehicle_types", "station_information", "station_status", "free_bike_status", "vehicle_status", "geofencing_zones")
+# The system a group lists when none of its own can be planned with: a folder with a system but no stations and no bicycles.
+# At a manifest without systems MOTIS 2.11.4 waits on an empty set of tasks that never ends, and with it every rental update
+# until the transit service restarts (#354: nobody got a rental bicycle for 25 hours). Fixed upstream after 2.11.4, in
+# update_aggregated_feed_provider_feeds. nextbike's systems are called nextbike_<domain>, Call a Bike's callabike.
+EMPTY = "keine"
+EMPTY_FEEDS = {"system_information": {"system_id": EMPTY, "language": "de", "name": "Keine Leihräder", "timezone": "Europe/Berlin"},
+               "station_information": {"stations": []}, "station_status": {"stations": []}}
 # Without these a system cannot be planned with; the others are optional.
 REQUIRED = ("system_information", "station_information", "station_status")
 # What changes by the minute; the rest (names, places, zones) at most hourly, whatever ttl a feed announces.
@@ -157,8 +165,16 @@ def discover(listing=None):
 
 
 def manifest(systems, now, group=GROUP):
-    return {"last_updated": int(now), "ttl": INTERVAL, "version": "2.3",
-            "systems": [{"id": system.id, "url": system.id} for system in systems.values() if system.group == group and system.usable(now)]}
+    listed = [system.id for system in systems.values() if system.group == group and system.usable(now)] or [EMPTY]
+    return {"last_updated": int(now), "ttl": INTERVAL, "version": "2.3", "systems": [{"id": system_id, "url": system_id} for system_id in listed]}
+
+
+def write_empty(folder, now):
+    """The stand-in's feeds as MOTIS reads them from a folder; it takes only the feed names from the discovery file."""
+    for name, data in EMPTY_FEEDS.items():
+        write_json(os.path.join(folder, f"{name}.json"), {"last_updated": int(now), "ttl": STATIC_INTERVAL, "version": "2.3", "data": data})
+    write_json(os.path.join(folder, "gbfs.json"), {"last_updated": int(now), "ttl": STATIC_INTERVAL, "version": "2.3",
+                                                   "data": {"de": {"feeds": [{"name": name, "url": f"{name}.json"} for name in EMPTY_FEEDS]}}})
 
 
 def round_trip(root, systems, now):
@@ -170,9 +186,13 @@ def round_trip(root, systems, now):
 
     with ThreadPoolExecutor(PARALLEL) as pool:
         list(pool.map(refresh, systems.values()))
-    # Every group gets its manifest, also an empty one, so MOTIS never reads a group's last systems after they went stale.
+    # Every group gets its manifest, also one without a system of its own, so MOTIS never reads a group's last systems after
+    # they went stale; then it lists the stand-in, whose files are there before the manifest names it.
     for group in GROUPS:
-        write_json(os.path.join(root, group, "manifest.json"), manifest(systems, now, group))
+        listed = manifest(systems, now, group)
+        if listed["systems"] == [{"id": EMPTY, "url": EMPTY}]:
+            write_empty(os.path.join(root, group, EMPTY), now)
+        write_json(os.path.join(root, group, "manifest.json"), listed)
 
 
 def keep_fetching(root, stopped, clock=time.time):

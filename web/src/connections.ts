@@ -1,18 +1,11 @@
 import type { Connection, Leg, Rental } from "./api";
 import { distanceLabel } from "./directions";
+import { el } from "./dom";
 import { edged, lineColors } from "./lines";
 import {
   bandPieces, cancelled, clock, delayLabel, endangeredConnection, lineLabel, liveSummary, modeLabel, onFoot, onStreet, punctuality, rented,
   rideMinutes, rides, stopLabel, transferAfter, transfers, wayNote,
 } from "./transit";
-
-/** Builds an element with a class and children; text children become text nodes, so nothing is read as HTML. */
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string | null, ...children: (Node | string | null)[]): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children.filter((child): child is Node | string => child !== null));
-  return node;
-}
 
 const hidden = (text: string) => el("span", "visually-hidden", text);
 

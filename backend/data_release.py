@@ -38,8 +38,10 @@ import zlib
 from datetime import date, datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import geoip
+import rental
 from protobuf import fields as protobuf_fields
 from release import LONG_DISTANCE_TRAIN, Release, write as write_manifest
 
@@ -168,6 +170,12 @@ GERMANY_TRANSIT_PROBES = [((50.9413, 6.9583), (48.1402, 11.5600)), ((50.7678, 6.
 # Bike & Ride (#78) on MOTIS releases: by bicycle from Köln-Lindenthal to a stop, then by train to Bonn Hbf. It needs MOTIS'
 # bicycle streets, which the walking probes above do not touch.
 BIKE_AND_RIDE_PROBES = [((50.9300, 6.9100), (50.7317, 7.0969))]
+# Rental bicycles (#354): short trips across cities with many nextbike and Call a Bike bicycles, where a rental bicycle is
+# quicker than the trams; a rental leg in any one of them proves that MOTIS plans with what rental-fetch offers. Asked for now,
+# because MOTIS only knows where the bicycles stand now. Köln-Sülz to the Messe (KVB Rad, Call a Bike), Frankfurt-Bornheim to
+# Bockenheim (Call a Bike) and Leipzig-Südvorstadt to Reudnitz (nextbike): each took one in three runs on 4.12.2026 at 20:08 to 20:14.
+RENTAL_PROBES = [((50.9230, 6.9300), (50.9470, 6.9830)), ((50.1300, 8.7100), (50.1200, 8.6500)), ((51.3200, 12.3700), (51.3350, 12.4100))]
+BERLIN = ZoneInfo("Europe/Berlin")
 # Köln Hbf to Frankfurt Hbf goes by ICE; regional only it must still be plannable and without any train LONG_DISTANCE_TRAIN
 # names; a regional-ticket IC may stay.
 REGIONAL_PROBES = [((50.9430, 6.9589), (50.1072, 8.6638))]
@@ -365,7 +373,7 @@ def request(port, path, body=None, timeout=60, token=None):
         return None, b""
 
 
-def probe(port, value, token=None, search=True):
+def probe(port, value, token=None, search=True, project=None):
     """Real public cases; returns the failures (empty when the release answers like a good one)."""
     failures = []
     for query, town in SEARCH_PROBES.items() if search else ():
@@ -403,6 +411,8 @@ def probe(port, value, token=None, search=True):
         connections = json.loads(body).get("connections", []) if status == 200 else []
         if not any(c["legs"][0]["mode"] == "BICYCLE" and any(leg["mode"] not in ("WALK", "BICYCLE") for leg in c["legs"]) for c in connections):
             failures.append(f"bike and ride {start} -> {destination} on {day}: {status}, none cycled to a ride")
+    if planned.rental:
+        failures += rental_failures(port, project, token)
     for start, destination in REGIONAL_PROBES:
         status, body = request(port, "/transit", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]},
                                                   "date": day.isoformat(), "time": "08:00", "regionalOnly": True}, token=token)
@@ -421,6 +431,39 @@ def probe(port, value, token=None, search=True):
     return failures
 
 
+def offered_rentals(project):
+    """The systems the stack's rental-fetch lists for MOTIS in its volume, without the stand-in it lists when it has none; None
+    while it has listed nothing yet."""
+    found = subprocess.run(["docker", "volume", "inspect", "-f", "{{ .Mountpoint }}", f"{project}_rental"], capture_output=True, text=True)
+    if found.returncode != 0 or not found.stdout.strip():
+        return None
+    systems = None
+    for group in rental.GROUPS:
+        try:
+            listed = json.loads((Path(found.stdout.strip()) / group / "manifest.json").read_text())["systems"]
+        except (OSError, ValueError, KeyError, TypeError):
+            continue
+        systems = (systems or []) + [system["id"] for system in listed if isinstance(system, dict) and system.get("id") not in (None, rental.EMPTY)]
+    return systems
+
+
+def rental_failures(port, project, token=None):
+    """MOTIS kept planning without rental bicycles for 25 hours although rental-fetch offered them (#354). Probed only when it
+    offers some: with nextbike and Call a Bike both unreachable there is nothing to plan with, and no reason to keep out a release."""
+    offered = offered_rentals(project or LIVE_PROJECT)
+    if offered is None:
+        return ["rental: rental-fetch has listed no systems yet"]
+    if not offered:
+        return []
+    now = datetime.now(BERLIN)
+    for start, destination in RENTAL_PROBES:
+        status, body = request(port, "/transit", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]},
+                                                  "date": now.date().isoformat(), "time": now.strftime("%H:%M"), "bicycle": "rental"}, timeout=120, token=token)
+        if status == 200 and any("rental" in leg for connection in json.loads(body).get("connections", []) for leg in connection["legs"]):
+            return []
+    return [f"rental: {len(offered)} systems offered, no rental bicycle on {len(RENTAL_PROBES)} trips"]
+
+
 def car_failures(port, token=None):
     failures, signposted = [], False
     for start, destination in CAR_PROBES:
@@ -436,12 +479,12 @@ def car_failures(port, token=None):
     return failures
 
 
-def wait_until_answering(port, value, timeout, token=None, search=True):
+def wait_until_answering(port, value, timeout, token=None, search=True, project=None):
     """The routers need a while to load their data; until then the probes fail, so keep trying until they pass or time runs out."""
     deadline = time.monotonic() + timeout
     while True:
         status, _ = request(port, "/health", timeout=5)
-        failures = probe(port, value, token, search) if status == 200 else [f"health: {status}"]
+        failures = probe(port, value, token, search, project) if status == 200 else [f"health: {status}"]
         if not failures or time.monotonic() > deadline:
             return failures
         time.sleep(15)
@@ -963,7 +1006,7 @@ def validate(release, timeout=900):
     started = time.monotonic()
     compose(VALIDATION_PROJECT, environment, "up", "-d", "--build", "--quiet-pull", *stack_services(value, search))
     try:
-        failures = wait_until_answering(VALIDATION_PORT, value, timeout, search=search)
+        failures = wait_until_answering(VALIDATION_PORT, value, timeout, search=search, project=VALIDATION_PROJECT)
     finally:
         compose(VALIDATION_PROJECT, environment, "down")
     value["validation"] = {"at": datetime.now(timezone.utc).isoformat(), "passed": not failures, "failures": failures,
@@ -983,7 +1026,7 @@ def switch(release, timeout, token):
     # Services the previous release ran and this one does not: the car graph or rental bicycles.
     unused = [name for name in ("car", "rental-fetch") if name not in services]
     compose(LIVE_PROJECT, compose_environment(release, LIVE_PORT), "rm", "--stop", "--force", *unused)
-    return wait_until_answering(LIVE_PORT, manifest(release), timeout, token), round(time.monotonic() - started)
+    return wait_until_answering(LIVE_PORT, manifest(release), timeout, token, project=LIVE_PROJECT), round(time.monotonic() - started)
 
 
 def activate(release, timeout=900, require_validation=True):

@@ -1,4 +1,5 @@
 import type { PlaceDetails } from "./api";
+import { el, icon } from "./dom";
 import { OpeningHours, localTime, openStateShort, openStateText, openWithoutWarning, type LocalTime } from "./hours";
 import { wallOf } from "./transit";
 
@@ -7,28 +8,6 @@ import { wallOf } from "./transit";
  * opening hours with today's state, wheelchair access, phone and website, as far as OSM has them. Phone and website open only on
  * a click, in the phone or browser; the page itself still talks only to the own service.
  */
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string | null, ...children: (Node | string | null)[]): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.append(...children.filter((child): child is Node | string => child !== null));
-  return node;
-}
-
-const SVG = "http://www.w3.org/2000/svg";
-
-/** A line icon as the app's Glyphs: drawn in the text colour, hidden from screen readers. */
-function icon(...shapes: [string, Record<string, string>][]): SVGSVGElement {
-  const svg = document.createElementNS(SVG, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  for (const [tag, attributes] of shapes) {
-    const shape = document.createElementNS(SVG, tag);
-    for (const [name, value] of Object.entries(attributes)) shape.setAttribute(name, value);
-    svg.append(shape);
-  }
-  return svg;
-}
 
 const clockIcon = () => icon(["circle", { cx: "12", cy: "12", r: "8.5" }], ["path", { d: "M12 7.5V12l3 2" }]);
 const wheelchairIcon = () =>

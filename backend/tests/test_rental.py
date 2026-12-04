@@ -156,10 +156,34 @@ class RentalFetchTest(unittest.TestCase):
         self.assertEqual(["nextbike_kg"], [s["id"] for s in self.read("manifest.json")["systems"]])
         self.assertFalse((self.root / "nextbike" / "nextbike_bn" / "gbfs.json").exists())
 
-    def test_nothing_reachable_still_gives_motis_an_empty_manifest(self):
+    def test_a_group_without_systems_lists_a_stand_in_without_bicycles(self):
+        # MOTIS 2.11.4 stops updating rentals for good at a manifest without systems (#354), so none is ever written.
         rental.round_trip(str(self.root), {}, 1000)
-        self.assertEqual([], self.read("manifest.json")["systems"])
-        self.assertEqual([], json.loads((self.root / "callabike" / "manifest.json").read_text())["systems"])
+        for group in rental.GROUPS:
+            folder = self.root / group
+            self.assertEqual([{"id": "keine", "url": "keine"}], json.loads((folder / "manifest.json").read_text())["systems"])
+            feeds = json.loads((folder / "keine" / "gbfs.json").read_text())["data"]["de"]["feeds"]
+            self.assertEqual({"system_information", "station_information", "station_status"}, {feed["name"] for feed in feeds})
+            # MOTIS reads each named feed from the file next to the discovery file; the stand-in has no station and no bicycle.
+            for feed in feeds:
+                data = json.loads((folder / "keine" / f"{feed['name']}.json").read_text())["data"]
+                self.assertEqual([], data.get("stations", []))
+                self.assertNotIn("bikes", data)
+            self.assertEqual("keine", json.loads((folder / "keine" / "system_information.json").read_text())["data"]["system_id"])
+
+    def test_the_stand_in_leaves_as_soon_as_a_system_can_be_planned_with_and_comes_back_when_none_can(self):
+        systems = rental.discover()
+        rental.round_trip(str(self.root), systems, 1000)
+        self.assertEqual(["nextbike_kg", "nextbike_bn"], [s["id"] for s in self.read("manifest.json")["systems"]])
+        self.assertFalse((self.root / "nextbike" / "keine").exists())
+        # Call a Bike is a group of one: when its station status is too old, the group would have no system at all.
+        del self.upstream.files[f"{CALLABIKE}/station_status"]
+        rental.round_trip(str(self.root), systems, 1400)
+        self.assertEqual([{"id": "keine", "url": "keine"}], json.loads((self.root / "callabike" / "manifest.json").read_text())["systems"])
+        self.assertEqual(["nextbike_kg", "nextbike_bn"], [s["id"] for s in self.read("manifest.json")["systems"]])
+        self.upstream.files[f"{CALLABIKE}/station_status"] = {"last_updated": 1796108640, "ttl": 0, "data": {"name": "station_status"}}
+        rental.round_trip(str(self.root), systems, 1460)
+        self.assertEqual([{"id": "callabike", "url": "callabike"}], json.loads((self.root / "callabike" / "manifest.json").read_text())["systems"])
 
 
 class GetTest(unittest.TestCase):

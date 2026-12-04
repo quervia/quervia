@@ -162,13 +162,21 @@ describe("map adapter", () => {
   test("a credited source shows its attribution, also after a style change", () => {
     const stub = stubMap();
     const scene = new MapScene(stub.map, colours);
-    scene.credit("geoip", "IP Geolocation by DB-IP (CC BY 4.0)");
+    scene.credit("geoip", { text: "IP Geolocation by DB-IP", link: "https://db-ip.com", licence: "CC BY 4.0" });
     expect(stub.sources.has("geoip")).toBe(false);
     stub.newStyle();
-    expect(stub.sources.get("geoip")?.attribution).toBe("IP Geolocation by DB-IP (CC BY 4.0)");
+    expect(stub.sources.get("geoip")?.attribution).toBe('<a href="https://db-ip.com">IP Geolocation by DB-IP</a> (CC BY 4.0)');
     expect(stub.layers).toContain("geoip");
     stub.newStyle();
     expect(stub.sources.has("geoip")).toBe(true);
+  });
+
+  test("a credit's parts are text, never markup", () => {
+    const stub = stubMap();
+    const scene = new MapScene(stub.map, colours);
+    stub.newStyle();
+    scene.credit("odd", { text: "<b>A & B</b>", link: 'https://example.org/?a="1"', licence: "CC0" });
+    expect(stub.sources.get("odd")?.attribution).toBe('<a href="https://example.org/?a=&#34;1&#34;">&#60;b&#62;A &#38; B&#60;/b&#62;</a> (CC0)');
   });
 
   test("framing holds the lines and both points, with room for the controls, never closer than zoom 17", () => {

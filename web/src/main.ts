@@ -7,7 +7,8 @@ import {
 } from "./api";
 import { connectionRow, pendingRow, tripView } from "./connections";
 import { TransitSearch, type TransitChange } from "./transitSearch";
-import { MapScene } from "./mapScene";
+import { button, el, icon, required } from "./dom";
+import { CLOSE_ZOOM, MapScene } from "./mapScene";
 import { sceneOf, type Scene } from "./scene";
 import { answerView, columnView, modeFields, type Mode, type Planned } from "./view";
 import { ServiceError } from "./failures";
@@ -29,7 +30,15 @@ const SUGGEST_FROM = 3;
 const SEARCH_FROM = 2;
 const SUGGEST_PAUSE_MS = 300;
 const LOCATE_ZOOM = 15;
-const STEP_ZOOM = 17;
+/** A step of a route is shown as close as a framed route at most. */
+const STEP_ZOOM = CLOSE_ZOOM;
+/** The state of today's opening hours moves on with the clock; checked this often. */
+const HOURS_REFRESH_MS = 30_000;
+/** A position less accurate than this opens the map on its area, not on the street. */
+const ROUGH_FIX_METRES = 500;
+/** Metres per degree, close enough for a distance label (as the app's metersBetween): of longitude at the equator, of latitude. */
+const METRES_PER_DEGREE_LON = 111_320;
+const METRES_PER_DEGREE_LAT = 110_574;
 
 type Target = "start" | "destination";
 type Street = Exclude<Mode, "transit">;
@@ -40,11 +49,12 @@ interface RouteAnswer {
   failure: ServiceError | null;
   request: AbortController | null;
 }
-const answer = (): RouteAnswer => ({ loading: false, route: null, failure: null, request: null });
+const unasked = (): RouteAnswer => ({ loading: false, route: null, failure: null, request: null });
 /** The time choice for transit, as the app's TransitTime; a planned time is kept as the wall-clock time chosen and its instant. */
 type TransitTime = { kind: "now" } | { kind: "depart" | "arrive"; wall: Wall; at: number };
 
-const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+/** An element of index.html by id; a missing one stops the script at once with its name, instead of failing later on null. */
+const element = <T extends HTMLElement>(id: string) => required(document.getElementById(id), `#${id}`) as T;
 const inputs: Record<Target, HTMLInputElement> = { start: element("start-query"), destination: element("query") };
 const searchForm = element<HTMLFormElement>("search-form");
 const searchMessage = element<HTMLDivElement>("search-message");
@@ -81,6 +91,13 @@ const copyButton = element<HTMLButtonElement>("copy-link");
 const copyStatus = element<HTMLSpanElement>("copy-status");
 const sheet = element<HTMLDivElement>("sheet");
 const modeTabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab][data-mode]")];
+/** Each mode's field with the places for its duration, looked up once. */
+const modeFieldsOf = Object.fromEntries((["transit", "bicycle", "car"] as const).map((mode) => {
+  const tab = required(modeTabs.find((it) => it.dataset.mode === mode), `mode field "${mode}"`);
+  return [mode, { tab, time: required(tab.querySelector(".time"), `.time in the "${mode}" field`), said: required(tab.querySelector(".time-said"), `.time-said in the "${mode}" field`) }];
+})) as Record<"transit" | "bicycle" | "car", { tab: HTMLButtonElement; time: Element; said: Element }>;
+const modeList = required(modeTabs[0]?.parentElement, "list of mode fields");
+const panel = required(document.querySelector(".panel"), ".panel");
 const transitHeader = element<HTMLDivElement>("transit-header");
 const timeButton = element<HTMLButtonElement>("time-button");
 const regionalOnlyButton = element<HTMLButtonElement>("regional-only");
@@ -143,10 +160,7 @@ map.addControl(new NavigationControl({ showCompass: false }), "bottom-right");
 map.addControl(
   {
     onAdd: () => {
-      const box = document.createElement("div");
-      box.className = "maplibregl-ctrl locate-control";
-      box.append(locateButton);
-      return box;
+      return el("div", "maplibregl-ctrl locate-control", locateButton);
     },
     onRemove: () => {},
   },
@@ -176,7 +190,7 @@ const plan = {
   /** Start and destination are open as fields although both are chosen (from the header, #232). */
   editing: false,
   /** All three modes are asked for together (#232, as the app's #209); switching only shows another answer. */
-  routes: { bicycle: answer(), car: answer() } as Record<Street, RouteAnswer>,
+  routes: { bicycle: unasked(), car: unasked() } as Record<Street, RouteAnswer>,
   /** The row under the pointer or the keyboard: the map shows it while the list is shown. */
   pointed: null as Connection | null,
   /** Rides of the open trip whose passed stops are shown. */
@@ -235,6 +249,13 @@ const placeEndpoint = (place: ShownPlace): Endpoint => ({
 
 let position: GeolocationCoordinates | null = null;
 let dataStatus: DataStatus | null = null;
+/** Favourites and recent destinations of this browser; [storing] is false where the browser keeps nothing. */
+let saved: SavedDestinations = loadSaved();
+let storing = true;
+/** The own position: the browser's watch, whether the person asked for it, and whether the next fix centres the map. */
+let watch: number | null = null;
+let wanted = false;
+let centerOnFix = false;
 
 // --- Own overlays: route, start and destination, own position; re-added whenever the style changes (light/dark) ----
 
@@ -300,7 +321,7 @@ function measureBars() {
   root.setProperty("--content-h", height(content));
   root.setProperty("--modes-h", height(modesBar));
 }
-new ResizeObserver(measureBars).observe(document.querySelector(".panel")!);
+new ResizeObserver(measureBars).observe(panel);
 for (const box of [searchForm, routeBar, placeBar, modesBar, content]) new ResizeObserver(measureBars).observe(box);
 phone.addEventListener("change", measureBars);
 
@@ -315,11 +336,9 @@ function say(box: HTMLElement, text: string, error = false, action?: Action) {
   box.textContent = text;
   box.classList.toggle("error", error);
   if (action) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = action.label;
-    button.addEventListener("click", action.run);
-    box.append(button);
+    const next = button(null, action.label);
+    next.addEventListener("click", action.run);
+    box.append(next);
   }
 }
 
@@ -329,7 +348,8 @@ const retryWith = (run: () => void): Action => ({ label: "Erneut versuchen", run
 let pause: number | undefined;
 let pending: AbortController | null = null;
 let searchTarget: Target = "destination";
-let shown = { target: "destination" as Target, text: "" };
+/** The field and text whose hits the list shows; Enter on the same text keeps them instead of searching again. */
+let searched = { target: "destination" as Target, text: "" };
 
 function near(): Point {
   if (position) return { lat: position.latitude, lon: position.longitude };
@@ -360,12 +380,12 @@ async function find(target: Target, text: string) {
     const places = await search(text, near(), controller.signal);
     if (pending !== controller) return;
     pending = null;
-    shown = { target, text };
+    searched = { target, text };
     showResults(target, text, places);
   } catch (error) {
     if (pending !== controller || (error as Error).name === "AbortError") return;
     pending = null;
-    shown = { target, text: "" };
+    searched = { target, text: "" };
     closeResults();
     const failure = ServiceError.of(error, "search");
     say(searchMessage, failure.message, true, failure.recovery === "retry" ? retryWith(() => find(target, text)) : undefined);
@@ -381,16 +401,9 @@ function showResults(target: Target, text: string, places: Place[]) {
   }
   say(searchMessage, places.length === 1 ? "1 Treffer" : `${places.length} Treffer`);
   for (const place of places) {
-    const item = document.createElement("li");
-    const button = document.createElement("button");
-    button.type = "button";
-    const name = document.createElement("span");
-    name.textContent = place.name;
-    const details = document.createElement("span");
-    details.className = "muted";
-    details.textContent = [placeKind(place.category, place.type), place.locality].filter(Boolean).join(" · ");
-    button.append(name, document.createElement("br"), details);
-    button.addEventListener("click", (event) => {
+    const hit = button(null,
+      el("span", null, place.name), el("br", null), el("span", "muted", [placeKind(place.category, place.type), place.locality].filter(Boolean).join(" · ")));
+    hit.addEventListener("click", (event) => {
       // Straight into the planning (#228); the place stays a click away through the line above the answer.
       const chosen = shownPlace(place);
       if (target === "destination") chosenPlace = chosen;
@@ -398,8 +411,7 @@ function showResults(target: Target, text: string, places: Place[]) {
       // From the keyboard the focus goes on, since the hit itself goes away.
       if (event.detail === 0) focusNext();
     });
-    item.append(button);
-    results.append(item);
+    results.append(el("li", null, hit));
   }
   // A search field may not say "expanded" (axe: aria-allowed-attr); the hits are announced through the status line instead.
   results.hidden = false;
@@ -416,7 +428,7 @@ for (const target of ["start", "destination"] as const) {
       cancelSearch();
       closeResults();
       say(searchMessage, "");
-      shown = { target, text: "" };
+      searched = { target, text: "" };
       return;
     }
     pause = window.setTimeout(() => find(target, text), SUGGEST_PAUSE_MS);
@@ -437,7 +449,7 @@ for (const target of ["start", "destination"] as const) {
 /** Enter searches at once; hits already shown for exactly this text stay. */
 function searchNow(target: Target) {
   const text = inputs[target].value.trim();
-  if (text.length < SEARCH_FROM || (shown.target === target && text === shown.text && !results.hidden)) return;
+  if (text.length < SEARCH_FROM || (searched.target === target && text === searched.text && !results.hidden)) return;
   find(target, text);
 }
 
@@ -503,13 +515,13 @@ function render() {
   for (const [name, on] of Object.entries(column.body)) document.body.classList.toggle(name, on);
 
   for (const field of modeFields(now)) {
-    const tab = modeTab(field.mode);
+    const { tab, time, said } = modeFieldsOf[field.mode];
     tab.hidden = field.hidden;
     tab.setAttribute("aria-selected", String(field.selected));
     // Only the chosen field is in the Tab order; the arrow keys move between them.
     tab.tabIndex = field.selected ? 0 : -1;
-    tab.querySelector(".time")!.textContent = field.time;
-    tab.querySelector(".time-said")!.textContent = field.said;
+    time.textContent = field.time;
+    said.textContent = field.said;
   }
   transitHeader.hidden = plan.mode !== "transit" || now.tripOpen;
 
@@ -536,8 +548,6 @@ function showMessage(message: NonNullable<ReturnType<typeof answerView>["message
   planMessage.dataset.said = key;
 }
 
-const modeTab = (mode: Mode) => modeTabs.find((tab) => tab.dataset.mode === mode)!;
-
 function showLocating(on: boolean) {
   locatingStart = on;
   usePositionButton.disabled = on;
@@ -548,7 +558,7 @@ function showLocating(on: boolean) {
 function clearResults() {
   for (const mode of ["bicycle", "car"] as const) {
     plan.routes[mode].request?.abort();
-    plan.routes[mode] = answer();
+    plan.routes[mode] = unasked();
   }
   clearTransit();
 }
@@ -583,7 +593,7 @@ function setEndpoint(target: Target, endpoint: Endpoint) {
   showFavorite();
   plan.selection = target === "destination" && !plan.start ? "start" : "destination";
   for (const kind of ["start", "destination"] as const) inputs[kind].value = plan[kind]?.label ?? "";
-  shown = { target, text: "" };
+  searched = { target, text: "" };
   render();
   drawOverlays();
   showShare();
@@ -614,7 +624,7 @@ function reset() {
   plan.editing = false;
   plan.selection = "destination";
   for (const input of Object.values(inputs)) input.value = "";
-  shown = { target: "destination", text: "" };
+  searched = { target: "destination", text: "" };
   say(searchMessage, "");
   say(planMessage, "");
   // Also the modes lose the closed route's durations (#337).
@@ -627,7 +637,7 @@ function reset() {
 
 /** Where the keyboard goes once both points are chosen and the fields give way to the header: the chosen mode. */
 function focusNext() {
-  if (plan.start && plan.destination) modeTabs.find((tab) => tab.tabIndex === 0)!.focus();
+  if (plan.start && plan.destination) modeFieldsOf[plan.mode].tab.focus();
   else inputs[plan.selection].focus();
 }
 
@@ -772,7 +782,8 @@ function placeInSight(place: Point) {
   const at = map.project([place.lon, place.lat]);
   const margin = 40;
   if (at.x < margin || at.y < margin || at.x > box.clientWidth - margin || at.y > box.clientHeight - margin) {
-    map.easeTo({ center: [place.lon, place.lat], duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 400 });
+    // Under prefers-reduced-motion MapLibre makes every move without "essential" a jump, so no own check is needed.
+    map.easeTo({ center: [place.lon, place.lat], duration: 400 });
   }
 }
 
@@ -846,11 +857,7 @@ element("close-place").addEventListener("click", () => closePlace(true));
 placeRoute.addEventListener("click", usePlace);
 placeLine.addEventListener("click", showDestinationPlace);
 placeFavorite.addEventListener("click", () => {
-  if (!placeView) return;
-  const endpoint = placeEndpoint(placeView.place);
-  updateSaved((current) => (isFavorite(current, endpoint) ? withoutFavorite(current, endpoint) : withFavorite(current, endpoint)));
-  showFavorite();
-  showPlaceFavorite();
+  if (placeView) toggleFavorite(placeEndpoint(placeView.place));
 });
 for (const box of [placeBar, placeSection]) {
   box.addEventListener("keydown", (event) => {
@@ -861,18 +868,16 @@ for (const box of [placeBar, placeSection]) {
 window.setInterval(() => {
   if (placeView) showPlace();
   if (!placeLine.hidden) showPlaceLine();
-}, 30_000);
+}, HOURS_REFRESH_MS);
 
 /** Metres between two points, close enough for a distance label (as the app's metersBetween). */
 function metresBetween(a: Point, b: Point): number {
-  const x = (b.lon - a.lon) * 111_320 * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
-  const y = (b.lat - a.lat) * 110_574;
+  const x = (b.lon - a.lon) * METRES_PER_DEGREE_LON * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+  const y = (b.lat - a.lat) * METRES_PER_DEGREE_LAT;
   return Math.hypot(x, y);
 }
 
 // --- Favourites and recent destinations, only in this browser (as the app's SavedDestinations) --------------------------
-let saved: SavedDestinations = loadSaved();
-let storing = true;
 
 function updateSaved(change: (current: SavedDestinations) => SavedDestinations) {
   saved = change(saved);
@@ -881,13 +886,10 @@ function updateSaved(change: (current: SavedDestinations) => SavedDestinations) 
 }
 
 function placeButton(endpoint: Endpoint, kind: "favorite" | "recent"): HTMLButtonElement {
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `place ${kind}`;
-  button.textContent = endpoint.label;
+  const choose = button(`place ${kind}`, endpoint.label);
   // From the keyboard (no pointer, detail 0) the focus goes on to the field still to fill, since the button itself goes away.
-  button.addEventListener("click", (event) => chooseSaved(endpoint, event.detail === 0));
-  return button;
+  choose.addEventListener("click", (event) => chooseSaved(endpoint, event.detail === 0));
+  return choose;
 }
 
 /** A saved destination is planned through the same path as a search hit, as the app's chooseSaved. */
@@ -896,15 +898,17 @@ function chooseSaved(endpoint: Endpoint, keyboard: boolean) {
   if (keyboard) focusNext();
 }
 
+/** The star of the planning and of the place: both show the same favourites, so both follow. */
+function toggleFavorite(endpoint: Endpoint) {
+  updateSaved((current) => (isFavorite(current, endpoint) ? withoutFavorite(current, endpoint) : withFavorite(current, endpoint)));
+  showPlaceFavorite();
+}
+
 function showSaved() {
   favoritesList.replaceChildren(...saved.favorites.map((favorite) => {
-    const item = document.createElement("li");
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "remove";
+    const remove = button("remove", icon(["path", { d: "M6 6l12 12M18 6L6 18" }]));
     remove.setAttribute("aria-label", `${favorite.label} aus Favoriten entfernen`);
     remove.title = "Aus Favoriten entfernen";
-    remove.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>';
     remove.addEventListener("click", () => {
       const index = saved.favorites.indexOf(favorite);
       updateSaved((current) => withoutFavorite(current, favorite));
@@ -912,14 +916,9 @@ function showSaved() {
       const buttons = favoritesList.querySelectorAll<HTMLButtonElement>("button.remove");
       (buttons[Math.min(index, buttons.length - 1)] ?? inputs.destination).focus();
     });
-    item.append(placeButton(favorite, "favorite"), remove);
-    return item;
+    return el("li", null, placeButton(favorite, "favorite"), remove);
   }));
-  recentsList.replaceChildren(...saved.recents.map((recent) => {
-    const item = document.createElement("li");
-    item.append(placeButton(recent, "recent"));
-    return item;
-  }));
+  recentsList.replaceChildren(...saved.recents.map((recent) => el("li", null, placeButton(recent, "recent"))));
   noFavorites.hidden = saved.favorites.length > 0;
   favoritesList.hidden = saved.favorites.length === 0;
   noRecents.hidden = saved.recents.length > 0;
@@ -945,9 +944,7 @@ clearRecentsButton.addEventListener("click", () => {
   inputs.destination.focus();
 });
 favoriteButton.addEventListener("click", () => {
-  const destination = plan.destination;
-  if (!destination) return;
-  updateSaved((current) => (isFavorite(current, destination) ? withoutFavorite(current, destination) : withFavorite(current, destination)));
+  if (plan.destination) toggleFavorite(plan.destination);
 });
 showSaved();
 
@@ -1002,11 +999,11 @@ function selectMode(mode: Mode) {
 
 for (const tab of modeTabs) tab.addEventListener("click", () => selectMode(tab.dataset.mode as Mode));
 // Arrow keys move between the tabs, as in any tab list.
-modeTabs[0].parentElement!.addEventListener("keydown", (event) => {
-  const shown = modeTabs.filter((tab) => !tab.hidden);
-  const index = shown.indexOf(document.activeElement as HTMLButtonElement);
+modeList.addEventListener("keydown", (event) => {
+  const visible = modeTabs.filter((tab) => !tab.hidden);
+  const index = visible.indexOf(document.activeElement as HTMLButtonElement);
   if (index < 0 || (event.key !== "ArrowRight" && event.key !== "ArrowLeft")) return;
-  const next = shown[(index + (event.key === "ArrowRight" ? 1 : shown.length - 1)) % shown.length];
+  const next = visible[(index + (event.key === "ArrowRight" ? 1 : visible.length - 1)) % visible.length];
   next.focus();
   next.click();
   event.preventDefault();
@@ -1061,12 +1058,12 @@ function openTimeForm(open: boolean) {
   if (!open) return;
   const time = plan.time;
   const wall = time.kind === "now" ? wallOf(Date.now()) : time.wall;
-  timeForm.querySelector<HTMLInputElement>(`input[name=time-kind][value=${time.kind}]`)!.checked = true;
+  required(timeForm.querySelector<HTMLInputElement>(`input[name=time-kind][value=${time.kind}]`), `time choice "${time.kind}"`).checked = true;
   timeDate.value = wall.date;
   timeTime.value = wall.time;
   timeError.hidden = true;
   showTimeFields();
-  timeForm.querySelector<HTMLInputElement>("input[name=time-kind]:checked")!.focus();
+  timeForm.querySelector<HTMLInputElement>("input[name=time-kind]:checked")?.focus();
 }
 
 timeButton.addEventListener("click", () => openTimeForm(timeForm.hidden !== false));
@@ -1192,23 +1189,13 @@ function showRoute(route: BicycleRoute, now: Date) {
   const steps: RouteStep[] = [...route.steps, { turn: "ARRIVE", street: null, at: last, meters: 0 }];
   stepsList.replaceChildren(
     ...steps.map((step) => {
-      const item = document.createElement("li");
-      const button = document.createElement("button");
-      button.type = "button";
-      const text = document.createElement("span");
-      text.textContent = instruction(step);
-      button.append(text);
-      // What follows the manoeuvre: how far to ride before the next one.
-      if (step.turn !== "ARRIVE") {
-        const distance = document.createElement("span");
-        distance.className = "muted";
-        distance.textContent = distanceLabel(step.meters);
-        button.append(distance);
-      }
-      button.title = "Auf der Karte zeigen";
-      button.addEventListener("click", () => map.flyTo({ center: step.at, zoom: Math.max(map.getZoom(), STEP_ZOOM) }));
-      item.append(button);
-      return item;
+      const show = button(null,
+        el("span", null, instruction(step)),
+        // What follows the manoeuvre: how far to ride before the next one.
+        step.turn !== "ARRIVE" ? el("span", "muted", distanceLabel(step.meters)) : null);
+      show.title = "Auf der Karte zeigen";
+      show.addEventListener("click", () => map.flyTo({ center: step.at, zoom: Math.max(map.getZoom(), STEP_ZOOM) }));
+      return el("li", null, show);
     }),
   );
   routeCard.hidden = false;
@@ -1307,10 +1294,10 @@ function showList() {
   const all = [...connections, ...suggestions];
   const liveColumn = all.some((connection) => punctuality(connection) !== null);
   // The tint links the row to the map; with a single row there is nothing to tell apart.
-  const shown = all.length > 1 ? shownConnection() : null;
+  const marked = all.length > 1 ? shownConnection() : null;
   const row = (connection: Connection, note: string | null = null) => {
     const item = connectionRow(connection, {
-      reference: found.query?.at ?? 0, shown: connection === shown, liveColumn, dark: darkScheme.matches, note,
+      reference: found.query?.at ?? 0, shown: connection === marked, liveColumn, dark: darkScheme.matches, note,
       open: () => openTrip(connection), point: (on) => pointAt(on ? connection : null),
     });
     rows.set(connection, item);
@@ -1359,8 +1346,8 @@ function pointAt(connection: Connection | null) {
   // Leaving a row only returns to the first one when no other row took over.
   plan.pointed = connection;
   drawOverlays();
-  const shown = rows.size > 1 ? shownConnection() : null;
-  for (const [listed, item] of rows) item.classList.toggle("shown", listed === shown);
+  const marked = rows.size > 1 ? shownConnection() : null;
+  for (const [listed, item] of rows) item.classList.toggle("shown", listed === marked);
 }
 
 /** Opens a connection as the trip in the column, framed on the map; the list keeps its place for the way back. */
@@ -1431,9 +1418,6 @@ refreshStatus();
 render();
 
 // --- Own position: only after a click, only while the page is visible --------------------------------------------
-let watch: number | null = null;
-let wanted = false;
-let centerOnFix = false;
 
 function showPositionMessage(text: string) {
   positionMessage.textContent = text;
@@ -1508,7 +1492,7 @@ document.addEventListener("visibilitychange", () => {
 // With the position allowed before, the browser's last position (up to a day old) or a new one; otherwise, or when there is
 // none, the city the own service finds for the connection's IP address. Never once the map was moved by hand or something
 // is planned.
-const GEOIP_ATTRIBUTION = '<a href="https://db-ip.com">IP Geolocation by DB-IP</a> (CC BY 4.0)';
+const GEOIP_CREDIT = { text: "IP Geolocation by DB-IP", link: "https://db-ip.com", licence: "CC BY 4.0" };
 const AREA_ZOOM = 13;
 const ROUGH_ZOOM = 11;
 let startViewOpen = true;
@@ -1518,9 +1502,7 @@ function startAt(point: Point, zoom: number, rough = false) {
   if (!startViewOpen || plan.start || plan.destination) return;
   startViewOpen = false;
   map.jumpTo({ center: [point.lon, point.lat], zoom });
-  if (rough) {
-    mapScene.credit("geoip", GEOIP_ATTRIBUTION);
-  }
+  if (rough) mapScene.credit("geoip", GEOIP_CREDIT);
 }
 
 async function showWhereThePersonIs() {
@@ -1530,7 +1512,7 @@ async function showWhereThePersonIs() {
     : false;
   if (!allowed) return rough();
   navigator.geolocation.getCurrentPosition(
-    (fix) => startAt({ lat: fix.coords.latitude, lon: fix.coords.longitude }, fix.coords.accuracy > 500 ? AREA_ZOOM : LOCATE_ZOOM),
+    (fix) => startAt({ lat: fix.coords.latitude, lon: fix.coords.longitude }, fix.coords.accuracy > ROUGH_FIX_METRES ? AREA_ZOOM : LOCATE_ZOOM),
     () => { void rough(); },
     { maximumAge: 24 * 60 * 60_000, timeout: 10_000 },
   );

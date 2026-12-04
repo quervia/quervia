@@ -92,5 +92,8 @@ if git -C "$TARGET" diff --cached --quiet; then
   echo "export-public: keine Änderung gegenüber dem öffentlichen Stand"
   exit 0
 fi
-git -C "$TARGET" commit -q -m "Sync with internal ${SHA:0:12}" -m "$(git log -1 --format=%s "$SHA")"
+# A merge of a pull request says "Merge pull request #n from <branch>" in its subject; its title is the body's first line.
+SUBJECT=$(git log -1 --format=%s "$SHA")
+case "$SUBJECT" in "Merge pull request "*) SUBJECT=$(git log -1 --format=%b "$SHA" | sed -n '/./{p;q;}') ;; esac
+git -C "$TARGET" commit -q -m "Sync with internal ${SHA:0:12}" ${SUBJECT:+-m "$SUBJECT"}
 echo "export-public: Commit $(git -C "$TARGET" rev-parse --short HEAD) in $TARGET (noch nicht gepusht)"

@@ -1478,6 +1478,10 @@ def rough_place(forwarded):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # Seconds a connection may stay silent while the gateway reads a request or writes its answer (#321). Without it a
+    # request that announces a body and never sends it holds its thread for good, and every connection gets one.
+    timeout = 15
+
     # Never call the default HTTP access logger: request paths can contain viewed tile coordinates.
     def log_message(self, *_):
         pass

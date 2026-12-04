@@ -3,9 +3,11 @@ import gzip
 import io
 import json
 import re
+import socket
 import sys
 import tempfile
 import threading
+import time
 import urllib.parse
 import unittest
 import urllib.error
@@ -847,6 +849,34 @@ class PlanningEndpointTest(GatewayTestCase):
         latest, planned = (request["variables"] for request in self.upstream_requests)
         self.assertEqual(("2026-11-19", "23:45", True), (latest["date"], latest["time"], latest["arriveBy"]))
         self.assertEqual(("2026-12-31", "00:05", False), (planned["date"], planned["time"], planned["arriveBy"]))
+
+
+class StalledRequestTest(GatewayTestCase):
+    """A request that announces a body and never sends it must not hold a gateway thread for good (#321)."""
+
+    def setUp(self):
+        super().setUp()
+        self.timeout, server.Handler.timeout = server.Handler.timeout, 0.3
+
+    def tearDown(self):
+        server.Handler.timeout = self.timeout
+        super().tearDown()
+
+    def test_a_stalled_body_is_dropped_and_planning_goes_on(self):
+        stalled = socket.create_connection(("127.0.0.1", self.gateway.server_port))
+        self.addCleanup(stalled.close)
+        stalled.sendall(b"POST /search HTTP/1.1\r\nHost: gateway\r\nContent-Length: 100\r\nX-Forwarded-For: 203.0.113.7\r\n\r\n{")
+        stalled.settimeout(5)
+        started = time.monotonic()
+        # The gateway closes the connection without an answer once the timeout passed: recv() then returns b"".
+        self.assertEqual(b"", stalled.recv(1024))
+        self.assertLess(time.monotonic() - started, 3)
+        self.assertEqual([], self.search_requests)
+        self.assertEqual(200, self.post({"query": "Dom"}, "/search", "203.0.113.7")[0])
+        self.assertEqual(1, len(self.search_requests))
+
+    def test_the_timeout_holds_in_the_running_gateway(self):
+        self.assertEqual(15, self.timeout)
 
 
 class RateLimitTest(GatewayTestCase):

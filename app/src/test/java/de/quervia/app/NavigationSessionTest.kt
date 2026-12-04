@@ -64,13 +64,13 @@ class NavigationSessionTest {
 
     @Test fun theNotificationNamesTheNextTurnAndTheArrival() {
         val noon = LocalDateTime.of(2026, 11, 24, 12, 0).atZone(PlanningZone)
-        assertEquals("Navigation läuft" to "Warte auf Standort …", NavigationService.texts(Navigation(route, "Venloer Straße"), noon))
+        assertEquals("Navigation läuft" to "Warte auf Standort …", guidanceView(Navigation(route, "Venloer Straße"), muted = false, notificationsOff = false, noon.toInstant()).notification)
         val progress = Navigator(route.copy(steps = route.steps + RouteStep(Turn.RIGHT, "Venloer Straße", corner, 0.0)))
             .update(LocationOutcome.Fix(MapPoint(50.9310, 6.9300), 8f, false))
         assertEquals("400 m · Rechts abbiegen auf Venloer Straße" to "Ankunft ca. 12:01 · 400 m bis Venloer Straße",
-            NavigationService.texts(Navigation(route, "Venloer Straße", progress), noon))
+            guidanceView(Navigation(route, "Venloer Straße", progress), muted = false, notificationsOff = false, noon.toInstant()).notification)
         val arrived = Navigator(route).update(LocationOutcome.Fix(corner, 5f, false))
-        assertEquals("Ziel erreicht" to "Venloer Straße", NavigationService.texts(Navigation(route, "Venloer Straße", arrived), noon))
+        assertEquals("Ziel erreicht" to "Venloer Straße", guidanceView(Navigation(route, "Venloer Straße", arrived), muted = false, notificationsOff = false, noon.toInstant()).notification)
     }
 
     @Test fun leavingTheRouteForAWhileReplansFromHereAndAFailureIsRetriedLater() {

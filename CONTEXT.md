@@ -26,6 +26,12 @@ _Avoid_: permission flag, location prompt
 What Android asks the user for: the location (precise or approximate), and for a guidance its notification.
 _Avoid_: permission (for the Android string itself)
 
+### Guidance (app)
+
+**Guidance view** (`GuidanceView`, `guidanceView()`):
+What the guidance says at one moment: head, message, rows, foot, the running notification's lines and the status chip. The phone, the notification and Android Auto only draw it; one clock for all.
+_Avoid_: navigation texts, screen state
+
 ### Data (backend)
 
 **Release** (`release.Release`):

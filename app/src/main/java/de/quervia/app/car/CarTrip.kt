@@ -10,6 +10,7 @@ import androidx.car.app.navigation.model.RoutingInfo
 import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.TravelEstimate
 import androidx.car.app.navigation.model.Trip
+import de.quervia.app.guidanceView
 import de.quervia.app.Navigation
 import de.quervia.app.NavigationProgress
 import de.quervia.app.R
@@ -123,5 +124,5 @@ fun carScreenContent(navigation: Navigation?, muted: Boolean, now: ZonedDateTime
     return listOf(navigation == null, navigation?.pace, navigation?.arrived, navigation?.routeNotice, navigation?.destination, muted,
         progress?.next, progress?.then?.takeIf { !progress.arrived }, progress?.let { distanceLabel(it.metersToNext) },
         progress?.let { distanceLabel(it.remainingMeters) },
-        progress?.let { now.plusSeconds(it.remainingSeconds.roundToInt().toLong()).let { at -> at.hour * 60 + at.minute } })
+        navigation?.let { guidanceView(it, muted, notificationsOff = false, now.toInstant()).foot.arrival }?.let { at -> at.hour * 60 + at.minute })
 }

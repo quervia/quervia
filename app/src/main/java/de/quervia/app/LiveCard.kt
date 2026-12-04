@@ -15,11 +15,12 @@ data class LiveCard(val chip: String?, val segments: List<LiveSegment>, val poin
 /** A stretch of the bar; [ride] is in a vehicle, else on foot or by bicycle. */
 data class LiveSegment(val length: Int, val ride: Boolean)
 
-/** The card for [navigation] at [now]; the bar never runs backwards within a stage and never past its end. */
+/** The card for [navigation] at [now]; the bar never runs backwards within a stage and never past its end. The chip says what the guidance says (#336). */
 fun liveCard(navigation: Navigation, now: ZonedDateTime): LiveCard {
+    val chip = statusChip(navigation, now.toInstant())
     val connection = navigation.connection
     val transit = navigation.transit
-    if (connection != null && transit != null) return transitCard(connection, transit, now)
+    if (connection != null && transit != null) return transitCard(connection, transit, chip)
     val total = navigation.route.meters.toInt().coerceAtLeast(1)
     val progress = navigation.progress
     val done = when {
@@ -27,37 +28,26 @@ fun liveCard(navigation: Navigation, now: ZonedDateTime): LiveCard {
         progress.arrived -> total
         else -> (total - progress.remainingMeters.toInt()).coerceIn(0, total)
     }
-    val chip = when {
-        navigation.routeNotice != null || progress == null -> null
-        progress.arrived -> "Ziel"
-        else -> distanceLabel(progress.metersToNext)
-    }
     return LiveCard(chip, listOf(LiveSegment(total, ride = false)), emptyList(), done)
 }
 
-private fun transitCard(connection: TransitConnection, transit: TransitProgress, now: ZonedDateTime): LiveCard {
+private fun transitCard(connection: TransitConnection, transit: TransitProgress, chip: String?): LiveCard {
     // Planned durations: a delay must not make the stretches behind the rider grow or shrink under the moving mark.
     val segments = connection.legs.map { LiveSegment(Duration.between(it.departure, it.arrival).seconds.toInt().coerceAtLeast(MIN_LEG_SECONDS), !it.onStreet) }
     val starts = segments.runningFold(0) { at, segment -> at + segment.length }
     val points = segments.indices.filter { segments[it].ride }.map { starts[it] }
     fun within(leg: Int, share: Double) = starts[leg] + (segments[leg].length * share.coerceIn(0.0, 1.0)).toInt()
-    val (done, chip) = when (val stage = transit.stage) {
+    val done = when (val stage = transit.stage) {
         is TransitStage.Walk -> {
             val walk = stage.progress?.takeIf { !it.arrived }
             val length = connection.legs[stage.leg].meters
-            within(stage.leg, if (walk == null || length <= 0.0) 0.0 else 1 - walk.remainingMeters / length) to
-                walk?.let { distanceLabel(it.metersToNext) }
+            within(stage.leg, if (walk == null || length <= 0.0) 0.0 else 1 - walk.remainingMeters / length)
         }
-        is TransitStage.Wait -> starts[stage.leg] to
-            Duration.between(now.toInstant(), stage.departure).toMinutes().let { if (it < 1) "jetzt" else "$it Min." }
-        is TransitStage.Ride -> {
-            val stops = stage.ride.stops.size + 1
-            within(stage.leg, 1 - stage.stopsLeft.toDouble() / stops) to
-                if (stage.getOffNext) "Aussteigen" else "${stage.stopsLeft} Halte"
-        }
-        TransitStage.Arrived -> starts.last() to "Ziel"
+        is TransitStage.Wait -> starts[stage.leg]
+        is TransitStage.Ride -> within(stage.leg, 1 - stage.stopsLeft.toDouble() / (stage.ride.stops.size + 1))
+        TransitStage.Arrived -> starts.last()
     }
-    return LiveCard(chip.takeIf { transit.problem == null }, segments, points, done)
+    return LiveCard(chip, segments, points, done)
 }
 
 /** A short leg, like a walk across the platform, still shows as a stretch of its own. */

@@ -12,6 +12,7 @@ import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.core.graphics.drawable.IconCompat
+import de.quervia.app.guidanceView
 import de.quervia.app.Navigation
 import de.quervia.app.NavigationSession
 import de.quervia.app.Pace
@@ -60,8 +61,9 @@ class NavigationCarScreen(
         when {
             navigation == null -> builder.setNavigationInfo(message(IDLE_TITLE, IDLE_TEXT))
             car == null -> builder.setNavigationInfo(message(OTHER_TITLE, OTHER_TEXT))
-            car.arrived -> builder.setNavigationInfo(message("Ziel erreicht", car.destination))
-            car.routeNotice != null -> builder.setNavigationInfo(message(car.routeNotice, car.destination?.let { "Ziel: $it" }))
+            // Arrived or replanning, the car says what the phone's notification says (#336).
+            car.arrived || car.routeNotice != null -> guidanceView(car, muted = false, notificationsOff = false, clock().toInstant()).notification
+                .let { (title, text) -> builder.setNavigationInfo(message(title, text)) }
             progress == null -> builder.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
             else -> builder.setNavigationInfo(routingInfo(progress, arrow)).setDestinationTravelEstimate(destinationEstimate(progress, clock()))
         }

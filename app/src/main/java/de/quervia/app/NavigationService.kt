@@ -29,6 +29,13 @@ class NavigationService : Service() {
     private var watching: Job? = null
     /** What the notification shows now; a fix every second must not repost an unchanged one. */
     private var shown: Any? = null
+
+    /** The guidance's clock, which instrumentation tests fix (#336): the notification says what the screen says. */
+    private fun now(): ZonedDateTime = (application as OpenMapsApplication).clock()()
+
+    private fun shownOf(navigation: Navigation) = now().let {
+        shownOf(guidanceView(navigation, muted = false, notificationsOff = false, it.toInstant()).notification, liveCard(navigation, it))
+    }
     private val session get() = (application as OpenMapsApplication).navigation
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
@@ -75,8 +82,8 @@ class NavigationService : Service() {
     }
 
     private fun notification(navigation: Navigation): Notification {
-        val now = ZonedDateTime.now(PlanningZone)
-        val text = texts(navigation, now)
+        val now = now()
+        val text = guidanceView(navigation, muted = false, notificationsOff = false, now.toInstant()).notification
         val card = liveCard(navigation, now)
         shown = shownOf(text, card)
         // A silent (IMPORTANCE_LOW) notification is hidden from the Pixel lock screen; importance is fixed per channel, so
@@ -124,25 +131,6 @@ class NavigationService : Service() {
     }
 
     companion object {
-        private fun clock(at: java.time.Instant) = String.format(Locale.GERMANY, "%02d:%02d", at.atZone(PlanningZone).hour, at.atZone(PlanningZone).minute)
-
-        fun transitTexts(transit: TransitProgress, destination: String?, now: ZonedDateTime): Pair<String, String> {
-            val ending = "Ankunft ca. ${clock(transit.arrival)}${destination?.let { " · $it" }.orEmpty()}"
-            transit.problem?.let { return it.text to ending }
-            val title = when (val stage = transit.stage) {
-                is TransitStage.Walk -> stage.progress?.takeIf { !it.arrived }?.let { "${distanceLabel(it.metersToNext)} · ${it.next.instruction()}" }
-                    ?: stage.goal()
-                is TransitStage.Wait -> "${lineOf(stage.ride)} um ${clock(stage.departure)}" +
-                    "${stage.ride.from?.platform?.let { " · Gleis $it" }.orEmpty()} · " +
-                    java.time.Duration.between(now.toInstant(), stage.departure).toMinutes().let { if (it < 1) "jetzt" else "in $it Min." }
-                is TransitStage.Ride -> if (stage.exitSoon) "Gleich aussteigen: ${stage.ride.to?.name ?: ""}".trim()
-                    else if (stage.getOffNext) "Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: ""}".trim()
-                    else "Noch ${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}"
-                TransitStage.Arrived -> "Ziel erreicht"
-            }
-            return title to ending
-        }
-
         const val ACTION_STOP = "de.quervia.app.STOP_NAVIGATION"
         private const val CHANNEL = "navigation_live"
         private const val OLD_CHANNEL = "navigation"
@@ -157,17 +145,5 @@ class NavigationService : Service() {
 
         /** The bar moves in whole percent, so a repost follows the trip and not every fix. */
         private fun shownOf(text: Pair<String, String>, card: LiveCard) = Triple(text, card.chip, card.progress * 100 / card.max.coerceAtLeast(1))
-        private fun shownOf(navigation: Navigation) = ZonedDateTime.now(PlanningZone).let { shownOf(texts(navigation, it), liveCard(navigation, it)) }
-
-        fun texts(navigation: Navigation, now: ZonedDateTime = ZonedDateTime.now(PlanningZone)): Pair<String, String> {
-            navigation.routeNotice?.let { return it to (navigation.destination?.let { "Ziel: $it" } ?: "Navigation läuft") }
-            navigation.transit?.let { transit -> return transitTexts(transit, navigation.destination, now) }
-            val progress = navigation.progress ?: return "Navigation läuft" to "Warte auf Standort …"
-            if (progress.arrived) return "Ziel erreicht" to (navigation.destination ?: "Navigation beendet")
-            val arrival = now.plusSeconds(progress.remainingSeconds.toLong())
-            val to = navigation.destination?.let { " bis $it" }.orEmpty()
-            return "${distanceLabel(progress.metersToNext)} · ${progress.next.instruction()}" to
-                String.format(Locale.GERMANY, "Ankunft ca. %02d:%02d · %s%s", arrival.hour, arrival.minute, distanceLabel(progress.remainingMeters), to)
-        }
     }
 }

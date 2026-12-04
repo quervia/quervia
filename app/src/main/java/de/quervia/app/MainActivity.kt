@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
                     // After a route from a link, so the map frames that route instead of moving to the user (#186).
                     LaunchedEffect(Unit) { model.showWhereTheUserIs() }
                     if (state.navigation != null) NavigationScreen(state, service.mapStyle, app.navigation, model::stopNavigation, model::replanTransit,
-                        model::adoptConnection, model::dismissReplan, model::searchAgainFromHere)
+                        model::adoptConnection, model::dismissReplan, model::searchAgainFromHere, model.now)
                     else PlannerScreen(state, service.mapStyle, model, useLocation = { ask(LocationAction.Start) },
                         centerOnPosition = { ask(LocationAction.Center) }, navigate = { ask(LocationAction.Guide(it)) }) { settings = true }
                     if (settings) EndpointDialog(endpoint, onDismiss = { settings = false }) { next ->
@@ -892,7 +892,7 @@ private fun ConnectionList(state: PlannerState, model: PlannerViewModel, changeT
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NavigationScreen(state: PlannerState, style: String, session: NavigationSession, stop: () -> Unit, replan: () -> Unit,
-                             adopt: (TransitConnection) -> Unit, dismissReplan: () -> Unit, searchAgain: () -> Unit) {
+                             adopt: (TransitConnection) -> Unit, dismissReplan: () -> Unit, searchAgain: () -> Unit, clock: () -> ZonedDateTime) {
     val muted by session.muted.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val notificationsOff = remember { !notificationsAllowed(context) }
@@ -905,11 +905,12 @@ private fun NavigationScreen(state: PlannerState, style: String, session: Naviga
         onDispose { view.keepScreenOn = false }
     }
     val transit = navigation.transit
-    // The guidance's own clock, so that minutes to a departure agree with the stage shown.
-    val now = transit?.at ?: Instant.now()
+    // The guidance's own clock, so that minutes to a departure agree with the stage shown; one for screen, notification and car (#336).
+    val now = transit?.at ?: clock().toInstant()
+    val guide = guidanceView(navigation, muted, notificationsOff, now)
     // In a vehicle the head takes the colour of its line, else it is the ink banner (#230).
-    val head = transit?.head(progress, now, navigation.destination)
-    val headRide = head?.ride
+    val head = guide.head
+    val headRide = (head as? GuidanceTop.Stage)?.ride
     val headLine = headRide?.lineColors()
     val headColor = headLine?.background?.asColor() ?: colors.banner
     val onHead = headLine?.content?.asColor() ?: Color.White
@@ -965,34 +966,38 @@ private fun NavigationScreen(state: PlannerState, style: String, session: Naviga
                     val large = if (wide && largerHead) listOf(larger, normal) else listOf(normal)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         // In a vehicle the colour and the line's number say enough; on foot and by bicycle the symbol tells how.
-                        val glyph = when {
-                            head == null -> if (progress == null) Glyphs.Locate else Glyphs.turn(progress.next.turn)
-                            headRide != null -> null
-                            transit?.arrived == true -> Glyphs.Arrive
-                            (transit?.stage as? TransitStage.Walk)?.cycling == true -> Glyphs.Bicycle
-                            // On foot to the stop: a person walking, not the symbol of "Zur Position" (#282).
-                            else -> Glyphs.Walk
+                        val glyph = when (head) {
+                            GuidanceTop.Waiting -> Glyphs.Locate
+                            is GuidanceTop.Arrived -> Glyphs.turn(head.turn)
+                            is GuidanceTop.Step -> Glyphs.turn(head.turn)
+                            is GuidanceTop.Stage -> when (head.symbol) {
+                                null -> null
+                                StageSymbol.ARRIVE -> Glyphs.Arrive
+                                StageSymbol.BICYCLE -> Glyphs.Bicycle
+                                // On foot to the stop: a person walking, not the symbol of "Zur Position" (#282).
+                                StageSymbol.WALK -> Glyphs.Walk
+                            }
                         }
                         glyph?.let { Icon(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
-                        when {
-                            head != null -> FittingText(head.large, large, Modifier.testTag("maneuverDistance")
+                        when (head) {
+                            is GuidanceTop.Stage -> FittingText(head.large, large, Modifier.testTag("maneuverDistance")
                                 .then(head.spoken?.let { spoken -> Modifier.semantics { contentDescription = spoken } } ?: Modifier))
-                            progress == null -> Text("Warte auf Standort …", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
+                            GuidanceTop.Waiting -> Text("Warte auf Standort …", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.testTag("maneuverText"))
-                            progress.arrived -> Text("Ziel erreicht", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                            is GuidanceTop.Arrived -> Text("Ziel erreicht", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                                 modifier = Modifier.testTag("maneuverText"))
-                            else -> FittingText(distanceLabel(progress.metersToNext), large, Modifier.testTag("maneuverDistance"))
+                            is GuidanceTop.Step -> FittingText(head.distance, large, Modifier.testTag("maneuverDistance"))
                         }
                     }
-                    when {
+                    when (head) {
                         // The pill reads out as the vehicle and its line, the text after it on its own (#230).
-                        head != null -> if (head.line.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        is GuidanceTop.Stage -> if (head.line.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             headRide?.let { HeadPill(it) }
                             Text(head.line, style = OpenMaps.type.time, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("maneuverText"))
                         }
-                        progress == null -> Unit
-                        progress.arrived -> navigation.destination?.let { Text(it, style = OpenMaps.type.time, fontWeight = FontWeight.Medium) }
-                        else -> Text(progress.next.instruction(), style = OpenMaps.type.time, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("maneuverText"))
+                        GuidanceTop.Waiting -> Unit
+                        is GuidanceTop.Arrived -> head.destination?.let { Text(it, style = OpenMaps.type.time, fontWeight = FontWeight.Medium) }
+                        is GuidanceTop.Step -> Text(head.instruction, style = OpenMaps.type.time, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("maneuverText"))
                     }
                 }
             }
@@ -1007,33 +1012,34 @@ private fun NavigationScreen(state: PlannerState, style: String, session: Naviga
     var firstRowHeight by remember { mutableIntStateOf(0) }
     // What went wrong with the connection, or that it arrives later, and what to do about it. Upright it stands among the rows;
     // across it stands fixed below the head, outside the rows that scroll (#282).
-    val replanShown = !navigation.arrived && (navigation.transit?.problem != null || navigation.replan != null)
-    val delay = if (!replanShown && !navigation.arrived) navigation.connection?.let { transit?.lateAtDestination(it) } else null
-    val hasMessage = replanShown || delay != null
+    val hasMessage = guide.message != null
     val message: @Composable () -> Unit = {
-        if (replanShown) ReplanPanel(navigation, replan, adopt, dismissReplan, searchAgain, compact = wide && compactMessage)
-        else delay?.let { DelayRow(it, searching = false, replan = replan) }
+        when (val shown = guide.message) {
+            is GuidanceMessage.Replan -> ReplanPanel(shown, replan, adopt, dismissReplan, searchAgain, compact = wide && compactMessage)
+            is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = replan)
+            null -> Unit
+        }
     }
     val rows: @Composable (Int, Boolean) -> Unit = { room, withMessage ->
-        val then = progress?.then
+        val then = guide.then
         if (transit != null && navigation.connection != null) {
             if (!navigation.arrived) Column(Modifier.onSizeChanged { firstRowHeight = it.height }) {
                 TransitStageRow(navigation.connection, transit, now, vertical = wide, stopsRoom = room - (rowsHeight - stopsHeight), stopsHeight = { stopsHeight = it })
             }
-        } else if (then != null && progress.thenAfterMeters != null && !progress.arrived) {
+        } else if (then != null) {
             GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
                 Text("Dann", style = OpenMaps.type.body, fontWeight = FontWeight.Medium)
-                Icon(Glyphs.turn(then.turn), contentDescription = then.instruction(), modifier = Modifier.size(20.dp))
-                Text("nach ${distanceLabel(progress.thenAfterMeters)}", style = OpenMaps.type.body, fontWeight = FontWeight.Medium)
+                Icon(Glyphs.turn(then.turn), contentDescription = then.instruction, modifier = Modifier.size(20.dp))
+                Text(then.after, style = OpenMaps.type.body, fontWeight = FontWeight.Medium)
             }
         }
-        if (notificationsOff && !navigation.arrived) GuidanceRow {
+        if (guide.notificationsOff) GuidanceRow {
             Text("Benachrichtigungen sind aus: Die Navigation läuft auch bei ausgeschaltetem Bildschirm weiter, zeigt sich dann aber nicht in der Statusleiste.",
                 style = OpenMaps.type.bodySmall, modifier = Modifier.testTag("notificationsOff"))
         }
         if (withMessage) message()
         // What keeps the guidance from working as it should is a warning: no position, off the route, no voice.
-        listOfNotNull(navigation.routeNotice, navigation.notice, navigation.speechProblem.takeIf { !muted }).forEach { notice ->
+        guide.warnings.forEach { notice ->
             GuidanceRow { Text(notice, style = OpenMaps.type.bodySmall, fontWeight = FontWeight.SemiBold, color = colors.warn, modifier = Modifier.testTag("navigationNotice")) }
         }
         if (noPosition > 0) GuidanceRow {
@@ -1074,25 +1080,18 @@ private fun NavigationScreen(state: PlannerState, style: String, session: Naviga
                     horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     // With a ride gone for sure there is no time of arrival to give until a new connection is taken (#281).
                     // In two lines, about as high as time and minutes and narrower, so the controls keep their place beside it.
-                    if (gone != null) Column(Modifier.testTag("navigationArrival").clearAndSetSemantics { contentDescription = "Ankunft offen" }) {
+                    val footView = guide.foot
+                    if (footView.arrival == null) Column(Modifier.testTag("navigationArrival").clearAndSetSemantics { contentDescription = footView.arrivalSpoken }) {
                         listOf("Ankunft", "offen").forEach { Text(it, style = OpenMaps.type.time, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, color = colors.muted) }
                     }
                     else Column {
-                        val transitArrival = navigation.transit?.arrival
-                        val seconds = transitArrival?.let { maxOf(0L, java.time.Duration.between(now, it).seconds).toDouble() }
-                            ?: progress?.remainingSeconds ?: navigation.route.seconds
-                        val arrival = transitArrival?.atZone(PlanningZone) ?: ZonedDateTime.now(PlanningZone).plusSeconds(seconds.toLong())
-                        Text(String.format(Locale.GERMANY, "%02d:%02d", arrival.hour, arrival.minute), style = OpenMaps.type.headline, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.testTag("navigationArrival").semantics { contentDescription = "Ankunft ca. ${arrival.hour}:${"%02d".format(arrival.minute)}" })
-                        Text(when {
-                            navigation.arrived -> "angekommen"
-                            transitArrival != null -> "noch ${ceil(seconds / 60).toInt()} Min."
-                            else -> "noch ${durationLabel(seconds)} · ${distanceLabel(progress?.remainingMeters ?: navigation.route.meters)}"
-                        }, style = OpenMaps.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("navigationRemaining"))
+                        Text(footView.arrivalText!!, style = OpenMaps.type.headline, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.testTag("navigationArrival").semantics { contentDescription = footView.arrivalSpoken })
+                        footView.remaining?.let { Text(it, style = OpenMaps.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("navigationRemaining")) }
                     }
                     // Four controls fit beside the time of arrival on a usual phone at 48 dp each, 8 dp apart (#282); else they wrap below it.
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (navigation.connection != null) {
+                        if (guide.foot.timeline) {
                             OutlinedIconButton(onClick = { timelineOpen = !timelineOpen }, border = BorderStroke(1.dp, if (timelineOpen) colors.accent else colors.control),
                                 modifier = Modifier.size(48.dp).testTag("showTimeline").semantics { stateDescription = if (timelineOpen) "Verlauf offen" else "Verlauf zu" }) {
                                 Icon(Glyphs.Timeline, contentDescription = if (timelineOpen) "Verlauf schließen" else "Verlauf der Verbindung zeigen",
@@ -1101,8 +1100,8 @@ private fun NavigationScreen(state: PlannerState, style: String, session: Naviga
                         }
                         // While a message stands with its own way to search again, the foot leaves out its own: the action once, and
                         // across arrival and controls keep one row even at 1.3 times the font size (#282).
-                        if (navigation.connection != null && !navigation.arrived && !(hasMessage && !(wide && timelineOpen))) {
-                            OutlinedIconButton(onClick = replan, enabled = navigation.replan?.searching != true, border = BorderStroke(1.dp, colors.control),
+                        if (guide.foot.replan && !(hasMessage && !(wide && timelineOpen))) {
+                            OutlinedIconButton(onClick = replan, enabled = guide.foot.replanEnabled, border = BorderStroke(1.dp, colors.control),
                                 modifier = Modifier.size(48.dp).testTag("replanTransit")) {
                                 Icon(Glyphs.Replan, contentDescription = "Verbindung ab hier neu berechnen", tint = colors.text)
                             }
@@ -1114,7 +1113,7 @@ private fun NavigationScreen(state: PlannerState, style: String, session: Naviga
                         // Ending is no danger to warn of: a button with an edge like the others, not red.
                         OutlinedButton(onClick = stop, shape = RoundedCornerShape(24.dp), border = BorderStroke(1.dp, colors.control),
                             contentPadding = PaddingValues(horizontal = if (wide) 10.dp else 18.dp), modifier = Modifier.height(48.dp).testTag("stopNavigation")) {
-                            Text(if (navigation.arrived) "Fertig" else "Beenden", style = OpenMaps.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text)
+                            Text(guide.foot.finish, style = OpenMaps.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text)
                         }
                     }
                 }
@@ -1291,67 +1290,57 @@ private fun TimelineSheet(connection: TransitConnection, transit: TransitProgres
     }
 }
 
-private fun clockOf(at: Instant) = at.atZone(PlanningZone).let { String.format(Locale.GERMANY, "%02d:%02d", it.hour, it.minute) }
-
 /**
  * A connection that no longer works and the new search for the rest of the way (#163): what went wrong, the search running, the
- * connection taken by itself, or the ones found to take by hand, and what to do when nothing was found.
+ * connection taken by itself, or the ones found to take by hand, and what to do when nothing was found. What it says is the
+ * [GuidanceView]'s (#336).
  */
 @Composable
-private fun ReplanPanel(navigation: Navigation, replan: () -> Unit, adopt: (TransitConnection) -> Unit, dismiss: () -> Unit, searchAgain: () -> Unit,
+private fun ReplanPanel(shown: GuidanceMessage.Replan, replan: () -> Unit, adopt: (TransitConnection) -> Unit, dismiss: () -> Unit, searchAgain: () -> Unit,
                         compact: Boolean = false) {
     val colors = OpenMaps.colors
-    val search = navigation.replan
-    val problem = navigation.transit?.problem
-    val arrival = navigation.transit?.arrival
     // A problem that is certain, a ride gone or missed, is the heaviest message: on the tint of a warning over the full width, its
     // headline larger than a row; one only foreseen stays on the surface, a step below (#282).
-    val certain = problem?.certain == true && search?.switched != true && search?.manual != true
+    val certain = shown.certain
     GuidanceBlock(background = if (certain) colors.warnSurface else null) {
         // [compact]: across in a short column the spacing tightens, so the message stands whole below the head (#282).
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = if (compact) 6.dp else 10.dp, bottom = if (compact) 0.dp else 4.dp)) {
-            val headline = when {
-                search?.switched == true -> "${search.reason.orEmpty()} Neue Verbindung, an ${arrival?.let(::clockOf) ?: ""}.".trim()
-                search?.manual == true -> search.from?.let { from -> "Neue Verbindungen ab ${from.stop?.name ?: "hier"}" } ?: "Neue Verbindungen"
-                else -> search?.reason ?: problem?.text
-            }
             // Nothing found: the block closes with a cross at its top right, its two ways on stand below the message (#268).
-            val failed = search?.failure != null && !search.searching
+            val failed = shown.closable
             // A problem stands in a row of its own below the head, never in it, with "Neu berechnen" beside it (#230).
-            if (headline != null || failed) {
+            if (shown.headline != null || failed) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(end = if (failed) 0.dp else 10.dp, bottom = if (search == null) 6.dp else 0.dp)) {
-                    Text(headline.orEmpty(), style = if (certain) OpenMaps.type.title else OpenMaps.type.body, fontWeight = FontWeight.SemiBold,
-                        color = if (search?.manual == true) colors.text else colors.warn, modifier = Modifier.weight(1f).testTag("transitProblem"))
-                    if (search == null) EdgeButton("Neu berechnen", "replanConnection", onClick = replan)
+                    modifier = Modifier.padding(end = if (failed) 0.dp else 10.dp, bottom = if (shown.offerReplan) 6.dp else 0.dp)) {
+                    Text(shown.headline.orEmpty(), style = if (certain) OpenMaps.type.title else OpenMaps.type.body, fontWeight = FontWeight.SemiBold,
+                        color = if (shown.alarm) colors.warn else colors.text, modifier = Modifier.weight(1f).testTag("transitProblem"))
+                    if (shown.offerReplan) EdgeButton("Neu berechnen", "replanConnection", onClick = replan)
                     if (failed) IconButton(onClick = dismiss, modifier = Modifier.size(48.dp).testTag("dismissReplan")) {
                         Icon(Glyphs.Close, contentDescription = "Schließen", tint = colors.text)
                     }
                 }
             }
             when {
-                search == null -> Unit
-                search.searching -> Text("Neue Verbindung wird gesucht …", style = OpenMaps.type.bodySmall, color = if (certain) colors.text else colors.muted,
+                shown.searching -> Text("Neue Verbindung wird gesucht …", style = OpenMaps.type.bodySmall, color = if (certain) colors.text else colors.muted,
                     modifier = Modifier.padding(vertical = 8.dp).testTag("replanSearching"))
-                search.failure != null -> {
-                    Text(search.failure, style = OpenMaps.type.bodySmall, color = colors.text, modifier = Modifier.padding(end = 10.dp).testTag("replanFailure"))
+                shown.failure != null -> {
+                    Text(shown.failure, style = OpenMaps.type.bodySmall, color = colors.text, modifier = Modifier.padding(end = 10.dp).testTag("replanFailure"))
                     // Side by side from the left where both fit, else one below the other over the full width.
                     // Across, where the column is short, they are scrolled into view when the search ends without a connection (#265).
                     val gap = if (compact) 4.dp else 8.dp
-                    SideBySideOrStacked(Modifier.fillMaxWidth().padding(top = gap, end = 10.dp, bottom = gap).inViewWhenPlaced(search.failure)) {
+                    SideBySideOrStacked(Modifier.fillMaxWidth().padding(top = gap, end = 10.dp, bottom = gap).inViewWhenPlaced(shown.failure)) {
                         EdgeButton("Erneut suchen", "replanConnection", onClick = replan)
                         EdgeButton("In der Planung suchen", "searchAgain", onClick = searchAgain)
                     }
                 }
                 else -> {
-                    if (search.switched && search.options.isNotEmpty()) Text("Andere Verbindungen:", style = OpenMaps.type.note, color = colors.muted, modifier = Modifier.padding(top = 6.dp))
-                    search.options.forEach { option -> ReplanOption(option, navigation, adopt) }
+                    if (shown.othersLabel) Text("Andere Verbindungen:", style = OpenMaps.type.note, color = colors.muted, modifier = Modifier.padding(top = 6.dp))
+                    shown.options.forEach { option -> ReplanOption(option, adopt) }
                 }
             }
-            if (search != null && !search.searching && search.failure == null) Row {
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissReplan")) {
-                    Text(if (search.switched || search.manual) "Schließen" else "Alte behalten", color = colors.accent)
+            shown.dismiss?.let { label ->
+                Row {
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissReplan")) { Text(label, color = colors.accent) }
                 }
             }
         }
@@ -1360,21 +1349,16 @@ private fun ReplanPanel(navigation: Navigation, replan: () -> Unit, adopt: (Tran
 
 /** One connection found: its first ride, its arrival and how it compares with the one followed now. */
 @Composable
-private fun ReplanOption(option: TransitConnection, navigation: Navigation, adopt: (TransitConnection) -> Unit) {
+private fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Unit) {
     val colors = OpenMaps.colors
-    val now = navigation.transit?.arrival
-    val later = now?.let { java.time.Duration.between(it, option.arrival).seconds }
-    val compared = later?.let { delayLabel(it)?.let { label -> " ($label)" } ?: " (gleich)" }.orEmpty()
-    val ride = option.firstRideText() ?: "Zu Fuß"
     Row(Modifier.fillMaxWidth().padding(top = 6.dp).testTag("replanOption").semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(ride, style = OpenMaps.type.bodySmall, fontWeight = FontWeight.Medium)
-            Text("an ${clockOf(option.arrival)}$compared${if (option.transfers > 0) " · ${option.transfers}× umsteigen" else ""}",
-                style = OpenMaps.type.note, color = colors.muted)
+            Text(option.ride, style = OpenMaps.type.bodySmall, fontWeight = FontWeight.Medium)
+            Text(option.detail, style = OpenMaps.type.note, color = colors.muted)
         }
-        TextButton(onClick = { adopt(option) }, modifier = Modifier.testTag("adoptConnection")
-            .semantics { contentDescription = "Übernehmen: $ride, Ankunft ${clockOf(option.arrival)}" }) { Text("Übernehmen", color = colors.accent) }
+        TextButton(onClick = { adopt(option.connection) }, modifier = Modifier.testTag("adoptConnection")
+            .semantics { contentDescription = option.spoken }) { Text("Übernehmen", color = colors.accent) }
     }
 }
 

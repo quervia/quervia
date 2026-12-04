@@ -273,51 +273,34 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
     // such a step would use up the back that is to close the search.
     val restingPlace: @Composable () -> Unit = { Box(Modifier.size(0.dp).focusRequester(resting).focusTarget()) }
     var timeDialog by rememberSaveable { mutableStateOf(false) }
-    // The search as a list over the screen (#226): opened by a field, kept while hits are shown, closed by back or by a choice.
-    var searchOpen by rememberSaveable { mutableStateOf(false) }
-    var searchedFrom by remember { mutableStateOf(state.start to state.destination) }
-    LaunchedEffect(state.start, state.destination) {
-        if ((state.start to state.destination) != searchedFrom) { searchedFrom = state.start to state.destination; searchOpen = false }
-    }
-    // Start and destination as fields, opened from the header (#209); a new start or destination closes them again.
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var editedFrom by remember { mutableStateOf(state.start to state.destination) }
-    LaunchedEffect(state.start, state.destination) {
-        if (editing && (state.start to state.destination) != editedFrom) editing = false
-    }
-    val edit = { editedFrom = state.start to state.destination; editing = true }
+    // Which view is open and what back does are the model's (#334); this screen lays them out and keeps the focus.
+    val edit = model::edit
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     if (timeDialog) TimeDialog(state.time, model.now(), onDismiss = { timeDialog = false }) { kind, local ->
         model.chooseTime(kind, local).also { if (it == null) timeDialog = false }
     }
     val idle = state.idle
-    val complete = state.complete
-    // The header names the route; the fields replace it while a point is missing or while the user changes one.
-    val headerShown = complete && !editing
-    val fieldsShown = !idle && !headerShown
-    // On the start screen the search sits fixed at the top and the saved destinations at the thumb (#225); the chips belong to the fields.
-    val searching = (searchOpen || state.search != null) && state.placeView == null && !headerShown
-    val chipsShown = fieldsShown && !searching
-    val savedRowShown = idle && !searching && state.placeView == null && (state.saved.favorites.isNotEmpty() || state.saved.recents.isNotEmpty())
+    val view = state.view
+    val searching = view == PlannerView.SEARCH
+    val chipsShown = state.chipsShown
+    val savedRowShown = state.savedRowShown
     // Bus and train: a map strip above the list. Bicycle and car: the map takes the height, with the panel below it.
-    val listShown = headerShown && state.mode == TravelMode.TRANSIT && state.placeView == null
+    val listShown = state.listShown
     // A tapped connection opens as the view of the chosen trip (#211), in place of the list; back returns to the list where it was.
-    val trip = state.openConnection.takeIf { listShown }
+    val trip = state.trip
     // Hoisted, so a rotation between the layouts keeps where each was scrolled to (#264).
     val listScroll = rememberScrollState()
     val tripScroll = rememberScrollState()
     val panelScroll = rememberScrollState()
-    val close = { releaseFocus(); searchOpen = false; editing = false; model.reset() }
-    val closeSearch = { releaseFocus(); searchOpen = false; model.dismissSearch() }
-    val openSearch = { target: PointSelection -> searchOpen = true; model.select(target) }
-    BackHandler(enabled = !idle) { close() }
-    // Declared later, so it wins: back from the fields returns to the header, not out of the route.
-    BackHandler(enabled = editing && complete) { releaseFocus(); editing = false }
-    // Declared later still: back first closes the search with its hits or saved destinations, never the app or the route (#179).
-    BackHandler(enabled = searching) { closeSearch() }
-    // And the place view returns to the map or the planning it was opened from, not out of the route.
-    BackHandler(enabled = state.placeView != null) { model.closePlace() }
-    BackHandler(enabled = trip != null) { model.closeConnection() }
+    val close = { releaseFocus(); model.reset() }
+    val closeSearch = { releaseFocus(); model.closeSearch() }
+    val openSearch = model::openSearch
+    // One back for the whole planning; the model knows what it closes. The place view and the trip keep the focus where it is, so
+    // the field still holds it when the search returns from a place (#300).
+    BackHandler(enabled = state.back != null) {
+        if (state.back != PlannerBack.CLOSE_PLACE && state.back != PlannerBack.CLOSE_TRIP) releaseFocus()
+        model.back()
+    }
     // From 600 dp on, the column stands beside the map, which keeps the full height (#264).
     val wide = wideWindow()
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -348,7 +331,7 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
     val placeView = state.placeView
     // The destination's place stays at hand in the planning (#228): below the map strip, or above the panel. Across, a band
     // of its own would leave the map a sliver, so it becomes the first line of the scrolling panel or list instead; so in the column.
-    val placeLineShown = headerShown && placeView == null && trip == null && state.destination?.placeLike == true
+    val placeLineShown = state.placeLineShown
     val across = wide || landscape()
     // Whether the place is open when the shown route or connection gets there; the line then says it, as the only note (#253).
     val arrival = if (state.mode == TravelMode.TRANSIT) state.shownConnection?.arrival
@@ -364,7 +347,7 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
     val bars: @Composable () -> Unit = {
         // Over a place the field stands empty, whatever was searched before: the name stands once, in the sheet (#253); back
         // restores that search with its hits (#300).
-        if (placeView != null || idle) StartSearchBar(model, state.search?.query.takeIf { placeView == null }, shown = placeView?.let { "" },
+        if (state.bar == PlannerBar.SEARCH) StartSearchBar(model, state.search?.query.takeIf { placeView == null }, shown = placeView?.let { "" },
             back = when {
                 placeView != null -> BarBack("closePlace", "Ortsansicht schließen", model::closePlace)
                 searching -> BarBack("closeSearch", "Suche schließen", closeSearch)
@@ -377,21 +360,16 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
             // Opened from the planning, an empty "Wohin?" would read as if nothing was planned: a caption names what is shown;
             // start and destination are changed in the planning's header, where back and "Zurück zur Route" lead (#256).
             caption = "Ziel der Route".takeIf { placeView?.planned == true })
-        if (trip != null) TripBar(state.destination!!.fieldText(), state.start!!.fieldText(), back = model::closeConnection)
-        else if (headerShown && placeView == null) RouteHeader(state, close = close, edit = edit, toggleFavorite = model::toggleFavorite, swap = model::swapEndpoints,
+        if (state.bar == PlannerBar.TRIP) TripBar(state.destination!!.fieldText(), state.start!!.fieldText(), back = model::closeConnection)
+        if (state.bar == PlannerBar.HEADER) RouteHeader(state, close = close, edit = edit, toggleFavorite = model::toggleFavorite, swap = model::swapEndpoints,
             place = placeInHeader, now = model.now(), column = wide)
-        if (fieldsShown && placeView == null) EndpointFields(state = state, editing = complete, model = model, searching = searching, open = openSearch, back = {
-            releaseFocus()
-            when {
-                searching -> closeSearch()
-                complete -> { editing = false }
-                else -> close()
-            }
-        })
+        // The arrow does what back does here: closes the search, returns to the header, or closes the route.
+        if (state.bar == PlannerBar.FIELDS) EndpointFields(state = state, editing = state.complete, model = model, searching = searching, open = openSearch,
+            back = { releaseFocus(); model.back() })
     }
     val map: @Composable (Boolean) -> Unit = { strip ->
         RouteMap(style, state, { releaseFocus(); model.place(it) }, Modifier.fillMaxSize().testTag("map"), onCenter = model::mapMoved,
-            cover = cover, onRecentered = model::recentered, onPlace = { name, point -> releaseFocus(); searchOpen = false; model.showMapPlace(name, point) },
+            cover = cover, onRecentered = model::recentered, onPlace = { name, point -> releaseFocus(); model.showMapPlace(name, point) },
             placeCover = placeCover, onTouched = model::mapTouched, strip = strip, trip = trip != null,
             frameKey = if (wide) 31 * statusBarPx.toInt() + endBarPx.toInt() else 0)
     }
@@ -409,9 +387,9 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
     val search: @Composable (Modifier) -> Unit = { modifier ->
         SearchList(state, target = state.search?.target ?: state.selection,
             choose = { releaseFocus(); model.choose(it) }, retry = model::retrySearch,
-            chooseSaved = { endpoint, target -> releaseFocus(); searchOpen = false; model.chooseSaved(endpoint, target) },
+            chooseSaved = { endpoint, target -> releaseFocus(); model.chooseSaved(endpoint, target) },
             remove = model::removeFavorite, clearRecents = model::clearRecents,
-            useLocation = { releaseFocus(); searchOpen = false; model.dismissSearch(keep = false); useLocation() },
+            useLocation = { releaseFocus(); model.closeSearch(keep = false); useLocation() },
             modifier = modifier)
     }
     val guide = { navigate(state.expanded) }
@@ -453,7 +431,7 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
                                 headScrolls = true)
                             listShown -> ConnectionList(state, model, changeTime = { timeDialog = true }, edit = edit, settings = settings,
                                 top = placeInPanel, arrivalInLine = placeLineShown, scroll = listScroll, divider = false, oneLine = true, modifier = Modifier.weight(1f))
-                            !idle -> RoutePanel(state = state, choosing = fieldsShown, model = model, navigate = navigate, changeTime = { timeDialog = true },
+                            !idle -> RoutePanel(state = state, choosing = view == PlannerView.CHOOSING, model = model, navigate = navigate, changeTime = { timeDialog = true },
                                 edit = edit, settings = settings, top = placeInPanel, arrivalInLine = placeLineShown, scroll = panelScroll,
                                 column = true, modifier = Modifier.weight(1f))
                             else -> SavedColumn(state.saved, choose = { releaseFocus(); model.chooseSaved(it) }, modifier = Modifier.weight(1f))
@@ -498,7 +476,7 @@ private fun PlannerScreen(state: PlannerState, style: String, model: PlannerView
         else if (trip != null) TripSheet(trip, state.requestedAt?.toInstant(), guide = guide, modifier = Modifier.weight(1f), scroll = tripScroll)
         else if (listShown) ConnectionList(state, model, changeTime = { timeDialog = true }, edit = edit, settings = settings,
             top = placeInPanel, arrivalInLine = placeLineShown, scroll = listScroll, modifier = Modifier.weight(1f))
-        else if (!idle && !searching) RoutePanel(state = state, choosing = fieldsShown, model = model, navigate = navigate, changeTime = { timeDialog = true },
+        else if (!idle && !searching) RoutePanel(state = state, choosing = view == PlannerView.CHOOSING, model = model, navigate = navigate, changeTime = { timeDialog = true },
             edit = edit, settings = settings, top = placeInPanel, arrivalInLine = placeLineShown, scroll = panelScroll)
         if (!idle && !searching && placeView == null && trip == null) ModeSwitch(state, model::selectMode)
         if (savedRowShown) SavedRow(state.saved, choose = { releaseFocus(); model.chooseSaved(it) })

@@ -195,15 +195,10 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("useLocation").assertIsDisplayed()
             // The saved destinations come with the search, once a field is tapped (#226).
             compose.onNodeWithTag("searchList").assertDoesNotExist()
+            // Back from the fields, by the arrow or the system, is PlannerViewModelTest's (#334).
             compose.onNodeWithTag("closeEditing").performClick()
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Bonn UN Campus")
             compose.onNodeWithTag("startField").assertDoesNotExist()
-
-            // The system back leaves editing the same way.
-            compose.onNodeWithTag("routeHeader").performClick()
-            compose.onNodeWithTag("startField").assertIsDisplayed()
-            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-            compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Bonn UN Campus")
             compose.onNodeWithTag("routeDuration").assertTextEquals("20 Min.")
             assertEquals(2, bicycles.size)
             assertEquals(2, transits.get())

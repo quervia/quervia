@@ -302,6 +302,171 @@ class PlannerViewModelTest {
         assertNull(model.state.value.search)
     }
 
+    // What is open and what back does (#334), formerly five BackHandlers in the screen and only testable on a device.
+
+    @Test fun `back closes the hits, the saved destinations, the place and the route in turn and leaves the app only from the start screen`() = runTest(dispatcher) {
+        val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.9413, 6.9583))
+        val service = object : FakeService() {
+            override suspend fun search(query: String) = listOf(dom)
+            override suspend fun place(name: String, point: MapPoint): Place? = null
+        }
+        val model = PlannerViewModel(service, MemoryDestinationStore(SavedDestinations(favorites = listOf(Endpoint(end, "Bonn Hbf", station = true)))))
+        fun view() = model.state.value.view
+        assertEquals(PlannerView.START, view())
+        assertEquals(PlannerBar.SEARCH, model.state.value.bar)
+        assertTrue(model.state.value.savedRowShown)
+        assertNull(model.state.value.back)
+        assertFalse("back leaves the app from the bare start screen", model.back())
+
+        // Typed, the suggestions are open (#179): back closes them, never the app.
+        model.openSearch(PointSelection.DESTINATION)
+        model.suggest(PointSelection.DESTINATION, "Dom"); advanceUntilIdle()
+        assertEquals(PlannerView.SEARCH, view())
+        assertEquals(PlannerBar.SEARCH, model.state.value.bar)
+        assertFalse(model.state.value.savedRowShown)
+        assertTrue(model.back())
+        assertEquals(PlannerView.START, view())
+        assertNull(model.state.value.search)
+
+        // The field opens the search with the saved destinations (#226); back returns to the map.
+        model.openSearch(PointSelection.DESTINATION)
+        assertEquals(PlannerView.SEARCH, view())
+        assertNull(model.state.value.search)
+        assertTrue(model.back())
+        assertEquals(PlannerView.START, view())
+
+        // A place tapped on the map after the hits were closed: back returns to the hits (#300), back once more to the map.
+        model.showMapPlace("Kölner Dom", dom.point); advanceUntilIdle()
+        assertEquals(PlannerView.PLACE, view())
+        assertEquals(PlannerBack.CLOSE_PLACE, model.state.value.back)
+        assertTrue(model.back())
+        assertEquals(PlannerView.SEARCH, view())
+        assertEquals(listOf(dom), model.state.value.search!!.places)
+        assertTrue(model.back())
+        assertEquals(PlannerView.START, view())
+
+        // With a destination, back from the hits for the start keeps it and asks nothing; the next back closes the planning.
+        model.search(PointSelection.DESTINATION, "Dom"); advanceUntilIdle()
+        model.choose(dom)
+        assertEquals(PlannerView.CHOOSING, view())
+        assertEquals(PlannerBar.FIELDS, model.state.value.bar)
+        assertTrue(model.state.value.chipsShown)
+        model.openSearch(PointSelection.START)
+        model.search(PointSelection.START, "Dom"); advanceUntilIdle()
+        assertEquals(PlannerView.SEARCH, view())
+        assertEquals(PlannerBar.FIELDS, model.state.value.bar)
+        assertFalse(model.state.value.chipsShown)
+        assertTrue(model.back())
+        assertEquals(PlannerView.CHOOSING, view())
+        assertEquals(dom.point, model.state.value.destination!!.point)
+        assertNull(model.state.value.start)
+        assertTrue(service.routes.isEmpty())
+        assertEquals(PlannerBack.CLOSE_ROUTE, model.state.value.back)
+        assertTrue(model.back())
+        assertEquals(PlannerView.START, view())
+        assertNull(model.state.value.destination)
+        assertFalse(model.back())
+    }
+
+    @Test fun `the header opens start and destination as fields, back returns to it and a new start or a swap closes them`() = runTest(dispatcher) {
+        val service = FakeService()
+        val model = PlannerViewModel(service)
+        model.select(PointSelection.START); model.place(start); model.place(end); advanceUntilIdle()
+        assertEquals(PlannerView.ROUTE, model.state.value.view)
+        assertEquals(PlannerBar.HEADER, model.state.value.bar)
+        assertFalse(model.state.value.chipsShown)
+        val asked = service.routes.size
+
+        model.edit()
+        assertEquals(PlannerView.CHOOSING, model.state.value.view)
+        assertEquals(PlannerBar.FIELDS, model.state.value.bar)
+        assertEquals(PlannerBack.STOP_EDITING, model.state.value.back)
+        assertTrue(model.back())
+        assertEquals(PlannerBar.HEADER, model.state.value.bar)
+        assertEquals(Endpoint(start), model.state.value.start)
+        assertEquals(Endpoint(end), model.state.value.destination)
+        assertNotNull(model.state.value.route)
+
+        // From the fields, back first closes the search, then returns to the header.
+        model.edit()
+        model.openSearch(PointSelection.START)
+        assertEquals(PlannerView.SEARCH, model.state.value.view)
+        assertTrue(model.back())
+        assertEquals(PlannerView.CHOOSING, model.state.value.view)
+        assertTrue(model.back())
+        assertEquals(PlannerView.ROUTE, model.state.value.view)
+        assertEquals(asked, service.routes.size)
+
+        // A new start closes the fields: the planning answers at once below the header.
+        model.edit()
+        model.openSearch(PointSelection.START)
+        model.search(PointSelection.START, "Am Hof"); advanceUntilIdle()
+        model.choose(amHofNorth)
+        assertEquals(PlannerView.ROUTE, model.state.value.view)
+        assertEquals(amHofNorth.point, model.state.value.start!!.point)
+        advanceUntilIdle()
+        assertEquals(amHofNorth.point to end, service.routes.last())
+
+        model.edit()
+        model.swapEndpoints()
+        assertEquals(PlannerBar.HEADER, model.state.value.bar)
+        assertEquals(end, model.state.value.start!!.point)
+
+        // Without both points there is no header to return to.
+        model.reset()
+        model.edit()
+        assertFalse(model.state.value.editing)
+    }
+
+    @Test fun `a new start or destination closes the open search, also one from the own position`() = runTest(dispatcher) {
+        val model = PlannerViewModel(FakeService())
+        model.openSearch(PointSelection.DESTINATION)
+        model.chooseSaved(Endpoint(end, "Bäckerei"))
+        assertFalse(model.state.value.searchOpen)
+        assertEquals(PlannerView.CHOOSING, model.state.value.view)
+
+        // The own position arrives while the search for the destination is open again: it becomes the start and closes the search.
+        model.openSearch(PointSelection.DESTINATION)
+        assertEquals(PlannerView.SEARCH, model.state.value.view)
+        model.useLocation(FakeLocation(LocationOutcome.Fix(start, 5f, false)), parked = false); advanceUntilIdle()
+        assertEquals(start, model.state.value.start!!.point)
+        assertEquals(PlannerView.ROUTE, model.state.value.view)
+
+        // "Mein Standort" from the search for the start closes it at once, before the fix is there.
+        model.reset()
+        model.chooseSaved(Endpoint(end, "Bäckerei"))
+        model.openSearch(PointSelection.START)
+        model.closeSearch(keep = false)
+        assertEquals(PlannerView.CHOOSING, model.state.value.view)
+    }
+
+    @Test fun `bus and train show the list, a tapped connection the trip, and back returns from the trip to the list`() = runTest(dispatcher) {
+        val model = PlannerViewModel(TransitService(listOf(direct, withTransfer))) { morning }
+        model.selectMode(TravelMode.TRANSIT)
+        model.select(PointSelection.START); model.place(start)
+        model.chooseSaved(Endpoint(end, "Bonn Hbf", station = true, detail = "Bahnhof · Bonn")); advanceUntilIdle()
+        assertEquals(PlannerView.CONNECTIONS, model.state.value.view)
+        assertTrue(model.state.value.listShown)
+        assertTrue(model.state.value.placeLineShown)
+        assertNull(model.state.value.trip)
+        model.toggleConnection(1)
+        assertEquals(PlannerView.TRIP, model.state.value.view)
+        assertEquals(PlannerBar.TRIP, model.state.value.bar)
+        assertEquals(withTransfer, model.state.value.trip)
+        assertFalse(model.state.value.placeLineShown)
+        assertTrue(model.back())
+        assertEquals(PlannerView.CONNECTIONS, model.state.value.view)
+        // The place view opened from the planning returns to it; back from the list closes the planning.
+        model.showDestinationPlace()
+        assertEquals(PlannerView.PLACE, model.state.value.view)
+        assertEquals(PlannerBar.SEARCH, model.state.value.bar)
+        assertFalse(model.state.value.listShown)
+        assertTrue(model.back())
+        assertEquals(PlannerView.CONNECTIONS, model.state.value.view)
+        assertTrue(model.back())
+        assertEquals(PlannerView.START, model.state.value.view)
+    }
+
     @Test fun `a place tapped on the map is looked up, a late answer for an earlier tap is dropped and the button uses the selection`() = runTest(dispatcher) {
         val cafe = Place("Café Reichard", "Altstadt-Nord, Köln", "Café", MapPoint(50.9381, 6.9593), details = PlaceDetails(openingHours = "24/7"))
         val asked = mutableListOf<Pair<String, MapPoint>>()

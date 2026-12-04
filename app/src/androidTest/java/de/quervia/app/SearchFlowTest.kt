@@ -358,15 +358,7 @@ class SearchFlowTest {
             Espresso.pressBack()
             compose.onNodeWithTag("searchList").assertDoesNotExist()
             assertEquals("Dom", field())
-            // The field opened again (as a real keyboard's back leaves it focused) shows the saved destinations, not the hits; the
-            // arrow closes that too. The field still names the search, and the map is free to tap.
-            compose.onNodeWithTag("destinationField").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("closeSearch").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult").assertCountEquals(0)
-            Espresso.closeSoftKeyboard()
-            compose.onNodeWithTag("closeSearch").performClick()
-            compose.onNodeWithTag("searchList").assertDoesNotExist()
-            assertEquals("Dom", field())
+            // Opening and closing the search again in between keeps the hits to return to: PlannerViewModelTest (#334).
 
             val map = AtomicReference<MapLibreMap>()
             scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
@@ -461,71 +453,6 @@ class SearchFlowTest {
         } finally {
             application.testService = null
             application.testLocation = null
-        }
-    }
-
-    /** Back closes what is open over the map, one step at a time, and only then leaves the app (#179). */
-    @Test fun backClosesTheHitsAndTheSavedDestinationsInsteadOfLeavingTheApp() {
-        val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.9413, 6.9583))
-        val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
-        application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
-            override suspend fun search(query: String) = listOf(dom)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
-                routes += start to destination
-                return BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
-            }
-        }
-        // A saved destination, so the search shows it in its list (#226).
-        val store = PreferencesDestinationStore(application)
-        store.save(SavedDestinations(favorites = listOf(Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hbf", station = true))))
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
-        // Espresso.pressBack() fails the test with NoActivityResumedException if back leaves the app.
-        fun back() {
-            Espresso.closeSoftKeyboard()
-            Espresso.pressBack()
-            compose.waitForIdle()
-            assertEquals(Lifecycle.State.RESUMED, scenario.state)
-        }
-        try {
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-            // As in the report: typed, the suggestions are open, no destination chosen yet.
-            compose.onNodeWithTag("destinationField").performTextInput("Dom")
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
-            back()
-            compose.onNodeWithTag("searchResults").assertDoesNotExist()
-            compose.onNodeWithTag("destinationField").assertIsDisplayed()
-            compose.onNodeWithTag("startField").assertDoesNotExist()
-
-            // The field opens the search as a list with the saved destinations (#226); back returns to the map.
-            compose.onNodeWithTag("destinationField").performClick()
-            compose.onNodeWithTag("savedList").assertIsDisplayed()
-            compose.onNodeWithTag("favorite").assertTextContains("Bonn Hbf")
-            back()
-            compose.onNodeWithTag("savedList").assertDoesNotExist()
-            compose.onNodeWithTag("searchList").assertDoesNotExist()
-
-            // With a destination, back from the hits for the start keeps it; the next back closes the planning as before.
-            compose.onNodeWithTag("destinationField").performImeAction()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
-            compose.onNodeWithText("Kirche · Altstadt-Nord, Köln").performClick()
-            compose.onNodeWithTag("destinationField").assertTextContains("Kölner Dom")
-            compose.onNodeWithTag("startField").performTextInput("Dom")
-            compose.onNodeWithTag("startFieldSearch").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
-            back()
-            compose.onNodeWithTag("searchResults").assertDoesNotExist()
-            compose.onNodeWithTag("startField").assertIsDisplayed()
-            compose.onNodeWithTag("destinationField").assertTextContains("Kölner Dom")
-            assertEquals(emptyList<Pair<MapPoint, MapPoint>>(), routes.toList())
-            back()
-            compose.onNodeWithTag("startField").assertDoesNotExist()
-            compose.onNodeWithTag("closeRoute").assertDoesNotExist()
-        } finally {
-            scenario.close()
-            application.testService = null
-            store.save(SavedDestinations())
         }
     }
 

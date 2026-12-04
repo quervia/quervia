@@ -64,6 +64,19 @@ data class MapLeg(val points: List<MapPoint>, val street: Boolean, val line: Lin
  */
 data class MapStop(val point: MapPoint, val line: LineColors? = null, val transfer: MapPoint? = null)
 
+/**
+ * The planning screen's main view (#334). START: only the search and the map. SEARCH: the search as a list. PLACE: the place
+ * view. CHOOSING: start and destination as fields, while one is missing or changed. ROUTE: the bicycle or car route.
+ * CONNECTIONS: the list of connections. TRIP: the chosen connection, in place of the list (#211).
+ */
+enum class PlannerView { START, SEARCH, PLACE, CHOOSING, ROUTE, CONNECTIONS, TRIP }
+
+/** The bar at the top edge: the start screen's search, the fields, the route's header, or the chosen trip's bar. */
+enum class PlannerBar { SEARCH, FIELDS, HEADER, TRIP }
+
+/** What back does, see [PlannerState.back]. */
+enum class PlannerBack { CLOSE_TRIP, CLOSE_PLACE, CLOSE_SEARCH, STOP_EDITING, CLOSE_ROUTE }
+
 data class PlannerState(
     val start: Endpoint? = null,
     val destination: Endpoint? = null,
@@ -111,6 +124,10 @@ data class PlannerState(
     val recenter: Recenter? = null,
     /** The map opened on the city found for the IP address (#186); its source is named under the planning (CC BY 4.0). */
     val roughStart: Boolean = false,
+    /** The search as a list over the screen (#226): opened by a field, kept while hits are shown, closed by back or by a choice. */
+    val searchOpen: Boolean = false,
+    /** Start and destination as fields, opened from the header (#209); a new start or destination closes them again. */
+    val editing: Boolean = false,
 ) {
     fun endpoint(target: PointSelection) = if (target == PointSelection.START) start else destination
 
@@ -141,6 +158,60 @@ data class PlannerState(
 
     /** Nothing chosen yet: the screen shows only the search and the map. */
     val idle get() = start == null && destination == null
+
+    /** The header names the route; the fields replace it while a point is missing or while the user changes one. */
+    private val headerShown get() = complete && !editing
+
+    /** Start and destination as fields: while a point is missing, or opened from the header. */
+    private val fieldsShown get() = !idle && !headerShown
+
+    /** What the planning screen shows now; [bar] and the rules below follow from it and from where the planning stands. */
+    val view: PlannerView get() = when {
+        placeView != null -> PlannerView.PLACE
+        (searchOpen || search != null) && !headerShown -> PlannerView.SEARCH
+        idle -> PlannerView.START
+        !headerShown -> PlannerView.CHOOSING
+        mode != TravelMode.TRANSIT -> PlannerView.ROUTE
+        openConnection != null -> PlannerView.TRIP
+        else -> PlannerView.CONNECTIONS
+    }
+
+    /** What stands at the top edge. On the start screen and over a place it is the search (#225, #253), else the planning's own. */
+    val bar: PlannerBar get() = when (view) {
+        PlannerView.PLACE, PlannerView.START -> PlannerBar.SEARCH
+        PlannerView.SEARCH -> if (idle) PlannerBar.SEARCH else PlannerBar.FIELDS
+        PlannerView.CHOOSING -> PlannerBar.FIELDS
+        PlannerView.ROUTE, PlannerView.CONNECTIONS -> PlannerBar.HEADER
+        PlannerView.TRIP -> PlannerBar.TRIP
+    }
+
+    /** Bus and train: a map strip above the list, or above the chosen trip. Bicycle and car: the map takes the height. */
+    val listShown get() = view == PlannerView.CONNECTIONS || view == PlannerView.TRIP
+
+    /** The chosen trip (#211), shown in place of the list. */
+    val trip get() = openConnection.takeIf { view == PlannerView.TRIP }
+
+    /** The quick choices beside the fields ("Mein Standort als Start", saved destinations); they belong to the fields. */
+    val chipsShown get() = fieldsShown && view != PlannerView.SEARCH
+
+    /** On the start screen the saved destinations lie at the thumb (#225), while there are any. */
+    val savedRowShown get() = view == PlannerView.START && (saved.favorites.isNotEmpty() || saved.recents.isNotEmpty())
+
+    /** The destination's place stays at hand in the planning (#228), not in the chosen trip. */
+    val placeLineShown get() = (view == PlannerView.ROUTE || view == PlannerView.CONNECTIONS) && destination?.placeLike == true
+
+    /**
+     * What back does now (#179, #300), the first that applies: the trip returns to the list, the place to where it was opened
+     * from, the search closes, the fields return to the header, the route closes. Null: back leaves the app.
+     */
+    val back: PlannerBack? get() = when {
+        view == PlannerView.TRIP -> PlannerBack.CLOSE_TRIP
+        view == PlannerView.PLACE -> PlannerBack.CLOSE_PLACE
+        view == PlannerView.SEARCH -> PlannerBack.CLOSE_SEARCH
+        editing && complete -> PlannerBack.STOP_EDITING
+        !idle -> PlannerBack.CLOSE_ROUTE
+        else -> null
+    }
 
     val suggestion get() = connections?.let { fasterBikeAndRide(it, bikeAndRide) }
 
@@ -269,7 +340,7 @@ class PlannerViewModel(
         // Back from the place returns to the search shown or last closed before the tap, with its hits (#300).
         val view = PlaceView(Place(name, null, null, point), current.selection, loading = name.trim().length in 2..200, tapped = true,
             returnTo = current.search?.takeIf { it.places != null } ?: closedSearch)
-        mutableState.value = current.copy(search = null, placeView = view)
+        mutableState.value = current.copy(search = null, searchOpen = false, placeView = view)
         if (!view.loading) return
         placeRequest.launch({ service.place(name.trim(), point) }) { result ->
             val shown = state.value.placeView?.takeIf { it.place.point == point } ?: return@launch
@@ -362,6 +433,37 @@ class PlannerViewModel(
     }
 
     fun retrySearch() { state.value.search?.let { search(it.target, it.query) } }
+
+    /** A field opens the search for [target] as a list over the screen (#226). */
+    fun openSearch(target: PointSelection) {
+        mutableState.value = state.value.copy(searchOpen = true, selection = target)
+    }
+
+    /** Back or the arrow closes the search with its hits; [keep] as for [dismissSearch]. */
+    fun closeSearch(keep: Boolean = true) {
+        mutableState.value = state.value.copy(searchOpen = false)
+        dismissSearch(keep)
+    }
+
+    /** The header opens start and destination as fields (#209). */
+    fun edit() {
+        if (state.value.complete) mutableState.value = state.value.copy(editing = true)
+    }
+
+    /** Back from the fields to the header, start and destination as they are. */
+    fun stopEditing() { mutableState.value = state.value.copy(editing = false) }
+
+    /** Back, see [PlannerState.back]; false when there is nothing left to close and back leaves the app. */
+    fun back(): Boolean {
+        when (state.value.back ?: return false) {
+            PlannerBack.CLOSE_TRIP -> closeConnection()
+            PlannerBack.CLOSE_PLACE -> closePlace()
+            PlannerBack.CLOSE_SEARCH -> closeSearch()
+            PlannerBack.STOP_EDITING -> stopEditing()
+            PlannerBack.CLOSE_ROUTE -> reset()
+        }
+        return true
+    }
 
     /** [keep]: the field still names this search (back closed the list), so a place tapped on the map can return to it (#300). */
     fun dismissSearch(keep: Boolean = true) {
@@ -509,7 +611,7 @@ class PlannerViewModel(
         locationRequest.cancel()
         placeRequest.cancel()
         mutableState.value = state.value.clearedResults().copy(start = null, destination = null, search = null, placeView = null,
-            selection = PointSelection.DESTINATION, locating = false, locationNotice = null, bicycleAtHand = true)
+            selection = PointSelection.DESTINATION, locating = false, locationNotice = null, bicycleAtHand = true, searchOpen = false, editing = false)
     }
 
     fun dismissLocationNotice() { mutableState.value = state.value.copy(locationNotice = null) }
@@ -624,7 +726,7 @@ class PlannerViewModel(
         placeRequest.cancel()
         locationRequest.cancel()
         mutableState.value = current.clearedResults().copy(start = destination.copy(stop = null), destination = start.copy(stop = null), search = null,
-            placeView = null, locating = false)
+            placeView = null, locating = false, searchOpen = false, editing = false)
         plan()
     }
 
@@ -836,7 +938,8 @@ class PlannerViewModel(
 
     private fun setEndpoint(target: PointSelection, endpoint: Endpoint, current: PlannerState, bicycleAtHand: Boolean = true) {
         cancelPlanning()
-        val cleared = current.clearedResults()
+        // A new start or destination closes the search and the fields: the planning answers at once.
+        val cleared = current.clearedResults().copy(searchOpen = false, editing = false)
         mutableState.value = if (target == PointSelection.START) {
             // A manual start always wins over a location fix that is still pending.
             locationRequest.cancel()

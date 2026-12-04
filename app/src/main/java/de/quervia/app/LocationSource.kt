@@ -50,6 +50,12 @@ interface LocationSource {
 
 const val LAST_KNOWN_MS = 30 * 60_000L
 
+/** No own position: nothing granted, nothing read. Where a planner is made without a source, e.g. in tests about planning only. */
+object UnknownLocation : LocationSource {
+    override fun access() = LocationAccess.NONE
+    override suspend fun currentFix() = LocationOutcome.Denied
+}
+
 fun locationAccess(fine: Boolean, coarse: Boolean) = when {
     fine -> LocationAccess.PRECISE
     coarse -> LocationAccess.APPROXIMATE

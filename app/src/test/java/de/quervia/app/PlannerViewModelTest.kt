@@ -121,11 +121,11 @@ class PlannerViewModelTest {
             override suspend fun currentFix() = LocationOutcome.NoFix
             override fun fixes() = fixes
         }
-        val model = PlannerViewModel(service, navigation = navigation)
+        val model = PlannerViewModel(service, navigation = navigation, location = source)
         model.selectMode(TravelMode.CAR)
-        model.place(north); model.place(west); advanceUntilIdle()
+        model.select(PointSelection.START); model.place(west); model.place(north); advanceUntilIdle()
         val bicycles = service.routes.size
-        model.startNavigation(source); advanceUntilIdle()
+        assertEquals(emptySet<Grant>(), model.request(LocationAction.Guide())); advanceUntilIdle()
         val away = MapPoint(50.9320, 6.9330)
         repeat(3) { fixes.emit(LocationOutcome.Fix(away, 5f, false)); time += 5_000; advanceUntilIdle() }
         assertEquals(listOf(away), replanned)
@@ -423,10 +423,13 @@ class PlannerViewModelTest {
 
     @Test fun `changing a whole route keeps its answer below the fields and offers the own position only where it is not the start`() = runTest(dispatcher) {
         // Bicycle from the own position (#344): the fields open over the route, not over a hint to choose a destination.
-        val model = PlannerViewModel(TransitService(listOf(direct, withTransfer))) { morning }
+        val location = FakeLocation(LocationOutcome.Fix(start, 5f, false), access = LocationAccess.NONE)
+        val model = PlannerViewModel(TransitService(listOf(direct, withTransfer)), location = location) { morning }
         model.chooseSaved(Endpoint(end, "Bäckerei", detail = "Bäckerei · Köln"))
         assertTrue(model.state.value.locationChipShown)
-        model.useLocation(FakeLocation(LocationOutcome.Fix(start, 5f, false)), parked = false); advanceUntilIdle()
+        assertEquals(setOf(Grant.LOCATION), model.request(LocationAction.Start))
+        location.access = LocationAccess.PRECISE
+        model.answered(); advanceUntilIdle()
         assertTrue(model.state.value.start!!.isOwnPosition)
         assertNotNull(model.state.value.route)
         model.edit()
@@ -466,7 +469,8 @@ class PlannerViewModelTest {
     }
 
     @Test fun `a new start or destination closes the open search, also one from the own position`() = runTest(dispatcher) {
-        val model = PlannerViewModel(FakeService())
+        val location = FakeLocation(LocationOutcome.Fix(start, 5f, false), access = LocationAccess.NONE)
+        val model = PlannerViewModel(FakeService(), location = location)
         model.openSearch(PointSelection.DESTINATION)
         model.chooseSaved(Endpoint(end, "Bäckerei"))
         assertFalse(model.state.value.searchOpen)
@@ -475,11 +479,14 @@ class PlannerViewModelTest {
         // The own position arrives while the search for the destination is open again: it becomes the start and closes the search.
         model.openSearch(PointSelection.DESTINATION)
         assertEquals(PlannerView.SEARCH, model.state.value.view)
-        model.useLocation(FakeLocation(LocationOutcome.Fix(start, 5f, false)), parked = false); advanceUntilIdle()
+        model.request(LocationAction.Start)
+        location.access = LocationAccess.PRECISE
+        model.answered(); advanceUntilIdle()
         assertEquals(start, model.state.value.start!!.point)
         assertEquals(PlannerView.ROUTE, model.state.value.view)
 
         // "Mein Standort" from the search for the start closes it at once, before the fix is there.
+        location.access = LocationAccess.NONE
         model.reset()
         model.chooseSaved(Endpoint(end, "Bäckerei"))
         model.openSearch(PointSelection.START)
@@ -629,18 +636,18 @@ class PlannerViewModelTest {
     @Test fun `the own position is shown, centered on request and only asked for once nothing is known`() = runTest(dispatcher) {
         val here = LocationOutcome.Fix(MapPoint(50.9359, 6.9476), 12f, false)
         val location = FakeLocation(here)
-        val model = PlannerViewModel(FakeService())
+        val model = PlannerViewModel(FakeService(), location = location)
         model.positionChanged(here)
         assertEquals(here, model.state.value.position)
-        model.centerOnPosition(location); advanceUntilIdle()
+        model.request(LocationAction.Center); advanceUntilIdle()
         assertEquals(Recenter(here.point, 1, ring = true), model.state.value.recenter)
         assertEquals(0, location.fixes)
-        model.centerOnPosition(location); advanceUntilIdle()
+        model.request(LocationAction.Center); advanceUntilIdle()
         assertEquals(2, model.state.value.recenter!!.id)
 
         model.positionChanged(LocationOutcome.Disabled)
         assertNull(model.state.value.position)
-        model.centerOnPosition(location); advanceUntilIdle()
+        model.request(LocationAction.Center); advanceUntilIdle()
         assertEquals(1, location.fixes)
         assertEquals(here, model.state.value.position)
         assertEquals(Recenter(here.point, 3, ring = true), model.state.value.recenter)
@@ -649,7 +656,7 @@ class PlannerViewModelTest {
         assertEquals(Recenter(here.point, 3, ring = true), model.state.value.recenter)
         model.recentered(3)
         assertNull(model.state.value.recenter)
-        model.centerOnPosition(location); advanceUntilIdle()
+        model.request(LocationAction.Center); advanceUntilIdle()
         assertEquals(Recenter(here.point, 4, ring = true), model.state.value.recenter)
 
         val asked = mutableListOf<MapPoint?>()
@@ -663,19 +670,24 @@ class PlannerViewModelTest {
     }
 
     @Test fun `without a grant or a fix centering says why and draws no position`() = runTest(dispatcher) {
-        val model = PlannerViewModel(FakeService())
-        model.centerOnPosition(FakeLocation(LocationOutcome.Disabled)); advanceUntilIdle()
+        val location = FakeLocation(LocationOutcome.Disabled)
+        val model = PlannerViewModel(FakeService(), location = location)
+        model.request(LocationAction.Center); advanceUntilIdle()
         assertNull(model.state.value.position)
         assertNull(model.state.value.recenter)
         assertTrue(model.state.value.locationNotice!!.startsWith("Standort ist auf dem Gerät ausgeschaltet"))
-        model.positionUnavailable(LocationOutcome.Denied)
+        // Without a grant the dialog is asked for; refused, the map says why and nothing is read.
+        location.access = LocationAccess.NONE
+        assertEquals(setOf(Grant.LOCATION), model.request(LocationAction.Center))
+        model.answered(); advanceUntilIdle()
+        assertEquals(1, location.fixes)
         assertTrue(model.state.value.locationNotice!!.startsWith("Standort nicht freigegeben"))
         assertEquals(PointSelection.DESTINATION, model.state.value.selection)
     }
 
-    private class FakeLocation(var outcome: LocationOutcome, val delayMs: Long = 0) : LocationSource {
+    private class FakeLocation(var outcome: LocationOutcome, val delayMs: Long = 0, var access: LocationAccess = LocationAccess.PRECISE) : LocationSource {
         var fixes = 0
-        override fun access() = LocationAccess.PRECISE
+        override fun access() = access
         override suspend fun currentFix(): LocationOutcome {
             fixes++
             if (delayMs > 0) withContext(NonCancellable) { delay(delayMs) }
@@ -698,9 +710,9 @@ class PlannerViewModelTest {
     @Test fun `without a grant the map opens on the city the own service finds for the IP address, once`() = runTest(dispatcher) {
         val bonn = MapPoint(50.73, 7.1)
         val service = RoughService(bonn)
-        val model = PlannerViewModel(service)
         val location = StartLocation(LocationAccess.NONE, MapPoint(1.0, 1.0))
-        model.showWhereTheUserIs(location); advanceUntilIdle()
+        val model = PlannerViewModel(service, location = location)
+        model.showWhereTheUserIs(); advanceUntilIdle()
         assertEquals(Recenter(bonn, 1, 11.0, start = true), model.state.value.recenter)
         // DB-IP's data is used, so its source is named (CC BY 4.0).
         assertTrue(model.state.value.roughStart)
@@ -708,21 +720,21 @@ class PlannerViewModelTest {
         assertTrue(location.asked.isEmpty())
         model.recentered(1)
         // A rotation calls it again; the first view is only shown once.
-        model.showWhereTheUserIs(location); advanceUntilIdle()
+        model.showWhereTheUserIs(); advanceUntilIdle()
         assertEquals(1, service.asked)
         assertNull(model.state.value.recenter)
         // Nothing known: the map stays where it is.
-        val unknown = PlannerViewModel(RoughService(null))
-        unknown.showWhereTheUserIs(location); advanceUntilIdle()
+        val unknown = PlannerViewModel(RoughService(null), location = location)
+        unknown.showWhereTheUserIs(); advanceUntilIdle()
         assertNull(unknown.state.value.recenter)
     }
 
     @Test fun `with a grant the last known position comes at once and the first fix replaces it, the IP address is not asked`() = runTest(dispatcher) {
         val last = MapPoint(50.94, 6.96)
         val service = RoughService(MapPoint(50.73, 7.1))
-        val model = PlannerViewModel(service)
         val location = StartLocation(LocationAccess.PRECISE, last)
-        model.showWhereTheUserIs(location); advanceUntilIdle()
+        val model = PlannerViewModel(service, location = location)
+        model.showWhereTheUserIs(); advanceUntilIdle()
         assertEquals(Recenter(last, 1, 15.0, start = true, ring = true), model.state.value.recenter)
         assertEquals(listOf(24 * 60 * 60_000L), location.asked)
         assertEquals(0, service.asked)
@@ -734,8 +746,8 @@ class PlannerViewModelTest {
         model.positionChanged(LocationOutcome.Fix(MapPoint(50.95, 6.95), 12f, false))
         assertEquals(2, model.state.value.recenter!!.id)
         // An approximate grant opens on the part of town, not on streets.
-        val approximate = PlannerViewModel(RoughService(null))
-        approximate.showWhereTheUserIs(StartLocation(LocationAccess.APPROXIMATE, last))
+        val approximate = PlannerViewModel(RoughService(null), location = StartLocation(LocationAccess.APPROXIMATE, last))
+        approximate.showWhereTheUserIs()
         assertEquals(13.0, approximate.state.value.recenter!!.zoom!!, 0.0)
         // Without a precise position there is no ring of five minutes on foot to fit (#264).
         assertFalse(approximate.state.value.recenter!!.ring)
@@ -743,8 +755,8 @@ class PlannerViewModelTest {
 
     @Test fun `with a grant but no position yet the city stands in until the first fix, which a late city answer never overrides`() = runTest(dispatcher) {
         val service = RoughService(MapPoint(50.73, 7.1), delayMs = 1_000)
-        val model = PlannerViewModel(service)
-        model.showWhereTheUserIs(StartLocation(LocationAccess.PRECISE, null))
+        val model = PlannerViewModel(service, location = StartLocation(LocationAccess.PRECISE, null))
+        model.showWhereTheUserIs()
         runCurrent()
         val here = LocationOutcome.Fix(MapPoint(50.9359, 6.9476), 2_000f, false)
         model.positionChanged(here)
@@ -752,41 +764,41 @@ class PlannerViewModelTest {
         // A fix with a radius of kilometres is an area: the map shows the part of town.
         assertEquals(Recenter(here.point, 1, 13.0, start = true), model.state.value.recenter)
 
-        val early = PlannerViewModel(RoughService(MapPoint(50.73, 7.1)))
-        early.showWhereTheUserIs(StartLocation(LocationAccess.PRECISE, null)); advanceUntilIdle()
+        val early = PlannerViewModel(RoughService(MapPoint(50.73, 7.1)), location = StartLocation(LocationAccess.PRECISE, null))
+        early.showWhereTheUserIs(); advanceUntilIdle()
         assertEquals(Recenter(MapPoint(50.73, 7.1), 1, 11.0, start = true), early.state.value.recenter)
         early.positionChanged(here)
         assertEquals(Recenter(here.point, 2, 13.0, start = true), early.state.value.recenter)
     }
 
     @Test fun `the first view never moves a map the user moved or something is planned or opened on`() = runTest(dispatcher) {
-        val touched = PlannerViewModel(RoughService(MapPoint(50.73, 7.1), delayMs = 1_000))
-        touched.showWhereTheUserIs(StartLocation(LocationAccess.PRECISE, null)); runCurrent()
+        val touched = PlannerViewModel(RoughService(MapPoint(50.73, 7.1), delayMs = 1_000), location = StartLocation(LocationAccess.PRECISE, null))
+        touched.showWhereTheUserIs(); runCurrent()
         touched.mapTouched()
         advanceUntilIdle()
         touched.positionChanged(LocationOutcome.Fix(MapPoint(50.9359, 6.9476), 12f, false))
         assertNull(touched.state.value.recenter)
 
         // A route from a link came first: its route is framed instead.
-        val shared = PlannerViewModel(RoughService(MapPoint(50.73, 7.1)))
+        val shared = PlannerViewModel(RoughService(MapPoint(50.73, 7.1)), location = StartLocation(LocationAccess.PRECISE, start))
         shared.place(end)
-        shared.showWhereTheUserIs(StartLocation(LocationAccess.PRECISE, start)); advanceUntilIdle()
+        shared.showWhereTheUserIs(); advanceUntilIdle()
         assertNull(shared.state.value.recenter)
 
-        val opened = PlannerViewModel(RoughService(MapPoint(50.73, 7.1), delayMs = 1_000))
-        opened.showWhereTheUserIs(StartLocation(LocationAccess.NONE, null)); runCurrent()
+        val opened = PlannerViewModel(RoughService(MapPoint(50.73, 7.1), delayMs = 1_000), location = StartLocation(LocationAccess.NONE, null))
+        opened.showWhereTheUserIs(); runCurrent()
         opened.showMapPlace("Café Reichard", MapPoint(50.94, 6.96))
         advanceUntilIdle()
         assertNull(opened.state.value.recenter)
     }
 
-    @Test fun `location fix becomes the start and keeps the chosen destination`() = runTest(dispatcher) {
+    @Test fun `with location granted a destination takes the own position as start by itself, and it keeps the destination`() = runTest(dispatcher) {
         val service = FakeService()
-        val model = PlannerViewModel(service)
-        model.search(PointSelection.DESTINATION, "Bonn Hbf"); advanceUntilIdle()
-        model.choose(station); advanceUntilIdle()
         val location = FakeLocation(LocationOutcome.Fix(start, 14f, approximate = false))
-        model.useLocation(location)
+        val model = PlannerViewModel(service, location = location)
+        model.search(PointSelection.DESTINATION, "Bonn Hbf"); advanceUntilIdle()
+        assertEquals(0, location.fixes)
+        model.choose(station)
         assertTrue(model.state.value.locating)
         advanceUntilIdle()
         assertEquals(Endpoint(start, "Mein Standort · ± 10 m"), model.state.value.start)
@@ -802,22 +814,132 @@ class PlannerViewModelTest {
         assertEquals(1, location.fixes)
     }
 
+    // Location requests (#335): what the permission dialog asks for and what happens after its answer, formerly three flags and three
+    // copies of the same decision in MainActivity, each with its own test hook.
+
+    @Test fun `the dialog asks only for what is missing, and its answer carries out what was asked`() = runTest(dispatcher) {
+        val area = LocationOutcome.Fix(start, 1_200f, approximate = true)
+        val location = FakeLocation(area, access = LocationAccess.NONE)
+        var notifications = false
+        val navigation = NavigationSession(CoroutineScope(dispatcher), clock = { 0L })
+        val model = PlannerViewModel(FakeService(), navigation = navigation, location = location, notificationsAllowed = { notifications })
+        assertFalse(model.state.value.locationGranted)
+        model.chooseSaved(Endpoint(end, "Bäckerei"))
+        // No grant: a new destination does not ask by itself, and nothing is read.
+        assertFalse(model.state.value.locating)
+
+        // "Mein Standort als Start": only the location; granted approximately, the area becomes the start.
+        assertEquals(setOf(Grant.LOCATION), model.request(LocationAction.Start))
+        assertEquals(0, location.fixes)
+        location.access = LocationAccess.APPROXIMATE
+        model.answered(); advanceUntilIdle()
+        assertEquals(1, location.fixes)
+        assertEquals(Endpoint(start, area.label()), model.state.value.start)
+        assertTrue(model.state.value.locationGranted)
+        assertNotNull(model.state.value.route)
+
+        // "Begleiten" with the location granted but notifications off: only those are asked; refused, the guidance starts anyway.
+        assertEquals(setOf(Grant.NOTIFICATIONS), model.request(LocationAction.Guide()))
+        assertNull(model.state.value.navigation)
+        model.answered(); advanceUntilIdle()
+        assertNotNull(model.state.value.navigation)
+        model.stopNavigation()
+
+        // Neither granted: both asked; the location refused, the planning says so and nothing starts.
+        location.access = LocationAccess.NONE
+        assertEquals(setOf(Grant.LOCATION, Grant.NOTIFICATIONS), model.request(LocationAction.Guide()))
+        model.answered(); advanceUntilIdle()
+        assertNull(model.state.value.navigation)
+        assertTrue(model.state.value.locationNotice!!.startsWith("Standort nicht freigegeben. Start suchen"))
+        assertFalse(model.state.value.locationGranted)
+
+        // The button that centers the map: refused, the map says why in its own words.
+        assertEquals(setOf(Grant.LOCATION), model.request(LocationAction.Center))
+        model.answered()
+        assertTrue(model.state.value.locationNotice!!.startsWith("Standort nicht freigegeben. Die Karte zeigt ihn"))
+        assertNull(model.state.value.recenter)
+
+        // Everything granted: nothing to ask, carried out at once.
+        location.access = LocationAccess.PRECISE
+        notifications = true
+        assertEquals(emptySet<Grant>(), model.request(LocationAction.Center)); advanceUntilIdle()
+        assertEquals(start, model.state.value.recenter!!.point)
+        assertEquals(emptySet<Grant>(), model.request(LocationAction.Guide())); advanceUntilIdle()
+        assertNotNull(model.state.value.navigation)
+        model.stopNavigation()
+    }
+
+    @Test fun `a request waiting for the dialog outlives the process, and an answer without one takes the own position as start`() = runTest(dispatcher) {
+        val here = LocationOutcome.Fix(start, 10f, approximate = false)
+        val saved = androidx.lifecycle.SavedStateHandle()
+        val location = FakeLocation(here, access = LocationAccess.NONE)
+        val before = PlannerViewModel(FakeService(), location = location, saved = saved)
+        assertEquals(setOf(Grant.LOCATION), before.request(LocationAction.Center))
+        // The process dies while the dialog is open; the new screen gets the answer.
+        location.access = LocationAccess.PRECISE
+        val after = PlannerViewModel(FakeService(), location = location, saved = saved)
+        after.answered(); advanceUntilIdle()
+        assertEquals(Recenter(start, 1, ring = true), after.state.value.recenter)
+        assertNull(after.state.value.start)
+        // Once answered it is gone: another answer is the most common ask, the own position as start.
+        after.answered(); advanceUntilIdle()
+        assertEquals(Endpoint(start, here.label()), after.state.value.start)
+    }
+
+    @Test fun `the grant is read again when the app returns, and with it the own position is followed`() = runTest(dispatcher) {
+        val here = LocationOutcome.Fix(start, 10f, approximate = false)
+        val location = FakeLocation(here, access = LocationAccess.NONE)
+        val model = PlannerViewModel(FakeService(), location = location)
+        model.refreshAccess()
+        assertFalse(model.state.value.locationGranted)
+        // Granted in the system settings while the app was in the background.
+        location.access = LocationAccess.PRECISE
+        model.refreshAccess()
+        assertTrue(model.state.value.locationGranted)
+        model.followPosition()
+        assertEquals(here, model.state.value.position)
+        // Now a new destination takes the own position as start by itself.
+        model.chooseSaved(Endpoint(end, "Bäckerei"))
+        assertTrue(model.state.value.locating)
+        advanceUntilIdle()
+        assertEquals(start, model.state.value.start!!.point)
+    }
+
+    @Test fun `a position known at once plans the route once, also where the main thread runs the request right away`() = runTest(dispatcher) {
+        // On the device the model's scope starts work at once (Dispatchers.Main.immediate): the fix arrives inside the choice of the
+        // destination. Planning twice there showed a second set of connections before the guidance (PR #345, device run).
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val service = TransitService(listOf(direct))
+        val model = PlannerViewModel(service, location = FakeLocation(LocationOutcome.Fix(start, 10f, approximate = false))) { morning }
+        model.selectMode(TravelMode.TRANSIT)
+        model.chooseSaved(Endpoint(end, "Bäckerei"))
+        advanceUntilIdle()
+        assertEquals(start, model.state.value.start!!.point)
+        assertEquals(1, service.departures.size)
+        assertEquals(listOf(direct), model.state.value.connections)
+    }
+
     @Test fun `denied, disabled or missing location leaves a manual alternative`() = runTest(dispatcher) {
         val service = FakeService()
-        val model = PlannerViewModel(service)
-        model.locationUnavailable(LocationOutcome.Denied)
+        val location = FakeLocation(LocationOutcome.Disabled, access = LocationAccess.NONE)
+        val model = PlannerViewModel(service, location = location)
+        assertEquals(setOf(Grant.LOCATION), model.request(LocationAction.Start))
+        model.answered()
         assertTrue(model.state.value.locationNotice!!.contains("nicht freigegeben"))
+        assertEquals(0, location.fixes)
         assertEquals(PointSelection.START, model.state.value.selection)
         assertNull(model.state.value.start)
         model.place(start); model.place(end); advanceUntilIdle()
         assertNull(model.state.value.locationNotice)
         assertEquals(start to end, service.routes.single())
 
-        model.useLocation(FakeLocation(LocationOutcome.Disabled)); advanceUntilIdle()
+        location.access = LocationAccess.PRECISE
+        model.request(LocationAction.Start); advanceUntilIdle()
         assertTrue(model.state.value.locationNotice!!.contains("ausgeschaltet"))
         assertEquals(Endpoint(start), model.state.value.start)
         assertNotNull(model.state.value.route)
-        model.useLocation(FakeLocation(LocationOutcome.NoFix)); advanceUntilIdle()
+        location.outcome = LocationOutcome.NoFix
+        model.request(LocationAction.Start); advanceUntilIdle()
         assertTrue(model.state.value.locationNotice!!.contains("nicht ermittelbar"))
         assertFalse(model.state.value.locating)
         // With a start already set, a failed location request does not redirect the next map tap.
@@ -829,12 +951,12 @@ class PlannerViewModelTest {
 
     @Test fun `late location fix cannot overwrite a manual start`() = runTest(dispatcher) {
         val service = FakeService()
-        val model = PlannerViewModel(service)
-        model.useLocation(FakeLocation(LocationOutcome.Fix(MapPoint(50.0, 7.0), 30f, approximate = false), delayMs = 1000)); runCurrent()
+        val model = PlannerViewModel(service, location = FakeLocation(LocationOutcome.Fix(MapPoint(50.0, 7.0), 30f, approximate = false), delayMs = 1000))
+        model.request(LocationAction.Start); runCurrent()
         model.select(PointSelection.START); model.place(start); advanceUntilIdle()
         assertEquals(Endpoint(start), model.state.value.start)
         assertFalse(model.state.value.locating)
-        model.useLocation(FakeLocation(LocationOutcome.Fix(MapPoint(50.0, 7.0), 30f, approximate = false), delayMs = 1000)); runCurrent()
+        model.request(LocationAction.Start); runCurrent()
         model.search(PointSelection.START, "Am Hof"); advanceUntilIdle()
         model.choose(amHofPorz); advanceUntilIdle()
         assertEquals(Endpoint(amHofPorz.point, "Am Hof 1", detail = "Adresse · Porz, Köln"), model.state.value.start)
@@ -1118,10 +1240,10 @@ class PlannerViewModelTest {
     @Test fun `a service with rental bicycles is also asked for them and the quicker rental connection is offered beside bike and ride`() = runTest(dispatcher) {
         // MOTIS may find a connection on foot quicker; only one that really rides a rental bicycle is offered.
         val service = RentalService(listOf(direct, quickRental))
-        val model = PlannerViewModel(service) { morning }
+        val model = PlannerViewModel(service, location = FakeLocation(LocationOutcome.Fix(MapPoint(50.94, 6.96), 8f, approximate = false))) { morning }
         advanceUntilIdle()
         model.selectMode(TravelMode.TRANSIT)
-        model.place(end); model.place(start); advanceUntilIdle()
+        model.select(PointSelection.START); model.place(start); model.place(end); advanceUntilIdle()
         assertEquals(listOf("transit", "bikeAndRide", "rental"), service.asked)
         assertEquals(quickBikeAndRide, model.state.value.suggestion)
         assertEquals(quickRental, model.state.value.rentalSuggestion)
@@ -1131,7 +1253,7 @@ class PlannerViewModelTest {
         model.toggleConnection(SUGGESTION)
         assertEquals(quickBikeAndRide, model.state.value.openConnection)
         // Without the own bicycle at hand, the rental bicycle is still offered.
-        model.searchAgainFromHere(FakeLocation(LocationOutcome.Fix(MapPoint(50.94, 6.96), 8f, approximate = false))); advanceUntilIdle()
+        model.searchAgainFromHere(); advanceUntilIdle()
         assertEquals(listOf("transit", "rental"), service.asked.takeLast(2))
         assertNull(model.state.value.suggestion)
         assertEquals(quickRental, model.state.value.rentalSuggestion)
@@ -1238,11 +1360,11 @@ class PlannerViewModelTest {
             override suspend fun currentFix() = LocationOutcome.NoFix
             override fun fixes() = kotlinx.coroutines.flow.emptyFlow<LocationOutcome>()
         }
-        val model = PlannerViewModel(service, navigation = navigation) { morning }
+        val model = PlannerViewModel(service, navigation = navigation, location = source) { morning }
         model.selectMode(TravelMode.TRANSIT)
         model.setRegionalOnly(true)
-        model.place(end); model.place(start); advanceUntilIdle()
-        model.startTransitGuidance(0, source); runCurrent()
+        model.select(PointSelection.START); model.place(start); model.place(end); advanceUntilIdle()
+        assertEquals(emptySet<Grant>(), model.request(LocationAction.Guide(0))); runCurrent()
         model.replanTransit(); runCurrent()
         assertEquals(listOf(Endpoint(end, "Ebertplatz", stop = "nv:e"), Endpoint(end), at(9, 1), false, true), asked.last())
         assertEquals(listOf(later), model.state.value.navigation!!.replan!!.options)
@@ -1253,16 +1375,16 @@ class PlannerViewModelTest {
 
     @Test fun `searching again from here during a guidance offers no bicycle until a start or destination is chosen by hand`() = runTest(dispatcher) {
         val service = BikeAndRideService(listOf(quickBikeAndRide))
-        val model = PlannerViewModel(service) { morning }
+        val model = PlannerViewModel(service, location = FakeLocation(LocationOutcome.Fix(MapPoint(50.94, 6.96), 8f, approximate = false))) { morning }
         model.selectMode(TravelMode.TRANSIT)
-        model.place(end); model.place(start); advanceUntilIdle()
-        model.searchAgainFromHere(FakeLocation(LocationOutcome.Fix(MapPoint(50.94, 6.96), 8f, approximate = false))); advanceUntilIdle()
+        model.select(PointSelection.START); model.place(start); model.place(end); advanceUntilIdle()
+        model.searchAgainFromHere(); advanceUntilIdle()
         assertEquals(listOf("transit", "bikeAndRide", "transit"), service.asked)
         assertNull(model.state.value.suggestion)
         model.select(PointSelection.START); model.place(MapPoint(50.95, 6.95)); advanceUntilIdle()
         assertEquals(listOf("transit", "bikeAndRide"), service.asked.takeLast(2))
         assertEquals(quickBikeAndRide, model.state.value.suggestion)
-        model.searchAgainFromHere(FakeLocation(LocationOutcome.Fix(MapPoint(50.94, 6.96), 8f, approximate = false))); advanceUntilIdle()
+        model.searchAgainFromHere(); advanceUntilIdle()
         assertEquals("transit", service.asked.last())
         model.select(PointSelection.DESTINATION); model.place(MapPoint(50.93, 6.97)); advanceUntilIdle()
         assertEquals("bikeAndRide", service.asked.last())
@@ -2036,10 +2158,10 @@ class PlannerViewModelTest {
             override suspend fun currentFix() = LocationOutcome.NoFix
             override fun fixes() = fixes.onSubscription { listening++ }.onCompletion { listening-- }
         }
-        val model = PlannerViewModel(service)
-        model.place(north); model.place(guided.points.first())
+        val model = PlannerViewModel(service, location = source)
+        model.select(PointSelection.START); model.place(guided.points.first()); model.place(north)
         advanceUntilIdle()
-        model.startNavigation(source)
+        model.request(LocationAction.Guide())
         advanceUntilIdle()
         assertNull(model.state.value.navigation!!.progress)
         assertEquals(1, listening)

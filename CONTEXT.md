@@ -18,6 +18,14 @@ _Avoid_: back stack, navigation stack
 Start and destination as fields, while one is missing or while the user changes them from the header.
 _Avoid_: editing mode
 
+**Location request** (`LocationAction`, `PlannerViewModel.request`):
+An ask for the own position: as start, to center the map, or to guide. Carried out at once with the grants it needs, else it waits for the permission dialog's answer. The app never asks for a grant by itself.
+_Avoid_: permission flag, location prompt
+
+**Grant** (`Grant`):
+What Android asks the user for: the location (precise or approximate), and for a guidance its notification.
+_Avoid_: permission (for the Android string itself)
+
 ### Data (backend)
 
 **Release** (`release.Release`):

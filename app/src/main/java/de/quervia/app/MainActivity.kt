@@ -79,7 +79,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -108,9 +110,9 @@ class OpenMapsApplication : Application() {
     // Instrumentation tests fix "now" so default dates and day changes are deterministic.
     var testClock: (() -> ZonedDateTime)? = null
     fun clock(): () -> ZonedDateTime = testClock ?: { departureNow() }
-    // Instrumentation tests simulate location states and the permission answer instead of the system dialog.
+    // Instrumentation tests simulate location states, and answer in place of the system's permission dialog (asked for these grants).
     var testLocation: LocationSource? = null
-    var testPermissionAnswer: (() -> LocationAccess)? = null
+    var testPermissionDialog: ((Set<Grant>) -> Unit)? = null
     fun locationSource(): LocationSource = testLocation ?: AndroidLocationSource(this)
 
     private val offlineRoute by lazy { OfflineRoute(this) }
@@ -166,73 +168,28 @@ class MainActivity : ComponentActivity() {
             val service = remember(endpoint) { app.planningService(endpoint) }
             val model = viewModel<PlannerViewModel>(factory = object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
-                override fun <T : ViewModel> create(modelClass: Class<T>): T = PlannerViewModel(service, PreferencesDestinationStore(app), app.navigation, SharedTransitPreferences(app), app.clock()) as T
+                override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T = PlannerViewModel(service,
+                    PreferencesDestinationStore(app), app.navigation, SharedTransitPreferences(app), app.locationSource(), { notificationsAllowed(app) },
+                    extras.createSavedStateHandle(), app.clock()) as T
             })
             val state by model.state.collectAsStateWithLifecycle()
             var settings by rememberSaveable { mutableStateOf(false) }
-            val location = remember { app.locationSource() }
-            // Set when the permission dialog was opened by "Begleiten" rather than by the start-point chip.
-            var navigationAsked by rememberSaveable { mutableStateOf(false) }
-            // Which shown connection to accompany once the permission dialog is answered; null for the bicycle route.
-            var guidedConnection by rememberSaveable { mutableStateOf<Int?>(null) }
-            // Set when the permission dialog was opened by the button that centers the map on the own position.
-            var centerAsked by rememberSaveable { mutableStateOf(false) }
-            var access by remember { mutableStateOf(location.access()) }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             // The grant can change in the system settings while the app is in the background.
-            LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { access = location.access() } }
+            LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { model.refreshAccess() } }
             val navigating = state.navigation != null
             // Only in front and only with a grant; a running navigation has its own fixes.
-            LaunchedEffect(access, navigating) {
-                if (access == LocationAccess.NONE || navigating) return@LaunchedEffect
-                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { location.fixes().collect(model::positionChanged) }
+            LaunchedEffect(state.locationGranted, navigating) {
+                if (!state.locationGranted || navigating) return@LaunchedEffect
+                lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.followPosition() }
             }
-            val permissionAnswer = { granted: LocationAccess ->
-                access = granted
-                when {
-                    granted == LocationAccess.NONE && centerAsked -> model.positionUnavailable(LocationOutcome.Denied)
-                    granted == LocationAccess.NONE -> model.locationUnavailable(LocationOutcome.Denied)
-                    centerAsked -> model.centerOnPosition(location)
-                    navigationAsked -> guidedConnection?.let { model.startTransitGuidance(it, location) } ?: model.startNavigation(location)
-                    else -> model.useLocation(location)
-                }
-                navigationAsked = false
-                centerAsked = false
-            }
-            // Asked only after the user taps the location option; precise and approximate are both offered.
-            // The dialog may also have asked for notifications only, so the location answer is read from the current grant.
-            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissionAnswer(location.access()) }
-            val navigate = { connection: Int? ->
-                guidedConnection = connection
-                val missing = buildList {
-                    if (location.access() == LocationAccess.NONE) addAll(listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                    if (!notificationsAllowed(app)) add(Manifest.permission.POST_NOTIFICATIONS)
-                }
-                navigationAsked = true
-                centerAsked = false
-                when {
-                    location.access() == LocationAccess.NONE && app.testPermissionAnswer != null -> permissionAnswer(app.testPermissionAnswer!!())
-                    missing.isEmpty() -> permissionAnswer(location.access())
-                    else -> permission.launch(missing.toTypedArray())
-                }
-            }
-            val centerOnPosition = {
-                navigationAsked = false
-                centerAsked = true
-                when {
-                    location.access() != LocationAccess.NONE -> permissionAnswer(location.access())
-                    app.testPermissionAnswer != null -> permissionAnswer(app.testPermissionAnswer!!())
-                    else -> permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }
-            }
-            val useLocation = {
-                navigationAsked = false
-                centerAsked = false
-                when {
-                    location.access() != LocationAccess.NONE -> model.useLocation(location)
-                    app.testPermissionAnswer != null -> permissionAnswer(app.testPermissionAnswer!!())
-                    else -> permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }
+            // The system's permission dialog, only ever opened by a tap that needs the position (#335): precise and approximate are
+            // both offered. Tests answer in its place.
+            val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { model.answered() }
+            val ask = { action: LocationAction ->
+                val grants = model.request(action)
+                if (grants.isNotEmpty()) app.testPermissionDialog?.let { answer -> answer(grants); model.answered() }
+                    ?: permission.launch(grants.flatMap(Grant::permissions).toTypedArray())
             }
             OpenMapsTheme {
                 Surface(Modifier.fillMaxSize(), color = OpenMaps.colors.ground) {
@@ -240,14 +197,11 @@ class MainActivity : ComponentActivity() {
                         sharedRoute?.let { model.openShared(it); sharedRoute = null }
                     }
                     // After a route from a link, so the map frames that route instead of moving to the user (#186).
-                    LaunchedEffect(Unit) { model.showWhereTheUserIs(location) }
-                    // As in the mock-up the route starts at "Mein Standort", but only once the user has granted location before.
-                    LaunchedEffect(state.destination) {
-                        if (state.destination != null && state.start == null && !state.locating && location.access() != LocationAccess.NONE) model.useLocation(location)
-                    }
+                    LaunchedEffect(Unit) { model.showWhereTheUserIs() }
                     if (state.navigation != null) NavigationScreen(state, service.mapStyle, app.navigation, model::stopNavigation, model::replanTransit,
-                        model::adoptConnection, model::dismissReplan) { model.searchAgainFromHere(location) }
-                    else PlannerScreen(state, service.mapStyle, model, useLocation, centerOnPosition, navigate) { settings = true }
+                        model::adoptConnection, model::dismissReplan, model::searchAgainFromHere)
+                    else PlannerScreen(state, service.mapStyle, model, useLocation = { ask(LocationAction.Start) },
+                        centerOnPosition = { ask(LocationAction.Center) }, navigate = { ask(LocationAction.Guide(it)) }) { settings = true }
                     if (settings) EndpointDialog(endpoint, onDismiss = { settings = false }) { next ->
                         endpoint = next
                         prefs.edit().putString("endpoint", next).apply()
@@ -1422,6 +1376,12 @@ private fun ReplanOption(option: TransitConnection, navigation: Navigation, adop
         TextButton(onClick = { adopt(option) }, modifier = Modifier.testTag("adoptConnection")
             .semantics { contentDescription = "Übernehmen: $ride, Ankunft ${clockOf(option.arrival)}" }) { Text("Übernehmen", color = colors.accent) }
     }
+}
+
+/** What the system dialog asks for a grant; notifications exist as a grant from Android 13 on, and are allowed before. */
+private val Grant.permissions get() = when (this) {
+    Grant.LOCATION -> listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+    Grant.NOTIFICATIONS -> listOf(Manifest.permission.POST_NOTIFICATIONS)
 }
 
 private fun notificationsAllowed(context: android.content.Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||

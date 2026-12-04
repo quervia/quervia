@@ -14,7 +14,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Collections
 
-/** Location states and the permission answer are simulated deterministically; no personal positions are used. */
+/**
+ * Location states and the permission answer are simulated deterministically; no personal positions are used. What the dialog asks
+ * for and what follows its answer (refused, location off, granted before) is PlannerViewModelTest's (#335); here the screen's
+ * way from the chip through the dialog to the route.
+ */
 @RunWith(AndroidJUnit4::class)
 class LocationFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -46,14 +50,14 @@ class LocationFlowTest {
     private fun simulate(location: SimulatedLocation, answer: LocationAccess): MutableList<LocationAccess> {
         val prompts = Collections.synchronizedList(mutableListOf<LocationAccess>())
         application.testLocation = location
-        application.testPermissionAnswer = { prompts += answer; location.access = answer; answer }
+        application.testPermissionDialog = { prompts += answer; location.access = answer }
         return prompts
     }
 
     @After fun reset() {
         application.testService = null
         application.testLocation = null
-        application.testPermissionAnswer = null
+        application.testPermissionDialog = null
     }
 
     private fun chooseDestination() {
@@ -101,54 +105,6 @@ class LocationFlowTest {
             assertEquals(amHof.point to bonnStation.point, routes.last())
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Am Hof 1")
             assertEquals(read, location.fixes)
-        } finally {
-            scenario.close()
-        }
-    }
-
-    @Test fun deniedPermissionOffersManualPlanning() {
-        deterministicPlanning()
-        val location = SimulatedLocation(LocationAccess.NONE, LocationOutcome.Fix(cologneStation, 10f, approximate = false))
-        val prompts = simulate(location, LocationAccess.NONE)
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
-        try {
-            waitForMap()
-            chooseDestination()
-            assertEquals(0, prompts.size)
-            compose.onNodeWithTag("useLocation").performClick()
-            compose.onNodeWithTag("locationNotice").assertTextContains("Standort nicht freigegeben", substring = true)
-            assertEquals(listOf(LocationAccess.NONE), prompts.toList())
-            assertEquals(0, location.fixes)
-            compose.onNodeWithTag("useLocation").assertIsEnabled()
-
-            compose.onNodeWithTag("startField").performTextInput("Am Hof 1")
-            compose.onNodeWithTag("startFieldSearch").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithText("Adresse · Altstadt-Nord, Köln").performClick()
-            compose.onNodeWithTag("locationNotice").assertDoesNotExist()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            assertEquals(listOf(amHof.point to bonnStation.point), routes.toList())
-        } finally {
-            scenario.close()
-        }
-    }
-
-    @Test fun locationSwitchedOffExplainsTheManualAlternative() {
-        deterministicPlanning()
-        val location = SimulatedLocation(LocationAccess.PRECISE, LocationOutcome.Disabled)
-        val prompts = simulate(location, LocationAccess.PRECISE)
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
-        try {
-            waitForMap()
-            // With location already granted, choosing a destination tries the own position as start by itself.
-            chooseDestination()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("locationNotice").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("locationNotice").assertTextContains("ausgeschaltet", substring = true)
-            // Already granted: no second permission prompt.
-            assertEquals(0, prompts.size)
-            compose.onNodeWithTag("dismissLocationNotice").performClick()
-            compose.onNodeWithTag("locationNotice").assertDoesNotExist()
-            compose.onNodeWithTag("selectionHint").assertTextContains("Start", substring = true)
         } finally {
             scenario.close()
         }

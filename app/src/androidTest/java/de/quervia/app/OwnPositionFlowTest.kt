@@ -55,7 +55,7 @@ class OwnPositionFlowTest {
     @After fun reset() {
         application.testService = null
         application.testLocation = null
-        application.testPermissionAnswer = null
+        application.testPermissionDialog = null
     }
 
     private fun granted(access: LocationAccess) = object : LocationSource {
@@ -134,7 +134,7 @@ class OwnPositionFlowTest {
         application.testService = roughly(bonn)
         application.testLocation = NoLocation
         val asked = AtomicInteger()
-        application.testPermissionAnswer = { asked.incrementAndGet(); LocationAccess.NONE }
+        application.testPermissionDialog = { asked.incrementAndGet() }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = map(scenario)
@@ -222,7 +222,7 @@ class OwnPositionFlowTest {
     @Test fun withoutAGrantNothingIsTrackedAndTheButtonAsksFirst() {
         application.testLocation = NoLocation
         val asked = AtomicInteger()
-        application.testPermissionAnswer = { asked.incrementAndGet(); LocationAccess.NONE }
+        application.testPermissionDialog = { asked.incrementAndGet() }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = map(scenario)

@@ -1,5 +1,6 @@
 package de.quervia.app
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
@@ -75,6 +76,35 @@ enum class PlannerView { START, SEARCH, PLACE, CHOOSING, ROUTE, CONNECTIONS, TRI
 /** The bar at the top edge: the start screen's search, the fields, the route's header, or the chosen trip's bar. */
 enum class PlannerBar { SEARCH, FIELDS, HEADER, TRIP }
 
+/** What the own position is asked for (#335); [PlannerViewModel.request] carries it out or names the grants to ask for first. */
+sealed interface LocationAction {
+    /** "Mein Standort als Start", or the planning taking the own position by itself for a new destination. */
+    data object Start : LocationAction
+    /** The button that centers the map on the own position. */
+    data object Center : LocationAction
+    /** "Begleiten": the shown connection at [connection], or the bicycle or car route when null. */
+    data class Guide(val connection: Int? = null) : LocationAction
+
+    /** Kept while the permission dialog is open, which may outlive the process. */
+    val key get() = when (this) {
+        Start -> "start"
+        Center -> "center"
+        is Guide -> "guide:${connection ?: ""}"
+    }
+
+    companion object {
+        fun of(key: String): LocationAction? = when {
+            key == "start" -> Start
+            key == "center" -> Center
+            key.startsWith("guide:") -> Guide(key.removePrefix("guide:").toIntOrNull())
+            else -> null
+        }
+    }
+}
+
+/** A grant Android asks the user for: the location (precise or approximate), and for a guidance its notification. */
+enum class Grant { LOCATION, NOTIFICATIONS }
+
 /** What back does, see [PlannerState.back]. */
 enum class PlannerBack { CLOSE_TRIP, CLOSE_PLACE, CLOSE_SEARCH, STOP_EDITING, CLOSE_ROUTE }
 
@@ -129,6 +159,8 @@ data class PlannerState(
     val searchOpen: Boolean = false,
     /** Start and destination as fields, opened from the header (#209); a new start or destination closes them again. */
     val editing: Boolean = false,
+    /** Location is granted, precise or approximate: the own position is followed while the app is in front. */
+    val locationGranted: Boolean = false,
 ) {
     fun endpoint(target: PointSelection) = if (target == PointSelection.START) start else destination
 
@@ -305,9 +337,16 @@ class PlannerViewModel(
     private val destinations: DestinationStore = MemoryDestinationStore(),
     private val navigation: NavigationSession = NavigationSession(),
     private val transitPreferences: TransitPreferences = MemoryTransitPreferences(),
+    /** The one source of the own position; it never leaves the device. */
+    private val location: LocationSource = UnknownLocation,
+    /** Whether the app may show notifications, which a guidance needs for its running notification (Android 13 on). */
+    private val notificationsAllowed: () -> Boolean = { true },
+    /** Keeps the request waiting for the permission dialog across the process's death. */
+    private val saved: SavedStateHandle = SavedStateHandle(),
     val now: () -> java.time.ZonedDateTime = ::departureNow,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(PlannerState(saved = destinations.load(), regionalOnly = transitPreferences.regionalOnly()))
+    private val mutableState = MutableStateFlow(PlannerState(saved = destinations.load(), regionalOnly = transitPreferences.regionalOnly(),
+        locationGranted = location.access() != LocationAccess.NONE))
     val state = mutableState.asStateFlow()
     private val bicycleRequest = LatestRequest(viewModelScope)
     private val carRequest = LatestRequest(viewModelScope)
@@ -537,13 +576,58 @@ class PlannerViewModel(
         mutableState.value = state.value.copy(saved = saved)
     }
 
-    /** Called only after the user explicitly asked for their location and the permission dialog is resolved. */
+    /**
+     * Asks for the own position for [action] (#335): with the grants it needs it is carried out at once and the answer is empty;
+     * else it waits for [answered], and the answer names the grants the permission dialog is to ask for. Never asks by itself.
+     */
+    fun request(action: LocationAction): Set<Grant> {
+        saved.remove<String>(PENDING_LOCATION)
+        val missing = buildSet {
+            if (location.access() == LocationAccess.NONE) add(Grant.LOCATION)
+            if (action is LocationAction.Guide && !notificationsAllowed()) add(Grant.NOTIFICATIONS)
+        }
+        if (missing.isEmpty()) carryOut(action) else saved[PENDING_LOCATION] = action.key
+        return missing
+    }
+
+    /**
+     * The permission dialog was answered: the waiting request is carried out with the grant as it is now, since the dialog may have
+     * asked for notifications only. Without one (the process came back without it) the own position is taken as start, as asked
+     * most often.
+     */
+    fun answered() {
+        val action = saved.get<String>(PENDING_LOCATION)?.let(LocationAction::of) ?: LocationAction.Start
+        saved.remove<String>(PENDING_LOCATION)
+        carryOut(action)
+    }
+
+    /** The grant can change in the system settings while the app is in the background; read again when it returns. */
+    fun refreshAccess() {
+        val granted = location.access() != LocationAccess.NONE
+        if (granted != state.value.locationGranted) mutableState.value = state.value.copy(locationGranted = granted)
+    }
+
+    /** Follows the own position while the caller runs it, e.g. while the app is in front; never during a guidance, which has its own. */
+    suspend fun followPosition() = location.fixes().collect(::positionChanged)
+
+    private fun carryOut(action: LocationAction) {
+        refreshAccess()
+        val denied = location.access() == LocationAccess.NONE
+        when {
+            denied && action == LocationAction.Center -> positionUnavailable(LocationOutcome.Denied)
+            denied -> locationUnavailable(LocationOutcome.Denied)
+            action == LocationAction.Center -> centerOnPosition()
+            action is LocationAction.Guide -> action.connection?.let(::startTransitGuidance) ?: startNavigation()
+            else -> useLocation()
+        }
+    }
+
     /** [parked]: the start is where the guidance stopped, so the bicycle may stay parked and is not suggested. */
-    fun useLocation(source: LocationSource, parked: Boolean = false) {
+    private fun useLocation(parked: Boolean = false) {
         val current = state.value
         val search = if (current.search?.target == PointSelection.START) { searchRequest.cancel(); null } else current.search
         mutableState.value = current.copy(locating = true, locationNotice = null, search = search)
-        locationRequest.launch({ source.currentFix() }) { result ->
+        locationRequest.launch({ location.currentFix() }) { result ->
             when (val outcome = result.getOrElse { LocationOutcome.NoFix }) {
                 is LocationOutcome.Fix -> setEndpoint(PointSelection.START, Endpoint(outcome.point, outcome.label()), state.value.copy(position = outcome),
                     bicycleAtHand = !parked)
@@ -552,7 +636,7 @@ class PlannerViewModel(
         }
     }
 
-    fun locationUnavailable(outcome: LocationOutcome) {
+    private fun locationUnavailable(outcome: LocationOutcome) {
         locationRequest.cancel()
         val notice = when (outcome) {
             LocationOutcome.Disabled -> "Standort ist auf dem Gerät ausgeschaltet. Einschalten und erneut versuchen – oder Start suchen bzw. auf der Karte antippen."
@@ -566,12 +650,12 @@ class PlannerViewModel(
     }
 
     /** Follows the shown bicycle or car route with continuous fixes until arrival or [stopNavigation]. */
-    fun startNavigation(source: LocationSource) {
+    private fun startNavigation() {
         val current = state.value
         val route = current.route ?: return
         val destination = current.destination ?: return
         val car = current.mode == TravelMode.CAR
-        navigation.start(route, destination.label, source, if (car) Pace.CAR else Pace.BICYCLE) { from ->
+        navigation.start(route, destination.label, location, if (car) Pace.CAR else Pace.BICYCLE) { from ->
             if (car) service.carRoute(from, destination.point) else service.bicycleRoute(from, destination.point)
         }
         mutableState.value = current.copy(navigation = navigation.state.value)
@@ -581,12 +665,12 @@ class PlannerViewModel(
      * Accompanies one of the shown connections from here to its destination. When it no longer works, or when asked by hand, the
      * rest of the way is searched again to the same destination, on foot to the stops and with "Nur Nahverkehr" as chosen (#163).
      */
-    fun startTransitGuidance(index: Int, source: LocationSource) {
+    private fun startTransitGuidance(index: Int) {
         val current = state.value
         val connection = current.connectionAt(index)?.takeIf { !it.cancelled } ?: return
         val destination = current.destination ?: Endpoint(connection.legs.last().points.last())
         val regionalOnly = current.regionalOnly
-        navigation.startTransit(connection, current.destination?.label, source, replan = { from ->
+        navigation.startTransit(connection, current.destination?.label, location, replan = { from ->
             service.transitConnections(Endpoint(from.point, from.stop?.name, stop = from.stop?.id), destination,
                 from.time.atZone(PlanningZone), false, regionalOnly)
         }) { service.tripStatus(it) }
@@ -602,10 +686,10 @@ class PlannerViewModel(
     fun dismissReplan() = navigation.dismissReplan()
 
     /** Ends the guidance and opens the planning from the current position, departing now, e.g. when no new connection was found. */
-    fun searchAgainFromHere(source: LocationSource) {
+    fun searchAgainFromHere() {
         stopNavigation()
         mutableState.value = state.value.copy(time = TransitTime.Now, mode = TravelMode.TRANSIT, bicycleAtHand = false)
-        useLocation(source, parked = true)
+        useLocation(parked = true)
     }
 
     fun stopNavigation() {
@@ -639,9 +723,9 @@ class PlannerViewModel(
     }
 
     /** Moves the map to the own position, asking for a single fix when none is known yet. */
-    fun centerOnPosition(source: LocationSource) {
+    private fun centerOnPosition() {
         state.value.position?.let { center(it.point, ring = !it.approximate); return }
-        positionRequest.launch({ source.currentFix() }) { result ->
+        positionRequest.launch({ location.currentFix() }) { result ->
             when (val outcome = result.getOrElse { LocationOutcome.NoFix }) {
                 is LocationOutcome.Fix -> { mutableState.value = state.value.copy(position = outcome); center(outcome.point, ring = !outcome.approximate) }
                 else -> positionUnavailable(outcome)
@@ -649,7 +733,7 @@ class PlannerViewModel(
         }
     }
 
-    fun positionUnavailable(outcome: LocationOutcome) {
+    private fun positionUnavailable(outcome: LocationOutcome) {
         val notice = when (outcome) {
             LocationOutcome.Disabled -> "Standort ist auf dem Gerät ausgeschaltet. Nach dem Einschalten zeigt die Karte ihn als Punkt."
             LocationOutcome.NoFix -> "Aktueller Standort gerade nicht ermittelbar. Bitte gleich erneut versuchen."
@@ -668,11 +752,11 @@ class PlannerViewModel(
      * city the own service finds for the connection's IP address. Only while nothing is planned or opened and the user
      * has not moved the map.
      */
-    fun showWhereTheUserIs(source: LocationSource) {
+    fun showWhereTheUserIs() {
         if (startView != StartView.NOT_ASKED) return
         startView = StartView.OPEN
-        val access = source.access()
-        val last = if (access == LocationAccess.NONE) null else source.lastPosition(START_VIEW_LAST_KNOWN_MS)
+        val access = location.access()
+        val last = if (access == LocationAccess.NONE) null else location.lastPosition(START_VIEW_LAST_KNOWN_MS)
         if (last != null) {
             startAt(last, if (access == LocationAccess.PRECISE) POSITION_ZOOM else AREA_ZOOM)
             return
@@ -961,6 +1045,11 @@ class PlannerViewModel(
             cleared.copy(destination = endpoint, saved = saved, bicycleAtHand = bicycleAtHand, selection = if (current.start == null) PointSelection.START else PointSelection.DESTINATION)
         }
         plan()
+        // As in the mock-up the route starts at "Mein Standort", but only once the user has granted location before: a destination
+        // never opens the permission dialog by itself. After plan(): a fix known at once sets the start and plans right away, and
+        // the planning must not be asked a second time behind it.
+        val chosen = state.value
+        if (target == PointSelection.DESTINATION && chosen.start == null && !chosen.locating && location.access() != LocationAccess.NONE) useLocation()
     }
 }
 
@@ -969,6 +1058,9 @@ const val SUGGESTION = -1
 
 /** The same for the suggestion with a rental bicycle. */
 const val RENTAL_SUGGESTION = -2
+
+/** The [LocationAction] waiting for the permission dialog, by its key. */
+private const val PENDING_LOCATION = "pendingLocation"
 
 private const val SUGGEST_FROM = 3
 private const val SUGGEST_PAUSE_MILLIS = 300L

@@ -23,7 +23,6 @@ import io
 import json
 import math
 import os
-import re
 import secrets
 import shutil
 import struct
@@ -42,6 +41,7 @@ from pathlib import Path
 
 import geoip
 from protobuf import fields as protobuf_fields
+from release import LONG_DISTANCE_TRAIN, Release, write as write_manifest
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -84,8 +84,6 @@ SOURCES = {
 LONG_DISTANCE_TYPE = "102"
 LONG_DISTANCE_FEEDS = ("fv", "rv")
 LONG_DISTANCE_AGENCIES = {"DB Fernverkehr AG", "Flixtrain", "EUROSTAR"}
-# IC lines in the regional feed are ordered by the states and take regional tickets (IC 17, 35, 56, 87), so IC is missing here.
-LONG_DISTANCE_LINE = re.compile(r"(ICE|ECE?|ECM|EN|NJ|RJX?|TGV|TGD|THA|FLX)\d*|\d+N")
 # gtfs.de puts a few stops where nobody boards. A correction moves one stop of one feed to where its rides really stop, but only
 # while the feed still has it by that name within STOP_MOVED_METERS of the point it was found at, so a feed gtfs.de has fixed or
 # renumbered is left alone; the manifest says per stop whether it was "moved", "changed" or "missing".
@@ -170,10 +168,9 @@ GERMANY_TRANSIT_PROBES = [((50.9413, 6.9583), (48.1402, 11.5600)), ((50.7678, 6.
 # Bike & Ride (#78) on MOTIS releases: by bicycle from Köln-Lindenthal to a stop, then by train to Bonn Hbf. It needs MOTIS'
 # bicycle streets, which the walking probes above do not touch.
 BIKE_AND_RIDE_PROBES = [((50.9300, 6.9100), (50.7317, 7.0969))]
-# Köln Hbf to Frankfurt Hbf goes by ICE; regional only it must still be plannable and without any long-distance train. Its names
-# are those LONG_DISTANCE_LINE marks, also with a space before the number ("ICE 78"); a regional-ticket IC may stay.
+# Köln Hbf to Frankfurt Hbf goes by ICE; regional only it must still be plannable and without any train LONG_DISTANCE_TRAIN
+# names; a regional-ticket IC may stay.
 REGIONAL_PROBES = [((50.9430, 6.9589), (50.1072, 8.6638))]
-REGIONAL_PROBE_TRAINS = re.compile(r"(ICE|ECE?|ECM|EN|NJ|RJX?|TGV|TGD|THA|FLX)( ?\d+)?|\d+N")
 TILE_PROBES = [(50.9413, 6.9583), (50.7745, 6.0839), (51.0270, 7.5640)]
 # Other continents at a zoom where every land tile exists; only checked when the release carries the whole world.
 WORLD_TILE_PROBES = [(35.68, 139.69, 8), (40.71, -74.0, 8), (-33.87, 151.21, 8), (-1.29, 36.82, 8), (-22.91, -43.17, 8), (55.75, 37.62, 8)]
@@ -380,10 +377,11 @@ def probe(port, value, token=None, search=True):
         status, _ = request(port, "/route", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]}}, token=token)
         if status != 200:
             failures.append(f"bicycle {start} -> {destination}: {status}")
-    if value.get("car"):
+    planned = Release(value)
+    if planned.graph("car"):
         failures += car_failures(port, token)
     # A weekday in the middle of the release's own timetable, so the probe never depends on today's date.
-    first, last = date.fromisoformat(value["timetable"]["firstDay"]), date.fromisoformat(value["timetable"]["lastDay"])
+    first, last = map(date.fromisoformat, planned.service_days)
     middle = first + (last - first) / 2
     wednesday = middle + timedelta(days=(2 - middle.weekday()) % 7)
     day = wednesday if wednesday <= last else middle - timedelta(days=(middle.weekday() - 2) % 7)
@@ -410,7 +408,7 @@ def probe(port, value, token=None, search=True):
                                                   "date": day.isoformat(), "time": "08:00", "regionalOnly": True}, token=token)
         rides = [leg for connection in json.loads(body).get("connections", []) for leg in connection["legs"] if leg["mode"] != "WALK"] if status == 200 else []
         trains = [leg.get("line") or leg.get("tripName") or "" for leg in rides]
-        if not rides or any(REGIONAL_PROBE_TRAINS.fullmatch(train) for train in trains):
+        if not rides or any(LONG_DISTANCE_TRAIN.fullmatch(train) for train in trains):
             failures.append(f"regional only {start} -> {destination} on {day}: {status}, {trains}")
     tiles = value.get("tiles", {})
     world = [(0, 0, 0)] if tiles.get("file") == "world.pmtiles" else []
@@ -483,17 +481,12 @@ def compose_environment(release, port):
             **({"OPEN_MAPS_CAR_DIR": str(CAR / car / "graph")} if car else {})}
 
 
-def plannable(value):
-    """Whether the gateway can plan with a release: since OTP is gone (#325) only releases built for MOTIS with a Germany-wide
-    bicycle graph; older ones may still lie in the registry but are never switched in again."""
-    return value.get("transitRouter") == "motis" and isinstance(value.get("bicycle"), dict)
-
-
 def stack_services(value, search=True):
     """The services a release runs; one without a car graph plans no car routes, and rental bicycles are fetched only for
     releases whose MOTIS reads them."""
-    return tuple(name for name in SERVICES if (search or name != "search") and (value.get("car") or name != "car")
-                 and (value.get("rental") or name != "rental-fetch"))
+    planned = Release(value)
+    return tuple(name for name in SERVICES if (search or name != "search") and (planned.graph("car") or name != "car")
+                 and (planned.rental or name != "rental-fetch"))
 
 
 def write_env(release):
@@ -698,14 +691,14 @@ def graph_info(kind, graph_id):
 
 def long_distance_routes(feed, routes, agencies):
     """Ids of the routes a Deutschlandticket does not cover: the whole long-distance feed, and in the regional feed what
-    LONG_DISTANCE_AGENCIES run, what LONG_DISTANCE_LINE names, and foreign trains that share a number with a DB Fernverkehr
+    LONG_DISTANCE_AGENCIES run, what LONG_DISTANCE_TRAIN names, and foreign trains that share a number with a DB Fernverkehr
     line (SNCF 82-84, ČD 27, ÖBB 89/90 run their parts of those lines)."""
     if feed == "fv":
         return {route["route_id"] for route in routes}
     name = lambda route: route.get("route_short_name") or ""
     operated = {route["route_id"] for route in routes if agencies.get(route.get("agency_id")) in LONG_DISTANCE_AGENCIES}
     numbers = {name(route) for route in routes if route["route_id"] in operated and name(route).isdigit()}
-    return operated | {route["route_id"] for route in routes if LONG_DISTANCE_LINE.fullmatch(name(route)) or name(route) in numbers}
+    return operated | {route["route_id"] for route in routes if LONG_DISTANCE_TRAIN.fullmatch(name(route)) or name(route) in numbers}
 
 
 def mark_long_distance(source, target, feed):
@@ -934,19 +927,16 @@ def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=
         # A taken-over search index covers what it covered when it was built, not what a new full build would cover.
         areas = {**PLANNING_AREAS, "bicycle": bicycle["area"], **({"car": car["area"]} if car else {})}
         if reused:
-            areas["search"] = reused.get("planningAreas", {}).get("search", reused.get("planningArea"))
-        value = {
-            "id": release, "createdAt": datetime.now(timezone.utc).isoformat(), "sources": sources, "osm": osm, "timetable": timetable, "planningArea": areas["transit"], "planningAreas": areas,
-            "realtime": REALTIME, "transitRouter": "motis", "rental": RENTAL, "routeShapes": True,
-            "tiles": tiles, "searchVolume": volume, "bicycle": bicycle, **({"car": car} if car else {}),
-            "images": {"motis": MOTIS_IMAGE, "photon": PHOTON_IMAGE, **({"pmtiles": PMTILES_IMAGE} if extract else {}), "graphhopper": bicycle["image"]},
-            "build": {"seconds": timings, "peakMemoryBytes": peaks.memory, "peakFolderBytes": peaks.disk,
-                      "releaseBytes": sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()),
-                      "searchVolumeBytes": reused["build"].get("searchVolumeBytes") if reused else volume_bytes(volume),
-                      "searchPlaces": reused["build"].get("searchPlaces") if reused else search_places},
-            **({"reusedFrom": base} if base else {}),
-        }
-        (folder / "manifest.json").write_text(json.dumps(value, indent=2, ensure_ascii=False))
+            areas["search"] = Release(reused).areas.get("search")
+        write_manifest(
+            folder, release, datetime.now(timezone.utc).isoformat(), sources=sources, osm=osm, timetable=timetable, areas=areas,
+            realtime=REALTIME, rental=RENTAL, tiles=tiles, search_volume=volume, bicycle=bicycle, car=car,
+            images={"motis": MOTIS_IMAGE, "photon": PHOTON_IMAGE, **({"pmtiles": PMTILES_IMAGE} if extract else {}), "graphhopper": bicycle["image"]},
+            build={"seconds": timings, "peakMemoryBytes": peaks.memory, "peakFolderBytes": peaks.disk,
+                   "releaseBytes": sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()),
+                   "searchVolumeBytes": reused["build"].get("searchVolumeBytes") if reused else volume_bytes(volume),
+                   "searchPlaces": reused["build"].get("searchPlaces") if reused else search_places},
+            reused_from=base)
         # A hard link, so releases sharing a world tiles run store it once; prune removes runs no release links any more.
         os.link(world_file, folder / "world.pmtiles")
         folder.rename(RELEASES / release)
@@ -999,7 +989,7 @@ def switch(release, timeout, token):
 def activate(release, timeout=900, require_validation=True):
     """Maintenance is announced while services restart; failing probes bring the previous release back."""
     value = manifest(release)
-    if not plannable(value):
+    if not Release(value).plannable:
         # Also refuses a rollback to an OTP release: the gateway could neither route bicycles nor plan transit with it (#325).
         raise Rejected(f"release {release} was not built for MOTIS with a Germany-wide bicycle graph")
     if require_validation and not value.get("validation", {}).get("passed"):

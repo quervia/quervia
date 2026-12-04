@@ -39,7 +39,8 @@ curl http://127.0.0.1:18750/status
 
 Car routing is optional: `build --new-car-graph --keep-active-base`, then `validate` and `activate`. The rough start
 position (`/locate`) needs `python3 backend/geoip.py build` once. `rollback` switches back to the previous release,
-`status` and `prune` show and clean up releases. After the first release, `systemctl enable --now open-maps-update.timer`
+`status` and `prune` show and clean up releases. A release is described by its `manifest.json`, whose format only `release.py` knows: `build`
+writes it and the gateway reads it through that module. After the first release, `systemctl enable --now open-maps-update.timer`
 keeps timetables, map data and search fresh.
 
 ## HTTPS and the website

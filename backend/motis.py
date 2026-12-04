@@ -1,0 +1,518 @@
+"""MOTIS as the router behind transit.py's port (#327): the only place that knows MOTIS' REST interface.
+
+MotisRouter turns a Query into MOTIS' plan parameters, asks the timetable as planned, as it runs or annotated, falls back to the
+point where MOTIS no longer knows a stop the client named, reads MOTIS' error for a time outside the loaded timetable, and turns
+its itineraries into connections in the shape the app reads. It also places a chosen station on its nearest train stop and reads
+how one trip runs. Whatever MOTIS answers that cannot be read becomes transit.Unavailable.
+"""
+import json
+import math
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import date as date_type, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from release import LONG_DISTANCE_TRAIN
+from transit import Connection, OutsideSchedule, Place, Plan, Unavailable, distance
+
+BERLIN = ZoneInfo("Europe/Berlin")
+# The timetable a plan is asked in, as transit.py names it.
+REALTIME_MODES = {"planned": "OFF", "running": "REALTIME", "annotated": "REALTIME_ANNOTATION_ONLY"}
+
+
+def text(value):
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def decode_polyline(encoded, precision=5):
+    """Google's polyline format; MOTIS states its precision per line."""
+    if type(precision) is not int or not 1 <= precision <= 7:
+        raise ValueError("geometry")
+    factor = 10 ** precision
+    coords, index, lat, lon = [], 0, 0, 0
+    while index < len(encoded):
+        changes = []
+        for _ in range(2):
+            result, shift = 0, 0
+            while True:
+                if index >= len(encoded) or shift > 30:
+                    raise ValueError("geometry")
+                byte = ord(encoded[index]) - 63
+                index += 1
+                if not 0 <= byte <= 63:
+                    raise ValueError("geometry")
+                result |= (byte & 31) << shift
+                shift += 5
+                if byte < 32:
+                    break
+            changes.append(~(result >> 1) if result & 1 else result >> 1)
+        lat += changes[0]
+        lon += changes[1]
+        if not (-90 <= lat / factor <= 90 and -180 <= lon / factor <= 180):
+            raise ValueError("geometry")
+        coords.append([lon / factor, lat / factor])
+    return coords
+
+
+TURNS = {"DEPART": "DEPART", "CONTINUE": "CONTINUE", "SLIGHTLY_LEFT": "SLIGHT_LEFT", "LEFT": "LEFT", "HARD_LEFT": "SHARP_LEFT",
+         "SLIGHTLY_RIGHT": "SLIGHT_RIGHT", "RIGHT": "RIGHT", "HARD_RIGHT": "SHARP_RIGHT", "UTURN_LEFT": "UTURN", "UTURN_RIGHT": "UTURN",
+         "CIRCLE_CLOCKWISE": "ROUNDABOUT", "CIRCLE_COUNTERCLOCKWISE": "ROUNDABOUT"}
+# MOTIS (releases whose manifest says "transitRouter": "motis"): connections from MOTIS' REST interface.
+MOTIS_MODES = {"HIGHSPEED_RAIL": "RAIL", "LONG_DISTANCE": "RAIL", "NIGHT_RAIL": "RAIL", "REGIONAL_RAIL": "RAIL", "REGIONAL_FAST_RAIL": "RAIL",
+               "SUBURBAN": "RAIL", "RAIL": "RAIL", "SUBWAY": "SUBWAY", "METRO": "SUBWAY", "TRAM": "TRAM", "BUS": "BUS", "COACH": "COACH",
+               "FERRY": "FERRY", "FUNICULAR": "FUNICULAR", "AERIAL_LIFT": "GONDOLA", "AREAL_LIFT": "GONDOLA", "CABLE_CAR": "CABLE_CAR",
+               "WALK": "WALK", "BIKE": "BICYCLE", "RENTAL": "BICYCLE"}
+# Bike & Ride: by bicycle to the first stop instead of on foot. MOTIS knows no bicycle parkings, the bicycle stays at the stop;
+# without requireBikeTransport no ride has to carry it. Later stops are reached on foot as before.
+# With the bicycle MOTIS also plans the whole way by bicycle; a connection that takes longer is a detour (#137).
+# Rental bicycles (#78): on foot or with a rental bicycle to the first stop and from the last one; MOTIS picks it up at a station
+# or a free-floating one and leaves it where the system allows. No cargo bicycles, scooters or cars. The whole way by rental bicycle
+# is asked as well (#269): without it MOTIS has to ride something and adds a minute by bus behind a rental ride that passes the
+# destination; a connection that takes as long as riding the rental bicycle the whole way is left out, and that ride comes along.
+# MOTIS searches the streets once per rental system within reach, in both directions, and that search grows with the square of
+# the time allowed: with 30 minutes a rental suggestion took 5 to 15 s in Köln, Berlin and München (#196, measured 1.12.2026).
+# 20 minutes halve that and kept every suggestion that was quicker than the connections on foot on 11 routes in 9 cities; 15
+# minutes lost some (München, Frankfurt). The connections on foot are asked separately and keep their 30 minutes.
+MOTIS_RENTAL_ACCESS_SECONDS = 1200
+BICYCLE_ACCESS = {"park": {"preTransitModes": "BIKE", "directModes": "BIKE"},
+                  "rental": {"preTransitModes": "WALK,RENTAL", "postTransitModes": "WALK,RENTAL",
+                             "preTransitRentalFormFactors": "BICYCLE", "postTransitRentalFormFactors": "BICYCLE",
+                             "maxPreTransitTime": str(MOTIS_RENTAL_ACCESS_SECONDS),
+                             "maxPostTransitTime": str(MOTIS_RENTAL_ACCESS_SECONDS)}}
+# The whole way by rental bicycle, in a plan of its own beside both sides (#269, see transit.by_rental), within MOTIS' 30 minutes.
+RENTAL_DIRECT = {"directModes": "RENTAL", "directRentalFormFactors": "BICYCLE", "maxDirectTime": "1800",
+                 "preTransitModes": "WALK", "postTransitModes": "WALK"}
+# Regional transit only: every transit mode MOTIS 2.11 knows but the long-distance trains (HIGHSPEED_RAIL, LONG_DISTANCE,
+# NIGHT_RAIL), coaches and planes; RAIL and TRANSIT would take those in again.
+REGIONAL_MODES = "TRAM,SUBWAY,METRO,FERRY,BUS,REGIONAL_FAST_RAIL,REGIONAL_RAIL,SUBURBAN,FUNICULAR,AERIAL_LIFT,AREAL_LIFT,CABLE_CAR,OTHER"
+# MOTIS is asked for more than three and the slower ones are left out, so the three shown are worth taking.
+MOTIS_ITINERARIES = 6
+# Walks to the first and from the last stop up to 30 minutes; MOTIS' own 15 minutes missed the S6 at Leverkusen (#90).
+MOTIS_ACCESS_SECONDS = 1800
+# Unnamed walking steps shorter than this are no manoeuvre of their own.
+MOTIS_JOG_METERS = 15
+# MOTIS' answer to a time outside the loaded timetable, e.g. "... outside of loaded timetable window [2026-11-25 00:00, 2027-01-05 00:00[".
+MOTIS_WINDOW = re.compile(r"outside of loaded timetable window \[(\d{4}-\d{2}-\d{2}) [\d:]+, (\d{4}-\d{2}-\d{2}) ([\d:]+)\[")
+
+
+def https_link(value):
+    link = text(value)
+    if not link or len(link) > 500:
+        return None
+    parts = urllib.parse.urlsplit(link)
+    return link if parts.scheme == "https" and parts.hostname and not parts.username and not parts.password else None
+
+
+def motis_rental(value):
+    """What the app shows of a rental bicycle: the system, where to pick it up and leave it (None where it stands free), and a
+    web link to it. Links come from the operator's feed, so only plain https ones are passed on."""
+    value = value if isinstance(value, dict) else {}
+    return {"system": text(value.get("systemName")) or text(value.get("systemId")),
+            "pickUp": text(value.get("fromStationName")), "dropOff": text(value.get("toStationName")),
+            "electric": value.get("propulsionType") in ("ELECTRIC_ASSIST", "ELECTRIC"),
+            "returnTo": {"ANY_STATION": "station", "ROUNDTRIP_STATION": "same_station"}.get(value.get("returnConstraint")),
+            "link": https_link(value.get("rentalUriWeb")) or https_link(value.get("url"))}
+
+
+def instant(value):
+    """MOTIS times are ISO 8601 with offset or Z; the app gets epoch milliseconds."""
+    if not isinstance(value, str):
+        raise RuntimeError("upstream")
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        raise RuntimeError("upstream") from None
+    if moment.tzinfo is None:
+        raise RuntimeError("upstream")
+    return int(moment.timestamp() * 1000)
+
+
+def motis_time(date, time):
+    """Local date/time in Europe/Berlin as an instant; the earlier offset in the autumn overlap (the app never sends one)."""
+    local = datetime.strptime(f"{date} {time}", "%Y-%m-%d %H:%M").replace(tzinfo=BERLIN, fold=0)
+    return local.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def motis_geometry(line):
+    if not isinstance(line, dict) or not isinstance(line.get("points"), str) or not line["points"]:
+        return []
+    return decode_polyline(line["points"], line.get("precision", 5))
+
+
+def meters_along(coordinates):
+    total = 0.0
+    for (lon1, lat1), (lon2, lat2) in zip(coordinates, coordinates[1:]):
+        x = math.radians(lon2 - lon1) * math.cos(math.radians((lat1 + lat2) / 2))
+        total += 6371000 * math.hypot(x, math.radians(lat2 - lat1))
+    return total
+
+
+def bearing(a, b):
+    """Compass direction from one [lon, lat] to the next, in degrees."""
+    x = math.radians(b[0] - a[0]) * math.cos(math.radians((a[1] + b[1]) / 2))
+    return math.degrees(math.atan2(x, math.radians(b[1] - a[1])))
+
+
+def turn_between(coming, going):
+    """The turn from one direction into the next; MOTIS 2.11 names only stairs and lifts, every other step goes straight on."""
+    angle = (going - coming + 540) % 360 - 180
+    side = "RIGHT" if angle > 0 else "LEFT"
+    size = abs(angle)
+    return "CONTINUE" if size < 25 else f"SLIGHT_{side}" if size < 60 else side if size < 135 else f"SHARP_{side}" if size < 170 else "UTURN"
+
+
+def heading(line, backwards=False):
+    points = line[::-1] if backwards else line
+    other = next((p for p in points[1:] if p != points[0]), None)
+    if other is None:
+        return None
+    return bearing(other, points[0]) if backwards else bearing(points[0], other)
+
+
+def motis_steps(values):
+    """The manoeuvres of a walk or ride; MOTIS gives each step its own line, which starts where the manoeuvre is.
+    The turn comes from the bend between the steps. Steps straight on along the same street are one, and short unnamed
+    jogs, such as across a station hall, go into the step before, so the turn after them is the whole bend."""
+    steps, previous = [], None
+    for value in values if isinstance(values, list) else []:
+        if not isinstance(value, dict):
+            continue
+        line, meters = motis_geometry(value.get("polyline")), value.get("distance")
+        if not line or type(meters) not in (int, float) or not math.isfinite(meters) or meters < 0:
+            continue
+        street = text(value.get("streetName"))
+        exit_number = value.get("exit") if isinstance(value.get("exit"), str) and value.get("exit").isdigit() else None
+        named = value.get("relativeDirection")
+        if named in TURNS and named not in ("CONTINUE", "DEPART"):
+            turn = TURNS[named]
+        elif not steps:
+            turn = "DEPART"
+        else:
+            coming, going = heading(previous, backwards=True), heading(line)
+            turn = "CONTINUE" if coming is None or going is None else turn_between(coming, going)
+        if steps and not exit_number and turn not in ("DEPART", "ROUNDABOUT") and (
+                (turn == "CONTINUE" and street in (None, steps[-1]["street"])) or (street is None and meters < MOTIS_JOG_METERS)):
+            steps[-1]["meters"] += meters
+            if turn == "CONTINUE":
+                previous = line
+            continue
+        steps.append({"turn": turn, "street": street, "at": line[0], "meters": meters, **({"exit": exit_number} if exit_number else {})})
+        previous = line
+    return steps
+
+
+# gtfs.de names stops "<town> <stop>", so a stop named like its town reads "Wesseling Wesseling", and headsigns copy that (#136).
+# Only whole words of three letters or more count: "L ü b b e c k e" is spaced out, not doubled.
+DOUBLED_WORD = re.compile(r"(?<![^\s/])(\w[\w.-]{2,})\s+\1(?=[\s,/]|$)")
+HEX_COLOUR = re.compile(r"#?([0-9a-fA-F]{6})")
+
+
+def line_colour(value):
+    """A line's colour as the timetable data carries it ("c00000"), as "#c00000"; anything that is no such colour is left out."""
+    match = HEX_COLOUR.fullmatch(value.strip()) if isinstance(value, str) else None
+    return "#" + match.group(1).lower() if match else None
+
+
+# Which kind of train a RAIL leg is, so the app can colour a line without its own colour like its kind (#208). gtfs.de gives every
+# train route_type 2 (MOTIS: REGIONAL_RAIL); data_release.py marks long-distance routes 102 (LONG_DISTANCE), none as S-Bahn.
+# Names fill the gaps: an S-Bahn line is "S" and a number in every German network, and an IC in the regional feed is still an IC.
+RAIL_SERVICES = {"HIGHSPEED_RAIL": "LONG_DISTANCE", "LONG_DISTANCE": "LONG_DISTANCE", "NIGHT_RAIL": "LONG_DISTANCE", "SUBURBAN": "SUBURBAN"}
+SUBURBAN_LINE = re.compile(r"S ?\d+[A-Z]?")
+# By look an IC is a long-distance train, also where it takes regional tickets (release.LONG_DISTANCE_TRAIN leaves it out).
+INTERCITY = re.compile(r"IC( ?\d+)?")
+
+
+def rail_service(motis_mode, line, trip_name):
+    """LONG_DISTANCE, SUBURBAN or REGIONAL for a train."""
+    if motis_mode in RAIL_SERVICES:
+        return RAIL_SERVICES[motis_mode]
+    if line and SUBURBAN_LINE.fullmatch(line):
+        return "SUBURBAN"
+    if any(name and (LONG_DISTANCE_TRAIN.fullmatch(name) or INTERCITY.fullmatch(name)) for name in (line, trip_name)):
+        return "LONG_DISTANCE"
+    return "REGIONAL"
+
+
+def stop_name(value):
+    name = text(value)
+    return DOUBLED_WORD.sub(r"\1", name) if name else name
+
+
+def motis_stop(place):
+    """Only real stops are named; the start and end coordinates of a walk are not."""
+    if not isinstance(place, dict) or not text(place.get("stopId")):
+        return None
+    name = stop_name(place.get("name"))
+    return {"name": name, "platform": motis_track(place.get("track")) or motis_track(place.get("scheduledTrack")), "id": text(place.get("stopId"))} if name else None
+
+
+def motis_track(value):
+    """gtfs.de names no platform for many bus stops as "-"."""
+    track = text(value)
+    return track if track and track.strip("-– ") else None
+
+
+def motis_passed_stop(place, live):
+    lat, lon = place.get("lat"), place.get("lon")
+    if not all(type(x) in (int, float) and math.isfinite(x) for x in [lat, lon]):
+        return None
+    try:
+        scheduled = instant(place.get("scheduledArrival") or place.get("scheduledDeparture"))
+        actual = instant(place.get("arrival") or place.get("departure"))
+    except RuntimeError:
+        return None
+    return {"name": stop_name(place.get("name")), "at": [lon, lat], "arrival": actual if live else scheduled, "live": live}
+
+
+def motis_delay(actual, scheduled, live):
+    return (instant(actual) - instant(scheduled)) // 1000 if live else None
+
+
+def motis_leg(leg, local_dates):
+    mode = MOTIS_MODES.get(leg.get("mode"))
+    if not mode:
+        raise RuntimeError("upstream")
+    start, end = instant(leg.get("startTime")), instant(leg.get("endTime"))
+    if end < start:
+        raise RuntimeError("upstream")
+    coordinates = motis_geometry(leg.get("legGeometry"))
+    meters = leg.get("distance")
+    if meters is None:
+        meters = meters_along(coordinates)
+    if type(meters) not in (int, float) or not math.isfinite(meters) or meters < 0:
+        raise RuntimeError("upstream")
+    walking = mode in ("WALK", "BICYCLE")
+    live = leg.get("realTime") is True
+    return {
+        "mode": mode,
+        "line": text(leg.get("routeShortName")),
+        "lineName": text(leg.get("routeLongName")),
+        "tripName": text(leg.get("tripShortName")),
+        "headsign": stop_name(leg.get("headsign")),
+        "from": motis_stop(leg.get("from")),
+        "to": motis_stop(leg.get("to")),
+        "departure": start,
+        "arrival": end,
+        "departureDelay": None if walking else motis_delay(leg["startTime"], leg.get("scheduledStartTime"), live),
+        "arrivalDelay": None if walking else motis_delay(leg["endTime"], leg.get("scheduledEndTime"), live),
+        "cancelled": leg.get("cancelled") is True,
+        "meters": meters,
+        "coordinates": coordinates,
+        "steps": motis_steps(leg.get("steps")) if walking else [],
+        "stops": [] if walking else list(filter(None, (motis_passed_stop(place, live) for place in leg.get("intermediateStops") or []
+                                                       if isinstance(place, dict)))),
+        # MOTIS trip ids carry their own service day; the app sends this date back with /trips, where it is not needed.
+        **({} if walking else {"trip": text(leg.get("tripId")), "serviceDate": local_dates(start)}),
+        # The operator's own line colours, where its timetable data has them; the app falls back to one colour per vehicle type.
+        **({} if walking else {"color": line_colour(leg.get("routeColor")), "textColor": line_colour(leg.get("routeTextColor"))}),
+        **({"service": rail_service(leg.get("mode"), text(leg.get("routeShortName")), text(leg.get("tripShortName")))} if mode == "RAIL" else {}),
+        **({"rental": motis_rental(leg.get("rental"))} if leg.get("mode") == "RENTAL" else {}),
+    }
+
+
+# A transfer walk is drawn the way MOTIS routes it through OSM from the two stops' points, which gtfs.de sometimes puts in the wrong
+# place: Bonn Hbf's underground Stadtbahn sits on the DB station's point at street level, so the way to the ZOB went 526 m along the
+# tracks to the Kaiserplatz and back, 140 m apart as the crow flies and timed with the station's 2 minutes (#313). Stairs and
+# underpasses make short walks inside a station up to eight times their straight line (recorded: 84 m for 11 m at Berlin Westkreuz),
+# but never more than about 180 m longer; a way twice as long and over 200 m longer is a detour from a misplaced stop.
+TRANSFER_DETOUR_FACTOR = 2.0
+TRANSFER_DETOUR_METERS = 200.0
+
+
+def motis_transfer_walk(raw, leg):
+    """A transfer walk drawn as a clear detour is shown as the straight line between its two stops instead."""
+    ends = [raw.get("from"), raw.get("to")]
+    if not all(isinstance(end, dict) and all(type(end.get(key)) in (int, float) and math.isfinite(end[key]) for key in ("lat", "lon"))
+               for end in ends):
+        return leg
+    straight = distance(*ends)
+    if leg["meters"] <= max(straight * TRANSFER_DETOUR_FACTOR, straight + TRANSFER_DETOUR_METERS):
+        return leg
+    return leg | {"coordinates": [[end["lon"], end["lat"]] for end in ends], "meters": float(round(straight)), "steps": []}
+
+
+def motis_connections(itineraries):
+    local = lambda millis: datetime.fromtimestamp(millis / 1000, BERLIN).date().isoformat()
+    connections = []
+    for itinerary in itineraries:
+        if not isinstance(itinerary, dict):
+            raise RuntimeError("upstream")
+        raw = [leg for leg in itinerary.get("legs") or [] if isinstance(leg, dict)]
+        legs = [motis_leg(leg, local) for leg in raw]
+        if not legs:
+            raise RuntimeError("upstream")
+        for index in range(1, len(legs) - 1):
+            if legs[index]["mode"] == "WALK" and all(legs[side]["mode"] not in ("WALK", "BICYCLE") for side in (index - 1, index + 1)):
+                legs[index] = motis_transfer_walk(raw[index], legs[index])
+        transfers = itinerary.get("transfers")
+        if type(transfers) is not int:
+            transfers = max(0, sum(leg["mode"] not in ("WALK", "BICYCLE") for leg in legs) - 1)
+        connections.append(Connection(instant(itinerary.get("startTime")), instant(itinerary.get("endTime")), transfers,
+                                      any(leg["cancelled"] for leg in legs), legs))
+    return connections
+
+
+def motis_fastest_cycling(direct):
+    """The quickest way by bicycle alone from MOTIS' direct answer, as seconds and meters; None when it has none."""
+    rides = []
+    for itinerary in direct if isinstance(direct, list) else []:
+        legs = itinerary.get("legs") if isinstance(itinerary, dict) else None
+        if not legs or not all(isinstance(leg, dict) and leg.get("mode") == "BIKE" for leg in legs):
+            continue
+        try:
+            seconds = (instant(itinerary.get("endTime")) - instant(itinerary.get("startTime"))) // 1000
+        except RuntimeError:
+            continue
+        meters = sum(leg.get("distance") for leg in legs if type(leg.get("distance")) in (int, float) and math.isfinite(leg.get("distance")))
+        if seconds > 0:
+            rides.append({"seconds": seconds, "meters": round(meters)})
+    return min(rides, key=lambda ride: ride["seconds"], default=None)
+
+
+def motis_rental_ride(direct):
+    """The quickest way with a rental bicycle alone from MOTIS' direct answer, as a connection; None when it has none. MOTIS also
+    lists the way on foot there, which the connections on foot already cover."""
+    rides = []
+    for itinerary in direct if isinstance(direct, list) else []:
+        legs = itinerary.get("legs") if isinstance(itinerary, dict) else None
+        if not isinstance(legs, list) or not any(isinstance(leg, dict) and leg.get("mode") == "RENTAL" for leg in legs):
+            continue
+        try:
+            rides += motis_connections([itinerary])
+        except (RuntimeError, ValueError):
+            continue
+    return min(rides, key=lambda ride: ride.millis, default=None)
+
+
+def motis_window(answer):
+    """The days of the loaded timetable from MOTIS' error; the window ends before its last instant, so midnight leaves that day out."""
+    error = answer.get("error") if isinstance(answer, dict) else None
+    window = MOTIS_WINDOW.search(error) if isinstance(error, str) else None
+    if not window:
+        return None
+    last = date_type.fromisoformat(window[2])
+    if window[3].strip("0:") == "":
+        last -= timedelta(days=1)
+    return [window[1], last.isoformat()]
+
+
+MOTIS_RAIL_FEEDS = ("fv_", "rv_")
+MOTIS_STATION_METERS = 250
+
+
+# What each way to and from the stops is in MOTIS' plan parameters (see transit.Query.access).
+ACCESS = {None: {}, "park": BICYCLE_ACCESS["park"], "rental": BICYCLE_ACCESS["rental"],
+          "rental_start": BICYCLE_ACCESS["rental"] | {"postTransitModes": "WALK"},
+          "rental_destination": BICYCLE_ACCESS["rental"] | {"preTransitModes": "WALK"},
+          "rental_alone": BICYCLE_ACCESS["rental"] | RENTAL_DIRECT}
+# Errors reading MOTIS' answer; the gateway only tells the client that planning failed.
+UNREADABLE = (RuntimeError, ValueError, TypeError, KeyError, AttributeError)
+
+
+class MotisRouter:
+    """The own MOTIS at url, as transit.py's router."""
+
+    def __init__(self, url):
+        self.url = url
+
+    def get(self, path, params):
+        """MOTIS' answer as (status, body); an unreadable error body becomes an empty one, no answer at all Unavailable."""
+        try:
+            with urllib.request.urlopen(f"{self.url}{path}?{urllib.parse.urlencode(params)}", timeout=20) as response:
+                return response.status, json.load(response)
+        except urllib.error.HTTPError as error:
+            with error:
+                try:
+                    return error.code, json.load(error)
+                except ValueError:
+                    return error.code, {}
+        except (OSError, ValueError) as error:
+            raise Unavailable("transit") from error
+
+    def place(self, location):
+        """Where MOTIS starts or ends. A chosen station goes in as its nearest train stop: MOTIS ties the walk to a stop to a platform
+        level, and where trams below and trains above share one stop (Bonn Hbf, #106) the station point never reaches the trains."""
+        point = {"lat": location["lat"], "lon": location["lon"]}
+        if location.get("stop"):
+            return Place(point, location["stop"], named=True)
+        if not location.get("station"):
+            return Place(point)
+        lat, lon = location["lat"], location["lon"]
+        dlat = MOTIS_STATION_METERS / 110_574
+        dlon = MOTIS_STATION_METERS / (111_320 * math.cos(math.radians(lat)))
+        status, stops = self.get("/api/v6/map/stops", {"min": f"{lat - dlat},{lon - dlon}", "max": f"{lat + dlat},{lon + dlon}"})
+        if status != 200 or not isinstance(stops, list):
+            return Place(point)
+        near = []
+        for stop in stops:
+            if not isinstance(stop, dict) or not isinstance(stop.get("stopId"), str) or not stop["stopId"].startswith(MOTIS_RAIL_FEEDS):
+                continue
+            if type(stop.get("lat")) not in (int, float) or type(stop.get("lon")) not in (int, float):
+                continue
+            meters = distance(location, stop)
+            if meters <= MOTIS_STATION_METERS:
+                near.append((meters, stop["stopId"]))
+        return Place(point, min(near)[1]) if near else Place(point)
+
+    def plan(self, query, timetable):
+        """Connections for the query in the timetable "planned", "running" or "annotated"; see transit.Plan."""
+        params = {"fromPlace": motis_place(query.start), "toPlace": motis_place(query.destination), "time": motis_time(query.date, query.time),
+                  "arriveBy": "true" if query.arrive_by else "false", "numItineraries": str(MOTIS_ITINERARIES), "detailedTransfers": "true",
+                  "detailedLegs": "true", "maxPreTransitTime": str(MOTIS_ACCESS_SECONDS), "maxPostTransitTime": str(MOTIS_ACCESS_SECONDS),
+                  "language": "de", **ACCESS[query.access], **({"transitModes": REGIONAL_MODES} if query.regional else {}),
+                  "realtimeMode": REALTIME_MODES[timetable]}
+        status, answer = self.get("/api/v6/plan", params)
+        loaded = motis_window(answer) if status == 400 else None
+        if loaded:
+            raise OutsideSchedule(loaded)
+        if status in (400, 404) and (query.start.named or query.destination.named):
+            # A stop MOTIS does not know (a newer timetable since the connection was planned): from its point instead. MOTIS answers
+            # an unknown stop id with 404 "Could not find timetable location" (#176).
+            status, answer = self.get("/api/v6/plan", params | {"fromPlace": motis_place(query.start, named=False),
+                                                                 "toPlace": motis_place(query.destination, named=False)})
+        if status != 200 or not isinstance(answer, dict):
+            raise Unavailable("transit")
+        try:
+            return Plan(motis_connections(answer.get("itineraries") or []),
+                        motis_fastest_cycling(answer.get("direct")) if query.access == "park" else None,
+                        motis_rental_ride(answer.get("direct")) if query.access == "rental_alone" else None)
+        except UNREADABLE as error:
+            raise Unavailable("transit") from error
+
+    def trip(self, trip, boarding, alighting):
+        """The live state of one ride for a guided connection: cancelled, and delays at the boarding and alighting stop."""
+        status, answer = self.get("/api/v6/trip", {"tripId": trip})
+        if status in (400, 404):
+            return {"cancelled": False, "departureDelay": None, "arrivalDelay": None}
+        if status != 200 or not isinstance(answer, dict):
+            raise Unavailable("transit")
+        try:
+            return motis_trip_status(answer, trip, boarding, alighting)
+        except UNREADABLE as error:
+            raise Unavailable("transit") from error
+
+
+def motis_place(place, named=True):
+    """A place as MOTIS reads it: a stop id, or lat,lon for a point; without named a stop the client sent is its point."""
+    return place.stop if place.stop and (named or not place.named) else f"{place.location['lat']},{place.location['lon']}"
+
+
+def motis_trip_status(answer, trip, boarding, alighting):
+    legs = [leg for leg in answer.get("legs") or [] if isinstance(leg, dict) and leg.get("tripId") == trip] or \
+        [leg for leg in answer.get("legs") or [] if isinstance(leg, dict)]
+    places = {}
+    for leg in legs:
+        for place in [leg.get("from")] + list(leg.get("intermediateStops") or []) + [leg.get("to")]:
+            if isinstance(place, dict) and text(place.get("stopId")):
+                places.setdefault(place["stopId"], (place, leg.get("realTime") is True, leg.get("cancelled") is True))
+
+    def shift(stop_id, kind):
+        place, live, _ = places.get(stop_id, ({}, False, False))
+        actual, scheduled = place.get(kind.lower()), place.get(f"scheduled{kind}")
+        return motis_delay(actual, scheduled, live) if live and actual and scheduled else None
+
+    chosen = [places[s] for s in (boarding, alighting) if s in places]
+    return {"cancelled": any(cancelled or place.get("cancelled") is True for place, _, cancelled in chosen),
+            "departureDelay": shift(boarding, "Departure"), "arrivalDelay": shift(alighting, "Arrival")}

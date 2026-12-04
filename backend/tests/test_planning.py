@@ -16,7 +16,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import motis
 import server
+import services
+from release import Release
 
 POLL = 0.02  # seconds between shutdown checks of the test servers
 
@@ -33,14 +36,28 @@ class GatewayTestCase(unittest.TestCase):
         self.bicycle_answer = {"paths": [{"distance": 2000, "time": 600000, "points": {"coordinates": [[6.958, 50.943], [6.974, 50.937]]},
                                           "instructions": []}]}
         self.motis_requests, self.motis_answer = [], lambda path, params: (500, {"error": "unexpected"})
+        # Requests a service got that belong to another one; the gateway must never mix them up (car and bicycle look alike).
+        self.misrouted = []
         test = self
 
         class Upstream(BaseHTTPRequestHandler):
+            """One of the own services; kind says which, and it answers only what that service answers."""
+            kind = None
+
             def log_message(self, *_): pass
             def do_GET(self):
                 if self.path != "/status":
                     test.upstream_requests.append(self.path)
-                if self.path.startswith("/api/v6/"):
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                belongs = {"transit": self.path.startswith("/api/v6/"), "realtime": self.path == "/status",
+                           "bicycle": self.path.startswith("/route?") and query.get("profile") == ["bike"],
+                           "car": self.path.startswith("/route?") and query.get("profile") == ["car"],
+                           "search": self.path.startswith("/api?")}[self.kind]
+                if not belongs:
+                    test.misrouted.append((self.kind, self.path))
+                    self.send_response(500); self.end_headers()
+                    return
+                if self.kind == "transit":
                     path, _, query = self.path.partition("?")
                     params = dict(urllib.parse.parse_qsl(query))
                     test.motis_requests.append((path, params))
@@ -48,12 +65,12 @@ class GatewayTestCase(unittest.TestCase):
                     body = json.dumps(answer).encode()
                     self.send_response(status); self.end_headers(); self.wfile.write(body)
                     return
-                if self.path.startswith("/route?"):
-                    test.bicycle_requests.append(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query))
+                if self.kind in ("bicycle", "car"):
+                    test.bicycle_requests.append(query)
                     body = json.dumps(test.bicycle_answer).encode()
                     self.send_response(test.bicycle_status); self.end_headers(); self.wfile.write(body)
                     return
-                if self.path == "/status":
+                if self.kind == "realtime":
                     body = json.dumps(test.realtime_status).encode()
                     self.send_response(200); self.end_headers(); self.wfile.write(body)
                     return
@@ -63,30 +80,36 @@ class GatewayTestCase(unittest.TestCase):
                                   if callable(answer) else answer).encode()
                 self.send_response(test.search_status); self.end_headers(); self.wfile.write(body)
 
-        self.upstream = ThreadingHTTPServer(("127.0.0.1", 0), Upstream)
-        self.gateway = server.Server(("127.0.0.1", 0), server.Handler)
-        # A release as data_release.py builds it: MOTIS for transit, GraphHopper for bicycles; tests that need another write their own.
-        release = Path(tempfile.mkdtemp())
-        server.RELEASE_DIR = str(release)
-        (release / "manifest.json").write_text(json.dumps({
+        self.upstreams = {kind: ThreadingHTTPServer(("127.0.0.1", 0), type(f"Upstream_{kind}", (Upstream,), {"kind": kind}))
+                          for kind in ("search", "bicycle", "car", "transit", "realtime")}
+        url = lambda kind: f"http://127.0.0.1:{self.upstreams[kind].server_port}"
+        # The active release's manifest as data_release.py builds it: MOTIS for transit, GraphHopper for bicycles; tests that need
+        # another set their own. The gateway reads it anew for every request, as it reads the file in production.
+        self.manifest = {
             "transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
             "timetable": {"firstDay": "2026-11-01", "lastDay": "2026-12-31"},
-            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"}}))
-        server.SEARCH_URL = f"http://127.0.0.1:{self.upstream.server_port}"
-        server.REALTIME_URL = f"http://127.0.0.1:{self.upstream.server_port}"
-        server.BICYCLE_URL = f"http://127.0.0.1:{self.upstream.server_port}"
-        server.CAR_URL = f"http://127.0.0.1:{self.upstream.server_port}"
-        server.MOTIS_URL = f"http://127.0.0.1:{self.upstream.server_port}"
-        for http in [self.upstream, self.gateway]:
+            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"}}
+        self.release_loads = 0
+
+        def release():
+            self.release_loads += 1
+            return Release(json.loads(json.dumps(self.manifest)))
+
+        # Realtime is asked anew for every request here; in production its answer is kept a few seconds.
+        self.gateway = server.Server(("127.0.0.1", 0), server.Handler, release=release, services=services.Services(
+            services.Photon(url("search")), services.GraphHopper(url("bicycle"), "bicycle"), services.GraphHopper(url("car"), "car"),
+            motis.MotisRouter(url("transit")), services.Realtime(url("realtime"), keep=0), services.Tiles("http://127.0.0.1:9/world")))
+        for http in [*self.upstreams.values(), self.gateway]:
             # shutdown() waits for the next poll; the default 0.5 s per server made this suite take a minute.
             threading.Thread(target=http.serve_forever, kwargs={"poll_interval": POLL}, daemon=True).start()
         self.base = f"http://127.0.0.1:{self.gateway.server_port}"
 
     def tearDown(self):
-        server.RELEASE_DIR, server.STATE_DIR = "/release", "/state"
+        server.STATE_DIR = "/state"
         server.LIMITER = server.RateLimiter()
-        for http in [self.gateway, self.upstream]:
+        for http in [self.gateway, *self.upstreams.values()]:
             http.shutdown(); http.server_close()
+        self.assertEqual([], self.misrouted)
 
     def post(self, body, path="/route", sender=None):
         headers = {"Content-Type": "application/json"} | ({"X-Forwarded-For": sender} if sender else {})
@@ -105,10 +128,8 @@ class GermanyBicycleTest(GatewayTestCase):
 
     def setUp(self):
         super().setUp()
-        release = Path(tempfile.mkdtemp())
-        server.RELEASE_DIR = str(release)
-        (release / "manifest.json").write_text(json.dumps({"planningArea": "Köln–Bonn", "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
-                                                           "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Köln–Bonn"}}))
+        self.manifest = {"planningArea": "Köln–Bonn", "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+                         "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Köln–Bonn"}}
         self.body = {"start": {"lat": 50.9364, "lon": 6.9469}, "destination": {"lat": 48.1402, "lon": 11.56}}
 
     def test_route_and_turns_come_from_graphhopper_in_the_shape_the_app_knows(self):
@@ -158,12 +179,8 @@ class GermanyCarTest(GatewayTestCase):
 
     def setUp(self):
         super().setUp()
-        release = Path(tempfile.mkdtemp())
-        server.RELEASE_DIR = str(release)
         self.manifest = {"planningArea": "Deutschland", "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "car": {"bounds": [5.8, 47.2, 15.1, 55.1]},
                          "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "car": "Deutschland", "transit": "Deutschland"}}
-        (release / "manifest.json").write_text(json.dumps(self.manifest))
-        self.release = release
         self.body = {"start": {"lat": 50.9413, "lon": 6.9583}, "destination": {"lat": 48.1374, "lon": 11.5755}, "mode": "car"}
 
     def test_car_route_carries_keep_turns_road_numbers_and_signposted_destinations(self):
@@ -202,10 +219,8 @@ class GermanyCarTest(GatewayTestCase):
         self.bicycle_status = 400
         self.bicycle_answer = {"message": "x", "hints": [{"message": "x", "details": "com.graphhopper.util.exceptions.PointOutOfBoundsException", "point_index": 0}]}
         self.manifest["planningAreas"]["car"] = "Autoland"
-        (self.release / "manifest.json").write_text(json.dumps(self.manifest))
         self.assertEqual((422, {"error": "outside_area", "points": ["start"], "area": "Autoland"}), self.post(self.body))
         del self.manifest["car"]
-        (self.release / "manifest.json").write_text(json.dumps(self.manifest))
         requests = len(self.bicycle_requests)
         self.assertEqual((422, {"error": "no_car"}), self.post(self.body))
         self.assertEqual(requests, len(self.bicycle_requests))
@@ -230,7 +245,7 @@ class PlanningEndpointTest(GatewayTestCase):
 
     def test_a_release_from_before_motis_plans_nothing_and_asks_no_router(self):
         """OTP is gone (#325): such a release can no longer be switched in, and if one were active the gateway would not guess."""
-        (Path(server.RELEASE_DIR) / "manifest.json").write_text(json.dumps({"planningArea": "Köln–Bonn", "osm": {"bounds": [5.8, 50.3, 7.9, 51.4]}}))
+        self.manifest = {"planningArea": "Köln–Bonn", "osm": {"bounds": [5.8, 50.3, 7.9, 51.4]}}
         route = {"start": {"lat": 50.943, "lon": 6.958}, "destination": {"lat": 50.937, "lon": 6.974}}
         trip = {"trip": "nv:w6cu", "serviceDate": "2026-11-24", "from": "nv:a", "to": "nv:b"}
         self.assertEqual((502, {"error": "routing_unavailable"}), self.post(route))
@@ -252,7 +267,8 @@ class PlanningEndpointTest(GatewayTestCase):
 
     def test_status_reports_only_the_active_manifest_and_maintenance_pauses_planning(self):
         release, state = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
-        server.RELEASE_DIR, server.STATE_DIR = str(release), str(state)
+        # From the release folder as in production: without a manifest there is nothing to tell.
+        self.gateway.release, server.STATE_DIR = lambda: Release.load(release), str(state)
         status = lambda: json.load(urllib.request.urlopen(self.base + "/status"))
         self.assertEqual({"maintenance": False, "release": None, "realtime": False}, status())
         (release / "manifest.json").write_text(json.dumps({"id": "20261117T120000Z", "searchVolume": "private-host-detail",
@@ -296,7 +312,7 @@ class PlanningEndpointTest(GatewayTestCase):
 
         tiles = ThreadingHTTPServer(("127.0.0.1", 0), Tiles)
         threading.Thread(target=tiles.serve_forever, kwargs={"poll_interval": POLL}, daemon=True).start()
-        saved, server.TILES_URL = server.TILES_URL, f"http://127.0.0.1:{tiles.server_port}/world"
+        self.gateway.services.tiles = services.Tiles(f"http://127.0.0.1:{tiles.server_port}/world")
         try:
             with urllib.request.urlopen(urllib.request.Request(self.base + "/tiles/14/8508/5489", headers={"Accept-Encoding": "gzip"})) as response:
                 self.assertEqual("gzip", response.headers["Content-Encoding"])
@@ -305,7 +321,6 @@ class PlanningEndpointTest(GatewayTestCase):
                 self.assertIsNone(response.headers["Content-Encoding"])
                 self.assertEqual(tile, response.read())
         finally:
-            server.TILES_URL = saved
             tiles.shutdown(); tiles.server_close()
 
     def test_cannot_use_tile_endpoint_as_arbitrary_proxy(self):
@@ -741,12 +756,10 @@ class MotisTransitTest(GatewayTestCase):
 
     def setUp(self):
         super().setUp()
-        release = Path(tempfile.mkdtemp())
-        server.RELEASE_DIR = str(release)
-        (release / "manifest.json").write_text(json.dumps({
+        self.manifest = {
             "transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]},
             "timetable": {"firstDay": "2026-11-21", "lastDay": "2026-12-21"},
-            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"}}))
+            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"}}
         self.body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-12-02", "time": "08:00"}
         walk_step = {"relativeDirection": "LEFT", "distance": 120.0, "streetName": "Platz der Vereinten Nationen", "exit": "", "stayOn": False,
                      "area": False, "fromLevel": 0, "toLevel": 0, "polyline": motis_line([[7.112, 50.721], [7.11, 50.725]])}
@@ -789,6 +802,23 @@ class MotisTransitTest(GatewayTestCase):
         path, params = self.motis_requests[0]
         self.assertEqual(("/api/v6/plan", "50.72,7.115", "50.958,6.973", "2026-12-02T07:00:00Z", "false", "OFF"),
                          (path, params["fromPlace"], params["toPlace"], params["time"], params["arriveBy"], params["realtimeMode"]))
+
+    def test_a_request_plans_with_the_release_it_started_with_while_activation_replaces_it(self):
+        """#326: the gateway reads the active release once per request. Activation switches the release under running requests;
+        whatever the release folder says meanwhile, a request keeps the area, timetable span and rental bicycles it started with."""
+        self.manifest["rental"] = {"attribution": "Leihräder: nextbike, CC0 1.0"}
+        self.post({**self.body, "bicycle": "rental"}, "/transit")
+        self.post({"start": self.body["start"], "destination": self.body["destination"]}, "/route")
+        urllib.request.urlopen(self.base + "/status").close()
+        plans, self.motis_answer = self.motis_answer, lambda path, params: (404, {})
+        self.post({"trips": [{"trip": "a", "serviceDate": "2026-12-02", "from": "b", "to": "c"}] * 3}, "/trips")
+        self.assertEqual(4, self.release_loads)
+        # The second look would find no release at all; the request never takes it.
+        self.motis_answer, looks = plans, iter([Release(self.manifest)])
+        self.gateway.release = lambda: next(looks, Release(None))
+        status, answer = self.post({**self.body, "bicycle": "rental"}, "/transit")
+        self.assertEqual(200, status)
+        self.assertTrue(answer["connections"])
 
     def test_line_colours_from_the_timetable_reach_the_app_and_anything_else_is_left_out(self):
         coloured = motis_ride("2026-12-02T07:05:00Z", "2026-12-02T07:50:00Z", BONN, KOELN, "RB48") | {"routeColor": "FF6418", "routeTextColor": "#000000"}
@@ -858,27 +888,25 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual(["RE5", "RE6", "RE7"], [c["legs"][0]["line"] for c in answer["connections"]])
         self.assertEqual("true", self.motis_requests[0][1]["arriveBy"])
         self.assertEqual("2026-12-03T07:00:00Z", self.motis_requests[0][1]["time"])
-        self.assertEqual("2026-07-01T06:00:00Z", server.motis_time("2026-07-01", "08:00"))
+        self.assertEqual("2026-07-01T06:00:00Z", motis.motis_time("2026-07-01", "08:00"))
 
     def test_regional_only_leaves_long_distance_trains_out_of_motis_search_also_for_bike_and_ride(self):
-        manifest = json.loads((Path(server.RELEASE_DIR) / "manifest.json").read_text())
         status = lambda: json.load(urllib.request.urlopen(self.base + "/status"))["release"]["regionalOnly"]
         # gtfs.de marks no train as long distance; a release whose build did not mark them cannot leave them out.
         self.assertFalse(status())
         self.assertEqual((422, {"error": "regional_unavailable"}), self.post({**self.body, "regionalOnly": True}, "/transit"))
         self.assertEqual([], self.motis_requests)
-        manifest["timetable"]["feeds"] = {"fv": {"longDistanceRoutes": 103}, "rv": {"longDistanceRoutes": 50}, "nv": {"longDistanceRoutes": 0}}
-        (Path(server.RELEASE_DIR) / "manifest.json").write_text(json.dumps(manifest))
+        self.manifest["timetable"]["feeds"] = {"fv": {"longDistanceRoutes": 103}, "rv": {"longDistanceRoutes": 50}, "nv": {"longDistanceRoutes": 0}}
         self.assertTrue(status())
         self.assertEqual(200, self.post({**self.body, "regionalOnly": True}, "/transit")[0])
         self.post({**self.body, "regionalOnly": True, "bicycle": "park"}, "/transit")
         self.post({**self.body, "regionalOnly": False}, "/transit")
         modes = [params.get("transitModes") for _, params in self.motis_requests]
-        self.assertEqual([server.REGIONAL_MODES, server.REGIONAL_MODES, None], modes)
+        self.assertEqual([motis.REGIONAL_MODES, motis.REGIONAL_MODES, None], modes)
         self.assertEqual("BIKE", self.motis_requests[1][1]["preTransitModes"])
         # Every transit mode the gateway itself knows from MOTIS but the long-distance ones, so no local ride drops out.
         long_distance = {"HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL", "COACH", "RAIL", "TRANSIT", "AIRPLANE"}
-        self.assertEqual(set(server.MOTIS_MODES) - long_distance - {"WALK", "BIKE", "RENTAL"}, set(server.REGIONAL_MODES.split(",")) - {"OTHER"})
+        self.assertEqual(set(motis.MOTIS_MODES) - long_distance - {"WALK", "BIKE", "RENTAL"}, set(motis.REGIONAL_MODES.split(",")) - {"OTHER"})
         for wrong in ("true", 1, None):
             self.assertEqual((400, {"error": "invalid_request"}), self.post({**self.body, "regionalOnly": wrong}, "/transit"))
 
@@ -995,9 +1023,7 @@ class MotisTransitTest(GatewayTestCase):
         self.assertNotIn("directModes", self.motis_requests[-1][1])
 
     def rental_release(self):
-        manifest = json.loads((Path(server.RELEASE_DIR) / "manifest.json").read_text())
-        (Path(server.RELEASE_DIR) / "manifest.json").write_text(json.dumps({**manifest, "rental": {"providers": ["nextbike"],
-                                                                                                   "attribution": "Leihräder: nextbike, CC0 1.0"}}))
+        self.manifest["rental"] = {"providers": ["nextbike"], "attribution": "Leihräder: nextbike, CC0 1.0"}
 
     def test_rental_bicycles_take_the_rider_to_the_first_stop_and_from_the_last_one(self):
         """#78: MOTIS picks the rental bicycle up at a station and leaves it at another one; the app gets a bicycle leg with its rental."""
@@ -1155,11 +1181,11 @@ class MotisTransitTest(GatewayTestCase):
         for link, kept in [("https://nxtb.it/p/430479", "https://nxtb.it/p/430479"), ("nextbike://station?id=1", None), ("http://nxtb.it/p/1", None),
                            ("javascript:alert(1)", None), ("https://user:pw@nxtb.it/p/1", None), ("https://" + "x" * 600, None), (None, None), (7, None)]:
             with self.subTest(link=link):
-                self.assertEqual(kept, server.https_link(link))
+                self.assertEqual(kept, motis.https_link(link))
         self.assertEqual({"system": "KVB Rad", "pickUp": None, "dropOff": None, "electric": True, "returnTo": None, "link": "https://www.kvb-rad.de/"},
-                         server.motis_rental({"systemName": "KVB Rad", "url": "https://www.kvb-rad.de/", "rentalUriWeb": "nextbike://x",
+                         motis.motis_rental({"systemName": "KVB Rad", "url": "https://www.kvb-rad.de/", "rentalUriWeb": "nextbike://x",
                                               "propulsionType": "ELECTRIC_ASSIST", "returnConstraint": "NONE", "fromStationName": " "}))
-        self.assertEqual({"system": None, "pickUp": None, "dropOff": None, "electric": False, "returnTo": None, "link": None}, server.motis_rental(None))
+        self.assertEqual({"system": None, "pickUp": None, "dropOff": None, "electric": False, "returnTo": None, "link": None}, motis.motis_rental(None))
 
     def test_bike_and_ride_without_a_ride_by_bicycle_alone_keeps_every_connection(self):
         """MOTIS plans the whole way by bicycle only up to its direct limit; beyond it every connection stays."""
@@ -1178,7 +1204,7 @@ class MotisTransitTest(GatewayTestCase):
                            ("Baden-Baden Bf", "Baden-Baden Bf"), ("Köln Hbf", "Köln Hbf"), ("Wesselinger Wesseling", "Wesselinger Wesseling"),
                            ("Bonn Bonn-Beuel", "Bonn Bonn-Beuel"), ("  ", None), (None, None)]:
             with self.subTest(raw=raw):
-                self.assertEqual(shown, server.stop_name(raw))
+                self.assertEqual(shown, motis.stop_name(raw))
         wesseling = {**KOELN, "name": "Wesseling Wesseling"}
         ride = {**motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, wesseling, "16", mode="TRAM",
                              stops=[{**BRUEHL, "name": "Wesseling Wesseling"}]), "headsign": "Wesseling Wesseling"}
@@ -1270,6 +1296,12 @@ class MotisTransitTest(GatewayTestCase):
                 self.assertEqual(200, status)
                 self.assertTrue(answer["connections"])
                 self.assertEqual(["rv_de:05315:11201:3:7", "50.943,6.959"], [params["fromPlace"] for _, params in self.motis_requests])
+        # The app names only the start's stop; a destination stop sent by another client falls back to its point the same way (#327).
+        self.motis_requests.clear()
+        self.motis_answer = lambda path, params: (404, unknown) if params["toPlace"].startswith("rv_") else plan(path, params)
+        status, _ = self.post({**self.body, "destination": exit_stop}, "/transit")
+        self.assertEqual(200, status)
+        self.assertEqual(["rv_de:05315:11201:3:7", "50.943,6.959"], [params["toPlace"] for _, params in self.motis_requests])
         # Without a stop a 404 stays what it was: MOTIS could not answer.
         self.motis_requests.clear()
         self.motis_answer = lambda path, params: (404, unknown)
@@ -1314,10 +1346,7 @@ class MotisRecordedAnswersTest(GatewayTestCase):
 
     def setUp(self):
         super().setUp()
-        release = Path(tempfile.mkdtemp())
-        server.RELEASE_DIR = str(release)
-        (release / "manifest.json").write_text(json.dumps({"transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]},
-                                                          "planningAreas": {"transit": "Deutschland"}}))
+        self.manifest = {"transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "planningAreas": {"transit": "Deutschland"}}
         self.recording = None
         self.motis_answer = lambda path, params: (self.recording["status"], self.recording["body"])
 
@@ -1357,8 +1386,8 @@ class MotisRecordedAnswersTest(GatewayTestCase):
                 legs = itinerary["legs"]
                 for before, walk, after in zip(legs, legs[1:], legs[2:]):
                     if walk["mode"] == "WALK" and "WALK" not in (before["mode"], after["mode"]) and walk.get("distance"):
-                        leg = server.motis_leg(walk, lambda millis: "2026-12-02")
-                        self.assertIs(leg, server.motis_transfer_walk(walk, leg), f"{path.stem}: {walk['from']['name']}")
+                        leg = motis.motis_leg(walk, lambda millis: "2026-12-02")
+                        self.assertIs(leg, motis.motis_transfer_walk(walk, leg), f"{path.stem}: {walk['from']['name']}")
                         kept += 1
         self.assertGreater(kept, 40)
 
@@ -1367,9 +1396,9 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         arrives 23 minutes after its connection 'ends'); the gateway shows the running timetable instead."""
         self.realtime_status = {"fresh": True}
         annotated, running = recorded("rt_bonn_koeln_annotation"), recorded("rt_bonn_koeln_realtime")
-        self.assertEqual(("14:40", "15:08", "15:31"), (local(server.instant(annotated["body"]["itineraries"][5]["startTime"])),
-                                                       local(server.instant(annotated["body"]["itineraries"][5]["endTime"])),
-                                                       local(server.instant(annotated["body"]["itineraries"][5]["legs"][1]["endTime"]))))
+        self.assertEqual(("14:40", "15:08", "15:31"), (local(motis.instant(annotated["body"]["itineraries"][5]["startTime"])),
+                                                       local(motis.instant(annotated["body"]["itineraries"][5]["endTime"])),
+                                                       local(motis.instant(annotated["body"]["itineraries"][5]["legs"][1]["endTime"]))))
         self.motis_answer = lambda path, params: {"REALTIME": (200, running["body"]),
                                                   "REALTIME_ANNOTATION_ONLY": (200, annotated["body"])}[params["realtimeMode"]]
         params = running["request"]["params"]
@@ -1444,8 +1473,7 @@ class MotisRecordedAnswersTest(GatewayTestCase):
 
     def plan_rental(self, name):
         """Recorded with nextbike's feeds on 28.11.2026 just after midnight (tools/measure_rental.py, #78)."""
-        manifest = Path(server.RELEASE_DIR) / "manifest.json"
-        manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "rental": {"attribution": "Leihräder: nextbike, CC0 1.0"}}))
+        self.manifest["rental"] = {"attribution": "Leihräder: nextbike, CC0 1.0"}
         self.motis_requests.clear()
         status, answer = self.plan(f"rental_{name}_rental", date="2026-11-28", time="00:03", bicycle="rental")
         self.assertEqual(200, status)
@@ -1499,7 +1527,7 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         self.assertEqual([], recorded("bike_carry_lindenthal_bonn")["body"]["itineraries"])
 
     def test_a_bus_stop_without_platform_shows_none(self):
-        self.assertEqual([None, "4", None], [server.motis_track(value) for value in ("-", "4", " ")])
+        self.assertEqual([None, "4", None], [motis.motis_track(value) for value in ("-", "4", " ")])
 
     def test_recorded_failures(self):
         # Outside the loaded timetable MOTIS answers 400 with its window; without days in the manifest it names them.
@@ -1523,5 +1551,23 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         self.assertEqual([{"cancelled": False, "departureDelay": None, "arrivalDelay": None}], answer["trips"])
 
 
+class GatewayImageTest(unittest.TestCase):
+    def test_the_image_carries_every_own_module_its_services_import(self):
+        """The gateway and the fetchers run from one image that copies single files; a new module missing there (release.py,
+        #326) passes every test here and fails only when the container starts."""
+        backend = Path(__file__).resolve().parents[1]
+        copied = set(next(line for line in (backend / "Dockerfile").read_text().splitlines() if line.startswith("COPY ")).split()[1:-1])
+        own = {path.stem for path in backend.glob("*.py")}
+        needed, queue = set(), ["server", "realtime", "rental"]
+        while queue:
+            module = queue.pop()
+            if module in needed:
+                continue
+            needed.add(module)
+            imports = re.findall(r"^(?:from|import) (\w+)", (backend / f"{module}.py").read_text(), re.M)
+            queue += [name for name in imports if name in own]
+        self.assertEqual(set(), {f"{module}.py" for module in needed} - copied)
+
+
 def local(millis):
-    return server.datetime.fromtimestamp(millis / 1000, server.BERLIN).strftime("%H:%M")
+    return server.datetime.fromtimestamp(millis / 1000, motis.BERLIN).strftime("%H:%M")

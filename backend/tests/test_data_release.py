@@ -19,6 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import data_release as releases
+from release import Release
 
 
 def gtfs(files):
@@ -327,6 +328,26 @@ class MotisBuildTest(unittest.TestCase):
         self.assertEqual(releases.RENTAL, value["rental"])
         self.assertTrue(value["routeShapes"])
         self.assertEqual(["docker", "build", "-q", "-t", releases.MOTIS_IMAGE], self.commands[0][:5])
+
+    def test_the_gateway_plans_with_what_the_build_wrote(self):
+        """#326: the manifest's format lives in release.py both ways; what build writes, the gateway reads as these capabilities."""
+        car = {"graph": "c1", "area": "Deutschland", "image": releases.GRAPHHOPPER_IMAGE, "bounds": [5.8, 47.2, 15.1, 55.1]}
+        release, _ = self.build(bicycle=self.bicycle, car=car)
+        planned = Release.load(releases.RELEASES / release)
+        self.assertEqual((True, True, True, True), (planned.plannable, planned.transit, planned.rental, planned.regional_only))
+        self.assertEqual((self.bicycle, car), (planned.graph("bicycle"), planned.graph("car")))
+        self.assertEqual(["2026-11-21", "2026-12-20"], planned.service_days)
+        self.assertEqual({"search": "Deutschland", "bicycle": "Deutschland", "car": "Deutschland", "transit": "Deutschland"}, planned.areas)
+        # Transit within the OSM extract's box (5.86-15.04 E, 47.27-55.06 N): Köln inside, Paris and Basel outside.
+        self.assertEqual([False, True, True], [planned.beyond("transit", {"lat": lat, "lon": lon}) for lat, lon in
+                                               ((50.94, 6.96), (48.85, 2.35), (47.26, 7.59))])
+        self.assertEqual({"error": "outside_area", "points": ["destination", "start"], "area": "Deutschland"},
+                         planned.outside("transit", ["start", "destination"]))
+        status = planned.status()
+        self.assertEqual((release, "Deutschland", releases.TRANSIT_ATTRIBUTION, True, {"attribution": releases.RENTAL["attribution"]}),
+                         (status["id"], status["planningArea"], status["transitAttribution"], status["regionalOnly"], status["rental"]))
+        self.assertEqual({"firstDay": "2026-11-21", "lastDay": "2026-12-20", "feedVersion": None}, status["timetable"])
+        self.assertTrue({"search", "bicycle", "car", "transit", "rental-fetch"} <= set(releases.stack_services(releases.manifest(release))))
 
     def test_without_the_bicycle_graph_nothing_is_built(self):
         with self.assertRaisesRegex(releases.Rejected, "bicycle graph"):

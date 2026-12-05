@@ -398,7 +398,10 @@ def motis_window(answer):
     return [window[1], last.isoformat()]
 
 
-MOTIS_RAIL_FEEDS = ("fv_", "rv_")
+# A stop counts as a train stop by the modes MOTIS says serve it; the feed in its id no longer tells, since DELFI brings trams, buses
+# and trains in one feed (#359). On gtfs.de releases no stop of the local feed has a train mode (none of 442,636 stops in Germany,
+# 5.12.2026), so this picks from the same stops as the long-distance and regional feeds did.
+MOTIS_TRAIN_MODES = {mode for mode, kind in MOTIS_MODES.items() if kind == "RAIL"}
 MOTIS_STATION_METERS = 250
 
 
@@ -447,7 +450,8 @@ class MotisRouter:
             return Place(point)
         near = []
         for stop in stops:
-            if not isinstance(stop, dict) or not isinstance(stop.get("stopId"), str) or not stop["stopId"].startswith(MOTIS_RAIL_FEEDS):
+            if not isinstance(stop, dict) or not isinstance(stop.get("stopId"), str) or not isinstance(stop.get("modes"), list) \
+                    or not any(isinstance(mode, str) and mode in MOTIS_TRAIN_MODES for mode in stop["modes"]):
                 continue
             if type(stop.get("lat")) not in (int, float) or type(stop.get("lon")) not in (int, float):
                 continue

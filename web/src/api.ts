@@ -450,12 +450,15 @@ export interface TripStatus {
 }
 
 const TRIP_ID = /^[A-Za-z0-9_.:-]{1,80}$/;
+// GTFS ids may be any text; DELFI's stop ids hold spaces, "#" or umlauts ("de:09162:113:3:BMN 1").
+// eslint-disable-next-line no-control-regex
+const STOP_ID = /^[^\x00-\x1f\x7f,]{1,80}$/u;
 
 /** A ride the gateway's /trips accepts; others are not asked for (the gateway would refuse the whole request). */
 export function tripRef(leg: Leg): TripRef | null {
   const ref = { trip: leg.trip, serviceDate: leg.serviceDate, from: leg.from?.id, to: leg.to?.id };
   if (!ref.trip || !ref.serviceDate || !ref.from || !ref.to) return null;
-  if (![ref.trip, ref.from, ref.to].every((id) => TRIP_ID.test(id!)) || !/^\d{4}-\d{2}-\d{2}$/.test(ref.serviceDate)) return null;
+  if (!TRIP_ID.test(ref.trip) || ![ref.from, ref.to].every((id) => STOP_ID.test(id!)) || !/^\d{4}-\d{2}-\d{2}$/.test(ref.serviceDate)) return null;
   return ref as TripRef;
 }
 

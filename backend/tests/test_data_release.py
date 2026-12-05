@@ -429,6 +429,9 @@ class MotisBuildTest(unittest.TestCase):
         planned = Release.load(folder)
         self.assertEqual((True, releases.DELFI_ATTRIBUTION), (planned.regional_only, planned.status()["transitAttribution"]))
         self.assertEqual("delfi", releases.timetable_of(value))
+        # #362: app and website show DELFI as the source of timetable and realtime under its licences, gtfs.de for long distance.
+        self.assertEqual("Fahrplan- und Echtzeitdaten: DELFI e.V., CC BY 4.0 und CC BY-SA; Fernverkehr: gtfs.de, CC BY 4.0 und CC BY-SA 4.0; "
+                         "ohne Gewähr", planned.status()["transitAttribution"])
 
     def test_the_gateway_plans_with_what_the_build_wrote(self):
         """#326: the manifest's format lives in release.py both ways; what build writes, the gateway reads as these capabilities."""

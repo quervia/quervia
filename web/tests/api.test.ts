@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { bicycleRoute, carRoute, placeAt, placeDetails, search, status, transit, trips, type Endpoint } from "../src/api";
+import { bicycleRoute, carRoute, placeAt, placeDetails, search, status, transit, tripRef, trips, type Endpoint, type Leg } from "../src/api";
 import { ServiceError, type Failure } from "../src/failures";
 
 // The gateway adapter in api.ts without a browser (#328, #329): what goes to the gateway, what the page makes of its answers,
@@ -254,6 +254,17 @@ describe("live state of rides", () => {
   test("one state per ride asked", async () => {
     gateway(200, { trips: [{ cancelled: true, departureDelay: 60, arrivalDelay: null }] });
     expect(await trips([ref])).toEqual([{ cancelled: true, departureDelay: 60, arrivalDelay: null }]);
+  });
+
+  test("rides from stops whose DELFI ids hold spaces or # are asked for, ids the gateway refuses are not (#362)", () => {
+    const leg = (trip: string, from: string) => ({ trip, serviceDate: "2026-12-07", from: { name: "Blumenstraße", platform: null, id: from },
+      to: { name: "Hauptbahnhof", platform: null, id: "delfi_de:09162:6:2:1" } }) as unknown as Leg;
+    const trip = "20261207_07:16_delfi_3500953608";
+    expect(tripRef(leg(trip, "delfi_de:09162:113:3:BMN 1"))).toEqual({ trip, serviceDate: "2026-12-07", from: "delfi_de:09162:113:3:BMN 1",
+      to: "delfi_de:09162:6:2:1" });
+    expect(tripRef(leg(trip, "delfi_de:05112:16032:1:#4"))?.from).toBe("delfi_de:05112:16032:1:#4");
+    for (const from of ["a,b", "a\nb", "x".repeat(81)]) expect(tripRef(leg(trip, from))).toBeNull();
+    expect(tripRef(leg("a b", "delfi_de:09162:113:3:BMN 1"))).toBeNull();
   });
 
   test("an answer for fewer rides or with an impossible delay is no answer", async () => {

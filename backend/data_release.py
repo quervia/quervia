@@ -133,7 +133,8 @@ STOP_MOVED_METERS = 30
 REALTIME = {"url": "https://realtime.gtfs.de/realtime-free.pb", "license": "CC BY-SA 4.0, gtfs.de"}
 # Shown in the app as is; gtfs.de publishes both without any guarantee of correctness or availability.
 TRANSIT_ATTRIBUTION = "Fahrplan- und Echtzeitdaten: gtfs.de, bereitgestellt von DELFI e.V. u. a., CC BY 4.0 und CC BY-SA 4.0, ohne Gewähr"
-DELFI_ATTRIBUTION = "Fahrplandaten: DELFI e.V., CC BY 4.0; Fernverkehr und Echtzeitdaten: gtfs.de, CC BY 4.0 und CC BY-SA 4.0; ohne Gewähr"
+# DELFI's realtime comes from the Mobilithek offer "DELFI-Realtime GTFS-RT Trip Updates", which names CC BY-SA without a version.
+DELFI_ATTRIBUTION = "Fahrplan- und Echtzeitdaten: DELFI e.V., CC BY 4.0 und CC BY-SA; Fernverkehr: gtfs.de, CC BY 4.0 und CC BY-SA 4.0; ohne Gewähr"
 # Rental bicycles (#78): MOTIS releases plan with nextbike's systems in Germany and with Call a Bike, which rental-fetch
 # (backend/rental.py) writes into the rental volume once a minute. MOTIS reads each provider as one aggregated GBFS feed from
 # its folder there, so the import needs none. Call a Bike comes through MobiData BW, whose terms ask to name the NVBW.

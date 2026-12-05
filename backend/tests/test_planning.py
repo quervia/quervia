@@ -612,6 +612,25 @@ class PlanningEndpointTest(GatewayTestCase):
         statuses = [self.post(body, "/trips", sender="203.0.113.7")[0] for _ in range(11)]
         self.assertEqual([200] * 10 + [429], statuses)
 
+    def test_trip_status_takes_stop_ids_as_delfi_writes_them(self):
+        """#362: DELFI's stop ids hold spaces, "#" and umlauts; the rides from such a stop still get their live state."""
+        self.realtime_status = {"fresh": True}
+        trip = "20261207_07:16_delfi_3500953608"
+        for stop in ("delfi_de:09162:113:3:BMN 1", "delfi_de:05112:16032:1:#4", "delfi_de:05558:Brücke (Süd)/A>B+1"):
+            with self.subTest(stop=stop):
+                ride = motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", {**BONN, "stopId": stop, "departure": "2026-12-02T07:14:00Z"},
+                                  {**KOELN, "stopId": "delfi_de:05315:11201", "arrival": "2026-12-02T07:45:00Z"}, "RE5", trip=trip, live={})
+                self.motis_answer = lambda path, params: (200, motis_itinerary("a", "b", [ride])) if path == "/api/v6/trip" else (404, {})
+                self.motis_requests.clear()
+                body = {"trips": [{"trip": trip, "serviceDate": "2026-12-07", "from": stop, "to": "delfi_de:05315:11201"}]}
+                self.assertEqual((200, [{"cancelled": False, "departureDelay": 120, "arrivalDelay": 180}]),
+                                 (lambda answer: (answer[0], answer[1].get("trips")))(self.post(body, "/trips")))
+                self.assertEqual([("/api/v6/trip", {"tripId": trip})], self.motis_requests)
+        for stop in ("a,b", "a\nb", "x" * 81, ""):
+            with self.subTest(stop=stop):
+                body = {"trips": [{"trip": trip, "serviceDate": "2026-12-07", "from": stop, "to": "delfi_de:05315:11201"}]}
+                self.assertEqual((400, {"error": "invalid_request"}), self.post(body, "/trips"))
+
     def test_trip_status_refuses_anything_but_a_few_well_formed_trips(self):
         good = {"trip": "nv:w6cu", "serviceDate": "2026-11-24", "from": "nv:a", "to": "nv:b"}
         for invalid in [{}, {"trips": []}, {"trips": [good] * 7}, {"trips": [dict(good, trip="x y")]},
@@ -1136,7 +1155,7 @@ class MotisTransitTest(GatewayTestCase):
     def test_rental_bicycles_start_at_a_chosen_station_like_on_foot(self):
         """Unlike the own bicycle, nothing is brought along: from a chosen station the trains leave at once."""
         self.rental_release()
-        self.motis_answer = lambda path, params: (200, [{"stopId": "rv_x", "lat": 50.72, "lon": 7.115}]) if path == "/api/v6/map/stops" \
+        self.motis_answer = lambda path, params: (200, [{"stopId": "rv_x", "lat": 50.72, "lon": 7.115, "modes": ["REGIONAL_RAIL"]}]) if path == "/api/v6/map/stops" \
             else (200, {"itineraries": [self.fast], "direct": []})
         status, answer = self.post({**self.body, "bicycle": "rental", "start": {**self.body["start"], "station": True}}, "/transit")
         self.assertEqual(200, status)
@@ -1223,7 +1242,7 @@ class MotisTransitTest(GatewayTestCase):
 
     def test_bike_and_ride_cycles_from_a_chosen_station_itself(self):
         """From a train stop MOTIS would start without the bicycle; the destination may still be a station."""
-        self.motis_answer = lambda path, params: (200, [{"stopId": "rv_x", "lat": 50.72, "lon": 7.115}]) if path == "/api/v6/map/stops" \
+        self.motis_answer = lambda path, params: (200, [{"stopId": "rv_x", "lat": 50.72, "lon": 7.115, "modes": ["REGIONAL_RAIL"]}]) if path == "/api/v6/map/stops" \
             else (200, {"itineraries": [self.fast], "direct": []})
         self.post({**self.body, "bicycle": "park", "start": {**self.body["start"], "station": True},
                    "destination": {**self.body["destination"], "station": True}}, "/transit")
@@ -1233,12 +1252,14 @@ class MotisTransitTest(GatewayTestCase):
 
     def test_a_chosen_station_is_planned_from_its_nearest_train_stop(self):
         """Bonn Hbf (#106): trams below and trains above share one stop, and from the station point MOTIS reaches only the trams."""
-        stops = [{"name": "Bonn Hbf", "stopId": "nv_63e0", "lat": 50.73332, "lon": 7.095235, "level": -2.0},
-                 {"name": "Bonn Hbf", "stopId": "nv_7u6x", "lat": 50.73217, "lon": 7.0991, "level": 0.0},
-                 {"name": "Bonn Hbf", "stopId": "fv_63e0", "lat": 50.73332, "lon": 7.095235, "level": -2.0},
-                 {"name": "Bonn Hbf", "stopId": "rv_63e1", "lat": 50.7334, "lon": 7.0953, "level": 0.0},
-                 {"name": "Weit weg", "stopId": "rv_far", "lat": 50.7345, "lon": 7.0967, "level": 0.0},
-                 {"name": "kaputt", "stopId": "rv_bad", "lat": "x", "lon": 7.0}, "kaputt"]
+        stops = [{"name": "Bonn Hbf", "stopId": "nv_63e0", "lat": 50.73332, "lon": 7.095235, "level": -2.0, "modes": ["TRAM"]},
+                 {"name": "Bonn Hbf", "stopId": "nv_7u6x", "lat": 50.73217, "lon": 7.0991, "level": 0.0, "modes": ["BUS"]},
+                 {"name": "Bonn Hbf", "stopId": "fv_63e0", "lat": 50.73332, "lon": 7.095235, "level": -2.0, "modes": ["LONG_DISTANCE"]},
+                 {"name": "Bonn Hbf", "stopId": "rv_63e1", "lat": 50.7334, "lon": 7.0953, "level": 0.0, "modes": ["REGIONAL_RAIL"]},
+                 {"name": "Weit weg", "stopId": "rv_far", "lat": 50.7345, "lon": 7.0967, "level": 0.0, "modes": ["REGIONAL_RAIL"]},
+                 {"name": "ohne Verkehrsmittel", "stopId": "rv_none", "lat": 50.73205, "lon": 7.09677},
+                 {"name": "seltsam", "stopId": "rv_odd", "lat": 50.73205, "lon": 7.09677, "modes": [["RAIL"], {"RAIL": 1}, 2]},
+                 {"name": "kaputt", "stopId": "rv_bad", "lat": "x", "lon": 7.0, "modes": ["RAIL"]}, "kaputt"]
         plan = self.motis_answer
         self.motis_answer = lambda path, params: (200, stops) if path == "/api/v6/map/stops" else plan(path, params)
         station = {"lat": 50.7320436, "lon": 7.0967647, "station": True}
@@ -1250,7 +1271,8 @@ class MotisTransitTest(GatewayTestCase):
         north, east = map(float, box["max"].split(","))
         self.assertTrue(south < 50.7320436 < north and west < 7.0967647 < east)
         self.assertAlmostEqual(500, (north - south) * 110_574, delta=1)
-        # The nearest train stop, not the nearer bus stop and not one beyond 250 m; the destination stays a point on the map.
+        # The nearest stop MOTIS says trains serve, not the nearer bus stop, not one without or with unreadable modes and not one beyond
+        # 250 m; the destination stays a point on the map.
         self.assertEqual(("/api/v6/plan", "fv_63e0", "50.958,6.973"), (plan_path, params["fromPlace"], params["toPlace"]))
 
         self.motis_requests.clear()
@@ -1260,7 +1282,7 @@ class MotisTransitTest(GatewayTestCase):
                          (status, [path for path, _ in self.motis_requests], self.motis_requests[0][1]["fromPlace"]))
 
         self.motis_requests.clear()
-        stops[:] = [{"name": "Bus", "stopId": "nv_7u6x", "lat": 50.73217, "lon": 7.0991}]
+        stops[:] = [{"name": "Bus", "stopId": "nv_7u6x", "lat": 50.73217, "lon": 7.0991, "modes": ["BUS"]}]
         self.post({**self.body, "destination": {"lat": 50.958, "lon": 6.973, "station": True}}, "/transit")
         self.assertEqual("50.958,6.973", self.motis_requests[-1][1]["toPlace"])
         self.motis_answer = lambda path, params: (500, {}) if path == "/api/v6/map/stops" else plan(path, params)
@@ -1311,7 +1333,7 @@ class MotisTransitTest(GatewayTestCase):
         self.motis_answer = plan
 
         self.motis_requests.clear()
-        for stop in ("", "a b", "x" * 81, "rv_1,2", 7, True, [], {"id": "rv_1"}):
+        for stop in ("", "a\nb", "a\x7fb", "x" * 81, "rv_1,2", 7, True, [], {"id": "rv_1"}):
             with self.subTest(stop=stop):
                 self.assertEqual((400, {"error": "invalid_request"}), self.post({**self.body, "start": {**exit_stop, "stop": stop}}, "/transit"))
         self.assertEqual([], self.motis_requests)
@@ -1448,7 +1470,8 @@ class MotisRecordedAnswersTest(GatewayTestCase):
                     self.assertIn(leg["mode"], {"WALK", "RAIL", "TRAM", "BUS"})
                     if leg["mode"] != "WALK":
                         self.assertTrue(leg["trip"] and leg["from"]["id"] and leg["to"]["id"] and leg["line"])
-                        self.assertTrue(all(server.TRIP_ID.fullmatch(value) for value in (leg["trip"], leg["from"]["id"], leg["to"]["id"])))
+                        self.assertTrue(server.TRIP_ID.fullmatch(leg["trip"]))
+                        self.assertTrue(all(server.STOP_ID.fullmatch(leg[end]["id"]) for end in ("from", "to")))
 
     def test_bike_and_ride_cycles_to_the_stop_and_leaves_the_bicycle_there(self):
         """Recorded with preTransitModes=BIKE (#90): MOTIS ends the bicycle leg at the stop of the first ride; it knows no parkings."""
@@ -1539,6 +1562,43 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         asked = len(self.motis_requests)
         self.assertEqual(422, self.plan("error_outside_sea")[0])
         self.assertEqual(asked, len(self.motis_requests))
+
+    def test_recorded_delfi_station_start_and_connections(self):
+        """#362: on a DELFI release (probe 20261205T105304Z, 5.12.2026) a chosen Bonn Hbf starts at the stop DELFI's trains serve at
+        street level; gtfs.de's long-distance stop lies 85 m off on the Stadtbahn's level -2, and the trams' stops are DELFI's too."""
+        stops, plan = recorded("delfi_stops_bonn_hbf"), recorded("delfi_plan_bonn_hbf_koeln")
+        self.motis_answer = lambda path, params: (stops["status"], stops["body"]) if path == "/api/v6/map/stops" else (plan["status"], plan["body"])
+        status, answer = self.post({"start": {"lat": 50.7320436, "lon": 7.0967647, "station": True}, "destination": {"lat": 50.958, "lon": 6.973},
+                                    "date": "2026-12-07", "time": "08:00"}, "/transit")
+        self.assertEqual(200, status)
+        self.assertEqual("delfi_de:05314:61101", self.motis_requests[-1][1]["fromPlace"])
+        self.assertEqual([("08:01", "09:16", ["16"]), ("08:04", "08:51", ["RE5", "18"]), ("08:11", "09:26", ["16"])],
+                         [(local(c["departure"]), local(c["arrival"]), [leg["line"] for leg in c["legs"] if leg["mode"] != "WALK"])
+                          for c in answer["connections"]])
+        train, tram = (leg for leg in answer["connections"][1]["legs"] if leg["mode"] != "WALK")
+        self.assertEqual(("RAIL", "REGIONAL", {"name": "Bonn Hbf", "platform": None, "id": "delfi_de:05314:61101"}, "2026-12-07"),
+                         (train["mode"], train["service"], train["from"], train["serviceDate"]))
+        self.assertEqual("20261207_07:16_delfi_3500953608", train["trip"])
+        self.assertEqual({"name": "Köln Breslauer Platz/Hbf", "platform": "2", "id": "delfi_de:05315:11212:1:11"}, tram["from"])
+
+        trip = recorded("delfi_trip")
+        self.motis_answer = lambda path, params: (trip["status"], trip["body"])
+        status, answer = self.post({"trips": [{"trip": trip["request"]["params"]["tripId"], "serviceDate": "2026-12-07",
+                                               "from": "delfi_de:05314:61101:2:94", "to": "delfi_de:05315:11809:1:11"}]}, "/trips")
+        self.assertEqual((200, [{"cancelled": False, "departureDelay": None, "arrivalDelay": None}]), (status, answer["trips"]))
+        self.assertEqual(("/api/v6/trip", {"tripId": "20261207_07:45_delfi_3501345462"}), self.motis_requests[-1])
+
+    def test_recorded_delfi_search_again_from_a_stop_whose_id_holds_a_space(self):
+        """#362: 930 of DELFI's stop ids hold spaces and the like; MOTIS takes them as they are (DELFI probe, 5.12.2026)."""
+        self.recording = recorded("delfi_plan_from_spaced_stop")
+        status, answer = self.post({"start": {"lat": 48.133115, "lon": 11.573858, "stop": "delfi_de:09162:113:3:BMN 1"},
+                                    "destination": {"lat": 48.1402, "lon": 11.56}, "date": "2026-12-07", "time": "08:00"}, "/transit")
+        self.assertEqual(200, status)
+        self.assertEqual([("/api/v6/plan", "delfi_de:09162:113:3:BMN 1")], [(path, params["fromPlace"]) for path, params in self.motis_requests])
+        self.assertEqual(self.recording["request"]["params"]["fromPlace"], self.motis_requests[0][1]["fromPlace"])
+        self.assertEqual(3, len(answer["connections"]))
+        self.assertIn({"name": "Blumenstraße", "platform": "2", "id": "delfi_de:09162:113:3:BMN 2"},
+                      [leg["from"] for c in answer["connections"] for leg in c["legs"] if leg["mode"] == "BUS"])
 
     def test_recorded_trip(self):
         self.recording = recorded("trip")

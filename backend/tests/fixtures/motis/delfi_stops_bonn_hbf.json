@@ -1,0 +1,485 @@
+{
+ "request": {
+  "path": "/api/v6/map/stops",
+  "params": {
+   "min": "50.7297826706676,7.093216576030848",
+   "max": "50.73430452933239,7.100312823969151"
+  }
+ },
+ "status": 200,
+ "ms": 16,
+ "body": [
+  {
+   "name": "Bonn Poppelsdorfer Allee",
+   "stopId": "delfi_de:05314:61120:2:24",
+   "lat": 50.730369,
+   "lon": 7.1000499999999995,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Poppelsdorfer Allee",
+   "stopId": "delfi_de:05314:61120:1:12",
+   "lat": 50.730397,
+   "lon": 7.100068,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Poppelsdorfer Allee",
+   "stopId": "delfi_de:05314:61120:3:22",
+   "lat": 50.730466,
+   "lon": 7.098523,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS",
+    "ODM"
+   ]
+  },
+  {
+   "name": "Bonn Poppelsdorfer Allee",
+   "stopId": "delfi_de:05314:61120:2:23",
+   "lat": 50.730500000000006,
+   "lon": 7.099529,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS",
+    "ODM"
+   ]
+  },
+  {
+   "name": "Bonn Poppelsdorfer Allee",
+   "stopId": "delfi_de:05314:61120:2:25",
+   "lat": 50.730523000000005,
+   "lon": 7.0999159999999994,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Poppelsdorfer Allee",
+   "stopId": "delfi_de:05314:61120:1:11",
+   "lat": 50.730534000000006,
+   "lon": 7.099925,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Colmantstr./Hbf",
+   "stopId": "delfi_de:05314:61162:2",
+   "lat": 50.73163,
+   "lon": 7.096198,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Thomas-Mann-Str.",
+   "stopId": "delfi_de:05314:61122:1:12",
+   "lat": 50.73353000000001,
+   "lon": 7.094741,
+   "level": 0.0,
+   "scheduledTrack": "85",
+   "track": "85",
+   "description": "Bahnsteig 2",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "fv_9ow8",
+   "parentId": "fv_dofc",
+   "lat": 50.73275000000001,
+   "lon": 7.0962950000000005,
+   "level": -2.0,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "LONG_DISTANCE"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:26",
+   "lat": 50.731853,
+   "lon": 7.099997,
+   "level": 0.0,
+   "scheduledTrack": "B3",
+   "track": "B3",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:4:18",
+   "lat": 50.73295000000001,
+   "lon": 7.0960980000000005,
+   "level": -2.0,
+   "scheduledTrack": "U3a",
+   "track": "U3a",
+   "description": "Bahnsteig Gleis 1+3a",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:25",
+   "lat": 50.731921,
+   "lon": 7.099691000000001,
+   "level": 0.0,
+   "scheduledTrack": "B2",
+   "track": "B2",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:24",
+   "lat": 50.732069,
+   "lon": 7.099296000000001,
+   "level": 0.0,
+   "scheduledTrack": "B1",
+   "track": "B1",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:23",
+   "lat": 50.73210900000001,
+   "lon": 7.099556,
+   "level": 0.0,
+   "scheduledTrack": "A2",
+   "track": "A2",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:21",
+   "lat": 50.73217100000001,
+   "lon": 7.099098000000001,
+   "level": 0.0,
+   "scheduledTrack": "A1",
+   "track": "A1",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Colmantstr./Hbf",
+   "stopId": "delfi_de:05314:61162:2:21",
+   "lat": 50.73166,
+   "lon": 7.096089,
+   "scheduledTrack": "22",
+   "track": "22",
+   "description": "Colmantstr./Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Thomas-Mann-Str.",
+   "stopId": "delfi_de:05314:61122:1:11",
+   "lat": 50.734008,
+   "lon": 7.094911999999999,
+   "level": 0.0,
+   "scheduledTrack": "84",
+   "track": "84",
+   "description": "Bahnsteig 1",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Thomas-Mann-Str.",
+   "stopId": "delfi_de:05314:61122:2:21",
+   "lat": 50.733951000000005,
+   "lon": 7.094938999999999,
+   "level": 0.0,
+   "scheduledTrack": "83",
+   "track": "83",
+   "description": "Thomas-Mann-Str./Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Thomas-Mann-Str.",
+   "stopId": "delfi_de:05314:61122:2:22",
+   "lat": 50.733496,
+   "lon": 7.094741,
+   "level": 0.0,
+   "scheduledTrack": "84",
+   "track": "84",
+   "description": "Thomas-Mann-Str./Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:4:19",
+   "lat": 50.732854,
+   "lon": 7.096367000000001,
+   "level": -2.0,
+   "scheduledTrack": "U4a",
+   "track": "U4a",
+   "description": "Bahnsteig Gleis 2+4a",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:4:14",
+   "lat": 50.73275100000001,
+   "lon": 7.0962950000000005,
+   "level": -2.0,
+   "scheduledTrack": "U2",
+   "track": "U2",
+   "description": "Bahnsteig Gleis 2+4a",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:35",
+   "lat": 50.73214900000001,
+   "lon": 7.098676,
+   "level": 0.0,
+   "scheduledTrack": "F2",
+   "track": "F2",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:1:11",
+   "lat": 50.73214300000001,
+   "lon": 7.098191,
+   "level": 0.0,
+   "scheduledTrack": "H",
+   "track": "H",
+   "description": "Bahnsteig H",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:38",
+   "lat": 50.73213700000001,
+   "lon": 7.098604,
+   "level": 0.0,
+   "scheduledTrack": "111",
+   "track": "111",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:34",
+   "lat": 50.73183,
+   "lon": 7.0990530000000005,
+   "level": 0.0,
+   "scheduledTrack": "E",
+   "track": "E",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:31",
+   "lat": 50.731842,
+   "lon": 7.099844,
+   "level": 0.0,
+   "scheduledTrack": "104",
+   "track": "104",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:30",
+   "lat": 50.731876,
+   "lon": 7.099619000000001,
+   "level": 0.0,
+   "scheduledTrack": "C3",
+   "track": "C3",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:29",
+   "lat": 50.731921,
+   "lon": 7.099422000000001,
+   "level": 0.0,
+   "scheduledTrack": "C2",
+   "track": "C2",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:27",
+   "lat": 50.731927,
+   "lon": 7.10014,
+   "scheduledTrack": "100",
+   "track": "100",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:32",
+   "lat": 50.731967,
+   "lon": 7.098936999999999,
+   "level": 0.0,
+   "scheduledTrack": "D1",
+   "track": "D1",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:94",
+   "lat": 50.73199,
+   "lon": 7.098829,
+   "level": 0.0,
+   "scheduledTrack": "117",
+   "track": "117",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:4:22",
+   "lat": 50.73199,
+   "lon": 7.100041,
+   "level": 0.0,
+   "scheduledTrack": "A3",
+   "track": "A3",
+   "description": "Bahnsteig Gleis 2+4a",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:36",
+   "lat": 50.732001000000004,
+   "lon": 7.099943000000001,
+   "scheduledTrack": "A3",
+   "track": "A3",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101",
+   "lat": 50.73200800000001,
+   "lon": 7.097135999999999,
+   "level": 0.0,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "LONG_DISTANCE",
+    "REGIONAL_RAIL",
+    "SUBURBAN"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:1:12",
+   "lat": 50.73201800000001,
+   "lon": 7.098119,
+   "level": 0.0,
+   "scheduledTrack": "G",
+   "track": "G",
+   "description": "Bahnsteig G",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Bonn Hbf",
+   "stopId": "delfi_de:05314:61101:2:95",
+   "lat": 50.73207500000001,
+   "lon": 7.099619000000001,
+   "level": 0.0,
+   "scheduledTrack": "118",
+   "track": "118",
+   "description": "Bonn Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  }
+ ]
+}

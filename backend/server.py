@@ -51,7 +51,7 @@ def transit_point(value):
     if type(station) is not bool:
         raise ValueError("station")
     stop = value.get("stop")
-    if stop is not None and (not isinstance(stop, str) or not TRIP_ID.fullmatch(stop)):
+    if stop is not None and (not isinstance(stop, str) or not STOP_ID.fullmatch(stop)):
         raise ValueError("stop")
     return location | ({"station": True} if station else {}) | ({"stop": stop} if stop else {})
 
@@ -98,6 +98,9 @@ def text(value):
 
 
 TRIP_ID = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
+# GTFS ids may be any text: 930 of DELFI's 542,466 stop ids hold spaces, "#", "/", "+", ">" or umlauts ("de:09162:113:3:BMN 1", 5.12.2026).
+# No comma: MOTIS reads a place with commas as coordinates.
+STOP_ID = re.compile(r"[^\x00-\x1f\x7f,]{1,80}")
 SERVICE_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -109,7 +112,7 @@ def trip_requests(body):
     for item in trips:
         values = [item.get(key) if isinstance(item, dict) else None for key in ("trip", "serviceDate", "from", "to")]
         if not all(isinstance(v, str) for v in values) or not SERVICE_DATE.fullmatch(values[1]) \
-                or not all(TRIP_ID.fullmatch(v) for v in values[:1] + values[2:]):
+                or not TRIP_ID.fullmatch(values[0]) or not all(STOP_ID.fullmatch(v) for v in values[2:]):
             raise ValueError("trip")
         requests.append(values)
     return requests

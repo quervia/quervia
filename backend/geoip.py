@@ -21,8 +21,10 @@ import threading
 import urllib.error
 import urllib.request
 from array import array
+from collections.abc import Callable, Iterable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 URL = "https://download.db-ip.com/free/dbip-city-lite-{month}.csv.gz"
 ATTRIBUTION = "IP Geolocation by DB-IP (db-ip.com), CC BY 4.0"
@@ -35,16 +37,20 @@ DECIMALS = 2
 # Germany with a margin: a row whose point lies outside is broken and skipped.
 BOUNDS = (5.5, 47.0, 15.5, 55.2)
 USER_AGENT = "quervia-geoip"
+# Per IP version: first and last address of each range (IPv6 by its /64), and the latitude and longitude of its city.
+Parts = dict[int, tuple["array[int]", "array[int]", "array[float]", "array[float]"]]
+# first, last, lat, lon
+Range = tuple[int, int, float, float]
 TABLE = Path(os.environ.get("GEOIP_TABLE", "/geoip/de.bin"))
 
 
-def months(today):
+def months(today: date) -> list[str]:
     """This month and the one before: DB-IP publishes at the start of a month, not always on the first."""
     previous = date(today.year - (today.month == 1), (today.month - 2) % 12 + 1, 1)
     return [today.strftime("%Y-%m"), previous.strftime("%Y-%m")]
 
 
-def ranges(lines):
+def ranges(lines: Iterable[str]) -> Iterator[tuple[int, int, int, float, float]]:
     """(version, first, last, lat, lon) for every German row; IPv6 keeps the upper 64 bits, the network part DB-IP maps."""
     for row in csv.reader(lines):
         if len(row) < 8 or row[3] != COUNTRY:
@@ -62,9 +68,9 @@ def ranges(lines):
         yield first.version, int(first) >> shift, int(last) >> shift, lat, lon
 
 
-def merged(rows):
+def merged(rows: Iterable[Range]) -> list[Range]:
     """Sorted, without overlaps (the earlier row of the file wins); neighbours with the same place become one range."""
-    result = []
+    result: list[Range] = []
     for first, last, lat, lon in sorted(rows, key=lambda row: row[0]):
         if result and first <= result[-1][1]:
             # Two IPv6 rows inside the same /64 collapse onto one key; the first keeps it.
@@ -78,8 +84,8 @@ def merged(rows):
     return result
 
 
-def encode(v4, v6):
-    def part(rows, kind):
+def encode(v4: list[Range], v6: list[Range]) -> bytes:
+    def part(rows: list[Range], kind: str) -> bytes:
         firsts, lasts = array(kind, (row[0] for row in rows)), array(kind, (row[1] for row in rows))
         lats, lons = array("f", (row[2] for row in rows)), array("f", (row[3] for row in rows))
         if sys.byteorder == "big":
@@ -90,26 +96,29 @@ def encode(v4, v6):
     return MAGIC + struct.pack("<II", len(v4), len(v6)) + part(v4, "I") + part(v6, "Q")
 
 
-def build_table(lines):
-    v4, v6 = [], []
+def build_table(lines: Iterable[str]) -> tuple[list[Range], list[Range]]:
+    v4: list[Range] = []
+    v6: list[Range] = []
     for version, first, last, lat, lon in ranges(lines):
         (v4 if version == 4 else v6).append((first, last, lat, lon))
     return merged(v4), merged(v6)
 
 
-def download(month, target):
+def download(month: str, target: Path) -> None:
     request = urllib.request.Request(URL.format(month=month), headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=600) as response, open(target, "wb") as stream:
         while chunk := response.read(1 << 20):
             stream.write(chunk)
 
 
-def build(target=None, today=None, fetch=download):
+def build(
+    target: str | os.PathLike[str] | None = None, today: date | None = None, fetch: Callable[[str, Path], None] = download
+) -> dict[str, Any]:
     """Writes the table and its source next to it, each in one step; the old table stays if anything fails."""
     target = Path(target or Path(__file__).resolve().parent / "data" / "geoip" / "de.bin")
     target.parent.mkdir(parents=True, exist_ok=True)
     archive = target.with_name("dbip-city-lite.csv.gz.download")
-    last_error = None
+    last_error: Exception | None = None
     for month in months(today or date.today()):
         try:
             fetch(month, archive)
@@ -141,7 +150,7 @@ def build(target=None, today=None, fetch=download):
     raise last_error or OSError("no DB-IP month to download")
 
 
-def refresh(target=None, now=None):
+def refresh(target: str | os.PathLike[str] | None = None, now: datetime | None = None) -> dict[str, Any] | None:
     """Builds the table when it is missing or not from this month's database; tries at most once a day. Never raises, so
     a failure leaves the timetable update alone."""
     target = Path(target or Path(__file__).resolve().parent / "data" / "geoip" / "de.bin")
@@ -165,10 +174,12 @@ def refresh(target=None, now=None):
 class Table:
     """Reads the table on first use and again whenever its file changed; without a table every lookup finds nothing."""
 
-    def __init__(self, path=TABLE):
-        self.path, self.lock, self.loaded, self.parts = Path(path), threading.Lock(), None, None
+    def __init__(self, path: str | os.PathLike[str] = TABLE) -> None:
+        self.path, self.lock = Path(path), threading.Lock()
+        self.loaded: int | None = None
+        self.parts: Parts | None = None
 
-    def load(self):
+    def load(self) -> Parts | None:
         try:
             stamp = self.path.stat().st_mtime_ns
         except OSError:
@@ -185,7 +196,7 @@ class Table:
                 self.loaded = stamp
         return self.parts
 
-    def lookup(self, address):
+    def lookup(self, address: str) -> tuple[float, float] | None:
         """(lat, lon) of the city the address belongs to, or None."""
         parts = self.load()
         if parts is None:
@@ -206,14 +217,14 @@ class Table:
         return round(lats[index], DECIMALS), round(lons[index], DECIMALS)
 
 
-def decode(data):
+def decode(data: bytes) -> Parts:
     if not data.startswith(MAGIC):
         raise ValueError("not a GeoIP table")
     count4, count6 = struct.unpack_from("<II", data, len(MAGIC))
     offset = len(MAGIC) + 8
-    parts = {}
+    parts: Parts = {}
     for version, count, kind, size in ((4, count4, "I", 4), (6, count6, "Q", 8)):
-        values = []
+        values: list[array[Any]] = []
         for item_kind, item_size in ((kind, size), (kind, size), ("f", 4), ("f", 4)):
             values.append(array(item_kind, data[offset : offset + count * item_size]))
             if len(values[-1]) != count:
@@ -221,13 +232,13 @@ def decode(data):
             if sys.byteorder == "big":
                 values[-1].byteswap()
             offset += count * item_size
-        parts[version] = tuple(values)
+        parts[version] = (values[0], values[1], values[2], values[3])
     if offset != len(data):
         raise ValueError("GeoIP table has trailing bytes")
     return parts
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("build").add_argument("--target")

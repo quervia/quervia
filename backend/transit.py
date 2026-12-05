@@ -8,18 +8,28 @@ production that is MOTIS (motis.py); tests use a stand-in with ready-made connec
 """
 
 import math
+from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
+from typing import Any, Literal, Protocol, TypedDict
+
+from release import JSON, Location, Release
 
 # Rental bicycles alone: up to MOTIS' own 30 minutes, in which a bicycle rides less than 10 km on the road; further apart as
 # the crow flies it never finds one, so it is not asked (Berlin to Potsdam: 7 s of work for none).
 RENTAL_DIRECT_METERS = 10_000
+# How the first stop is reached and the last one left; see Query.
+Access = Literal["park", "rental", "rental_start", "rental_destination", "rental_alone"]
+# What a request asks for on a bicycle: Bike & Ride ("park") or rental bicycles at both ends ("rental").
+Bicycle = Literal["park", "rental"]
+# Which timetable the router plans by: as planned, as it runs (with realtime), or as planned with realtime noted beside.
+Timetable = Literal["planned", "running", "annotated"]
 
 
 class NotPlannable(Exception):
     """A request the own services understood but cannot plan; carries the client-facing reason."""
 
-    def __init__(self, body):
+    def __init__(self, body: JSON) -> None:
         super().__init__(body["error"])
         self.body = body
 
@@ -31,12 +41,12 @@ class Unavailable(Exception):
 class OutsideSchedule(Exception):
     """The router has no timetable for the time asked; days are the first and last day it has loaded."""
 
-    def __init__(self, days):
+    def __init__(self, days: list[str] | None) -> None:
         super().__init__("outside_schedule")
         self.days = days
 
 
-def distance(a, b):
+def distance(a: Mapping[str, Any], b: Mapping[str, Any]) -> float:
     """Metres between two points with lat and lon, flat over the short distances this is used for."""
     return math.hypot((a["lat"] - b["lat"]) * 110_574, (a["lon"] - b["lon"]) * 111_320 * math.cos(math.radians(a["lat"])))
 
@@ -47,12 +57,12 @@ class Place:
     sent (a guided connection searched again from the stop it gets off at); a router that no longer knows it plans from the
     point instead."""
 
-    location: dict
-    stop: str = None
+    location: Location
+    stop: str | None = None
     named: bool = False
 
     @property
-    def point(self):
+    def point(self) -> bool:
         return self.stop is None
 
 
@@ -68,7 +78,7 @@ class Query:
     time: str
     arrive_by: bool = False
     regional: bool = False
-    access: str = None
+    access: Access | None = None
 
 
 @dataclass
@@ -79,14 +89,21 @@ class Connection:
     arrival: int
     transfers: int
     cancelled: bool
-    legs: list
+    legs: list[JSON]
 
     @property
-    def millis(self):
+    def millis(self) -> int:
         return self.arrival - self.departure
 
-    def json(self):
+    def json(self) -> JSON:
         return {"departure": self.departure, "arrival": self.arrival, "cancelled": self.cancelled, "legs": self.legs}
+
+
+class Cycling(TypedDict):
+    """The whole way by own bicycle."""
+
+    seconds: int
+    meters: int
 
 
 @dataclass
@@ -94,12 +111,33 @@ class Plan:
     """The router's answer: connections, and with a bicycle at hand the quickest way without any ride: cycling (seconds and
     meters by own bicycle, asked with access "park") or alone (the rental bicycle the whole way, asked with "rental_alone")."""
 
-    connections: list
-    cycling: dict = None
-    alone: Connection = None
+    connections: list[Connection]
+    cycling: Cycling | None = None
+    alone: Connection | None = None
 
 
-def plan(release, router, live, start, destination, date, time, arrive_by=False, bicycle=None, regional=False):
+class Router(Protocol):
+    """The port to the router; MotisRouter in production."""
+
+    def place(self, location: Location) -> Place: ...
+
+    def plan(self, query: Query, timetable: Timetable) -> Plan: ...
+
+    def trip(self, trip: str, boarding: str, alighting: str) -> JSON: ...
+
+
+def plan(
+    release: Release,
+    router: Router,
+    live: bool,
+    start: Location,
+    destination: Location,
+    date: str,
+    time: str,
+    arrive_by: bool = False,
+    bicycle: Bicycle | None = None,
+    regional: bool = False,
+) -> JSON:
     """Connections from start to destination (points as the request carries them) leaving at date and time, or with arrive_by
     arriving by then. bicycle is None, "park" or "rental", regional leaves out what a Deutschlandticket does not cover, live says
     whether the realtime feed is fresh. Raises NotPlannable with the client's reason, Unavailable when the router fails."""
@@ -139,13 +177,13 @@ def plan(release, router, live, start, destination, date, time, arrive_by=False,
     return {"schedule": "realtime" if live else "planned", "connections": [connection.json() for connection in connections]}
 
 
-def as_running(router, query):
+def as_running(router: Router, query: Query) -> tuple[list[Connection], list[Connection], Cycling | None]:
     """The running connections come from the timetable as it runs: only there do a delayed ride and the whole connection carry the
     same times. Annotated, the router plans by the timetable as planned, so a connection keeps its planned times while its rides
     are late; that answer only shows which trips were cancelled, and those are listed between the running ones."""
     with ThreadPoolExecutor(2) as pool:
-        running, annotated = pool.submit(router.plan, query, "running"), pool.submit(router.plan, query, "annotated")
-        running, annotated = running.result(), annotated.result()
+        asked = pool.submit(router.plan, query, "running"), pool.submit(router.plan, query, "annotated")
+        running, annotated = (future.result() for future in asked)
     found = [c for c in running.connections if not c.cancelled]
     connections = worth_taking(quicker(found, running.cycling), query.arrive_by)
     cancelled = quicker([c for c in annotated.connections if c.cancelled], running.cycling)
@@ -156,7 +194,7 @@ def as_running(router, query):
     return connections, found, running.cycling
 
 
-def by_rental(router, query, live):
+def by_rental(router: Router, query: Query, live: bool) -> tuple[list[Connection], list[Connection], None]:
     """A rental bicycle is only ever a suggestion beside the connections on foot, which already list the cancelled trips; asked with
     rentals MOTIS takes seconds, so it is asked only as the timetable runs.
 
@@ -167,15 +205,15 @@ def by_rental(router, query, live):
     with one. A chosen station takes no rental bicycle anyway (MOTIS only rents from a point), so there one plan does it. The
     whole way by rental bicycle is asked at once in a third plan; in Berlin asking it with one of the sides made the
     suggestion 9 to 12 s instead of 5 (measured 2.12.2026)."""
-    timetable = "running" if live else "planned"
+    timetable: Timetable = "running" if live else "planned"
     if not (query.start.point and query.destination.point):
         found, alone = router.plan(query, timetable).connections, None
     else:
         near = distance(query.start.location, query.destination.location) <= RENTAL_DIRECT_METERS
-        sides = ("rental_start", "rental_destination") + (("rental_alone",) if near else ())
+        sides: tuple[Access, ...] = ("rental_start", "rental_destination") + (("rental_alone",) if near else ())
         with ThreadPoolExecutor(len(sides)) as pool:
-            answers = [pool.submit(router.plan, replace(query, access=side), timetable) for side in sides]
-            answers = [answer.result() for answer in answers]
+            asked = [pool.submit(router.plan, replace(query, access=side), timetable) for side in sides]
+            answers = [future.result() for future in asked]
         found = [connection for answer in answers[:2] for connection in answer.connections]
         alone = answers[2].alone if near else None
     if alone:
@@ -184,20 +222,20 @@ def by_rental(router, query, live):
     return worth_taking(found, query.arrive_by), found, None
 
 
-def quicker(connections, cycling):
+def quicker(connections: list[Connection], cycling: Cycling | None) -> list[Connection]:
     """With the bicycle at hand, a connection that takes as long as cycling the whole way is not worth taking."""
     return connections if not cycling else [c for c in connections if c.millis < cycling["seconds"] * 1000]
 
 
-def worth_taking(connections, arrive_by):
+def worth_taking(connections: list[Connection], arrive_by: bool) -> list[Connection]:
     """Leaves out a connection when another one leaves no earlier, arrives no later and changes no more often.
     Of the rest the three that arrive first (with arrive_by: leave last), shown in the order they leave.
     MOTIS lists by departure, so its first three are often slow direct rides before the fast one."""
 
-    def key(c):
+    def key(c: Connection) -> tuple[int, int, int]:
         return c.departure, c.arrival, c.transfers
 
-    kept = []
+    kept: list[Connection] = []
     for connection in connections:
         dominated = any(
             other.departure >= connection.departure

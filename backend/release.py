@@ -9,6 +9,8 @@ build figures, validation, activations, search volume) is written here too but r
 import json
 import os
 import re
+from collections.abc import Iterable
+from typing import Any, NotRequired, Self, TypedDict
 
 MANIFEST = "manifest.json"
 KINDS = ("search", "bicycle", "car", "transit")
@@ -18,26 +20,38 @@ TRANSIT_ROUTER = "motis"
 # (IC 17, 35, 56, 87), so IC is not one of them. gtfs.de writes "ICE78" and MOTIS shows "ICE 78".
 LONG_DISTANCE_TRAIN = re.compile(r"(ICE|ECE?|ECM|EN|NJ|RJX?|TGV|TGD|THA|FLX)( ?\d+)?|\d+N")
 
+# A JSON object as json.loads gives it.
+JSON = dict[str, Any]
+
+
+class Location(TypedDict):
+    """A point as a request carries it; a start or destination may name the stop or say it is a station."""
+
+    lat: float
+    lon: float
+    stop: NotRequired[str]
+    station: NotRequired[bool]
+
 
 def write(
-    folder,
-    release,
-    created_at,
+    folder: str | os.PathLike[str],
+    release: str,
+    created_at: str,
     *,
-    sources,
-    osm,
-    timetable,
-    areas,
-    realtime,
-    rental,
-    tiles,
-    search_volume,
-    bicycle,
-    car,
-    images,
-    build,
-    reused_from=None,
-):
+    sources: JSON,
+    osm: JSON,
+    timetable: JSON,
+    areas: dict[str, str],
+    realtime: JSON,
+    rental: JSON,
+    tiles: JSON,
+    search_volume: str,
+    bicycle: JSON,
+    car: JSON | None,
+    images: dict[str, str],
+    build: JSON,
+    reused_from: str | None = None,
+) -> None:
     """Writes the manifest of a release built for MOTIS into its folder; areas names what search, bicycle, transit and (with
     car) the car cover. The folder is not live yet, so the file needs no atomic replace."""
     value = {
@@ -65,15 +79,15 @@ def write(
         json.dump(value, stream, indent=2, ensure_ascii=False)
 
 
-def _dict(value):
+def _dict(value: object) -> JSON:
     return value if isinstance(value, dict) else {}
 
 
-def _text(value):
+def _text(value: object) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def _box(value):
+def _box(value: object) -> list[float] | None:
     """West, south, east, north, or None when the manifest gives no such box."""
     return value if isinstance(value, list) and len(value) == 4 and all(type(part) in (int, float) for part in value) else None
 
@@ -82,12 +96,12 @@ class Release:
     """What one release can plan. Built from the manifest's content and never changed afterwards; a missing or unreadable
     manifest gives a release that plans nothing and has no public status."""
 
-    def __init__(self, value):
+    def __init__(self, value: object) -> None:
         self.found = isinstance(value, dict)
         self._value = _dict(value)
 
     @classmethod
-    def load(cls, folder):
+    def load(cls, folder: str | os.PathLike[str]) -> Self:
         try:
             with open(os.path.join(folder, MANIFEST), encoding="utf-8") as stream:
                 return cls(json.load(stream))
@@ -95,41 +109,41 @@ class Release:
             return cls(None)
 
     @property
-    def transit(self):
+    def transit(self) -> bool:
         """Whether transit can be planned: only releases built for MOTIS (OTP is gone)."""
         return self._value.get("transitRouter") == TRANSIT_ROUTER
 
-    def graph(self, kind):
+    def graph(self, kind: str) -> JSON | None:
         """The GraphHopper graph for "bicycle" or "car" as the manifest describes it, or None when the release has none."""
         graph = self._value.get(kind) if kind in ("bicycle", "car") else None
         return graph if isinstance(graph, dict) else None
 
     @property
-    def plannable(self):
+    def plannable(self) -> bool:
         """Whether the gateway can plan with the release at all: MOTIS for transit and a Germany-wide bicycle graph."""
         return self.transit and self.graph("bicycle") is not None
 
     @property
-    def rental(self):
+    def rental(self) -> bool:
         """Rental bicycles: only MOTIS releases built with them read them; older ones would plan without and say nothing."""
         return self.transit and isinstance(self._value.get("rental"), dict)
 
     @property
-    def regional_only(self):
+    def regional_only(self) -> bool:
         """Whether long-distance trains can be left out: only releases whose feeds mark them; before that gtfs.de's ICE and RB
         look alike."""
         feeds = _dict(self._value.get("timetable")).get("feeds")
         return self.transit and isinstance(feeds, dict) and any(_dict(feed).get("longDistanceRoutes") for feed in feeds.values())
 
     @property
-    def service_days(self):
+    def service_days(self) -> list[str] | None:
         """First and last day of the loaded timetable, or None when the manifest does not say."""
         timetable = _dict(self._value.get("timetable"))
         first, last = timetable.get("firstDay"), timetable.get("lastDay")
         return [first, last] if isinstance(first, str) and isinstance(last, str) and first <= last else None
 
     @property
-    def areas(self):
+    def areas(self) -> dict[str, str]:
         """What search, bicycle, car and transit cover by name; releases from before the split name one area for all but the car."""
         areas = self._value.get("planningAreas")
         if isinstance(areas, dict):
@@ -137,7 +151,7 @@ class Release:
         area = self._value.get("planningArea")
         return dict.fromkeys(("search", "bicycle", "transit"), area) if isinstance(area, str) else {}
 
-    def beyond(self, kind, location):
+    def beyond(self, kind: str, location: Location) -> bool:
         """Whether a point lies outside the box the kind is planned in: transit in the OSM extract MOTIS was built from, bicycle
         and car in their graph's. Without a known box nothing counts as outside."""
         box = _box(_dict(self._value.get("osm")).get("bounds")) if kind == "transit" else _box(_dict(self.graph(kind)).get("bounds"))
@@ -146,12 +160,12 @@ class Release:
         west, south, east, north = box
         return not (west <= location["lon"] <= east and south <= location["lat"] <= north)
 
-    def outside(self, kind, points):
+    def outside(self, kind: str, points: Iterable[str]) -> JSON:
         """The client-facing reason for start or destination (the names in points) lying outside what the kind covers."""
         area = self.areas.get(kind)
         return {"error": "outside_area", "points": sorted(points), **({"area": area} if area else {})}
 
-    def status(self):
+    def status(self) -> JSON | None:
         """What /status tells about the release: only what the manifest states, nothing is guessed when it is missing."""
         if not self.found:
             return None

@@ -11,16 +11,19 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from typing import Any, Literal, Self
 
 from motis import MotisRouter
+from release import JSON, Location, Release
 from transit import NotPlannable, Unavailable
 
 # Errors reading a service's answer; the client only learns that the service failed.
 UNREADABLE = (RuntimeError, ValueError, TypeError, KeyError, AttributeError, IndexError)
 
 
-def coordinate(lon, lat):
+def coordinate(lon: Any, lat: Any) -> list[float]:
     if not all(type(value) in (int, float) and math.isfinite(value) for value in (lat, lon)) or not (
         -90 <= lat <= 90 and -180 <= lon <= 180
     ):
@@ -31,10 +34,10 @@ def coordinate(lon, lat):
 class Photon:
     """The own Photon: places and addresses."""
 
-    def __init__(self, url):
+    def __init__(self, url: str) -> None:
         self.url = url
 
-    def features(self, parameters):
+    def features(self, parameters: dict[str, Any]) -> list[JSON]:
         """Photon's GeoJSON features for these query parameters."""
         try:
             with urllib.request.urlopen(f"{self.url}/api?{urllib.parse.urlencode(parameters, doseq=True)}", timeout=10) as response:
@@ -69,9 +72,9 @@ CAR_TURNS = {**GRAPHHOPPER_TURNS, -7: "KEEP_LEFT", 7: "KEEP_RIGHT"}
 CAR_SIGNS = {"street_ref": "ref", "street_destination": "towards", "street_destination_ref": "towardsRef", "motorway_junction": "junction"}
 
 
-def graphhopper_not_plannable(answer, locations, release, kind="bicycle"):
+def graphhopper_not_plannable(answer: object, locations: dict[str, Location], release: Release, kind: str = "bicycle") -> JSON:
     """A point is outside only when GraphHopper says so, or cannot place it and it lies beyond the extract."""
-    outside = set()
+    outside: set[str] = set()
     hints = answer.get("hints") if isinstance(answer, dict) else None
     for hint in hints if isinstance(hints, list) else []:
         if not isinstance(hint, dict) or hint.get("point_index") not in GRAPHHOPPER_POINTS:
@@ -84,12 +87,13 @@ def graphhopper_not_plannable(answer, locations, release, kind="bicycle"):
     return release.outside(kind, outside) if outside else {"error": "no_route"}
 
 
-def named(value):
+def named(value: object) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def graphhopper_step(instruction, coordinates, first, car=False):
-    sign, interval, meters = instruction.get("sign"), instruction.get("interval"), instruction.get("distance")
+def graphhopper_step(instruction: JSON, coordinates: list[list[float]], first: bool, car: bool = False) -> JSON | None:
+    sign, interval = instruction.get("sign"), instruction.get("interval")
+    meters: Any = instruction.get("distance")
     if (
         sign not in GRAPHHOPPER_TURNS
         or not isinstance(interval, list)
@@ -115,10 +119,10 @@ def graphhopper_step(instruction, coordinates, first, car=False):
 class GraphHopper:
     """The own GraphHopper with the Germany-wide graph for kind "bicycle" or "car"."""
 
-    def __init__(self, url, kind):
+    def __init__(self, url: str, kind: Literal["bicycle", "car"]) -> None:
         self.url, self.kind = url, kind
 
-    def route(self, release, start, destination):
+    def route(self, release: Release, start: Location, destination: Location) -> JSON:
         """The route in the shape the app reads. release judges whether a point GraphHopper cannot place lies outside the graph."""
         car = self.kind == "car"
         query = urllib.parse.urlencode(
@@ -153,7 +157,7 @@ class GraphHopper:
             raise Unavailable(self.kind) from error
 
 
-def graphhopper_route(answer, car):
+def graphhopper_route(answer: JSON, car: bool) -> JSON:
     paths = answer.get("paths") or []
     if not paths:
         raise NotPlannable({"error": "no_route"})
@@ -176,11 +180,12 @@ class Realtime:
     """The own realtime service: whether its delays and cancellations are fresh. It is asked at most every keep seconds, not
     for every request; a service that does not answer counts as not fresh."""
 
-    def __init__(self, url, keep=10.0, clock=time.monotonic):
+    def __init__(self, url: str, keep: float = 10.0, clock: Callable[[], float] = time.monotonic) -> None:
         self.url, self.keep, self.clock = url, keep, clock
-        self.lock, self.known = threading.Lock(), None
+        self.lock = threading.Lock()
+        self.known: tuple[float, bool] | None = None
 
-    def fresh(self):
+    def fresh(self) -> bool:
         with self.lock:
             if self.known and self.clock() - self.known[0] < self.keep:
                 return self.known[1]
@@ -197,10 +202,10 @@ class Realtime:
 class Tiles:
     """The own tile server (Martin) with the world map."""
 
-    def __init__(self, url):
+    def __init__(self, url: str) -> None:
         self.url = url
 
-    def tile(self, z, x, y, gzip):
+    def tile(self, z: int, x: int, y: int, gzip: bool) -> tuple[int, bytes, str | None]:
         """Status, body and content encoding of one vector tile; with gzip Martin's compression is passed through. A tile the map
         does not have is empty (204)."""
         upstream = urllib.request.Request(f"{self.url}/{z}/{x}/{y}", headers={"Accept-Encoding": "gzip"} if gzip else {})
@@ -224,10 +229,10 @@ class Services:
     tiles: Tiles
 
     @classmethod
-    def of(cls, environment=os.environ):
+    def of(cls, environment: Mapping[str, str] = os.environ) -> Self:
         """The services of the Compose stack, each under its own name in the internal network unless the environment says else."""
 
-        def url(name, default):
+        def url(name: str, default: str) -> str:
             return environment.get(name, default)
 
         return cls(

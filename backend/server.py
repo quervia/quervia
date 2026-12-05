@@ -13,13 +13,16 @@ import threading
 import time
 import unicodedata
 import urllib.parse
+from collections.abc import Callable, Iterable, Mapping
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import BaseRequestHandler
+from typing import Any
 
 import geoip
 import transit
-from release import Release
-from services import Services
+from release import JSON, Location, Release
+from services import Photon, Services
 from transit import NotPlannable, Unavailable, distance
 
 TILE_PATH = re.compile(r"/tiles/(\d{1,2})/(\d{1,7})/(\d{1,7})\Z")
@@ -41,10 +44,11 @@ LIMITS = {
 FORGET_AFTER = 300
 
 
-def point(value):
+def point(value: object) -> Location:
     if not isinstance(value, dict):
         raise ValueError("point")
-    lat, lon = value.get("lat"), value.get("lon")
+    lat: Any = value.get("lat")
+    lon: Any = value.get("lon")
     if (
         type(lat) not in (float, int)
         or type(lon) not in (float, int)
@@ -57,7 +61,7 @@ def point(value):
     return {"lat": lat, "lon": lon}
 
 
-def transit_point(value):
+def transit_point(value: Any) -> Location:
     """A transit start or destination; "station": true marks a station the person chose by name, not a point on the map. "stop"
     names the stop itself by its MOTIS id: a guided connection searched again from the stop the rider gets off at."""
     location = point(value)
@@ -73,7 +77,7 @@ def transit_point(value):
 ROUTE_MODES = ("bicycle", "car")
 
 
-def route(services, release, start, destination, mode="bicycle"):
+def route(services: Services, release: Release, start: Location, destination: Location, mode: str = "bicycle") -> JSON:
     if mode == "car":
         # The app offers the car only where /status names its area; a shared link or a rollback can still ask for it.
         if not release.graph("car"):
@@ -85,7 +89,7 @@ def route(services, release, start, destination, mode="bicycle"):
     return services.bicycle.route(release, start, destination)
 
 
-def departure(date, time):
+def departure(date: object, time: object) -> tuple[str, str]:
     """Local date/time in the data region (Europe/Berlin), see motis.motis_time.
 
     A time in the spring-forward gap does not exist and one in the autumn overlap is ambiguous. The app therefore never sends a
@@ -100,14 +104,14 @@ def departure(date, time):
     return date, time
 
 
-def strict_bool(value, name):
+def strict_bool(value: object, name: str) -> bool:
     """Strict JSON boolean; no truthy strings or numbers."""
     if type(value) is not bool:
         raise ValueError(name)
     return value
 
 
-def text(value):
+def text(value: object) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
@@ -118,13 +122,13 @@ STOP_ID = re.compile(r"[^\x00-\x1f\x7f,]{1,80}")
 SERVICE_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-def trip_requests(body):
+def trip_requests(body: object) -> list[list[str]]:
     trips = body.get("trips") if isinstance(body, dict) else None
     if not isinstance(trips, list) or not 1 <= len(trips) <= 6:
         raise ValueError("trips")
     requests = []
     for item in trips:
-        values = [item.get(key) if isinstance(item, dict) else None for key in ("trip", "serviceDate", "from", "to")]
+        values: list[Any] = [item.get(key) if isinstance(item, dict) else None for key in ("trip", "serviceDate", "from", "to")]
         if (
             not all(isinstance(v, str) for v in values)
             or not SERVICE_DATE.fullmatch(values[1])
@@ -136,14 +140,14 @@ def trip_requests(body):
     return requests
 
 
-def trip_status(release, router, trip, service_date, boarding, alighting):
+def trip_status(release: Release, router: transit.Router, trip: str, service_date: str, boarding: str, alighting: str) -> JSON:
     """The live state of one ride for a guided connection: cancelled, and delays at the boarding and alighting stop."""
     if not release.transit:
         raise Unavailable("transit")
     return router.trip(trip, boarding, alighting)
 
 
-def bicycle_access(value):
+def bicycle_access(value: object) -> transit.Bicycle | None:
     """How the first stop is reached: on foot (None), by bicycle, which is left there ("park", Bike & Ride), or also with a
     rental bicycle, to the first stop and from the last ("rental")."""
     if value is None or value in ("park", "rental"):
@@ -151,7 +155,7 @@ def bicycle_access(value):
     raise ValueError("bicycle")
 
 
-def validated_query(value):
+def validated_query(value: object) -> str:
     if not isinstance(value, str):
         raise ValueError("query")
     text = value.strip()
@@ -165,7 +169,7 @@ PHONE = re.compile(r"\+?[0-9][0-9 ()/.\-]{2,30}")
 WHEELCHAIR = {"yes": "yes", "designated": "yes", "limited": "limited", "no": "no"}
 
 
-def detail_text(extra, keys, limit):
+def detail_text(extra: JSON, keys: Iterable[str], limit: int) -> str | None:
     """The first of the keys with a usable value; OSM separates several values with ";", only the first is shown."""
     for key in keys:
         value = extra.get(key)
@@ -177,7 +181,7 @@ def detail_text(extra, keys, limit):
     return None
 
 
-def place_details(extra):
+def place_details(extra: object) -> dict[str, str]:
     """Opening hours, phone, website and wheelchair access of a place, as far as OSM has them; Photon keeps only the
     tags pipeline.search.PLACE_DETAIL_TAGS names. Values are checked here, so the app gets nothing it would have to distrust."""
     if not isinstance(extra, dict):
@@ -199,13 +203,14 @@ def place_details(extra):
                 details["website"] = website
         except ValueError:
             pass
-    wheelchair = WHEELCHAIR.get(extra.get("wheelchair")) if isinstance(extra.get("wheelchair"), str) else None
+    tag = extra.get("wheelchair")
+    wheelchair = WHEELCHAIR.get(tag) if isinstance(tag, str) else None
     if wheelchair:
         details["wheelchair"] = wheelchair
     return details
 
 
-def place(feature, labels=None):
+def place(feature: JSON, labels: dict[str, str] | None = None) -> JSON:
     """With labels (category -> word), an unnamed place is called by its kind and its street goes to the locality."""
     properties = feature.get("properties") or {}
     street = " ".join(part for part in (properties.get("street"), properties.get("housenumber")) if part)
@@ -230,18 +235,19 @@ def place(feature, labels=None):
     }
 
 
-def folded(text):
+def folded(text: str) -> str:
     """Lower case without accents or umlaut dots and with single spaces, so "Cafés", "cafes" and "CAFÉS" are one word."""
     decomposed = unicodedata.normalize("NFKD", text.casefold())
     return " ".join("".join(char for char in decomposed if not unicodedata.combining(char)).split())
 
 
-def category_terms(path):
+def category_terms(path: str) -> tuple[dict[str, list[str]], dict[str, str]]:
     """Search word -> Photon categories, and category -> its first word as the name of unnamed places, from the same list
     Photon loads as classification terms."""
     with open(path, encoding="utf-8") as stream:
         entries = json.load(stream)["classification_terms"]
-    terms, labels = {}, {}
+    terms: dict[str, list[str]] = {}
+    labels: dict[str, str] = {}
     for entry in entries:
         category = f"osm.{entry['key']}.{entry['value']}"
         labels.setdefault(category, entry["terms"][0])
@@ -261,7 +267,7 @@ AROUND = re.compile(r"(.+?) (?:in|bei|nahe) (.+)")
 AROUND_LAYERS = ["city", "district", "locality"]
 
 
-def category_request(text):
+def category_request(text: str) -> tuple[list[str], str | None] | None:
     """The categories and the place to look around (None: near the user) when the text names a kind of place, else None."""
     words = NEARBY.sub("", folded(text))
     if words in CATEGORY_TERMS:
@@ -272,7 +278,7 @@ def category_request(text):
     return None
 
 
-def places_of(features, labels=None):
+def places_of(features: Iterable[JSON], labels: dict[str, str] | None = None) -> list[JSON]:
     places = []
     for feature in features:
         try:
@@ -282,13 +288,13 @@ def places_of(features, labels=None):
     return places
 
 
-def photon(index, parameters, labels=None):
+def photon(index: Photon, parameters: dict[str, Any], labels: dict[str, str] | None = None) -> list[JSON]:
     return places_of(index.features(parameters), labels)
 
 
-def distinct(places, metres):
+def distinct(places: Iterable[JSON], metres: float) -> list[JSON]:
     """One entry per name within the given distance: long streets and stops come in pieces, a shop as node and building."""
-    kept = []
+    kept: list[JSON] = []
     for candidate in places:
         same = next((other for other in kept if other["name"] == candidate["name"] and distance(other, candidate) < metres), None)
         if same is None:
@@ -299,17 +305,18 @@ def distinct(places, metres):
     return kept
 
 
-def rounded(near):
+def rounded(near: Mapping[str, Any]) -> Location:
     # Rounded to about a kilometre: enough to rank nearby places first, not enough to locate anyone.
     return {"lat": round(near["lat"], 2), "lon": round(near["lon"], 2)}
 
 
-def nearby(index, categories, center):
+def nearby(index: Photon, categories: list[str], center: Mapping[str, Any]) -> list[JSON]:
     """The closest places of these categories within about 3 km of the rounded centre, or within about 13 km when fewer
     than three are that close.
 
     Photon only gets the rounded centre; the order by distance to the exact one happens here."""
-    approximate, places = rounded(center), []
+    approximate = rounded(center)
+    places: list[JSON] = []
     for reach in (0.03, 0.12):
         span = reach / math.cos(math.radians(approximate["lat"]))
         box = (approximate["lon"] - span, approximate["lat"] - reach, approximate["lon"] + span, approximate["lat"] + reach)
@@ -349,11 +356,11 @@ STOP_PARTS = {
 TOWN_FILLERS = {"am", "an", "der", "im", "in", "bei", "ob", "vor", "bad", "st", "sankt"}
 
 
-def words(text):
+def words(text: str) -> list[str]:
     return re.findall(r"\w+", folded(text))
 
 
-def town_stems(town):
+def town_stems(town: str) -> set[str]:
     """The beginnings that name a town inside a place's name: "Köln" for "Kölner Dom", "Aach" for "Aachener Dom", "Münch" for
     "Münchner Freiheit"."""
     stems = set()
@@ -364,7 +371,7 @@ def town_stems(town):
     return stems
 
 
-def town_landmark(index, text, near, features, parameters):
+def town_landmark(index: Photon, text: str, near: Location, features: list[JSON], parameters: dict[str, Any]) -> JSON | None:
     """The town's own place of that name for a single word, or None: in Köln "Dom" means the Kölner Dom and "Zoo" the Kölner Zoo.
 
     Photon ranks a place named exactly like the word (kiosk "Dom") far above "Kölner Dom", which then misses the list even with
@@ -373,7 +380,7 @@ def town_landmark(index, text, near, features, parameters):
     query = words(text)
     if len(query) != 1 or len(query[0]) < 3 or any(char.isdigit() for char in query[0]):
         return None
-    towns = []
+    towns: list[tuple[float, str]] = []
     for feature in features:
         try:
             town = feature["properties"].get("city")
@@ -412,7 +419,7 @@ def town_landmark(index, text, near, features, parameters):
     return None
 
 
-def search(index, text, near=None):
+def search(index: Photon, text: str, near: Location | None = None) -> list[JSON]:
     request = category_request(text)
     if request:
         categories, where = request
@@ -421,7 +428,7 @@ def search(index, text, near=None):
             found = photon(
                 index, {"q": where, "limit": 1, "lang": "de", "layer": AROUND_LAYERS, **({**rounded(near), "zoom": 12} if near else {})}
             )
-            center = found[0] if found else None
+            center: Mapping[str, Any] | None = found[0] if found else None
         else:
             center = near
         places = nearby(index, categories, center) if center else []
@@ -438,7 +445,7 @@ def search(index, text, near=None):
     return distinct(([landmark] if landmark else []) + places, 500)[:8]
 
 
-def place_at(index, name, near):
+def place_at(index: Photon, name: str, near: Location) -> JSON | None:
     """The search entry of a place tapped on the map: the same name within about 100 m of its symbol, or None.
 
     Only the public place's own position goes to Photon, never the user's."""
@@ -468,12 +475,12 @@ def place_at(index, name, near):
     return {**best, **({"details": details} if details else {})}
 
 
-def maintenance():
+def maintenance() -> bool:
     """Set by data_release.py while services switch to another data release."""
     return os.path.exists(os.path.join(STATE_DIR, "maintenance"))
 
 
-def maintenance_probe(token):
+def maintenance_probe(token: str | None) -> bool:
     """The switch's own probes carry the random token written into the maintenance flag; nobody else passes."""
     try:
         with open(os.path.join(STATE_DIR, "maintenance"), encoding="ascii") as stream:
@@ -483,18 +490,19 @@ def maintenance_probe(token):
     return bool(expected) and isinstance(token, str) and hmac.compare_digest(token, expected)
 
 
-def data_status(services, release):
+def data_status(services: Services, release: Release) -> JSON:
     return {"maintenance": maintenance(), "release": release.status(), "realtime": services.realtime.fresh()}
 
 
 class RateLimiter:
     """Token buckets per sender, only in memory. Senders are kept as digests under a key that dies with the process."""
 
-    def __init__(self, clock=time.monotonic):
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self.clock, self.key, self.lock = clock, secrets.token_bytes(32), threading.Lock()
-        self.buckets, self.swept = {}, clock()
+        self.buckets: dict[tuple[bytes, str], tuple[float, float]] = {}
+        self.swept = clock()
 
-    def sender(self, address):
+    def sender(self, address: str) -> bytes:
         ip = ipaddress.ip_address(address.strip())
         if ip.version == 6 and ip.ipv4_mapped:
             ip = ip.ipv4_mapped
@@ -502,7 +510,7 @@ class RateLimiter:
         network = ipaddress.ip_network(f"{ip}/64", strict=False) if ip.version == 6 else ip
         return hmac.new(self.key, str(network).encode(), hashlib.sha256).digest()[:16]
 
-    def allow(self, kind, address):
+    def allow(self, kind: str, address: str) -> int | None:
         """None if allowed, otherwise the seconds after which the next request of this kind gets through."""
         capacity, rate = LIMITS[kind]
         now = self.clock()
@@ -524,7 +532,7 @@ LIMITER = RateLimiter()
 GEOIP = geoip.Table()
 
 
-def rough_place(forwarded):
+def rough_place(forwarded: str | None) -> Location | None:
     """The city of the address the TLS proxy saw, or None. Only that address is looked up, never one a client names,
     so the gateway is no lookup service for other addresses. Nothing about it is kept."""
     if not forwarded:
@@ -534,15 +542,24 @@ def rough_place(forwarded):
 
 
 class Handler(BaseHTTPRequestHandler):
+    server: "Server"
+
     # Seconds a connection may stay silent while the gateway reads a request or writes its answer. Without it a
     # request that announces a body and never sends it holds its thread for good, and every connection gets one.
     timeout = 15
 
     # Never call the default HTTP access logger: request paths can contain viewed tile coordinates.
-    def log_message(self, *_):
+    def log_message(self, *_: Any) -> None:
         pass
 
-    def respond(self, status, body, content_type="application/json", encoding=None, headers=()):
+    def respond(
+        self,
+        status: int,
+        body: object,
+        content_type: str = "application/json",
+        encoding: str | None = None,
+        headers: Iterable[tuple[str, str]] = (),
+    ) -> None:
         if not isinstance(body, bytes):
             body = json.dumps(body).encode()
         self.send_response(status)
@@ -557,7 +574,7 @@ class Handler(BaseHTTPRequestHandler):
         with contextlib.suppress(BrokenPipeError, ConnectionResetError):
             self.wfile.write(body)
 
-    def limited(self, kind):
+    def limited(self, kind: str) -> bool:
         """Only the TLS proxy sets X-Forwarded-For; without it the request came from the server itself (loopback port)."""
         forwarded = self.headers.get("X-Forwarded-For")
         if not forwarded:
@@ -571,7 +588,7 @@ class Handler(BaseHTTPRequestHandler):
         self.respond(429, {"error": "rate_limited"}, headers=[("Retry-After", str(wait))])
         return True
 
-    def do_GET(self):
+    def do_GET(self) -> None:
         if self.path == "/health":
             self.respond(200, {"status": "up"})
             return
@@ -601,7 +618,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.respond(status, tile, "application/x-protobuf", encoding)
 
-    def json_body(self):
+    def json_body(self) -> JSON:
         size = int(self.headers.get("Content-Length", "0"))
         if not 0 < size <= 4096:
             raise ValueError("length")
@@ -610,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("body")
         return body
 
-    def do_POST(self):
+    def do_POST(self) -> None:
         handler = {
             "/route": self.post_route,
             "/search": self.post_search,
@@ -633,7 +650,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         handler(body)
 
-    def post_route(self, body):
+    def post_route(self, body: JSON) -> None:
         try:
             start, destination = point(body.get("start")), point(body.get("destination"))
             mode = body.get("mode", "bicycle")
@@ -649,7 +666,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 
-    def post_transit(self, body):
+    def post_transit(self, body: JSON) -> None:
         try:
             start, destination = transit_point(body.get("start")), transit_point(body.get("destination"))
             date, time = departure(body.get("date"), body.get("time"))
@@ -681,7 +698,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 
-    def post_trips(self, body):
+    def post_trips(self, body: JSON) -> None:
         try:
             requests = trip_requests(body)
         except (ValueError, TypeError, AttributeError):
@@ -697,7 +714,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 
-    def post_search(self, body):
+    def post_search(self, body: JSON) -> None:
         try:
             text = validated_query(body.get("query"))
             near = point(body["near"]) if body.get("near") is not None else None
@@ -709,7 +726,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self.respond(502, {"error": "search_unavailable"})
 
-    def post_place(self, body):
+    def post_place(self, body: JSON) -> None:
         try:
             name = validated_query(body.get("name"))
             near = point(body.get("point"))
@@ -723,13 +740,19 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
-    def __init__(self, address, handler, release=lambda: Release.load(RELEASE_DIR), services=None):
+    def __init__(
+        self,
+        address: tuple[str, int],
+        handler: Callable[..., BaseRequestHandler],
+        release: Callable[[], Release] = lambda: Release.load(RELEASE_DIR),
+        services: Services | None = None,
+    ) -> None:
         """release gives the active release; each request calls it once and plans with that one only. services are the own
         services behind the gateway; without them those of the Compose stack."""
         super().__init__(address, handler)
         self.release, self.services = release, services or Services.of()
 
-    def handle_error(self, request, client_address):
+    def handle_error(self, request: Any, client_address: Any) -> None:
         """The default prints a traceback whose locals can hold request content; the client already got its answer."""
 
 

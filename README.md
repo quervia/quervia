@@ -56,6 +56,7 @@ npm --prefix web run build                                 # web/dist, served by
 
 ```sh
 ruff check . && ruff format --check .                      # Python code style (pip install -r requirements-dev.txt)
+mypy                                                       # Types of the gateway modules (mypy.ini)
 ./gradlew :app:ktlintCheck :app:detekt                     # Kotlin code style; ./gradlew :app:ktlintFormat fixes the layout
 npm --prefix web run lint                                  # website code style (Biome); npm --prefix web run format fixes it
 python3 -m unittest discover -s backend/tests

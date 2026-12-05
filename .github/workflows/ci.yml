@@ -1,5 +1,5 @@
 name: CI
-# The public repository's checks: code style (ruff, ktlint, detekt, Biome), backend tests, Android unit tests, lint and
+# The public repository's checks: code style (ruff, ktlint, detekt, Biome), backend types (mypy), backend tests, Android unit tests, lint and
 # build, website build and its end-to-end tests against the real proxy configuration. Only GitHub-hosted runners: pull requests from forks run here.
 on:
   push:
@@ -25,6 +25,7 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
       - run: ruff check . && ruff format --check .
+      - run: mypy
       - run: python3 -m unittest discover -s backend/tests
 
   android:

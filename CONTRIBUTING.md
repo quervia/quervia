@@ -38,7 +38,7 @@ the commit.
 ## Style
 
 - The formatters decide the layout: ktlint for Kotlin (`./gradlew :app:ktlintFormat`), Biome for the website
-  (`npm --prefix web run format`), ruff for Python (`ruff format`). CI checks it, along with their linters and detekt.
+  (`npm --prefix web run format`), ruff for Python (`ruff format`). CI checks it, along with their linters and detekt, and runs `mypy` on the gateway modules (`mypy.ini`).
 - detekt's baseline (`config/detekt-baseline.xml`) holds findings from before detekt came in. New code passes without
   it; never add a finding there to get a change through.
 - Comments in English, user-facing text in German.

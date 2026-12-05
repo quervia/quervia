@@ -1,0 +1,320 @@
+package de.quervia.app.planner
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import de.quervia.app.map.RouteMap
+import de.quervia.app.transit.TripSheet
+import de.quervia.app.ui.COLUMN_WIDTH
+import de.quervia.app.ui.ModeSwitch
+import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Panel
+import de.quervia.app.ui.landscape
+import de.quervia.app.ui.mapStrip
+import de.quervia.app.ui.tripMap
+
+/**
+ * Across: the column stands beside the map, as wide as the phone upright, and keeps clear of a camera cut-out or the navigation
+ * buttons at its side; the map beside it may run under the system bars.
+ */
+@Composable
+internal fun WidePlanner(planner: Planner, style: String, frame: MapFrame) {
+    val colors = OpenMaps.colors
+    val searching = planner.state.view == PlannerView.SEARCH
+    val startSide = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
+    val columnWidth = COLUMN_WIDTH + startSide.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
+    Box(Modifier.fillMaxSize()) {
+        RestingPlace(planner.resting)
+        WideMap(planner, style, frame, Modifier.fillMaxSize().padding(start = columnWidth))
+        // The search stays a list over the whole width: the column widens, so the field keeps its place and its focus.
+        Row(
+            Modifier.fillMaxHeight().then(if (searching) Modifier.fillMaxWidth() else Modifier.width(columnWidth))
+                .background(colors.surface).testTag("planColumn")
+        ) {
+            Column(
+                Modifier.weight(1f).fillMaxHeight()
+                    .windowInsetsPadding(if (searching) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else startSide)
+                    .then(if (searching) Modifier else Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)))
+            ) {
+                PlannerBars(planner, wide = true)
+                if (searching) PlannerSearch(planner, Modifier.weight(1f).fillMaxWidth()) else PlannerColumn(planner)
+            }
+            if (!searching) VerticalDivider(color = colors.line)
+        }
+    }
+}
+
+/** The map beside the column, with its attribution and "Zur Position" in the corners away from the column. */
+@Composable
+private fun WideMap(planner: Planner, style: String, frame: MapFrame, modifier: Modifier) {
+    val state = planner.state
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val endSide = WindowInsets.safeDrawing.only(WindowInsetsSides.End)
+    // Across, the map runs under the status bar and, on its far side, under the navigation buttons; framing keeps clear of both.
+    // A start just below the status bar would crowd it and hide its town's name: the same air there as at the sides.
+    val beside = BesideColumn(
+        statusBar = WindowInsets.statusBars.getTop(density).toFloat(),
+        end = endSide.run {
+            if (layoutDirection == LayoutDirection.Ltr) getRight(density, layoutDirection) else getLeft(density, layoutDirection)
+        }.toFloat(),
+        air = 16 * density.density
+    )
+    val mapBars = WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom).asPaddingValues()
+    val mapBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(modifier.onGloballyPositioned { frame.map = it.boundsInWindow() }) {
+        PlannerMap(planner, style, frame, beside, strip = false)
+        MapAttribution(
+            state.roughStart && state.idle,
+            Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = mapBottom + 8.dp)
+                .onGloballyPositioned { frame.attributionTop = it.boundsInWindow().top }
+        )
+        CenterButton(
+            state.position != null,
+            planner.released(planner.exits.centerOnPosition),
+            Modifier.align(Alignment.BottomEnd)
+                .padding(end = mapBars.calculateEndPadding(layoutDirection) + 16.dp, bottom = mapBottom + 16.dp)
+                .onGloballyPositioned { frame.centerButtonTop = it.boundsInWindow().top }
+        )
+    }
+}
+
+/** The column's content below the bar, while no search covers it. */
+@Composable
+private fun ColumnScope.PlannerColumn(planner: Planner) {
+    val state = planner.state
+    val model = planner.model
+    if (state.chipsShown) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) { QuickChips(planner) }
+    }
+    state.locationNotice?.let { LocationNotice(it, model::dismissLocationNotice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
+    ColumnSheet(planner)
+    if (state.modeSwitchShown) ModeSwitch(state, model::selectMode, column = true)
+}
+
+/** What fills the column: the place, the chosen trip, the connections, the route's panel, or the saved destinations. */
+@Composable
+private fun ColumnScope.ColumnSheet(planner: Planner) {
+    val state = planner.state
+    val model = planner.model
+    val placeView = state.placeView
+    val trip = state.trip
+    val rest = Modifier.weight(1f)
+    when {
+        placeView != null -> PlannerPlace(planner, placeView, column = true, modifier = rest)
+        trip != null -> TripSheet(
+            trip,
+            state.requestedAt?.toInstant(),
+            guide = planner::guide,
+            modifier = rest,
+            scroll = planner.scrolls.trip,
+            headScrolls = true
+        )
+        state.listShown -> ConnectionList(
+            state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
+            arrivalInLine = state.placeLineShown, scroll = planner.scrolls.list, divider = false, oneLine = true, modifier = rest
+        )
+        !state.idle -> RoutePanel(
+            state = state,
+            choosing = state.view == PlannerView.CHOOSING,
+            model = model,
+            navigate = planner.exits.navigate,
+            changeTime = planner.changeTime,
+            edit = model::edit,
+            settings = planner.exits.settings,
+            arrivalInLine = state.placeLineShown,
+            scroll = planner.scrolls.panel,
+            column = true,
+            modifier = rest
+        )
+        else -> SavedColumn(state.saved, choose = planner.released<Endpoint> { model.chooseSaved(it) }, modifier = rest)
+    }
+}
+
+/** Upright: the bar at the top, the map, and below it the place, the trip, the list or the route's panel. */
+@Composable
+internal fun UprightPlanner(planner: Planner, style: String, frame: MapFrame) {
+    val state = planner.state
+    Column(Modifier.fillMaxSize()) {
+        RestingPlace(planner.resting)
+        PlannerBars(planner, wide = false)
+        // Over the map strip of the connections, changed from the header, the quick choices would hide the strip.
+        if (state.chipsShown && state.listShown) {
+            Row(
+                Modifier.fillMaxWidth().background(OpenMaps.colors.surface).horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .onGloballyPositioned { frame.topControlsEnd = it.boundsInWindow().bottom },
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) { QuickChips(planner) }
+        }
+        UprightMap(planner, style, frame)
+        UprightSheet(planner, frame)
+        if (state.modeSwitchShown) ModeSwitch(state, planner.model::selectMode)
+        if (state.savedRowShown) {
+            SavedRow(state.saved, choose = planner.released<Endpoint> { planner.model.chooseSaved(it) })
+        }
+    }
+}
+
+/** One place in the tree for the map in every upright layout, so it keeps its camera when the layout changes. */
+@Composable
+private fun ColumnScope.UprightMap(planner: Planner, style: String, frame: MapFrame) {
+    val state = planner.state
+    val listShown = state.listShown
+    // Without the row of saved destinations the map reaches the bottom edge, so its controls keep clear of the system bar.
+    val bottomInset = if (state.idle && !state.savedRowShown && state.placeView == null) {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    } else {
+        0.dp
+    }
+    val height = when {
+        state.trip != null -> Modifier.height(tripMap())
+        listShown -> Modifier.height(mapStrip())
+        else -> Modifier.weight(1f)
+    }
+    Box(Modifier.fillMaxWidth().then(height).onGloballyPositioned { frame.map = it.boundsInWindow() }) {
+        PlannerMap(planner, style, frame, beside = null, strip = listShown)
+        MapAttribution(
+            state.roughStart && state.idle,
+            Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = bottomInset + 8.dp)
+                .onGloballyPositioned { frame.attributionTop = it.boundsInWindow().top }
+        )
+        // The strip above the connections is a preview of the route; the own position and the hints are a matter of the full map.
+        if (!listShown) {
+            CenterButton(
+                state.position != null,
+                planner.released(planner.exits.centerOnPosition),
+                Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = bottomInset + 16.dp)
+                    .onGloballyPositioned { frame.centerButtonTop = it.boundsInWindow().top }
+            )
+            MapHints(planner, frame, bottomInset)
+        }
+        // The search covers the map, which keeps its place in the tree and its camera.
+        if (state.view == PlannerView.SEARCH) PlannerSearch(planner, Modifier.matchParentSize())
+    }
+}
+
+/**
+ * The quick choices and the note on the own position over the map. They scroll within the map, so large system fonts never push
+ * hits or hints under the panel below it.
+ */
+@Composable
+private fun MapHints(planner: Planner, frame: MapFrame, bottomInset: Dp) {
+    val state = planner.state
+    Column(
+        Modifier.fillMaxWidth().then(if (bottomInset > 0.dp) Modifier.padding(bottom = bottomInset) else Modifier)
+            .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (state.chipsShown) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).onGloballyPositioned { frame.topControlsEnd = it.boundsInWindow().bottom },
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) { QuickChips(planner) }
+        }
+        state.locationNotice?.let { LocationNotice(it, planner.model::dismissLocationNotice) }
+    }
+}
+
+/** Below the upright map: the place line and the place, the chosen trip, the connections or the route's panel. */
+@Composable
+private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame) {
+    val state = planner.state
+    val model = planner.model
+    val placeView = state.placeView
+    val trip = state.trip
+    // The line stands as a band below the map. Turned sideways below 600 dp, a band would leave the map a sliver, so the line
+    // becomes the first line of the scrolling panel or list instead.
+    val sideways = landscape()
+    val placeInPanel: (@Composable () -> Unit)? = if (state.placeLineShown && sideways) {
+        { PlaceLine(planner, band = false) }
+    } else {
+        null
+    }
+    if (state.placeLineShown && !sideways) PlaceLine(planner, band = true)
+    when {
+        placeView != null -> PlannerPlace(
+            planner,
+            placeView,
+            column = false,
+            modifier = Modifier.onGloballyPositioned { frame.placeSheetTop = it.boundsInWindow().top }
+        )
+        trip != null -> TripSheet(
+            trip,
+            state.requestedAt?.toInstant(),
+            guide = planner::guide,
+            modifier = Modifier.weight(1f),
+            scroll = planner.scrolls.trip
+        )
+        state.listShown -> ConnectionList(
+            state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
+            top = placeInPanel, arrivalInLine = state.placeLineShown, scroll = planner.scrolls.list, modifier = Modifier.weight(1f)
+        )
+        !state.idle && state.view != PlannerView.SEARCH -> RoutePanel(
+            state = state,
+            choosing = state.view == PlannerView.CHOOSING,
+            model = model,
+            navigate = planner.exits.navigate,
+            changeTime = planner.changeTime,
+            edit = model::edit,
+            settings = planner.exits.settings,
+            top = placeInPanel,
+            arrivalInLine = state.placeLineShown,
+            scroll = planner.scrolls.panel
+        )
+    }
+}
+
+/** The map in either layout, framed clear of the controls over it. */
+@Composable
+private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside: BesideColumn?, strip: Boolean) {
+    val state = planner.state
+    val model = planner.model
+    val cover = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
+    RouteMap(
+        style,
+        state,
+        planner.released(model::place),
+        Modifier.fillMaxSize().testTag("map"),
+        onCenter = model::mapMoved,
+        cover = cover,
+        onRecentered = model::recentered,
+        onPlace = { name, point ->
+            planner.releaseFocus()
+            model.showMapPlace(name, point)
+        },
+        placeCover = state.placeView?.let { frame.placeCover(cover, beside = beside != null) },
+        onTouched = model::mapTouched,
+        strip = strip,
+        trip = state.trip != null,
+        frameKey = beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0
+    )
+}
+
+@Composable
+private fun LocationNotice(notice: String, dismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val colors = OpenMaps.colors
+    Panel(modifier) {
+        Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(notice, Modifier.weight(1f).testTag("locationNotice"), style = OpenMaps.type.note)
+            TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissLocationNotice")) { Text("OK", color = colors.accent) }
+        }
+    }
+}

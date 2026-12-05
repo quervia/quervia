@@ -8,7 +8,6 @@
     <ID>ComplexCondition:NavigationScreen.kt$short &amp;&amp; largerHead &amp;&amp; headHeight &gt; 0 &amp;&amp; footHeight &gt; 0</ID>
     <ID>ComplexCondition:NavigationSession.kt$NavigationSession$guide == null || replanner == null || search?.isActive == true || mutable.value?.arrived != false</ID>
     <ID>ComplexCondition:NavigationSession.kt$NavigationSession$replan != null &amp;&amp; !replan.manual &amp;&amp; !replan.switched &amp;&amp; !replan.searching</ID>
-    <ID>ComplexCondition:PlannerScreen.kt$!idle &amp;&amp; !searching &amp;&amp; placeView == null &amp;&amp; trip == null</ID>
     <ID>ComplexCondition:PlannerViewModel.kt$PlannerViewModel$current.search?.let { it.target == target &amp;&amp; it.query == text &amp;&amp; !it.loading &amp;&amp; it.error == null } == true</ID>
     <ID>ComplexCondition:RouteLink.kt$RouteLink$!address.scheme.equals("https", ignoreCase = true) || !address.host.equals(HOST, ignoreCase = true) || address.port != -1 || address.rawUserInfo != null || address.rawQuery != null || address.rawPath != PATH</ID>
     <ID>ComplexCondition:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$node.isVisibleToUser &amp;&amp; (node.contentDescription?.toString() == label || node.text?.toString() == label) &amp;&amp; (!selected || node.isSelected || node.parent?.isSelected == true)</ID>
@@ -35,7 +34,6 @@
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun DateRange.contains(date: LocalDate): Boolean</ID>
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun supported(rule: Rule): Boolean</ID>
     <ID>CyclomaticComplexMethod:PlaceSheet.kt$@Composable internal fun PlaceSheet( view: PlaceView, now: ZonedDateTime, here: MapPoint?, favorite: Boolean, use: () -&gt; Unit, toggleFavorite: () -&gt; Unit, column: Boolean = false, modifier: Modifier = Modifier )</ID>
-    <ID>CyclomaticComplexMethod:PlannerScreen.kt$@Composable internal fun PlannerScreen( state: PlannerState, style: String, model: PlannerViewModel, useLocation: () -&gt; Unit, centerOnPosition: () -&gt; Unit, navigate: (Int?) -&gt; Unit, settings: () -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:PlannerViewModel.kt$PlannerViewModel$fun loadMore(direction: PageDirection)</ID>
     <ID>CyclomaticComplexMethod:PlanningService.kt$HttpPlanningService$private suspend fun connections( start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access, regionalOnly: Boolean ): List&lt;TransitConnection&gt;</ID>
     <ID>CyclomaticComplexMethod:PlanningService.kt$internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException</ID>
@@ -95,7 +93,6 @@
     <ID>LongMethod:NavigationSession.kt$NavigationSession$private fun find(problem: TransitProblem?, manual: Boolean)</ID>
     <ID>LongMethod:OwnPositionFlowTest.kt$OwnPositionFlowTest$@Test fun theOwnPositionAsStartLiesWholeOnTheMapWithItsHaloAndItsAccuracy()</ID>
     <ID>LongMethod:PlaceSheet.kt$@Composable internal fun PlaceSheet( view: PlaceView, now: ZonedDateTime, here: MapPoint?, favorite: Boolean, use: () -&gt; Unit, toggleFavorite: () -&gt; Unit, column: Boolean = false, modifier: Modifier = Modifier )</ID>
-    <ID>LongMethod:PlannerScreen.kt$@Composable internal fun PlannerScreen( state: PlannerState, style: String, model: PlannerViewModel, useLocation: () -&gt; Unit, centerOnPosition: () -&gt; Unit, navigate: (Int?) -&gt; Unit, settings: () -&gt; Unit )</ID>
     <ID>LongMethod:PlannerViewModelTest.kt$PlannerViewModelTest$@Test fun `back closes hits, saved destinations, place and route in turn and leaves the app only from the start screen`()</ID>
     <ID>LongMethod:ReplanPanel.kt$@Composable internal fun ReplanPanel( shown: GuidanceMessage.Replan, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismiss: () -&gt; Unit, searchAgain: () -&gt; Unit, compact: Boolean = false )</ID>
     <ID>LongMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>

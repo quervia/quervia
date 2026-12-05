@@ -45,7 +45,7 @@ class TypeStepsTest {
     @Test fun partsTakeTheirSizeFromTheSteps() {
         val found = sources.flatMap { file ->
             file.readLines().mapIndexedNotNull { i, line ->
-                // The attribution on the map is the one size DESIGN.md names as set in place (10 sp): ATTRIBUTION_SIZE in PlannerScreen.kt.
+                // The attribution on the map is the one size DESIGN.md names as set in place (10 sp): ATTRIBUTION_SIZE in MapFrame.kt.
                 val fixed = Regex("""fontSize\s*=\s*[0-9.]+\.sp""").containsMatchIn(line)
                 val fromScratch = Regex("""\bTextStyle\(""").containsMatchIn(line)
                 if (fixed || fromScratch) "${file.name}:${i + 1}: ${line.trim()}" else null

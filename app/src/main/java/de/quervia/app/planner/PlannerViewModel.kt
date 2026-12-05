@@ -317,6 +317,12 @@ internal data class PlannerState(
     /** The destination's place stays at hand in the planning, not in the chosen trip. */
     val placeLineShown get() = bar == PlannerBar.HEADER && destination?.placeLike == true
 
+    /** The switch between bicycle, car and transit, while start or destination is chosen and no search, place or trip covers it. */
+    val modeSwitchShown get() = when (view) {
+        PlannerView.CHOOSING, PlannerView.ROUTE, PlannerView.CONNECTIONS -> true
+        PlannerView.START, PlannerView.SEARCH, PlannerView.PLACE, PlannerView.TRIP -> false
+    }
+
     /**
      * What back does now, the first that applies: the trip returns to the list, the place to where it was opened
      * from, the search closes, the fields return to the header, the route closes. Null: back leaves the app.

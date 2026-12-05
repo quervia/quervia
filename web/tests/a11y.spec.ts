@@ -196,31 +196,35 @@ test("the whole route can be planned with the keyboard alone", async ({ page }) 
   await expect(row).toBeFocused();
 });
 
-/** Nothing sticks out sideways, and no control's text is cut off inside it. */
+/** Nothing sticks out sideways, no control's text is cut off inside it, and the hints cover nothing on the map. */
 async function fits(page: Page) {
   return page.evaluate(() => {
     const width = document.documentElement.clientWidth;
-    const out: string[] = [];
-    for (const element of document.querySelectorAll<HTMLElement>(
-      ".panel button, .panel input, .panel .message, .app-hint, .legal-links, .locate",
-    )) {
-      if (element.offsetParent === null) continue;
+    const overflowing = (element: HTMLElement) => {
       const box = element.getBoundingClientRect();
-      if (box.right > width + 1 || box.left < -1) out.push(`${element.id || element.className || element.tagName} reicht über den Rand`);
+      const over = box.right > width + 1 || box.left < -1;
       const cut = element.scrollWidth > element.clientWidth + 1 && getComputedStyle(element).textOverflow !== "ellipsis";
-      if (cut && element.tagName !== "INPUT") out.push(`${element.id || element.textContent?.trim()} ist abgeschnitten`);
-    }
+      return [
+        over ? `${element.id || element.className || element.tagName} reicht über den Rand` : null,
+        cut && element.tagName !== "INPUT" ? `${element.id || element.textContent?.trim()} ist abgeschnitten` : null,
+      ];
+    };
     // The app hint and the legal links never cover the attribution or the map buttons.
-    for (const hint of document.querySelectorAll<HTMLElement>(".app-hint, .legal-links")) {
-      if (hint.offsetParent === null) continue;
+    const covered = (hint: HTMLElement) => {
       const a = hint.getBoundingClientRect();
-      for (const other of document.querySelectorAll<HTMLElement>(".maplibregl-ctrl-attrib, .maplibregl-ctrl-group, .locate")) {
+      return [...document.querySelectorAll<HTMLElement>(".maplibregl-ctrl-attrib, .maplibregl-ctrl-group, .locate")].map((other) => {
         const b = other.getBoundingClientRect();
-        if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
-          out.push(`${hint.id} verdeckt ${other.className}`);
-      }
-    }
-    return out;
+        return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+          ? `${hint.id} verdeckt ${other.className}`
+          : null;
+      });
+    };
+    const shown = (selector: string) =>
+      [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => element.offsetParent !== null);
+    return [
+      ...shown(".panel button, .panel input, .panel .message, .app-hint, .legal-links, .locate").flatMap(overflowing),
+      ...shown(".app-hint, .legal-links").flatMap(covered),
+    ].filter((problem) => problem !== null);
   });
 }
 

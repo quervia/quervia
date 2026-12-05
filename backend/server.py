@@ -179,7 +179,7 @@ def detail_text(extra, keys, limit):
 
 def place_details(extra):
     """Opening hours, phone, website and wheelchair access of a place, as far as OSM has them; Photon keeps only the
-    tags data_release.PLACE_DETAIL_TAGS names. Values are checked here, so the app gets nothing it would have to distrust."""
+    tags pipeline.search.PLACE_DETAIL_TAGS names. Values are checked here, so the app gets nothing it would have to distrust."""
     if not isinstance(extra, dict):
         return {}
     details = {}

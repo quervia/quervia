@@ -39,11 +39,18 @@ interface DateRange {
   end: DateSpec | null;
 }
 
+/** Weekdays from [start] to [end] (0 is Monday), only in the [nths] weeks of the month if any are given. */
+interface WeekdayRange {
+  start: number;
+  end: number;
+  nths: [number, number][];
+}
+
 interface Rule {
   years: { start: number; end: number; interval: number }[];
   dates: DateRange[];
   weeks: { start: number; end: number; interval: number }[];
-  days: { start: number; end: number; nths: [number, number][] }[];
+  days: WeekdayRange[];
   holidays: number[];
   times: Span[];
   allDay: boolean;
@@ -65,7 +72,15 @@ const MODIFIERS = new Set(["open", "closed", "off", "unknown"]);
 
 // --- Calendar ---------------------------------------------------------------------------------------------------------
 
-function civil(day: number): { year: number; month: number; date: number; weekday: number } {
+interface CivilDay {
+  year: number;
+  month: number;
+  date: number;
+  /** 0 is Monday. */
+  weekday: number;
+}
+
+function civil(day: number): CivilDay {
   const d = new Date(day * 86_400_000);
   return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, date: d.getUTCDate(), weekday: (d.getUTCDay() + 6) % 7 };
 }
@@ -130,37 +145,20 @@ type Token =
 
 class Unreadable extends Error {}
 
+/** Space, or one token: a number, a word, a comment in quotes, or a symbol. Anything else cannot be read. */
+const TOKEN = /\s+|(?<number>[0-9]+)|(?<word>[A-Za-z]+)|(?<comment>"[^"]*")|(?<symbol>\|\||[-–;,:.+/[\]])/y;
+
 function tokens(text: string): Token[] {
   const out: Token[] = [];
-  let i = 0;
-  while (i < text.length) {
-    const char = text[i];
-    if (/\s/.test(char)) {
-      i++;
-    } else if (/[0-9]/.test(char)) {
-      let j = i;
-      while (j < text.length && /[0-9]/.test(text[j])) j++;
-      out.push({ kind: "number", value: Number(text.slice(i, j)), text: text.slice(i, j) });
-      i = j;
-    } else if (/[A-Za-z]/.test(char)) {
-      let j = i;
-      while (j < text.length && /[A-Za-z]/.test(text[j])) j++;
-      out.push({ kind: "word", value: text.slice(i, j).toLowerCase() });
-      i = j;
-    } else if (char === '"') {
-      const end = text.indexOf('"', i + 1);
-      if (end < 0) throw new Unreadable();
-      out.push({ kind: "comment" });
-      i = end + 1;
-    } else if (text.startsWith("||", i)) {
-      out.push({ kind: "symbol", value: "||" });
-      i += 2;
-    } else if ("-–;,:.+/[]".includes(char)) {
-      out.push({ kind: "symbol", value: char === "–" ? "-" : char });
-      i++;
-    } else {
-      throw new Unreadable();
-    }
+  const pattern = new RegExp(TOKEN);
+  while (pattern.lastIndex < text.length) {
+    const match = pattern.exec(text);
+    if (!match?.groups) throw new Unreadable();
+    const { number, word, comment, symbol } = match.groups;
+    if (number) out.push({ kind: "number", value: Number(number), text: number });
+    else if (word) out.push({ kind: "word", value: word.toLowerCase() });
+    else if (comment) out.push({ kind: "comment" });
+    else if (symbol) out.push({ kind: "symbol", value: symbol === "–" ? "-" : symbol });
   }
   return out;
 }
@@ -284,60 +282,64 @@ function readNth(reader: Reader): number {
   return negative ? -value : value;
 }
 
+/** An offset in days follows: "+1 day", "-2 days". */
+function dayOffsetFollows(reader: Reader): boolean {
+  return (
+    (reader.isSymbol("+") || reader.isSymbol("-")) &&
+    reader.peek(1)?.kind === "number" &&
+    isWord(reader.peek(2), (w) => w === "day" || w === "days")
+  );
+}
+
+/** The offset in days after "PH" ("+1 day"): the days before or after a public holiday. */
+function readHolidayOffset(reader: Reader): number {
+  if (!dayOffsetFollows(reader)) return 0;
+  const sign = reader.take("-") ? -1 : 1;
+  reader.take("+");
+  const offset = sign * reader.number();
+  reader.next();
+  return offset;
+}
+
+/** Which weeks of the month, "[1,-1]" or "[2-3]". */
+function readNths(reader: Reader): [number, number][] {
+  const nths: [number, number][] = [];
+  if (!reader.take("[")) return nths;
+  do {
+    const first = readNth(reader);
+    nths.push([first, reader.take("-") ? readNth(reader) : first]);
+  } while (reader.take(","));
+  reader.expect("]");
+  return nths;
+}
+
+function readWeekdayRange(reader: Reader, first: string): WeekdayRange {
+  const start = WEEKDAY_WORDS[first];
+  let end = start;
+  if (reader.isSymbol("-") && isWeekday(reader.peek(1))) {
+    reader.next();
+    end = WEEKDAY_WORDS[(reader.next() as { value: string }).value];
+  }
+  const nths = readNths(reader);
+  // "Mo +1 day": an offset of weekdays is read by the app's parser but not evaluated.
+  if (dayOffsetFollows(reader)) throw new Unsupported();
+  return { start, end, nths };
+}
+
+const isDayWord = (token: Token | undefined) => isWeekday(token) || isWord(token, (w) => w === "ph" || w === "sh");
+
 function readWeekdays(reader: Reader, rule: Rule) {
   for (;;) {
     const token = reader.next() as { kind: "word"; value: string };
-    if (token.value === "ph") {
-      let offset = 0;
-      if (
-        (reader.isSymbol("+") || reader.isSymbol("-")) &&
-        reader.peek(1)?.kind === "number" &&
-        isWord(reader.peek(2), (w) => w === "day" || w === "days")
-      ) {
-        let sign = 1;
-        if (reader.take("-")) sign = -1;
-        else reader.next();
-        offset = sign * reader.number();
-        reader.next();
-      }
-      rule.holidays.push(offset);
-    } else if (token.value === "sh") {
-      throw new Unsupported();
-    } else {
-      const start = WEEKDAY_WORDS[token.value];
-      let end = start;
-      if (reader.isSymbol("-") && isWeekday(reader.peek(1))) {
-        reader.next();
-        end = WEEKDAY_WORDS[(reader.next() as { value: string }).value];
-      }
-      const nths: [number, number][] = [];
-      if (reader.take("[")) {
-        do {
-          const first = readNth(reader);
-          let last = first;
-          if (reader.take("-")) last = readNth(reader);
-          nths.push([first, last]);
-        } while (reader.take(","));
-        reader.expect("]");
-      }
-      // "Mo +1 day": an offset of weekdays is read by the app's parser but not evaluated.
-      if (
-        (reader.isSymbol("+") || reader.isSymbol("-")) &&
-        reader.peek(1)?.kind === "number" &&
-        isWord(reader.peek(2), (w) => w === "day" || w === "days")
-      ) {
-        throw new Unsupported();
-      }
-      rule.days.push({ start, end, nths });
-    }
-    const day = (token: Token | undefined) => isWeekday(token) || isWord(token, (w) => w === "ph" || w === "sh");
-    if (reader.isSymbol(",") && day(reader.peek(1))) {
+    if (token.value === "sh") throw new Unsupported();
+    if (token.value === "ph") rule.holidays.push(readHolidayOffset(reader));
+    else rule.days.push(readWeekdayRange(reader, token.value));
+    if (reader.isSymbol(",") && isDayWord(reader.peek(1))) {
       reader.next();
       continue;
     }
     // "PH Mo-Fr": holidays and weekdays also follow each other without a comma.
-    if (day(reader.peek())) continue;
-    return;
+    if (!isDayWord(reader.peek())) return;
   }
 }
 
@@ -356,28 +358,57 @@ function readClock(reader: Reader): number {
   return token.value * 60 + minutes;
 }
 
+/** "10:00-18:00", "22:00-02:00", or open-ended "18:00+" and "18:00-22:00+". */
+function readSpan(reader: Reader): Span {
+  const start = readClock(reader);
+  if (start > MINUTES_PER_DAY) throw new Unreadable();
+  if (reader.take("+")) return { start, end: 0, openEnded: true };
+  // A point in time, as for a departure, says nothing about being open.
+  if (!reader.take("-")) throw new Unsupported();
+  const end = readClock(reader);
+  if (end > 2 * MINUTES_PER_DAY) throw new Unreadable();
+  if (reader.take("+")) return { start, end: 0, openEnded: true };
+  if (reader.isSymbol("/")) throw new Unsupported();
+  return { start, end, openEnded: false };
+}
+
+/** ", 14:00-18:00": a comma before a clock time, not before a year that starts the next rule. */
+const anotherSpanFollows = (reader: Reader) => reader.isSymbol(",") && reader.peek(1)?.kind === "number" && !isYear(reader.peek(1));
+
 function readTimes(reader: Reader, rule: Rule) {
-  for (;;) {
-    const start = readClock(reader);
-    if (start > MINUTES_PER_DAY) throw new Unreadable();
-    if (reader.take("+")) {
-      rule.times.push({ start, end: 0, openEnded: true });
-    } else if (reader.take("-")) {
-      const end = readClock(reader);
-      if (end > 2 * MINUTES_PER_DAY) throw new Unreadable();
-      if (reader.take("+")) rule.times.push({ start, end: 0, openEnded: true });
-      else if (reader.isSymbol("/")) throw new Unsupported();
-      else rule.times.push({ start, end, openEnded: false });
-    } else {
-      // A point in time, as for a departure, says nothing about being open.
-      throw new Unsupported();
-    }
-    if (reader.isSymbol(",") && reader.peek(1)?.kind === "number" && !isYear(reader.peek(1))) {
-      reader.next();
-      continue;
-    }
-    return;
+  rule.times.push(readSpan(reader));
+  while (anotherSpanFollows(reader)) {
+    reader.next();
+    rule.times.push(readSpan(reader));
   }
+}
+
+/** "24/7". */
+function readAllDay(reader: Reader): boolean {
+  const first = reader.peek();
+  if (!(first?.kind === "number" && first.value === 24 && reader.isSymbol("/", 1))) return false;
+  reader.next();
+  reader.next();
+  if (reader.number() !== 7) throw new Unreadable();
+  return true;
+}
+
+/** Years, dates, weeks, weekdays and holidays, then times; each part may be left out. */
+function readSelectors(reader: Reader, rule: Rule) {
+  if (isYear(reader.peek()) && !isMonth(reader.peek(1))) rule.years.push(...readNumberRanges(reader));
+  if (isMonth(reader.peek()) || (isYear(reader.peek()) && isMonth(reader.peek(1))) || isWord(reader.peek(), (w) => w === "easter")) {
+    rule.dates = readDates(reader);
+  }
+  if (isWord(reader.peek(), (w) => w === "week")) {
+    reader.next();
+    rule.weeks = readNumberRanges(reader);
+  }
+  if (rule.years.length || rule.dates.length || rule.weeks.length) reader.take(":");
+  if (isDayWord(reader.peek())) {
+    readWeekdays(reader, rule);
+    reader.take(":");
+  }
+  if (reader.peek()?.kind === "number" || isWord(reader.peek(), (w) => /^(sunrise|sunset|dawn|dusk)$/.test(w))) readTimes(reader, rule);
 }
 
 function readRule(reader: Reader, additive: boolean, fallback: boolean): Rule {
@@ -395,30 +426,8 @@ function readRule(reader: Reader, additive: boolean, fallback: boolean): Rule {
     fallback,
   };
   if (reader.done() || reader.isSymbol(";") || reader.isSymbol("||") || reader.isSymbol(",")) return rule;
-  // 24/7
-  if (reader.peek()?.kind === "number" && (reader.peek() as { value: number }).value === 24 && reader.isSymbol("/", 1)) {
-    reader.next();
-    reader.next();
-    if (reader.number() !== 7) throw new Unreadable();
-    rule.allDay = true;
-  } else {
-    if (isYear(reader.peek()) && !isMonth(reader.peek(1))) {
-      for (const range of readNumberRanges(reader)) rule.years.push(range);
-    }
-    if (isMonth(reader.peek()) || (isYear(reader.peek()) && isMonth(reader.peek(1))) || isWord(reader.peek(), (w) => w === "easter")) {
-      rule.dates = readDates(reader);
-    }
-    if (isWord(reader.peek(), (w) => w === "week")) {
-      reader.next();
-      rule.weeks = readNumberRanges(reader);
-    }
-    if (rule.years.length || rule.dates.length || rule.weeks.length) reader.take(":");
-    if (isWeekday(reader.peek()) || isWord(reader.peek(), (w) => w === "ph" || w === "sh")) {
-      readWeekdays(reader, rule);
-      reader.take(":");
-    }
-    if (reader.peek()?.kind === "number" || isWord(reader.peek(), (w) => /^(sunrise|sunset|dawn|dusk)$/.test(w))) readTimes(reader, rule);
-  }
+  if (readAllDay(reader)) rule.allDay = true;
+  else readSelectors(reader, rule);
   if (isWord(reader.peek(), (w) => MODIFIERS.has(w))) rule.modifier = (reader.next() as { value: string }).value as Rule["modifier"];
   if (reader.peek()?.kind === "comment") {
     reader.next();
@@ -460,23 +469,25 @@ function inWeeks(rule: Rule, day: number): boolean {
 
 function inDates(rule: Rule, day: number): boolean {
   if (!rule.dates.length) return true;
-  const { year, month, date } = civil(day);
+  const today = civil(day);
+  return rule.dates.some((range) => inDateRange(range, today));
+}
+
+/** A range with a year holds only in it; one without holds every year and may run over the new year ("Dec 24-Jan 06"). */
+function inDateRange({ start, end }: DateRange, { year, month, date }: CivilDay): boolean {
   const key = (y: number, m: number, d: number) => y * 10_000 + m * 100 + d;
-  return rule.dates.some(({ start, end }) => {
-    const startMonth = start.month!;
-    const startDay = start.day ?? 1;
-    const endMonth = end ? (end.month ?? startMonth) : startMonth;
-    const endDay = end ? (end.day ?? 31) : (start.day ?? 31);
-    const endYear = end?.year ?? start.year;
-    if (start.year !== null) {
-      const today = key(year, month, date);
-      return today >= key(start.year, startMonth, startDay) && today <= key(endYear ?? start.year, endMonth, endDay);
-    }
-    const today = month * 100 + date;
-    const from = startMonth * 100 + startDay;
-    const to = endMonth * 100 + endDay;
-    return from <= to ? today >= from && today <= to : today >= from || today <= to;
-  });
+  const startMonth = start.month!;
+  const startDay = start.day ?? 1;
+  const endMonth = end?.month ?? startMonth;
+  const endDay = end ? (end.day ?? 31) : (start.day ?? 31);
+  if (start.year !== null) {
+    const today = key(year, month, date);
+    return today >= key(start.year, startMonth, startDay) && today <= key(end?.year ?? start.year, endMonth, endDay);
+  }
+  const today = month * 100 + date;
+  const from = startMonth * 100 + startDay;
+  const to = endMonth * 100 + endDay;
+  return from <= to ? today >= from && today <= to : today >= from || today <= to;
 }
 
 function inDays(rule: Rule, day: number): boolean {
@@ -525,6 +536,53 @@ function merged(ranges: Range[]): Range[] {
   return result;
 }
 
+/** What the rules say of one day: when it is open, and when that is unknown. */
+interface DayHours {
+  open: Range[];
+  unknown: Range[];
+}
+
+function ruleKind(rule: Rule): "open" | "unknown" | "closed" {
+  const closing = rule.modifier === "off" || rule.modifier === "closed";
+  // A day without times but with a remark ("nach Vereinbarung") says nothing certain.
+  const commentOnly = !rule.times.length && !rule.allDay && !closing && rule.comment;
+  if (commentOnly || rule.modifier === "unknown") return "unknown";
+  return closing ? "closed" : "open";
+}
+
+const openEndedSpans = (rule: Rule): Range[] => rule.times.filter((span) => span.openEnded).map((span) => [span.start, MINUTES_PER_DAY]);
+
+const closedDuring = (hours: DayHours, times: Range[]): DayHours => ({
+  open: minus(hours.open, times),
+  unknown: minus(hours.unknown, times),
+});
+
+/** A rule that replaces what the rules before it said of the day; a closing one with times only cuts them out. */
+function replaced(hours: DayHours, rule: Rule): DayHours {
+  const times = spans(rule);
+  switch (ruleKind(rule)) {
+    case "open":
+      return { open: times, unknown: openEndedSpans(rule) };
+    case "unknown":
+      return { open: [], unknown: times };
+    case "closed":
+      return rule.times.length ? closedDuring(hours, times) : { open: [], unknown: [] };
+  }
+}
+
+/** A rule added with a comma: its times join those before it, or a closing one cuts them out. */
+function added(hours: DayHours, rule: Rule): DayHours {
+  const times = spans(rule);
+  switch (ruleKind(rule)) {
+    case "open":
+      return { open: [...hours.open, ...times], unknown: [...hours.unknown, ...openEndedSpans(rule)] };
+    case "unknown":
+      return { open: hours.open, unknown: [...hours.unknown, ...times] };
+    case "closed":
+      return closedDuring(hours, times);
+  }
+}
+
 export class OpeningHours {
   private constructor(
     readonly text: string,
@@ -547,45 +605,16 @@ export class OpeningHours {
     return this.rules.some((rule) => rule.holidays.length > 0);
   }
 
-  private schedule(day: number): { open: Range[]; unknown: Range[] } {
-    let open: Range[] = [];
-    let unknown: Range[] = [];
+  private schedule(day: number): DayHours {
+    let hours: DayHours = { open: [], unknown: [] };
     let matched = false;
     for (const rule of this.rules) {
       if (rule.fallback && matched) continue;
       if (!(inYears(rule, day) && inWeeks(rule, day) && inDates(rule, day) && inDays(rule, day))) continue;
-      const times = spans(rule);
-      const closing = rule.modifier === "off" || rule.modifier === "closed";
-      // A day without times but with a remark ("nach Vereinbarung") says nothing certain.
-      const commentOnly = !rule.times.length && !rule.allDay && !closing && rule.comment;
-      const kind = commentOnly || rule.modifier === "unknown" ? "unknown" : closing ? "closed" : "open";
-      const openEnded: Range[] = rule.times.filter((span) => span.openEnded).map((span) => [span.start, MINUTES_PER_DAY]);
-      if (!rule.additive || !matched) {
-        if (kind === "open") {
-          open = times;
-          unknown = openEnded;
-        } else if (kind === "unknown") {
-          open = [];
-          unknown = times;
-        } else if (!rule.times.length) {
-          open = [];
-          unknown = [];
-        } else {
-          open = minus(open, times);
-          unknown = minus(unknown, times);
-        }
-      } else if (kind === "open") {
-        open = [...open, ...times];
-        unknown = [...unknown, ...openEnded];
-      } else if (kind === "unknown") {
-        unknown = [...unknown, ...times];
-      } else {
-        open = minus(open, times);
-        unknown = minus(unknown, times);
-      }
+      hours = rule.additive && matched ? added(hours, rule) : replaced(hours, rule);
       matched = true;
     }
-    return { open, unknown };
+    return hours;
   }
 
   /** Open or closed at [time]; null where the hours are unknown then. Times in the result are absolute minutes (day × 1440 + minute). */

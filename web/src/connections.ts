@@ -89,21 +89,16 @@ export interface RowOptions {
   point: (on: boolean) => void;
 }
 
-/**
- * One connection in the list: the times and the duration, below them its line band and on the right how punctual it
- * runs. Rows are parted by fine lines, not drawn as cards. A click opens the connection as the trip.
- */
-export function connectionRow(connection: Connection, options: RowOptions): HTMLLIElement {
-  const gone = cancelled(connection);
-  const item = el("li", `connection${gone ? " cancelled" : ""}${options.shown ? " shown" : ""}`);
+/** The times, struck through when the connection is cancelled, and the duration. */
+function rowTop(connection: Connection, options: RowOptions, gone: boolean): HTMLElement {
   const times = `${clock(connection.departure, options.reference ?? undefined)} – ${clock(connection.arrival, options.reference ?? connection.departure)}`;
   const timeText = gone ? el("span", null, hidden("laut Fahrplan "), el("s", "times", times)) : el("span", "times", times);
-  const note = wayNote(connection);
-  const duration = el(
-    "span",
-    "duration",
-    [rideMinutes((connection.arrival - connection.departure) / 1000), note].filter(Boolean).join(" · "),
-  );
+  const duration = [rideMinutes((connection.arrival - connection.departure) / 1000), wayNote(connection)].filter(Boolean).join(" · ");
+  return el("span", "top", timeText, el("span", "duration", duration));
+}
+
+/** The line band and, once any row has live data, how punctual it runs. */
+function rowBottom(connection: Connection, options: RowOptions): HTMLElement {
   const bottom = el("span", "bottom", lineBand(connection, options.dark));
   if (options.liveColumn) {
     const state = punctuality(connection);
@@ -111,15 +106,30 @@ export function connectionRow(connection: Connection, options: RowOptions): HTML
     column.setAttribute("aria-hidden", "true");
     bottom.append(column);
   }
-  const button = el("button", "row", el("span", "top", timeText, duration), bottom);
-  button.type = "button";
-  // Read out in full: which rides the live data cover, or which are cancelled.
+  return bottom;
+}
+
+/** Read out in full: which rides the live data cover, or which are cancelled; an endangered transfer; the caller's note. */
+function rowNotes(connection: Connection, gone: boolean, note: string | null): HTMLElement[] {
+  const notes: HTMLElement[] = [];
   const live = liveSummary(connection);
-  if (live && !gone) button.append(hidden(` ${live}`));
-  if (gone && live) button.append(el("span", "row-note warn", live));
+  if (live) notes.push(gone ? el("span", "row-note warn", live) : hidden(` ${live}`));
   const endangered = gone ? null : endangeredConnection(connection);
-  if (endangered) button.append(el("span", "row-note transfer", `Anschluss an ${lineLabel(endangered)} ist laut Live-Daten gefährdet.`));
-  if (options.note) button.append(el("span", "row-note muted", options.note));
+  if (endangered) notes.push(el("span", "row-note transfer", `Anschluss an ${lineLabel(endangered)} ist laut Live-Daten gefährdet.`));
+  if (note) notes.push(el("span", "row-note muted", note));
+  return notes;
+}
+
+/**
+ * One connection in the list: the times and the duration, below them its line band and on the right how punctual it
+ * runs. Rows are parted by fine lines, not drawn as cards. A click opens the connection as the trip.
+ */
+export function connectionRow(connection: Connection, options: RowOptions): HTMLLIElement {
+  const gone = cancelled(connection);
+  const item = el("li", `connection${gone ? " cancelled" : ""}${options.shown ? " shown" : ""}`);
+  const button = el("button", "row", rowTop(connection, options, gone), rowBottom(connection, options));
+  button.type = "button";
+  button.append(...rowNotes(connection, gone, options.note ?? null));
   button.addEventListener("click", options.open);
   button.addEventListener("mouseenter", () => options.point(true));
   button.addEventListener("mouseleave", () => options.point(false));
@@ -153,6 +163,14 @@ export function pendingRow(text: string): HTMLLIElement {
 type Rail = { kind: "ride"; color: string } | { kind: "walk" } | { kind: "cycle" } | null;
 type Mark = "ring" | "end" | "cap-start" | "cap-mid" | "cap-end" | null;
 
+/** The mark of a stop on the rail; a ring takes the colour of the ride it starts or ends. */
+function stopMark(mark: NonNullable<Mark>, above: Rail, below: Rail): HTMLSpanElement {
+  const dot = el("span", `stop-mark ${mark}`);
+  const ring = mark !== "ring" ? null : below?.kind === "ride" ? below : above?.kind === "ride" ? above : null;
+  if (ring) dot.style.setProperty("border-color", ring.color);
+  return dot;
+}
+
 /** One row of the vertical line band: a time, the rail with its mark, and what happens there. */
 function timelineRow(
   className: string,
@@ -170,12 +188,7 @@ function timelineRow(
     rail.classList.add(`${side}-${piece?.kind ?? "none"}`);
     if (piece?.kind === "ride") rail.style.setProperty(`--${side}`, piece.color);
   }
-  if (mark) {
-    const dot = el("span", `stop-mark ${mark}`);
-    const ring = mark === "ring" ? (below?.kind === "ride" ? below : above?.kind === "ride" ? above : null) : null;
-    if (ring) dot.style.setProperty("border-color", ring.color);
-    rail.append(dot);
-  }
+  if (mark) rail.append(stopMark(mark, above, below));
   rail.setAttribute("aria-hidden", "true");
   return el("li", className, el("span", "when", when), rail, el("span", "what", ...what));
 }
@@ -239,13 +252,17 @@ export interface TripOptions {
   back: () => void;
 }
 
-/**
- * The chosen connection in the column (as in the app): a head in the colour of the first line with the duration and the
- * times, the way back to all connections, and the vertical line band with stops, times, platforms, passed stops and the transfer
- * capsule. Walks are dotted, a cycled stretch is ink.
- */
-export function tripView(connection: Connection, options: TripOptions): Node[] {
-  const day = connection.departure;
+const railOf = (leg: Leg | undefined): Rail =>
+  !leg
+    ? null
+    : leg.mode === "WALK"
+      ? { kind: "walk" }
+      : leg.mode === "BICYCLE"
+        ? { kind: "cycle" }
+        : { kind: "ride", color: lineColors(leg).background };
+
+/** The head in the colour of the first line with the duration, the times and how punctual it runs. */
+function tripHead(connection: Connection, options: TripOptions): HTMLElement {
   const first = rides(connection)[0] ?? null;
   const head = el("div", "trip-head");
   if (first) {
@@ -268,174 +285,171 @@ export function tripView(connection: Connection, options: TripOptions): Node[] {
   );
   title.id = "trip-title";
   head.append(title);
+  return head;
+}
 
+/**
+ * Transfers: two rides with only walking between them. Their walks become the middle of a capsule that joins both stops.
+ * [after] marks the ride a capsule starts after, [inside] the walks within one, [before] the ride it ends at.
+ */
+function capsules(legs: Leg[]) {
+  const nextRide = (index: number) => legs.findIndex((other, i) => i > index && !onStreet(other));
+  const after = legs.map((leg, index) => {
+    const next = nextRide(index);
+    return !onStreet(leg) && next > 0 && legs.slice(index + 1, next).every((other) => other.mode === "WALK");
+  });
+  const inside = legs.map((_, index) => after.some((capsule, ride) => capsule && ride < index && index < nextRide(ride)));
+  const before = legs.map((_, index) => after.some((capsule, ride) => capsule && nextRide(ride) === index));
+  return { nextRide, after, inside, before };
+}
+
+/** What the trip's rows need besides the leg itself. */
+interface Timeline {
+  connection: Connection;
+  options: TripOptions;
+  /** The day the times are counted from, so a ride after midnight says "(+1)". */
+  day: number;
+  capsules: ReturnType<typeof capsules>;
+  /** The ride whose connection the live data say is endangered. */
+  endangered: Leg | null;
+}
+
+/** A walk, a ride by bicycle or with a rental bicycle: one row between the stops. */
+function streetRow(leg: Leg, index: number, trip: Timeline): HTMLLIElement {
+  const after = trip.connection.legs[index + 1];
+  const duration = rideMinutes((leg.arrival - leg.departure) / 1000);
+  const between = (...what: (Node | string | null)[]) => timelineRow("between", railOf(leg), railOf(leg), null, null, ...what);
+  if (leg.rental) return between(...rentalText(leg, leg.rental, duration));
+  if (leg.mode === "BICYCLE") {
+    return between(
+      el("strong", null, `Rad ${duration} · ${distanceLabel(leg.meters)}`),
+      // The bicycle stays where the ride after it starts; the planner knows no parkings, so none is named.
+      rides(trip.connection).length > 0 && after ? el("span", "muted small block", "Rad an der Haltestelle abstellen") : null,
+    );
+  }
+  const pickUp = after?.rental ?? null;
+  const to = pickUp ? (pickUp.pickUp ? ` zur Leihradstation ${pickUp.pickUp}` : " zum Leihrad") : "";
+  return between(el("span", "muted", `Fußweg ${duration} · ${Math.round(leg.meters)} m${to}`));
+}
+
+/** The stops a ride passes, behind a button that shows or hides them; kept open across live refreshes. */
+function passedStops(leg: Leg, index: number, trip: Timeline): (Node | string)[] {
+  const { openStops } = trip.options;
+  const open = openStops.has(index);
+  const list = el(
+    "ol",
+    "passed",
+    ...leg.stops.map((stop) => el("li", null, el("span", "passed-time", clock(stop.arrival, trip.day)), ` ${stop.name ?? "Halt"}`)),
+  );
+  list.setAttribute("aria-label", "Zwischenhalte");
+  list.hidden = !open;
+  const toggle = el("button", "link stops-toggle", leg.stops.length === 1 ? "1 Zwischenhalt" : `${leg.stops.length} Zwischenhalte`);
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", String(open));
+  toggle.addEventListener("click", () => {
+    const now = !openStops.has(index);
+    if (now) openStops.add(index);
+    else openStops.delete(index);
+    list.hidden = !now;
+    toggle.setAttribute("aria-expanded", String(now));
+  });
+  return [" · ", toggle, list];
+}
+
+/** The transfer after a ride: its time, the walk within it, and whether the live data endanger it. */
+function transferRow(leg: Leg, index: number, trip: Timeline): HTMLLIElement | null {
+  const transfer = transferAfter(trip.connection, leg);
+  if (!transfer) return null;
+  const legs = trip.connection.legs;
+  const next = trip.capsules.nextRide(index);
+  const walked = legs.slice(index + 1, next).reduce((sum, other) => sum + other.meters, 0);
+  const walk = transfer.walkSeconds > 0 ? `, davon ${rideMinutes(transfer.walkSeconds)} Fußweg · ${Math.round(walked)} m` : "";
+  const tight = trip.endangered === legs[next];
+  return timelineRow(
+    `between transfer${tight ? " tight" : ""}`,
+    { kind: "walk" },
+    { kind: "walk" },
+    "cap-mid",
+    null,
+    el("span", null, `Umstieg${transfer.at ? ` in ${transfer.at.name}` : ""}: ${rideMinutes(transfer.seconds)}${walk}`),
+    tight ? el("strong", "block", "Anschluss laut Live-Daten gefährdet") : null,
+  );
+}
+
+/** A ride: where to board with line and direction, the ride with its passed stops, where to alight, and the transfer after it. */
+function rideRows(leg: Leg, index: number, trip: Timeline): HTMLLIElement[] {
+  const { connection, options, day } = trip;
+  const before = connection.legs[index - 1];
+  const after = connection.legs[index + 1];
+  const capsuleBefore = trip.capsules.before[index];
+  const capsuleAfter = trip.capsules.after[index];
+  const rail = railOf(leg);
+  const vehicle = modeLabel(leg.mode);
+  const duration = rideMinutes((leg.arrival - leg.departure) / 1000);
+  const board = timelineRow(
+    "stop board",
+    capsuleBefore ? { kind: "walk" } : railOf(before),
+    rail,
+    capsuleBefore ? "cap-end" : "ring",
+    stopTime(leg.departure, leg.departureDelay, leg, day),
+    el("strong", null, leg.from ? stopLabel(leg.from, leg.mode) : options.startName),
+    " ",
+    linePill(leg, options.dark),
+    leg.headsign ? el("span", "muted", ` Richtung ${leg.headsign}`) : null,
+    stopState(leg.departureDelay, leg, connection),
+  );
+  const ride = timelineRow(
+    "between ride",
+    rail,
+    rail,
+    null,
+    null,
+    el("span", "muted", `${lineLabel(leg) === vehicle ? vehicle : `${vehicle} ${lineLabel(leg)}`} · ${duration}`),
+  );
+  if (leg.stops.length > 0) ride.querySelector(".what")!.append(...passedStops(leg, index, trip));
+  const alight = timelineRow(
+    "stop alight",
+    rail,
+    capsuleAfter ? { kind: "walk" } : railOf(after),
+    capsuleAfter ? "cap-start" : after ? "ring" : "end",
+    stopTime(leg.arrival, leg.arrivalDelay, leg, day),
+    el("strong", null, leg.to ? stopLabel(leg.to, leg.mode) : options.destinationName),
+    stopState(leg.arrivalDelay, leg, connection),
+  );
+  const transfer = capsuleAfter ? transferRow(leg, index, trip) : null;
+  return transfer ? [board, ride, alight, transfer] : [board, ride, alight];
+}
+
+/**
+ * The chosen connection in the column (as in the app): a head in the colour of the first line with the duration and the
+ * times, the way back to all connections, and the vertical line band with stops, times, platforms, passed stops and the transfer
+ * capsule. Walks are dotted, a cycled stretch is ink.
+ */
+export function tripView(connection: Connection, options: TripOptions): Node[] {
   const back = el("button", "trip-back", `Alle Verbindungen nach ${options.destinationName}`);
   back.type = "button";
   back.addEventListener("click", options.back);
 
   const legs = connection.legs;
+  const day = connection.departure;
+  const trip: Timeline = { connection, options, day, capsules: capsules(legs), endangered: endangeredConnection(connection) };
   const rows: HTMLLIElement[] = [];
-  const railOf = (leg: Leg | undefined): Rail =>
-    !leg
-      ? null
-      : leg.mode === "WALK"
-        ? { kind: "walk" }
-        : leg.mode === "BICYCLE"
-          ? { kind: "cycle" }
-          : { kind: "ride", color: lineColors(leg).background };
-  const endangered = endangeredConnection(connection);
-
-  if (onStreet(legs[0])) {
-    rows.push(
-      timelineRow(
-        "stop end",
-        null,
-        railOf(legs[0]),
-        "end",
-        el("strong", null, clock(connection.departure, day)),
-        el("strong", null, options.startName),
-      ),
-    );
+  const first = legs[0];
+  if (onStreet(first)) {
+    const start = el("strong", null, options.startName);
+    rows.push(timelineRow("stop end", null, railOf(first), "end", el("strong", null, clock(connection.departure, day)), start));
   }
-  // A transfer: two rides with only walking between them. Its walks become the middle of the capsule that joins both stops.
-  const nextRideAfter = (index: number) => legs.findIndex((other, i) => i > index && !onStreet(other));
-  const capsuleAfter = legs.map((leg, index) => {
-    const next = nextRideAfter(index);
-    return !onStreet(leg) && next > 0 && legs.slice(index + 1, next).every((other) => other.mode === "WALK");
-  });
-  const inCapsule = legs.map((_, index) => capsuleAfter.some((capsule, ride) => capsule && ride < index && index < nextRideAfter(ride)));
-  const capsuleBefore = legs.map((_, index) => capsuleAfter.some((capsule, ride) => capsule && nextRideAfter(ride) === index));
-
   legs.forEach((leg, index) => {
-    const duration = rideMinutes((leg.arrival - leg.departure) / 1000);
-    const before = legs[index - 1];
-    const after = legs[index + 1];
-    if (inCapsule[index]) return;
-    if (onStreet(leg)) {
-      if (leg.rental) {
-        rows.push(timelineRow("between", railOf(leg), railOf(leg), null, null, ...rentalText(leg, leg.rental, duration)));
-      } else if (leg.mode === "BICYCLE") {
-        rows.push(
-          timelineRow(
-            "between",
-            railOf(leg),
-            railOf(leg),
-            null,
-            null,
-            el("strong", null, `Rad ${duration} · ${distanceLabel(leg.meters)}`),
-            // The bicycle stays where the ride after it starts; the planner knows no parkings, so none is named.
-            rides(connection).length > 0 && after ? el("span", "muted small block", "Rad an der Haltestelle abstellen") : null,
-          ),
-        );
-      } else {
-        const pickUp = after?.rental ?? null;
-        const to = pickUp ? (pickUp.pickUp ? ` zur Leihradstation ${pickUp.pickUp}` : " zum Leihrad") : "";
-        rows.push(
-          timelineRow(
-            "between",
-            railOf(leg),
-            railOf(leg),
-            null,
-            null,
-            el("span", "muted", `Fußweg ${duration} · ${Math.round(leg.meters)} m${to}`),
-          ),
-        );
-      }
-      return;
-    }
-    const rail = railOf(leg);
-    const vehicle = modeLabel(leg.mode);
-    rows.push(
-      timelineRow(
-        "stop board",
-        capsuleBefore[index] ? { kind: "walk" } : railOf(before),
-        rail,
-        capsuleBefore[index] ? "cap-end" : "ring",
-        stopTime(leg.departure, leg.departureDelay, leg, day),
-        el("strong", null, leg.from ? stopLabel(leg.from, leg.mode) : options.startName),
-        " ",
-        linePill(leg, options.dark),
-        leg.headsign ? el("span", "muted", ` Richtung ${leg.headsign}`) : null,
-        stopState(leg.departureDelay, leg, connection),
-      ),
-    );
-
-    const middle = timelineRow(
-      "between ride",
-      rail,
-      rail,
-      null,
-      null,
-      el("span", "muted", `${lineLabel(leg) === vehicle ? vehicle : `${vehicle} ${lineLabel(leg)}`} · ${duration}`),
-    );
-    if (leg.stops.length > 0) {
-      const open = options.openStops.has(index);
-      const list = el(
-        "ol",
-        "passed",
-        ...leg.stops.map((stop) => el("li", null, el("span", "passed-time", clock(stop.arrival, day)), ` ${stop.name ?? "Halt"}`)),
-      );
-      list.setAttribute("aria-label", "Zwischenhalte");
-      list.hidden = !open;
-      const toggle = el("button", "link stops-toggle", leg.stops.length === 1 ? "1 Zwischenhalt" : `${leg.stops.length} Zwischenhalte`);
-      toggle.type = "button";
-      toggle.setAttribute("aria-expanded", String(open));
-      toggle.addEventListener("click", () => {
-        const now = !options.openStops.has(index);
-        if (now) options.openStops.add(index);
-        else options.openStops.delete(index);
-        list.hidden = !now;
-        toggle.setAttribute("aria-expanded", String(now));
-      });
-      middle.querySelector(".what")!.append(" · ", toggle, list);
-    }
-    rows.push(middle);
-
-    const capsule = capsuleAfter[index];
-    rows.push(
-      timelineRow(
-        "stop alight",
-        rail,
-        capsule ? { kind: "walk" } : railOf(after),
-        capsule ? "cap-start" : after ? "ring" : "end",
-        stopTime(leg.arrival, leg.arrivalDelay, leg, day),
-        el("strong", null, leg.to ? stopLabel(leg.to, leg.mode) : options.destinationName),
-        stopState(leg.arrivalDelay, leg, connection),
-      ),
-    );
-    const transfer = capsule ? transferAfter(connection, leg) : null;
-    if (transfer) {
-      const next = nextRideAfter(index);
-      const walked = legs.slice(index + 1, next).reduce((sum, other) => sum + other.meters, 0);
-      const walk = transfer.walkSeconds > 0 ? `, davon ${rideMinutes(transfer.walkSeconds)} Fußweg · ${Math.round(walked)} m` : "";
-      const tight = endangered === legs[next];
-      rows.push(
-        timelineRow(
-          `between transfer${tight ? " tight" : ""}`,
-          { kind: "walk" },
-          { kind: "walk" },
-          "cap-mid",
-          null,
-          el("span", null, `Umstieg${transfer.at ? ` in ${transfer.at.name}` : ""}: ${rideMinutes(transfer.seconds)}${walk}`),
-          tight ? el("strong", "block", "Anschluss laut Live-Daten gefährdet") : null,
-        ),
-      );
-    }
+    if (trip.capsules.inside[index]) return;
+    if (onStreet(leg)) rows.push(streetRow(leg, index, trip));
+    else rows.push(...rideRows(leg, index, trip));
   });
   const last = legs[legs.length - 1];
   if (onStreet(last)) {
-    rows.push(
-      timelineRow(
-        "stop end",
-        railOf(last),
-        null,
-        "end",
-        el("strong", null, clock(connection.arrival, day)),
-        el("strong", null, options.destinationName),
-      ),
-    );
+    const end = el("strong", null, options.destinationName);
+    rows.push(timelineRow("stop end", railOf(last), null, "end", el("strong", null, clock(connection.arrival, day)), end));
   }
   const timeline = el("ol", "timeline", ...rows);
   timeline.setAttribute("aria-label", "Verlauf");
-  return [head, back, timeline];
+  return [tripHead(connection, options), back, timeline];
 }

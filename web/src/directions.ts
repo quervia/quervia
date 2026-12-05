@@ -14,22 +14,8 @@ export function instruction(step: Signed): string {
   const on = onto(step);
   switch (step.turn) {
     case "KEEP_LEFT":
-    case "KEEP_RIGHT": {
-      const towards = [
-        ...new Set(
-          (step.towards ?? "")
-            .split(/[,;]/)
-            .map((part) => part.trim())
-            .filter(Boolean),
-        ),
-      ].slice(0, 3);
-      const junction = step.junction
-        ? /^(Kreuz|Dreieck|Autobahn)/.test(step.junction)
-          ? step.junction
-          : `Ausfahrt ${step.junction}`
-        : null;
-      return `${step.turn === "KEEP_LEFT" ? "Links" : "Rechts"} halten${on}${towards.length ? ` Richtung ${towards.join(", ")}` : ""}${junction ? ` – ${junction}` : ""}`;
-    }
+    case "KEEP_RIGHT":
+      return `${step.turn === "KEEP_LEFT" ? "Links" : "Rechts"} halten${on}${signs(step)}`;
     case "DEPART":
       return on ? `Los${on}` : "Losfahren";
     case "CONTINUE":
@@ -53,6 +39,20 @@ export function instruction(step: Signed): string {
     case "ARRIVE":
       return "Ziel erreicht";
   }
+}
+
+/** What the signs at a fork name: up to three destinations, and the junction or exit. */
+function signs(step: Signed): string {
+  const towards = [
+    ...new Set(
+      (step.towards ?? "")
+        .split(/[,;]/)
+        .map((part) => part.trim())
+        .filter(Boolean),
+    ),
+  ].slice(0, 3);
+  const junction = step.junction && (/^(Kreuz|Dreieck|Autobahn)/.test(step.junction) ? step.junction : `Ausfahrt ${step.junction}`);
+  return `${towards.length ? ` Richtung ${towards.join(", ")}` : ""}${junction ? ` – ${junction}` : ""}`;
 }
 
 const oneDecimal = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });

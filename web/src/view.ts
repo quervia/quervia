@@ -61,24 +61,16 @@ export interface ColumnView {
  * from the header) the two fields; with both chosen the header. The modes and the answer as soon as anything is chosen.
  */
 export function columnView(planned: Planned): ColumnView {
-  const planning = planned.start !== null || planned.destination !== null;
-  const complete = planned.start !== null && planned.destination !== null;
-  const header = complete && !planned.editing;
-  // A place view takes the whole column, or the sheet at the bottom on a phone; the rest waits behind it.
-  const placing = planned.placing;
-  const searching = planned.searching && !placing;
-  // The trip has its own head in the colour of its first line, with the way back to the list.
-  const trip = planned.tripOpen && planned.mode === "transit" && !placing;
-  const editing = planned.editing && complete;
+  const { planning, complete, placing, header, searching, trip, routeShown } = columnState(planned);
   return {
     search: !header && !placing,
-    header: header && !trip && !placing,
+    header: routeShown,
     placeBar: placing,
     placeSection: placing,
-    placeLine: header && !trip && !placing && planned.destinationIsPlace,
+    placeLine: routeShown && planned.destinationIsPlace,
     startField: planning,
     destinationMark: planning,
-    close: { shown: planning, label: editing ? "Zurück zur Route" : "Route schließen" },
+    close: { shown: planning, label: planned.editing && complete ? "Zurück zur Route" : "Route schließen" },
     usePosition: planning && !header && !placing,
     modes: planning && !trip && !placing,
     sheet: planning && !placing,
@@ -88,6 +80,37 @@ export function columnView(planned: Planned): ColumnView {
     shareHidden: placing,
     title: header ? { destination: planned.destination!.label, from: `von ${planned.start!.label}` } : null,
     body: { planning, transit: planning && planned.mode === "transit" && !searching && !placing, searching, trip, place: placing },
+  };
+}
+
+interface ColumnState {
+  /** Start or destination is chosen. */
+  planning: boolean;
+  complete: boolean;
+  /** A place view takes the whole column, or the sheet at the bottom on a phone; the rest waits behind it. */
+  placing: boolean;
+  /** Both points are chosen and not open as fields. */
+  header: boolean;
+  searching: boolean;
+  /** The trip has its own head in the colour of its first line, with the way back to the list. */
+  trip: boolean;
+  /** The header with the route, not hidden by the trip's head or a place view. */
+  routeShown: boolean;
+}
+
+function columnState(planned: Planned): ColumnState {
+  const complete = planned.start !== null && planned.destination !== null;
+  const placing = planned.placing;
+  const header = complete && !planned.editing;
+  const trip = planned.tripOpen && planned.mode === "transit" && !placing;
+  return {
+    planning: planned.start !== null || planned.destination !== null,
+    complete,
+    placing,
+    header,
+    searching: planned.searching && !placing,
+    trip,
+    routeShown: header && !trip && !placing,
   };
 }
 
@@ -109,17 +132,23 @@ export function modeFields(planned: Planned): ModeField[] {
   const complete = planned.start !== null && planned.destination !== null;
   return MODES.map((mode) => {
     const selected = mode === planned.mode;
-    const { loading, seconds } = planned.answers[mode];
-    const time = !complete ? "" : loading ? "…" : seconds !== null ? switchDuration(seconds, mode === "transit") : "–";
+    const { time, said } = complete ? fieldTime(mode, planned.answers[mode]) : { time: "", said: "" };
     return {
       mode,
       // The car only where the own service plans car routes; a chosen car field stays until the user switches.
       hidden: mode === "car" && !planned.carOffered && !selected,
       selected,
       time,
-      said: !complete ? "" : loading ? " wird berechnet" : seconds !== null ? ` ${time}` : " keine Route",
+      said,
     };
   });
+}
+
+function fieldTime(mode: Mode, { loading, seconds }: Planned["answers"][Mode]): { time: string; said: string } {
+  if (loading) return { time: "…", said: " wird berechnet" };
+  if (seconds === null) return { time: "–", said: " keine Route" };
+  const time = switchDuration(seconds, mode === "transit");
+  return { time, said: ` ${time}` };
 }
 
 /** The shown mode's state of asking, as the line above the answer and which card is shown. */

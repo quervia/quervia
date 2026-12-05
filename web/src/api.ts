@@ -205,27 +205,31 @@ const TURNS = new Set<string>([
  * generic failure is never presented as missing coverage or as an outdated timetable.
  */
 export function notPlannable(answer: Record<string, unknown> | null, planning: Planning, nothing: Failure): Failure {
-  if (answer?.error === "outside_area") {
-    const points = new Set(Array.isArray(answer.points) ? answer.points : []);
-    const area =
-      typeof answer.area === "string" && answer.area.trim() !== "" && answer.area.trim().length <= 60 ? answer.area.trim() : null;
-    const which =
-      points.has("start") && points.has("destination")
-        ? "both"
-        : points.has("start")
-          ? "start"
-          : points.has("destination")
-            ? "destination"
-            : null;
-    if (which) return { kind: "outside_area", planning, points: which, area };
-  }
-  if (answer?.error === "outside_schedule") {
-    const days = Array.isArray(answer.serviceDays) ? answer.serviceDays : [];
-    const valid =
-      days.length === 2 && days.every((day) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) && days[0] <= days[1];
-    return { kind: "outside_schedule", days: valid ? [days[0], days[1]] : null };
-  }
+  if (answer?.error === "outside_area") return outsideArea(answer, planning) ?? nothing;
+  if (answer?.error === "outside_schedule") return outsideSchedule(answer);
   return nothing;
+}
+
+/** Which of the points lie outside the area, and the area's name if the gateway gives a short one; null if it names no point. */
+function outsideArea(answer: Record<string, unknown>, planning: Planning): Failure | null {
+  const points = new Set(Array.isArray(answer.points) ? answer.points : []);
+  const start = points.has("start");
+  const destination = points.has("destination");
+  if (!start && !destination) return null;
+  const area = typeof answer.area === "string" ? answer.area.trim() : "";
+  return {
+    kind: "outside_area",
+    planning,
+    points: start && destination ? "both" : start ? "start" : "destination",
+    area: area !== "" && area.length <= 60 ? area : null,
+  };
+}
+
+/** The first and last service day, when the gateway gives both in order. */
+function outsideSchedule(answer: Record<string, unknown>): Failure {
+  const days = Array.isArray(answer.serviceDays) ? answer.serviceDays : [];
+  const valid = days.length === 2 && days.every((day) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) && days[0] <= days[1];
+  return { kind: "outside_schedule", days: valid ? [days[0], days[1]] : null };
 }
 
 /** The bicycle route between two points from the own GraphHopper, through the gateway's POST /route. */
@@ -404,16 +408,8 @@ export async function transit(
     ...(access !== "walk" ? { bicycle: access } : {}),
     ...(regionalOnly ? { regionalOnly: true } : {}),
   };
-  const planning: Planning = access === "walk" ? "transit" : access;
   const answer = await post<Record<string, unknown>>("/transit", body, "transit", signal, (status, refusal) =>
-    status !== 422
-      ? null
-      : refusal?.error === "regional_unavailable"
-        ? { kind: "not_offered", what: "regional_only" }
-        : access === "rental" && refusal?.error === "rental_unavailable"
-          ? { kind: "not_offered", what: "rental" }
-          : ((access === "park" ? cyclingFaster(refusal) : null) ??
-            notPlannable(refusal, planning, { kind: "nothing_found", planning, regionalOnly })),
+    status === 422 ? transitRefusal(refusal, access, regionalOnly) : null,
   );
   let connections: Connection[];
   try {
@@ -426,6 +422,15 @@ export async function transit(
     throw new ServiceError({ kind: "not_offered", what: "bike_and_ride" });
   }
   return connections;
+}
+
+/** Why the gateway could not plan transit with [access], as far as its 422 answer says. */
+function transitRefusal(refusal: Record<string, unknown> | null, access: Access, regionalOnly: boolean): Failure {
+  if (refusal?.error === "regional_unavailable") return { kind: "not_offered", what: "regional_only" };
+  if (access === "rental" && refusal?.error === "rental_unavailable") return { kind: "not_offered", what: "rental" };
+  const faster = access === "park" ? cyclingFaster(refusal) : null;
+  const planning: Planning = access === "walk" ? "transit" : access;
+  return faster ?? notPlannable(refusal, planning, { kind: "nothing_found", planning, regionalOnly });
 }
 
 function fail(): never {
@@ -450,44 +455,46 @@ export function parseConnections(answer: Record<string, unknown>): Connection[] 
   const list = Array.isArray(answer.connections) ? answer.connections : fail();
   return list.map((item) => {
     const json = item as Record<string, unknown>;
-    const legs = (Array.isArray(json.legs) ? json.legs : fail()).map((value): Leg => {
-      const leg = value as Record<string, unknown>;
-      const coordinates = (Array.isArray(leg.coordinates) ? leg.coordinates : fail()).map((point) => (isPosition(point) ? point : fail()));
-      const meters = isDistance(leg.meters) ? leg.meters : fail();
-      const departure = millis(leg.departure);
-      const arrival = millis(leg.arrival);
-      if (arrival < departure) fail();
-      return {
-        mode: text(leg.mode) ?? fail(),
-        line: text(leg.line),
-        lineName: text(leg.lineName),
-        tripName: text(leg.tripName),
-        headsign: text(leg.headsign),
-        from: stop(leg.from),
-        to: stop(leg.to),
-        departure,
-        arrival,
-        departureDelay: delay(leg.departureDelay),
-        arrivalDelay: delay(leg.arrivalDelay),
-        cancelled: leg.cancelled === true,
-        meters,
-        coordinates,
-        steps: (Array.isArray(leg.steps) ? leg.steps : []).filter(isStep).map(cleanStep),
-        trip: text(leg.trip),
-        serviceDate: text(leg.serviceDate),
-        rental: rental(leg.rental),
-        color: parseLineColor(leg.color),
-        textColor: parseLineColor(leg.textColor),
-        service: text(leg.service),
-        stops: (Array.isArray(leg.stops) ? leg.stops : []).flatMap(passedStop),
-      };
-    });
+    const legs = (Array.isArray(json.legs) ? json.legs : fail()).map(parseLeg);
     if (legs.length === 0) fail();
     const departure = millis(json.departure);
     const arrival = millis(json.arrival);
     if (arrival < departure) fail();
     return { departure, arrival, legs, live };
   });
+}
+
+function parseLeg(value: unknown): Leg {
+  const leg = value as Record<string, unknown>;
+  const coordinates = (Array.isArray(leg.coordinates) ? leg.coordinates : fail()).map((point) => (isPosition(point) ? point : fail()));
+  const meters = isDistance(leg.meters) ? leg.meters : fail();
+  const departure = millis(leg.departure);
+  const arrival = millis(leg.arrival);
+  if (arrival < departure) fail();
+  return {
+    mode: text(leg.mode) ?? fail(),
+    line: text(leg.line),
+    lineName: text(leg.lineName),
+    tripName: text(leg.tripName),
+    headsign: text(leg.headsign),
+    from: stop(leg.from),
+    to: stop(leg.to),
+    departure,
+    arrival,
+    departureDelay: delay(leg.departureDelay),
+    arrivalDelay: delay(leg.arrivalDelay),
+    cancelled: leg.cancelled === true,
+    meters,
+    coordinates,
+    steps: (Array.isArray(leg.steps) ? leg.steps : []).filter(isStep).map(cleanStep),
+    trip: text(leg.trip),
+    serviceDate: text(leg.serviceDate),
+    rental: rental(leg.rental),
+    color: parseLineColor(leg.color),
+    textColor: parseLineColor(leg.textColor),
+    service: text(leg.service),
+    stops: (Array.isArray(leg.stops) ? leg.stops : []).flatMap(passedStop),
+  };
 }
 
 /** A passed stop that does not hold together is left out, as in the app; the ride is still shown. */

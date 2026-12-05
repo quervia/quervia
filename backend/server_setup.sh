@@ -48,7 +48,7 @@ if command -v systemctl > /dev/null && [ -d /run/systemd/system ]; then
   systemctl restart docker
   [ ! -f /etc/ssh/sshd_config.d/00-keys-only.conf ] || systemctl reload ssh
   # Hourly, every 15 minutes in the Saturday night and every 5 minutes in gtfs.de's usual Saturday window
-  # (NIGHT_PUBLICATION_HOURS and PUBLICATION_HOURS in data_release.py); a build only starts
+  # (NIGHT_PUBLICATION_HOURS and PUBLICATION_HOURS in pipeline/update.py); a build only starts
   # for new timetables or the nightly OSM and search refresh.
   printf '[Unit]\nDescription=open-maps data release when new timetables appear\nAfter=docker.service\n\n[Service]\nType=oneshot\nWorkingDirectory=/opt/open-maps\nExecStart=/usr/bin/python3 backend/data_release.py update\n' \
     > /etc/systemd/system/open-maps-update.service

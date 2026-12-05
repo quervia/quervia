@@ -42,5 +42,7 @@ the commit.
 - detekt's baseline (`config/detekt-baseline.xml`) holds findings from before detekt came in. New code passes without
   it; never add a finding there to get a change through.
 - Comments in English, user-facing text in German.
+- Write a comment only where the code cannot show how or why something is done: a reason, a constraint from outside
+  (Android, MapLibre, a data source), a trap that a test once caught. No comments that repeat the code, tell its
+  history or point to a ticket.
 - Text sizes in the app come from the type steps in `Theme.kt`, colours from the theme, never fixed values.
-- Comments like `(#238)` refer to the internal tracker; new comments should explain the why without needing one.

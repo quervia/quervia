@@ -33,6 +33,18 @@ export function nowInKoeln(): LocalTime {
   return localTime(wall.date, wall.time);
 }
 
+/** The week's hours, today first and marked. */
+function weekList(hours: OpeningHours, now: LocalTime): HTMLUListElement {
+  const week = el("ul", "week");
+  week.setAttribute("aria-label", "Öffnungszeiten");
+  for (const day of hours.week(now.day)) {
+    const item = el("li", day.today ? "today" : null, el("span", "days", day.days), " ", el("span", null, day.text));
+    if (day.today) item.setAttribute("aria-current", "date");
+    week.append(item);
+  }
+  return week;
+}
+
 /**
  * The opening hours: today's state ("Geöffnet · bis 18:00" in `live`, closed or closing soon in `warn`) and the week, today in
  * bold. Hours the app would not read either are shown as they are.
@@ -44,14 +56,7 @@ export function hoursBlock(text: string, now: LocalTime): HTMLElement {
   if (state)
     column.append(el("p", `open-state ${openWithoutWarning(state, now) ? "state-live" : "state-warn"}`, openStateText(state, now)));
   if (hours) {
-    const week = el("ul", "week");
-    week.setAttribute("aria-label", "Öffnungszeiten");
-    for (const day of hours.week(now.day)) {
-      const item = el("li", day.today ? "today" : null, el("span", "days", day.days), " ", el("span", null, day.text));
-      if (day.today) item.setAttribute("aria-current", "date");
-      week.append(item);
-    }
-    column.append(week);
+    column.append(weekList(hours, now));
     if (hours.mentionsHolidays) column.append(el("p", "holiday-note", "An Feiertagen einzelner Bundesländer kann es abweichen."));
   } else {
     column.append(el("p", "hours-title", "Öffnungszeiten"), el("p", "hours-raw", text));

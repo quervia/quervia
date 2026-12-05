@@ -33,7 +33,7 @@ Bestätigt von Niels am 25.11.2026: die fünf kritischen Wege.
 
 | Weg | Erwartetes Ergebnis | Prüfung |
 | --- | --- | --- |
-| Datenstand wechseln | Nur geprüfte Stände werden aktiv, scheitern die Proben danach, geht es automatisch zurück; Wartung dauert unter einer Minute | `backend/tests/test_data_release.py`; auf dem Server `data_release.py validate` (`activate` und `rollback` ohne Rückfrage, `prune` nur nach Rückfrage) |
+| Datenstand wechseln | Nur geprüfte Stände werden aktiv, scheitern die Proben danach, geht es automatisch zurück; Wartung dauert unter einer Minute | `backend/tests/test_pipeline_stack.py`, `test_pipeline_probes.py`; auf dem Server `data_release.py validate` (`activate` und `rollback` ohne Rückfrage, `prune` nur nach Rückfrage) |
 | Dienst erreichbar | `/status` meldet aktiven Stand, Fahrplanzeitraum, keine Wartung | `verify.sh --server` |
 
 ## Website

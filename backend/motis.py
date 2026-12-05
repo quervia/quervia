@@ -268,7 +268,7 @@ def line_colour(value):
 
 
 # Which kind of train a RAIL leg is, so the app can colour a line without its own colour like its kind. gtfs.de gives every
-# train route_type 2 (MOTIS: REGIONAL_RAIL); data_release.py marks long-distance routes 102 (LONG_DISTANCE), none as S-Bahn.
+# train route_type 2 (MOTIS: REGIONAL_RAIL); pipeline/feeds.py marks long-distance routes 102 (LONG_DISTANCE), none as S-Bahn.
 # Names fill the gaps: an S-Bahn line is "S" and a number in every German network, and an IC in the regional feed is still an IC.
 RAIL_SERVICES = {"HIGHSPEED_RAIL": "LONG_DISTANCE", "LONG_DISTANCE": "LONG_DISTANCE", "NIGHT_RAIL": "LONG_DISTANCE", "SUBURBAN": "SUBURBAN"}
 SUBURBAN_LINE = re.compile(r"S ?\d+[A-Z]?")

@@ -172,28 +172,39 @@ export class TransitList {
     };
     this.rows.clear();
     this.list.replaceChildren(...connections.map((connection) => row(connection)));
-    const { bikeAndRide, rental } = found;
-    const systems = rental ? [...new Set(rental.legs.flatMap((leg) => (leg.rental?.system ? [leg.rental.system] : [])))].join(", ") : "";
-    this.suggestions.replaceChildren(
-      ...(found.askingBikeAndRide ? [pendingRow("Rad + Bahn wird gesucht …")] : bikeAndRide ? [row(bikeAndRide)] : []),
-      // No own bicycle is needed, but an account with each system on the way.
-      ...(found.askingRental
-        ? [pendingRow("Leihrad + Bahn wird gesucht …")]
-        : rental
-          ? [row(rental, systems ? `Braucht ein Konto bei ${systems}.` : null)]
-          : []),
-    );
+    this.suggestions.replaceChildren(...this.suggestionRows(row));
     this.suggestions.hidden = this.suggestions.childElementCount === 0;
     if (focused) this.rows.get(focused)?.querySelector<HTMLButtonElement>(".row")?.focus({ preventScroll: true });
-    for (const direction of DIRECTIONS) {
-      const button = this.pageButtons[direction];
-      button.disabled = found.paging !== null;
-      button.textContent = PAGE_LABELS[direction][found.paging === direction ? "busy" : "idle"];
-    }
+    this.showPaging();
     this.pageButtons.earlier.hidden = connections.length === 0 || trip;
     this.pageNotices.earlier.hidden ||= trip;
     this.card.hidden = connections.length === 0 || trip || !listed;
     this.showHeader();
+  }
+
+  /** Bike & Ride and the rental bicycle as rows, or their quiet stand-ins while they are asked. */
+  private suggestionRows(row: (connection: Connection, note?: string | null) => HTMLLIElement): HTMLLIElement[] {
+    const { bikeAndRide, rental, askingBikeAndRide, askingRental } = this.search.state;
+    const rows: HTMLLIElement[] = [];
+    if (askingBikeAndRide) rows.push(pendingRow("Rad + Bahn wird gesucht …"));
+    else if (bikeAndRide) rows.push(row(bikeAndRide));
+    if (askingRental) rows.push(pendingRow("Leihrad + Bahn wird gesucht …"));
+    else if (rental) {
+      // No own bicycle is needed, but an account with each system on the way.
+      const systems = [...new Set(rental.legs.flatMap((leg) => (leg.rental?.system ? [leg.rental.system] : [])))].join(", ");
+      rows.push(row(rental, systems ? `Braucht ein Konto bei ${systems}.` : null));
+    }
+    return rows;
+  }
+
+  /** "Früher" and "Später" wait while either is asked; the one asked says so. */
+  private showPaging() {
+    const { paging } = this.search.state;
+    for (const direction of DIRECTIONS) {
+      const button = this.pageButtons[direction];
+      button.disabled = paging !== null;
+      button.textContent = PAGE_LABELS[direction][paging === direction ? "busy" : "idle"];
+    }
   }
 
   /** Bike & Ride and the rental bicycle while they are faster than every connection in the list. */

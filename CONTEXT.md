@@ -35,7 +35,7 @@ _Avoid_: navigation texts, screen state
 ### Data (backend)
 
 **Release** (`release.Release`):
-One versioned build of everything the services plan with (timetables, streets, search index, map tiles), described by its manifest. `data_release.py` builds, validates and activates releases; the gateway plans each request with exactly one, the active release, and asks it what it can plan.
+One versioned build of everything the services plan with (timetables, streets, search index, map tiles), described by its manifest. `data_release.py` builds, validates and activates releases, step by step in `backend/pipeline/`; the gateway plans each request with exactly one, the active release, and asks it what it can plan.
 _Avoid_: dataset, data version, manifest (the manifest is the file, not the release)
 
 **Connection** (`transit.Connection`):

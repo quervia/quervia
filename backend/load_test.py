@@ -22,7 +22,7 @@ import time
 import urllib.parse
 from datetime import date, timedelta
 
-from data_release import tile_of
+from pipeline.tiles import tile_of
 from quality_samples import BICYCLE, POINTS, SEARCHES, TRANSIT
 
 AREA = (50.62, 51.05, 6.05, 7.60)

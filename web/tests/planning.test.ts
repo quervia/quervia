@@ -1,0 +1,99 @@
+import { describe, expect, test } from "vitest";
+import type { Connection, DataStatus, Leg } from "../src/api";
+import { isOwnPosition, positionEndpoint } from "../src/position";
+import { quickestSeconds, requestedTime, timeChoice, timeLabel } from "../src/transit";
+import { footnote, hasLiveData, type NoticeState } from "../src/transitNotes";
+
+// The planning's small rules that main.ts and its parts apply to the page, without a browser.
+
+const NOW = Date.parse("2026-11-26T13:00:00Z");
+
+function connection(minutes: number, { cancelled = false, live = false } = {}): Connection {
+  return { departure: NOW, arrival: NOW + minutes * 60_000, legs: [{ cancelled } as Leg], live };
+}
+
+describe("time choice", () => {
+  test("now needs no date or time", () => {
+    expect(timeChoice("now", { date: "", time: "" })).toEqual({ kind: "now" });
+  });
+
+  test("a departure or arrival in Köln keeps its wall-clock time and its instant", () => {
+    const wall = { date: "2026-11-26", time: "14:00" };
+    expect(timeChoice("depart", wall)).toEqual({ kind: "depart", wall, at: NOW });
+    expect(timeChoice("arrive", wall)).toEqual({ kind: "arrive", wall, at: NOW });
+  });
+
+  test("an empty field or a time the clock change skips is refused with the reason", () => {
+    expect(timeChoice("depart", { date: "2026-11-26", time: "" })).toEqual({ error: "Bitte Datum und Uhrzeit angeben." });
+    const skipped = timeChoice("depart", { date: "2026-03-29", time: "02:30" });
+    expect("error" in skipped && skipped.error).toContain("Sommerzeit");
+  });
+
+  test("reads in full on the button's title", () => {
+    expect(timeLabel({ kind: "now" })).toBe("Abfahrt jetzt");
+    expect(timeLabel({ kind: "depart", wall: { date: "2026-11-26", time: "14:00" }, at: NOW })).toBe("Abfahrt Do 26.11. 14:00");
+    expect(timeLabel({ kind: "arrive", wall: { date: "2026-11-27", time: "09:30" }, at: NOW })).toBe("Ankunft bis Fr 27.11. 09:30");
+  });
+
+  test("now is asked as the moment of the request, a chosen time as its instant", () => {
+    expect(requestedTime({ kind: "now" }, NOW + 5)).toEqual({ at: NOW + 5, arriveBy: false });
+    const wall = { date: "2026-11-26", time: "15:00" };
+    expect(requestedTime({ kind: "arrive", wall, at: NOW + 3_600_000 }, NOW)).toEqual({ at: NOW + 3_600_000, arriveBy: true });
+    expect(requestedTime({ kind: "depart", wall, at: NOW + 3_600_000 }, NOW)).toEqual({ at: NOW + 3_600_000, arriveBy: false });
+  });
+});
+
+describe("transit field", () => {
+  test("shows the quickest connection that runs", () => {
+    expect(quickestSeconds([connection(40), connection(25, { cancelled: true }), connection(31)])).toBe(31 * 60);
+  });
+
+  test("shows nothing without a connection that runs", () => {
+    expect(quickestSeconds([])).toBeNull();
+    expect(quickestSeconds([connection(25, { cancelled: true })])).toBeNull();
+  });
+});
+
+describe("notices", () => {
+  const status = {
+    realtime: true,
+    transitAttribution: "Fahrplan: DELFI e.V., CC BY 4.0",
+    feedVersion: "2026-11-24",
+    rentalAttribution: "Leihräder: nextbike, CC0",
+  } as DataStatus;
+  const state = (change: Partial<NoticeState>): NoticeState => ({
+    mode: "transit",
+    regionalOnly: false,
+    status,
+    connections: null,
+    rental: false,
+    ...change,
+  });
+
+  test("bicycle and car say what the estimate leaves out", () => {
+    expect(footnote(state({ mode: "bicycle" }))).toBe("Entfernung und Fahrzeit sind Schätzungen.");
+    expect(footnote(state({ mode: "car" }))).toContain("ohne aktuelle Verkehrslage");
+  });
+
+  test("transit names its sources, the rental bicycles' only while one is offered", () => {
+    expect(footnote(state({}))).toBe("Fahrplan: DELFI e.V., CC BY 4.0 · 2026-11-24.");
+    expect(footnote(state({ rental: true }))).toBe("Fahrplan: DELFI e.V., CC BY 4.0 · 2026-11-24. Leihräder: nextbike, CC0.");
+    expect(footnote(state({ status: null }))).toBe("");
+  });
+
+  test("live data as the connections say, before any as the service's status", () => {
+    expect(hasLiveData(state({}))).toBe(true);
+    expect(hasLiveData(state({ status: { ...status, realtime: false } }))).toBe(false);
+    expect(hasLiveData(state({ connections: [connection(30)] }))).toBe(false);
+    expect(hasLiveData(state({ connections: [connection(30), connection(40, { live: true })] }))).toBe(true);
+  });
+});
+
+describe("own position as start", () => {
+  test("is named with its accuracy and recognised as the own position, a copy of it is not", () => {
+    const endpoint = positionEndpoint({ latitude: 50.94, longitude: 6.96, accuracy: 24 } as GeolocationCoordinates);
+    expect(endpoint).toEqual({ lat: 50.94, lon: 6.96, label: "Mein Standort · ± 20 m" });
+    expect(isOwnPosition(endpoint)).toBe(true);
+    expect(isOwnPosition({ ...endpoint })).toBe(false);
+  });
+});

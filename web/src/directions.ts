@@ -1,4 +1,4 @@
-import type { RouteStep } from "./api";
+import type { Point, RouteStep } from "./api";
 
 type Signed = Pick<RouteStep, "turn" | "street" | "exit"> & Partial<Pick<RouteStep, "ref" | "towards" | "towardsRef" | "junction">>;
 
@@ -108,4 +108,15 @@ export function positionLabel(accuracy: number | null): string {
   if (accuracy === null || !Number.isFinite(accuracy) || accuracy <= 0) return "Mein Standort";
   const radius = accuracy < 1000 ? `± ${Math.max(10, Math.round(accuracy / 10) * 10)} m` : `± ${oneDecimal.format(accuracy / 1000)} km`;
   return `Mein Standort · ${radius}`;
+}
+
+/** Metres per degree of longitude at the equator, and of latitude. */
+const METRES_PER_DEGREE_LON = 111_320;
+const METRES_PER_DEGREE_LAT = 110_574;
+
+/** Metres between two points, close enough for a distance label (as the app's metersBetween). */
+export function metresBetween(a: Point, b: Point): number {
+  const x = (b.lon - a.lon) * METRES_PER_DEGREE_LON * Math.cos(((a.lat + b.lat) / 2) * (Math.PI / 180));
+  const y = (b.lat - a.lat) * METRES_PER_DEGREE_LAT;
+  return Math.hypot(x, y);
 }

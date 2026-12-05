@@ -330,3 +330,34 @@ export function shortTimeLabel(time: { kind: "now" } | { kind: "depart" | "arriv
   const day = time.wall.date === today ? "" : time.wall.date === tomorrow ? "morgen " : `${dayLabel(time.wall.date)} `;
   return `${time.kind === "depart" ? "Ab" : "An"} ${day}${time.wall.time}`;
 }
+
+/** The time choice for transit, as the app's TransitTime; a planned time keeps the wall-clock time chosen and its instant. */
+export type TransitTime = { kind: "now" } | { kind: "depart" | "arrive"; wall: Wall; at: number };
+
+/** The time choice in full, as the button's title. */
+export function timeLabel(time: TransitTime): string {
+  if (time.kind === "now") return "Abfahrt jetzt";
+  return `${time.kind === "depart" ? "Abfahrt" : "Ankunft bis"} ${dayLabel(time.wall.date)} ${time.wall.time}`;
+}
+
+/** The time form's fields as a time choice, or why they are none. */
+export function timeChoice(kind: TransitTime["kind"], wall: Wall): TransitTime | { error: string } {
+  if (kind === "now") return { kind };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(wall.date) || !/^\d{2}:\d{2}$/.test(wall.time)) return { error: "Bitte Datum und Uhrzeit angeben." };
+  try {
+    return { kind, wall, at: planningInstant(wall) };
+  } catch (error) {
+    return { error: (error as Error).message };
+  }
+}
+
+/** "Abfahrt jetzt" takes the time when the request is made. */
+export function requestedTime(time: TransitTime, now: number): { at: number; arriveBy: boolean } {
+  return time.kind === "now" ? { at: now, arriveBy: false } : { at: time.at, arriveBy: time.kind === "arrive" };
+}
+
+/** The duration of the transit field: the quickest of [connections] that runs. */
+export function quickestSeconds(connections: Connection[]): number | null {
+  const running = connections.filter((connection) => !cancelled(connection));
+  return running.length > 0 ? Math.min(...running.map((connection) => (connection.arrival - connection.departure) / 1000)) : null;
+}

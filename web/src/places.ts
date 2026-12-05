@@ -1,3 +1,5 @@
+import type { Endpoint, Place, PlaceDetails, Point } from "./api";
+
 // Same wording as the app's PlaceKinds.kt, so a hit reads alike in both.
 const placeTypes: Record<string, Record<string, string>> = {
   railway: {
@@ -123,4 +125,47 @@ const areaKinds = new Set([...Object.values(placeTypes.place), "Ort", "Straße",
 export function placeLike(endpoint: { label: string; detail?: string; hours?: string } | null): boolean {
   if (!endpoint?.label) return false;
   return endpoint.hours !== undefined || (endpoint.detail !== undefined && !areaKinds.has(endpoint.detail.split(" · ")[0]));
+}
+
+/** A place as the place view shows it: name, "kind · place", the station mark and what OSM knows about it. */
+export interface ShownPlace extends Point {
+  name: string;
+  detail: string | null;
+  station: boolean;
+  details?: PlaceDetails;
+}
+
+export const shownPlace = (place: Place): ShownPlace => ({
+  name: place.name,
+  lat: place.lat,
+  lon: place.lon,
+  station: isStation(place.category, place.type),
+  detail: [place.category ? placeKind(place.category, place.type) : null, place.locality].filter(Boolean).join(" · ") || null,
+  ...(place.details ? { details: place.details } : {}),
+});
+
+/** The place as a start or destination, keeping its kind and opening hours for the planning's line and the saved lists. */
+export const placeEndpoint = (place: ShownPlace): Endpoint => ({
+  lat: place.lat,
+  lon: place.lon,
+  label: place.name,
+  ...(place.station ? { station: true } : {}),
+  ...(place.detail ? { detail: place.detail } : {}),
+  ...(place.details?.openingHours ? { hours: place.details.openingHours } : {}),
+});
+
+/** The place view of a destination: what it was chosen with, if [chosen] is that place; else what the destination keeps. */
+export function destinationPlace(destination: Endpoint, chosen: ShownPlace | null): { place: ShownPlace; known: boolean } {
+  if (chosen && chosen.lat === destination.lat && chosen.lon === destination.lon && chosen.name === destination.label) {
+    return { place: chosen, known: true };
+  }
+  const place: ShownPlace = {
+    name: destination.label,
+    lat: destination.lat,
+    lon: destination.lon,
+    detail: destination.detail ?? null,
+    station: destination.station === true,
+    ...(destination.hours ? { details: { openingHours: destination.hours } } : {}),
+  };
+  return { place, known: false };
 }

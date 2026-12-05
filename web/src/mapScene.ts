@@ -1,4 +1,5 @@
-import { type ExpressionSpecification, type GeoJSONSource, LngLatBounds, type Map as MapLibreMap } from "maplibre-gl";
+import { type ExpressionSpecification, type GeoJSONSource, type LngLat, LngLatBounds, type Map as MapLibreMap } from "maplibre-gl";
+import type { Point } from "./api";
 import { framed, type Scene, type SceneSource, sceneSources } from "./scene";
 
 /** The part of MapLibre's map the scene uses; a stand-in in the tests. */
@@ -24,6 +25,15 @@ export interface SceneColours {
   surface: string;
   ink: string;
 }
+
+const colour = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+
+/** The page's colours (theme.css) for the scene, read anew for each scheme. */
+export const pageColours = (): SceneColours => ({
+  accent: colour("--accent", "#1f6b4a"),
+  surface: colour("--surface", "#ffffff"),
+  ink: colour("--text", "#111418"),
+});
 
 export const EMPTY_SCENE: Scene = { endpoints: [], place: null, lines: [], stops: [], transfers: [], position: null };
 
@@ -228,4 +238,11 @@ export class MapScene {
     this.#addCredits();
     this.#draw();
   }
+}
+
+export const pointOf = ({ lat, lng }: LngLat): Point => ({ lat, lon: lng });
+
+/** Flies to [center], closer if the map shows less than [zoom], never farther away. */
+export function flyCloser(map: MapLibreMap, center: [number, number], zoom: number) {
+  map.flyTo({ center, zoom: Math.max(map.getZoom(), zoom) });
 }

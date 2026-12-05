@@ -36,6 +36,27 @@ export function icon(...shapes: [string, Record<string, string>][]): SVGSVGEleme
 
 /** [found], or a clear failure at start when the page lacks what the script needs ([what], e.g. "#query"). */
 export function required<T>(found: T | null | undefined, what: string): T {
-  if (found === null || found === undefined) throw new Error(`The page has no ${what}; index.html and main.ts are out of step.`);
+  if (found === null || found === undefined) throw new Error(`The page has no ${what}; index.html and the script are out of step.`);
   return found;
 }
+
+/** An element of the page by id; a missing one stops the script at once with its name, instead of failing later on null. */
+export const element = <T extends HTMLElement>(id: string) => required(document.getElementById(id), `#${id}`) as T;
+
+export interface Action {
+  label: string;
+  run: () => void;
+}
+
+/** [text] in a message line, with an optional button. */
+export function say(box: HTMLElement, text: string, error = false, action?: Action) {
+  box.textContent = text;
+  box.classList.toggle("error", error);
+  if (action) {
+    const next = button(null, action.label);
+    next.addEventListener("click", action.run);
+    box.append(next);
+  }
+}
+
+export const retryWith = (run: () => void): Action => ({ label: "Erneut versuchen", run });

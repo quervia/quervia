@@ -132,6 +132,9 @@ export interface AnswerState {
   connections: boolean;
 }
 
+/** The line above the answer while there is one. */
+export type PlanMessage = NonNullable<AnswerView["message"]>;
+
 export interface AnswerView {
   routeCard: boolean;
   connectionsCard: boolean;

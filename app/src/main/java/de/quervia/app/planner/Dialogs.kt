@@ -25,6 +25,7 @@ import de.quervia.app.transit.planned
 import de.quervia.app.ui.OpenMaps
 import de.quervia.app.ui.inControl
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -62,6 +63,10 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
     val time = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var pickDate by rememberSaveable { mutableStateOf(false) }
+    val choose = { day: LocalDate ->
+        date = day
+        error = null
+    }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Reisezeit für ÖPNV") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()).testTag("timeDialog")) {
             for (option in TimeKind.entries) {
@@ -84,27 +89,7 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
                     color = OpenMaps.colors.muted
                 )
             } else {
-                Text("Datum", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    FilterChip(selected = date == today, onClick = {
-                        date = today
-                        error = null
-                    }, label = { Text("Heute") }, modifier = Modifier.testTag("dayToday"))
-                    FilterChip(selected = date == today.plusDays(1), onClick = {
-                        date = today.plusDays(1)
-                        error = null
-                    }, label = { Text("Morgen") }, modifier = Modifier.testTag("dayTomorrow"))
-                }
-                TextButton(onClick = {
-                    pickDate = true
-                }, modifier = Modifier.testTag("pickDate")) { Text("${dayLabel(date, year = true)} · anderes Datum wählen") }
-                Text("Uhrzeit (Ortszeit Europe/Berlin)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
-                TimeInput(time, Modifier.testTag("timeInput"))
-                Text(
-                    "Sollfahrplan: Verbindungen gibt es nur im geladenen Fahrplanzeitraum.",
-                    style = OpenMaps.type.label.inControl(),
-                    color = OpenMaps.colors.muted
-                )
+                DateAndTime(today, date, choose, pick = { pickDate = true }, time)
             }
             error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp).testTag("timeError")) }
         }
@@ -113,19 +98,49 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
             error = onChoose(kind, date.atTime(time.hour, time.minute))
         }, modifier = Modifier.testTag("confirmTime")) { Text("Übernehmen") }
     }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
-    if (pickDate) {
-        // The date picker works on UTC midnight millis; only the calendar date is taken from it.
-        val picker = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-        DatePickerDialog(onDismissRequest = { pickDate = false }, confirmButton = {
-            TextButton(onClick = {
-                picker.selectedDateMillis?.let {
-                    date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
-                    error = null
-                }
-                pickDate = false
-            }, modifier = Modifier.testTag("confirmDate")) { Text("OK") }
-        }, dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Abbrechen") } }) {
-            DatePicker(picker)
-        }
+    if (pickDate) PickDateDialog(date, choose, close = { pickDate = false })
+}
+
+/** The day, today, tomorrow or one picked from the calendar, and the time of a planned departure or arrival. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DateAndTime(today: LocalDate, date: LocalDate, choose: (LocalDate) -> Unit, pick: () -> Unit, time: TimePickerState) {
+    Text("Datum", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(
+            selected = date == today,
+            onClick = { choose(today) },
+            label = { Text("Heute") },
+            modifier = Modifier.testTag("dayToday")
+        )
+        FilterChip(
+            selected = date == today.plusDays(1),
+            onClick = { choose(today.plusDays(1)) },
+            label = { Text("Morgen") },
+            modifier = Modifier.testTag("dayTomorrow")
+        )
+    }
+    TextButton(onClick = pick, modifier = Modifier.testTag("pickDate")) { Text("${dayLabel(date, year = true)} · anderes Datum wählen") }
+    Text("Uhrzeit (Ortszeit Europe/Berlin)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+    TimeInput(time, Modifier.testTag("timeInput"))
+    Text(
+        "Sollfahrplan: Verbindungen gibt es nur im geladenen Fahrplanzeitraum.",
+        style = OpenMaps.type.label.inControl(),
+        color = OpenMaps.colors.muted
+    )
+}
+
+/** The calendar for another day. It works on UTC midnight millis; only the calendar date is taken from it. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PickDateDialog(date: LocalDate, choose: (LocalDate) -> Unit, close: () -> Unit) {
+    val picker = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(onDismissRequest = close, confirmButton = {
+        TextButton(onClick = {
+            picker.selectedDateMillis?.let { choose(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+            close()
+        }, modifier = Modifier.testTag("confirmDate")) { Text("OK") }
+    }, dismissButton = { TextButton(onClick = close) { Text("Abbrechen") } }) {
+        DatePicker(picker)
     }
 }

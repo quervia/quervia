@@ -3,21 +3,14 @@ package de.quervia.app.planner
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -33,9 +26,9 @@ import de.quervia.app.transit.ConnectionRow
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PendingRow
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.dayLabel
-import de.quervia.app.transit.description
 import de.quervia.app.transit.label
 import de.quervia.app.transit.punctuality
 import de.quervia.app.transit.timetableNotice
@@ -99,192 +92,84 @@ internal fun ConnectionList(
                     state.error != null -> Box(Modifier.padding(horizontal = 16.dp)) {
                         PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
                     }
-                    connections != null -> {
-                        // The shown connection, the opened or else the first that runs: when one gets there.
-                        state.shownConnection?.arrival?.takeIf {
-                            !arrivalInLine
-                        }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
-                        val day = state.requestedAt?.toInstant()
-                        val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
-                        // The tint links the row to the map strip; with a single row there is nothing to tell apart.
-                        val shown = state.shownConnection.takeIf { connections.size + suggestions.size > 1 }
-                        val liveColumn = (connections + suggestions).any { it.punctuality() != null }
-                        connections.forEachIndexed { index, connection ->
-                            ConnectionRow(connection, day, shown == connection, liveColumn) { model.toggleConnection(index) }
-                        }
-                        // Bike & Ride and the rental bicycle are asked after the connections;
-                        // at the end of them their late answers move nothing.
-                        if (state.bikeAndRideLoading) {
-                            PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn)
-                        } else {
-                            state.suggestion?.let { suggestion ->
-                                Box(Modifier.testTag("bikeAndRideSuggestion")) {
-                                    ConnectionRow(suggestion, day, shown == suggestion, liveColumn) { model.toggleConnection(SUGGESTION) }
-                                }
-                            }
-                        }
-                        if (state.rentalLoading) {
-                            PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn)
-                        } else {
-                            state.rentalSuggestion?.let { suggestion ->
-                                val systems = suggestion.legs.mapNotNull { it.rental?.system }.distinct().joinToString(", ")
-                                Box(Modifier.testTag("rentalSuggestion")) {
-                                    ConnectionRow(
-                                        suggestion,
-                                        day,
-                                        shown == suggestion,
-                                        liveColumn,
-                                        note = systems.takeIf { it.isNotEmpty() }?.let { "Braucht ein Konto bei $it." },
-                                        noteTag = "rentalSystems"
-                                    ) {
-                                        model.toggleConnection(RENTAL_SUGGESTION)
-                                    }
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = colors.line)
-                        PageButton(PageDirection.LATER, state, model::loadMore)
-                    }
+                    connections != null -> ConnectionRows(state, model, connections, arrivalInLine)
                 }
-                Column(Modifier.padding(horizontal = 16.dp)) {
-                    Spacer(Modifier.height(16.dp))
-                    if (state.error?.recovery != Recovery.RETRY) {
-                        OutlinedButton(
-                            onClick = model::retry,
-                            enabled = !state.loading,
-                            shape = RoundedCornerShape(26.dp),
-                            border = BorderStroke(1.dp, colors.control),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("planRoute")
-                        ) {
-                            Text("Verbindungen aktualisieren", color = colors.text)
-                        }
-                    }
-                    SheetFooter(state, model.now(), settings)
-                }
+                ListFooter(state, model, settings)
             }
         }
     }
 }
 
 /**
- * The line above the connections: the time ("Ab jetzt"), "Nur Nahverkehr" and, once there are connections, [earlier] on the right.
- * [oneLine] in the column beside the map: the line never wraps, the two chips scroll sideways and "Früher" stays at the right.
+ * The connections, then Bike & Ride and the rental bicycle, which are asked after them; at the end of the list their late answers
+ * move nothing.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun TransitHeader(
-    state: PlannerState,
-    now: ZonedDateTime,
-    setRegionalOnly: (Boolean) -> Unit,
-    changeTime: () -> Unit,
-    earlier: (@Composable () -> Unit)? = null,
-    oneLine: Boolean = false
-) {
+private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connections: List<TransitConnection>, arrivalInLine: Boolean) {
     val colors = OpenMaps.colors
-    val chips: @Composable () -> Unit = {
-        // Mode, date and time stay visible in short; tapping opens the time dialog. Read out in full.
-        OutlinedButton(
-            onClick = changeTime,
-            shape = RoundedCornerShape(20.dp),
-            border = BorderStroke(1.dp, colors.control),
-            contentPadding = PaddingValues(horizontal = 14.dp),
-            modifier = Modifier.heightIn(min = 44.dp).testTag("transitTime")
-        ) {
-            val description = state.time.description()
-            Text(
-                state.time.label(now.withZoneSameInstant(PlanningZone).toLocalDate()),
-                fontWeight = FontWeight.SemiBold,
-                color = colors.text,
-                maxLines = 1,
-                modifier = Modifier.semantics { contentDescription = description }
-            )
-            Spacer(Modifier.width(6.dp))
-            Icon(Glyphs.ChevronDown, contentDescription = "ändern", tint = colors.text, modifier = Modifier.size(16.dp))
-        }
-        if (state.offersRegionalOnly) {
-            FilterChip(
-                selected = state.regionalOnly,
-                onClick = { setRegionalOnly(!state.regionalOnly) },
-                label = { Text("Nur Nahverkehr", maxLines = 1) },
-                leadingIcon = if (state.regionalOnly) {
-                    { Icon(Glyphs.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                } else {
-                    null
-                },
-                border = FilterChipDefaults.filterChipBorder(enabled = true, selected = state.regionalOnly, borderColor = colors.control),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.heightIn(min = 44.dp).testTag("regionalOnly")
-            )
-        }
+    // The shown connection, the opened or else the first that runs: when one gets there.
+    state.shownConnection?.arrival?.takeIf {
+        !arrivalInLine
+    }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
+    val day = state.requestedAt?.toInstant()
+    val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
+    // The tint links the row to the map strip; with a single row there is nothing to tell apart.
+    val shown = state.shownConnection.takeIf { connections.size + suggestions.size > 1 }
+    val liveColumn = (connections + suggestions).any { it.punctuality() != null }
+    connections.forEachIndexed { index, connection ->
+        ConnectionRow(connection, day, shown == connection, liveColumn) { model.toggleConnection(index) }
     }
-    if (oneLine) {
-        Row(Modifier.fillMaxWidth().testTag("transitHeaderLine"), verticalAlignment = Alignment.CenterVertically) {
-            val chipScroll = rememberScrollState()
-            val fade = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
-            // Cut at "Früher", the chips fade out, so the cut reads as more to scroll to, not as a broken edge.
-            Row(
-                Modifier.weight(1f).graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
-                    .drawWithContent {
-                        drawContent()
-                        if (chipScroll.canScrollForward) {
-                            drawRect(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    listOf(androidx.compose.ui.graphics.Color.Transparent, androidx.compose.ui.graphics.Color.Black),
-                                    startX = size.width - fade,
-                                    endX = size.width
-                                ),
-                                blendMode = androidx.compose.ui.graphics.BlendMode.DstOut
-                            )
-                        }
-                    }
-                    .horizontalScroll(chipScroll),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) { chips() }
-            if (earlier != null) {
-                Spacer(Modifier.width(8.dp))
-                earlier()
+    if (state.bikeAndRideLoading) {
+        PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn)
+    } else {
+        state.suggestion?.let { suggestion ->
+            Box(Modifier.testTag("bikeAndRideSuggestion")) {
+                ConnectionRow(suggestion, day, shown == suggestion, liveColumn) { model.toggleConnection(SUGGESTION) }
             }
         }
+    }
+    if (state.rentalLoading) {
+        PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn)
     } else {
-        FlowRow(
-            Modifier.fillMaxWidth().testTag("transitHeaderLine"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            itemVerticalAlignment = Alignment.CenterVertically
-        ) {
-            chips()
-            if (earlier != null) Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { earlier() }
+        state.rentalSuggestion?.let { suggestion ->
+            val systems = suggestion.legs.mapNotNull { it.rental?.system }.distinct().joinToString(", ")
+            Box(Modifier.testTag("rentalSuggestion")) {
+                ConnectionRow(
+                    suggestion,
+                    day,
+                    shown == suggestion,
+                    liveColumn,
+                    note = systems.takeIf { it.isNotEmpty() }?.let { "Braucht ein Konto bei $it." },
+                    noteTag = "rentalSystems"
+                ) {
+                    model.toggleConnection(RENTAL_SUGGESTION)
+                }
+            }
         }
     }
-    state.pageNotice?.takeIf { earlier != null && it.direction == PageDirection.EARLIER }?.let {
-        Text(
-            it.text,
-            style = OpenMaps.type.note,
-            color = colors.muted,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("pageNotice"),
-            textAlign = TextAlign.End
-        )
+    HorizontalDivider(color = colors.line)
+    PageButton(PageDirection.LATER, state, model::loadMore)
+}
+
+/** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */
+@Composable
+private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: () -> Unit) {
+    val colors = OpenMaps.colors
+    Column(Modifier.padding(horizontal = 16.dp)) {
+        Spacer(Modifier.height(16.dp))
+        if (state.error?.recovery != Recovery.RETRY) {
+            OutlinedButton(
+                onClick = model::retry,
+                enabled = !state.loading,
+                shape = RoundedCornerShape(26.dp),
+                border = BorderStroke(1.dp, colors.control),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("planRoute")
+            ) {
+                Text("Verbindungen aktualisieren", color = colors.text)
+            }
+        }
+        SheetFooter(state, model.now(), settings)
     }
-    if (state.regionalOnly) {
-        Text(
-            "Ohne Fernverkehr wie ICE, EC, FlixTrain und Nachtzüge – für das Deutschlandticket.",
-            style = OpenMaps.type.label,
-            color = colors.muted,
-            modifier = Modifier.padding(top = 6.dp).testTag("regionalOnlyNote")
-        )
-    }
-    // An expired or not yet valid timetable explains missing connections, so it stays above them; the rest is in the footer.
-    timetableNotice(state.dataStatus, now.withZoneSameInstant(PlanningZone).toLocalDate())?.takeIf { it.warning }?.let { notice ->
-        Text(
-            notice.text,
-            style = OpenMaps.type.label,
-            color = colors.warn,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 10.dp).testTag("timetableStatus")
-        )
-    }
-    Spacer(Modifier.height(8.dp))
 }
 
 @Composable

@@ -1,0 +1,208 @@
+package de.quervia.app.guidance
+
+import android.app.Activity
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import de.quervia.app.transit.asColor
+import de.quervia.app.transit.lineColors
+import de.quervia.app.ui.FittingText
+import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.OpenMaps
+
+/** The head's colours: in a vehicle its line's, with a fine edge below a very light one; else the ink banner. */
+private class HeadTint(val background: Color, val content: Color, val edged: Boolean)
+
+@Composable
+private fun headTint(head: GuidanceTop): HeadTint {
+    val colors = OpenMaps.colors
+    val line = (head as? GuidanceTop.Stage)?.ride?.lineColors()
+    return HeadTint(
+        background = line?.background?.asColor() ?: colors.banner,
+        content = line?.content?.asColor() ?: Color.White,
+        edged = line?.edged(colors.dark) == true
+    )
+}
+
+/**
+ * The step at the top lies under the status bar, so its symbols take the colour of the head's text. Across, the status bar runs
+ * over the column's surface and the map: its symbols follow the design there, as in the planning.
+ */
+@Composable
+internal fun StatusBarSymbols(head: GuidanceTop, wide: Boolean) {
+    val colors = OpenMaps.colors
+    val view = LocalView.current
+    val bars = remember(view) { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) } }
+    val barsBefore = remember(bars) { bars?.isAppearanceLightStatusBars }
+    DisposableEffect(bars) {
+        onDispose { if (bars != null && barsBefore != null) bars.isAppearanceLightStatusBars = barsBefore }
+    }
+    val darkSymbols = headTint(head).content.luminance() < .5f
+    SideEffect { bars?.isAppearanceLightStatusBars = if (wide) !colors.dark else darkSymbols }
+}
+
+/**
+ * The step fixed at the top edge and under the status bar: ink by day, a muted grey at night so it does not glare; in a vehicle
+ * the line's colour. Across it heads the column, one size [larger] while the column leaves the rows room for it.
+ */
+@Composable
+internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
+    val head = guidance.guide.head
+    val tint = headTint(head)
+    val wide = guidance.wide
+    Column(Modifier.fillMaxWidth().onSizeChanged { guidance.layout.head = it.height }.testTag("maneuver")) {
+        Surface(shape = RectangleShape, color = tint.background, contentColor = tint.content, modifier = Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.then(if (wide) Modifier else Modifier.statusBarsPadding())
+                    .padding(start = 16.dp + guidance.startInset(), end = 16.dp, top = 12.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                val normal = OpenMaps.type.display.copy(fontWeight = FontWeight.Bold)
+                val largerStyle = OpenMaps.type.displayWide.copy(fontWeight = FontWeight.Bold)
+                HeadMain(head, if (larger) listOf(largerStyle, normal) else listOf(normal))
+                HeadLine(head)
+            }
+        }
+        if (tint.edged) HorizontalDivider(color = OpenMaps.colors.edge)
+    }
+}
+
+/** In a vehicle the colour and the line's number say enough; on foot and by bicycle the symbol tells how. */
+private fun headGlyph(head: GuidanceTop): ImageVector? = when (head) {
+    GuidanceTop.Waiting -> Glyphs.Locate
+    is GuidanceTop.Arrived -> Glyphs.turn(head.turn)
+    is GuidanceTop.Step -> Glyphs.turn(head.turn)
+    is GuidanceTop.Stage -> when (head.symbol) {
+        null -> null
+        StageSymbol.ARRIVE -> Glyphs.Arrive
+        StageSymbol.BICYCLE -> Glyphs.Bicycle
+        // On foot to the stop: a person walking, not the symbol of "Zur Position".
+        StageSymbol.WALK -> Glyphs.Walk
+    }
+}
+
+/** The symbol and the large line of the head: the distance, the stage, or where the guidance stands. */
+@Composable
+private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        headGlyph(head)?.let { Icon(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
+        when (head) {
+            is GuidanceTop.Stage -> FittingText(
+                head.large,
+                large,
+                Modifier.testTag("maneuverDistance")
+                    .then(head.spoken?.let { spoken -> Modifier.semantics { contentDescription = spoken } } ?: Modifier)
+            )
+            GuidanceTop.Waiting -> Text(
+                "Warte auf Standort …",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag("maneuverText")
+            )
+            is GuidanceTop.Arrived -> Text(
+                "Ziel erreicht",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag("maneuverText")
+            )
+            is GuidanceTop.Step -> FittingText(head.distance, large, Modifier.testTag("maneuverDistance"))
+        }
+    }
+}
+
+/** The line below: the instruction, the destination reached, or the vehicle and its line. */
+@Composable
+private fun HeadLine(head: GuidanceTop) {
+    when (head) {
+        // The pill reads out as the vehicle and its line, the text after it on its own.
+        is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                head.ride?.let { HeadPill(it) }
+                Text(head.line, style = OpenMaps.type.time, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("maneuverText"))
+            }
+        }
+        GuidanceTop.Waiting -> Unit
+        is GuidanceTop.Arrived -> head.destination?.let { Text(it, style = OpenMaps.type.time, fontWeight = FontWeight.Medium) }
+        is GuidanceTop.Step -> Text(
+            head.instruction,
+            style = OpenMaps.type.time,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.testTag("maneuverText")
+        )
+    }
+}
+
+/**
+ * Below the head, rows on the surface instead of cards over the map: what comes then, and what the rider should know. Across, the
+ * stops in the vehicle stand one below the other, in the [room] the other rows leave between head and foot. Upright the message
+ * stands among the rows ([withMessage]); across it stands fixed below the head, outside the rows that scroll.
+ */
+@Composable
+internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Boolean) {
+    val navigation = guidance.navigation
+    val layout = guidance.layout
+    val transit = navigation.transit
+    val then = guidance.guide.then
+    if (transit != null && navigation.connection != null) {
+        if (!navigation.arrived) {
+            Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
+                TransitStageRow(
+                    navigation.connection,
+                    transit,
+                    guidance.now,
+                    vertical = guidance.wide,
+                    stopsRoom = room - (layout.rows - layout.stops),
+                    stopsHeight = { layout.stops = it }
+                )
+            }
+        }
+    } else if (then != null) {
+        GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
+            Text("Dann", style = OpenMaps.type.body, fontWeight = FontWeight.Medium)
+            Icon(Glyphs.turn(then.turn), contentDescription = then.instruction, modifier = Modifier.size(20.dp))
+            Text(then.after, style = OpenMaps.type.body, fontWeight = FontWeight.Medium)
+        }
+    }
+    if (guidance.guide.notificationsOff) {
+        GuidanceRow {
+            Text(
+                "Benachrichtigungen sind aus: Die Navigation läuft auch bei ausgeschaltetem Bildschirm weiter, " +
+                    "zeigt sich dann aber nicht in der Statusleiste.",
+                style = OpenMaps.type.bodySmall,
+                modifier = Modifier.testTag("notificationsOff")
+            )
+        }
+    }
+    if (withMessage) GuidanceMessageBlock(guidance, compact = false)
+    // What keeps the guidance from working as it should is a warning: no position, off the route, no voice.
+    guidance.guide.warnings.forEach { WarningRow(it, "navigationNotice") }
+    if (layout.noPosition > 0) WarningRow("Gerade kein Standort.", "noPositionNotice")
+}
+
+@Composable
+private fun WarningRow(text: String, tag: String) {
+    GuidanceRow {
+        Text(
+            text,
+            style = OpenMaps.type.bodySmall,
+            fontWeight = FontWeight.SemiBold,
+            color = OpenMaps.colors.warn,
+            modifier = Modifier.testTag(tag)
+        )
+    }
+}

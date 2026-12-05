@@ -2,7 +2,6 @@ package de.quervia.app.planner
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -26,6 +25,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
@@ -253,15 +253,7 @@ internal fun RoutePanel(
     modifier: Modifier = Modifier
 ) {
     val colors = OpenMaps.colors
-    // Keyed, so the notes stay open when a rotation moves the panel between the layouts.
-    var notesOpen by rememberSaveable(key = "routeNotes") { mutableStateOf(false) }
-    // Opened by a tap, the notes are scrolled into view: across, the panel is low and they would fold out below its edge, with
-    // nothing to see but the arrow turning. Notes that a new screen keeps open leave the panel where it was.
-    val notesTapped = remember { booleanArrayOf(false) }
-    val notesView = remember { BringIntoViewRequester() }
-    var toggleHeight by remember { mutableIntStateOf(0) }
     var panelHeight by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
     // Upright the panel may take half the screen; across, the map would be left a sliver, so it stops at a quarter. In the
     // column beside the map it takes the column's height below the header.
     val height = if (column) {
@@ -303,90 +295,113 @@ internal fun RoutePanel(
                     Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
                 }
                 state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                route != null -> {
-                    val now = model.now()
-                    val arrival = now.plusSeconds(route.seconds.toLong()).withZoneSameInstant(PlanningZone)
-                    Text(
-                        durationLabel(route.seconds),
-                        style = OpenMaps.type.display,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.testTag("routeDuration")
-                    )
-                    Row(Modifier.padding(top = 2.dp)) {
-                        Text(
-                            distanceLabel(route.meters),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.muted,
-                            modifier = Modifier.testTag("routeDistance")
-                        )
-                        // Long car routes can end the next day.
-                        Text(
-                            " · an ${clock(arrival.toInstant(), now.toInstant())}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = colors.muted,
-                            modifier = Modifier.testTag("routeArrival")
-                        )
-                    }
-                    // The line to the place says it instead, where it is shown.
-                    if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
-                    Button(
-                        onClick = { navigate(null) },
-                        shape = RoundedCornerShape(26.dp),
-                        modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp).testTag("startNavigation")
-                    ) {
-                        Icon(Glyphs.Go, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text("Begleiten", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                route != null -> RouteResult(state, route, model.now(), navigate, arrivalInLine)
+            }
+            RouteNotes(state, model, settings, panelHeight = { panelHeight })
+        }
+    }
+}
+
+/** The bicycle or car route: duration, distance and arrival, and "Begleiten". */
+@Composable
+private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, navigate: (Int?) -> Unit, arrivalInLine: Boolean) {
+    val colors = OpenMaps.colors
+    val arrival = now.plusSeconds(route.seconds.toLong()).withZoneSameInstant(PlanningZone)
+    Text(
+        durationLabel(route.seconds),
+        style = OpenMaps.type.display,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.testTag("routeDuration")
+    )
+    Row(Modifier.padding(top = 2.dp)) {
+        Text(
+            distanceLabel(route.meters),
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.muted,
+            modifier = Modifier.testTag("routeDistance")
+        )
+        // Long car routes can end the next day.
+        Text(
+            " · an ${clock(arrival.toInstant(), now.toInstant())}",
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.muted,
+            modifier = Modifier.testTag("routeArrival")
+        )
+    }
+    // The line to the place says it instead, where it is shown.
+    if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
+    Button(
+        onClick = { navigate(null) },
+        shape = RoundedCornerShape(26.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp).testTag("startNavigation")
+    ) {
+        Icon(Glyphs.Go, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(10.dp))
+        Text("Begleiten", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/**
+ * "Hinweise", folded out below the route: recalculating and the data's state. [panelHeight] is the panel's current height, read
+ * when the notes are placed.
+ */
+@Composable
+private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: () -> Unit, panelHeight: () -> Int) {
+    val colors = OpenMaps.colors
+    // Keyed, so the notes stay open when a rotation moves the panel between the layouts.
+    var notesOpen by rememberSaveable(key = "routeNotes") { mutableStateOf(false) }
+    // Opened by a tap, the notes are scrolled into view: across, the panel is low and they would fold out below its edge, with
+    // nothing to see but the arrow turning. Notes that a new screen keeps open leave the panel where it was.
+    val notesTapped = remember { booleanArrayOf(false) }
+    val notesView = remember { BringIntoViewRequester() }
+    var toggleHeight by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    TextButton(
+        onClick = {
+            notesOpen = !notesOpen
+            notesTapped[0] = notesOpen
+        },
+        modifier = Modifier.heightIn(min = 48.dp).onSizeChanged { toggleHeight = it.height }.testTag("routeNotes")
+            .semantics { stateDescription = if (notesOpen) "aufgeklappt" else "zugeklappt" },
+        contentPadding = PaddingValues(horizontal = 0.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = colors.muted)
+    ) {
+        Text("Hinweise", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.width(4.dp))
+        Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
+    }
+    // Asked once they are placed: before that the request finds no bounds and nothing scrolls. "Hinweise" comes into
+    // view with them and stays at the top where the notes are higher than the panel. Where it would take more than half of
+    // the panel, e.g. across with a large font, the notes come first and it scrolls away above them.
+    if (notesOpen) {
+        Column(
+            Modifier.fillMaxWidth()
+                .bringIntoViewRequester(notesView).onPlaced { notes ->
+                    if (notesTapped[0]) {
+                        notesTapped[0] = false
+                        val panel = panelHeight()
+                        val top = if (panel == 0 || 2 * toggleHeight <= panel) -toggleHeight else 0
+                        val bottom = if (panel == 0) notes.size.height else minOf(notes.size.height, top + panel)
+                        scope.launch {
+                            notesView.bringIntoView(
+                                Rect(0f, top.toFloat(), notes.size.width.toFloat(), bottom.toFloat())
+                            )
+                        }
                     }
                 }
-            }
-            TextButton(
-                onClick = {
-                    notesOpen = !notesOpen
-                    notesTapped[0] = notesOpen
-                },
-                modifier = Modifier.heightIn(min = 48.dp).onSizeChanged { toggleHeight = it.height }.testTag("routeNotes")
-                    .semantics { stateDescription = if (notesOpen) "aufgeklappt" else "zugeklappt" },
-                contentPadding = PaddingValues(horizontal = 0.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = colors.muted)
-            ) {
-                Text("Hinweise", style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.width(4.dp))
-                Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
-            }
-            // Asked once they are placed: before that the request finds no bounds and nothing scrolls. "Hinweise" comes into
-            // view with them and stays at the top where the notes are higher than the panel. Where it would take more than half of
-            // the panel, e.g. across with a large font, the notes come first and it scrolls away above them.
-            if (notesOpen) {
-                Column(
-                    Modifier.fillMaxWidth()
-                        .bringIntoViewRequester(notesView).onPlaced { notes ->
-                            if (notesTapped[0]) {
-                                notesTapped[0] = false
-                                val top = if (panelHeight == 0 || 2 * toggleHeight <= panelHeight) -toggleHeight else 0
-                                val bottom = if (panelHeight == 0) notes.size.height else minOf(notes.size.height, top + panelHeight)
-                                scope.launch {
-                                    notesView.bringIntoView(
-                                        Rect(0f, top.toFloat(), notes.size.width.toFloat(), bottom.toFloat())
-                                    )
-                                }
-                            }
-                        }
+        ) {
+            if (state.complete && state.error?.recovery != Recovery.RETRY) {
+                OutlinedButton(
+                    onClick = model::retry,
+                    enabled = !state.loading,
+                    shape = RoundedCornerShape(26.dp),
+                    border = BorderStroke(1.dp, colors.control),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("planRoute")
                 ) {
-                    if (state.complete && state.error?.recovery != Recovery.RETRY) {
-                        OutlinedButton(
-                            onClick = model::retry,
-                            enabled = !state.loading,
-                            shape = RoundedCornerShape(26.dp),
-                            border = BorderStroke(1.dp, colors.control),
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("planRoute")
-                        ) {
-                            Text("Route neu berechnen", color = colors.text)
-                        }
-                    }
-                    SheetFooter(state, model.now(), settings)
+                    Text("Route neu berechnen", color = colors.text)
                 }
             }
+            SheetFooter(state, model.now(), settings)
         }
     }
 }

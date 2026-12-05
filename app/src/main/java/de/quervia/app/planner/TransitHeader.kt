@@ -1,0 +1,167 @@
+package de.quervia.app.planner
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import de.quervia.app.data.label
+import de.quervia.app.transit.PageDirection
+import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.description
+import de.quervia.app.transit.label
+import de.quervia.app.transit.timetableNotice
+import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.OpenMaps
+import java.time.LocalDate
+import java.time.ZonedDateTime
+
+/**
+ * The line above the connections: the time ("Ab jetzt"), "Nur Nahverkehr" and, once there are connections, [earlier] on the right.
+ * [oneLine] in the column beside the map: the line never wraps, the two chips scroll sideways and "Früher" stays at the right.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun TransitHeader(
+    state: PlannerState,
+    now: ZonedDateTime,
+    setRegionalOnly: (Boolean) -> Unit,
+    changeTime: () -> Unit,
+    earlier: (@Composable () -> Unit)? = null,
+    oneLine: Boolean = false
+) {
+    val today = now.withZoneSameInstant(PlanningZone).toLocalDate()
+    if (oneLine) {
+        Row(Modifier.fillMaxWidth().testTag("transitHeaderLine"), verticalAlignment = Alignment.CenterVertically) {
+            FadingChipLine(Modifier.weight(1f)) { TransitChips(state, today, setRegionalOnly, changeTime) }
+            if (earlier != null) {
+                Spacer(Modifier.width(8.dp))
+                earlier()
+            }
+        }
+    } else {
+        FlowRow(
+            Modifier.fillMaxWidth().testTag("transitHeaderLine"),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically
+        ) {
+            TransitChips(state, today, setRegionalOnly, changeTime)
+            if (earlier != null) Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { earlier() }
+        }
+    }
+    TransitHeaderNotes(state, today, earlier != null)
+}
+
+/** The time ("Ab jetzt") and "Nur Nahverkehr". */
+@Composable
+private fun TransitChips(state: PlannerState, today: LocalDate, setRegionalOnly: (Boolean) -> Unit, changeTime: () -> Unit) {
+    val colors = OpenMaps.colors
+    // Mode, date and time stay visible in short; tapping opens the time dialog. Read out in full.
+    OutlinedButton(
+        onClick = changeTime,
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, colors.control),
+        contentPadding = PaddingValues(horizontal = 14.dp),
+        modifier = Modifier.heightIn(min = 44.dp).testTag("transitTime")
+    ) {
+        val description = state.time.description()
+        Text(
+            state.time.label(today),
+            fontWeight = FontWeight.SemiBold,
+            color = colors.text,
+            maxLines = 1,
+            modifier = Modifier.semantics { contentDescription = description }
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(Glyphs.ChevronDown, contentDescription = "ändern", tint = colors.text, modifier = Modifier.size(16.dp))
+    }
+    if (state.offersRegionalOnly) {
+        FilterChip(
+            selected = state.regionalOnly,
+            onClick = { setRegionalOnly(!state.regionalOnly) },
+            label = { Text("Nur Nahverkehr", maxLines = 1) },
+            leadingIcon = if (state.regionalOnly) {
+                { Icon(Glyphs.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            } else {
+                null
+            },
+            border = FilterChipDefaults.filterChipBorder(enabled = true, selected = state.regionalOnly, borderColor = colors.control),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.heightIn(min = 44.dp).testTag("regionalOnly")
+        )
+    }
+}
+
+/** The notes below the line: where no earlier connections are, "Nur Nahverkehr" explained, and a timetable out of date. */
+@Composable
+private fun TransitHeaderNotes(state: PlannerState, today: LocalDate, withEarlier: Boolean) {
+    val colors = OpenMaps.colors
+    state.pageNotice?.takeIf { withEarlier && it.direction == PageDirection.EARLIER }?.let {
+        Text(
+            it.text,
+            style = OpenMaps.type.note,
+            color = colors.muted,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("pageNotice"),
+            textAlign = TextAlign.End
+        )
+    }
+    if (state.regionalOnly) {
+        Text(
+            "Ohne Fernverkehr wie ICE, EC, FlixTrain und Nachtzüge – für das Deutschlandticket.",
+            style = OpenMaps.type.label,
+            color = colors.muted,
+            modifier = Modifier.padding(top = 6.dp).testTag("regionalOnlyNote")
+        )
+    }
+    // An expired or not yet valid timetable explains missing connections, so it stays above them; the rest is in the footer.
+    timetableNotice(state.dataStatus, today)?.takeIf { it.warning }?.let { notice ->
+        Text(
+            notice.text,
+            style = OpenMaps.type.label,
+            color = colors.warn,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(top = 10.dp).testTag("timetableStatus")
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+/** Chips in a line that scrolls sideways; cut at its end, they fade out, so the cut reads as more to scroll to, not as a broken edge. */
+@Composable
+private fun FadingChipLine(modifier: Modifier, chips: @Composable () -> Unit) {
+    val chipScroll = rememberScrollState()
+    val fade = with(LocalDensity.current) { 24.dp.toPx() }
+    Row(
+        modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                if (chipScroll.canScrollForward) {
+                    drawRect(
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = size.width - fade, endX = size.width),
+                        blendMode = BlendMode.DstOut
+                    )
+                }
+            }
+            .horizontalScroll(chipScroll),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) { chips() }
+}

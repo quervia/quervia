@@ -1,31 +1,18 @@
 package de.quervia.app.planner
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
@@ -40,117 +27,7 @@ import java.util.Locale
 
 internal val PointSelection.label get() = if (this == PointSelection.START) "Start" else "Ziel"
 
-private val PointSelection.fieldTag get() = if (this == PointSelection.START) "startField" else "destinationField"
-
-private const val MAX_SEARCH_LENGTH = 200
-
 internal fun Endpoint.fieldText() = label ?: String.format(Locale.ROOT, "Kartenpunkt · %.4f, %.4f", point.latitude, point.longitude)
-
-@Composable
-internal fun SearchField(
-    target: PointSelection,
-    endpoint: Endpoint?,
-    active: Boolean,
-    pill: Boolean = false,
-    query: String? = null,
-    shown: String? = null,
-    onFocus: () -> Unit,
-    onType: (String) -> Unit,
-    onSearch: (String) -> Unit
-) {
-    val colors = OpenMaps.colors
-    val label = target.label
-    val tag = target.fieldTag
-    // The place view replaces the bar for a while; coming back to the hits, the field shows what was searched.
-    // [shown] names the place open below the field; when it closes, the field shows the search again.
-    var value by rememberSaveable(endpoint, shown, stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(endpoint?.fieldText() ?: shown ?: query.orEmpty()))
-    }
-    val text = value.text
-    // Tapping a field that holds a chosen point selects its text, so typing replaces it; the tap's own cursor comes after.
-    var selectOnFocus by remember { mutableStateOf(false) }
-    val keyboard = LocalSoftwareKeyboardController.current
-    val searchable = text.trim().length >= 2
-    val submit = {
-        if (searchable) {
-            keyboard?.hide()
-            onSearch(text)
-        }
-    }
-    TextField(
-        value = value,
-        onValueChange = { next ->
-            val typed = next.text.filterNot(Char::isISOControl).take(MAX_SEARCH_LENGTH)
-            when {
-                selectOnFocus && typed == text -> {
-                    value = next.copy(selection = TextRange(0, text.length))
-                }
-                typed == next.text -> {
-                    value = next
-                }
-                else -> {
-                    value = TextFieldValue(typed, TextRange(typed.length))
-                }
-            }
-            selectOnFocus = false
-            if (typed != text) onType(typed)
-        },
-        modifier = Modifier.fillMaxWidth().testTag(tag).onFocusChanged {
-            if (it.isFocused) {
-                onFocus()
-                if (endpoint != null && text.isNotEmpty()) {
-                    value = value.copy(selection = TextRange(0, text.length))
-                    selectOnFocus = true
-                }
-            } else {
-                selectOnFocus = false
-            }
-        },
-        label = {
-            Text(
-                when {
-                    active -> "$label · Suche oder Karte"
-                    // The start screen's bar keeps its question while typing.
-                    pill || target == PointSelection.DESTINATION && text.isEmpty() -> "Wohin?"
-                    else -> label
-                }
-            )
-        },
-        placeholder = { Text("Adresse, Ort oder Haltestelle") },
-        // The start screen's bar draws the magnifier or the back arrow beside the field.
-        leadingIcon = if (pill) {
-            null
-        } else {
-            {
-                val dot = if (active) colors.accent else colors.muted
-                Box(
-                    Modifier.size(12.dp).then(
-                        if (target == PointSelection.DESTINATION) {
-                            Modifier.background(dot, RoundedCornerShape(6.dp))
-                        } else {
-                            Modifier.border(2.dp, dot, RoundedCornerShape(6.dp))
-                        }
-                    )
-                )
-            }
-        },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { submit() }),
-        trailingIcon = {
-            if (pill && !searchable) return@TextField
-            IconButton(onClick = submit, enabled = searchable, modifier = Modifier.testTag("${tag}Search")) {
-                Icon(Glyphs.Search, contentDescription = "$label suchen", tint = if (searchable) colors.text else colors.line)
-            }
-        },
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            focusedLabelColor = colors.accent, unfocusedLabelColor = colors.muted, cursorColor = colors.accent,
-            focusedTextColor = colors.text, unfocusedTextColor = colors.text
-        )
-    )
-}
 
 /**
  * One line of the search, at least 56 dp: symbol, name, kind and place below in muted, on the right the distance or an
@@ -304,11 +181,9 @@ private fun SavedLists(
         }
         ListCaption("Favoriten")
         if (saved.favorites.isEmpty()) {
-            Text(
+            EmptyNote(
                 "Noch keine Favoriten. Ein gewähltes Ziel lässt sich oben mit dem Stern merken.",
-                style = OpenMaps.type.note,
-                color = colors.muted,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("noFavorites")
+                "noFavorites"
             )
         }
         saved.favorites.forEachIndexed { index, favorite ->
@@ -320,14 +195,7 @@ private fun SavedLists(
             }
         }
         ListCaption("Zuletzt")
-        if (saved.recents.isEmpty()) {
-            Text(
-                "Keine letzten Ziele.",
-                style = OpenMaps.type.note,
-                color = colors.muted,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("noRecents")
-            )
-        }
+        if (saved.recents.isEmpty()) EmptyNote("Keine letzten Ziele.", "noRecents")
         saved.recents.forEachIndexed { index, recent ->
             if (index > 0) RowLine()
             PlaceRow(recent.fieldText(), recent.detail, Glyphs.Recent, "recentDestination", onClick = { choose(recent, target) })
@@ -347,4 +215,15 @@ private fun SavedLists(
             }
         }
     }
+}
+
+/** In place of an empty list of saved destinations. */
+@Composable
+private fun EmptyNote(text: String, tag: String) {
+    Text(
+        text,
+        style = OpenMaps.type.note,
+        color = OpenMaps.colors.muted,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(tag)
+    )
 }

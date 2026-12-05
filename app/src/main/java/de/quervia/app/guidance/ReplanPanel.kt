@@ -1,6 +1,5 @@
 package de.quervia.app.guidance
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,6 +13,27 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.OpenMaps
+
+/**
+ * What went wrong with the connection, or that it arrives later, and what to do about it; [compact] spacing across where it
+ * would be cut short.
+ */
+@Composable
+internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean) {
+    val actions = guidance.actions
+    when (val shown = guidance.guide.message) {
+        is GuidanceMessage.Replan -> ReplanPanel(
+            shown,
+            actions.replan,
+            actions.adopt,
+            actions.dismissReplan,
+            actions.searchAgain,
+            compact = compact
+        )
+        is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = actions.replan)
+        null -> Unit
+    }
+}
 
 /**
  * A connection that no longer works and the new search for the rest of the way: what went wrong, the search running, the
@@ -32,58 +52,18 @@ internal fun ReplanPanel(
     val colors = OpenMaps.colors
     // A problem that is certain, a ride gone or missed, is the heaviest message: on the tint of a warning over the full width, its
     // headline larger than a row; one only foreseen stays on the surface, a step below.
-    val certain = shown.certain
-    GuidanceBlock(background = if (certain) colors.warnSurface else null) {
+    GuidanceBlock(background = if (shown.certain) colors.warnSurface else null) {
         // [compact]: across in a short column the spacing tightens, so the message stands whole below the head.
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = if (compact) 6.dp else 10.dp, bottom = if (compact) 0.dp else 4.dp)) {
-            // Nothing found: the block closes with a cross at its top right, its two ways on stand below the message.
-            val failed = shown.closable
-            // A problem stands in a row of its own below the head, never in it, with "Neu berechnen" beside it.
-            if (shown.headline != null || failed) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(end = if (failed) 0.dp else 10.dp, bottom = if (shown.offerReplan) 6.dp else 0.dp)
-                ) {
-                    Text(
-                        shown.headline.orEmpty(),
-                        style = if (certain) OpenMaps.type.title else OpenMaps.type.body,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (shown.alarm) colors.warn else colors.text,
-                        modifier = Modifier.weight(1f).testTag("transitProblem")
-                    )
-                    if (shown.offerReplan) EdgeButton("Neu berechnen", "replanConnection", onClick = replan)
-                    if (failed) {
-                        IconButton(onClick = dismiss, modifier = Modifier.size(48.dp).testTag("dismissReplan")) {
-                            Icon(Glyphs.Close, contentDescription = "Schließen", tint = colors.text)
-                        }
-                    }
-                }
-            }
+            if (shown.headline != null || shown.closable) ReplanHeadline(shown, replan, dismiss)
             when {
                 shown.searching -> Text(
                     "Neue Verbindung wird gesucht …",
                     style = OpenMaps.type.bodySmall,
-                    color = if (certain) colors.text else colors.muted,
+                    color = if (shown.certain) colors.text else colors.muted,
                     modifier = Modifier.padding(vertical = 8.dp).testTag("replanSearching")
                 )
-                shown.failure != null -> {
-                    Text(
-                        shown.failure,
-                        style = OpenMaps.type.bodySmall,
-                        color = colors.text,
-                        modifier = Modifier.padding(end = 10.dp).testTag("replanFailure")
-                    )
-                    // Side by side from the left where both fit, else one below the other over the full width.
-                    // Across, where the column is short, they are scrolled into view when the search ends without a connection.
-                    val gap = if (compact) 4.dp else 8.dp
-                    SideBySideOrStacked(
-                        Modifier.fillMaxWidth().padding(top = gap, end = 10.dp, bottom = gap).inViewWhenPlaced(shown.failure)
-                    ) {
-                        EdgeButton("Erneut suchen", "replanConnection", onClick = replan)
-                        EdgeButton("In der Planung suchen", "searchAgain", onClick = searchAgain)
-                    }
-                }
+                shown.failure != null -> ReplanFailure(shown.failure, replan, searchAgain, compact)
                 else -> {
                     if (shown.othersLabel) {
                         Text(
@@ -103,6 +83,54 @@ internal fun ReplanPanel(
                 }
             }
         }
+    }
+}
+
+/**
+ * A problem stands in a row of its own below the head, never in it, with "Neu berechnen" beside it. Nothing found: the block
+ * closes with a cross at its top right.
+ */
+@Composable
+private fun ReplanHeadline(shown: GuidanceMessage.Replan, replan: () -> Unit, dismiss: () -> Unit) {
+    val colors = OpenMaps.colors
+    val failed = shown.closable
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(end = if (failed) 0.dp else 10.dp, bottom = if (shown.offerReplan) 6.dp else 0.dp)
+    ) {
+        Text(
+            shown.headline.orEmpty(),
+            style = if (shown.certain) OpenMaps.type.title else OpenMaps.type.body,
+            fontWeight = FontWeight.SemiBold,
+            color = if (shown.alarm) colors.warn else colors.text,
+            modifier = Modifier.weight(1f).testTag("transitProblem")
+        )
+        if (shown.offerReplan) EdgeButton("Neu berechnen", "replanConnection", onClick = replan)
+        if (failed) {
+            IconButton(onClick = dismiss, modifier = Modifier.size(48.dp).testTag("dismissReplan")) {
+                Icon(Glyphs.Close, contentDescription = "Schließen", tint = colors.text)
+            }
+        }
+    }
+}
+
+/**
+ * Why the search found nothing, and its two ways on: side by side from the left where both fit, else one below the other over the
+ * full width. Across, where the column is short, they are scrolled into view when the search ends without a connection.
+ */
+@Composable
+private fun ReplanFailure(failure: String, replan: () -> Unit, searchAgain: () -> Unit, compact: Boolean) {
+    Text(
+        failure,
+        style = OpenMaps.type.bodySmall,
+        color = OpenMaps.colors.text,
+        modifier = Modifier.padding(end = 10.dp).testTag("replanFailure")
+    )
+    val gap = if (compact) 4.dp else 8.dp
+    SideBySideOrStacked(Modifier.fillMaxWidth().padding(top = gap, end = 10.dp, bottom = gap).inViewWhenPlaced(failure)) {
+        EdgeButton("Erneut suchen", "replanConnection", onClick = replan)
+        EdgeButton("In der Planung suchen", "searchAgain", onClick = searchAgain)
     }
 }
 

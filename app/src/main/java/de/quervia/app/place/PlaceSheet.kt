@@ -1,7 +1,6 @@
 package de.quervia.app.place
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -12,23 +11,18 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlaceDetails
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.map.metersBetween
-import de.quervia.app.planner.Endpoint
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PointSelection
 import de.quervia.app.transit.PlanningZone
@@ -38,12 +32,8 @@ import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.OpenMaps
 import de.quervia.app.ui.inControl
-import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
-
-/** The destination's place in the header of the column: when the shown route or connection gets there, and the way to it. */
-internal class HeaderPlace(val arrival: Instant?, val open: () -> Unit)
 
 /**
  * The place view as a sheet at the bottom edge, at most 60 % of the height; its content scrolls beyond that. Name,
@@ -63,10 +53,7 @@ internal fun PlaceSheet(
     modifier: Modifier = Modifier
 ) {
     val colors = OpenMaps.colors
-    val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val place = view.place
-    val details = place.details
-    val local = now.withZoneSameInstant(PlanningZone).toLocalDateTime()
     val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp
     // Across, the sheet becomes the column beside the map: it takes the column's height, with the buttons fixed at its foot.
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
@@ -93,125 +80,10 @@ internal fun PlaceSheet(
             Column(
                 Modifier.weight(1f, fill = column).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp)
             ) {
-                Text(
-                    place.name,
-                    fontWeight = FontWeight.Bold,
-                    style = OpenMaps.type.placeName,
-                    color = colors.text,
-                    modifier = Modifier.testTag("placeName").semantics { heading() }
-                )
-                val kind = listOfNotNull(place.kind, place.locality).joinToString(" · ").takeIf { it.isNotEmpty() }
-                val distance = here?.let { distanceLabel(metersBetween(it, place.point)) }
-                if (kind != null || distance != null) {
-                    Row(Modifier.padding(top = 2.dp)) {
-                        kind?.let {
-                            Text(
-                                it,
-                                style = OpenMaps.type.note,
-                                color = colors.muted,
-                                modifier = Modifier.weight(1f, fill = false).testTag("placeKind")
-                            )
-                        }
-                        distance?.let {
-                            Text(
-                                if (kind != null) " · $it" else it,
-                                style = OpenMaps.type.note,
-                                color = colors.muted,
-                                modifier = Modifier.testTag("placeDistance")
-                            )
-                        }
-                    }
-                }
-                Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (view.loading) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.track)
-                        Text(
-                            "Angaben werden geladen …",
-                            style = OpenMaps.type.note,
-                            color = colors.muted,
-                            modifier = Modifier.testTag("placeLoading")
-                        )
-                    }
-                    details?.openingHours?.let { text -> OpeningHoursBlock(text, local) }
-                    // Wheelchair, phone and website in one rhythm: each row as high as the touch area of the links.
-                    if (details?.wheelchair != null || details?.phone != null || details?.website != null) {
-                        Column {
-                            details?.wheelchair?.let { access ->
-                                DetailRow(
-                                    Glyphs.Wheelchair,
-                                    when (access) {
-                                        "yes" -> "Rollstuhlgerecht"
-                                        "limited" -> "Eingeschränkt rollstuhlgerecht"
-                                        else -> "Nicht rollstuhlgerecht"
-                                    },
-                                    "placeWheelchair"
-                                )
-                            }
-                            details?.phone?.let { phone ->
-                                DetailLink(Glyphs.Phone, phone, "placePhone", "$phone anrufen") {
-                                    runCatching { uri.openUri("tel:" + phone.filter { it.isDigit() || it == '+' }) }
-                                }
-                            }
-                            details?.website?.let { website ->
-                                val shown = runCatching { java.net.URI(website).host?.removePrefix("www.") }.getOrNull() ?: website
-                                DetailLink(
-                                    Glyphs.Website,
-                                    shown,
-                                    "placeWebsite",
-                                    "Website $shown öffnen"
-                                ) { runCatching { uri.openUri(website) } }
-                            }
-                        }
-                    }
-                    if (!view.loading) {
-                        Text(
-                            if (details == null) {
-                                "Keine Öffnungszeiten oder Kontaktdaten bekannt."
-                            } else {
-                                "Angaben laut OpenStreetMap, ohne Gewähr."
-                            },
-                            style = OpenMaps.type.label,
-                            color = colors.muted,
-                            modifier = Modifier.testTag("placeSource")
-                        )
-                    }
-                }
+                PlaceTitle(place, here)
+                PlaceFacts(view, now)
             }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Button(
-                    onClick = use,
-                    shape = RoundedCornerShape(26.dp),
-                    modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("placeRoute")
-                ) {
-                    Text(
-                        when {
-                            // Opened from the planning: the place is the destination already, the button leads back to it.
-                            view.planned -> "Zurück zur Route"
-                            view.target == PointSelection.START -> "Als Start wählen"
-                            else -> "Route hierhin"
-                        },
-                        style = OpenMaps.type.title.inControl(),
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                OutlinedIconButton(
-                    onClick = toggleFavorite,
-                    border = BorderStroke(1.dp, colors.control),
-                    modifier = Modifier.size(52.dp).testTag("toggleFavorite")
-                        .semantics { stateDescription = if (favorite) "als Favorit gespeichert" else "kein Favorit" }
-                ) {
-                    Icon(
-                        if (favorite) Glyphs.StarFilled else Glyphs.Star,
-                        contentDescription = if (favorite) "Favorit entfernen" else "Ort merken",
-                        tint = colors.text,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            PlaceActions(view, favorite, use, toggleFavorite)
         }
     }
 }
@@ -294,114 +166,145 @@ private fun DetailLink(glyph: ImageVector, text: String, tag: String, label: Str
     }
 }
 
-/**
- * The line to the destination's place view in the planning: whether it is open now, "Geöffnet bis 20:00" or "Geschlossen
- * · öffnet um 08:00", and "Ort ansehen" at the right; closed at [arrival] or closing right after it, that instead, on two
- * lines if needed. Without known hours only the way to the place view.
- */
+/** Name, then kind, place and distance in one muted line. */
 @Composable
-internal fun DestinationPlaceLine(destination: Endpoint, now: ZonedDateTime, arrival: Instant?, band: Boolean, open: () -> Unit) {
+private fun PlaceTitle(place: Place, here: MapPoint?) {
     val colors = OpenMaps.colors
-    val status = placeStatus(destination, now, arrival)
-    // As a band of its own under the map, or across as a line in the panel, which brings its own sides.
-    val line = @Composable {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Ort ansehen", role = Role.Button, onClick = open)
-                .padding(
-                    start = if (band) 16.dp else 0.dp,
-                    end = if (band) 10.dp else 0.dp,
-                    top = 6.dp,
-                    bottom = 6.dp
-                ).testTag("destinationPlace")
-                .semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                status?.let { PlaceStatusText(it, OpenMaps.type.bodySmall) }
+    Text(
+        place.name,
+        fontWeight = FontWeight.Bold,
+        style = OpenMaps.type.placeName,
+        color = colors.text,
+        modifier = Modifier.testTag("placeName").semantics { heading() }
+    )
+    val kind = listOfNotNull(place.kind, place.locality).joinToString(" · ").takeIf { it.isNotEmpty() }
+    val distance = here?.let { distanceLabel(metersBetween(it, place.point)) }
+    if (kind != null || distance != null) {
+        Row(Modifier.padding(top = 2.dp)) {
+            kind?.let {
+                Text(
+                    it,
+                    style = OpenMaps.type.note,
+                    color = colors.muted,
+                    modifier = Modifier.weight(1f, fill = false).testTag("placeKind")
+                )
             }
-            Text("Ort ansehen", style = OpenMaps.type.bodySmall, color = colors.muted)
-            Icon(Glyphs.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.padding(start = 2.dp).size(18.dp))
+            distance?.let {
+                Text(
+                    if (kind != null) " · $it" else it,
+                    style = OpenMaps.type.note,
+                    color = colors.muted,
+                    modifier = Modifier.testTag("placeDistance")
+                )
+            }
         }
     }
-    if (!band) return line()
-    Surface(Modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
+}
+
+/** Opening hours, wheelchair access, phone and website as far as OSM has them, and where they come from. */
+@Composable
+private fun PlaceFacts(view: PlaceView, now: ZonedDateTime) {
+    val colors = OpenMaps.colors
+    val details = view.place.details
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (view.loading) {
+            LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.track)
+            Text(
+                "Angaben werden geladen …",
+                style = OpenMaps.type.note,
+                color = colors.muted,
+                modifier = Modifier.testTag("placeLoading")
+            )
+        }
+        details?.openingHours?.let { text -> OpeningHoursBlock(text, now.withZoneSameInstant(PlanningZone).toLocalDateTime()) }
+        details?.let { ContactRows(it) }
+        if (!view.loading) {
+            Text(
+                if (details == null) {
+                    "Keine Öffnungszeiten oder Kontaktdaten bekannt."
+                } else {
+                    "Angaben laut OpenStreetMap, ohne Gewähr."
+                },
+                style = OpenMaps.type.label,
+                color = colors.muted,
+                modifier = Modifier.testTag("placeSource")
+            )
+        }
+    }
+}
+
+/** Wheelchair, phone and website in one rhythm: each row as high as the touch area of the links. */
+@Composable
+private fun ContactRows(details: PlaceDetails) {
+    val uri = LocalUriHandler.current
+    if (details.wheelchair != null || details.phone != null || details.website != null) {
         Column {
-            HorizontalDivider(color = colors.line)
-            line()
+            details.wheelchair?.let { access ->
+                DetailRow(
+                    Glyphs.Wheelchair,
+                    when (access) {
+                        "yes" -> "Rollstuhlgerecht"
+                        "limited" -> "Eingeschränkt rollstuhlgerecht"
+                        else -> "Nicht rollstuhlgerecht"
+                    },
+                    "placeWheelchair"
+                )
+            }
+            details.phone?.let { phone ->
+                DetailLink(Glyphs.Phone, phone, "placePhone", "$phone anrufen") {
+                    runCatching { uri.openUri("tel:" + phone.filter { it.isDigit() || it == '+' }) }
+                }
+            }
+            details.website?.let { website ->
+                val shown = runCatching { java.net.URI(website).host?.removePrefix("www.") }.getOrNull() ?: website
+                DetailLink(
+                    Glyphs.Website,
+                    shown,
+                    "placeWebsite",
+                    "Website $shown öffnen"
+                ) { runCatching { uri.openUri(website) } }
+            }
         }
     }
 }
 
-/** What the planning says about the destination's place: closed or closing at the arrival, else whether it is open now. */
-internal sealed interface PlaceStatus {
-    /** In few words, where the line is short: the word alone, or that the place is closed or closing at the arrival. */
-    val short: String
-    class AtArrival(val text: String) : PlaceStatus {
-        override val short get() = if (text.startsWith("Bei Ankunft")) "Bei Ankunft geschlossen" else "Schließt kurz nach Ankunft"
-    }
-    class Now(val word: String, val time: String?, val fine: Boolean) : PlaceStatus {
-        override val short get() = word
-    }
-}
-
+/** "Route hierhin" (from the planning "Zurück zur Route", for the start "Als Start wählen") and the star. */
 @Composable
-internal fun placeStatus(destination: Endpoint, now: ZonedDateTime, arrival: Instant?): PlaceStatus? {
-    val local = now.withZoneSameInstant(PlanningZone).toLocalDateTime()
-    val hours = remember(destination.hours) { OpeningHours.parse(destination.hours) }
-    val state = remember(hours, local.toLocalDate(), local.hour, local.minute) { hours?.stateAt(local) }
-    // Closed at arrival, or closing right after it: said instead of the state now, the planning has no second note.
-    val note = remember(hours, arrival) { arrival?.let { arrivalLine(hours, it.atZone(PlanningZone).toLocalDateTime()) } }
-    return when {
-        note != null -> PlaceStatus.AtArrival(note)
-        state != null -> openStateShort(state, local).let { (word, time) -> PlaceStatus.Now(word, time, state.openWithoutWarning(local)) }
-        else -> null
-    }
-}
-
-@Composable
-internal fun PlaceStatusText(status: PlaceStatus, style: TextStyle, maxLines: Int = Int.MAX_VALUE, short: Boolean = false) {
+private fun PlaceActions(view: PlaceView, favorite: Boolean, use: () -> Unit, toggleFavorite: () -> Unit) {
     val colors = OpenMaps.colors
-    // In short the text stays whole and unbroken; TalkBack still hears the whole note.
-    val wrap = !short
-    when (status) {
-        is PlaceStatus.AtArrival -> Text(
-            if (short) status.short else status.text,
-            style = style,
-            softWrap = wrap,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.warn,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("arrivalNote").semantics {
-                contentDescription = "${status.text}, laut OpenStreetMap"
-            }
-        )
-        is PlaceStatus.Now -> Text(
-            buildAnnotatedString {
-                withStyle(
-                    SpanStyle(color = if (status.fine) colors.live else colors.warn, fontWeight = FontWeight.SemiBold)
-                ) { append(status.word) }
-                if (!short) {
-                    status.time?.let {
-                        append(" ")
-                        append(it)
-                    }
-                }
-            },
-            style = style,
-            color = colors.text,
-            softWrap = wrap,
-            maxLines = maxLines,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("destinationOpenState")
-        )
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Button(
+            onClick = use,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.weight(1f).heightIn(min = 52.dp).testTag("placeRoute")
+        ) {
+            Text(
+                when {
+                    // Opened from the planning: the place is the destination already, the button leads back to it.
+                    view.planned -> "Zurück zur Route"
+                    view.target == PointSelection.START -> "Als Start wählen"
+                    else -> "Route hierhin"
+                },
+                style = OpenMaps.type.title.inControl(),
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        OutlinedIconButton(
+            onClick = toggleFavorite,
+            border = BorderStroke(1.dp, colors.control),
+            modifier = Modifier.size(52.dp).testTag("toggleFavorite")
+                .semantics { stateDescription = if (favorite) "als Favorit gespeichert" else "kein Favorit" }
+        ) {
+            Icon(
+                if (favorite) Glyphs.StarFilled else Glyphs.Star,
+                contentDescription = if (favorite) "Favorit entfernen" else "Ort merken",
+                tint = colors.text,
+                modifier = Modifier.size(22.dp)
+            )
+        }
     }
-}
-
-/** A quiet line when the destination is closed at arrival or closes right after it; OSM hours can be out of date. */
-@Composable
-internal fun ArrivalNote(destination: Endpoint?, arrival: Instant) {
-    val hours = destination?.hours ?: return
-    val note = remember(hours, arrival) { arrivalNote(OpeningHours.parse(hours), arrival.atZone(PlanningZone).toLocalDateTime()) } ?: return
-    Text(note, style = OpenMaps.type.note, color = OpenMaps.colors.warn, modifier = Modifier.padding(top = 8.dp).testTag("arrivalNote"))
 }

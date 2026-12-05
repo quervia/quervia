@@ -23,7 +23,7 @@ S3_STATIONS = ["de:08111:1", "de:08111:2", "de:08111:3", "de:08111:4", "de:08111
 def delfi_zip(folder):
     """A small DELFI timetable: S3 trains, a bus that is also called S3, an S3 branch that does not run on 5.12. and one that runs
     past midnight; an RE5 listed twice (other platform ids, same stations), and RE6 trains on two lines' tracks at the very same
-    minutes; trams called 1 in Cologne and in Bonn at the very same minutes, and a Berlin U7."""
+    minutes; trams called 1 in Cologne and in Bonn at the very same minutes, and a Berlin U7 both ways at the same minutes."""
     path = Path(folder) / "delfi.gtfs.zip"
     trips = {
         "s3-a": ("s3", "daily", ["13:00", "13:05", "13:10", "13:15", "13:20"], S3_STATIONS),
@@ -39,6 +39,7 @@ def delfi_zip(folder):
         "tram1-k": ("tram1k", "daily", ["17:00", "17:05", "17:10"], ["de:05315:901:1:1", "de:05315:902:1:1", "de:05315:903:1:1"]),
         "tram1-b": ("tram1b", "daily", ["17:00", "17:05", "17:10"], ["de:05314:901:1:1", "de:05314:902:1:1", "de:05314:903:1:1"]),
         "u7-a": ("u7", "daily", ["17:00", "17:02", "17:04", "17:06"], [f"de:11000:90010{n}:1:1" for n in range(4)]),
+        "u7-b": ("u7", "daily", ["17:00", "17:02", "17:04", "17:06"], [f"de:11000:90010{n}:2:2" for n in range(3, -1, -1)]),
     }
     with zipfile.ZipFile(path, "w") as timetable:
         timetable.writestr(
@@ -331,6 +332,33 @@ class SiriTest(unittest.TestCase):
         # The Bahndaten stay with rail: the bus that also runs as S3 at the same stations is not a candidate.
         found, _ = siri.trip_updates(delivery(S3_LATE), self.lines, self.timetable.planned)
         self.assertEqual(["s3-a"], list(found))
+
+    def test_a_short_regional_journey_takes_the_direction_whose_stations_fit_its_minutes(self):
+        # Near its end a VBB journey lists two or three calls: both directions of the U7 call at these stations at these
+        # minutes, but only one at the named station at the named minute.
+        def regional(stops, minutes):
+            return siri.trip_updates(delivery(tram(stops, line="U7", minutes=minutes)), self.lines, self.timetable.planned, rail=False)
+
+        found, _ = regional(["de:11000:900101", "de:11000:900102"], (2, 4))
+        self.assertEqual(["u7-a"], list(found))
+        found, _ = regional(["de:11000:900102", "de:11000:900101"], (2, 4))
+        self.assertEqual(["u7-b"], list(found))
+
+    def test_a_regional_journey_is_not_given_a_namesake_somewhere_else(self):
+        # An RE6 at the same minutes, but at stations the RE6 of this timetable never calls at: another region's line 6.
+        elsewhere = [f"de:09162:{n}" for n in range(1, 4)]
+        found, counts = siri.trip_updates(
+            delivery(tram(elsewhere, line="RE6", minutes=(0, 10, 20), hour=16)), self.lines, self.timetable.planned, rail=False
+        )
+        self.assertEqual(({}, 1), (found, counts["timesDoNotFit"]))
+        # Without any station it knows, a journey is still found by its line and minutes.
+        found, _ = siri.trip_updates(
+            delivery(tram(["1234", "1235", "1236"], line="RE6", minutes=(0, 10, 20), hour=16)),
+            self.lines,
+            self.timetable.planned,
+            rail=False,
+        )
+        self.assertEqual(["re6-z"], list(found))
 
     def test_an_incomplete_timetable_has_no_lines(self):
         folder = Path(tempfile.mkdtemp())

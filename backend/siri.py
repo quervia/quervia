@@ -205,8 +205,8 @@ class Lines:
 
     def candidates(self, journey, planned, aimed, known, rail):
         """The trips of the journey's line running on its day in the hours of its planned minutes that call at one of its known
-        stations; without any such station (or none of them on the line), all those of its line in these hours. With rail, rail
-        trips only; None when the line has no such trips at all."""
+        stations; without any known station, all those of its line in these hours, and with rail also when the line calls at
+        none of them. With rail, rail trips only; None when the line has no such trips at all."""
         self.index(planned)
         if journey.line not in (self.rail_lines if rail else self.by_hour):
             return None
@@ -219,7 +219,9 @@ class Lines:
         patterns = {pattern for place in known for pattern in self.patterns.get((place, journey.line), ())}
         by_hour = [self.by_pattern[(journey.line, pattern)] for pattern in patterns if (journey.line, pattern) in self.by_pattern]
         found = {trip for trips in by_hour for hour in hours for trip in trips.get(hour, ()) if fits(trip)}
-        if not found:
+        # Regional line names repeat all over the country ("1", "U2"): a journey whose stations the line never calls at is
+        # somewhere else, and the hours alone would find a namesake.
+        if not found and (rail or not known):
             found = {trip for hour in hours for trip in self.by_hour[journey.line].get(hour, ()) if fits(trip)}
         return found
 
@@ -345,6 +347,9 @@ def match(journey, lines, planned, minutes=None, rail=True):
     score = {trip: (shared[trip], len(known & set(lines.stations(trip)))) for trip in fitting}
     top = max(score.values())
     best = sorted(trip for trip in fitting if score[trip] == top)
+    if len(best) > 1:
+        placed_right = {trip: at_their_stations(journey, lines, planned(trip), trip) for trip in best}
+        best = [trip for trip in best if placed_right[trip] == max(placed_right.values())]
     if len(best) == 1:
         return best, None
 
@@ -354,6 +359,17 @@ def match(journey, lines, planned, minutes=None, rail=True):
     if all(alike(trip) == alike(best[0]) for trip in best[1:]):
         return best, None
     return None, "ambiguous"
+
+
+def at_their_stations(journey, lines, times, trip):
+    """How many calls fall, by their minutes, on a stop of the trip at the very station they name: a line's trips in both
+    directions call at the same stations, often at the same minutes, but not in the same order."""
+    stations = lines.stations(trip)
+    return sum(
+        1
+        for call, at in zip(journey.calls, placed(journey, times))
+        if at is not None and at < len(stations) and stations[at] is not None and stations[at] == lines.station_of(call.stop)
+    )
 
 
 def placed(journey, times):

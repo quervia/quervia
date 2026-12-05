@@ -1,10 +1,8 @@
 """The probes a release must pass before it is validated or stays live."""
 
 import json
-import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -12,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rental
+import temporary
 from pipeline import probes
 from release_inputs import restore, saved
 
@@ -64,8 +63,7 @@ class ProbeTest(unittest.TestCase):
 
     def offer(self, systems):
         """rental-fetch's volume of the probed stack, as data_release finds it through docker volume inspect."""
-        folder = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, folder)
+        folder = temporary.folder(self)
         for group, listed in systems.items():
             (folder / group).mkdir()
             (folder / group / "manifest.json").write_text(json.dumps({"systems": [{"id": system, "url": system} for system in listed]}))

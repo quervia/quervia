@@ -3,7 +3,6 @@
 import re
 import subprocess
 import sys
-import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,13 +11,14 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import data_release
 import pipeline
+import temporary
 from pipeline import build, docker, graphs, motis_import, probes, search, sources, stack, store, update
 from release_inputs import restore, saved
 
 
 class ActivationTest(unittest.TestCase):
     def setUp(self):
-        root = Path(tempfile.mkdtemp())
+        root = temporary.folder(self)
         self.saved = saved(
             (store, "RELEASES"),
             (store, "REGISTRY"),
@@ -460,7 +460,7 @@ class ActivationTest(unittest.TestCase):
             data_release.main()
 
     def test_prune_removes_bicycle_and_car_graphs_no_release_uses_any_more(self):
-        store.BICYCLE, store.CAR = Path(tempfile.mkdtemp()) / "bicycle", Path(tempfile.mkdtemp()) / "car"
+        store.BICYCLE, store.CAR = temporary.folder(self) / "bicycle", temporary.folder(self) / "car"
         try:
             for folder in (store.BICYCLE, store.CAR):
                 for graph in ("g-kept", "g-gone", "g-new.partial"):

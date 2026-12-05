@@ -6,7 +6,6 @@ import io
 import json
 import os
 import sys
-import tempfile
 import threading
 import unittest
 import zipfile
@@ -16,13 +15,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pipeline
+import temporary
 from pipeline import feeds, search, sources, store, tiles
 from release_inputs import COMPLETE, DELFI_FEED, gtfs, pbf, pmtiles, restore, saved
 
 
 class InputChecksTest(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
+        self.folder = temporary.folder(self)
 
     def write(self, name, data):
         (self.folder / name).write_bytes(data)
@@ -149,7 +149,7 @@ class SearchImportTest(unittest.TestCase):
 
 class WorldTilesTest(unittest.TestCase):
     def setUp(self):
-        root = Path(tempfile.mkdtemp())
+        root = temporary.folder(self)
         self.saved = saved((store, "WORLD"), (store, "RELEASES"), (store, "REGISTRY"), (sources, "fetch"), (sources, "download"))
         store.WORLD, store.RELEASES, store.REGISTRY = root / "world", root / "releases", root / "releases.json"
         self.archive, self.downloads = pmtiles(), []
@@ -197,7 +197,7 @@ class WorldTilesTest(unittest.TestCase):
 
 class DelfiFeedTest(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
+        self.folder = temporary.folder(self)
 
     def filtered(self, feed):
         (self.folder / "delfi.zip").write_bytes(gtfs(feed))
@@ -336,7 +336,7 @@ class DownloadTest(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1", 0), Flaky)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            target = Path(tempfile.mkdtemp()) / "tiles.pmtiles"
+            target = temporary.folder(self) / "tiles.pmtiles"
             sources.download(f"http://127.0.0.1:{server.server_port}/tiles.pmtiles", target)
         finally:
             server.shutdown()

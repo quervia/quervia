@@ -6,7 +6,6 @@ import re
 import ssl
 import subprocess
 import sys
-import tempfile
 import threading
 import unittest
 import zipfile
@@ -16,6 +15,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import realtime
+import temporary
 from protobuf import field, fields
 
 
@@ -331,7 +331,7 @@ def fetch_once(release, snapshots):
 
 class SnapshotTest(unittest.TestCase):
     def setUp(self):
-        self.path = Path(tempfile.mkdtemp()) / "current.json"
+        self.path = temporary.folder(self) / "current.json"
         self.now = [1_795_200_100]
         self.snapshot = realtime.Snapshot(str(self.path), clock=lambda: self.now[0])
 
@@ -424,14 +424,14 @@ class FetchTest(unittest.TestCase):
         self.assertEqual(realtime.USER_AGENT, sent["user-agent"])
 
     def test_the_fetched_trips_reach_the_server_through_the_snapshot_file(self):
-        path = str(Path(tempfile.mkdtemp()) / "current.json")
+        path = str(temporary.folder(self) / "current.json")
         realtime.keep_fetching(path, {"fv": {}, "rv": {}, "nv": {"bus-7": 12}}, Once())
         snapshot = realtime.Snapshot(path, clock=lambda: 1_795_200_060)
         self.assertEqual(["bus-7"], [realtime.trip_id(entity) for entity in entities(snapshot.message("nv"))])
         self.assertEqual([], entities(snapshot.message("fv")))
 
     def test_nothing_is_fetched_for_a_release_without_gtfs_de_timetables(self):
-        folder = Path(tempfile.mkdtemp())
+        folder = temporary.folder(self)
         trips = realtime.release_trips(folder)
         self.assertEqual({"fv": {}, "rv": {}, "nv": {}, "delfi": {}}, trips)
         realtime.keep_fetching(str(folder / "current.json"), trips, threading.Event())
@@ -586,7 +586,7 @@ class DelfiSourceTest(unittest.TestCase):
     answers only the subscriber's client certificate, and DB Fernverkehr's from gtfs.de as before."""
 
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
+        self.folder = temporary.folder(self)
         self.release, self.snapshots = self.folder / "release", self.folder / "snapshot"
         self.release.mkdir()
         self.snapshots.mkdir()

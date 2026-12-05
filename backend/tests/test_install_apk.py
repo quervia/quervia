@@ -3,13 +3,13 @@ import io
 import json
 import sys
 import tarfile
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import install_apk
+import temporary
 
 
 def release(version: str, content: bytes, **changes) -> dict[str, bytes]:
@@ -44,7 +44,7 @@ def archive(files: dict[str, bytes], extra=None) -> io.BytesIO:
 
 class InstallApkTest(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
+        self.root = temporary.folder(self)
         self.downloads = self.root / "downloads"
         patch = mock.patch.object(install_apk, "DOWNLOADS", self.downloads)
         patch.start()

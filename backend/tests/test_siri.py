@@ -1,7 +1,6 @@
 import gzip
 import io
 import sys
-import tempfile
 import threading
 import unittest
 import zipfile
@@ -11,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import realtime
 import siri
+import temporary
 from protobuf import fields
 from test_realtime import Sources, entities, feed, fetch_once, trip_update
 
@@ -24,7 +24,7 @@ def delfi_zip(folder):
     """A small DELFI timetable: S3 trains, a bus that is also called S3, an S3 branch that does not run on 5.12. and one that runs
     past midnight; an RE5 listed twice (other platform ids, same stations), and RE6 trains on two lines' tracks at the very same
     minutes; trams called 1 in Cologne and in Bonn at the very same minutes, and a Berlin U7 both ways at the same minutes."""
-    path = Path(folder) / "delfi.gtfs.zip"
+    path = folder / "delfi.gtfs.zip"
     trips = {
         "s3-a": ("s3", "daily", ["13:00", "13:05", "13:10", "13:15", "13:20"], S3_STATIONS),
         "s3-b": ("s3", "daily", ["13:30", "13:35", "13:40", "13:45", "13:50"], S3_STATIONS),
@@ -147,10 +147,10 @@ class SiriTest(unittest.TestCase):
     """SIRI ET Bahndaten name neither DELFI's trips nor its stops; a journey is found by line name and planned minutes."""
 
     def setUp(self):
-        folder = tempfile.mkdtemp()
+        folder = temporary.folder(self)
         self.path = delfi_zip(folder)
         self.lines = siri.read_lines(self.path)
-        with zipfile.ZipFile(Path(folder) / "delfi.gtfs.zip") as timetable:
+        with zipfile.ZipFile(self.path) as timetable:
             self.timetable = realtime.read_timetable(io.TextIOWrapper(timetable.open("stop_times.txt"), "utf-8-sig"))
 
     def updates(self, *journeys, gzipped=False):
@@ -361,7 +361,7 @@ class SiriTest(unittest.TestCase):
         self.assertEqual(["re6-z"], list(found))
 
     def test_an_incomplete_timetable_has_no_lines(self):
-        folder = Path(tempfile.mkdtemp())
+        folder = temporary.folder(self)
         with zipfile.ZipFile(folder / "delfi.gtfs.zip", "w") as timetable:
             timetable.writestr("stop_times.txt", "trip_id,stop_sequence\n")
         self.assertFalse(siri.read_lines(folder / "delfi.gtfs.zip"))
@@ -387,7 +387,7 @@ class SupplementTest(unittest.TestCase):
     """The GTFS-RT stream wins; SIRI fills in the trips it lacks, while its last delivery is recent enough."""
 
     def setUp(self):
-        folder = tempfile.mkdtemp()
+        folder = temporary.folder(self)
         path = delfi_zip(folder)
         with zipfile.ZipFile(path) as timetable:
             self.trips = {"delfi": realtime.read_timetable(io.TextIOWrapper(timetable.open("stop_times.txt"), "utf-8-sig"))}
@@ -575,7 +575,7 @@ class SupplementTest(unittest.TestCase):
         self.assertEqual({"delfi": 1}, self.supplement.merged(self.stream(), self.trips)["cancelledTrips"])
 
     def test_a_slow_supplement_does_not_hold_up_the_stream(self):
-        path = Path(tempfile.mkdtemp()) / "delfi.json"
+        path = temporary.folder(self) / "delfi.json"
         started, release = threading.Event(), threading.Event()
 
         class Slow:
@@ -618,7 +618,7 @@ class SupplementTest(unittest.TestCase):
         self.assertFalse(fetching.is_alive())
 
     def test_a_stream_body_that_cannot_be_read_never_reaches_the_rounds(self):
-        path = Path(tempfile.mkdtemp()) / "delfi.json"
+        path = temporary.folder(self) / "delfi.json"
         bodies, rounds, stopped = [self.stream("s3-a")], [], threading.Event()
         supplement = self.supplement
 
@@ -661,7 +661,7 @@ class SupplementTest(unittest.TestCase):
         )
 
     def test_a_release_without_lines_never_asks_for_siri(self):
-        folder = Path(tempfile.mkdtemp())
+        folder = temporary.folder(self)
         with zipfile.ZipFile(folder / "delfi.gtfs.zip", "w") as timetable:
             timetable.writestr("stop_times.txt", "trip_id,stop_sequence\n")
         supplement = realtime.Supplement(
@@ -674,7 +674,7 @@ class SiriSourceTest(unittest.TestCase):
     """The whole way: the fetcher pulls both subscriptions with the client certificate and the server hands out one feed."""
 
     def test_the_delfi_feed_carries_the_streams_trips_and_siris_others(self):
-        folder = Path(tempfile.mkdtemp())
+        folder = temporary.folder(self)
         release, snapshots = folder / "release", folder / "snapshot"
         release.mkdir()
         snapshots.mkdir()

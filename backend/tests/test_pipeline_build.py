@@ -5,7 +5,6 @@ import json
 import os
 import subprocess
 import sys
-import tempfile
 import unittest
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -13,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pipeline
+import temporary
 from pipeline import build, docker, feeds, graphs, motis_import, search, sources, stack, store
 from release import Release
 from release_inputs import AREA_FEED, DELFI_FEED, gtfs, pbf, pmtiles, restore, saved
@@ -22,7 +22,7 @@ class MotisBuildTest(unittest.TestCase):
     """Releases plan transit with MOTIS (OTP is gone): Germany's streets, whole timetables, an import without network."""
 
     def setUp(self):
-        root = Path(tempfile.mkdtemp())
+        root = temporary.folder(self)
         self.saved = saved((store, "RELEASES"), (store, "REGISTRY"), (docker, "run"), (search, "import_search"), (search, "volume_bytes"))
         store.RELEASES, store.REGISTRY = root / "releases", root / "releases.json"
         self.inputs, self.commands, self.imports = root / "inputs", [], []
@@ -327,8 +327,8 @@ class MotisBuildTest(unittest.TestCase):
 class BicycleGraphTest(unittest.TestCase):
     def setUp(self):
         self.saved = saved((store, "BICYCLE"), (store, "CAR"), (docker, "run"), (graphs, "street_graph"))
-        store.BICYCLE, store.CAR = Path(tempfile.mkdtemp()) / "bicycle", Path(tempfile.mkdtemp()) / "car"
-        self.inputs = Path(tempfile.mkdtemp())
+        store.BICYCLE, store.CAR = temporary.folder(self) / "bicycle", temporary.folder(self) / "car"
+        self.inputs = temporary.folder(self)
         (self.inputs / "bicycle.osm.pbf").write_bytes(pbf(1_794_787_200))
         (self.inputs / "car.osm.pbf").write_bytes(pbf(1_794_787_200))
         self.commands = []

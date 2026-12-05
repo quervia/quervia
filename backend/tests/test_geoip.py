@@ -2,7 +2,6 @@ import gzip
 import json
 import os
 import sys
-import tempfile
 import time
 import unittest
 import urllib.error
@@ -13,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import geoip
 import server
+import temporary
 from test_planning import GatewayTestCase
 
 # DB-IP's CSV layout: first, last, continent, country, region, city, latitude, longitude. Addresses are made up.
@@ -30,7 +30,7 @@ ROWS = [
 
 
 def table(folder, rows=ROWS):
-    target = Path(folder) / "de.bin"
+    target = folder / "de.bin"
     v4, v6 = geoip.build_table(rows)
     target.write_bytes(geoip.encode(v4, v6))
     return target
@@ -38,7 +38,7 @@ def table(folder, rows=ROWS):
 
 class TableTest(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
+        self.folder = temporary.folder(self)
         self.table = geoip.Table(table(self.folder))
 
     def test_an_address_finds_the_city_of_its_german_range_rounded_to_about_a_kilometre(self):
@@ -88,7 +88,7 @@ class TableTest(unittest.TestCase):
 
 class BuildTest(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(tempfile.mkdtemp())
+        self.folder = temporary.folder(self)
         self.target = self.folder / "geoip" / "de.bin"
         self.asked = []
 
@@ -155,7 +155,7 @@ class LocateEndpointTest(GatewayTestCase):
     def setUp(self):
         super().setUp()
         self.saved = server.GEOIP
-        server.GEOIP = geoip.Table(table(tempfile.mkdtemp()))
+        server.GEOIP = geoip.Table(table(temporary.folder(self)))
 
     def tearDown(self):
         server.GEOIP = self.saved
@@ -181,7 +181,7 @@ class LocateEndpointTest(GatewayTestCase):
     def test_unknown_foreign_or_missing_addresses_and_a_missing_table_answer_no_place(self):
         self.assertEqual({"place": None}, self.locate("81.0.0.5")[1])
         self.assertEqual({"place": None}, self.locate()[1])
-        server.GEOIP = geoip.Table(Path(tempfile.mkdtemp()) / "missing.bin")
+        server.GEOIP = geoip.Table(temporary.folder(self) / "missing.bin")
         self.assertEqual((200, {"place": None}, "no-store"), self.locate("80.128.0.40"))
 
     def test_one_sender_asking_again_and_again_is_slowed_down(self):

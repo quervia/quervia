@@ -2,13 +2,13 @@ import gzip
 import io
 import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import rental
+import temporary
 
 GBFS = "https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_kg"
 LISTING = {
@@ -102,7 +102,7 @@ class Upstream:
 
 class RentalFetchTest(unittest.TestCase):
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
+        self.root = temporary.folder(self)
         self.upstream = Upstream()
         patcher = mock.patch.object(rental, "get", self.upstream.get)
         patcher.start()

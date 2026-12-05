@@ -5,7 +5,6 @@ import json
 import re
 import socket
 import sys
-import tempfile
 import threading
 import time
 import unittest
@@ -19,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import motis
 import server
 import services
+import temporary
 from release import Release
 
 POLL = 0.02  # seconds between shutdown checks of the test servers
@@ -401,7 +401,7 @@ class PlanningEndpointTest(GatewayTestCase):
         self.assertEqual("", output.getvalue())
 
     def test_status_reports_only_the_active_manifest_and_maintenance_pauses_planning(self):
-        release, state = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
+        release, state = temporary.folder(self), temporary.folder(self)
         # From the release folder as in production: without a manifest there is nothing to tell.
         self.gateway.release, server.STATE_DIR = lambda: Release.load(release), str(state)
 

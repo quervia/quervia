@@ -21,6 +21,7 @@ from typing import Any
 
 import geoip
 import transit
+from motis import add_platforms
 from release import JSON, Location, Release
 from services import Photon, Services
 from transit import NotPlannable, Unavailable, distance
@@ -678,21 +679,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             services = self.server.services
-            self.respond(
-                200,
-                transit.plan(
-                    self.server.release(),
-                    services.transit,
-                    services.realtime.fresh(),
-                    start,
-                    destination,
-                    date,
-                    time,
-                    latest_arrival,
-                    bicycle,
-                    regional,
-                ),
+            answer = transit.plan(
+                self.server.release(),
+                services.transit,
+                services.realtime.fresh(),
+                start,
+                destination,
+                date,
+                time,
+                latest_arrival,
+                bicycle,
+                regional,
             )
+            add_platforms(answer["connections"], services.realtime.platforms)
+            self.respond(200, answer)
         except NotPlannable as reason:
             self.respond(422, reason.body)
         except Exception:

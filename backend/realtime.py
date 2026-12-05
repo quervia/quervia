@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -97,6 +98,8 @@ EARLIEST = -10 * 60
 FAST_SPAN = 10 * 60
 FAST_SHARE = 4
 UNKNOWN = 0xFFFF
+# A plan has at most a few connections with a few rides each.
+MAX_PLATFORM_TRIPS = 64
 
 
 class Timetable(dict):
@@ -458,6 +461,7 @@ class SiriFeed:
     error: str = None
     found: dict = dataclasses.field(default_factory=dict)
     counts: dict = None
+    platforms: dict = dataclasses.field(default_factory=dict)
 
 
 class Supplement:
@@ -493,7 +497,7 @@ class Supplement:
             # unchanged delivery is confirmed as current just the same.
             arrived = self.clock()
             if body is not None:
-                feed.found, feed.counts = siri.trip_updates(body, self.trip_lines(), self.timetable.planned, feed.rail)
+                feed.found, feed.counts, feed.platforms = siri.trip_updates(body, self.trip_lines(), self.timetable.planned, feed.rail)
             feed.fetched, feed.error = arrived, None
         except Exception as error:
             feed.etag, feed.error = None, f"{type(error).__name__}: {error}"[:300]
@@ -501,17 +505,21 @@ class Supplement:
         return body is not None or feed.error != error_before
 
     def merged(self, body, trips):
-        """The stream's file with SIRI's updates for the trips it lacks appended, split like a plain stream."""
+        """The stream's file with SIRI's updates for the trips it lacks appended, split like a plain stream, and the platforms
+        SIRI names per trip and service day (siri.platforms), for every trip: the stream names none."""
         taken = {trip_id(value) for number, value in fields(body) if number == 2}
-        added, feeds = [], {}
+        added, feeds, platforms = [], {}, {}
         for feed in self.feeds:
             current = feed.fetched is not None and self.clock() - feed.fetched <= SIRI_STALE_AFTER
             fresh = [(trip, entity) for trip, entity in feed.found.items() if trip not in taken] if current else []
             taken.update(trip for trip, _ in fresh)
             added += [entity for _, entity in fresh]
             feeds[feed.name] = {**(feed.counts or {}), "added": len(fresh), "fetched": feed.fetched, "lastError": feed.error}
+            if current:
+                for trip, days in feed.platforms.items():
+                    platforms[trip] = days | platforms.get(trip, {})
         value = split(body + b"".join(field(2, entity) for entity in added), trips)
-        return {**value, "siri": {"added": len(added), "feeds": feeds}}
+        return {**value, "siri": {"added": len(added), "platformTrips": len(platforms), "feeds": feeds}, "platforms": platforms}
 
 
 def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=None, supplement=None):
@@ -629,6 +637,13 @@ class Snapshots:
         source = next(name for name, feeds in SOURCES.items() if feed in feeds)
         return self.snapshots[source].message(feed)
 
+    def platforms(self, trips):
+        """{trip: {service day: {station: [arrival, departure platform]}}} for the asked DELFI trips SIRI names platforms for,
+        from a fresh snapshot only."""
+        value = self.snapshots["delfi"].fresh()
+        known = (value or {}).get("platforms") or {}
+        return {trip: known[trip] for trip in trips if trip in known}
+
     def status(self):
         sources = {source: self.snapshots[source].status() for source in self.used()}
 
@@ -672,9 +687,13 @@ def handler(snapshot):
             self.wfile.write(body)
 
         def do_GET(self):
-            feed = self.path.removeprefix("/trip-updates/")
-            if self.path == "/status":
+            path, _, query = self.path.partition("?")
+            feed = path.removeprefix("/trip-updates/")
+            if path == "/status":
                 self.respond(json.dumps(snapshot.status()).encode(), "application/json")
+            elif path == "/platforms":
+                trips = urllib.parse.parse_qs(query).get("trip", [])[:MAX_PLATFORM_TRIPS]
+                self.respond(json.dumps(snapshot.platforms(trips)).encode(), "application/json")
             elif feed in FEEDS:
                 self.respond(snapshot.message(feed), "application/x-protobuf")
             else:

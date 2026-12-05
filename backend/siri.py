@@ -35,9 +35,14 @@ MIN_SHARED = 3
 # Rail in GTFS and the extended route types: SIRI ET Bahndaten report regional and suburban trains only, so their journeys are
 # matched to these trips alone (a replacement bus can carry the train's line name and minutes).
 RAIL = re.compile(r"2|1\d\d")
+PLATFORM_SECTIONS = re.compile(r"\s*[A-Z] ?- ?[A-Z]$")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
-Call = collections.namedtuple("Call", "arrival departure arrival_delay departure_delay cancelled stop", defaults=(None,))
+Call = collections.namedtuple(
+    "Call",
+    "arrival departure arrival_delay departure_delay cancelled stop arrival_platform departure_platform",
+    defaults=(None, None, None),
+)
 Journey = collections.namedtuple("Journey", "day line cancelled calls domestic", defaults=(True,))
 
 
@@ -116,7 +121,8 @@ def journeys(data):
                     )
                 }
                 stop = text(call, "StopPointRef")
-                calls.append((times, text(call, "Cancellation") == "true", stop))
+                named = (text(call, "ArrivalPlatformName"), text(call, "DeparturePlatformName"))
+                calls.append((times, text(call, "Cancellation") == "true", stop, named))
                 domestic = domestic or german(stop)
         element.clear()
         try:
@@ -131,8 +137,9 @@ def journeys(data):
                 delay(times["AimedDepartureTime"], times["ActualDepartureTime"], times["ExpectedDepartureTime"]),
                 cancelled,
                 stop,
+                *named,
             )
-            for times, cancelled, stop in calls
+            for times, cancelled, stop, named in calls
             if times["AimedArrivalTime"] or times["AimedDepartureTime"]
         ]
         if line and timed:
@@ -419,6 +426,26 @@ def trip_update(trip, journey, times):
     return entity_id + field(3, field(1, descriptor + field(4, 0)) + b"".join(field(2, stop) for stop in stops))
 
 
+def track(platform):
+    """The track alone: the Bahndaten add its sections ("10 A-B", "7A-D"), the timetables never do."""
+    return PLATFORM_SECTIONS.sub("", platform) if platform else None
+
+
+def platforms(trip, journey, lines, at_stops):
+    """{station: [arrival track, departure track]} at the trip's stations where the journey names a platform; at_stops is
+    placed(journey, the trip's times). DELFI puts every train of many DB stations (Köln, Bonn, Frankfurt, Hamburg Hbf) on one
+    stop without platform_code, while the Bahndaten name the platform at nearly every call. A station the trip calls at twice is
+    left out: which call a leg means is unknown."""
+    stations, found, twice = lines.stations(trip), {}, set()
+    for call, at in zip(journey.calls, at_stops):
+        if at is None or at >= len(stations) or not stations[at] or not (call.arrival_platform or call.departure_platform):
+            continue
+        if stations[at] in found:
+            twice.add(stations[at])
+        found[stations[at]] = [track(call.arrival_platform), track(call.departure_platform)]
+    return {place: value for place, value in found.items() if place not in twice}
+
+
 def reports(call):
     """Whether the call reports anything beyond its plan: an expected or actual time, or a cancellation."""
     return call.cancelled or call.arrival_delay is not None or call.departure_delay is not None
@@ -429,10 +456,12 @@ def told(journey):
 
 
 def trip_updates(data, lines, planned, rail=True):
-    """{trip: FeedEntity} for the delivery's journeys, and counts of how they fared. Journeys that tie are tried again once the
-    others have taught their EVA numbers. With rail, journeys are matched to rail trips only (the Bahndaten)."""
+    """{trip: FeedEntity} for the delivery's journeys, counts of how they fared, and {trip: {service day: platforms}} (see
+    platforms). Journeys that tie are tried again once the others have taught their EVA numbers. With rail, journeys are matched
+    to rail trips only (the Bahndaten)."""
     counts = collections.Counter(journeys=0, matched=0, line=0, times=0, ambiguous=0)
     found, minutes, tied = {}, {}, []
+    named = collections.defaultdict(dict)
 
     def matched(journey, trips):
         counts["matched"] += 1
@@ -440,9 +469,13 @@ def trip_updates(data, lines, planned, rail=True):
         if len(trips) == 1:
             lines.learn(journey, trips[0], planned(trips[0]))
         for trip in trips:
-            entity = trip_update(trip, journey, planned(trip))
+            times = planned(trip)
+            entity = trip_update(trip, journey, times)
             if entity:
                 found[trip] = entity
+            at_stations = platforms(trip, journey, lines, placed(journey, times))
+            if at_stations:
+                named[trip][journey.day.strftime("%Y%m%d")] = at_stations
 
     for journey in journeys(data):
         counts["journeys"] += 1
@@ -465,13 +498,17 @@ def trip_updates(data, lines, planned, rail=True):
             counts[missing] += 1
         else:
             matched(journey, trips)
-    return found, {
-        "journeys": counts["journeys"],
-        "matched": counts["matched"],
-        "unknownLine": counts["line"],
-        "timesDoNotFit": counts["times"],
-        "ambiguous": counts["ambiguous"],
-        "domesticJourneys": counts["domestic"],
-        "matchedDomestic": counts["matchedDomestic"],
-        "planOnly": counts["planOnly"],
-    }
+    return (
+        found,
+        {
+            "journeys": counts["journeys"],
+            "matched": counts["matched"],
+            "unknownLine": counts["line"],
+            "timesDoNotFit": counts["times"],
+            "ambiguous": counts["ambiguous"],
+            "domesticJourneys": counts["domestic"],
+            "matchedDomestic": counts["matchedDomestic"],
+            "planOnly": counts["planOnly"],
+        },
+        dict(named),
+    )

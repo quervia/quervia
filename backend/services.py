@@ -189,14 +189,25 @@ class Realtime:
         with self.lock:
             if self.known and self.clock() - self.known[0] < self.keep:
                 return self.known[1]
-        try:
-            with urllib.request.urlopen(f"{self.url}/status", timeout=2) as response:
-                fresh = json.load(response).get("fresh") is True
-        except Exception:
-            fresh = False
+        status = self.get("/status")
+        fresh = isinstance(status, dict) and status.get("fresh") is True
         with self.lock:
             self.known = (self.clock(), fresh)
         return fresh
+
+    def platforms(self, trips: list[str]) -> Mapping[str, Any]:
+        """The platforms DELFI's SIRI deliveries name for these trips (realtime.Snapshots.platforms); none while realtime is not
+        fresh (the service then has none) or the service does not answer, since a missing platform is no reason to fail a plan."""
+        value = self.get("/platforms?" + urllib.parse.urlencode([("trip", trip) for trip in trips])) if self.fresh() else None
+        return value if isinstance(value, dict) else {}
+
+    def get(self, path: str) -> Any:
+        """The service's JSON answer, None when it gives none."""
+        try:
+            with urllib.request.urlopen(f"{self.url}{path}", timeout=2) as response:
+                return json.load(response)
+        except Exception:
+            return None
 
 
 class Tiles:

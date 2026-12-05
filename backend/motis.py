@@ -13,7 +13,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import date as date_type
 from datetime import datetime, timedelta
 from typing import Any
@@ -312,6 +312,43 @@ def motis_stop(place: Any) -> JSON | None:
         if name
         else None
     )
+
+
+# MOTIS names a trip by its service day, first departure, feed and the feed's trip id: 20261207_07:45_delfi_3501345462.
+DELFI_TRIP = re.compile(r"(\d{8})_\d{2}:\d{2}_delfi_(.+)")
+
+
+def add_platforms(connections: list[JSON], named: Callable[[list[str]], Mapping[str, Any]]) -> None:
+    """Fills in the platforms of rides that MOTIS has none for from what DELFI's SIRI deliveries name (realtime.Snapshots.platforms:
+    {trip: {service day: {station: [arrival, departure]}}}). DELFI puts every train at many DB stations (Köln, Bonn, Frankfurt,
+    Hamburg Hbf) on a single stop without a platform, so the timetable cannot tell; SIRI only knows trains of the coming hours."""
+    rides = []
+    for connection in connections:
+        for leg in connection.get("legs") or []:
+            found = DELFI_TRIP.fullmatch(leg.get("trip") or "")
+            if found and any(stop and not stop.get("platform") for stop in (leg["from"], leg["to"])):
+                rides.append((leg, found[1], found[2]))
+    if not rides:
+        return
+    known = named(sorted({trip for _, _, trip in rides}))
+    for leg, day, trip in rides:
+        days = known.get(trip)
+        stations = days.get(day) if isinstance(days, dict) else None
+        if not isinstance(stations, dict):
+            continue
+        for end, first, then in (("from", 1, 0), ("to", 0, 1)):
+            stop = leg[end]
+            platforms = stations.get(delfi_station(stop and stop.get("id")))
+            if stop and not stop.get("platform") and isinstance(platforms, list) and len(platforms) == 2:
+                stop["platform"] = text(platforms[first]) or text(platforms[then])
+
+
+def delfi_station(stop: object) -> str | None:
+    """The station part of a DELFI stop's id in MOTIS (delfi_de:05315:11201 of delfi_de:05315:11201:1:2)."""
+    value = text(stop)
+    if not value or not value.startswith("delfi_"):
+        return None
+    return ":".join(value.removeprefix("delfi_").split(":")[:3])
 
 
 def motis_track(value: object) -> str | None:

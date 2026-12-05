@@ -1,8 +1,10 @@
 import gzip
 import io
+import json
 import sys
 import threading
 import unittest
+import urllib.request
 import zipfile
 from datetime import date
 from pathlib import Path
@@ -69,11 +71,12 @@ def delfi_zip(folder):
     return path
 
 
-def call(aimed, expected=None, actual=None, cancelled=False, kind="Departure", stop="8000001"):
+def call(aimed, expected=None, actual=None, cancelled=False, kind="Departure", stop="8000001", platform=None):
     times = (
         f"<Aimed{kind}Time>{aimed}</Aimed{kind}Time>"
         + (f"<Expected{kind}Time>{expected}</Expected{kind}Time>" if expected else "")
         + (f"<Actual{kind}Time>{actual}</Actual{kind}Time>" if actual else "")
+        + (f"<{kind}PlatformName>{platform}</{kind}PlatformName>" if platform else "")
     )
     return f"<StopPointRef>{stop}</StopPointRef>{times}" + ("<Cancellation>true</Cancellation>" if cancelled else "")
 
@@ -158,7 +161,7 @@ class SiriTest(unittest.TestCase):
         return siri.trip_updates(gzip.compress(data) if gzipped else data, self.lines, self.timetable.planned)
 
     def test_a_late_train_gets_its_delays_at_its_own_stops_and_the_cancelled_stop_is_skipped(self):
-        found, counts = self.updates(S3_LATE, gzipped=True)
+        found, counts, _ = self.updates(S3_LATE, gzipped=True)
         # Not the S3 that does not run on 5.12., not the bus also called S3: those have the very same minutes.
         self.assertEqual(["s3-a"], list(found))
         self.assertEqual(
@@ -181,7 +184,7 @@ class SiriTest(unittest.TestCase):
         self.assertEqual({1: b"s3-a", 3: b"20261205", 4: 0}, descriptor(found["s3-a"]))
 
     def test_a_journey_seen_only_from_its_middle_on_still_finds_its_trip_and_stops(self):
-        found, _ = self.updates(
+        found, _, _ = self.updates(
             journey(
                 "S3",
                 estimated=[
@@ -194,7 +197,7 @@ class SiriTest(unittest.TestCase):
         self.assertEqual([(2, None, 240, None), (3, None, 240, None), (4, 180, None, None)], stops(found["s3-b"]))
 
     def test_after_midnight_the_service_day_still_counts(self):
-        found, _ = self.updates(
+        found, _, _ = self.updates(
             journey(
                 "S3",
                 estimated=[
@@ -207,13 +210,13 @@ class SiriTest(unittest.TestCase):
         self.assertEqual({1: b"s3-n", 3: b"20261205", 4: 0}, descriptor(found["s3-n"]))
 
     def test_a_cancelled_journey_cancels_its_trip(self):
-        found, _ = self.updates(
+        found, _, _ = self.updates(
             journey("S3", cancelled=True, estimated=[call(f"2026-12-05T13:{minute}:00+01:00", cancelled=True) for minute in (30, 35, 40)])
         )
         self.assertEqual(({1: b"s3-b", 3: b"20261205", 4: realtime.CANCELED}, []), (descriptor(found["s3-b"]), stops(found["s3-b"])))
 
     def test_journeys_that_fit_no_trip_or_two_alike_are_counted_and_left_out(self):
-        found, counts = self.updates(
+        found, counts, _ = self.updates(
             journey("RB99", estimated=[call("2026-12-05T13:00:00+01:00", "2026-12-05T13:03:00+01:00")]),
             # Two of five minutes are too few to tell this S3 from another.
             journey(
@@ -248,7 +251,7 @@ class SiriTest(unittest.TestCase):
         )
 
     def test_a_train_delfi_lists_twice_updates_both(self):
-        found, counts = self.updates(
+        found, counts, _ = self.updates(
             journey("RE5", estimated=[call(f"2026-12-05T14:{m:02}:00+01:00", f"2026-12-05T14:{m + 3:02}:00+01:00") for m in (0, 10, 20)])
         )
         self.assertEqual((["re5-x", "re5-y"], 1), (sorted(found), counts["matched"]))
@@ -265,24 +268,24 @@ class SiriTest(unittest.TestCase):
             )
 
         # IFOPT ids name DELFI's stations, down to the platform.
-        found, _ = self.updates(late(15, ["de:05315:1:4:4", "de:05315:2", "de:05315:3"]))
+        found, _, _ = self.updates(late(15, ["de:05315:1:4:4", "de:05315:2", "de:05315:3"]))
         self.assertEqual(["re6-y"], list(found))
         # EVA numbers are not in DELFI: alone they leave a tie, but re6-z, found by its times, shows where they are, and then the
         # tied journey is tried again.
         eva = ["8000206", "8000207", "8000208"]
-        found, counts = self.updates(late(15, eva))
+        found, counts, _ = self.updates(late(15, eva))
         self.assertEqual(({}, 1), (found, counts["ambiguous"]))
-        found, counts = self.updates(late(15, eva), late(16, eva))
+        found, counts, _ = self.updates(late(15, eva), late(16, eva))
         self.assertEqual((["re6-y", "re6-z"], 2, 0), (sorted(found), counts["matched"], counts["ambiguous"]))
         # An EVA number inside a DELFI station's IFOPT id is known from the start.
-        found, _ = self.updates(late(15, ["8000101", "8000102", "8000103"]))
+        found, _, _ = self.updates(late(15, ["8000101", "8000102", "8000103"]))
         self.assertEqual(["re6-x"], list(found))
         # What was learned stays for the next deliveries.
-        found, _ = self.updates(late(15, eva[:2]))
+        found, _, _ = self.updates(late(15, eva[:2]))
         self.assertEqual(["re6-y"], list(found))
 
     def test_journeys_abroad_are_counted_apart_so_the_match_rate_shows_what_delfi_could_have(self):
-        _, counts = self.updates(
+        _, counts, _ = self.updates(
             S3_LATE,
             journey(
                 "8",
@@ -302,12 +305,12 @@ class SiriTest(unittest.TestCase):
         far = journey(
             "S3", day="2026-12-09", estimated=[call(f"2026-12-09T13:{m}:00+01:00", "2026-12-09T13:59:00+01:00") for m in (30, 35, 40)]
         )
-        found, counts = self.updates(S3_LATE, far)
+        found, counts, _ = self.updates(S3_LATE, far)
         self.assertEqual((["s3-a", "s3-b"], 2), (sorted(found), counts["matched"]))
         self.assertIn(b"siri:s3-b:20261209", found["s3-b"])
 
     def test_a_journey_without_any_reported_time_brings_no_update(self):
-        found, counts = self.updates(journey("S3", estimated=[call(f"2026-12-05T13:{minute}:00+01:00") for minute in (30, 35, 40)]))
+        found, counts, _ = self.updates(journey("S3", estimated=[call(f"2026-12-05T13:{minute}:00+01:00") for minute in (30, 35, 40)]))
         self.assertEqual(({}, 1), (found, counts["matched"]))
 
     def test_regional_deliveries_find_trams_and_subways_by_their_stops(self):
@@ -315,22 +318,22 @@ class SiriTest(unittest.TestCase):
         def regional(*journeys):
             return siri.trip_updates(delivery(*journeys), self.lines, self.timetable.planned, rail=False)
 
-        found, counts = regional(
+        found, counts, _ = regional(
             tram(["de:05314:901:2:2", "de:05314:902", "de:05314:903:1:1"]),
             tram([f"de:11000:90010{n}" for n in range(1, 4)], line="U7", minutes=(2, 4, 6)),
         )
         self.assertEqual((["tram1-b", "u7-a"], 2), (sorted(found), counts["matched"]))
         self.assertEqual([(1, None, 120, None), (2, None, 120, None), (3, None, 120, None)], stops(found["u7-a"]))
         # Without any known stop the two still tie.
-        _, counts = regional(tram(["1234", "1235", "1236"]))
+        _, counts, _ = regional(tram(["1234", "1235", "1236"]))
         self.assertEqual(1, counts["ambiguous"])
         # A journey with nothing but its plan is not even looked for.
-        found, counts = regional(
+        found, counts, _ = regional(
             journey("1", estimated=[call(f"2026-12-05T17:{m:02}:00+01:00", stop=f"de:05314:90{n}") for n, m in ((1, 0), (2, 5), (3, 10))])
         )
         self.assertEqual(({}, 1, 0), (found, counts["planOnly"], counts["matched"]))
         # The Bahndaten stay with rail: the bus that also runs as S3 at the same stations is not a candidate.
-        found, _ = siri.trip_updates(delivery(S3_LATE), self.lines, self.timetable.planned)
+        found, _, _ = siri.trip_updates(delivery(S3_LATE), self.lines, self.timetable.planned)
         self.assertEqual(["s3-a"], list(found))
 
     def test_a_short_regional_journey_takes_the_direction_whose_stations_fit_its_minutes(self):
@@ -339,26 +342,58 @@ class SiriTest(unittest.TestCase):
         def regional(stops, minutes):
             return siri.trip_updates(delivery(tram(stops, line="U7", minutes=minutes)), self.lines, self.timetable.planned, rail=False)
 
-        found, _ = regional(["de:11000:900101", "de:11000:900102"], (2, 4))
+        found, _, _ = regional(["de:11000:900101", "de:11000:900102"], (2, 4))
         self.assertEqual(["u7-a"], list(found))
-        found, _ = regional(["de:11000:900102", "de:11000:900101"], (2, 4))
+        found, _, _ = regional(["de:11000:900102", "de:11000:900101"], (2, 4))
         self.assertEqual(["u7-b"], list(found))
 
     def test_a_regional_journey_is_not_given_a_namesake_somewhere_else(self):
         # An RE6 at the same minutes, but at stations the RE6 of this timetable never calls at: another region's line 6.
         elsewhere = [f"de:09162:{n}" for n in range(1, 4)]
-        found, counts = siri.trip_updates(
+        found, counts, _ = siri.trip_updates(
             delivery(tram(elsewhere, line="RE6", minutes=(0, 10, 20), hour=16)), self.lines, self.timetable.planned, rail=False
         )
         self.assertEqual(({}, 1), (found, counts["timesDoNotFit"]))
         # Without any station it knows, a journey is still found by its line and minutes.
-        found, _ = siri.trip_updates(
+        found, _, _ = siri.trip_updates(
             delivery(tram(["1234", "1235", "1236"], line="RE6", minutes=(0, 10, 20), hour=16)),
             self.lines,
             self.timetable.planned,
             rail=False,
         )
         self.assertEqual(["re6-z"], list(found))
+
+    def test_the_platforms_a_journey_names_are_kept_by_trip_day_and_station(self):
+        # The Bahndaten name the platform at nearly every call, with its sections; a call without one names none.
+        _, _, platforms = self.updates(
+            journey(
+                "S3",
+                estimated=[
+                    call("2026-12-05T13:05:00+01:00", "2026-12-05T13:07:00+01:00", stop="8000002", platform="10 A-B"),
+                    call("2026-12-05T13:10:00+01:00", "2026-12-05T13:12:00+01:00", stop="8000003"),
+                    call("2026-12-05T13:20:00+01:00", kind="Arrival", stop="8000005", platform="3"),
+                ],
+            ),
+            # Only its plan, as the Bahndaten list most journeys: still matched, so its platform is kept.
+            journey("S3", estimated=[call(f"2026-12-05T13:{m}:00+01:00", platform="1") for m in (30, 35, 40)]),
+        )
+        self.assertEqual(
+            {
+                "s3-a": {"20261205": {"de:08111:2": [None, "10"], "de:08111:5": ["3", None]}},
+                "s3-b": {"20261205": {"de:08111:1": [None, "1"], "de:08111:2": [None, "1"], "de:08111:3": [None, "1"]}},
+            },
+            platforms,
+        )
+
+    def test_a_station_a_trip_calls_at_twice_gets_no_platform(self):
+        lines = siri.Lines()
+        lines.trips["ring"] = ("S9", "daily", True, ("de:1:1", "de:1:2", "de:1:1"))
+        calls = [siri.Call(600, 600, None, None, False, None, None, platform) for platform in ("1", "2 A-C", "3")]
+        found = siri.platforms("ring", siri.Journey(DAY, "S9", False, calls), lines, [0, 1, 2])
+        self.assertEqual({"de:1:2": [None, "2"]}, found)
+
+    def test_a_track_loses_its_sections_but_keeps_its_own_letter(self):
+        self.assertEqual(["10", "7", "6", "1a", "5 A", None], [siri.track(p) for p in ("10 A-B", "7A-D", "6 D - G", "1a", "5 A", None)])
 
     def test_an_incomplete_timetable_has_no_lines(self):
         folder = temporary.folder(self)
@@ -486,6 +521,34 @@ class SupplementTest(unittest.TestCase):
             (3, 1, 2), (value["siri"]["added"], value["siri"]["feeds"]["bahn"]["added"], value["siri"]["feeds"]["vbb"]["added"])
         )
         self.assertEqual(2, value["siri"]["feeds"]["vbb"]["matched"])
+
+    def test_platforms_come_from_every_current_delivery_and_the_earlier_feed_wins(self):
+        self.deliveries["https://siri.test/bahn"].append(
+            delivery(journey("S3", estimated=[call("2026-12-05T13:05:00+01:00", stop="de:08111:2", platform="5")]))
+        )
+        self.deliveries["https://siri.test/vbb"].append(
+            delivery(
+                journey("S3", estimated=[call("2026-12-05T13:05:00+01:00", "2026-12-05T13:06:00+01:00", stop="de:08111:2", platform="6")]),
+                tram([f"de:11000:90010{n}" for n in range(1, 4)], line="U7", minutes=(2, 4, 6)).replace(
+                    "</EstimatedCall>", "<DeparturePlatformName>2</DeparturePlatformName></EstimatedCall>", 1
+                ),
+            )
+        )
+        self.refresh_all()
+        # The stream has s3-a, but names no platforms: SIRI's still count. The VBB's S3 is the Bahndaten's (platform 5 wins) and
+        # the bus running as S3 at its minutes and stations (see above).
+        value = self.supplement.merged(self.stream("s3-a"), self.trips)
+        self.assertEqual(
+            {
+                "s3-a": {"20261205": {"de:08111:2": [None, "5"]}},
+                "bus-s3": {"20261205": {"de:08111:2": [None, "6"]}},
+                "u7-a": {"20261205": {"de:11000:900101": [None, "2"]}},
+            },
+            value["platforms"],
+        )
+        self.assertEqual(3, value["siri"]["platformTrips"])
+        self.clock.now += realtime.SIRI_STALE_AFTER + 1
+        self.assertEqual({}, self.supplement.merged(self.stream(), self.trips)["platforms"])
 
     def test_a_failed_delivery_keeps_the_last_ones_updates_until_they_are_stale(self):
         self.deliveries["https://siri.test/bahn"] += [delivery(S3_LATE), OSError("connection reset")]
@@ -683,7 +746,12 @@ class SiriSourceTest(unittest.TestCase):
             folder,
             feed(1_796_470_000),
             feed(1_796_470_000, trip_update("s3-b")),
-            delivery(S3_LATE),
+            delivery(
+                S3_LATE.replace(
+                    "<ExpectedDepartureTime>2026-12-05T13:07:00+01:00</ExpectedDepartureTime>",
+                    "<ExpectedDepartureTime>2026-12-05T13:07:00+01:00</ExpectedDepartureTime><DeparturePlatformName>4</DeparturePlatformName>",
+                )
+            ),
             delivery(tram([f"de:11000:90010{n}" for n in range(1, 4)], line="U7", minutes=(2, 4, 6))),
         )
         self.addCleanup(sources.close)
@@ -693,6 +761,13 @@ class SiriSourceTest(unittest.TestCase):
         self.assertEqual({"client.machine.test"}, {subject["commonName"] for _, _, subject in sources.requests})
         server = realtime.Snapshots(str(snapshots), clock=lambda: 1_796_470_060)
         self.assertEqual(["s3-b", "s3-a", "u7-a"], [realtime.trip_id(entity) for entity in entities(server.message("delfi"))])
+        # The platforms the gateway asks for by trip, over HTTP as in production.
+        http = realtime.Server(("127.0.0.1", 0), realtime.handler(server))
+        self.addCleanup(http.server_close)
+        threading.Thread(target=http.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+        self.addCleanup(http.shutdown)
+        with urllib.request.urlopen(f"http://127.0.0.1:{http.server_port}/platforms?trip=s3-a&trip=nowhere") as response:
+            self.assertEqual({"s3-a": {"20261205": {"de:08111:2": [None, "4"]}}}, json.load(response))
         status = server.status()
         self.assertEqual((True, {"delfi": 3}), (status["fresh"], status["tripUpdates"]))
         siri_status = status["sources"]["delfi"]["siri"]

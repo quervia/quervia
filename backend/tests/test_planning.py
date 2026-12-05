@@ -26,12 +26,14 @@ POLL = 0.02  # seconds between shutdown checks of the test servers
 
 class GatewayTestCase(unittest.TestCase):
     def setUp(self):
-        # Every request that reaches a router or the search; the realtime status is left out.
+        # Every request that reaches a router or the search; the realtime service's are left out.
         self.upstream_requests = []
         self.search_requests = []
         self.search_status = 200
         self.search_answer = {"features": []}
         self.realtime_status = {"fresh": False}
+        # What the realtime service names as platforms (realtime.Snapshots.platforms), and the trips it was asked for.
+        self.realtime_platforms, self.platform_requests = {}, []
         self.bicycle_requests, self.bicycle_status = [], 200
         self.bicycle_answer = {
             "paths": [{"distance": 2000, "time": 600000, "points": {"coordinates": [[6.958, 50.943], [6.974, 50.937]]}, "instructions": []}]
@@ -50,12 +52,15 @@ class GatewayTestCase(unittest.TestCase):
                 pass
 
             def do_GET(self):
-                if self.path != "/status":
+                path, _, platforms = self.path.partition("?")
+                if path == "/platforms":
+                    test.platform_requests.append(urllib.parse.parse_qs(platforms).get("trip", []))
+                elif self.path != "/status":
                     test.upstream_requests.append(self.path)
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
                 belongs = {
                     "transit": self.path.startswith("/api/v6/"),
-                    "realtime": self.path == "/status",
+                    "realtime": path in ("/status", "/platforms"),
                     "bicycle": self.path.startswith("/route?") and query.get("profile") == ["bike"],
                     "car": self.path.startswith("/route?") and query.get("profile") == ["car"],
                     "search": self.path.startswith("/api?"),
@@ -83,7 +88,7 @@ class GatewayTestCase(unittest.TestCase):
                     self.wfile.write(body)
                     return
                 if self.kind == "realtime":
-                    body = json.dumps(test.realtime_status).encode()
+                    body = json.dumps(test.realtime_platforms if path == "/platforms" else test.realtime_status).encode()
                     self.send_response(200)
                     self.end_headers()
                     self.wfile.write(body)
@@ -2559,6 +2564,54 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         )
         self.assertEqual((200, [{"cancelled": False, "departureDelay": None, "arrivalDelay": None}]), (status, answer["trips"]))
         self.assertEqual(("/api/v6/trip", {"tripId": "20261207_07:45_delfi_3501345462"}), self.motis_requests[-1])
+
+    def test_a_train_at_a_station_delfi_has_no_platforms_for_gets_the_one_siri_names(self):
+        """DELFI puts every train at Köln and Bonn Hbf on one stop without a platform; the SIRI Bahndaten name it."""
+        self.realtime_status = {"fresh": True}
+        stops, plan = recorded("delfi_stops_bonn_hbf"), recorded("delfi_plan_bonn_hbf_koeln")
+        self.motis_answer = lambda path, params: (
+            (stops["status"], stops["body"]) if path == "/api/v6/map/stops" else (plan["status"], plan["body"])
+        )
+        body = {
+            "start": {"lat": 50.7320436, "lon": 7.0967647, "station": True},
+            "destination": {"lat": 50.958, "lon": 6.973},
+            "date": "2026-12-07",
+            "time": "08:00",
+        }
+
+        def re5():
+            status, answer = self.post(body, "/transit")
+            self.assertEqual(200, status)
+            return next(leg for leg in answer["connections"][1]["legs"] if leg["line"] == "RE5")
+
+        self.realtime_platforms = {
+            "3500953608": {
+                # Another day of the same trip, and a station the ride does not start or end at.
+                "20261208": {"de:05314:61101": [None, "3"]},
+                "20261207": {"de:05314:61101": ["1", "2"], "de:05315:11201": ["7", None], "de:05315:11222": ["4", "4"]},
+            }
+        }
+        train = re5()
+        # Only the ride without a platform is asked for; the other DELFI rides have theirs from the timetable.
+        self.assertEqual([["3500953608"]], self.platform_requests)
+        self.assertEqual(
+            (
+                {"name": "Bonn Hbf", "platform": "2", "id": "delfi_de:05314:61101"},
+                {"name": "Köln Hbf", "platform": "7", "id": "delfi_de:05315:11201"},
+            ),
+            (train["from"], train["to"]),
+        )
+        # A trip SIRI does not know, realtime that is not fresh, or a realtime service that fails, leaves the platform out and
+        # the plan as it is.
+        self.realtime_platforms = {"3500953609": {"20261207": {"de:05314:61101": ["1", "2"]}}}
+        self.assertEqual((None, None), (re5()["from"]["platform"], re5()["to"]["platform"]))
+        self.realtime_platforms, self.realtime_status = {"3500953608": self.realtime_platforms["3500953609"]}, {"fresh": False}
+        self.assertEqual((None, None), (re5()["from"]["platform"], re5()["to"]["platform"]))
+        self.realtime_status = {"fresh": True}
+        self.assertEqual("2", re5()["from"]["platform"])
+        self.upstreams["realtime"].shutdown()
+        self.upstreams["realtime"].server_close()
+        self.assertEqual((None, None), (re5()["from"]["platform"], re5()["to"]["platform"]))
 
     def test_recorded_delfi_search_again_from_a_stop_whose_id_holds_a_space(self):
         """930 of DELFI's stop ids hold spaces and the like; MOTIS takes them as they are (DELFI probe, 5.12.2026)."""

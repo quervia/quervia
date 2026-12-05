@@ -39,13 +39,22 @@ DELFI_FEED_URL = os.environ.get("DELFI_REALTIME_URL", SUBSCRIPTION + "1065963649
 # delivery every five minutes, on the same subscription certificate.
 DELFI_SIRI_URL = os.environ.get("DELFI_SIRI_URL", SUBSCRIPTION + "1065993452260302848")
 # DELFI's regional SIRI ET deliveries (CC BY-SA 4.0, same certificate), every mode: the GTFS-RT stream lacks Berlin's U-Bahn
-# entirely and has only part of the others' trips. Name, URL; offers VBB 832255995620003840, VRR 832256828642332672,
-# Nord 832254876462235648, Bayern 832260248728145920.
+# entirely and has only part of the others' trips. Name, URL; one subscription per regional offer.
 DELFI_SIRI_REGIONS = (
     ("vbb", SUBSCRIPTION + "1066070694852173824"),
     ("vrr", SUBSCRIPTION + "1066070963316817920"),
     ("nord", SUBSCRIPTION + "1066070820051992576"),
     ("bayern", SUBSCRIPTION + "1066070923915698176"),
+    ("vrs", SUBSCRIPTION + "1066154047118753792"),
+    ("rmv", SUBSCRIPTION + "1066154340594188288"),
+    ("vrn", SUBSCRIPTION + "1066154569242443776"),
+    ("vvo", SUBSCRIPTION + "1066154615828578304"),
+    ("nasa", SUBSCRIPTION + "1066154836507688960"),
+    ("vmt", SUBSCRIPTION + "1066154719444697088"),
+    ("saar", SUBSCRIPTION + "1066154538674356224"),
+    ("sh", SUBSCRIPTION + "1066154473641672704"),
+    ("mv", SUBSCRIPTION + "1066154248529182720"),
+    ("bw", SUBSCRIPTION + "1066154867839344640"),
 )
 CLIENT_CERTIFICATE = os.environ.get("REALTIME_CLIENT_CERTIFICATE", "/secrets/mobilithek.pem")
 # The Mobilithek's server certificate chains up to this root, which the image's CA bundle (Debian bookworm, 2025) lacks; the
@@ -476,15 +485,20 @@ class Supplement:
         return [feed for feed in self.feeds if feed.attempted is None or now - feed.attempted >= SIRI_INTERVAL]
 
     def refresh(self, feed):
-        feed.attempted = self.clock()
+        """Whether the feed's updates or its error changed, so that the snapshot needs writing."""
+        feed.attempted, error_before = self.clock(), feed.error
         try:
             body, feed.etag = fetch(feed.etag, feed.url, self.certificate, self.authority, timeout=SIRI_TIMEOUT)
+            # A delivery's age counts from its arrival: a slow one or a long round must not age it before it is used. An
+            # unchanged delivery is confirmed as current just the same.
+            arrived = self.clock()
             if body is not None:
                 feed.found, feed.counts = siri.trip_updates(body, self.trip_lines(), self.timetable.planned, feed.rail)
-            # An unchanged delivery is confirmed as current just the same.
-            feed.fetched, feed.error = feed.attempted, None
+            feed.fetched, feed.error = arrived, None
         except Exception as error:
             feed.etag, feed.error = None, f"{type(error).__name__}: {error}"[:300]
+            body = None
+        return body is not None or feed.error != error_before
 
     def merged(self, body, trips):
         """The stream's file with SIRI's updates for the trips it lacks appended, split like a plain stream."""
@@ -502,8 +516,8 @@ class Supplement:
 
 def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=None, supplement=None):
     """The services keep no logs, so the last failure's kind is left next to the snapshot for /status; it never holds more than
-    the exception's own text (no response body, no certificate). A supplement runs in a thread of its own: its five deliveries
-    take minutes to fetch and match and must not hold up the stream's minute."""
+    the exception's own text (no response body, no certificate). A supplement runs in a thread of its own: its deliveries take
+    minutes to fetch and match and must not hold up the stream's minute."""
     etag, latest, lock, ready = None, None, threading.Lock(), threading.Event()
 
     def write(body=None):
@@ -538,7 +552,8 @@ def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=No
 
 def keep_supplementing(supplement, stopped, ready, write):
     """Once the stream's first snapshot is written (reading the trips' stations takes minutes on the first round), the due SIRI
-    deliveries are fetched and matched, and the snapshot written again after them. A round that has begun is finished."""
+    deliveries are fetched and matched, and the snapshot is written again after each one that changed, so a long round does not
+    hold back the deliveries it has already matched; the stream's minute carries an unchanged one's status. A round that has begun is finished."""
     while not ready.wait(1):
         if stopped.is_set():
             return
@@ -546,9 +561,8 @@ def keep_supplementing(supplement, stopped, ready, write):
         try:
             due = supplement.waiting()
             for feed in due:
-                supplement.refresh(feed)
-            if due:
-                write()
+                if supplement.refresh(feed):
+                    write()
         except Exception as error:
             # The thread must outlive any round; the stream's next snapshot carries the reason in each feed's status.
             for feed in supplement.feeds:

@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import realtime
 import siri
 from protobuf import fields
-from test_realtime import Once, Sources, entities, feed, trip_update
+from test_realtime import Sources, entities, feed, fetch_once, trip_update
 
 DAY = date(2026, 12, 5)
 
@@ -376,6 +376,13 @@ class Clock:
         return self.now
 
 
+class StopAfterRound(threading.Event):
+    """Ends keep_supplementing after its first round, whatever the round wrote."""
+
+    def wait(self, timeout=None):
+        return True
+
+
 class SupplementTest(unittest.TestCase):
     """The GTFS-RT stream wins; SIRI fills in the trips it lacks, while its last delivery is recent enough."""
 
@@ -506,6 +513,35 @@ class SupplementTest(unittest.TestCase):
         self.clock.now += realtime.SIRI_STALE_AFTER - realtime.SIRI_INTERVAL + 1
         value = self.supplement.merged(self.stream(), self.trips)
         self.assertEqual((1, None), (value["siri"]["added"], value["siri"]["feeds"]["bahn"]["lastError"]))
+
+    def test_a_slow_delivery_ages_from_its_arrival(self):
+        self.deliveries["https://siri.test/bahn"].append(delivery(S3_LATE))
+        fake_fetch = realtime.fetch
+
+        def slow_fetch(etag, url=None, certificate=None, authority=None, timeout=30):
+            self.clock.now += realtime.SIRI_TIMEOUT - 1
+            return fake_fetch(etag, url, certificate, authority, timeout)
+
+        realtime.fetch = slow_fetch
+        self.supplement.refresh(self.supplement.feeds[0])
+        self.clock.now += realtime.SIRI_STALE_AFTER
+        self.assertEqual(1, self.supplement.merged(self.stream(), self.trips)["siri"]["added"])
+        self.clock.now += 1
+        self.assertEqual(0, self.supplement.merged(self.stream(), self.trips)["siri"]["added"])
+
+    def test_each_delivery_is_written_as_soon_as_it_is_matched_and_an_unchanged_one_not_again(self):
+        ready, written = threading.Event(), []
+        ready.set()
+        self.deliveries["https://siri.test/vbb"] += [delivery(), None]
+
+        def write():
+            written.append([feed.name for feed in self.supplement.feeds if feed.fetched is not None])
+
+        realtime.keep_supplementing(self.supplement, StopAfterRound(), ready, write)
+        self.assertEqual([["bahn"], ["bahn", "vbb"]], written)
+        self.clock.now += realtime.SIRI_INTERVAL
+        realtime.keep_supplementing(self.supplement, StopAfterRound(), ready, write)
+        self.assertEqual([["bahn"], ["bahn", "vbb"], ["bahn", "vbb"]], written)
 
     def test_a_round_that_fails_does_not_end_the_rounds_and_says_why(self):
         rounds, written, stopped = [], [], threading.Event()
@@ -651,10 +687,9 @@ class SiriSourceTest(unittest.TestCase):
             delivery(tram([f"de:11000:90010{n}" for n in range(1, 4)], line="U7", minutes=(2, 4, 6))),
         )
         self.addCleanup(sources.close)
-        for thread in realtime.fetch_all(str(release), str(snapshots), Once()):
-            thread.join(10)
-        # The stream, the Bahndaten and the four regions.
-        self.assertEqual([True] * 6, [secure for secure, _, _ in sources.requests])
+        fetch_once(release, snapshots)
+        # The stream, the Bahndaten and every region.
+        self.assertEqual([True] * (2 + len(realtime.DELFI_SIRI_REGIONS)), [secure for secure, _, _ in sources.requests])
         self.assertEqual({"client.machine.test"}, {subject["commonName"] for _, _, subject in sources.requests})
         server = realtime.Snapshots(str(snapshots), clock=lambda: 1_796_470_060)
         self.assertEqual(["s3-b", "s3-a", "u7-a"], [realtime.trip_id(entity) for entity in entities(server.message("delfi"))])

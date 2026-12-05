@@ -305,11 +305,28 @@ class ReadTimetableTest(unittest.TestCase):
 
 
 class Once(threading.Event):
-    """Stops after the first wait, which returns True like a set Event's."""
+    """Stops each thread after its first wait, which returns True like a set Event's. Threads that never wait (a source's SIRI
+    helper before its stream answered) see it set once every source thread in sources has waited. One shared stop for all
+    sources would let a quick source stop a slow one before its first fetch."""
+
+    def __init__(self):
+        super().__init__()
+        self.waited, self.sources = set(), None
 
     def wait(self, timeout=None):
-        self.set()
+        self.waited.add(threading.get_ident())
         return True
+
+    def is_set(self):
+        return threading.get_ident() in self.waited or (self.sources is not None and self.sources <= self.waited)
+
+
+def fetch_once(release, snapshots):
+    stopped = Once()
+    threads = realtime.fetch_all(str(release), str(snapshots), stopped)
+    stopped.sources = {thread.ident for thread in threads}
+    for thread in threads:
+        thread.join(10)
 
 
 class SnapshotTest(unittest.TestCase):
@@ -586,8 +603,7 @@ class DelfiSourceTest(unittest.TestCase):
         self.sources.close()
 
     def fetch_once(self):
-        for thread in realtime.fetch_all(str(self.release), str(self.snapshots), Once()):
-            thread.join(10)
+        fetch_once(self.release, self.snapshots)
 
     def test_only_the_client_certificate_opens_the_mobilithek_and_nothing_else_is_sent(self):
         with self.assertRaises(Exception):

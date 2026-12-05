@@ -2504,7 +2504,7 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         # Start and destination at the same place: only a walk, no connection.
         self.assertEqual((422, {"error": "no_connection"}), self.plan("plan_same_place"))
         # A point MOTIS has no streets for gives an empty 200, so the area check comes from the release, before MOTIS is asked.
-        self.assertEqual((422, {"error": "no_connection"}), self.plan("error_outside_berlin"))
+        self.assertEqual((422, {"error": "no_connection"}), self.plan("error_outside_streets"))
         asked = len(self.motis_requests)
         self.assertEqual(422, self.plan("error_outside_sea")[0])
         self.assertEqual(asked, len(self.motis_requests))

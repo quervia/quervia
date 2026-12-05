@@ -2,6 +2,7 @@ import gzip
 import io
 import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from datetime import date
@@ -11,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import realtime
 import siri
 from protobuf import fields
-from test_realtime import Once, Sources, feed, trip_update
+from test_realtime import Once, Sources, entities, feed, trip_update
 
 DAY = date(2026, 12, 5)
 
@@ -22,7 +23,7 @@ S3_STATIONS = ["de:08111:1", "de:08111:2", "de:08111:3", "de:08111:4", "de:08111
 def delfi_zip(folder):
     """A small DELFI timetable: S3 trains, a bus that is also called S3, an S3 branch that does not run on 5.12. and one that runs
     past midnight; an RE5 listed twice (other platform ids, same stations), and RE6 trains on two lines' tracks at the very same
-    minutes."""
+    minutes; trams called 1 in Cologne and in Bonn at the very same minutes, and a Berlin U7."""
     path = Path(folder) / "delfi.gtfs.zip"
     trips = {
         "s3-a": ("s3", "daily", ["13:00", "13:05", "13:10", "13:15", "13:20"], S3_STATIONS),
@@ -35,10 +36,15 @@ def delfi_zip(folder):
         "re6-x": ("re6", "daily", ["15:00", "15:10", "15:20"], ["de:05314:8000101", "de:05314:8000102:1:1", "de:05314:8000103"]),
         "re6-y": ("re6", "daily", ["15:00", "15:10", "15:20"], ["de:05315:1", "de:05315:2", "de:05315:3"]),
         "re6-z": ("re6", "daily", ["16:00", "16:10", "16:20"], ["de:05315:1", "de:05315:2", "de:05315:3"]),
+        "tram1-k": ("tram1k", "daily", ["17:00", "17:05", "17:10"], ["de:05315:901:1:1", "de:05315:902:1:1", "de:05315:903:1:1"]),
+        "tram1-b": ("tram1b", "daily", ["17:00", "17:05", "17:10"], ["de:05314:901:1:1", "de:05314:902:1:1", "de:05314:903:1:1"]),
+        "u7-a": ("u7", "daily", ["17:00", "17:02", "17:04", "17:06"], [f"de:11000:90010{n}:1:1" for n in range(4)]),
     }
     with zipfile.ZipFile(path, "w") as timetable:
         timetable.writestr(
-            "routes.txt", "route_id,agency_id,route_short_name,route_type\ns3,1,S 3,109\nbus,2,S3,700\nre5,1,RE5,106\nre6,1,RE6,106\n"
+            "routes.txt",
+            "route_id,agency_id,route_short_name,route_type\ns3,1,S 3,109\nbus,2,S3,700\nre5,1,RE5,106\nre6,1,RE6,106\n"
+            "tram1k,3,1,0\ntram1b,4,1,900\nu7,5,U7,400\n",
         )
         timetable.writestr(
             "trips.txt",
@@ -83,6 +89,16 @@ def journey(line, recorded=(), estimated=(), cancelled=False, day="2026-12-05"):
         + calls("RecordedCall", recorded)
         + calls("EstimatedCall", estimated)
         + "</EstimatedVehicleJourney>"
+    )
+
+
+def tram(stops, day="2026-12-05", line="1", minutes=(0, 5, 10), hour=17, late=2):
+    return journey(
+        line,
+        day=day,
+        estimated=[
+            call(f"{day}T{hour}:{m:02}:00+01:00", f"{day}T{hour}:{m + late:02}:00+01:00", stop=stop) for m, stop in zip(minutes, stops)
+        ],
     )
 
 
@@ -131,7 +147,8 @@ class SiriTest(unittest.TestCase):
 
     def setUp(self):
         folder = tempfile.mkdtemp()
-        self.lines = siri.read_lines(delfi_zip(folder))
+        self.path = delfi_zip(folder)
+        self.lines = siri.read_lines(self.path)
         with zipfile.ZipFile(Path(folder) / "delfi.gtfs.zip") as timetable:
             self.timetable = realtime.read_timetable(io.TextIOWrapper(timetable.open("stop_times.txt"), "utf-8-sig"))
 
@@ -152,6 +169,7 @@ class SiriTest(unittest.TestCase):
                 "ambiguous": 0,
                 "domesticJourneys": 1,
                 "matchedDomestic": 1,
+                "planOnly": 0,
             },
             counts,
         )
@@ -223,6 +241,7 @@ class SiriTest(unittest.TestCase):
                 "ambiguous": 1,
                 "domesticJourneys": 3,
                 "matchedDomestic": 0,
+                "planOnly": 0,
             },
             counts,
         )
@@ -277,9 +296,41 @@ class SiriTest(unittest.TestCase):
         )
         self.assertEqual((3, 2, 1, 1), (counts["journeys"], counts["domesticJourneys"], counts["matched"], counts["matchedDomestic"]))
 
+    def test_a_journey_days_ahead_still_finds_its_trip(self):
+        # The Nord delivery lists journeys for each of the next nine days.
+        far = journey(
+            "S3", day="2026-12-09", estimated=[call(f"2026-12-09T13:{m}:00+01:00", "2026-12-09T13:59:00+01:00") for m in (30, 35, 40)]
+        )
+        found, counts = self.updates(S3_LATE, far)
+        self.assertEqual((["s3-a", "s3-b"], 2), (sorted(found), counts["matched"]))
+        self.assertIn(b"siri:s3-b:20261209", found["s3-b"])
+
     def test_a_journey_without_any_reported_time_brings_no_update(self):
         found, counts = self.updates(journey("S3", estimated=[call(f"2026-12-05T13:{minute}:00+01:00") for minute in (30, 35, 40)]))
         self.assertEqual(({}, 1), (found, counts["matched"]))
+
+    def test_regional_deliveries_find_trams_and_subways_by_their_stops(self):
+        # Line 1 runs in Cologne and in Bonn at the very same minutes; the stops tell which one this is.
+        def regional(*journeys):
+            return siri.trip_updates(delivery(*journeys), self.lines, self.timetable.planned, rail=False)
+
+        found, counts = regional(
+            tram(["de:05314:901:2:2", "de:05314:902", "de:05314:903:1:1"]),
+            tram([f"de:11000:90010{n}" for n in range(1, 4)], line="U7", minutes=(2, 4, 6)),
+        )
+        self.assertEqual((["tram1-b", "u7-a"], 2), (sorted(found), counts["matched"]))
+        self.assertEqual([(1, None, 120, None), (2, None, 120, None), (3, None, 120, None)], stops(found["u7-a"]))
+        # Without any known stop the two still tie.
+        _, counts = regional(tram(["1234", "1235", "1236"]))
+        self.assertEqual(1, counts["ambiguous"])
+        # A journey with nothing but its plan is not even looked for.
+        found, counts = regional(
+            journey("1", estimated=[call(f"2026-12-05T17:{m:02}:00+01:00", stop=f"de:05314:90{n}") for n, m in ((1, 0), (2, 5), (3, 10))])
+        )
+        self.assertEqual(({}, 1, 0), (found, counts["planOnly"], counts["matched"]))
+        # The Bahndaten stay with rail: the bus that also runs as S3 at the same stations is not a candidate.
+        found, _ = siri.trip_updates(delivery(S3_LATE), self.lines, self.timetable.planned)
+        self.assertEqual(["s3-a"], list(found))
 
     def test_an_incomplete_timetable_has_no_lines(self):
         folder = Path(tempfile.mkdtemp())
@@ -306,17 +357,27 @@ class SupplementTest(unittest.TestCase):
         with zipfile.ZipFile(path) as timetable:
             self.trips = {"delfi": realtime.read_timetable(io.TextIOWrapper(timetable.open("stop_times.txt"), "utf-8-sig"))}
         self.clock = Clock(1_796_470_000)
-        self.supplement = realtime.Supplement(str(path), self.trips["delfi"], "https://siri.test/", None, None, self.clock)
-        self.deliveries = []
+        self.supplement = realtime.Supplement(
+            str(path),
+            self.trips["delfi"],
+            [("bahn", "https://siri.test/bahn", True), ("vbb", "https://siri.test/vbb", False)],
+            None,
+            None,
+            self.clock,
+        )
+        self.deliveries = {"https://siri.test/bahn": [], "https://siri.test/vbb": []}
+        self.timeouts = []
         realtime_fetch = realtime.fetch
 
-        def fetch(etag, url=None, certificate=None, authority=None):
-            if url != "https://siri.test/":
-                return realtime_fetch(etag, url, certificate, authority)
-            delivered = self.deliveries.pop(0)
+        def fetch(etag, url=None, certificate=None, authority=None, timeout=30):
+            if url not in self.deliveries:
+                return realtime_fetch(etag, url, certificate, authority, timeout)
+            self.timeouts.append(timeout)
+            delivered = self.deliveries[url].pop(0) if self.deliveries[url] else delivery()
             if isinstance(delivered, Exception):
                 raise delivered
-            return delivered, None
+            # None stands for the server's "not modified".
+            return delivered, "etag"
 
         self.addCleanup(setattr, realtime, "fetch", realtime_fetch)
         realtime.fetch = fetch
@@ -324,20 +385,27 @@ class SupplementTest(unittest.TestCase):
     def stream(self, *trips):
         return feed(self.clock.now, *(trip_update(trip) for trip in trips))
 
+    def refresh_all(self):
+        while due := self.supplement.waiting():
+            for siri_feed in due:
+                self.supplement.refresh(siri_feed)
+
+    def kept(self, value):
+        return [(realtime.trip_id(entity), stops(entity)[0]) for entity in entities(value["messages"]["delfi"])]
+
     def test_siri_adds_only_trips_the_stream_lacks_and_says_so_in_the_status(self):
-        self.deliveries.append(
+        self.deliveries["https://siri.test/bahn"].append(
             delivery(
                 S3_LATE,
                 journey("S3", estimated=[call(f"2026-12-05T13:{m}:00+01:00", f"2026-12-05T13:{m + 1}:00+01:00") for m in (30, 35, 40)]),
             )
         )
-        self.assertTrue(self.supplement.due())
-        self.supplement.refresh()
-        self.assertFalse(self.supplement.due())
+        self.assertTrue(self.supplement.waiting())
+        self.refresh_all()
+        self.assertFalse(self.supplement.waiting())
         value = self.supplement.merged(self.stream("s3-a"), self.trips)
-        kept = [(realtime.trip_id(entity), stops(entity)[0]) for number, entity in fields(value["messages"]["delfi"]) if number == 2]
         # The stream's s3-a (60 s at stop 3) stays; SIRI's s3-a is dropped, its s3-b added.
-        self.assertEqual([("s3-a", (3, None, 60, None)), ("s3-b", (0, None, 60, None))], kept)
+        self.assertEqual([("s3-a", (3, None, 60, None)), ("s3-b", (0, None, 60, None))], self.kept(value))
         self.assertEqual(
             {
                 "journeys": 2,
@@ -347,21 +415,51 @@ class SupplementTest(unittest.TestCase):
                 "ambiguous": 0,
                 "domesticJourneys": 2,
                 "matchedDomestic": 2,
+                "planOnly": 0,
                 "added": 1,
                 "fetched": 1_796_470_000,
                 "lastError": None,
             },
-            value["siri"],
+            value["siri"]["feeds"]["bahn"],
         )
+        self.assertEqual(1, value["siri"]["added"])
+        # The Mobilithek can take its time to start a delivery.
+        self.assertEqual([realtime.SIRI_TIMEOUT] * 2, self.timeouts)
+
+    def test_regional_deliveries_add_their_trips_and_the_earlier_feed_wins(self):
+        self.deliveries["https://siri.test/bahn"].append(delivery(S3_LATE))
+        self.deliveries["https://siri.test/vbb"].append(
+            delivery(
+                tram([f"de:11000:90010{n}" for n in range(1, 4)], line="U7", minutes=(2, 4, 6)),
+                journey(
+                    "S3",
+                    estimated=[
+                        call("2026-12-05T13:05:00+01:00", "2026-12-05T13:15:00+01:00", stop="de:08111:2"),
+                        call("2026-12-05T13:10:00+01:00", "2026-12-05T13:20:00+01:00", stop="de:08111:3"),
+                    ],
+                ),
+            )
+        )
+        self.refresh_all()
+        value = self.supplement.merged(self.stream(), self.trips)
+        # s3-a comes from the Bahndaten (90 s at its first stop), not from the VBB (10 min). For the VBB, which matches every mode,
+        # the bus running as S3 at the same minutes and stations is the same journey listed twice, so it gets the update too.
+        self.assertEqual(
+            [("s3-a", (0, None, 90, None)), ("u7-a", (1, None, 120, None)), ("bus-s3", (1, None, 600, None))], self.kept(value)
+        )
+        self.assertEqual(
+            (3, 1, 2), (value["siri"]["added"], value["siri"]["feeds"]["bahn"]["added"], value["siri"]["feeds"]["vbb"]["added"])
+        )
+        self.assertEqual(2, value["siri"]["feeds"]["vbb"]["matched"])
 
     def test_a_failed_delivery_keeps_the_last_ones_updates_until_they_are_stale(self):
-        self.deliveries += [delivery(S3_LATE), OSError("connection reset")]
-        self.supplement.refresh()
+        self.deliveries["https://siri.test/bahn"] += [delivery(S3_LATE), OSError("connection reset")]
+        self.refresh_all()
         self.clock.now += realtime.SIRI_INTERVAL
-        self.assertTrue(self.supplement.due())
-        self.supplement.refresh()
+        self.assertTrue(self.supplement.waiting())
+        self.refresh_all()
         value = self.supplement.merged(self.stream(), self.trips)
-        self.assertEqual((1, "OSError: connection reset"), (value["siri"]["added"], value["siri"]["lastError"]))
+        self.assertEqual((1, "OSError: connection reset"), (value["siri"]["added"], value["siri"]["feeds"]["bahn"]["lastError"]))
         self.clock.now += realtime.SIRI_STALE_AFTER - realtime.SIRI_INTERVAL + 1
         self.assertEqual(
             (0, {"delfi": 0}),
@@ -371,19 +469,141 @@ class SupplementTest(unittest.TestCase):
             ),
         )
 
+    def test_an_unchanged_delivery_keeps_its_updates_current(self):
+        self.deliveries["https://siri.test/bahn"] += [delivery(S3_LATE), None]
+        self.refresh_all()
+        self.clock.now += realtime.SIRI_INTERVAL
+        self.refresh_all()
+        # Past the first delivery's staleness, but the server has just said it still holds.
+        self.clock.now += realtime.SIRI_STALE_AFTER - realtime.SIRI_INTERVAL + 1
+        value = self.supplement.merged(self.stream(), self.trips)
+        self.assertEqual((1, None), (value["siri"]["added"], value["siri"]["feeds"]["bahn"]["lastError"]))
+
+    def test_a_round_that_fails_does_not_end_the_rounds_and_says_why(self):
+        rounds, written, stopped = [], [], threading.Event()
+
+        def trip_lines():
+            rounds.append(1)
+            if len(rounds) == 1:
+                raise MemoryError("stations")
+            if len(rounds) == 3:
+                stopped.set()
+            return siri.Lines()
+
+        self.supplement.trip_lines = trip_lines
+        ready = threading.Event()
+        ready.set()
+        poll = realtime.SIRI_POLL
+        realtime.SIRI_POLL = 0.01
+        self.addCleanup(setattr, realtime, "SIRI_POLL", poll)
+        realtime.keep_supplementing(self.supplement, stopped, ready, lambda: written.append(1))
+        self.assertEqual(3, len(rounds))
+        self.assertEqual(
+            {"bahn": "MemoryError: stations", "vbb": "MemoryError: stations"},
+            {name: status["lastError"] for name, status in self.supplement.merged(self.stream(), self.trips)["siri"]["feeds"].items()},
+        )
+
     def test_a_cancelled_trip_counts_as_cancelled(self):
-        self.deliveries.append(
+        self.deliveries["https://siri.test/bahn"].append(
             delivery(journey("S3", cancelled=True, estimated=[call(f"2026-12-05T13:{m}:00+01:00") for m in (30, 35, 40)]))
         )
-        self.supplement.refresh()
+        self.refresh_all()
         self.assertEqual({"delfi": 1}, self.supplement.merged(self.stream(), self.trips)["cancelledTrips"])
 
-    def test_a_release_without_rail_lines_never_asks_for_siri(self):
+    def test_a_slow_supplement_does_not_hold_up_the_stream(self):
+        path = Path(tempfile.mkdtemp()) / "delfi.json"
+        started, release = threading.Event(), threading.Event()
+
+        class Slow:
+            rounds = 0
+
+            def waiting(self):
+                return [("bahn", "https://siri.test/bahn", True)] if not self.rounds else []
+
+            def refresh(self, feed):
+                self.rounds += 1
+                started.set()
+                release.wait(10)
+
+            def merged(self, body, trips):
+                return realtime.split(body, trips)
+
+        stream, fetched, again = self.stream("s3-a"), [], threading.Event()
+
+        def fetch(*arguments, **keywords):
+            fetched.append(1)
+            if len(fetched) == 2:
+                again.set()
+            return stream, None
+
+        realtime_fetch, interval = realtime.fetch, realtime.INTERVAL
+        realtime.fetch, realtime.INTERVAL = fetch, 0.01
+        self.addCleanup(setattr, realtime, "fetch", realtime_fetch)
+        self.addCleanup(setattr, realtime, "INTERVAL", interval)
+        stopped = threading.Event()
+        fetching = threading.Thread(target=realtime.keep_fetching, args=(str(path), self.trips, stopped), kwargs={"supplement": Slow()})
+        fetching.start()
+        # The SIRI round starts after the stream's snapshot is written, and the stream is fetched again while the round still runs.
+        self.assertTrue(started.wait(10))
+        self.assertTrue(path.exists())
+        self.assertTrue(again.wait(10))
+        self.assertTrue(fetching.is_alive())
+        stopped.set()
+        release.set()
+        fetching.join(10)
+        self.assertFalse(fetching.is_alive())
+
+    def test_a_stream_body_that_cannot_be_read_never_reaches_the_rounds(self):
+        path = Path(tempfile.mkdtemp()) / "delfi.json"
+        bodies, rounds, stopped = [self.stream("s3-a")], [], threading.Event()
+        supplement = self.supplement
+
+        class Counting:
+            feeds = supplement.feeds
+
+            def waiting(self):
+                rounds.append(1)
+                if len(rounds) == 3:
+                    stopped.set()
+                return [supplement.feeds[0]]
+
+            def refresh(self, feed):
+                pass
+
+            def merged(self, body, trips):
+                return supplement.merged(body, trips)
+
+        def fetch(*arguments, **keywords):
+            return (bodies.pop(0) if bodies else b"broken"), None
+
+        realtime_fetch, interval, poll = realtime.fetch, realtime.INTERVAL, realtime.SIRI_POLL
+        realtime.fetch, realtime.INTERVAL, realtime.SIRI_POLL = fetch, 0.01, 0.01
+        self.addCleanup(setattr, realtime, "fetch", realtime_fetch)
+        self.addCleanup(setattr, realtime, "INTERVAL", interval)
+        self.addCleanup(setattr, realtime, "SIRI_POLL", poll)
+        fetching = threading.Thread(target=realtime.keep_fetching, args=(str(path), self.trips, stopped), kwargs={"supplement": Counting()})
+        fetching.start()
+        self.addCleanup(fetching.join, 10)
+        self.addCleanup(stopped.set)
+        # The broken body is told as the stream's error; the rounds go on merging the last good one.
+        self.assertTrue(stopped.wait(10))
+        fetching.join(10)
+        self.assertEqual(3, len(rounds))
+        self.assertTrue(Path(f"{path}.error").read_text().startswith("ValueError"))
+        self.assertEqual({None}, {feed.error for feed in supplement.feeds})
+        self.assertEqual(
+            ["s3-a"],
+            [realtime.trip_id(entity) for entity in entities(realtime.Snapshots(str(path.parent), clock=self.clock).message("delfi"))],
+        )
+
+    def test_a_release_without_lines_never_asks_for_siri(self):
         folder = Path(tempfile.mkdtemp())
         with zipfile.ZipFile(folder / "delfi.gtfs.zip", "w") as timetable:
             timetable.writestr("stop_times.txt", "trip_id,stop_sequence\n")
-        supplement = realtime.Supplement(str(folder / "delfi.gtfs.zip"), self.trips["delfi"], "https://siri.test/", None, None, self.clock)
-        self.assertFalse(supplement.due())
+        supplement = realtime.Supplement(
+            str(folder / "delfi.gtfs.zip"), self.trips["delfi"], [("bahn", "https://siri.test/bahn", True)], None, None, self.clock
+        )
+        self.assertFalse(supplement.waiting())
 
 
 class SiriSourceTest(unittest.TestCase):
@@ -395,16 +615,24 @@ class SiriSourceTest(unittest.TestCase):
         release.mkdir()
         snapshots.mkdir()
         delfi_zip(release)
-        sources = Sources(folder, feed(1_796_470_000), feed(1_796_470_000, trip_update("s3-b")), delivery(S3_LATE))
+        sources = Sources(
+            folder,
+            feed(1_796_470_000),
+            feed(1_796_470_000, trip_update("s3-b")),
+            delivery(S3_LATE),
+            delivery(tram([f"de:11000:90010{n}" for n in range(1, 4)], line="U7", minutes=(2, 4, 6))),
+        )
         self.addCleanup(sources.close)
         for thread in realtime.fetch_all(str(release), str(snapshots), Once()):
             thread.join(10)
-        self.assertEqual([True, True], [secure for secure, _, _ in sources.requests])
+        # The stream, the Bahndaten and the four regions.
+        self.assertEqual([True] * 6, [secure for secure, _, _ in sources.requests])
         self.assertEqual({"client.machine.test"}, {subject["commonName"] for _, _, subject in sources.requests})
         server = realtime.Snapshots(str(snapshots), clock=lambda: 1_796_470_060)
-        self.assertEqual(["s3-b", "s3-a"], [realtime.trip_id(entity) for number, entity in fields(server.message("delfi")) if number == 2])
+        self.assertEqual(["s3-b", "s3-a", "u7-a"], [realtime.trip_id(entity) for entity in entities(server.message("delfi"))])
         status = server.status()
-        self.assertEqual((True, {"delfi": 2}), (status["fresh"], status["tripUpdates"]))
+        self.assertEqual((True, {"delfi": 3}), (status["fresh"], status["tripUpdates"]))
+        siri_status = status["sources"]["delfi"]["siri"]
         self.assertEqual(
             {
                 "journeys": 1,
@@ -414,11 +642,15 @@ class SiriSourceTest(unittest.TestCase):
                 "ambiguous": 0,
                 "domesticJourneys": 1,
                 "matchedDomestic": 1,
+                "planOnly": 0,
                 "added": 1,
                 "lastError": None,
             },
-            {key: value for key, value in status["sources"]["delfi"]["siri"].items() if key != "fetched"},
+            {key: value for key, value in siri_status["feeds"]["bahn"].items() if key != "fetched"},
         )
+        self.assertEqual((2, 1), (siri_status["added"], siri_status["feeds"]["vbb"]["added"]))
+        # The other regions answered 404: said in their status, nothing else holds up.
+        self.assertTrue(siri_status["feeds"]["nord"]["lastError"].startswith("HTTPError"))
 
 
 if __name__ == "__main__":

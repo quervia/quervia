@@ -305,8 +305,11 @@ class ReadTimetableTest(unittest.TestCase):
 
 
 class Once(threading.Event):
+    """Stops after the first wait, which returns True like a set Event's."""
+
     def wait(self, timeout=None):
         self.set()
+        return True
 
 
 class SnapshotTest(unittest.TestCase):
@@ -496,7 +499,7 @@ def certificates(folder):
 class Sources:
     """Local stand-ins for gtfs.de's public stream (plain HTTP) and the Mobilithek (HTTPS that demands a client certificate)."""
 
-    def __init__(self, folder, gtfs_de, delfi, siri=None):
+    def __init__(self, folder, gtfs_de, delfi, siri=None, regional=None):
         self.paths, self.requests = certificates(folder), []
         sources = self
 
@@ -508,7 +511,15 @@ class Sources:
                 def do_GET(self):
                     peer = self.connection.getpeercert() if secure else None
                     sources.requests.append((secure, dict(self.headers), peer and dict(item[0] for item in peer["subject"])))
-                    body = siri if self.path.endswith("subscriptionID=2") else payload
+                    body = (
+                        siri
+                        if self.path.endswith("subscriptionID=2")
+                        else regional
+                        if "subscriptionID=3" in self.path
+                        else None
+                        if "subscriptionID=4" in self.path
+                        else payload
+                    )
                     self.send_response(200 if body is not None else 404)
                     self.send_header("Content-Length", str(len(body or b"")))
                     self.end_headers()
@@ -529,6 +540,15 @@ class Sources:
             mock.patch.object(realtime, "FEED_URL", f"http://127.0.0.1:{self.servers[0].server_port}/realtime-free.pb"),
             mock.patch.object(realtime, "DELFI_FEED_URL", f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID=1"),
             mock.patch.object(realtime, "DELFI_SIRI_URL", f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID=2"),
+            # Only the VBB answers; the others' subscriptions are unknown here.
+            mock.patch.object(
+                realtime,
+                "DELFI_SIRI_REGIONS",
+                tuple(
+                    (name, f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID={3 if name == 'vbb' else 4}{name}")
+                    for name, _ in realtime.DELFI_SIRI_REGIONS
+                ),
+            ),
             mock.patch.object(realtime, "CLIENT_CERTIFICATE", self.paths["client-with-key"]),
             # Stands in for the Telekom root the Mobilithek's chain ends in.
             mock.patch.object(realtime, "MOBILITHEK_AUTHORITY", self.paths["ca"]),

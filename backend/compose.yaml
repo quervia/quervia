@@ -50,8 +50,10 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     # Holds the trip ids and planned times of the release's timetables; MOTIS releases keep all of Germany's. DELFI's
-    # 3.3 million trips with 138 million times took 734 MiB to load (5.12.2026, 196 s), gtfs.de's about 400 MiB.
-    mem_limit: 1536m
+    # 3.3 million trips with 138 million times took 734 MiB to load (5.12.2026, 196 s), gtfs.de's about 400 MiB. For the SIRI
+    # deliveries all DELFI trips' lines and stations come on top: about 1.3 GiB more, and about 3.1 GiB at the peak of a round
+    # over all five deliveries, measured on 5.12.2026 with a script that also held the routes.
+    mem_limit: 4g
     logging:
       driver: none
   # Rental bicycles: fetches the public GBFS files of nextbike's systems in Germany once a minute and writes them to a

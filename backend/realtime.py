@@ -12,6 +12,7 @@ import base64
 import collections
 import contextlib
 import csv
+import dataclasses
 import gzip
 import io
 import json
@@ -32,13 +33,19 @@ FEED_URL = os.environ.get("REALTIME_FEED_URL", "https://realtime.gtfs.de/realtim
 # DELFI-Realtime GTFS-RT Trip Updates (Mobilithek offer 858688352316981248, CC BY-SA 4.0), pulled once a minute through the
 # project's subscription. The Mobilithek answers only with the subscriber's machine certificate, which the server keeps outside
 # the repository and mounts read-only for this service alone (docs/hosting.md).
-DELFI_FEED_URL = os.environ.get(
-    "DELFI_REALTIME_URL", "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID=1065963649532411904"
-)
+SUBSCRIPTION = "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID="
+DELFI_FEED_URL = os.environ.get("DELFI_REALTIME_URL", SUBSCRIPTION + "1065963649532411904")
 # DELFI-Realtime SIRI ET Bahndaten (Mobilithek offer 832259263033151488, CC BY-SA 4.0): regional and suburban trains, a full
 # delivery every five minutes, on the same subscription certificate.
-DELFI_SIRI_URL = os.environ.get(
-    "DELFI_SIRI_URL", "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID=1065993452260302848"
+DELFI_SIRI_URL = os.environ.get("DELFI_SIRI_URL", SUBSCRIPTION + "1065993452260302848")
+# DELFI's regional SIRI ET deliveries (CC BY-SA 4.0, same certificate), every mode: the GTFS-RT stream lacks Berlin's U-Bahn
+# entirely and has only part of the others' trips. Name, URL; offers VBB 832255995620003840, VRR 832256828642332672,
+# Nord 832254876462235648, Bayern 832260248728145920.
+DELFI_SIRI_REGIONS = (
+    ("vbb", SUBSCRIPTION + "1066070694852173824"),
+    ("vrr", SUBSCRIPTION + "1066070963316817920"),
+    ("nord", SUBSCRIPTION + "1066070820051992576"),
+    ("bayern", SUBSCRIPTION + "1066070923915698176"),
 )
 CLIENT_CERTIFICATE = os.environ.get("REALTIME_CLIENT_CERTIFICATE", "/secrets/mobilithek.pem")
 # The Mobilithek's server certificate chains up to this root, which the image's CA bundle (Debian bookworm, 2025) lacks; the
@@ -55,6 +62,10 @@ SOURCES = {"gtfs.de": ("fv", "rv", "nv"), "delfi": ("delfi",)}
 FEEDS = tuple(feed for feeds in SOURCES.values() for feed in feeds)
 INTERVAL = 60
 SIRI_INTERVAL = 300
+# The Mobilithek took 23 s to start a delivery at times (5.12.2026), and one probe timed out at 30 s.
+SIRI_TIMEOUT = 120
+# How often the supplement looks whether a delivery is due.
+SIRI_POLL = 15
 # SIRI's delays are dropped when no delivery came for this long, like a stale snapshot.
 SIRI_STALE_AFTER = 900
 # Older delays mislead more than the timetable does; the router then gets an empty dataset and plans by timetable again.
@@ -400,7 +411,7 @@ def snapshot_path(directory, source):
     return os.path.join(directory, "current.json" if source == "gtfs.de" else f"{source}.json")
 
 
-def fetch(etag, url=None, certificate=None, authority=None):
+def fetch(etag, url=None, certificate=None, authority=None, timeout=30):
     """The whole file, or None when it has not changed since the given ETag. With certificate, the request shows that client
     certificate (a PEM file with its key); nothing else about the server or its users is sent. With authority, the server must
     prove itself with a chain to that root alone."""
@@ -411,7 +422,7 @@ def fetch(etag, url=None, certificate=None, authority=None):
         if certificate:
             context.load_cert_chain(certificate)
     try:
-        with urllib.request.urlopen(urllib.request.Request(url or FEED_URL, headers=headers), timeout=30, context=context) as response:
+        with urllib.request.urlopen(urllib.request.Request(url or FEED_URL, headers=headers), timeout=timeout, context=context) as response:
             body = response.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
                 raise ValueError("too large")
@@ -425,62 +436,95 @@ def fetch(etag, url=None, certificate=None, authority=None):
         raise
 
 
+@dataclasses.dataclass
+class SiriFeed:
+    """One SIRI delivery and what its last round left: rail matches rail trips only (the Bahndaten)."""
+
+    name: str
+    url: str
+    rail: bool
+    attempted: float = None
+    fetched: float = None
+    etag: str = None
+    error: str = None
+    found: dict = dataclasses.field(default_factory=dict)
+    counts: dict = None
+
+
 class Supplement:
-    """DELFI's SIRI ET Bahndaten as trip updates for the trips the GTFS-RT stream leaves out; the stream wins wherever both have
-    a trip. The rail trips' lines and stations are read from the release on the first round, after the stream's first snapshot
-    is written, so that one is not held up by it. A failing delivery keeps the last one's updates until SIRI_STALE_AFTER and says why in the status."""
+    """DELFI's SIRI ET deliveries as trip updates for the trips the GTFS-RT stream leaves out; the stream wins wherever both have
+    a trip, and an earlier delivery in feeds wins over a later one. feeds: (name, url, rail); the Bahndaten match rail trips only,
+    the regional deliveries every mode. The trips' lines and stations are read from the release on the first round. Each
+    delivery is fetched every SIRI_INTERVAL; an unchanged one is not matched again, and a failing one keeps its last updates
+    until SIRI_STALE_AFTER after they arrived and says why in the status."""
 
-    def __init__(self, timetable_path, timetable, url, certificate, authority, clock=time.time):
-        self.timetable_path, self.timetable, self.url, self.certificate, self.authority = (
-            timetable_path,
-            timetable,
-            url,
-            certificate,
-            authority,
-        )
-        self.clock, self.lines, self.found, self.counts = clock, None, {}, None
-        self.attempted = self.fetched = self.error = None
+    def __init__(self, timetable_path, timetable, feeds, certificate, authority, clock=time.time):
+        self.timetable_path, self.timetable, self.certificate, self.authority = timetable_path, timetable, certificate, authority
+        self.feeds = [SiriFeed(*feed) for feed in feeds]
+        self.clock, self.lines = clock, None
 
-    def rail_lines(self):
+    def trip_lines(self):
         if self.lines is None:
             self.lines = siri.read_lines(self.timetable_path)
         return self.lines
 
-    def due(self):
-        return bool(self.rail_lines()) and (self.attempted is None or self.clock() - self.attempted >= SIRI_INTERVAL)
+    def waiting(self):
+        """The feeds whose next delivery is due, in order."""
+        if not self.trip_lines():
+            return []
+        now = self.clock()
+        return [feed for feed in self.feeds if feed.attempted is None or now - feed.attempted >= SIRI_INTERVAL]
 
-    def refresh(self):
-        self.attempted = self.clock()
+    def refresh(self, feed):
+        feed.attempted = self.clock()
         try:
-            body, _ = fetch(None, self.url, self.certificate, self.authority)
-            self.found, self.counts = siri.trip_updates(body, self.rail_lines(), self.timetable.planned)
-            self.fetched, self.error = self.attempted, None
+            body, feed.etag = fetch(feed.etag, feed.url, self.certificate, self.authority, timeout=SIRI_TIMEOUT)
+            if body is not None:
+                feed.found, feed.counts = siri.trip_updates(body, self.trip_lines(), self.timetable.planned, feed.rail)
+            # An unchanged delivery is confirmed as current just the same.
+            feed.fetched, feed.error = feed.attempted, None
         except Exception as error:
-            self.error = f"{type(error).__name__}: {error}"[:300]
+            feed.etag, feed.error = None, f"{type(error).__name__}: {error}"[:300]
 
     def merged(self, body, trips):
         """The stream's file with SIRI's updates for the trips it lacks appended, split like a plain stream."""
-        current = self.fetched is not None and self.clock() - self.fetched <= SIRI_STALE_AFTER
         taken = {trip_id(value) for number, value in fields(body) if number == 2}
-        added = [entity for trip, entity in self.found.items() if trip not in taken] if current else []
+        added, feeds = [], {}
+        for feed in self.feeds:
+            current = feed.fetched is not None and self.clock() - feed.fetched <= SIRI_STALE_AFTER
+            fresh = [(trip, entity) for trip, entity in feed.found.items() if trip not in taken] if current else []
+            taken.update(trip for trip, _ in fresh)
+            added += [entity for _, entity in fresh]
+            feeds[feed.name] = {**(feed.counts or {}), "added": len(fresh), "fetched": feed.fetched, "lastError": feed.error}
         value = split(body + b"".join(field(2, entity) for entity in added), trips)
-        return {**value, "siri": {**(self.counts or {}), "added": len(added), "fetched": self.fetched, "lastError": self.error}}
+        return {**value, "siri": {"added": len(added), "feeds": feeds}}
 
 
 def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=None, supplement=None):
     """The services keep no logs, so the last failure's kind is left next to the snapshot for /status; it never holds more than
-    the exception's own text (no response body, no certificate)."""
-    etag, body = None, None
+    the exception's own text (no response body, no certificate). A supplement runs in a thread of its own: its five deliveries
+    take minutes to fetch and match and must not hold up the stream's minute."""
+    etag, latest, lock, ready = None, None, threading.Lock(), threading.Event()
+
+    def write(body=None):
+        """Writes the stream's body merged with SIRI; without one the last body that could be written. A body that cannot be
+        split is never kept, so the supplement's rounds only ever merge a good one."""
+        nonlocal latest
+        with lock:
+            body = latest if body is None else body
+            write_snapshot(path, supplement.merged(body, trips) if supplement else split(body, trips))
+            latest = body
+
+    helper = None
+    if supplement and any(trips.values()):
+        helper = threading.Thread(target=keep_supplementing, args=(supplement, stopped, ready, write), daemon=True)
+        helper.start()
     while any(trips.values()) and not stopped.is_set():
         try:
             fetched, etag = fetch(etag, url, certificate, authority)
             if fetched is not None:
-                body = fetched
-                write_snapshot(path, supplement.merged(body, trips) if supplement else split(body, trips))
-            # After the stream's snapshot: reading the rail trips' stations takes minutes on the first round.
-            if supplement and body is not None and supplement.due():
-                supplement.refresh()
-                write_snapshot(path, supplement.merged(body, trips))
+                write(fetched)
+                ready.set()
             discard_snapshot(f"{path}.error")
         except Exception as error:
             # Stays on the last snapshot; once that is stale, the router is told to plan by timetable.
@@ -488,6 +532,29 @@ def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=No
             with contextlib.suppress(OSError):
                 write_atomically(f"{path}.error", f"{type(error).__name__}: {error}"[:300].encode())
         stopped.wait(INTERVAL)
+    if helper:
+        helper.join(SIRI_TIMEOUT)
+
+
+def keep_supplementing(supplement, stopped, ready, write):
+    """Once the stream's first snapshot is written (reading the trips' stations takes minutes on the first round), the due SIRI
+    deliveries are fetched and matched, and the snapshot written again after them. A round that has begun is finished."""
+    while not ready.wait(1):
+        if stopped.is_set():
+            return
+    while True:
+        try:
+            due = supplement.waiting()
+            for feed in due:
+                supplement.refresh(feed)
+            if due:
+                write()
+        except Exception as error:
+            # The thread must outlive any round; the stream's next snapshot carries the reason in each feed's status.
+            for feed in supplement.feeds:
+                feed.error = f"{type(error).__name__}: {error}"[:300]
+        if stopped.wait(SIRI_POLL):
+            return
 
 
 def fetch_all(folder, directory, stopped):
@@ -511,7 +578,11 @@ def fetch_all(folder, directory, stopped):
                 "certificate": CLIENT_CERTIFICATE,
                 "authority": MOBILITHEK_AUTHORITY,
                 "supplement": Supplement(
-                    os.path.join(folder, "delfi.gtfs.zip"), trips["delfi"], DELFI_SIRI_URL, CLIENT_CERTIFICATE, MOBILITHEK_AUTHORITY
+                    os.path.join(folder, "delfi.gtfs.zip"),
+                    trips["delfi"],
+                    [("bahn", DELFI_SIRI_URL, True), *((name, url, False) for name, url in DELFI_SIRI_REGIONS)],
+                    CLIENT_CERTIFICATE,
+                    MOBILITHEK_AUTHORITY,
                 ),
             },
         )

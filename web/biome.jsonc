@@ -18,6 +18,10 @@
     "enabled": true,
     "rules": {
       "preset": "recommended",
+      "complexity": {
+        // Functions score at most 15 (Biome's default limit), so each one can be read in one go.
+        "noExcessiveCognitiveComplexity": "error"
+      },
       "style": {
         // Used where an earlier check guarantees the value, and on Playwright locators in the tests.
         "noNonNullAssertion": "off",

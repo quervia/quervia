@@ -32,10 +32,10 @@ CANCELED = 3
 # A journey needs this many tenths of its planned minutes, and at least MIN_SHARED of them, on one trip; with fewer, all of them.
 SHARE_TENTHS = 6
 MIN_SHARED = 3
-# Rail in GTFS and the extended route types: SIRI ET Bahndaten report regional and suburban trains only.
+# Rail in GTFS and the extended route types: SIRI ET Bahndaten report regional and suburban trains only, so their journeys are
+# matched to these trips alone (a replacement bus can carry the train's line name and minutes).
 RAIL = re.compile(r"2|1\d\d")
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-DAYS_KEPT = 3
 
 Call = collections.namedtuple("Call", "arrival departure arrival_delay departure_delay cancelled stop", defaults=(None,))
 Journey = collections.namedtuple("Journey", "day line cancelled calls domestic", defaults=(True,))
@@ -141,12 +141,19 @@ def journeys(data):
 
 
 class Lines:
-    """Line name and service of the release's DELFI rail trips, their stations by stop sequence, the services' days, per service
-    day an index of the running trips by line and hour, and the DELFI station of each EVA number seen so far."""
+    """The release's DELFI trips for matching SIRI journeys: per trip its line name, service, whether it is rail and its stations
+    by stop sequence (one shared tuple per distinct value); per station and line the stop patterns calling there; the services'
+    days; the trips by line and hour and by line and pattern, indexed once for every day, as planned minutes count from the
+    service day; and the DELFI station of each EVA number seen so far."""
 
     def __init__(self):
-        self.trips, self.calendar, self.exceptions, self.days = {}, {}, {}, collections.OrderedDict()
-        self.stations, self.learned = {}, collections.defaultdict(collections.Counter)
+        self.trips, self.calendar, self.exceptions, self.patterns = {}, {}, {}, {}
+        self.learned = collections.defaultdict(collections.Counter)
+        self.by_hour = self.by_pattern = self.rail_lines = None
+
+    def stations(self, trip):
+        value = self.trips.get(trip)
+        return (value and value[3]) or ()
 
     def station_of(self, stop):
         """The DELFI station a SIRI stop names: an IFOPT id directly, an EVA number as learned; None while unknown."""
@@ -159,7 +166,7 @@ class Lines:
 
     def learn(self, journey, trip, times):
         """Each call's EVA number is the station of the stop it lands on."""
-        stations = self.stations.get(trip, ())
+        stations = self.stations(trip)
         for call, at in zip(journey.calls, placed(journey, times)):
             if at is not None and at < len(stations) and stations[at] and call.stop and not call.stop.startswith("de:"):
                 self.learned[call.stop][stations[at]] += 1
@@ -174,24 +181,51 @@ class Lines:
         rule = self.calendar.get(service)
         return bool(rule) and rule[0] <= day <= rule[1] and rule[2][day.weekday()] == "1"
 
-    def running(self, day, planned):
-        """line -> hour -> trips running on that day in that hour; a trip without planned minutes is left out."""
-        if day not in self.days:
-            index = collections.defaultdict(lambda: collections.defaultdict(list))
-            for trip, (line, service) in self.trips.items():
-                if self.runs(service, day):
-                    times = planned(trip)
-                    known = [minute for stop in times or () if stop for minute in (stop[0] // 60, stop[1] // 60)]
-                    for hour in range(min(known) // 60, max(known) // 60 + 1) if known else ():
-                        index[line][hour].append(trip)
-            self.days[day] = index
-            while len(self.days) > DAYS_KEPT:
-                self.days.popitem(last=False)
-        return self.days[day]
+    def index(self, planned):
+        """Builds, on first use, line -> hour -> trips, (line, pattern) -> hour -> trips and the lines with rail trips; a trip
+        without planned minutes is left out."""
+        if self.by_hour is not None:
+            return
+        by_hour, by_pattern, rail_lines = (
+            collections.defaultdict(lambda: collections.defaultdict(list)),
+            collections.defaultdict(lambda: collections.defaultdict(list)),
+            set(),
+        )
+        for trip, (line, _, rail, pattern) in self.trips.items():
+            known = planned_minutes(planned(trip))
+            if not known:
+                continue
+            if rail:
+                rail_lines.add(line)
+            for hour in range(min(known) // 60, max(known) // 60 + 1):
+                by_hour[line][hour].append(trip)
+                if pattern:
+                    by_pattern[(line, pattern)][hour].append(trip)
+        self.by_hour, self.by_pattern, self.rail_lines = by_hour, by_pattern, rail_lines
+
+    def candidates(self, journey, planned, aimed, known, rail):
+        """The trips of the journey's line running on its day in the hours of its planned minutes that call at one of its known
+        stations; without any such station (or none of them on the line), all those of its line in these hours. With rail, rail
+        trips only; None when the line has no such trips at all."""
+        self.index(planned)
+        if journey.line not in (self.rail_lines if rail else self.by_hour):
+            return None
+
+        def fits(trip):
+            _, service, is_rail, _ = self.trips[trip]
+            return (is_rail or not rail) and self.runs(service, journey.day)
+
+        hours = {minute // 60 for minute in aimed}
+        patterns = {pattern for place in known for pattern in self.patterns.get((place, journey.line), ())}
+        by_hour = [self.by_pattern[(journey.line, pattern)] for pattern in patterns if (journey.line, pattern) in self.by_pattern]
+        found = {trip for trips in by_hour for hour in hours for trip in trips.get(hour, ()) if fits(trip)}
+        if not found:
+            found = {trip for hour in hours for trip in self.by_hour[journey.line].get(hour, ()) if fits(trip)}
+        return found
 
 
 def read_lines(path):
-    """The rail trips of a GTFS zip as Lines; an unreadable or incomplete zip gives none."""
+    """The trips of a GTFS zip as Lines; an unreadable or incomplete zip gives none."""
     lines = Lines()
     try:
         with zipfile.ZipFile(path) as timetable:
@@ -200,15 +234,21 @@ def read_lines(path):
                 return csv.DictReader(io.TextIOWrapper(timetable.open(name), "utf-8-sig", newline=""))
 
             names = {
-                route["route_id"]: sys.intern(line_name(route.get("route_short_name")))
+                route["route_id"]: (
+                    sys.intern(line_name(route.get("route_short_name"))),
+                    bool(RAIL.fullmatch(route.get("route_type") or "")),
+                )
                 for route in rows("routes.txt")
-                if RAIL.fullmatch(route.get("route_type") or "") and line_name(route.get("route_short_name"))
+                if line_name(route.get("route_short_name"))
             }
-            services = set()
+            # Trips share their value tuples: millions of trips, far fewer distinct lines, services and stop patterns.
+            shared = {}
             for trip in rows("trips.txt"):
                 if trip["route_id"] in names:
-                    services.add(sys.intern(trip["service_id"]))
-                    lines.trips[trip["trip_id"]] = (names[trip["route_id"]], sys.intern(trip["service_id"]))
+                    line, rail = names[trip["route_id"]]
+                    key = (line, sys.intern(trip["service_id"]), rail, None)
+                    lines.trips[trip["trip_id"]] = shared.setdefault(key, key)
+            services = {service for _, service, _, _ in shared}
             if "calendar.txt" in timetable.namelist():
                 for rule in rows("calendar.txt"):
                     if rule["service_id"] in services:
@@ -223,31 +263,59 @@ def read_lines(path):
                         lines.exceptions[(exception["service_id"], datetime.strptime(exception["date"], "%Y%m%d").date())] = (
                             exception["exception_type"] == "1"
                         )
-            read_stations(lines, timetable)
-    except (OSError, KeyError, ValueError, zipfile.BadZipFile):
+            read_stations(lines, timetable, shared)
+    except (OSError, KeyError, ValueError, csv.Error, zipfile.BadZipFile):
         return Lines()
     return lines
 
 
-def read_stations(lines, timetable):
-    """Each rail trip's station by stop sequence; a gap in the sequences stays None."""
+def read_stations(lines, timetable, shared):
+    """Each trip's station by stop sequence, a gap in the sequences None, and each station's patterns per line. stop_times.txt
+    lists a trip's rows in one block, so only one trip is collected at a time; a trip whose rows come apart again is completed
+    from its pattern."""
+    patterns, served = {}, collections.defaultdict(set)
+
+    def keep(trip, by_sequence):
+        if trip is None or not by_sequence:
+            return
+        value = tuple(by_sequence.get(sequence) for sequence in range(max(by_sequence) + 1))
+        pattern = patterns.setdefault(value, value)
+        line, service, rail, _ = lines.trips[trip]
+        key = (line, service, rail, pattern)
+        lines.trips[trip] = shared.setdefault(key, key)
+        served[pattern].add(line)
+
     with timetable.open("stop_times.txt") as raw:
         rows = csv.reader(io.TextIOWrapper(raw, "utf-8-sig", newline=""))
         header = next(rows, [])
         if not {"trip_id", "stop_id", "stop_sequence"} <= set(header):
             return
         trip_column, stop_column, sequence_column = (header.index(name) for name in ("trip_id", "stop_id", "stop_sequence"))
-        collected = collections.defaultdict(dict)
+        current, collected = None, {}
         for row in rows:
-            if row[trip_column] in lines.trips:
-                try:
-                    collected[row[trip_column]][int(row[sequence_column])] = station(row[stop_column])
-                except (ValueError, IndexError):
-                    continue
-    for trip, by_sequence in collected.items():
-        lines.stations[trip] = tuple(by_sequence.get(sequence) for sequence in range(max(by_sequence) + 1))
+            try:
+                trip = row[trip_column]
+            except IndexError:
+                continue
+            if trip != current:
+                keep(current, collected)
+                current = trip if trip in lines.trips else None
+                collected = {index: value for index, value in enumerate(lines.stations(trip)) if value} if current else {}
+            if current is None:
+                continue
+            try:
+                collected[int(row[sequence_column])] = station(row[stop_column])
+            except (ValueError, IndexError):
+                continue
+        keep(current, collected)
+    by_place = collections.defaultdict(set)
+    for pattern, names in served.items():
+        for place in set(pattern) - {None}:
+            for name in names:
+                by_place[(place, name)].add(pattern)
+    lines.patterns = {key: tuple(value) for key, value in by_place.items()}
     # Many DELFI stations of DB stops carry the EVA number in their IFOPT id (de:16073:8012222): known from the start.
-    for key in {key for stations in lines.stations.values() for key in stations if key}:
+    for key in {place for place, _ in lines.patterns}:
         number = key.rsplit(":", 1)[-1]
         if german(number) and not number.startswith("de:"):
             lines.learned[number][key] += 1
@@ -257,15 +325,16 @@ def planned_minutes(times):
     return {minute for stop in times or () if stop for minute in (stop[0] // 60, stop[1] // 60)}
 
 
-def match(journey, lines, planned, minutes=None):
+def match(journey, lines, planned, minutes=None, rail=True):
     """The DELFI trips the journey is (one, or several listed twice in DELFI), or why there are none: "line", "times" or
-    "ambiguous". minutes caches each trip's planned minutes across the journeys of one delivery."""
+    "ambiguous". minutes caches each trip's planned minutes across the journeys of one delivery. With rail, only rail trips are
+    looked at."""
     minutes = {} if minutes is None else minutes
-    by_hour = lines.running(journey.day, planned).get(journey.line)
-    if not by_hour:
-        return None, "line"
     aimed = {minute for call in journey.calls for minute in (call.arrival, call.departure) if minute is not None}
-    candidates = {trip for hour in {minute // 60 for minute in aimed} for trip in by_hour.get(hour, ())}
+    known = {lines.station_of(call.stop) for call in journey.calls} - {None}
+    candidates = lines.candidates(journey, planned, aimed, known, rail)
+    if candidates is None:
+        return None, "line"
     for trip in candidates - minutes.keys():
         minutes[trip] = planned_minutes(planned(trip))
     shared = {trip: len(aimed & minutes[trip]) for trip in candidates}
@@ -273,15 +342,14 @@ def match(journey, lines, planned, minutes=None):
     fitting = [trip for trip, count in shared.items() if count >= needed]
     if not fitting:
         return None, "times"
-    known = {lines.station_of(call.stop) for call in journey.calls} - {None}
-    score = {trip: (shared[trip], len(known & set(lines.stations.get(trip, ())))) for trip in fitting}
+    score = {trip: (shared[trip], len(known & set(lines.stations(trip)))) for trip in fitting}
     top = max(score.values())
     best = sorted(trip for trip in fitting if score[trip] == top)
     if len(best) == 1:
         return best, None
 
     def alike(trip):
-        return (planned(trip), lines.stations.get(trip))
+        return (planned(trip), lines.stations(trip))
 
     if all(alike(trip) == alike(best[0]) for trip in best[1:]):
         return best, None
@@ -324,7 +392,7 @@ def trip_update(trip, journey, times):
             continue
         if call.cancelled:
             stops.append(field(1, at) + field(5, SKIPPED))
-        elif (call.arrival_delay, call.departure_delay) != (None, None):
+        elif reports(call):
             stops.append(
                 field(1, at)
                 + (field(2, field(1, call.arrival_delay)) if call.arrival_delay is not None else b"")
@@ -335,9 +403,18 @@ def trip_update(trip, journey, times):
     return entity_id + field(3, field(1, descriptor + field(4, 0)) + b"".join(field(2, stop) for stop in stops))
 
 
-def trip_updates(data, lines, planned):
+def reports(call):
+    """Whether the call reports anything beyond its plan: an expected or actual time, or a cancellation."""
+    return call.cancelled or call.arrival_delay is not None or call.departure_delay is not None
+
+
+def told(journey):
+    return journey.cancelled or any(reports(call) for call in journey.calls)
+
+
+def trip_updates(data, lines, planned, rail=True):
     """{trip: FeedEntity} for the delivery's journeys, and counts of how they fared. Journeys that tie are tried again once the
-    others have taught their EVA numbers."""
+    others have taught their EVA numbers. With rail, journeys are matched to rail trips only (the Bahndaten)."""
     counts = collections.Counter(journeys=0, matched=0, line=0, times=0, ambiguous=0)
     found, minutes, tied = {}, {}, []
 
@@ -354,7 +431,12 @@ def trip_updates(data, lines, planned):
     for journey in journeys(data):
         counts["journeys"] += 1
         counts["domestic"] += journey.domestic
-        trips, missing = match(journey, lines, planned, minutes)
+        # A regional journey that reports nothing but its plan has nothing to add (three of four VBB journeys on 5.12.2026).
+        # The Bahndaten's are still matched, to learn where their EVA numbers lie.
+        if not rail and not told(journey):
+            counts["planOnly"] += 1
+            continue
+        trips, missing = match(journey, lines, planned, minutes, rail)
         if missing == "ambiguous":
             tied.append(journey)
         elif missing:
@@ -362,7 +444,7 @@ def trip_updates(data, lines, planned):
         else:
             matched(journey, trips)
     for journey in tied:
-        trips, missing = match(journey, lines, planned, minutes)
+        trips, missing = match(journey, lines, planned, minutes, rail)
         if missing:
             counts[missing] += 1
         else:
@@ -375,4 +457,5 @@ def trip_updates(data, lines, planned):
         "ambiguous": counts["ambiguous"],
         "domesticJourneys": counts["domestic"],
         "matchedDomestic": counts["matchedDomestic"],
+        "planOnly": counts["planOnly"],
     }

@@ -1025,7 +1025,9 @@ def switch(release, timeout, token):
     compose(LIVE_PROJECT, compose_environment(release, LIVE_PORT), "up", "-d", "--build", "--quiet-pull", *services)
     # Services the previous release ran and this one does not: the car graph or rental bicycles.
     unused = [name for name in ("car", "rental-fetch") if name not in services]
-    compose(LIVE_PROJECT, compose_environment(release, LIVE_PORT), "rm", "--stop", "--force", *unused)
+    # compose rm without service names removes the whole stack (#357).
+    if unused:
+        compose(LIVE_PROJECT, compose_environment(release, LIVE_PORT), "rm", "--stop", "--force", *unused)
     return wait_until_answering(LIVE_PORT, manifest(release), timeout, token, project=LIVE_PROJECT), round(time.monotonic() - started)
 
 

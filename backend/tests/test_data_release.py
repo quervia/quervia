@@ -828,6 +828,18 @@ class ActivationTest(unittest.TestCase):
         self.assertEqual(("rm", "--stop", "--force", "car", "rental-fetch"), self.compose_calls[-1][2])
         self.assertNotIn("OPEN_MAPS_CAR_DIR", releases.ENV.read_text())
 
+    def test_switching_to_a_release_that_runs_every_optional_service_removes_none(self):
+        """5.12.2026: compose rm without service names removed the whole live stack, also on the rollback."""
+        car = {"graph": "c1", "area": "Deutschland", "bounds": [5.8, 47.2, 15.1, 55.1]}
+        for release in ("old", "new"):
+            releases.save_manifest(release, {**releases.manifest(release), "car": car, "rental": releases.RENTAL})
+        self.failing.add("new")
+        with self.assertRaises(releases.Rejected):
+            releases.activate("new")
+        self.assertEqual(["new", "old"], [Path(path).name for _, path in self.switches])
+        removals = [arguments for project, _, arguments in self.compose_calls if project == releases.LIVE_PROJECT and arguments[0] in ("rm", "down", "stop")]
+        self.assertEqual([], removals)
+
     def test_a_full_refresh_renews_the_car_graph_only_in_a_night_the_bicycle_graph_stays(self):
         old = releases.manifest("old")
         stale = {"retrievedAt": "2026-10-01T02:00:00+00:00"}

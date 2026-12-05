@@ -8,20 +8,20 @@ import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
 import androidx.compose.ui.graphics.toArgb
-import de.quervia.app.BicycleRoute
-import de.quervia.app.HEADING
-import de.quervia.app.MapPoint
-import de.quervia.app.Navigation
-import de.quervia.app.PLACE_SYMBOL_LAYERS
-import de.quervia.app.PoiKind
-import de.quervia.app.QUIET_PLACE_ZOOM
-import de.quervia.app.RIDER_ARROW
-import de.quervia.app.RIDER_ARROW_DP
-import de.quervia.app.STOP_LAYERS
-import de.quervia.app.darkMapStyle
-import de.quervia.app.paletteFor
-import de.quervia.app.poiSymbol
-import de.quervia.app.riderArrow
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.MapPoint
+import de.quervia.app.guidance.Navigation
+import de.quervia.app.map.HEADING
+import de.quervia.app.map.PLACE_SYMBOL_LAYERS
+import de.quervia.app.map.PoiKind
+import de.quervia.app.map.QUIET_PLACE_ZOOM
+import de.quervia.app.map.RIDER_ARROW
+import de.quervia.app.map.RIDER_ARROW_DP
+import de.quervia.app.map.STOP_LAYERS
+import de.quervia.app.map.darkMapStyle
+import de.quervia.app.map.poiSymbol
+import de.quervia.app.map.riderArrow
+import de.quervia.app.ui.paletteFor
 import kotlin.math.ln
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
@@ -46,9 +46,9 @@ import org.maplibre.geojson.Point
 /**
  * Draws the map into the surface Android Auto lends the app. MapLibre draws only into views, so the map view lives on a
  * private virtual display whose output is that surface. Same style, offline tiles and route colours as the phone's
- * [de.quervia.app.RouteMap]; while navigating the map follows the car in its direction of travel, until the driver pans.
+ * [de.quervia.app.map.RouteMap]; while navigating the map follows the car in its direction of travel, until the driver pans.
  */
-class CarMap(
+internal class CarMap(
     private val carContext: CarContext,
     private val styleJson: () -> String,
     /** Called when following starts or ends, so the screen can show or hide its recenter button. */

@@ -1,0 +1,131 @@
+package de.quervia.app.planner
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import de.quervia.app.BuildConfig
+import de.quervia.app.data.endpointHint
+import de.quervia.app.data.validateEndpoint
+import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.TimeKind
+import de.quervia.app.transit.TransitTime
+import de.quervia.app.transit.dayLabel
+import de.quervia.app.transit.kind
+import de.quervia.app.transit.planned
+import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.inControl
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
+
+@Composable
+internal fun EndpointDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var value by rememberSaveable { mutableStateOf(current) }
+    var error by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Eigener Dienstendpunkt") }, text = {
+        Column {
+            Text(endpointHint(BuildConfig.DEBUG), style = OpenMaps.type.note.inControl(), modifier = Modifier.testTag("endpointHint"))
+            OutlinedTextField(value, {
+                value = it
+                error = false
+            }, label = { Text("Basis-URL") }, singleLine = true, isError = error)
+            if (error) Text("HTTPS-URL oder lokale Entwicklungsadresse ohne Pfad eingeben.", color = MaterialTheme.colorScheme.error)
+        }
+    }, confirmButton = {
+        TextButton(onClick = {
+            val endpoint = runCatching { validateEndpoint(value) }.getOrNull()
+            if (endpoint == null) error = true else onSave(endpoint)
+        }) { Text("Übernehmen") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
+}
+
+/** Jetzt, Abfahrt or Ankunft bis with date and 24-hour time in [PlanningZone]; invalid local times stay in the dialog. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () -> Unit, onChoose: (TimeKind, LocalDateTime) -> String?) {
+    val today = now.withZoneSameInstant(PlanningZone).toLocalDate()
+    val initial = current.planned?.toLocalDateTime() ?: now.withZoneSameInstant(PlanningZone).toLocalDateTime()
+    // Saveable: a switch to the dark design recreates the activity, and the open choice must not fall back to "Jetzt".
+    var kind by rememberSaveable { mutableStateOf(current.kind) }
+    var date by rememberSaveable { mutableStateOf(initial.toLocalDate()) }
+    val time = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickDate by rememberSaveable { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Reisezeit für ÖPNV") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()).testTag("timeDialog")) {
+            for (option in TimeKind.entries) {
+                Row(
+                    Modifier.fillMaxWidth().selectable(selected = kind == option, role = Role.RadioButton) {
+                        kind = option
+                        error = null
+                    }
+                        .padding(vertical = 2.dp).testTag(option.tag),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(selected = kind == option, onClick = null)
+                    Text(option.label)
+                }
+            }
+            if (kind == TimeKind.NOW) {
+                Text(
+                    "Plant ab der aktuellen Uhrzeit (Ortszeit Europe/Berlin).",
+                    style = OpenMaps.type.note.inControl(),
+                    color = OpenMaps.colors.muted
+                )
+            } else {
+                Text("Datum", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = date == today, onClick = {
+                        date = today
+                        error = null
+                    }, label = { Text("Heute") }, modifier = Modifier.testTag("dayToday"))
+                    FilterChip(selected = date == today.plusDays(1), onClick = {
+                        date = today.plusDays(1)
+                        error = null
+                    }, label = { Text("Morgen") }, modifier = Modifier.testTag("dayTomorrow"))
+                }
+                TextButton(onClick = {
+                    pickDate = true
+                }, modifier = Modifier.testTag("pickDate")) { Text("${dayLabel(date, year = true)} · anderes Datum wählen") }
+                Text("Uhrzeit (Ortszeit Europe/Berlin)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+                TimeInput(time, Modifier.testTag("timeInput"))
+                Text(
+                    "Sollfahrplan: Verbindungen gibt es nur im geladenen Fahrplanzeitraum.",
+                    style = OpenMaps.type.label.inControl(),
+                    color = OpenMaps.colors.muted
+                )
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp).testTag("timeError")) }
+        }
+    }, confirmButton = {
+        TextButton(onClick = {
+            error = onChoose(kind, date.atTime(time.hour, time.minute))
+        }, modifier = Modifier.testTag("confirmTime")) { Text("Übernehmen") }
+    }, dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } })
+    if (pickDate) {
+        // The date picker works on UTC midnight millis; only the calendar date is taken from it.
+        val picker = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+        DatePickerDialog(onDismissRequest = { pickDate = false }, confirmButton = {
+            TextButton(onClick = {
+                picker.selectedDateMillis?.let {
+                    date = Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()
+                    error = null
+                }
+                pickDate = false
+            }, modifier = Modifier.testTag("confirmDate")) { Text("OK") }
+        }, dismissButton = { TextButton(onClick = { pickDate = false }) { Text("Abbrechen") } }) {
+            DatePicker(picker)
+        }
+    }
+}

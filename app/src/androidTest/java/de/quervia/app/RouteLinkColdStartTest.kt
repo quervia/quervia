@@ -9,6 +9,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningService
+import de.quervia.app.planner.Endpoint
+import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
 import java.time.ZonedDateTime
 import org.junit.After
 import org.junit.Assert.assertTrue

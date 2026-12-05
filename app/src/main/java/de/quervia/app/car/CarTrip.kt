@@ -10,14 +10,15 @@ import androidx.car.app.navigation.model.RoutingInfo
 import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.TravelEstimate
 import androidx.car.app.navigation.model.Trip
-import de.quervia.app.Navigation
-import de.quervia.app.NavigationProgress
 import de.quervia.app.R
-import de.quervia.app.RouteStep
-import de.quervia.app.Turn
-import de.quervia.app.distanceLabel
-import de.quervia.app.guidanceView
-import de.quervia.app.instruction
+import de.quervia.app.guidance.Navigation
+import de.quervia.app.guidance.NavigationProgress
+import de.quervia.app.guidance.RouteStep
+import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.distanceLabel
+import de.quervia.app.guidance.guidanceView
+import de.quervia.app.guidance.instruction
+import de.quervia.app.guidance.then
 import java.time.ZonedDateTime
 import kotlin.math.ceil
 import kotlin.math.max
@@ -29,7 +30,7 @@ import kotlin.math.roundToInt
  */
 
 /** Android Auto's manoeuvre for a turn. Germany drives on the right: roundabouts run counter-clockwise, U-turns go to the left. */
-fun maneuverType(step: RouteStep): Int = when (step.turn) {
+internal fun maneuverType(step: RouteStep): Int = when (step.turn) {
     Turn.DEPART -> Maneuver.TYPE_DEPART
     Turn.CONTINUE -> Maneuver.TYPE_STRAIGHT
     Turn.SLIGHT_LEFT -> Maneuver.TYPE_TURN_SLIGHT_LEFT
@@ -46,11 +47,12 @@ fun maneuverType(step: RouteStep): Int = when (step.turn) {
 }
 
 /** The exit to take in a roundabout; Android Auto counts from 1 and refuses anything else. */
-fun roundaboutExit(step: RouteStep): Int? = step.exit?.trim()?.toIntOrNull()?.takeIf { step.turn == Turn.ROUNDABOUT && it in 1..99 }
+internal fun roundaboutExit(step: RouteStep): Int? = step.exit?.trim()?.toIntOrNull()
+    ?.takeIf { step.turn == Turn.ROUNDABOUT && it in 1..99 }
 
 /** The arrow drawn for a turn, the same shape the car display shows next to the instruction. */
 @DrawableRes
-fun turnIcon(turn: Turn): Int = when (turn) {
+internal fun turnIcon(turn: Turn): Int = when (turn) {
     Turn.DEPART -> R.drawable.ic_turn_depart
     Turn.CONTINUE -> R.drawable.ic_turn_straight
     Turn.SLIGHT_LEFT -> R.drawable.ic_turn_slight_left
@@ -66,17 +68,20 @@ fun turnIcon(turn: Turn): Int = when (turn) {
     Turn.ARRIVE -> R.drawable.ic_turn_arrive
 }
 
-/** A distance in the same steps as on the phone ([de.quervia.app.distanceLabel]): 10 m, then 50 m, from 1 km on tenths of a kilometre. */
-fun carDistance(meters: Double): Distance = when {
+/**
+ * A distance in the same steps as on the phone ([de.quervia.app.guidance.distanceLabel]): 10 m, then 50 m, from 1 km on
+ * tenths of a kilometre.
+ */
+internal fun carDistance(meters: Double): Distance = when {
     meters < 95 -> Distance.create(max(0, (meters / 10).roundToInt() * 10).toDouble(), Distance.UNIT_METERS)
     meters < 975 -> Distance.create(((meters / 50).roundToInt() * 50).toDouble(), Distance.UNIT_METERS)
     else -> Distance.create((meters / 100).roundToInt() / 10.0, Distance.UNIT_KILOMETERS_P1)
 }
 
 /** The road a step leads onto as the car display names it: the street, else its number. */
-fun carRoad(step: RouteStep): String? = step.street ?: step.towardsRef ?: step.ref
+internal fun carRoad(step: RouteStep): String? = step.street ?: step.towardsRef ?: step.ref
 
-fun carStep(step: RouteStep, icon: (Turn) -> CarIcon?): Step {
+internal fun carStep(step: RouteStep, icon: (Turn) -> CarIcon?): Step {
     val maneuver = Maneuver.Builder(maneuverType(step)).apply {
         roundaboutExit(step)?.let { setRoundaboutExitNumber(it) }
         icon(step.turn)?.let { setIcon(it) }
@@ -85,7 +90,7 @@ fun carStep(step: RouteStep, icon: (Turn) -> CarIcon?): Step {
 }
 
 /** The routing card: the next manoeuvre with its distance, and the one right after it when it follows closely. */
-fun routingInfo(progress: NavigationProgress, icon: (Turn) -> CarIcon?): RoutingInfo = RoutingInfo.Builder()
+internal fun routingInfo(progress: NavigationProgress, icon: (Turn) -> CarIcon?): RoutingInfo = RoutingInfo.Builder()
     .setCurrentStep(carStep(progress.next, icon), carDistance(progress.metersToNext))
     .apply { progress.then?.takeIf { !progress.arrived }?.let { setNextStep(carStep(it, icon)) } }
     .build()
@@ -98,15 +103,19 @@ private fun estimate(progress: NavigationProgress, meters: Double, now: ZonedDat
 }
 
 /** Android Auto writes durations itself and rounds down; whole minutes rounded up keep it at the phone's "Min.". */
-fun carSeconds(seconds: Double): Long = ceil(seconds / 60).toLong() * 60
+internal fun carSeconds(seconds: Double): Long = ceil(seconds / 60).toLong() * 60
 
-fun destinationEstimate(progress: NavigationProgress, now: ZonedDateTime): TravelEstimate = estimate(progress, progress.remainingMeters, now)
+internal fun destinationEstimate(progress: NavigationProgress, now: ZonedDateTime): TravelEstimate = estimate(
+    progress,
+    progress.remainingMeters,
+    now
+)
 
 /**
  * What Android Auto passes on to the car's own displays, such as the cluster behind the steering wheel: the next step and
  * the destination with their estimates. Null until the first position, and for anything that is not a car navigation.
  */
-fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -> CarIcon?): Trip? {
+internal fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -> CarIcon?): Trip? {
     // While a new route is planned the old steps are wrong; Android Auto takes a loading trip only without steps.
     if (navigation.routeNotice != null) return Trip.Builder().setLoading(true).build()
     val progress = navigation.progress ?: return null
@@ -119,7 +128,7 @@ fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -> CarIcon?
 }
 
 /** Everything the car screen shows, as the phone would write it; the screen is sent again only when this changes. */
-fun carScreenContent(navigation: Navigation?, muted: Boolean, now: ZonedDateTime): List<Any?> {
+internal fun carScreenContent(navigation: Navigation?, muted: Boolean, now: ZonedDateTime): List<Any?> {
     val progress = navigation?.progress
     return listOf(
         navigation == null, navigation?.pace, navigation?.arrived, navigation?.routeNotice, navigation?.destination, muted,

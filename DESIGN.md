@@ -271,7 +271,7 @@ components:
 
 # Design System: Quervia
 
-<!-- Aus dem ausgelieferten Stand gelesen am 02.12.2026 mit `/impeccable document`. Diese Datei ersetzt die Bestandsaufnahme des alten Aussehens (grüner Akzent, Systemschrift) vom 01.12.2026 vollständig. Die Quelle der Werte sind `app/src/main/java/de/quervia/app/Theme.kt` und `LineColors.kt`, für die Website `web/src/theme.css`. Alle px-Angaben im Kopf sind in der App dp bzw. sp. Die Farben mit `-dark` sind die dunklen Gegenstücke derselben Rolle. Die Kartenfarben stehen nur im Kotlin-Code (`WorldStyle.kt`) und im daraus erzeugten `web/src/generated/map-style.json` und deshalb im Text. Am 03.12.2026 mit dem freigegebenen Stand (main d0e74d4) abgeglichen: Schriftstufen, Spalte quer, Begleitung quer, ausgefallene Fahrt, Karte. -->
+<!-- Aus dem ausgelieferten Stand gelesen am 02.12.2026 mit `/impeccable document`. Diese Datei ersetzt die Bestandsaufnahme des alten Aussehens (grüner Akzent, Systemschrift) vom 01.12.2026 vollständig. Die Quelle der Werte sind `app/src/main/java/de/quervia/app/ui/Theme.kt` und `LineColors.kt`, für die Website `web/src/theme.css`. Alle px-Angaben im Kopf sind in der App dp bzw. sp. Die Farben mit `-dark` sind die dunklen Gegenstücke derselben Rolle. Die Kartenfarben stehen nur im Kotlin-Code (`WorldStyle.kt`) und im daraus erzeugten `web/src/generated/map-style.json` und deshalb im Text. Am 03.12.2026 mit dem freigegebenen Stand (main d0e74d4) abgeglichen: Schriftstufen, Spalte quer, Begleitung quer, ausgefallene Fahrt, Karte. -->
 
 ## Overview
 

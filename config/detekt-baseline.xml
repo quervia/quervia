@@ -19,15 +19,15 @@
     <ID>ComplexCondition:TransitGuidance.kt$ride != null &amp;&amp; rideLeg != null &amp;&amp; !stage.cycling &amp;&amp; stage.pickUp == null</ID>
     <ID>ComplexCondition:TransitGuide.kt$TransitGuide$leg != null &amp;&amp; !leg.onStreet &amp;&amp; fix != null &amp;&amp; (fix.accuracyMeters ?: 0f) &lt;= PRECISE_ENOUGH &amp;&amp; (distance(fix.point, leg.points.first()) &lt;= AT_STOP_METERS || tracks[index]?.awaySince == null)</ID>
     <ID>CyclomaticComplexMethod:Announcer.kt$Announcer$fun next(progress: NavigationProgress): Announcement?</ID>
-    <ID>CyclomaticComplexMethod:BicycleFlowTest.kt$fun ComposeTestRule.assertEndpointsLikeTheFields( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, start: MapPoint, destination: MapPoint, checkStartMiddle: Boolean = true )</ID>
-    <ID>CyclomaticComplexMethod:CarTrip.kt$fun maneuverType(step: RouteStep): Int</ID>
+    <ID>CyclomaticComplexMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsLikeTheFields( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, start: MapPoint, destination: MapPoint, checkStartMiddle: Boolean = true )</ID>
+    <ID>CyclomaticComplexMethod:CarTrip.kt$internal fun maneuverType(step: RouteStep): Int</ID>
     <ID>CyclomaticComplexMethod:ConnectionList.kt$@Composable internal fun ConnectionList( state: PlannerState, model: PlannerViewModel, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState, divider: Boolean = true, oneLine: Boolean = false, modifier: Modifier )</ID>
     <ID>CyclomaticComplexMethod:Controls.kt$@Composable internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -&gt; Unit, column: Boolean = false)</ID>
     <ID>CyclomaticComplexMethod:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
     <ID>CyclomaticComplexMethod:GuidanceView.kt$private fun message(navigation: Navigation): GuidanceMessage?</ID>
     <ID>CyclomaticComplexMethod:GuidanceView.kt$private fun transitNotification(transit: TransitProgress, destination: String?, at: Instant): Pair&lt;String, String&gt;</ID>
     <ID>CyclomaticComplexMethod:LocationSource.kt$AndroidLocationSource$@SuppressLint("MissingPermission") // Checked by access() right before; a revoked permission ends the flow with Denied. override fun fixes(): Flow&lt;LocationOutcome&gt;</ID>
-    <ID>CyclomaticComplexMethod:Navigation.kt$fun RouteStep.instruction(): String</ID>
+    <ID>CyclomaticComplexMethod:Navigation.kt$internal fun RouteStep.instruction(): String</ID>
     <ID>CyclomaticComplexMethod:NavigationScreen.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun NavigationScreen( state: PlannerState, style: String, session: NavigationSession, stop: () -&gt; Unit, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismissReplan: () -&gt; Unit, searchAgain: () -&gt; Unit, clock: () -&gt; ZonedDateTime )</ID>
     <ID>CyclomaticComplexMethod:NavigationSession.kt$NavigationSession$fun start( route: BicycleRoute, destination: String?, source: LocationSource, pace: Pace = Pace.BICYCLE, replan: (suspend (MapPoint) -&gt; BicycleRoute)? = null )</ID>
     <ID>CyclomaticComplexMethod:NavigationSession.kt$NavigationSession$fun startTransit( connection: TransitConnection, destination: String?, source: LocationSource, replan: (suspend (ReplanStart) -&gt; List&lt;TransitConnection&gt;)? = null, status: suspend (List&lt;TripRef&gt;) -&gt; List&lt;TripStatus&gt; )</ID>
@@ -43,10 +43,10 @@
     <ID>CyclomaticComplexMethod:PlanningService.kt$HttpPlanningService$private suspend fun route(start: MapPoint, destination: MapPoint, car: Boolean): BicycleRoute</ID>
     <ID>CyclomaticComplexMethod:PlanningService.kt$internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException</ID>
     <ID>CyclomaticComplexMethod:ReplanPanel.kt$@Composable internal fun ReplanPanel( shown: GuidanceMessage.Replan, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismiss: () -&gt; Unit, searchAgain: () -&gt; Unit, compact: Boolean = false )</ID>
-    <ID>CyclomaticComplexMethod:RouteMap.kt$@Composable fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
+    <ID>CyclomaticComplexMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
     <ID>CyclomaticComplexMethod:RoutePanel.kt$@Composable internal fun RoutePanel( state: PlannerState, choosing: Boolean, model: PlannerViewModel, navigate: (Int?) -&gt; Unit, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState = rememberScrollState(), column: Boolean = false, modifier: Modifier = Modifier )</ID>
     <ID>CyclomaticComplexMethod:SearchViews.kt$@Composable internal fun SearchField( target: PointSelection, endpoint: Endpoint?, active: Boolean, pill: Boolean = false, query: String? = null, shown: String? = null, onFocus: () -&gt; Unit, onType: (String) -&gt; Unit, onSearch: (String) -&gt; Unit )</ID>
-    <ID>CyclomaticComplexMethod:Transit.kt$fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
+    <ID>CyclomaticComplexMethod:Transit.kt$internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
     <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable internal fun TransitStageRow( connection: TransitConnection, transit: TransitProgress, now: Instant, vertical: Boolean = false, stopsRoom: Int = Int.MAX_VALUE, stopsHeight: (Int) -&gt; Unit = {} )</ID>
     <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable private fun NextStops(stage: TransitStage.Ride)</ID>
     <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -&gt; Unit)</ID>
@@ -81,7 +81,7 @@
     <ID>LargeClass:PlannerViewModelTest.kt$PlannerViewModelTest</ID>
     <ID>LargeClass:TransitFlowTest.kt$TransitFlowTest</ID>
     <ID>LargeClass:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest</ID>
-    <ID>LongMethod:BicycleFlowTest.kt$fun ComposeTestRule.assertEndpointsClearOfTheControls( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, points: List&lt;MapPoint&gt;, own: LocationOutcome.Fix? = null )</ID>
+    <ID>LongMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsClearOfTheControls( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, points: List&lt;MapPoint&gt;, own: LocationOutcome.Fix? = null )</ID>
     <ID>LongMethod:CarMap.kt$CarMap$private fun applyStyle()</ID>
     <ID>LongMethod:ConnectionList.kt$@Composable internal fun ConnectionList( state: PlannerState, model: PlannerViewModel, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState, divider: Boolean = true, oneLine: Boolean = false, modifier: Modifier )</ID>
     <ID>LongMethod:ConnectionList.kt$@OptIn(ExperimentalLayoutApi::class) @Composable internal fun TransitHeader( state: PlannerState, now: ZonedDateTime, setRegionalOnly: (Boolean) -&gt; Unit, changeTime: () -&gt; Unit, earlier: (@Composable () -&gt; Unit)? = null, oneLine: Boolean = false )</ID>
@@ -101,7 +101,7 @@
     <ID>LongMethod:PlannerScreen.kt$@Composable internal fun PlannerScreen( state: PlannerState, style: String, model: PlannerViewModel, useLocation: () -&gt; Unit, centerOnPosition: () -&gt; Unit, navigate: (Int?) -&gt; Unit, settings: () -&gt; Unit )</ID>
     <ID>LongMethod:PlannerViewModelTest.kt$PlannerViewModelTest$@Test fun `back closes the hits, the saved destinations, the place and the route in turn and leaves the app only from the start screen`()</ID>
     <ID>LongMethod:ReplanPanel.kt$@Composable internal fun ReplanPanel( shown: GuidanceMessage.Replan, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismiss: () -&gt; Unit, searchAgain: () -&gt; Unit, compact: Boolean = false )</ID>
-    <ID>LongMethod:RouteMap.kt$@Composable fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
+    <ID>LongMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
     <ID>LongMethod:RoutePanel.kt$@Composable internal fun RoutePanel( state: PlannerState, choosing: Boolean, model: PlannerViewModel, navigate: (Int?) -&gt; Unit, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState = rememberScrollState(), column: Boolean = false, modifier: Modifier = Modifier )</ID>
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aHitIsPlannedAtOnceAndItsPlaceStaysAtHandInThePlanning()</ID>
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aPlaceTappedOnTheMapOpensThePlaceViewWithWhatTheSearchKnows()</ID>
@@ -342,7 +342,6 @@
     <ID>MaxLineLength:CarNavigationTest.kt$CarNavigationTest$Turn.SLIGHT_LEFT to Maneuver.TYPE_TURN_SLIGHT_LEFT</ID>
     <ID>MaxLineLength:CarNavigationTest.kt$CarNavigationTest$Turn.SLIGHT_RIGHT to Maneuver.TYPE_TURN_SLIGHT_RIGHT</ID>
     <ID>MaxLineLength:CarScreens.kt$SearchCarScreen$message</ID>
-    <ID>MaxLineLength:CarTrip.kt$fun destinationEstimate(progress: NavigationProgress, now: ZonedDateTime): TravelEstimate</ID>
     <ID>MaxLineLength:CorridorTest.kt$CorridorTest$private fun inside(point: MapPoint, box: List&lt;MapPoint&gt;)</ID>
     <ID>MaxLineLength:CoverageTextTest.kt$CoverageTextTest$)</ID>
     <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest$private fun mapReady()</ID>
@@ -365,7 +364,6 @@
     <ID>MaxLineLength:LocationFlowTest.kt$LocationFlowTest$private fun waitForMap()</ID>
     <ID>MaxLineLength:LocationFlowTest.kt$LocationFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
     <ID>MaxLineLength:LocationSource.kt$LocationSource$/** The device's last position from the last [LAST_KNOWN_MS], without asking for a new one; only a hint, e.g. for nearby search results. */</ID>
-    <ID>MaxLineLength:MainActivity.kt$OpenMapsApplication$fun currentEndpoint(): String</ID>
     <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$// The accuracy goes before the start is cut, and a cut start ends in "…" right before " · ", with no gap (photo at 1.3).</ID>
     <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$private</ID>
     <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
@@ -385,7 +383,6 @@
     <ID>MaxLineLength:NavigationSession.kt$private const val APPROXIMATE_NAVIGATION = "Nur ungefährer Standort freigegeben – die Hinweise können springen. Für genaue Führung in den Android-Einstellungen „Genauer Standort“ erlauben."</ID>
     <ID>MaxLineLength:NavigationSessionTest.kt$NavigationSessionTest$private</ID>
     <ID>MaxLineLength:OpeningHours.kt$*</ID>
-    <ID>MaxLineLength:OpeningHours.kt$fun</ID>
     <ID>MaxLineLength:OpeningHoursTest.kt$OpeningHoursTest$private</ID>
     <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest$fun</ID>
     <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest$private</ID>
@@ -418,10 +415,6 @@
     <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest.FakeLocation$private</ID>
     <ID>MaxLineLength:PlanningService.kt$HttpPlanningService$if</ID>
     <ID>MaxLineLength:PlanningService.kt$PlanningService$/** As above; a service that knows stations is told which endpoint is one. [regionalOnly] leaves out what a Deutschlandticket does not cover. */</ID>
-    <ID>MaxLineLength:PlanningService.kt$const val MAINTENANCE = "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. Start, Ziel und Zeit bleiben erhalten – bitte in ein paar Minuten erneut versuchen."</ID>
-    <ID>MaxLineLength:PlanningService.kt$const val NO_CONNECTION = "Keine ÖPNV-Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder Start bzw. Ziel ändern."</ID>
-    <ID>MaxLineLength:PlanningService.kt$const val NO_REGIONAL_CONNECTION = "Nur mit Nahverkehr keine Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder „Nur Nahverkehr“ ausschalten."</ID>
-    <ID>MaxLineLength:PlanningService.kt$const val NO_REGIONAL_SERVICE = "Der eigene Dienst kann gerade nicht nur mit Nahverkehr planen. „Nur Nahverkehr“ ausschalten, um alle Verbindungen zu sehen."</ID>
     <ID>MaxLineLength:PlanningService.kt$fun text(key: String, limit: Int)</ID>
     <ID>MaxLineLength:PlanningService.kt$internal</ID>
     <ID>MaxLineLength:PlanningService.kt$private</ID>
@@ -453,8 +446,6 @@
     <ID>MaxLineLength:Stops.kt$*</ID>
     <ID>MaxLineLength:Theme.kt$background = p.ground</ID>
     <ID>MaxLineLength:Transit.kt$"Am $day gibt es $window Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist."</ID>
-    <ID>MaxLineLength:Transit.kt$fun</ID>
-    <ID>MaxLineLength:Transit.kt$fun List&lt;TransitConnection&gt;.quickestBikeAndRide(): TransitConnection?</ID>
     <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest$*</ID>
     <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
     <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
@@ -483,7 +474,7 @@
     <ID>MaxLineLength:WorldMapTest.kt$WorldMapTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
     <ID>MaxLineLength:WorldStyle.kt$fun anyWord(words: List&lt;String&gt;)</ID>
     <ID>MaxLineLength:WorldStyle.kt$text-size</ID>
-    <ID>NestedBlockDepth:Announcer.kt$fun spokenDistance(meters: Double): String</ID>
+    <ID>NestedBlockDepth:Announcer.kt$internal fun spokenDistance(meters: Double): String</ID>
     <ID>NestedBlockDepth:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
     <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheHeaderShowsTheStartAndWhetherThePlaceIsOpenOnTwoLines()</ID>
     <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
@@ -494,14 +485,14 @@
     <ID>NestedBlockDepth:TransitGuidanceHeadTest.kt$TransitGuidanceHeadTest$@Test fun theStopColumnFoldsStopsBeforeTheExitWhereTheyDoNotFit()</ID>
     <ID>NestedBlockDepth:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>ReturnCount:Announcer.kt$Announcer$fun next(progress: NavigationProgress): Announcement?</ID>
-    <ID>ReturnCount:BicycleFlowTest.kt$fun findMapView(view: View): MapView?</ID>
+    <ID>ReturnCount:BicycleFlowTest.kt$internal fun findMapView(view: View): MapView?</ID>
     <ID>ReturnCount:CarMap.kt$CarMap$fun preview(route: BicycleRoute?)</ID>
     <ID>ReturnCount:CarMap.kt$CarMap$private fun follow(animate: Boolean)</ID>
     <ID>ReturnCount:CarPlanner.kt$CarPlanner$suspend fun plan(destination: Endpoint): CarPlan</ID>
-    <ID>ReturnCount:CarPlanner.kt$fun carTarget(uri: String?): CarTarget?</ID>
+    <ID>ReturnCount:CarPlanner.kt$internal fun carTarget(uri: String?): CarTarget?</ID>
     <ID>ReturnCount:CarPlanner.kt$private fun point(text: String, label: String?): CarTarget.Point?</ID>
     <ID>ReturnCount:CarScreens.kt$DestinationsCarScreen$override fun onGetTemplate(): Template</ID>
-    <ID>ReturnCount:CarTrip.kt$fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -&gt; CarIcon?): Trip?</ID>
+    <ID>ReturnCount:CarTrip.kt$internal fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -&gt; CarIcon?): Trip?</ID>
     <ID>ReturnCount:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
     <ID>ReturnCount:GuidanceView.kt$private fun message(navigation: Navigation): GuidanceMessage?</ID>
     <ID>ReturnCount:GuidanceView.kt$private fun notification(navigation: Navigation, at: Instant): Pair&lt;String, String&gt;</ID>
@@ -531,13 +522,13 @@
     <ID>ReturnCount:RouteMap.kt$private fun keepVisibleBetweenOverlays( map: MapLibreMap, width: Float, height: Float, density: Float, points: List&lt;MapPoint&gt;, cover: MapCover?, fillWhenSmall: Boolean = false )</ID>
     <ID>ReturnCount:SavedDestinations.kt$PreferencesDestinationStore$private fun read(key: String): List&lt;Endpoint&gt;</ID>
     <ID>ReturnCount:SearchFlowTest.kt$SearchFlowTest$private fun findMapView(view: View): MapView?</ID>
-    <ID>ReturnCount:Transit.kt$fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
-    <ID>ReturnCount:Transit.kt$fun TransitConnection.liveSummary(): String?</ID>
-    <ID>ReturnCount:Transit.kt$fun TransitConnection.punctuality(): Punctuality?</ID>
-    <ID>ReturnCount:Transit.kt$fun TransitConnection.transferAfter(ride: TransitLeg): Transfer?</ID>
-    <ID>ReturnCount:Transit.kt$fun TransitStop.label(mode: String): String</ID>
-    <ID>ReturnCount:Transit.kt$fun bandWidths(seconds: List&lt;Long&gt;, minimums: List&lt;Int&gt;, total: Int): List&lt;Int&gt;</ID>
-    <ID>ReturnCount:Transit.kt$fun timetableNotice(status: DataStatus?, today: LocalDate): TimetableNotice?</ID>
+    <ID>ReturnCount:Transit.kt$internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
+    <ID>ReturnCount:Transit.kt$internal fun TransitConnection.liveSummary(): String?</ID>
+    <ID>ReturnCount:Transit.kt$internal fun TransitConnection.punctuality(): Punctuality?</ID>
+    <ID>ReturnCount:Transit.kt$internal fun TransitConnection.transferAfter(ride: TransitLeg): Transfer?</ID>
+    <ID>ReturnCount:Transit.kt$internal fun TransitStop.label(mode: String): String</ID>
+    <ID>ReturnCount:Transit.kt$internal fun bandWidths(seconds: List&lt;Long&gt;, minimums: List&lt;Int&gt;, total: Int): List&lt;Int&gt;</ID>
+    <ID>ReturnCount:Transit.kt$internal fun timetableNotice(status: DataStatus?, today: LocalDate): TimetableNotice?</ID>
     <ID>ReturnCount:TransitFlowTest.kt$TransitFlowTest$private fun findMapView(view: View): MapView?</ID>
     <ID>ReturnCount:TransitGuidance.kt$internal fun TransitProgress.goneRide(): Int?</ID>
     <ID>ReturnCount:TransitGuidance.kt$internal fun bandColumns(stops: List&lt;BandStop&gt;, total: Float, least: Float): List&lt;Pair&lt;BandStop, Float&gt;&gt;</ID>
@@ -557,19 +548,19 @@
     <ID>TooGenericExceptionCaught:PlannerViewModel.kt$LatestRequest$error: Exception</ID>
     <ID>TooManyFunctions:CarMap.kt$CarMap : SurfaceCallbackCarMapControls</ID>
     <ID>TooManyFunctions:CarTrip.kt$de.quervia.app.car.CarTrip.kt</ID>
-    <ID>TooManyFunctions:ConnectionRows.kt$de.quervia.app.ConnectionRows.kt</ID>
+    <ID>TooManyFunctions:ConnectionRows.kt$de.quervia.app.transit.ConnectionRows.kt</ID>
     <ID>TooManyFunctions:NavigationSession.kt$NavigationSession</ID>
     <ID>TooManyFunctions:OpeningHours.kt$OpeningHours$Companion</ID>
     <ID>TooManyFunctions:PlannerViewModel.kt$PlannerState</ID>
     <ID>TooManyFunctions:PlannerViewModel.kt$PlannerViewModel : ViewModel</ID>
     <ID>TooManyFunctions:PlanningService.kt$HttpPlanningService : PlanningService</ID>
     <ID>TooManyFunctions:PlanningService.kt$PlanningService</ID>
-    <ID>TooManyFunctions:PlanningService.kt$de.quervia.app.PlanningService.kt</ID>
-    <ID>TooManyFunctions:RouteMap.kt$de.quervia.app.RouteMap.kt</ID>
-    <ID>TooManyFunctions:Transit.kt$de.quervia.app.Transit.kt</ID>
-    <ID>TooManyFunctions:TransitGuidance.kt$de.quervia.app.TransitGuidance.kt</ID>
+    <ID>TooManyFunctions:PlanningService.kt$de.quervia.app.data.PlanningService.kt</ID>
+    <ID>TooManyFunctions:RouteMap.kt$de.quervia.app.map.RouteMap.kt</ID>
+    <ID>TooManyFunctions:Transit.kt$de.quervia.app.transit.Transit.kt</ID>
+    <ID>TooManyFunctions:TransitGuidance.kt$de.quervia.app.guidance.TransitGuidance.kt</ID>
     <ID>TooManyFunctions:TransitGuide.kt$TransitGuide</ID>
-    <ID>TooManyFunctions:TransitTimeline.kt$de.quervia.app.TransitTimeline.kt</ID>
+    <ID>TooManyFunctions:TransitTimeline.kt$de.quervia.app.transit.TransitTimeline.kt</ID>
     <ID>UnusedParameter:TransitGuide.kt$TransitGuide$i: Int</ID>
     <ID>VariableNaming:NavigationSessionTest.kt$NavigationSessionTest$val brühl = MapPoint(50.8290, 6.9050)</ID>
     <ID>VariableNaming:NavigationSessionTest.kt$NavigationSessionTest$val köln = MapPoint(50.9430, 6.9590)</ID>

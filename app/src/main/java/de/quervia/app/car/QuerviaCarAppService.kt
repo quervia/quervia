@@ -17,12 +17,13 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import de.quervia.app.OpenMapsApplication
-import de.quervia.app.PreferencesDestinationStore
+import de.quervia.app.data.PreferencesDestinationStore
+import de.quervia.app.transit.clock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * Entry point for Android Auto. The car display only shows what the phone app does: the one [de.quervia.app.NavigationSession]
+ * Entry point for Android Auto. The car display only shows what the phone app does: the one [de.quervia.app.guidance.NavigationSession]
  * of the process. At start it asks once where the driver is, for the first view of the map; beyond that nothing here starts
  * location, asks a server or keeps data of its own.
  */
@@ -37,7 +38,7 @@ class QuerviaCarAppService : CarAppService() {
     override fun onCreateSession(): Session = QuerviaCarSession()
 }
 
-class QuerviaCarSession : Session() {
+internal class QuerviaCarSession : Session() {
     private var map: CarMap? = null
     private var planner: CarPlanner? = null
     private val screens get() = carContext.getCarService(ScreenManager::class.java)

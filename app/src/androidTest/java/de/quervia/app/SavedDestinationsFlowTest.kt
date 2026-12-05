@@ -6,6 +6,13 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningService
+import de.quervia.app.data.PreferencesDestinationStore
+import de.quervia.app.data.SavedDestinations
+import de.quervia.app.planner.Endpoint
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals

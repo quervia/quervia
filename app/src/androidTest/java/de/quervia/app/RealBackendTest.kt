@@ -2,6 +2,17 @@ package de.quervia.app
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import de.quervia.app.data.HttpPlanningService
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningException
+import de.quervia.app.data.Recovery
+import de.quervia.app.data.validateEndpoint
+import de.quervia.app.guidance.Turn
+import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.departureNow
+import de.quervia.app.transit.planningTime
+import de.quervia.app.transit.transferAfter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue

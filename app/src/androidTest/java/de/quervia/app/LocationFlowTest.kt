@@ -6,6 +6,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.LocationAccess
+import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.LocationSource
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningService
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals

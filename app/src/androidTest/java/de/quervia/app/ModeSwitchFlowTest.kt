@@ -11,6 +11,22 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.DataStatus
+import de.quervia.app.data.LocationAccess
+import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.LocationSource
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.NO_CAR_ROUTE
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlaceDetails
+import de.quervia.app.data.PlanningException
+import de.quervia.app.data.PlanningService
+import de.quervia.app.data.Recovery
+import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
+import de.quervia.app.transit.TransitStop
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -795,7 +811,7 @@ class ModeSwitchFlowTest {
  * Across the column stands at the left edge, 360 dp wide plus a cut-out or the navigation buttons at that side, with the
  * map beside it from the top to the bottom edge of the window, not under it.
  */
-fun ComposeTestRule.assertColumnBesideTheMap(scenario: ActivityScenario<MainActivity>) {
+internal fun ComposeTestRule.assertColumnBesideTheMap(scenario: ActivityScenario<MainActivity>) {
     waitForIdle()
     val window = AtomicReference<IntArray>()
     val start = AtomicReference<Float>()
@@ -824,10 +840,10 @@ fun ComposeTestRule.assertColumnBesideTheMap(scenario: ActivityScenario<MainActi
 }
 
 /** The column beside the map, when the window is wide enough for it; null upright. */
-fun ComposeTestRule.besideColumn(): Rect? = onAllNodesWithTag("planColumn").fetchSemanticsNodes().firstOrNull()?.boundsInWindow
+internal fun ComposeTestRule.besideColumn(): Rect? = onAllNodesWithTag("planColumn").fetchSemanticsNodes().firstOrNull()?.boundsInWindow
 
 /** Where the status bar ends in the window: across the map beside the column runs up to the top edge under it. */
-fun statusBarBottom(scenario: ActivityScenario<MainActivity>): Float {
+internal fun statusBarBottom(scenario: ActivityScenario<MainActivity>): Float {
     val bottom = AtomicReference<Float>()
     scenario.onActivity { activity ->
         bottom.set(

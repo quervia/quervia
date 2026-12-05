@@ -27,7 +27,7 @@
                 <data android:scheme="https" android:host="quervia.de" android:path="/route"/>
             </intent-filter>
         </activity>
-        <service android:name=".NavigationService" android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".guidance.NavigationService" android:exported="false" android:foregroundServiceType="location" />
         <!-- Android Auto binds here; only its hosts may, see QuerviaCarAppService.createHostValidator. -->
         <service android:name=".car.QuerviaCarAppService" android:exported="true" android:label="@string/app_name" android:icon="@drawable/ic_launcher"
             tools:ignore="ExportedService">

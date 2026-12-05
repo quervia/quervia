@@ -12,16 +12,16 @@ import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.core.graphics.drawable.IconCompat
-import de.quervia.app.Navigation
-import de.quervia.app.NavigationSession
-import de.quervia.app.Pace
 import de.quervia.app.R
-import de.quervia.app.Turn
-import de.quervia.app.guidanceView
+import de.quervia.app.guidance.Navigation
+import de.quervia.app.guidance.NavigationSession
+import de.quervia.app.guidance.Pace
+import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.guidanceView
 import java.time.ZonedDateTime
 
 /** What the car screen asks of the map behind it; [CarMap] on the car, a recorder in tests. */
-interface CarMapControls {
+internal interface CarMapControls {
     /** True while the map follows the car; panning ends that until [recenter]. */
     val following: Boolean
     fun recenter()
@@ -32,7 +32,7 @@ interface CarMapControls {
  * The one screen on the car display: the map with the started car navigation, or a hint how to start one. The navigation
  * itself stays the phone's [NavigationSession]; this screen only shows it, and "Beenden" ends it there.
  */
-class NavigationCarScreen(
+internal class NavigationCarScreen(
     carContext: CarContext,
     private val session: NavigationSession,
     private val map: CarMapControls,

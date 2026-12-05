@@ -15,6 +15,15 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningService
+import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.map.PointKind
+import de.quervia.app.ui.Palette
+import de.quervia.app.ui.paletteFor
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -158,15 +167,15 @@ class BicycleFlowTest {
 
 // Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
-data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
+internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
 
-fun findMapView(view: View): MapView? {
+internal fun findMapView(view: View): MapView? {
     if (view is MapView) return view
     if (view is ViewGroup) for (i in 0 until view.childCount) findMapView(view.getChildAt(i))?.let { return it }
     return null
 }
 
-fun ComposeTestRule.loadedMap(scenario: ActivityScenario<MainActivity>): MapLibreMap {
+internal fun ComposeTestRule.loadedMap(scenario: ActivityScenario<MainActivity>): MapLibreMap {
     waitUntil(15_000) { onAllNodes(hasContentDescription("Karte bereit")).fetchSemanticsNodes().isNotEmpty() }
     val map = AtomicReference<MapLibreMap>()
     scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
@@ -175,7 +184,7 @@ fun ComposeTestRule.loadedMap(scenario: ActivityScenario<MainActivity>): MapLibr
 }
 
 /** The palette of the design the activity shows, light or dark, as the app picks it. */
-fun paletteOf(scenario: ActivityScenario<MainActivity>): Palette {
+internal fun paletteOf(scenario: ActivityScenario<MainActivity>): Palette {
     var dark = false
     scenario.onActivity { dark = it.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES }
     return paletteFor(dark)
@@ -186,7 +195,7 @@ fun paletteOf(scenario: ActivityScenario<MainActivity>): Palette {
  * null while the map has not answered the snapshot within 5 s (e.g. a just recreated map under load), or while the camera moved
  * between asking and the answer.
  */
-fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): List<DrawnEndpoint>? {
+internal fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): List<DrawnEndpoint>? {
     val result = AtomicReference<List<DrawnEndpoint>>()
     val snapped = CountDownLatch(1)
     scenario.onActivity { activity ->
@@ -229,7 +238,7 @@ fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): 
 }
 
 /** Waits until the camera has not moved for half a second, i.e. a framing animation (600 ms) has ended. */
-fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+internal fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
     var last: CameraPosition? = null
     var stillSince = 0L
     waitUntil(10_000) {
@@ -250,7 +259,7 @@ fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainActivity>,
  * right of the column, below the status bar and left of navigation buttons at the far side. Read in window pixels once the camera
  * stands still.
  */
-fun ComposeTestRule.assertEndpointsClearOfTheControls(
+internal fun ComposeTestRule.assertEndpointsClearOfTheControls(
     scenario: ActivityScenario<MainActivity>,
     map: MapLibreMap,
     points: List<MapPoint>,
@@ -330,7 +339,7 @@ fun ComposeTestRule.assertEndpointsClearOfTheControls(
  * switch above the system's navigation bar, and the map attribution and the button to the own position lie whole on the map. Across
  * panel and switch stand in the column beside the map instead, and the map's controls lie whole on the map above the bar.
  */
-fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScenario<MainActivity>) {
+internal fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScenario<MainActivity>) {
     waitForIdle()
     val barTop = AtomicReference<Float>()
     scenario.onActivity { activity ->
@@ -373,7 +382,7 @@ fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScenario<MainA
     if (problems.isNotEmpty()) fail("Planung steht nicht an ihrem Platz: " + problems.joinToString("; "))
 }
 
-fun sameColour(actual: Int, expected: Int) = abs(Color.red(actual) - Color.red(expected)) <= 6 &&
+internal fun sameColour(actual: Int, expected: Int) = abs(Color.red(actual) - Color.red(expected)) <= 6 &&
     abs(Color.green(actual) - Color.green(expected)) <= 6 &&
     abs(Color.blue(actual) - Color.blue(expected)) <= 6
 
@@ -384,7 +393,7 @@ private fun hex(colour: Int) = String.format("#%06x", colour and 0xffffff)
  * destination filled (accent in its middle, like the destination field's dot), each once and at its own place.
  * [checkStartMiddle] is false where something else is drawn on top of the start, e.g. the own position.
  */
-fun ComposeTestRule.assertEndpointsLikeTheFields(
+internal fun ComposeTestRule.assertEndpointsLikeTheFields(
     scenario: ActivityScenario<MainActivity>,
     map: MapLibreMap,
     start: MapPoint,

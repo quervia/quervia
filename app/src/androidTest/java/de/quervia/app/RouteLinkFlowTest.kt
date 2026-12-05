@@ -11,6 +11,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningService
+import de.quervia.app.planner.Endpoint
+import de.quervia.app.transit.TransitConnection
 import java.time.ZonedDateTime
 import java.util.Collections
 import org.junit.After

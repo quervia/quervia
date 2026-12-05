@@ -16,20 +16,20 @@ import androidx.car.app.navigation.model.RoutingInfo
 import androidx.car.app.testing.TestCarContext
 import androidx.car.app.testing.navigation.TestNavigationManager
 import androidx.test.core.app.ApplicationProvider
-import de.quervia.app.BicycleRoute
-import de.quervia.app.Endpoint
-import de.quervia.app.LocationAccess
-import de.quervia.app.LocationOutcome
-import de.quervia.app.LocationSource
-import de.quervia.app.MapPoint
-import de.quervia.app.Navigation
-import de.quervia.app.NavigationProgress
-import de.quervia.app.NavigationSession
-import de.quervia.app.Navigator
-import de.quervia.app.Pace
-import de.quervia.app.PlanningZone
-import de.quervia.app.RouteStep
-import de.quervia.app.Turn
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.LocationAccess
+import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.LocationSource
+import de.quervia.app.data.MapPoint
+import de.quervia.app.guidance.Navigation
+import de.quervia.app.guidance.NavigationProgress
+import de.quervia.app.guidance.NavigationSession
+import de.quervia.app.guidance.Navigator
+import de.quervia.app.guidance.Pace
+import de.quervia.app.guidance.RouteStep
+import de.quervia.app.guidance.Turn
+import de.quervia.app.planner.Endpoint
+import de.quervia.app.transit.PlanningZone
 import java.time.LocalDateTime
 import kotlin.math.ceil
 import kotlin.math.roundToLong
@@ -172,7 +172,7 @@ class CarNavigationTest {
             val fixes = Fixes()
             val session = NavigationSession(TestScope(dispatcher))
             fun mark() = carMark(session.state.value).features().orEmpty()
-            fun heading() = mark().single().getNumberProperty(de.quervia.app.HEADING)?.toDouble()
+            fun heading() = mark().single().getNumberProperty(de.quervia.app.map.HEADING)?.toDouble()
             assertTrue("no car without a navigation", carMark(null).features().orEmpty().isEmpty())
             session.start(route, "Kölner Dom", fixes, Pace.CAR)
             advanceUntilIdle()

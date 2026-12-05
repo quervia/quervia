@@ -6,6 +6,15 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningService
+import de.quervia.app.data.PreferencesDestinationStore
+import de.quervia.app.data.SavedDestinations
+import de.quervia.app.data.endpointHint
+import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.planner.Endpoint
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue

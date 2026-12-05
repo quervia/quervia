@@ -20,6 +20,24 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.DataStatus
+import de.quervia.app.data.LocationAccess
+import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.LocationSource
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.NO_CAR_SERVICE
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningService
+import de.quervia.app.guidance.Announcement
+import de.quervia.app.guidance.Guidance
+import de.quervia.app.guidance.Haptic
+import de.quervia.app.guidance.NavigationService
+import de.quervia.app.guidance.RouteStep
+import de.quervia.app.guidance.Turn
+import de.quervia.app.map.HEADING
+import de.quervia.app.map.RIDER_ARROW
+import de.quervia.app.transit.PlanningZone
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
@@ -711,7 +729,7 @@ class NavigationFlowTest {
 }
 
 /** Turns the activity across or upright and waits for the recreated map. */
-fun androidx.compose.ui.test.junit4.ComposeTestRule.turnTo(scenario: ActivityScenario<MainActivity>, across: Boolean) {
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.turnTo(scenario: ActivityScenario<MainActivity>, across: Boolean) {
     scenario.onActivity {
         it.requestedOrientation = if (across) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }

@@ -3,9 +3,9 @@ package de.quervia.app.car
 import androidx.car.app.model.CarIcon
 import androidx.car.app.navigation.NavigationManager
 import androidx.car.app.navigation.NavigationManagerCallback
-import de.quervia.app.Navigation
-import de.quervia.app.Pace
-import de.quervia.app.Turn
+import de.quervia.app.guidance.Navigation
+import de.quervia.app.guidance.Pace
+import de.quervia.app.guidance.Turn
 import java.time.ZonedDateTime
 
 /**
@@ -13,7 +13,7 @@ import java.time.ZonedDateTime
  * announcements to the car's speakers, shows the next turn on the car's own displays and stops other navigation apps. When
  * the driver starts another navigation app, Android Auto asks to stop, and the phone's navigation ends ([onStop]).
  */
-class CarNavigationLink(
+internal class CarNavigationLink(
     private val manager: NavigationManager,
     private val onStop: () -> Unit,
     private val clock: () -> ZonedDateTime,

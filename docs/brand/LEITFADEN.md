@@ -22,7 +22,7 @@ Eine Fahrlinie startet an einer Haltestelle, dreht eine Runde und biegt quer ab.
 | Tinte | `#1B1F1C` | 27 31 28 | 13 0 10 88 | Schriftzug, Text |
 | Tiefgrün | `#174D36` | 23 77 54 | 70 0 30 70 | Dunkle Flächen |
 
-Die Werte stammen aus `app/src/main/java/de/quervia/app/Theme.kt`. Die CMYK-Werte sind rein rechnerisch ermittelt. Für den Druck einen Proof machen und eine Pantone-Farbe mit dem Farbfächer abgleichen.
+Die Werte stammen aus `app/src/main/java/de/quervia/app/ui/Theme.kt`. Die CMYK-Werte sind rein rechnerisch ermittelt. Für den Druck einen Proof machen und eine Pantone-Farbe mit dem Farbfächer abgleichen.
 
 Kontrast (WCAG): Grün auf Weiß 6,4 : 1 · Grün auf `#F6F5F1` 5,9 : 1 · Minze auf `#121513` 8,4 : 1 · Minze auf Weiß nur 2,2 : 1 (dort nicht verwenden).
 

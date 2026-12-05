@@ -19,11 +19,14 @@ import androidx.car.app.model.Template
 import androidx.car.app.navigation.model.RoutePreviewNavigationTemplate
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
-import de.quervia.app.Endpoint
-import de.quervia.app.Place
-import de.quervia.app.PlanningException
-import de.quervia.app.distanceLabel
-import de.quervia.app.durationLabel
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningException
+import de.quervia.app.data.label
+import de.quervia.app.guidance.distanceLabel
+import de.quervia.app.guidance.durationLabel
+import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.label
+import de.quervia.app.transit.label
 import java.time.ZonedDateTime
 import java.util.Locale
 import kotlin.math.roundToLong
@@ -60,7 +63,7 @@ private fun problemTemplate(problem: CarProblem, retry: (() -> Unit)?): Template
     .build()
 
 /** Choosing a destination in the car: the phone's favourites and recent destinations, and the search. */
-class DestinationsCarScreen(
+internal class DestinationsCarScreen(
     carContext: CarContext,
     private val planner: CarPlanner,
     private val map: CarMap?,
@@ -121,7 +124,7 @@ class DestinationsCarScreen(
  * The search in the car. Like on the phone: from three characters after a short pause, a submitted search at once from two;
  * a newer search drops the answer of the one before. The car itself hides the keyboard while driving.
  */
-class SearchCarScreen(
+internal class SearchCarScreen(
     carContext: CarContext,
     private val planner: CarPlanner,
     private val map: CarMap?,
@@ -207,7 +210,7 @@ class SearchCarScreen(
 }
 
 /** The planned car route to one destination, with "Los"; the route shows on the map until the driver goes back or starts. */
-class RoutePreviewCarScreen(
+internal class RoutePreviewCarScreen(
     carContext: CarContext,
     private val planner: CarPlanner,
     private val map: CarMap?,

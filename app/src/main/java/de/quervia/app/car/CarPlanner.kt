@@ -1,24 +1,27 @@
 package de.quervia.app.car
 
-import de.quervia.app.BicycleRoute
-import de.quervia.app.Endpoint
-import de.quervia.app.LocationAccess
-import de.quervia.app.LocationOutcome
-import de.quervia.app.LocationSource
-import de.quervia.app.MapPoint
-import de.quervia.app.NavigationSession
-import de.quervia.app.Pace
-import de.quervia.app.Place
-import de.quervia.app.PlanningException
-import de.quervia.app.PlanningService
-import de.quervia.app.SavedDestinations
+import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.LocationAccess
+import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.LocationSource
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningException
+import de.quervia.app.data.PlanningService
+import de.quervia.app.data.SavedDestinations
+import de.quervia.app.data.label
+import de.quervia.app.guidance.NavigationSession
+import de.quervia.app.guidance.Pace
+import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.label
+import de.quervia.app.transit.label
 import java.net.URLDecoder
 import kotlinx.coroutines.CancellationException
 
 /** Why the car cannot plan right now, as the car display says it: a short title and what to do. */
-data class CarProblem(val title: String, val text: String, val retry: Boolean = true)
+internal data class CarProblem(val title: String, val text: String, val retry: Boolean = true)
 
-sealed interface CarPlan {
+internal sealed interface CarPlan {
     data class Ready(val destination: Endpoint, val route: BicycleRoute) : CarPlan
     data class Failed(val problem: CarProblem) : CarPlan
 }
@@ -28,7 +31,7 @@ sealed interface CarPlan {
  * destinations or from a search, the start is the current position. The same service, location and navigation as the
  * phone; the car only adds a way to choose. Saved destinations are only read here, the phone stays their one writer.
  */
-class CarPlanner(
+internal class CarPlanner(
     private val service: () -> PlanningService,
     private val saved: () -> SavedDestinations,
     private val location: () -> LocationSource,
@@ -141,7 +144,7 @@ class CarPlanner(
 }
 
 /** What another app asks the car to navigate to: a point, or a place to search for. */
-sealed interface CarTarget {
+internal sealed interface CarTarget {
     data class Point(val endpoint: Endpoint) : CarTarget
     data class Search(val query: String) : CarTarget
 }
@@ -150,7 +153,7 @@ sealed interface CarTarget {
  * Reads a navigation request from Android Auto (voice, contacts, calendar): `geo:lat,lon`, `geo:0,0?q=lat,lon(Name)` or
  * `geo:0,0?q=Adresse`. Anything else is not a destination.
  */
-fun carTarget(uri: String?): CarTarget? {
+internal fun carTarget(uri: String?): CarTarget? {
     if (uri == null || !uri.startsWith("geo:", ignoreCase = true)) return null
     val body = uri.substring(4)
     val path = body.substringBefore('?')

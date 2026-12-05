@@ -23,6 +23,28 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
+import de.quervia.app.data.AndroidLocationSource
+import de.quervia.app.data.HttpPlanningService
+import de.quervia.app.data.LocationSource
+import de.quervia.app.data.PlanningService
+import de.quervia.app.data.PreferencesDestinationStore
+import de.quervia.app.data.RouteLink
+import de.quervia.app.data.SharedRoute
+import de.quervia.app.data.SharedTransitPreferences
+import de.quervia.app.guidance.DeviceGuidance
+import de.quervia.app.guidance.Guidance
+import de.quervia.app.guidance.NavigationScreen
+import de.quervia.app.guidance.NavigationService
+import de.quervia.app.guidance.NavigationSession
+import de.quervia.app.map.OfflineRoute
+import de.quervia.app.planner.EndpointDialog
+import de.quervia.app.planner.Grant
+import de.quervia.app.planner.LocationAction
+import de.quervia.app.planner.PlannerScreen
+import de.quervia.app.planner.PlannerViewModel
+import de.quervia.app.transit.departureNow
+import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.OpenMapsTheme
 import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
 
@@ -35,25 +57,26 @@ class OpenMapsApplication : Application() {
     }
 
     // A deterministic adapter is injected only by in-process instrumentation tests.
-    var testService: PlanningService? = null
-    fun planningService(endpoint: String): PlanningService = testService ?: HttpPlanningService(endpoint)
+    internal var testService: PlanningService? = null
+    internal fun planningService(endpoint: String): PlanningService = testService ?: HttpPlanningService(endpoint)
 
     // Instrumentation tests fix "now" so default dates and day changes are deterministic.
-    var testClock: (() -> ZonedDateTime)? = null
-    fun clock(): () -> ZonedDateTime = testClock ?: { departureNow() }
+    internal var testClock: (() -> ZonedDateTime)? = null
+    internal fun clock(): () -> ZonedDateTime = testClock ?: { departureNow() }
 
     // Instrumentation tests simulate location states, and answer in place of the system's permission dialog (asked for these grants).
-    var testLocation: LocationSource? = null
-    var testPermissionDialog: ((Set<Grant>) -> Unit)? = null
-    fun locationSource(): LocationSource = testLocation ?: AndroidLocationSource(this)
+    internal var testLocation: LocationSource? = null
+    internal var testPermissionDialog: ((Set<Grant>) -> Unit)? = null
+    internal fun locationSource(): LocationSource = testLocation ?: AndroidLocationSource(this)
 
     private val offlineRoute by lazy { OfflineRoute(this) }
-    fun currentEndpoint(): String = getSharedPreferences("configuration", MODE_PRIVATE).getString("endpoint", BuildConfig.DEFAULT_ENDPOINT)!!
+    internal fun currentEndpoint(): String = getSharedPreferences("configuration", MODE_PRIVATE)
+        .getString("endpoint", BuildConfig.DEFAULT_ENDPOINT)!!
 
     // Instrumentation tests record announcements instead of speaking and vibrating.
-    var testGuidance: Guidance? = null
+    internal var testGuidance: Guidance? = null
 
-    val navigation by lazy {
+    internal val navigation by lazy {
         val settings = getSharedPreferences("navigation", MODE_PRIVATE)
         NavigationSession(
             onStart = {

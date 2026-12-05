@@ -66,7 +66,7 @@ Grenzen, die jede Gestaltung einhalten muss:
 - Die Standortfreigabe wird nie beim Start erfragt, sondern erst, wenn der Nutzer den Standort antippt oder eine Navigation startet; eine Hintergrundfreigabe verlangt die App nie.
 - Nichts versprechen, was die Daten nicht hergeben: Sollfahrplan nie als Echtzeit ausgeben, keine Fahrradständer an Haltestellen zusagen, keine erfundenen Zeiten, kein altes Ergebnis nach einem Fehler.
 - Fehler nennen Ursache und nächsten Schritt; die Eingaben bleiben.
-- Quellen und Lizenzen (OpenStreetMap, OpenMapTiles, gtfs.de und weitere) bleiben sichtbar.
+- Quellen und Lizenzen (OpenStreetMap, OpenMapTiles, DELFI, gtfs.de und weitere) bleiben sichtbar.
 - Android ab 8 (API 26). Oberfläche nur auf Deutsch, Zeiten in Ortszeit Europe/Berlin.
 
 Feste Begriffe der Oberfläche: „Wohin?“, Fahrrad, ÖPNV, Auto, „Los“, „Gespeichert“, Favoriten, letzte Ziele, „Nur Nahverkehr“, Bike & Ride, Leihrad, „Früher“/„Später“, „Verlauf“, „Neu berechnen“, „Zur Position“.

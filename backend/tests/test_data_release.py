@@ -245,6 +245,79 @@ class WorldTilesTest(unittest.TestCase):
         self.assertEqual([path], sorted(releases.WORLD.glob("*.pmtiles")))
 
 
+DELFI_AGENCIES = {"12681": "DB Fernverkehr AG", "13557": "DB Fernverkehr AG", "10918": "DB Fernverkehr (Codesharing)", "13796": "FlixTrain-de",
+                  "7": "Österreichische Bundesbahnen", "8": "SÜWEX", "9": "DB Regio AG NRW", "10": "KVB", "11": "EUROSTAR"}
+# As DELFI's routes carried them on 28.11.2026 (counted 5.12.): extended route types, DB Fernverkehr under two agency ids and as
+# codesharing, a regional train typed as long distance.
+DELFI_ROUTES = [("f1", "12681", "21", "101"), ("f2", "13557", "96", "102"), ("f3", "10918", "IC", "102"), ("x1", "13796", "FLX20", "102"),
+                ("o1", "7", "RJ", "101"), ("o2", "7", "NJ", "100"), ("s1", "8", "RE1", "102"), ("r1", "9", "RE5", "106"), ("b1", "10", "16", "0"),
+                ("e1", "11", "THA", "101")]
+DELFI_FEED = {
+    "agency.txt": "agency_id,agency_name\r\n" + "".join(f"{key},{name}\r\n" for key, name in DELFI_AGENCIES.items()),
+    "stops.txt": "stop_id,stop_name,stop_lat,stop_lon\r\nde:05315:11201,Köln Hbf,50.94,6.95\r\nde:05314:61101,Bonn Hbf,50.73,7.10\r\n",
+    "routes.txt": "route_id,agency_id,route_short_name,route_long_name,route_type\r\n" +
+                  "".join(f"{route},{agency},{name},,{kind}\r\n" for route, agency, name, kind in DELFI_ROUTES),
+    "trips.txt": "route_id,service_id,trip_id\r\n" + "".join(f"{route},s1,t{route}\r\n" for route, *_ in DELFI_ROUTES),
+    "stop_times.txt": "trip_id,stop_id,stop_sequence,pickup_type,drop_off_type,stop_headsign,arrival_time,departure_time\r\n" +
+                      "".join(f'tb1,de:05315:11201,{n},0,0,"Bonn, Hbf",08:0{n}:00,08:0{n}:00\r\n' for n in (1, 2)) +
+                      "".join(f"t{route},de:05315:11201,1,0,0,,09:00:00,09:00:00\r\n" for route, *_ in DELFI_ROUTES if route != "b1"),
+    "transfers.txt": '"from_stop_id","to_stop_id","transfer_type","min_transfer_time","from_route_id","to_route_id","from_trip_id","to_trip_id"\r\n'
+                     '"de:05315:11201","de:05315:11201","2","300","","","tf1","tb1"\r\n'
+                     '"de:05315:11201","de:05315:11201","2","300","r1","f2","",""\r\n'
+                     '"de:05315:11201","de:05314:61101","2","480","","","",""\r\n'
+                     '"de:05315:11201","de:05315:11201","1","","","","ts1","tb1"\r\n',
+    "frequencies.txt": "trip_id,start_time,end_time,headway_secs\r\ntf3,06:00:00,20:00:00,3600\r\ntb1,06:00:00,20:00:00,600\r\n",
+    "shapes.txt": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\r\nsh1,50.94,6.95,1\r\n",
+    "calendar.txt": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\r\ns1,1,1,1,1,1,0,0,20261121,20261220\r\n",
+    "Beschreibung_DELFI-Datensatz_GTFS.pdf": "%PDF-1.4",
+}
+
+
+class DelfiFeedTest(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+
+    def filtered(self, feed):
+        (self.folder / "delfi.zip").write_bytes(gtfs(feed))
+        return releases.delfi_feed(self.folder / "delfi.zip", self.folder / "delfi.gtfs.zip")
+
+    def rows(self, name):
+        with zipfile.ZipFile(self.folder / "delfi.gtfs.zip") as kept:
+            return list(csv.DictReader(io.TextIOWrapper(kept.open(name), "utf-8", newline="")))
+
+    def test_db_fernverkehr_is_left_out_with_everything_that_refers_to_it_since_gtfs_de_brings_it_with_realtime(self):
+        self.assertEqual({"leftOut": {"agencies": ["DB Fernverkehr (Codesharing)", "DB Fernverkehr AG"], "routes": 3, "trips": 3},
+                          "longDistanceRoutes": 4, "regionalTrainRoutes": 1}, self.filtered(DELFI_FEED))
+        self.assertEqual(["tx1", "to1", "to2", "ts1", "tr1", "tb1", "te1"], [row["trip_id"] for row in self.rows("trips.txt")])
+        self.assertEqual(["tb1", "tb1", "tx1", "to1", "to2", "ts1", "tr1", "te1"], [row["trip_id"] for row in self.rows("stop_times.txt")])
+        # A quoted field with a comma stays one field.
+        self.assertEqual("Bonn, Hbf", self.rows("stop_times.txt")[0]["stop_headsign"])
+        # Transfers from or to a left-out trip or route go; those between stops or kept trips stay.
+        self.assertEqual([("", "", "", "", "480"), ("", "", "ts1", "tb1", "")],
+                         [(row["from_route_id"], row["to_route_id"], row["from_trip_id"], row["to_trip_id"], row["min_transfer_time"])
+                          for row in self.rows("transfers.txt")])
+        self.assertEqual(["tb1"], [row["trip_id"] for row in self.rows("frequencies.txt")])
+        with zipfile.ZipFile(self.folder / "delfi.gtfs.zip") as kept:
+            self.assertEqual(list(DELFI_FEED), kept.namelist())
+            for name in ("shapes.txt", "calendar.txt", "agency.txt", "stops.txt", "Beschreibung_DELFI-Datensatz_GTFS.pdf"):
+                self.assertEqual(DELFI_FEED[name].encode(), kept.read(name), name)
+        self.assertEqual("2026-12-20", releases.inspect_gtfs(self.folder / "delfi.gtfs.zip", date(2026, 11, 21))["lastDay"])
+
+    def test_long_distance_is_what_delfi_types_so_and_what_its_name_says_but_never_a_regional_train(self):
+        self.filtered(DELFI_FEED)
+        self.assertEqual({"x1": "102", "o1": "101", "o2": "102", "s1": "106", "r1": "106", "b1": "0", "e1": "101"},
+                         {row["route_id"]: row["route_type"] for row in self.rows("routes.txt")})
+        self.assertEqual(["FLX20", "RJ", "NJ", "RE1", "RE5", "16", "THA"], [row["route_short_name"] for row in self.rows("routes.txt")])
+
+    def test_a_timetable_without_db_fernverkehr_is_rejected_since_its_trains_would_run_twice(self):
+        renamed = {**DELFI_FEED, "agency.txt": DELFI_FEED["agency.txt"].replace("DB Fernverkehr AG", "DB Fernverkehr GmbH")
+                                                                 .replace("DB Fernverkehr (Codesharing)", "DB FV (Codesharing)")}
+        with self.assertRaisesRegex(releases.Rejected, "names no trips of DB Fernverkehr"):
+            self.filtered(renamed)
+        with self.assertRaisesRegex(releases.Rejected, "DELFI timetable unreadable"):
+            self.filtered({name: text for name, text in DELFI_FEED.items() if name != "trips.txt"})
+
+
 class MotisBuildTest(unittest.TestCase):
     """Releases plan transit with MOTIS (#93, OTP is gone since #325): Germany's streets, whole timetables, an import without network."""
 
@@ -302,6 +375,7 @@ class MotisBuildTest(unittest.TestCase):
         self.assertFalse((folder / "search.jsonl.zst").exists())
         self.assertEqual([5.86, 47.27, 15.04, 55.06], value["osm"]["bounds"])
         self.assertEqual({"germany.osm.pbf", "search.jsonl.zst", "gtfs-de-fv.zip", "gtfs-de-rv.zip", "gtfs-de-nv.zip"}, set(value["sources"]))
+        self.assertEqual(("gtfs.de", releases.TRANSIT_ATTRIBUTION), (value["timetable"]["source"], value["timetable"]["attribution"]))
         # Not cut: the feeds are the downloads, renamed; in the train feeds the long-distance routes are marked.
         self.assertEqual(gtfs(AREA_FEED), (folder / "nv.gtfs.zip").read_bytes())
         self.assertEqual({"fv": 1, "rv": 0, "nv": 0}, {feed: info["longDistanceRoutes"] for feed, info in value["timetable"]["feeds"].items()})
@@ -331,6 +405,30 @@ class MotisBuildTest(unittest.TestCase):
         self.assertEqual(releases.RENTAL, value["rental"])
         self.assertTrue(value["routeShapes"])
         self.assertEqual(["docker", "build", "-q", "-t", releases.MOTIS_IMAGE], self.commands[0][:5])
+
+    def test_a_delfi_release_plans_with_delfi_and_gtfs_des_long_distance_feed(self):
+        """#360: DELFI for regional and local transit, gtfs.de only for DB Fernverkehr, whose realtime DELFI lacks."""
+        (self.inputs / "delfi.zip").write_bytes(gtfs(DELFI_FEED))
+        release, value = self.build(bicycle=self.bicycle, timetable="delfi")
+        folder = releases.RELEASES / release
+        self.assertEqual({"germany.osm.pbf", "search.jsonl.zst", "gtfs-de-fv.zip", "delfi.zip"}, set(value["sources"]))
+        self.assertEqual("CC BY 4.0, DELFI e.V.", value["sources"]["delfi.zip"]["license"])
+        timetable = value["timetable"]
+        self.assertEqual(("delfi", releases.DELFI_ATTRIBUTION, ["fv", "delfi"]), (timetable["source"], timetable["attribution"], list(timetable["feeds"])))
+        self.assertEqual({"agencies": ["DB Fernverkehr (Codesharing)", "DB Fernverkehr AG"], "routes": 3, "trips": 3}, timetable["feeds"]["delfi"]["leftOut"])
+        self.assertEqual({"fv": 1, "delfi": 4}, {feed: info["longDistanceRoutes"] for feed, info in timetable["feeds"].items()})
+        # The Bonn correction belongs to gtfs.de's local feed (#315); DELFI has the platforms itself.
+        self.assertFalse(any("stopCorrections" in info for info in timetable["feeds"].values()))
+        self.assertEqual(["delfi.gtfs.zip", "fv.gtfs.zip"], sorted(path.name for path in folder.glob("*.gtfs.zip")))
+        self.assertFalse(any((folder / name).exists() for name in ("delfi.zip", "gtfs-de-fv.zip")))
+        # Realtime for gtfs.de's long-distance feed as before; DELFI's own comes with #361.
+        self.assertIn("  datasets:\n    fv:\n      path: /release/fv.gtfs.zip\n      rt:\n        - url: http://realtime:8080/trip-updates/fv\n"
+                      "    delfi:\n      path: /release/delfi.gtfs.zip\nstreet_routing: true\n", self.config)
+        importer = self.commands[-1]
+        self.assertEqual(["--memory", "20g"], importer[importer.index("--memory"):importer.index("--memory") + 2])
+        planned = Release.load(folder)
+        self.assertEqual((True, releases.DELFI_ATTRIBUTION), (planned.regional_only, planned.status()["transitAttribution"]))
+        self.assertEqual("delfi", releases.timetable_of(value))
 
     def test_the_gateway_plans_with_what_the_build_wrote(self):
         """#326: the manifest's format lives in release.py both ways; what build writes, the gateway reads as these capabilities."""
@@ -728,10 +826,10 @@ class ActivationTest(unittest.TestCase):
 
     def run_update(self, now, announced):
         calls, saved = [], {name: getattr(releases, name) for name in ("published", "build", "validate", "activate", "prune")}
-        releases.published = lambda url, since=None: calls.append(("head", since)) or announced
-        self.graphs = []
-        releases.build = lambda world=None, base=None, bicycle=None, car=None: (calls.append(("build", world, base)) or self.graphs.append((bicycle, car))
-                                                                               or "fresh")
+        releases.published = lambda url, since=None: calls.append(("head", since)) or (announced[url] if isinstance(announced, dict) else announced)
+        self.graphs, self.timetables = [], []
+        releases.build = lambda world=None, base=None, bicycle=None, car=None, timetable=None: (
+            calls.append(("build", world, base)) or self.graphs.append((bicycle, car)) or self.timetables.append(timetable) or "fresh")
         releases.validate = lambda release, timeout=900: calls.append(("validate", release))
         releases.activate = lambda release, timeout=900: calls.append(("activate", release))
         releases.prune = lambda: calls.append(("prune",))
@@ -759,11 +857,32 @@ class ActivationTest(unittest.TestCase):
         self.assertEqual([], self.run_update(saturday + timedelta(minutes=5), newer))
         self.assertEqual([("head", published)], self.run_update(saturday + timedelta(minutes=75), newer))
 
+    def test_a_delfi_release_follows_delfis_and_gtfs_des_long_distance_publications_and_stays_delfi(self):
+        """Both realtime streams only match their newest timetables, so a new publication of either renews the release (#360)."""
+        fv, delfi = "Sat, 28 Nov 2026 09:40:00 GMT", "Sat, 28 Nov 2026 16:35:18 GMT"
+        old = releases.manifest("old")
+        releases.save_manifest("old", {**old, "timetable": {**old["timetable"], "source": "delfi"},
+                                       "sources": {"gtfs-de-fv.zip": {"lastModified": fv}, "delfi.zip": {"lastModified": delfi},
+                                                   "germany.osm.pbf": {"retrievedAt": "2026-12-04T02:00:00+00:00"}}})
+        urls = lambda fv_now, delfi_now: {releases.SOURCES["gtfs-de-fv.zip"]["url"]: fv_now, releases.DELFI_URL: delfi_now}
+        tuesday = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+        self.assertEqual([("head", fv), ("head", delfi)], self.run_update(tuesday, urls(fv, delfi)))
+        newer = "Sat, 05 Dec 2026 16:30:00 GMT"
+        calls = self.run_update(tuesday.replace(day=5, hour=17), urls(fv, newer))
+        self.assertEqual([("head", fv), ("head", delfi), ("prune",), ("build", None, None)], calls[:4])
+        self.assertEqual(["delfi"], self.timetables)
+        self.assertEqual([fv, newer], releases.registry()["lastAttempt"])
+        # Attempted once: the same publications build nothing again, a new long-distance feed does.
+        self.assertEqual([("head", fv), ("head", delfi)], self.run_update(tuesday.replace(day=5, hour=18), urls(fv, newer)))
+        calls = self.run_update(tuesday.replace(day=5, hour=19), urls("Sat, 05 Dec 2026 18:40:00 GMT", newer))
+        self.assertIn(("build", None, None), calls)
+        self.assertEqual(["delfi"], self.timetables)
+
     def test_a_failed_build_is_tried_again_and_without_a_reusable_base_everything_is_rebuilt(self):
         old = releases.manifest("old")
         releases.save_manifest("old", {**old, "sources": {"gtfs-de-nv.zip": {"lastModified": "Sat, 14 Nov 2026 09:28:21 GMT"}}})
         saved = releases.build
-        releases.build = lambda world=None, base=None, bicycle=None, car=None: (_ for _ in ()).throw(releases.Rejected("download failed"))
+        releases.build = lambda world=None, base=None, bicycle=None, car=None, timetable=None: (_ for _ in ()).throw(releases.Rejected("download failed"))
         try:
             with self.assertRaises(releases.Rejected):
                 releases.update(now=datetime(2026, 11, 28, 9, 45, tzinfo=timezone.utc))
@@ -893,7 +1012,13 @@ class ActivationTest(unittest.TestCase):
                 mock.patch.object(sys, "argv", ["data_release.py", "build", "--keep-active-base"]):
             releases.main()
         self.assertEqual([((None,), {"extract": None, "bicycle": {"graph": "g1"}, "car": None,
-                                     "world": (releases.RELEASES / "old" / "world.pmtiles", tiles), "base": "old"})], builds)
+                                     "world": (releases.RELEASES / "old" / "world.pmtiles", tiles), "base": "old", "timetable": "gtfs.de"})], builds)
+        # A release is built from the active release's timetable unless told otherwise (#360).
+        releases.save_manifest("old", {**releases.manifest("old"), "timetable": {"source": "delfi"}})
+        for argv, timetable in ((["data_release.py", "build"], "delfi"), (["data_release.py", "build", "--timetable", "gtfs.de"], "gtfs.de")):
+            with mock.patch.object(releases, "build", lambda *args, **options: builds.append((args, options))), mock.patch.object(sys, "argv", argv):
+                releases.main()
+            self.assertEqual(timetable, builds[-1][1]["timetable"])
 
     def test_a_new_car_graph_is_built_on_request_and_otherwise_taken_over_from_the_active_release(self):
         releases.save_manifest("old", {**releases.manifest("old"), "images": {"photon": releases.PHOTON_IMAGE}, "bicycle": {"graph": "g1"}})

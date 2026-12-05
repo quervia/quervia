@@ -23,6 +23,7 @@ import io
 import json
 import math
 import os
+import re
 import secrets
 import shutil
 import struct
@@ -65,9 +66,23 @@ MOTIS_IMAGE = "open-maps-motis:2.11.4"
 # gtfs.de publishes long-distance, regional and local transit as separate feeds whose agency, route, service and stop ids
 # collide, so each stays its own MOTIS dataset; the realtime stream matches all three by trip id.
 TRANSIT_FEEDS = ("fv", "rv", "nv")
+# Timetables a release can be built from (#359), as the MOTIS datasets each imports. "gtfs.de": its three feeds. "delfi": DELFI's
+# nationwide timetable, whose stops carry IFOPT ids, platforms and levels that MOTIS matches to OSM's platforms exactly (#313),
+# for everything but DB Fernverkehr, which stays with gtfs.de's long-distance feed: DELFI's realtime leaves its trains out (0 of 23
+# running ones on 4.12.2026), gtfs.de's has nearly all of them. A release names its timetable in the manifest, and the update
+# builds the next one from the same.
+TIMETABLES = {"gtfs.de": TRANSIT_FEEDS, "delfi": ("fv", "delfi")}
+DEFAULT_TIMETABLE = "gtfs.de"
+DELFI_SOURCE = "delfi.zip"
+# DELFI's trips of these operators are the ones gtfs.de's long-distance feed carries; left in, every ICE would run twice.
+DELFI_LEFT_OUT_AGENCIES = {"DB Fernverkehr AG", "DB Fernverkehr (Codesharing)"}
+# Columns by which a GTFS table refers to a route or a trip; a row that refers to one left out goes with it.
+GTFS_REFERENCES = {"route_id": "routes", "from_route_id": "routes", "to_route_id": "routes",
+                   "trip_id": "trips", "from_trip_id": "trips", "to_trip_id": "trips"}
 # MOTIS plans on Germany's streets; timetable-only releases take the extract over.
 GERMANY_OSM_SOURCE = "germany.osm.pbf"
 SEARCH_SOURCE = "search.jsonl.zst"
+DELFI_URL = "https://www.opendata-oepnv.de/ht/de/datensaetze/sharing?tx_vrrkit_view%5Bsharing%5D=eyJkYXRhc2V0IjoiZGV1dHNjaGxhbmR3ZWl0ZS1zb2xsZmFocnBsYW5kYXRlbi1ndGZzIn0"
 # OSM tags of the search dump that Photon keeps for the place view (#170); the gateway reads them in server.place_details.
 PLACE_DETAIL_TAGS = ("opening_hours", "phone", "contact:phone", "website", "contact:website", "wheelchair")
 SOURCES = {
@@ -80,10 +95,26 @@ SOURCES = {
         "url": f"https://download.gtfs.de/germany/{feed}_free/latest.zip",
         "license": "CC BY 4.0, gtfs.de, Daten bereitgestellt von DELFI e.V.",
     } for feed in TRANSIT_FEEDS},
+    # opendata-oepnv.de's sharing link answers 303 with the newest weekly file (<YYYYMMDD>_fahrplaene_gesamtdeutschland_gtfs.zip).
+    DELFI_SOURCE: {
+        "url": DELFI_URL,
+        "license": "CC BY 4.0, DELFI e.V.",
+    },
 }
+# What a build of each timetable downloads; the other timetables' files are left alone.
+TIMETABLE_SOURCES = {timetable: {DELFI_SOURCE if feed == "delfi" else f"gtfs-de-{feed}.zip" for feed in feeds} for timetable, feeds in TIMETABLES.items()}
+# The sources whose new publication renews a release of each timetable: realtime only matches the newest timetables of its
+# feed, gtfs.de's trip ids change with every publication, and gtfs.de publishes its three feeds together.
+PUBLICATIONS = {"gtfs.de": ("gtfs-de-nv.zip",), "delfi": ("gtfs-de-fv.zip", DELFI_SOURCE)}
 # gtfs.de gives every train route_type 2, so MOTIS tells an ICE from an RB by nothing; its regional feed also carries FlixTrain,
 # night trains and EuroCity lines. Their routes become long-distance trains, which a regional-only search leaves out.
 LONG_DISTANCE_TYPE = "102"
+# High-speed and long-distance rail in GTFS' extended route types; MOTIS plans both as long distance. DELFI gives them to ICE, IC,
+# EC, night trains and FlixTrain, but also to a few regional trains (SÜWEX RE1, RE25 to Cheb, counted 5.12.2026), which a regional
+# search must keep: a route of these types named like REGIONAL_TRAIN becomes REGIONAL_TYPE.
+LONG_DISTANCE_TYPES = ("101", LONG_DISTANCE_TYPE)
+REGIONAL_TRAIN = re.compile(r"(RE|RB|RS|IRE|MEX|S) ?\d+[a-z]?", re.IGNORECASE)
+REGIONAL_TYPE = "106"
 LONG_DISTANCE_FEEDS = ("fv", "rv")
 LONG_DISTANCE_AGENCIES = {"DB Fernverkehr AG", "Flixtrain", "EUROSTAR"}
 # gtfs.de puts a few stops where nobody boards. A correction moves one stop of one feed to where its rides really stop, but only
@@ -102,6 +133,7 @@ STOP_MOVED_METERS = 30
 REALTIME = {"url": "https://realtime.gtfs.de/realtime-free.pb", "license": "CC BY-SA 4.0, gtfs.de"}
 # Shown in the app as is; gtfs.de publishes both without any guarantee of correctness or availability.
 TRANSIT_ATTRIBUTION = "Fahrplan- und Echtzeitdaten: gtfs.de, bereitgestellt von DELFI e.V. u. a., CC BY 4.0 und CC BY-SA 4.0, ohne Gewähr"
+DELFI_ATTRIBUTION = "Fahrplandaten: DELFI e.V., CC BY 4.0; Fernverkehr und Echtzeitdaten: gtfs.de, CC BY 4.0 und CC BY-SA 4.0; ohne Gewähr"
 # Rental bicycles (#78): MOTIS releases plan with nextbike's systems in Germany and with Call a Bike, which rental-fetch
 # (backend/rental.py) writes into the rental volume once a minute. MOTIS reads each provider as one aggregated GBFS feed from
 # its folder there, so the import needs none. Call a Bike comes through MobiData BW, whose terms ask to name the NVBW.
@@ -117,8 +149,9 @@ PLANNING_AREAS = {"search": "Deutschland", "transit": "Deutschland"}
 # Downloads whose publisher puts an MD5 sum next to them.
 CHECKSUMMED = (SEARCH_SOURCE, GERMANY_OSM_SOURCE)
 # Germany: measured 7.5 minutes and a 13.2 GiB peak for the import (#37). With the routes' courses (#190) 2 h 33 min on 4
-# threads, within the 16g (the cgroup's peak counts the page cache of the written files, it was never killed).
-MOTIS_IMPORT_MEMORY = "16g"
+# threads, within the 16g (the cgroup's peak counts the page cache of the written files, it was never killed). DELFI's timetable
+# (#359) peaked at 15.2 GiB in the probe of 3.12.2026, too close to 16g.
+MOTIS_IMPORT_MEMORY = "20g"
 MOTIS_IMPORT_CPUS = 8
 # gtfs.de's feeds have no shapes.txt, so without route_shapes every ride is a straight line from stop to stop (#190). MOTIS
 # computes each route's course along OSM's tracks and roads and keeps it in these files, which also serve as its cache: an
@@ -735,13 +768,15 @@ def graph_info(kind, graph_id):
 def long_distance_routes(feed, routes, agencies):
     """Ids of the routes a Deutschlandticket does not cover: the whole long-distance feed, and in the regional feed what
     LONG_DISTANCE_AGENCIES run, what LONG_DISTANCE_TRAIN names, and foreign trains that share a number with a DB Fernverkehr
-    line (SNCF 82-84, ČD 27, ÖBB 89/90 run their parts of those lines)."""
+    line (SNCF 82-84, ČD 27, ÖBB 89/90 run their parts of those lines). DELFI marks some itself as high-speed or long-distance
+    rail (route_type 101, 102); those count too unless named like a regional train."""
     if feed == "fv":
         return {route["route_id"] for route in routes}
     name = lambda route: route.get("route_short_name") or ""
     operated = {route["route_id"] for route in routes if agencies.get(route.get("agency_id")) in LONG_DISTANCE_AGENCIES}
     numbers = {name(route) for route in routes if route["route_id"] in operated and name(route).isdigit()}
-    return operated | {route["route_id"] for route in routes if LONG_DISTANCE_TRAIN.fullmatch(name(route)) or name(route) in numbers}
+    typed = lambda route: route.get("route_type") in LONG_DISTANCE_TYPES and not REGIONAL_TRAIN.fullmatch(name(route))
+    return operated | {route["route_id"] for route in routes if LONG_DISTANCE_TRAIN.fullmatch(name(route)) or name(route) in numbers or typed(route)}
 
 
 def mark_long_distance(source, target, feed):
@@ -755,7 +790,7 @@ def mark_long_distance(source, target, feed):
         routes, header = table("routes.txt")
         marked = long_distance_routes(feed, routes, agencies)
         for route in routes:
-            if route["route_id"] in marked:
+            if route["route_id"] in marked and route.get("route_type") not in LONG_DISTANCE_TYPES:
                 route["route_type"] = LONG_DISTANCE_TYPE
         for member in original.infolist():
             if member.filename == "routes.txt":
@@ -768,6 +803,70 @@ def mark_long_distance(source, target, feed):
                 with original.open(member) as stream, out.open(member.filename, "w", force_zip64=True) as copy:
                     shutil.copyfileobj(stream, copy, 1 << 20)
     return len(marked)
+
+
+def delfi_feed(source, target):
+    """Copies DELFI's timetable without DELFI_LEFT_OUT_AGENCIES' routes, their trips and every row that refers to them (stop times,
+    transfers, frequencies), and with LONG_DISTANCE_TYPE on its other long-distance routes and REGIONAL_TYPE on regional trains
+    DELFI types as long distance. Returns what it left out and how many routes it marked. Rejected when it names none of those
+    operators' trips: their trains would then run twice, once with gtfs.de's realtime and once without."""
+    with zipfile.ZipFile(source) as original:
+        def reader(name):
+            return csv.reader(io.TextIOWrapper(original.open(name), "utf-8-sig", newline=""))
+
+        def table(name):
+            rows = reader(name)
+            header = next(rows, [])
+            return [dict(zip(header, row)) for row in rows], header
+
+        try:
+            agencies = {agency.get("agency_id"): agency.get("agency_name") for agency in table("agency.txt")[0]}
+            routes, route_header = table("routes.txt")
+            left_out_agencies = {key for key, name in agencies.items() if name in DELFI_LEFT_OUT_AGENCIES}
+            left_out = {"routes": {route["route_id"] for route in routes if route.get("agency_id") in left_out_agencies}, "trips": set()}
+            trips = reader("trips.txt")
+            header = next(trips, [])
+            route, trip = header.index("route_id"), header.index("trip_id")
+            left_out["trips"] = {row[trip] for row in trips if len(row) > max(route, trip) and row[route] in left_out["routes"]}
+        except (KeyError, ValueError, UnicodeDecodeError, zipfile.BadZipFile) as error:
+            raise Rejected(f"DELFI timetable unreadable: {error}") from None
+        if not left_out["trips"]:
+            raise Rejected("DELFI timetable names no trips of " + " or ".join(sorted(DELFI_LEFT_OUT_AGENCIES)))
+        routes = [route for route in routes if route["route_id"] not in left_out["routes"]]
+        marked = long_distance_routes("delfi", routes, agencies)
+        regional = 0
+        for route in routes:
+            if route["route_id"] in marked and route.get("route_type") not in LONG_DISTANCE_TYPES:
+                route["route_type"] = LONG_DISTANCE_TYPE
+            elif route["route_id"] not in marked and route.get("route_type") in LONG_DISTANCE_TYPES:
+                route["route_type"] = REGIONAL_TYPE
+                regional += 1
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as out:
+            for member in original.infolist():
+                with out.open(member.filename, "w", force_zip64=True) as copy:
+                    if member.filename == "routes.txt":
+                        stream = io.TextIOWrapper(copy, "utf-8", newline="")
+                        writer = csv.DictWriter(stream, route_header, lineterminator="\n")
+                        writer.writeheader()
+                        writer.writerows(routes)
+                        stream.flush()
+                        stream.detach()
+                        continue
+                    rows = reader(member.filename) if member.filename.endswith(".txt") else None
+                    header = next(rows, []) if rows else []
+                    columns = [(index, GTFS_REFERENCES[name]) for index, name in enumerate(header) if name in GTFS_REFERENCES]
+                    if not columns:
+                        with original.open(member) as stream:
+                            shutil.copyfileobj(stream, copy, 1 << 20)
+                        continue
+                    stream = io.TextIOWrapper(copy, "utf-8", newline="")
+                    writer = csv.writer(stream, lineterminator="\n")
+                    writer.writerow(header)
+                    writer.writerows(row for row in rows if not any(index < len(row) and row[index] in left_out[kind] for index, kind in columns))
+                    stream.flush()
+                    stream.detach()
+    return {"leftOut": {"agencies": sorted(set(agencies[key] for key in left_out_agencies)), "routes": len(left_out["routes"]),
+                        "trips": len(left_out["trips"])}, "longDistanceRoutes": len(marked), "regionalTrainRoutes": regional}
 
 
 def correct_stops(path, corrections):
@@ -822,27 +921,39 @@ def apart(a, b):
     return math.hypot((a[0] - b[0]) * 110_574, (a[1] - b[1]) * 111_320 * math.cos(math.radians(a[0])))
 
 
-def whole_feeds(folder, sources, today):
-    """MOTIS plans in all of Germany, so each gtfs.de feed is kept whole."""
+def whole_feeds(folder, sources, today, timetable=DEFAULT_TIMETABLE):
+    """MOTIS plans in all of Germany, so each feed of the timetable is kept whole (DELFI's without what gtfs.de brings)."""
     feeds = {}
-    for feed in TRANSIT_FEEDS:
-        raw, kept = folder / f"gtfs-de-{feed}.zip", folder / f"{feed}.gtfs.zip"
-        marked = mark_long_distance(raw, kept, feed) if feed in LONG_DISTANCE_FEEDS else 0
-        if feed in LONG_DISTANCE_FEEDS:
-            raw.unlink()
+    for feed in TIMETABLES[timetable]:
+        kept = folder / f"{feed}.gtfs.zip"
+        if feed == "delfi":
+            filtered = delfi_feed(folder / DELFI_SOURCE, kept)
+            (folder / DELFI_SOURCE).unlink()
+        elif feed in LONG_DISTANCE_FEEDS:
+            filtered = {"longDistanceRoutes": mark_long_distance(folder / f"gtfs-de-{feed}.zip", kept, feed)}
+            (folder / f"gtfs-de-{feed}.zip").unlink()
         else:
-            raw.rename(kept)
+            filtered = {"longDistanceRoutes": 0}
+            (folder / f"gtfs-de-{feed}.zip").rename(kept)
         corrected = correct_stops(kept, STOP_CORRECTIONS.get(feed, {}))
-        feeds[feed] = {**inspect_gtfs(kept, today), "longDistanceRoutes": marked, **({"stopCorrections": corrected} if corrected else {})}
-    return timetable_summary(feeds, sources)
+        feeds[feed] = {**inspect_gtfs(kept, today), **filtered, **({"stopCorrections": corrected} if corrected else {})}
+    return timetable_summary(feeds, sources, timetable)
 
 
-def timetable_summary(feeds, sources):
-    modified = sources.get("gtfs-de-nv.zip", {}).get("lastModified")
-    version = f"gtfs.de {parsedate_to_datetime(modified).date().isoformat()}" if modified else None
-    # The narrowest common span: a day only counts as loaded when all three feeds cover it.
-    return {"firstDay": max(value["firstDay"] for value in feeds.values()), "lastDay": min(value["lastDay"] for value in feeds.values()),
-            "feedVersion": version, "feeds": feeds, "attribution": TRANSIT_ATTRIBUTION}
+def timetable_summary(feeds, sources, timetable=DEFAULT_TIMETABLE):
+    delfi = timetable == "delfi"
+    modified = sources.get(DELFI_SOURCE if delfi else "gtfs-de-nv.zip", {}).get("lastModified")
+    version = f"{'DELFI' if delfi else 'gtfs.de'} {parsedate_to_datetime(modified).date().isoformat()}" if modified else None
+    # The narrowest common span: a day only counts as loaded when all feeds cover it.
+    return {"source": timetable, "firstDay": max(value["firstDay"] for value in feeds.values()),
+            "lastDay": min(value["lastDay"] for value in feeds.values()), "feedVersion": version, "feeds": feeds,
+            "attribution": DELFI_ATTRIBUTION if delfi else TRANSIT_ATTRIBUTION}
+
+
+def timetable_of(value):
+    """The timetable a release was built from; releases from before DELFI (#359) name none and were built from gtfs.de."""
+    source = value.get("timetable", {}).get("source") if isinstance(value.get("timetable"), dict) else None
+    return source if source in TIMETABLES else DEFAULT_TIMETABLE
 
 
 def motis_config(timetable, rental=None):
@@ -852,8 +963,10 @@ def motis_config(timetable, rental=None):
     reads rental bicycles from the folder rental-fetch writes; MOTIS copies the config into its data at import, and the server
     reads it from there."""
     first, last = date.fromisoformat(timetable["firstDay"]), date.fromisoformat(timetable["lastDay"])
-    datasets = "".join(f"    {feed}:\n      path: /release/{feed}.gtfs.zip\n      rt:\n        - url: http://realtime:8080/trip-updates/{feed}\n"
-                       for feed in TRANSIT_FEEDS)
+    # realtime serves gtfs.de's feeds; DELFI's realtime comes with #361.
+    datasets = "".join(f"    {feed}:\n      path: /release/{feed}.gtfs.zip\n"
+                       + (f"      rt:\n        - url: http://realtime:8080/trip-updates/{feed}\n" if feed in TRANSIT_FEEDS else "")
+                       for feed in TIMETABLES[timetable_of({"timetable": timetable})])
     return (f"server:\n  port: 8080\n  web_folder: /opt/motis/ui\nosm: /release/{GERMANY_OSM_SOURCE}\ntimetable:\n"
             f"  first_day: {first.isoformat()}\n  num_days: {(last - first).days + 1}\n  with_shapes: true\n  extend_missing_footpaths: true\n"
             f"  route_shapes:\n    mode: missing\n    n_threads: {MOTIS_IMPORT_CPUS}\n"
@@ -901,8 +1014,8 @@ def shapes_of(base, folder):
     return data
 
 
-def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=None, car=None):
-    """A release that plans transit with MOTIS in all of Germany, on whole timetables.
+def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=None, car=None, timetable=DEFAULT_TIMETABLE):
+    """A release that plans transit with MOTIS in all of Germany, on whole timetables of the kind TIMETABLES names.
     With base, the OSM extract and search volume of that release are taken over and only timetables and the MOTIS import are new.
     bicycle is the info of the Germany-wide bicycle graph the release uses; car the info of its car graph, or None for a release
     without car routes."""
@@ -924,6 +1037,8 @@ def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=
         with Peaks(folder) as peaks:
             started = time.monotonic()
             for name, source in SOURCES.items():
+                if any(name in names for names in TIMETABLE_SOURCES.values()) and name not in TIMETABLE_SOURCES[timetable]:
+                    continue
                 modified = None
                 # The search dump is deleted once imported; the extract is linked. A base without Germany's extract gives only
                 # the search, and Germany's streets are downloaded.
@@ -950,7 +1065,7 @@ def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=
                 # The gateway judges points outside the area by this box.
                 raise Rejected("OSM extract names no bounding box")
             started = time.monotonic()
-            timetable = whole_feeds(folder, sources, today or date.today())
+            timetable = whole_feeds(folder, sources, today or date.today(), timetable)
             timings["timetable"] = round(time.monotonic() - started)
 
             started = time.monotonic()
@@ -1146,7 +1261,7 @@ def renew(active, current, base, attempt, timeout):
     # Two new graphs would both start fresh on the validation stack and make the night's build twice as long; the car waits for
     # the next full refresh, about a week later.
     car = renewed_graph("car", current, full and bicycle == current.get("bicycle"))
-    release = build(world=active_world(active, current), base=base, bicycle=bicycle, car=car)
+    release = build(world=active_world(active, current), base=base, bicycle=bicycle, car=car, timetable=timetable_of(current))
     # Only a release that got built counts as an attempt: a failed download is tried again on the next run.
     save_registry({**registry(), **attempt})
     validate(release, timeout)
@@ -1154,19 +1269,28 @@ def renew(active, current, base, attempt, timeout):
     prune()
 
 
+def publication(values):
+    """What lastAttempt records for the PUBLICATIONS of a timetable: one source's Last-Modified as is (as before DELFI), several
+    as a list."""
+    return values[0] if len(values) == 1 else list(values)
+
+
 def update(timeout=900, now=None):
-    """Follows gtfs.de: realtime only matches its newest timetables, whose trip ids change with every publication. A new
-    publication only renews timetables and graph; OSM and search follow at night once they are BASE_MAX_AGE old. Each
-    publication and each night is attempted once, so a release that fails validation is not rebuilt every run."""
+    """Follows the publications of the active release's timetable: realtime only matches the newest timetables, and gtfs.de's
+    trip ids change with every publication. A new publication only renews timetables and graph; OSM and search follow at night
+    once they are BASE_MAX_AGE old. Each publication and each night is attempted once, so a release that fails validation is not
+    rebuilt every run."""
     now = now or datetime.now(timezone.utc)
     state = registry()
     active = state.get("active")
     current = manifest(active) if active else {}
-    known = current.get("sources", {}).get("gtfs-de-nv.zip", {}).get("lastModified")
-    seen = [moment for moment in (http_date(known), http_date(state.get("lastAttempt"))) if moment]
-    if publication_check_due(now, max(seen, default=None)):
-        announced = published(SOURCES["gtfs-de-nv.zip"]["url"], since=known)
-        if announced not in (known, state.get("lastAttempt")):
+    names = PUBLICATIONS[timetable_of(current)]
+    known = [current.get("sources", {}).get(name, {}).get("lastModified") for name in names]
+    attempted = state.get("lastAttempt")
+    seen = [http_date(value) for value in [*known, *(attempted if isinstance(attempted, list) else [attempted])]]
+    if publication_check_due(now, max((moment for moment in seen if moment), default=None)):
+        announced = publication([published(SOURCES[name]["url"], since=since) for name, since in zip(names, known)])
+        if announced not in (publication(known), attempted):
             renew(active, current, active if reusable_base(active, current) else None, {"lastAttempt": announced}, timeout)
             return
         print(f"No new timetables since {announced}")
@@ -1213,7 +1337,7 @@ def status():
     for folder in sorted(RELEASES.iterdir()) if RELEASES.exists() else []:
         if (folder / "manifest.json").exists():
             value = json.loads((folder / "manifest.json").read_text())
-            print(f"{folder.name}: timetable {value['timetable']['firstDay']}..{value['timetable']['lastDay']}, OSM {value['osm']['replicationTimestamp']},"
+            print(f"{folder.name}: timetable {timetable_of(value)} {value['timetable']['firstDay']}..{value['timetable']['lastDay']}, OSM {value['osm']['replicationTimestamp']},"
                   f" validated {value.get('validation', {}).get('passed')}")
 
 
@@ -1227,6 +1351,8 @@ def main():
     build_parser.add_argument("--new-car-graph", action="store_true", help="build a new Germany-wide car graph instead of taking over the active one")
     build_parser.add_argument("--keep-active-base", action="store_true",
                               help="take over the active release's world tiles, search index and Germany's streets")
+    build_parser.add_argument("--timetable", choices=sorted(TIMETABLES),
+                              help="build from this timetable instead of the active release's (gtfs.de without an active release)")
     for name in ("validate", "activate"):
         commands.add_parser(name).add_argument("release")
     commands.add_parser("rollback")
@@ -1245,7 +1371,8 @@ def main():
             car = car_graph(arguments.inputs) if arguments.new_car_graph else current.get("car")
             keep = arguments.keep_active_base
             build(arguments.inputs, extract=arguments.world_extract, bicycle=bicycle, car=car,
-                  world=active_world(active, current) if keep else None, base=active if keep else None)
+                  world=active_world(active, current) if keep else None, base=active if keep else None,
+                  timetable=arguments.timetable or timetable_of(current))
         elif arguments.command in ("validate", "activate"):
             {"validate": validate, "activate": activate}[arguments.command](arguments.release)
         else:

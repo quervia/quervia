@@ -1,9 +1,9 @@
 """Records real MOTIS answers for the gateway tests and looks into the Leverkusen case.
 
-Builds and serves MOTIS Köln–Bonn in the measure container (see compare_transit.py), asks a fixed set of public places
+Builds and serves MOTIS Köln–Bonn in the measure container (motis_container.py), asks a fixed set of public places
 and writes each answer unchanged to WORK/fixtures/<name>.json as {"request": ..., "status": ..., "body": ...}.
 
-Usage on the server (as root, next to measure_transit.py and compare_transit.py):
+Usage on the server (as root, next to motis_container.py):
     python3 motis_fixtures.py
 """
 
@@ -13,12 +13,23 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import compare_transit as c
-import measure_transit as m
+import motis_container as motis
 
-FIXTURES = m.WORK / "fixtures"
-BASE = f"http://127.0.0.1:{m.PORT}"
-WEDNESDAY, SATURDAY, SUNDAY = "2026-12-02", "2026-12-05", "2026-12-06"
+FIXTURES = motis.WORK / "fixtures"
+BASE = f"http://127.0.0.1:{motis.PORT}"
+WEDNESDAY, SUNDAY = "2026-12-02", "2026-12-06"
+PLACES = {
+    "Bonn Hbf": (50.7317, 7.0969),
+    "Bonn UN Campus": (50.72, 7.115),
+    "Bonn-Beuel Bf": (50.7383, 7.1273),
+    "Gummersbach Bf": (51.027, 7.564),
+    "Köln Dom": (50.9413, 6.9583),
+    "Köln Hbf": (50.943, 6.9589),
+    "Köln Zoo": (50.958, 6.973),
+    "Leverkusen Mitte": (51.019, 6.993),
+    "Siegburg Bf": (50.7935, 7.2027),
+    "Waldbröl": (50.877, 7.615),
+}
 # Detailed walking steps and geometry like the app shows them today.
 DETAIL = {"detailedTransfers": "true", "detailedLegs": "true", "numItineraries": "5", "language": "de"}
 
@@ -29,18 +40,17 @@ def at(day, clock):
 
 
 def place(name):
-    places = {**m.POINTS, **c.PLACES}
-    return "{},{}".format(*places[name]) if name in places else name
+    return "{},{}".format(*PLACES[name]) if name in PLACES else name
 
 
 def ask(name, path, params):
     url = f"{BASE}{path}?{urllib.parse.urlencode(params, doseq=True)}"
-    status, body, ms = m.get(url)
+    status, body, ms = motis.get(url)
     FIXTURES.mkdir(parents=True, exist_ok=True)
     (FIXTURES / f"{name}.json").write_text(
         json.dumps({"request": {"path": path, "params": params}, "status": status, "ms": ms, "body": body}, ensure_ascii=False, indent=1)
     )
-    m.log(name, status, ms)
+    motis.log(name, status, ms)
     return status, body
 
 
@@ -62,8 +72,7 @@ def summary(body):
 
 
 def main():
-    name, guard, run = c.start_motis("kb")
-    try:
+    with motis.running():
         # What the gateway needs: departure, arrival by, several modes, walking steps, the trip of a leg.
         _status, body = plan("plan_depart_bonn_zoo", "Bonn UN Campus", "Köln Zoo", WEDNESDAY, "08:00")
         plan("plan_arrive_by_bonn_koeln", "Bonn Hbf", "Köln Hbf", WEDNESDAY, "18:00", arriveBy="true")
@@ -93,7 +102,7 @@ def main():
             requireBikeTransport="true",
         )
 
-        # Leverkusen Mitte -> Köln Hbf, Sunday 07:00: OTP takes S6 directly (07:20-07:54), MOTIS bus 152 -> S6 until 08:25.
+        # Leverkusen Mitte -> Köln Hbf, Sunday 07:00: the S6 runs directly (07:20-07:54), MOTIS takes bus 152 -> S6 until 08:25.
         report = ["# Leverkusen Mitte → Köln Hbf, So 06.12.2026 07:00", ""]
         for label, extra in [
             ("Standard wie im Vergleich", {"numItineraries": "3", "detailedTransfers": "false", "detailedLegs": "false"}),
@@ -105,7 +114,7 @@ def main():
         ]:
             _, answer = plan(f"leverkusen_{len(report)}", "Leverkusen Mitte", "Köln Hbf", SUNDAY, "07:00", **extra)
             report += [f"## {label}", "```", summary(answer), "```", ""]
-        lat, lon = c.PLACES["Leverkusen Mitte"]
+        lat, lon = PLACES["Leverkusen Mitte"]
         _, stops = ask(
             "leverkusen_stops", "/api/v6/map/stops", {"min": f"{lat - 0.008},{lon - 0.012}", "max": f"{lat + 0.008},{lon + 0.012}"}
         )
@@ -127,8 +136,6 @@ def main():
             report += ["  ```", "  " + summary(answer).replace("\n", "\n  "), "  ```"]
         (FIXTURES / "leverkusen.md").write_text("\n".join(report) + "\n")
         print("\n".join(report))
-    finally:
-        c.stop_motis(name, guard, run)
 
 
 if __name__ == "__main__":

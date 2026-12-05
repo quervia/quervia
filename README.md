@@ -21,7 +21,7 @@ German; code, comments and this README are English.
 | [`app/`](app) | Android app `de.quervia.app` (min. Android 8, target 16), Android Auto | Kotlin, Jetpack Compose, MapLibre Native |
 | [`backend/`](backend) | Gateway, data builds and the Docker Compose stack: tiles, search, bicycle, car and transit routing, realtime, bike sharing | Python, Docker, Caddy, Martin, Photon, GraphHopper, MOTIS |
 | [`web/`](web) | Website: map, search, routes, imprint and privacy page | TypeScript, Vite, MapLibre GL JS |
-| [`tools/`](tools) | Measurement and fixture scripts for transit and bike sharing | Python |
+| [`tools/`](tools) | Scripts that record MOTIS answers for the backend tests and measure bike sharing | Python |
 | [`docs/`](docs) | Hosting, privacy in operation, critical flows and their tests, brand | Markdown (German) |
 
 App, website and gateway share one API and usually change together, which is why they live in one repository. The

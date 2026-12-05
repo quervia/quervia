@@ -31,6 +31,9 @@ fun worldStyle(base: String): String = JSONObject().apply {
 
 const val MAP_ATTRIBUTION = "© OpenMapTiles © OpenStreetMap contributors · ODbL"
 
+/** DB-IP's licence (CC BY 4.0) asks for its name wherever its data is used. */
+internal const val ROUGH_START_ATTRIBUTION = "IP Geolocation by DB-IP (db-ip.com), CC BY 4.0"
+
 // Only Latin glyph ranges ship with the app: a feature without a German or Latin name stays unlabelled instead of showing gaps.
 internal const val LABEL = """["coalesce",["get","name:de"],["get","name:latin"]]"""
 

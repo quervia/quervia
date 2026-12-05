@@ -116,40 +116,6 @@ class InputChecksTest(unittest.TestCase):
         with zipfile.ZipFile(self.folder / "fv.gtfs.zip") as marked:
             self.assertEqual("route_id,route_type\n1,102\n", marked.read("routes.txt").decode())
 
-    def test_a_misplaced_stop_is_moved_where_its_rides_stop_and_only_while_the_feed_still_has_it_there(self):
-        """gtfs.de's local feed on 3.12.2026: the Stadtbahn at Bonn Hbf on the DB station's point at street level."""
-        stops = (
-            "stop_name,parent_station,stop_id,stop_lat,stop_lon,location_type,platform_code\n"
-            "Bonn Hbf,,babd,50.732006,7.097131,1,\n"
-            "Bonn Hbf,babd,1ku8,50.73201,7.097136,,\n"
-            "Bonn Hbf,babd,awz1,50.73217,7.099098,,\n"
-        )
-        feed = {**COMPLETE, "stops.txt": stops}
-        nv = feeds.STOP_CORRECTIONS["nv"]
-        self.assertEqual({"1ku8": "moved"}, feeds.correct_stops(self.write("nv.gtfs.zip", gtfs(feed)), nv))
-        with zipfile.ZipFile(self.folder / "nv.gtfs.zip") as moved:
-            self.assertEqual(stops.replace("1ku8,50.73201,7.097136", "1ku8,50.733112,7.095805"), moved.read("stops.txt").decode())
-            self.assertEqual(
-                {name: text for name, text in COMPLETE.items() if name != "stops.txt"},
-                {name: moved.read(name).decode() for name in moved.namelist() if name != "stops.txt"},
-            )
-        self.assertFalse((self.folder / "nv.gtfs.zip.partial").exists())
-        self.assertEqual("2026-12-12", feeds.inspect_gtfs(self.folder / "nv.gtfs.zip", date(2026, 11, 20))["lastDay"])
-        # The correction is measured against U1 in OSM: about 160 m from where gtfs.de put the stop.
-        self.assertAlmostEqual(160, feeds.apart(nv["1ku8"]["found"], nv["1ku8"]["position"]), delta=10)
-        # A feed that has the stop elsewhere, under another name or not at all is left as it is, byte for byte.
-        for outcome, changed in [
-            ("changed", stops.replace("50.73201,7.097136", "50.7325,7.097136")),
-            ("changed", stops.replace("Bonn Hbf,babd,1ku8", "Bonn Hauptbahnhof,babd,1ku8")),
-            ("missing", stops.replace("1ku8", "9xyz")),
-        ]:
-            with self.subTest(changed.splitlines()[2]):
-                original = gtfs({**COMPLETE, "stops.txt": changed})
-                self.assertEqual({"1ku8": outcome}, feeds.correct_stops(self.write("nv.gtfs.zip", original), nv))
-                self.assertEqual(original, (self.folder / "nv.gtfs.zip").read_bytes())
-        # Feeds without corrections are not even opened.
-        self.assertEqual({}, feeds.correct_stops(self.folder / "absent.zip", feeds.STOP_CORRECTIONS.get("fv", {})))
-
     def test_world_tiles_must_be_a_whole_world_vector_archive_with_the_styled_layers(self):
         info = tiles.check_pmtiles(self.write("world.pmtiles", pmtiles()))
         self.assertEqual((0, 14, "2026-11-09"), (info["minzoom"], info["maxzoom"], info["osmDate"]))

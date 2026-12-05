@@ -2,7 +2,6 @@
 
 import csv
 import io
-import math
 import re
 import shutil
 import zipfile
@@ -55,19 +54,6 @@ REGIONAL_TRAIN = re.compile(r"(RE|RB|RS|IRE|MEX|S) ?\d+[a-z]?", re.IGNORECASE)
 REGIONAL_TYPE = "106"
 LONG_DISTANCE_FEEDS = ("fv", "rv")
 LONG_DISTANCE_AGENCIES = {"DB Fernverkehr AG", "Flixtrain", "EUROSTAR"}
-# gtfs.de puts a few stops where nobody boards. A correction moves one stop of one feed to where its rides really stop, but only
-# while the feed still has it by that name within STOP_MOVED_METERS of the point it was found at, so a feed gtfs.de has fixed or
-# renumbered is left alone; the manifest says per stop whether it was "moved", "changed" or "missing".
-STOP_CORRECTIONS = {
-    "nv": {
-        # Bonn Hbf: the Stadtbahn 16, 18, 63 and 66 sit on the DB station's point at street level (the regional feed gives its trains
-        # the same id). MOTIS matched them to DB platform 4 and routed the transfer to the ZOB 526 m along the tracks to the
-        # Kaiserplatz and back. On the underground platform U1 (OSM way 219171305, level -2) MOTIS matches them there and
-        # walks through the Maximilianpassage. Only these four lines stop at 1ku8 in the local feed (counted 3.12.2026).
-        "1ku8": {"name": "Bonn Hbf", "found": (50.73201, 7.097136), "position": (50.733112, 7.095805)},
-    },
-}
-STOP_MOVED_METERS = 30
 REALTIME = {"url": "https://realtime.gtfs.de/realtime-free.pb", "license": "CC BY-SA 4.0, gtfs.de"}
 # DELFI's own realtime for the delfi feed: the Mobilithek's offer, pulled through the project's subscription (realtime.py).
 DELFI_REALTIME = {"url": "https://mobilithek.info/offers/858688352316981248", "license": "CC BY-SA, DELFI e.V."}
@@ -279,44 +265,6 @@ def delfi_feed(source, target):
     }
 
 
-def apart(a, b):
-    """Metres between two (lat, lon) points a few hundred metres apart."""
-    return math.hypot((a[0] - b[0]) * 110_574, (a[1] - b[1]) * 111_320 * math.cos(math.radians(a[0])))
-
-
-def corrected(stop, correction):
-    """ "moved" after moving the stop to the correction's position, "changed" when the feed no longer has it as it was found."""
-    try:
-        here = (float(stop["stop_lat"]), float(stop["stop_lon"]))
-    except (KeyError, TypeError, ValueError):
-        return "changed"
-    if stop.get("stop_name") != correction["name"] or apart(here, correction["found"]) > STOP_MOVED_METERS:
-        return "changed"
-    stop["stop_lat"], stop["stop_lon"] = (f"{value:.6f}" for value in correction["position"])
-    return "moved"
-
-
-def correct_stops(path, corrections):
-    """Moves the stops STOP_CORRECTIONS names for this feed, in place; per stop whether it was "moved", "changed" (another name or
-    somewhere else than where it was found) or "missing". The feed is only rewritten when a stop moves."""
-    if not corrections:
-        return {}
-    with zipfile.ZipFile(path) as feed:
-        stops, header = table(feed, "stops.txt")
-    found = {stop["stop_id"]: stop for stop in stops if stop.get("stop_id") in corrections}
-    result = {
-        stop_id: corrected(found[stop_id], correction) if stop_id in found else "missing" for stop_id, correction in corrections.items()
-    }
-    for stop_id, outcome in result.items():
-        if outcome != "moved":
-            print(f"Stop correction not applied to {path.name} {stop_id}: {outcome}", flush=True)
-    if "moved" in result.values():
-        partial = path.with_name(path.name + ".partial")
-        rewrite(path, partial, "stops.txt", header, stops)
-        partial.replace(path)
-    return result
-
-
 def whole_feeds(folder, sources, today, timetable=DEFAULT_TIMETABLE):
     """MOTIS plans in all of Germany, so each feed of the timetable is kept whole (DELFI's without what gtfs.de brings)."""
     feeds = {}
@@ -331,8 +279,7 @@ def whole_feeds(folder, sources, today, timetable=DEFAULT_TIMETABLE):
         else:
             filtered = {"longDistanceRoutes": 0}
             (folder / f"gtfs-de-{feed}.zip").rename(kept)
-        moved = correct_stops(kept, STOP_CORRECTIONS.get(feed, {}))
-        feeds[feed] = {**inspect_gtfs(kept, today), **filtered, **({"stopCorrections": moved} if moved else {})}
+        feeds[feed] = {**inspect_gtfs(kept, today), **filtered}
     return timetable_summary(feeds, sources, timetable)
 
 

@@ -89,11 +89,6 @@ class MotisBuildTest(unittest.TestCase):
         self.assertEqual(
             {"fv": 1, "rv": 0, "nv": 0}, {feed: info["longDistanceRoutes"] for feed, info in value["timetable"]["feeds"].items()}
         )
-        # The test feed has no Bonn Hbf: the manifest says the correction found nothing to move.
-        self.assertEqual(
-            {"nv": {"1ku8": "missing"}},
-            {feed: info["stopCorrections"] for feed, info in value["timetable"]["feeds"].items() if "stopCorrections" in info},
-        )
         self.assertFalse(any((folder / f"gtfs-de-{feed}.zip").exists() for feed in feeds.TRANSIT_FEEDS))
         self.assertEqual(("2026-11-21", "2026-12-20"), (value["timetable"]["firstDay"], value["timetable"]["lastDay"]))
         self.assertFalse(
@@ -142,8 +137,6 @@ class MotisBuildTest(unittest.TestCase):
             timetable["feeds"]["delfi"]["leftOut"],
         )
         self.assertEqual({"fv": 1, "delfi": 4}, {feed: info["longDistanceRoutes"] for feed, info in timetable["feeds"].items()})
-        # The Bonn correction belongs to gtfs.de's local feed; DELFI has the platforms itself.
-        self.assertFalse(any("stopCorrections" in info for info in timetable["feeds"].values()))
         self.assertEqual(["delfi.gtfs.zip", "fv.gtfs.zip"], sorted(path.name for path in folder.glob("*.gtfs.zip")))
         self.assertFalse(any((folder / name).exists() for name in ("delfi.zip", "gtfs-de-fv.zip")))
         # Realtime for gtfs.de's long-distance feed as before, DELFI's from its own stream; both through the own service.

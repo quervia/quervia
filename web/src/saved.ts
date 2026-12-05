@@ -16,14 +16,20 @@ const same = (a: Endpoint, b: Endpoint) => a.lat === b.lat && a.lon === b.lon;
 
 export const isFavorite = (saved: SavedDestinations, endpoint: Endpoint) => saved.favorites.some((it) => same(it, endpoint));
 
-export const withFavorite = (saved: SavedDestinations, endpoint: Endpoint): SavedDestinations =>
-  ({ ...saved, favorites: [endpoint, ...saved.favorites.filter((it) => !same(it, endpoint))].slice(0, MAX_FAVORITES) });
+export const withFavorite = (saved: SavedDestinations, endpoint: Endpoint): SavedDestinations => ({
+  ...saved,
+  favorites: [endpoint, ...saved.favorites.filter((it) => !same(it, endpoint))].slice(0, MAX_FAVORITES),
+});
 
-export const withoutFavorite = (saved: SavedDestinations, endpoint: Endpoint): SavedDestinations =>
-  ({ ...saved, favorites: saved.favorites.filter((it) => !same(it, endpoint)) });
+export const withoutFavorite = (saved: SavedDestinations, endpoint: Endpoint): SavedDestinations => ({
+  ...saved,
+  favorites: saved.favorites.filter((it) => !same(it, endpoint)),
+});
 
-export const withRecent = (saved: SavedDestinations, endpoint: Endpoint): SavedDestinations =>
-  ({ ...saved, recents: [endpoint, ...saved.recents.filter((it) => !same(it, endpoint))].slice(0, MAX_RECENTS) });
+export const withRecent = (saved: SavedDestinations, endpoint: Endpoint): SavedDestinations => ({
+  ...saved,
+  recents: [endpoint, ...saved.recents.filter((it) => !same(it, endpoint))].slice(0, MAX_RECENTS),
+});
 
 export const withoutRecents = (saved: SavedDestinations): SavedDestinations => ({ ...saved, recents: [] });
 
@@ -33,7 +39,7 @@ function endpoint(value: unknown): Endpoint | null {
   const { lat, lon, label, station, detail, hours } = value as Record<string, unknown>;
   if (typeof lat !== "number" || typeof lon !== "number" || !Number.isFinite(lat) || !Number.isFinite(lon)) return null;
   if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || typeof label !== "string" || label.trim() === "") return null;
-  // Kind and opening hours come along where they were saved with the place (#244); anything odd costs only them.
+  // Kind and opening hours come along where they were saved with the place; anything odd costs only them.
   const text = (it: unknown, limit: number) => (typeof it === "string" && it.trim() !== "" && it.length <= limit ? it : undefined);
   return plain({ lat, lon, label, station: station === true, detail: text(detail, 200), hours: text(hours, 255) });
 }
@@ -44,7 +50,12 @@ function plain({ lat, lon, label, station, detail, hours }: Endpoint): Endpoint 
 }
 
 function list(value: unknown, max: number): Endpoint[] {
-  return Array.isArray(value) ? value.map(endpoint).filter((it): it is Endpoint => it !== null).slice(0, max) : [];
+  return Array.isArray(value)
+    ? value
+        .map(endpoint)
+        .filter((it): it is Endpoint => it !== null)
+        .slice(0, max)
+    : [];
 }
 
 /**

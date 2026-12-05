@@ -6,19 +6,18 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
-import android.content.res.Configuration
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.annotation.RequiresApi
+import java.time.ZonedDateTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import java.time.ZonedDateTime
-import java.util.Locale
 
 /**
  * Keeps a started navigation running while the app is not on screen, with an ongoing notification that shows the next
@@ -27,10 +26,11 @@ import java.util.Locale
 class NavigationService : Service() {
     private val scope = MainScope()
     private var watching: Job? = null
+
     /** What the notification shows now; a fix every second must not repost an unchanged one. */
     private var shown: Any? = null
 
-    /** The guidance's clock, which instrumentation tests fix (#336): the notification says what the screen says. */
+    /** The guidance's clock, which instrumentation tests fix: the notification says what the screen says. */
     private fun now(): ZonedDateTime = (application as OpenMapsApplication).clock()()
 
     private fun shownOf(navigation: Navigation) = now().let {
@@ -47,24 +47,29 @@ class NavigationService : Service() {
         // Android requires startForeground after startForegroundService even when there is nothing left to show.
         val started = runCatching {
             val notification = notification(current ?: Navigation(BicycleRoute(emptyList(), 0.0, 0.0)))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
-            else startForeground(ID, notification)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION)
+            } else {
+                startForeground(ID, notification)
+            }
         }.isSuccess
         if (!started || current == null || current.arrived) {
             finish()
             return START_NOT_STICKY
         }
-        if (watching == null) watching = scope.launch {
-            session.state.collectLatest { navigation ->
-                when {
-                    navigation == null -> finish()
-                    // "Ziel erreicht" is still being said. Without the service Android 17 silences it in the background (#159).
-                    navigation.arrived -> {
-                        if (shownOf(navigation) != shown) notifications.notify(ID, notification(navigation))
-                        delay(LAST_WORDS_MS)
-                        finish()
+        if (watching == null) {
+            watching = scope.launch {
+                session.state.collectLatest { navigation ->
+                    when {
+                        navigation == null -> finish()
+                        // "Ziel erreicht" is still being said. Without the service Android 17 silences it in the background.
+                        navigation.arrived -> {
+                            if (shownOf(navigation) != shown) notifications.notify(ID, notification(navigation))
+                            delay(LAST_WORDS_MS)
+                            finish()
+                        }
+                        shownOf(navigation) != shown -> notifications.notify(ID, notification(navigation))
                     }
-                    shownOf(navigation) != shown -> notifications.notify(ID, notification(navigation))
                 }
             }
         }
@@ -87,16 +92,23 @@ class NavigationService : Service() {
         val card = liveCard(navigation, now)
         shown = shownOf(text, card)
         // A silent (IMPORTANCE_LOW) notification is hidden from the Pixel lock screen; importance is fixed per channel, so
-        // the old one goes (#165). The app speaks and vibrates itself, so the channel stays quiet.
+        // the old one goes. The app speaks and vibrates itself, so the channel stays quiet.
         notifications.deleteNotificationChannel(OLD_CHANNEL)
-        notifications.createNotificationChannel(NotificationChannel(CHANNEL, "Navigation", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "Nächste Abbiegung oder Haltestelle während einer laufenden Navigation, auch auf dem Sperrbildschirm"
-            setSound(null, null)
-            enableVibration(false)
-            setShowBadge(false)
-        })
+        notifications.createNotificationChannel(
+            NotificationChannel(CHANNEL, "Navigation", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Nächste Abbiegung oder Haltestelle während einer laufenden Navigation, auch auf dem Sperrbildschirm"
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(false)
+            }
+        )
         val open = PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE)
-        val stop = PendingIntent.getService(this, 1, Intent(this, NavigationService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, NavigationService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE
+        )
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_navigation)
             .setContentTitle(text.first)
@@ -109,7 +121,13 @@ class NavigationService : Service() {
             // Readable without unlocking, like the voice that says the same out loud.
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .addAction(Notification.Action.Builder(null, "Beenden", stop).build())
-            .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    setForegroundServiceBehavior(
+                        Notification.FOREGROUND_SERVICE_IMMEDIATE
+                    )
+                }
+            }
             .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) live(card) else setProgress(card.max, card.progress, false) }
             .build()
     }
@@ -134,6 +152,7 @@ class NavigationService : Service() {
         const val ACTION_STOP = "de.quervia.app.STOP_NAVIGATION"
         private const val CHANNEL = "navigation_live"
         private const val OLD_CHANNEL = "navigation"
+
         /** Notification.EXTRA_REQUEST_PROMOTED_ONGOING (API 36.1): asks Android 16+ to show it as a Live Update. */
         const val EXTRA_REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
         private val RIDE_DAY = 0xff1f7a45.toInt()

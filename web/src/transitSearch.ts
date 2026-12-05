@@ -1,8 +1,16 @@
-import { transit, tripRef, trips, type Connection, type Endpoint, type TripRef, type TripStatus } from "./api";
+import { type Connection, type Endpoint, type TripRef, type TripStatus, type transit, tripRef, type trips } from "./api";
 import { ServiceError } from "./failures";
 import {
-  atMostThreeRunning, fasterBikeAndRide, onStreet, pageTime, quickestBikeAndRide, quickestRental, requestWall, withPage,
-  type PageDirection, type Wall,
+  atMostThreeRunning,
+  fasterBikeAndRide,
+  onStreet,
+  type PageDirection,
+  pageTime,
+  quickestBikeAndRide,
+  quickestRental,
+  requestWall,
+  type Wall,
+  withPage,
 } from "./transit";
 
 /** The open connection's live state is asked for about once a minute, like the app does while guiding. */
@@ -65,12 +73,21 @@ export interface TransitChange {
 }
 
 const EMPTY: TransitState = {
-  query: null, loading: false, failure: null, connections: null, bikeAndRide: null, rental: null, askingBikeAndRide: false, askingRental: false,
-  open: null, paging: null, pageNotice: null,
+  query: null,
+  loading: false,
+  failure: null,
+  connections: null,
+  bikeAndRide: null,
+  rental: null,
+  askingBikeAndRide: false,
+  askingRental: false,
+  open: null,
+  paging: null,
+  pageNotice: null,
 };
 
 /**
- * Transit on the website as one thing (#330): the connections for a query, Bike & Ride and rental suggestions beside them,
+ * Transit on the website as one thing: the connections for a query, Bike & Ride and rental suggestions beside them,
  * earlier and later pages, the open trip and its live state. It owns every request and drops answers that came too late, so
  * a late answer never replaces a newer one. Calls change the state at once; answers arrive later and are announced through
  * [onChange], after which [state] holds them.
@@ -88,7 +105,11 @@ export class TransitSearch {
   #liveRequest: AbortController | null = null;
   #stopLive: (() => void) | null = null;
 
-  constructor(private readonly gateway: TransitGateway, private readonly clock: TransitClock, private readonly onChange: (change: TransitChange) => void) {}
+  constructor(
+    private readonly gateway: TransitGateway,
+    private readonly clock: TransitClock,
+    private readonly onChange: (change: TransitChange) => void,
+  ) {}
 
   get state(): TransitState {
     return this.#state;
@@ -114,7 +135,11 @@ export class TransitSearch {
       (found) => {
         if (this.#request !== controller) return;
         this.#request = null;
-        if (found.length === 0) this.#set({ loading: false, failure: new ServiceError({ kind: "nothing_found", planning: "transit", regionalOnly: query.regionalOnly }) });
+        if (found.length === 0)
+          this.#set({
+            loading: false,
+            failure: new ServiceError({ kind: "nothing_found", planning: "transit", regionalOnly: query.regionalOnly }),
+          });
         else this.#set({ loading: false, connections: atMostThreeRunning(found) });
         this.onChange({ kind: "connections", retired: false });
       },
@@ -136,13 +161,33 @@ export class TransitSearch {
     const query = this.#state.query;
     if (this.#suggested || !this.#state.connections || !query) return false;
     this.#suggested = true;
-    this.#bikeAndRideRequest = this.#suggestion(query, "park", (found) => { this.#bikeAndRide = quickestBikeAndRide(found); }, () => this.#bikeAndRideRequest);
-    if (rental) this.#rentalRequest = this.#suggestion(query, "rental", (found) => { this.#rental = quickestRental(found); }, () => this.#rentalRequest);
+    this.#bikeAndRideRequest = this.#suggestion(
+      query,
+      "park",
+      (found) => {
+        this.#bikeAndRide = quickestBikeAndRide(found);
+      },
+      () => this.#bikeAndRideRequest,
+    );
+    if (rental)
+      this.#rentalRequest = this.#suggestion(
+        query,
+        "rental",
+        (found) => {
+          this.#rental = quickestRental(found);
+        },
+        () => this.#rentalRequest,
+      );
     this.#set({});
     return true;
   }
 
-  #suggestion(query: TransitQuery, access: "park" | "rental", keep: (found: Connection[]) => void, current: () => AbortController | null): AbortController {
+  #suggestion(
+    query: TransitQuery,
+    access: "park" | "rental",
+    keep: (found: Connection[]) => void,
+    current: () => AbortController | null,
+  ): AbortController {
     const controller = new AbortController();
     const done = () => {
       if (access === "park") this.#bikeAndRideRequest = null;
@@ -182,19 +227,29 @@ export class TransitSearch {
       this.#set({ ...change, paging: null, pageNotice: text === null ? null : { direction, text } });
       this.onChange({ kind: "page", retired: this.#retire() });
     };
-    this.gateway.transit(query.start, query.destination, requestWall(time.at, time.arriveBy), time.arriveBy, "walk", query.regionalOnly, controller.signal).then(
-      (page) => {
-        if (this.#page !== controller) return;
-        const merged = withPage(connections, atMostThreeRunning(page));
-        finish({ connections: merged }, merged.length === connections.length ? none : null);
-      },
-      (error: unknown) => {
-        if (this.#page !== controller || (error as Error).name === "AbortError") return;
-        const found = ServiceError.of(error, "more");
-        // No connection in that direction is no failure here: the shown ones are simply all there are.
-        finish({}, found.failure.kind === "nothing_found" ? none : found.message);
-      },
-    );
+    this.gateway
+      .transit(
+        query.start,
+        query.destination,
+        requestWall(time.at, time.arriveBy),
+        time.arriveBy,
+        "walk",
+        query.regionalOnly,
+        controller.signal,
+      )
+      .then(
+        (page) => {
+          if (this.#page !== controller) return;
+          const merged = withPage(connections, atMostThreeRunning(page));
+          finish({ connections: merged }, merged.length === connections.length ? none : null);
+        },
+        (error: unknown) => {
+          if (this.#page !== controller || (error as Error).name === "AbortError") return;
+          const found = ServiceError.of(error, "more");
+          // No connection in that direction is no failure here: the shown ones are simply all there are.
+          finish({}, found.failure.kind === "nothing_found" ? none : found.message);
+        },
+      );
     return true;
   }
 
@@ -217,7 +272,7 @@ export class TransitSearch {
    */
   async tick(): Promise<void> {
     const connection = this.#state.open;
-    if (!connection || !connection.live || !this.clock.visible() || this.clock.now() > connection.arrival) return;
+    if (!connection?.live || !this.clock.visible() || this.clock.now() > connection.arrival) return;
     const asked = liveRides(connection);
     if (asked.length === 0) return;
     this.#liveRequest?.abort();
@@ -225,13 +280,19 @@ export class TransitSearch {
     this.#liveRequest = controller;
     let states: TripStatus[];
     try {
-      states = await this.gateway.trips(asked.map((ride) => ride.ref), controller.signal);
+      states = await this.gateway.trips(
+        asked.map((ride) => ride.ref),
+        controller.signal,
+      );
     } catch {
       return;
     }
     if (this.#liveRequest !== controller || this.#state.open !== connection) return;
     this.#liveRequest = null;
-    const updated = withLiveStates(connection, asked.map((ride, i) => ({ index: ride.index, state: states[i] })));
+    const updated = withLiveStates(
+      connection,
+      asked.map((ride, i) => ({ index: ride.index, state: states[i] })),
+    );
     const swap = (it: Connection | null) => (it === connection ? updated : it);
     this.#bikeAndRide = swap(this.#bikeAndRide);
     this.#rental = swap(this.#rental);
@@ -289,7 +350,14 @@ export function withLiveStates(connection: Connection, states: { index: number; 
     const departure = leg.departure - (leg.departureDelay ?? 0) * 1000 + (state.departureDelay ?? 0) * 1000;
     const arrival = leg.arrival - (leg.arrivalDelay ?? 0) * 1000 + (state.arrivalDelay ?? 0) * 1000;
     const shift = arrival - leg.arrival;
-    legs[index] = { ...leg, departure, arrival, departureDelay: state.departureDelay, arrivalDelay: state.arrivalDelay, cancelled: state.cancelled };
+    legs[index] = {
+      ...leg,
+      departure,
+      arrival,
+      departureDelay: state.departureDelay,
+      arrivalDelay: state.arrivalDelay,
+      cancelled: state.cancelled,
+    };
     for (let next = index + 1; next < legs.length && onStreet(legs[next]); next++) {
       legs[next].departure += shift;
       legs[next].arrival += shift;

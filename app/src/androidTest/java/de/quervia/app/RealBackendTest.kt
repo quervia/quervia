@@ -31,7 +31,9 @@ class RealBackendTest {
         val route = service.carRoute(MapPoint(50.9413, 6.9583), MapPoint(48.1374, 11.5755))
         assertTrue(route.meters.toString(), route.meters in 500_000.0..650_000.0)
         assertTrue(route.seconds.toString(), route.seconds in 4 * 3600.0..7 * 3600.0)
-        assertTrue(route.steps.any { (it.turn == Turn.KEEP_LEFT || it.turn == Turn.KEEP_RIGHT) && it.towards != null && it.towardsRef == "A 3" })
+        assertTrue(
+            route.steps.any { (it.turn == Turn.KEEP_LEFT || it.turn == Turn.KEEP_RIGHT) && it.towards != null && it.towardsRef == "A 3" }
+        )
     }
 
     @Test fun appSearchAdapterFindsPublicPlacesInRegionAndPlansBetweenChosenHits() = runBlocking {
@@ -81,7 +83,10 @@ class RealBackendTest {
             assertFalse(connection.departure.isBefore(departure.toInstant().minusSeconds(60)))
             assertTrue(connection.legs.zipWithNext().all { (a, b) -> !b.departure.isBefore(a.arrival) })
             assertTrue(connection.points.size >= 2)
-            connection.rides.forEach { ride -> assertTrue(ride.lineLabel.isNotBlank()); assertNotNull(ride.from) }
+            connection.rides.forEach { ride ->
+                assertTrue(ride.lineLabel.isNotBlank())
+                assertNotNull(ride.from)
+            }
         }
         val transfer = connections.first { it.transfers >= 1 }
         val change = transfer.transferAfter(transfer.rides.first())!!
@@ -136,15 +141,32 @@ class RealBackendTest {
         // Bicycles and transit cover all of Germany, so only a point abroad is outside.
         val farDestination = failure { service.bicycleRoute(cologneZoo, vienna) }
         assertEquals(Recovery.CHANGE_DESTINATION, farDestination.recovery)
-        val farStart = failure { service.transitConnections(vienna, cologneZoo, transitDate().atTime(8, 0).atZone(PlanningZone), arriveBy = false) }
+        val farStart =
+            failure { service.transitConnections(vienna, cologneZoo, transitDate().atTime(8, 0).atZone(PlanningZone), arriveBy = false) }
         assertEquals(Recovery.CHANGE_START, farStart.recovery)
 
         // Long before any loadable timetable; the own gateway names the loaded period from the release.
-        val past = failure { service.transitConnections(unCampus, cologneZoo, planningTime(java.time.LocalDateTime.of(2020, 1, 15, 8, 0)), arriveBy = false) }
+        val past =
+            failure {
+                service.transitConnections(
+                    unCampus,
+                    cologneZoo,
+                    planningTime(java.time.LocalDateTime.of(2020, 1, 15, 8, 0)),
+                    arriveBy = false
+                )
+            }
         assertEquals(Recovery.CHANGE_TIME, past.recovery)
         assertTrue(past.userMessage, past.userMessage.contains("Geladen ist der Fahrplan von"))
         // Short enough to walk: a pure walk without timetable must not count as a connection.
-        val walkable = failure { service.transitConnections(MapPoint(50.7317, 7.0969), MapPoint(50.7935, 7.2027), planningTime(java.time.LocalDateTime.of(2020, 1, 15, 16, 30)), arriveBy = false) }
+        val walkable =
+            failure {
+                service.transitConnections(
+                    MapPoint(50.7317, 7.0969),
+                    MapPoint(50.7935, 7.2027),
+                    planningTime(java.time.LocalDateTime.of(2020, 1, 15, 16, 30)),
+                    arriveBy = false
+                )
+            }
         assertEquals(Recovery.CHANGE_TIME, walkable.recovery)
 
         val unreachable = failure { HttpPlanningService("http://127.0.0.1:1").bicycleRoute(unCampus, cologneZoo) }

@@ -11,6 +11,9 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,17 +21,19 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZonedDateTime
 
 /** What a screen reader announces and how the flow holds up with large system fonts; only the planning boundary is fixed. */
 @RunWith(AndroidJUnit4::class)
 class AccessibilityFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation }
-    @After fun locationBack() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null }
+    @Before fun withoutLocation() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+    }
+
+    @After fun locationBack() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+    }
 
     private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -38,18 +43,34 @@ class AccessibilityFlowTest {
     private val campus = TransitStop("Bonn UN Campus", "1")
     private val hbf = TransitStop("Köln Hbf", "4")
     private val connections = listOf(
-        TransitConnection(at(8, 2), at(9, 5), listOf(
-            TransitLeg("RAIL", null, null, "RB 26", "Köln-Mülheim", campus, hbf, at(8, 10), at(8, 40), 25_000.0, listOf(bonn.point, zoo.point)),
-            TransitLeg("TRAM", "18", null, null, "Thielenbruch", hbf, null, at(8, 49), at(9, 5), 3_000.0, listOf(zoo.point, bonn.point)),
-        )),
-        TransitConnection(at(8, 20), at(9, 21), listOf(
-            TransitLeg("TRAM", "16", null, null, null, null, null, at(8, 20), at(9, 21), 27_000.0, listOf(bonn.point, zoo.point)),
-        )),
+        TransitConnection(
+            at(8, 2),
+            at(9, 5),
+            listOf(
+                TransitLeg(
+                    "RAIL", null, null, "RB 26", "Köln-Mülheim", campus, hbf,
+                    at(
+                        8,
+                        10
+                    ),
+                    at(8, 40), 25_000.0, listOf(bonn.point, zoo.point)
+                ),
+                TransitLeg("TRAM", "18", null, null, "Thielenbruch", hbf, null, at(8, 49), at(9, 5), 3_000.0, listOf(zoo.point, bonn.point))
+            )
+        ),
+        TransitConnection(
+            at(8, 20),
+            at(9, 21),
+            listOf(
+                TransitLeg("TRAM", "16", null, null, null, null, null, at(8, 20), at(9, 21), 27_000.0, listOf(bonn.point, zoo.point))
+            )
+        )
     )
     private var fontScale = "1.0"
 
-    private fun shell(command: String) =
-        String(ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }).trim()
+    private fun shell(command: String) = String(
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+    ).trim()
 
     @Before fun setUp() {
         fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
@@ -87,7 +108,7 @@ class AccessibilityFlowTest {
             config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text },
             config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
             config.getOrNull(SemanticsProperties.EditableText)?.text,
-            config.getOrNull(SemanticsActions.OnClick)?.label,
+            config.getOrNull(SemanticsActions.OnClick)?.label
         ) + node.children.mapNotNull { child -> child.config.getOrNull(SemanticsProperties.Text)?.joinToString { it.text } }
         spoken.all { it.isBlank() }
     }.map(SemanticsNode::toString)
@@ -103,13 +124,15 @@ class AccessibilityFlowTest {
             first.assert(SemanticsMatcher("names its action") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Fahrt ansehen" })
             first.assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Button))
             first.performScrollTo().performClick()
-            // The chosen trip (#211): its head is a heading, the way back and every control are named.
+            // The chosen trip: its head is a heading, the way back and every control are named.
             compose.onNodeWithTag("tripHead").assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             compose.onNodeWithTag("closeConnection").assertContentDescriptionEquals("Zurück zu den Verbindungen")
             assertEquals(emptyList<String>(), unnamedControls())
             compose.onNodeWithTag("closeConnection").performClick()
-            compose.onNodeWithTag("toggleFavorite").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "kein Favorit"))
-            // The saved destinations are part of editing start and destination, which the header opens (#209).
+            compose.onNodeWithTag(
+                "toggleFavorite"
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "kein Favorit"))
+            // The saved destinations are part of editing start and destination, which the header opens.
             compose.onNodeWithTag("routeHeader").performClick()
             assertEquals(emptyList<String>(), unnamedControls())
             compose.onNodeWithTag("destinationField").performClick()
@@ -118,7 +141,9 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("closeSearch").performClick()
             compose.onNodeWithTag("closeEditing").performClick()
             compose.transitTimeInView().performClick()
-            compose.onNodeWithTag("timeArrive").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton))
+            compose.onNodeWithTag(
+                "timeArrive"
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.RadioButton))
             assertEquals(emptyList<String>(), unnamedControls())
         } finally {
             scenario.close()
@@ -126,7 +151,7 @@ class AccessibilityFlowTest {
     }
 
     /**
-     * #298: across at 1.3 times the font size the panel below the fields is hardly higher than "Hinweise". A tap on it brings the
+     * Across at 1.3 times the font size the panel below the fields is hardly higher than "Hinweise". A tap on it brings the
      * notes into view, the first of them whole, instead of folding them out below the panel's edge with only the arrow turning.
      */
     @Test fun acrossWithALargeFontTheOpenedNotesComeIntoView() {
@@ -150,8 +175,12 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.waitForIdle()
             // Measured unclipped: the whole first note within the panel's window.
-            val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
-            val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
+            val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchSemanticsNode().let {
+                it.positionInRoot.y to it.positionInRoot.y + it.size.height
+            }
+            val panel = compose.onNodeWithTag(
+                "routePanel"
+            ).fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
             assertTrue("first note $notice whole in the panel $panel", notice.first >= panel.first && notice.second <= panel.second)
         } finally {
             scenario.close()
@@ -166,8 +195,11 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("modeTransit").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithTag("connection")[1].performScrollTo().assertIsDisplayed().performClick()
-            // The trip's band scrolls between its head and "Begleiten", which stays reachable at the bottom edge (#211).
-            compose.onNodeWithTag("rideLine", useUnmergedTree = true).performScrollTo().assertIsDisplayed().assertTextContains("Stadtbahn 16", substring = true)
+            // The trip's band scrolls between its head and "Begleiten", which stays reachable at the bottom edge.
+            compose.onNodeWithTag(
+                "rideLine",
+                useUnmergedTree = true
+            ).performScrollTo().assertIsDisplayed().assertTextContains("Stadtbahn 16", substring = true)
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
             compose.onNodeWithTag("closeConnection").assertIsDisplayed().performClick()
             compose.transitTimeInView().assertIsDisplayed().performClick()
@@ -194,19 +226,28 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("closeRoute").assertContentDescriptionEquals("Route schließen")
             compose.onNodeWithTag("swapEndpoints").assertContentDescriptionEquals("Start und Ziel tauschen")
             compose.onNodeWithTag("routeHeader")
-                .assert(SemanticsMatcher("names its action") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Start und Ziel ändern" })
+                .assert(
+                    SemanticsMatcher("names its action") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Start und Ziel ändern" }
+                )
             // The switch is a group of tabs; "Bahn" is read out as bus and train, a duration still loading or missing says so.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
-                compose.onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab))
+                compose.onNodeWithTag(
+                    tag
+                ).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Tab))
             }
             compose.onNodeWithTag("modeTransit").assertContentDescriptionContains("Bus und Bahn", substring = true)
             // The test service plans no cars: the car field stays, without a duration.
             compose.waitUntil(5_000) {
-                compose.onAllNodes(hasTestTag("modeCarDuration") and hasContentDescription("keine Route"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(
+                    hasTestTag("modeCarDuration") and hasContentDescription("keine Route"),
+                    useUnmergedTree = true
+                ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
             compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1:34 Std.", substring = true)
-            compose.onNodeWithTag("routeNotes").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt")).performClick()
+            compose.onNodeWithTag(
+                "routeNotes"
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt")).performClick()
             compose.onNodeWithTag("routeNotes").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "aufgeklappt"))
             assertEquals(emptyList<String>(), unnamedControls())
         } finally {

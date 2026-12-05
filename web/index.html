@@ -12,6 +12,7 @@
   <body>
     <section class="panel" aria-label="Routenplanung">
       <!-- Start and destination as fields: while a point is missing, or opened from the header to change them. -->
+      <!-- biome-ignore lint/a11y/useSemanticElements: a <search> element around the form would change the layout of the field bar; the role says the same. -->
       <form id="search-form" class="fields bar" role="search">
         <div id="start-field" class="field" hidden>
           <span class="mark start" aria-hidden="true"></span>
@@ -29,7 +30,7 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
         </button>
       </form>
-      <!-- The route's header (as the app's RouteHeader, #209): back, the destination with "von …", the star and the swap. -->
+      <!-- The route's header (as the app's RouteHeader): back, the destination with "von …", the star and the swap. -->
       <div id="route-bar" class="route-bar bar" hidden>
         <button id="route-back" class="icon" type="button" aria-label="Route schließen" title="Route schließen">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -46,14 +47,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v15M4 8l4-4 4 4M16 20V5M12 16l4 4 4-4" /></svg>
         </button>
       </div>
-      <!-- While a place is open (#244, as the app's PlaceBar, #227): back to the map or the planning, and the place's name. -->
+      <!-- While a place is open (as the app's PlaceBar): back to the map or the planning, and the place's name. -->
       <div id="place-bar" class="place-bar bar" hidden>
         <button id="close-place" class="icon" type="button" aria-label="Ortsansicht schließen" title="Ortsansicht schließen">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
         </button>
         <span id="place-bar-name" class="place-bar-name"></span>
       </div>
-      <!-- Three fields with their durations (#232): under the destination on a computer, at the thumb on a phone. -->
+      <!-- Three fields with their durations: under the destination on a computer, at the thumb on a phone. -->
       <div id="modes" class="modes" role="tablist" aria-label="Verkehrsmittel" hidden>
         <button id="mode-transit" type="button" role="tab" data-mode="transit" aria-selected="false" tabindex="-1">
           <span class="name">Bahn</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
@@ -66,14 +67,15 @@
         </button>
       </div>
       <div id="content" class="content">
-        <!-- The destination's place from the planning (#244, as the app's #228): open or closed now, and the way to the place view. -->
+        <!-- The destination's place from the planning (as in the app): open or closed now, and the way to the place view. -->
         <button id="place-line" class="place-line" type="button" hidden>
           <span id="place-line-state" class="place-line-state"></span>
           <span class="place-line-link">Ort ansehen<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg></span>
         </button>
-        <!-- A place tapped on the map, or the destination's (#244, as the app's PlaceSheet, #227): what OSM knows about it. -->
+        <!-- A place tapped on the map, or the destination's (as the app's PlaceSheet): what OSM knows about it. -->
         <section id="place" class="place" aria-labelledby="place-name" hidden>
           <div class="place-body">
+            <!-- biome-ignore lint/a11y/useHeadingContent: the name of the tapped place is filled in before the section is shown. -->
             <h2 id="place-name" class="place-name"></h2>
             <p id="place-kind" class="place-kind" hidden></p>
             <div id="place-loading" class="place-loading" role="status" hidden>
@@ -94,7 +96,7 @@
         <button id="use-position" class="secondary use-position" type="button" hidden>Mein Standort als Start</button>
         <div id="search-message" class="message" role="status" aria-live="polite"></div>
         <ul id="results" aria-label="Suchergebnisse" hidden></ul>
-        <!-- Favourites and recent destinations, right on the start (#232). -->
+        <!-- Favourites and recent destinations, right on the start. -->
         <section id="saved" class="saved" aria-label="Gespeicherte Ziele">
           <h2>Favoriten</h2>
           <p id="no-favorites" class="muted small">Noch keine Favoriten. Ein gewähltes Ziel lässt sich mit dem Stern merken.</p>
@@ -107,7 +109,7 @@
         </section>
         <div id="sheet" class="sheet" hidden>
           <div id="transit-header" class="transit-header" hidden>
-            <!-- The line above the connections (#233, as the app's #210): the time, "Nur Nahverkehr" and, once there are connections, "Früher". -->
+            <!-- The line above the connections (as in the app): the time, "Nur Nahverkehr" and, once there are connections, "Früher". -->
             <div class="transit-options">
               <button id="time-button" class="time-button" type="button" aria-expanded="false" aria-controls="time-form">
                 <span id="time-label">Ab jetzt</span><span class="visually-hidden">, Reisezeit ändern</span>
@@ -146,13 +148,13 @@
           </section>
           <section id="connections" class="connections" aria-label="Verbindungen" hidden>
             <ol id="connection-list"></ol>
-            <!-- Bike & Ride and the rental bicycle at the end of the first page, loaded after it without moving anything (#210). -->
+            <!-- Bike & Ride and the rental bicycle at the end of the first page, loaded after it without moving anything. -->
             <ol id="suggestion-list" aria-label="Mit dem Rad"></ol>
             <button id="later" class="page later" type="button">Später</button>
             <span id="later-notice" class="muted small page-notice" role="status" hidden></span>
             <button id="refresh" class="secondary" type="button">Verbindungen aktualisieren</button>
           </section>
-          <!-- The chosen connection (#233): head in the colour of its first line, the way back, the vertical line band. -->
+          <!-- The chosen connection: head in the colour of its first line, the way back, the vertical line band. -->
           <section id="trip" class="trip" aria-labelledby="trip-title" hidden></section>
           <div id="transit-notes" class="transit-notes" hidden>
             <span id="live-notice" class="notice"></span>
@@ -160,6 +162,7 @@
           </div>
           <span id="footnote" class="muted small footnote"></span>
           <section id="share" class="share" aria-label="Route an die App senden" hidden>
+            <!-- biome-ignore lint/a11y/useValidAnchor: the link to the route is set before the button is shown. -->
             <a id="open-app" class="primary" hidden>In der App öffnen</a>
             <p id="share-hint" class="muted small"></p>
             <div id="share-qr" class="qr" role="img" aria-label="QR-Code mit dem Link zur Route"></div>
@@ -172,9 +175,9 @@
         </div>
         <!-- At the foot of the column: the app on the start, "An die App senden" once a destination is chosen. -->
         <div class="foot">
-          <!-- Hidden while the download page keeps the tester password (APP_PAGE_PUBLIC in main.ts, #127). -->
+          <!-- Hidden while the download page keeps the tester password (APP_PAGE_PUBLIC in main.ts). -->
           <p id="app-hint" class="app-hint" hidden>Unterwegs mit Abbiegeansagen navigieren: <a href="/app">Quervia für Android</a>.</p>
-          <!-- Imprint and privacy page on the start view, one click away (§ 5 DDG, #127). -->
+          <!-- Imprint and privacy page on the start view, one click away (§ 5 DDG). -->
           <p id="legal-links" class="legal-links"><a href="/impressum">Impressum</a> · <a href="/datenschutz">Datenschutz</a></p>
           <button id="share-button" class="primary share-button" type="button" aria-expanded="false" aria-controls="share" hidden>An die App senden</button>
         </div>
@@ -182,6 +185,7 @@
     </section>
 
     <!-- After the planning column, so the keyboard reaches the search first. -->
+    <!-- biome-ignore lint/a11y/useSemanticElements: MapLibre owns this element; the region role makes it a landmark without changing it. -->
     <div id="map" role="region" aria-label="Karte"></div>
 
     <button id="locate" class="locate" type="button" aria-label="Mein Standort" title="Mein Standort">

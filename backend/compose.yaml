@@ -24,7 +24,7 @@ services:
     volumes:
       - ${OPEN_MAPS_DATA_DIR:-./data}:/release:ro
       - ./data/state:/state:ro
-      # DB-IP's city table for Germany (#186), built on the host by geoip.py; read only, without it /locate finds nothing.
+      # DB-IP's city table for Germany, built on the host by geoip.py; read only, without it /locate finds nothing.
       - ./data/geoip:/geoip:ro
     read_only: true
     cap_drop: [ALL]
@@ -33,7 +33,7 @@ services:
     logging:
       driver: none
   # The only runtime service besides the TLS proxy that reaches the internet: it fetches fixed realtime files on a timer
-  # (gtfs.de's public one; for DELFI releases also DELFI's from the Mobilithek, #361) and writes the matching part to a volume.
+  # (gtfs.de's public one; for DELFI releases also DELFI's from the Mobilithek) and writes the matching part to a volume.
   # It has no route into the internal network and takes no requests.
   realtime-fetch:
     restart: unless-stopped
@@ -49,12 +49,12 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    # Holds the trip ids and planned times of the release's timetables; MOTIS releases keep all of Germany's (#93). DELFI's
+    # Holds the trip ids and planned times of the release's timetables; MOTIS releases keep all of Germany's. DELFI's
     # 3.3 million trips with 138 million times took 734 MiB to load (5.12.2026, 196 s), gtfs.de's about 400 MiB.
     mem_limit: 1536m
     logging:
       driver: none
-  # Rental bicycles (#78): fetches the public GBFS files of nextbike's systems in Germany once a minute and writes them to a
+  # Rental bicycles: fetches the public GBFS files of nextbike's systems in Germany once a minute and writes them to a
   # volume, which the transit service reads. Like realtime-fetch it reaches the internet, has no route into the internal network
   # and takes no requests; only releases whose MOTIS reads rentals start it.
   rental-fetch:
@@ -83,7 +83,7 @@ services:
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     # Reading the Germany-wide snapshot (25 MB JSON with base64) holds text, dict and decoded bytes at once: over 130 MB.
-    # With 128m it was killed after every new snapshot, and MOTIS built those cycles without realtime (#94).
+    # With 128m it was killed after every new snapshot, and MOTIS built those cycles without realtime.
     mem_limit: 512m
     logging:
       driver: none
@@ -155,7 +155,7 @@ services:
     cpus: 4
     logging:
       driver: none
-  # Transit in all of Germany (#37). MOTIS
+  # Transit in all of Germany. MOTIS
   # reads the data the release import wrote under motis/data and writes nothing while serving.
   transit:
     restart: unless-stopped
@@ -174,7 +174,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    # Germany: measured 3 GiB while serving, also under load from four users (#37).
+    # Germany: measured 3 GiB while serving, also under load from four users.
     mem_limit: 6g
     cpus: 4
     logging:

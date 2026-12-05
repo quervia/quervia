@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { answerView, columnView, modeFields, type Planned } from "../src/view";
 
-// What the column shows for a state of the planning (#331), without a browser. The page applies these views in render().
+// What the column shows for a state of the planning, without a browser. The page applies these views in render().
 
 const ZOO = { label: "Kölner Zoo" };
 const DOM = { label: "Kölner Dom" };
@@ -9,8 +9,18 @@ const none = { loading: false, seconds: null };
 
 function planned(change: Partial<Planned> = {}): Planned {
   return {
-    start: null, destination: null, editing: false, mode: "bicycle", placing: false, searching: false, tripOpen: false,
-    destinationIsPlace: false, appPagePublic: false, answers: { transit: none, bicycle: none, car: none }, carOffered: false, ...change,
+    start: null,
+    destination: null,
+    editing: false,
+    mode: "bicycle",
+    placing: false,
+    searching: false,
+    tripOpen: false,
+    destinationIsPlace: false,
+    appPagePublic: false,
+    answers: { transit: none, bicycle: none, car: none },
+    carOffered: false,
+    ...change,
   };
 }
 const both = { start: ZOO, destination: DOM };
@@ -18,7 +28,10 @@ const both = { start: ZOO, destination: DOM };
 /** The parts of the column that are shown, by name. */
 const shown = (change: Partial<Planned>) => {
   const view = columnView(planned(change));
-  return Object.entries({ ...view, close: view.close.shown }).filter(([, on]) => on === true).map(([name]) => name).sort();
+  return Object.entries({ ...view, close: view.close.shown })
+    .filter(([, on]) => on === true)
+    .map(([name]) => name)
+    .sort();
 };
 
 describe("column", () => {
@@ -64,8 +77,21 @@ describe("column", () => {
   });
 
   test("a place view takes the whole column and hides sharing", () => {
-    expect(shown({ ...both, placing: true, searching: true })).toEqual(["close", "destinationMark", "placeBar", "placeSection", "shareHidden", "startField"]);
-    expect(columnView(planned({ placing: true })).body).toEqual({ planning: false, transit: false, searching: false, trip: false, place: true });
+    expect(shown({ ...both, placing: true, searching: true })).toEqual([
+      "close",
+      "destinationMark",
+      "placeBar",
+      "placeSection",
+      "shareHidden",
+      "startField",
+    ]);
+    expect(columnView(planned({ placing: true })).body).toEqual({
+      planning: false,
+      transit: false,
+      searching: false,
+      trip: false,
+      place: true,
+    });
   });
 
   test("the hint to the Android app only once its page is public, and only on the start", () => {
@@ -77,23 +103,35 @@ describe("column", () => {
 describe("mode switch", () => {
   const fields = (change: Partial<Planned>) => Object.fromEntries(modeFields(planned(change)).map((field) => [field.mode, field]));
 
-  test("each field shows its duration once its answer is there, \"…\" while asked and \"–\" without a route", () => {
-    const shownFields = fields({ ...both, answers: { transit: { loading: true, seconds: null }, bicycle: { loading: false, seconds: 780 }, car: none }, carOffered: true });
+  test('each field shows its duration once its answer is there, "…" while asked and "–" without a route', () => {
+    const shownFields = fields({
+      ...both,
+      answers: { transit: { loading: true, seconds: null }, bicycle: { loading: false, seconds: 780 }, car: none },
+      carOffered: true,
+    });
     expect(shownFields.transit).toMatchObject({ time: "…", said: " wird berechnet", selected: false });
     expect(shownFields.bicycle).toMatchObject({ time: "13 Min.", said: " 13 Min.", selected: true, hidden: false });
     expect(shownFields.car).toMatchObject({ time: "–", said: " keine Route", hidden: false });
   });
 
   test("transit rounds, the street modes start minutes; an hour and more in hours", () => {
-    const answers = { transit: { loading: false, seconds: 5_490 }, bicycle: { loading: false, seconds: 61 }, car: { loading: false, seconds: 3_600 } };
+    const answers = {
+      transit: { loading: false, seconds: 5_490 },
+      bicycle: { loading: false, seconds: 61 },
+      car: { loading: false, seconds: 3_600 },
+    };
     const shownFields = fields({ ...both, answers, carOffered: true });
     expect([shownFields.transit.time, shownFields.bicycle.time, shownFields.car.time]).toEqual(["1:32 Std.", "2 Min.", "1:00 Std."]);
   });
 
-  test("after closing the route no field keeps a duration of the old one (#337)", () => {
+  test("after closing the route no field keeps a duration of the old one", () => {
     const old = { transit: { loading: false, seconds: 1_800 }, bicycle: { loading: false, seconds: 780 }, car: none };
     for (const change of [{}, { destination: DOM }, { start: ZOO }]) {
-      expect(modeFields(planned({ ...change, answers: old })).map((field) => [field.time, field.said])).toEqual([["", ""], ["", ""], ["", ""]]);
+      expect(modeFields(planned({ ...change, answers: old })).map((field) => [field.time, field.said])).toEqual([
+        ["", ""],
+        ["", ""],
+        ["", ""],
+      ]);
     }
   });
 
@@ -112,8 +150,16 @@ describe("answer", () => {
   });
 
   test("asking, the route, and the connections unless a trip is open", () => {
-    expect(answerView(planned(both), { ...route, loading: true, route: false }).message).toEqual({ text: "Route wird berechnet …", error: false, recovery: null });
-    expect(answerView(planned(both), route)).toEqual({ routeCard: true, connectionsCard: false, message: { text: "", error: false, recovery: null } });
+    expect(answerView(planned(both), { ...route, loading: true, route: false }).message).toEqual({
+      text: "Route wird berechnet …",
+      error: false,
+      recovery: null,
+    });
+    expect(answerView(planned(both), route)).toEqual({
+      routeCard: true,
+      connectionsCard: false,
+      message: { text: "", error: false, recovery: null },
+    });
     const transit = planned({ ...both, mode: "transit" });
     const listed = { loading: false, failure: null, route: false, connections: true };
     expect(answerView(transit, { ...listed, loading: true, connections: false }).message?.text).toBe("Verbindungen werden gesucht …");
@@ -122,16 +168,24 @@ describe("answer", () => {
   });
 
   test("a failure says what happened and offers the next step that can help", () => {
-    const failed = (failure: Parameters<typeof answerView>[1]["failure"]) => answerView(planned(both), { ...route, route: false, failure }).message;
-    expect(failed({ kind: "unavailable", service: "route" })).toEqual({ text: "Der eigene Routendienst ist gerade nicht verfügbar. Bitte erneut versuchen.", error: true, recovery: "retry" });
+    const failed = (failure: Parameters<typeof answerView>[1]["failure"]) =>
+      answerView(planned(both), { ...route, route: false, failure }).message;
+    expect(failed({ kind: "unavailable", service: "route" })).toEqual({
+      text: "Der eigene Routendienst ist gerade nicht verfügbar. Bitte erneut versuchen.",
+      error: true,
+      recovery: "retry",
+    });
     expect(failed({ kind: "outside_schedule", days: null })?.recovery).toBe("time");
     // Another start or destination is chosen on the map or in the search, not with a button here.
     expect(failed({ kind: "outside_area", planning: "bicycle", points: "start", area: null })?.recovery).toBeNull();
   });
 
   test("the car where the service has none says so instead of an empty answer", () => {
-    expect(answerView(planned({ ...both, mode: "car" }), { ...route, route: false }).message)
-      .toEqual({ text: "Der eigene Dienst plant gerade keine Autorouten. Fahrrad oder ÖPNV wählen.", error: false, recovery: null });
+    expect(answerView(planned({ ...both, mode: "car" }), { ...route, route: false }).message).toEqual({
+      text: "Der eigene Dienst plant gerade keine Autorouten. Fahrrad oder ÖPNV wählen.",
+      error: false,
+      recovery: null,
+    });
     expect(answerView(planned({ ...both, mode: "car", carOffered: true }), { ...route, route: false }).message?.text).toBe("");
   });
 });

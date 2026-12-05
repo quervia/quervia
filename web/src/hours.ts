@@ -1,5 +1,5 @@
 /**
- * A place's OSM `opening_hours`, read in the browser as the app's OpeningHours.kt reads them (#170, #244): open or closed at a
+ * A place's OSM `opening_hours`, read in the browser as the app's OpeningHours.kt reads them: open or closed at a
  * moment in Köln time, the week as the place view lists it, and the app's wording. The app uses Simon Poole's parser; this file
  * reads the same syntax itself, as leniently as that parser does, and applies the same rules: a later rule for a day replaces
  * the earlier ones, "," adds, "off" closes, "||" applies only to days no rule named. What needs more than the text gives
@@ -107,13 +107,26 @@ function easterSunday(year: number): number {
 /** The public holidays of all of Germany. */
 export function isPublicHoliday(day: number): boolean {
   const { year, month, date } = civil(day);
-  if ([[1, 1], [5, 1], [10, 3], [12, 25], [12, 26]].some(([m, d]) => m === month && d === date)) return true;
+  if (
+    [
+      [1, 1],
+      [5, 1],
+      [10, 3],
+      [12, 25],
+      [12, 26],
+    ].some(([m, d]) => m === month && d === date)
+  )
+    return true;
   return [-2, 1, 39, 50].includes(day - easterSunday(year));
 }
 
 // --- Reading the text -------------------------------------------------------------------------------------------------
 
-type Token = { kind: "number"; value: number; text: string } | { kind: "word"; value: string } | { kind: "comment" } | { kind: "symbol"; value: string };
+type Token =
+  | { kind: "number"; value: number; text: string }
+  | { kind: "word"; value: string }
+  | { kind: "comment" }
+  | { kind: "symbol"; value: string };
 
 class Unreadable extends Error {}
 
@@ -228,7 +241,10 @@ function readDates(reader: Reader): DateRange[] {
   for (;;) {
     const start = readDate(reader, previous);
     let end: DateSpec | null = null;
-    if (reader.isSymbol("-") && (isMonth(reader.peek(1)) || isYear(reader.peek(1)) || (reader.peek(1)?.kind === "number" && start.day !== null))) {
+    if (
+      reader.isSymbol("-") &&
+      (isMonth(reader.peek(1)) || isYear(reader.peek(1)) || (reader.peek(1)?.kind === "number" && start.day !== null))
+    ) {
       reader.next();
       if (isMonth(reader.peek()) || isYear(reader.peek())) end = readDate(reader, null);
       else end = { year: null, month: null, day: reader.number() };
@@ -273,8 +289,14 @@ function readWeekdays(reader: Reader, rule: Rule) {
     const token = reader.next() as { kind: "word"; value: string };
     if (token.value === "ph") {
       let offset = 0;
-      if ((reader.isSymbol("+") || reader.isSymbol("-")) && reader.peek(1)?.kind === "number" && isWord(reader.peek(2), (w) => w === "day" || w === "days")) {
-        const sign = reader.take("-") ? -1 : (reader.next(), 1);
+      if (
+        (reader.isSymbol("+") || reader.isSymbol("-")) &&
+        reader.peek(1)?.kind === "number" &&
+        isWord(reader.peek(2), (w) => w === "day" || w === "days")
+      ) {
+        let sign = 1;
+        if (reader.take("-")) sign = -1;
+        else reader.next();
         offset = sign * reader.number();
         reader.next();
       }
@@ -299,7 +321,11 @@ function readWeekdays(reader: Reader, rule: Rule) {
         reader.expect("]");
       }
       // "Mo +1 day": an offset of weekdays is read by the app's parser but not evaluated.
-      if ((reader.isSymbol("+") || reader.isSymbol("-")) && reader.peek(1)?.kind === "number" && isWord(reader.peek(2), (w) => w === "day" || w === "days")) {
+      if (
+        (reader.isSymbol("+") || reader.isSymbol("-")) &&
+        reader.peek(1)?.kind === "number" &&
+        isWord(reader.peek(2), (w) => w === "day" || w === "days")
+      ) {
         throw new Unsupported();
       }
       rule.days.push({ start, end, nths });
@@ -355,7 +381,19 @@ function readTimes(reader: Reader, rule: Rule) {
 }
 
 function readRule(reader: Reader, additive: boolean, fallback: boolean): Rule {
-  const rule: Rule = { years: [], dates: [], weeks: [], days: [], holidays: [], times: [], allDay: false, modifier: null, comment: false, additive, fallback };
+  const rule: Rule = {
+    years: [],
+    dates: [],
+    weeks: [],
+    days: [],
+    holidays: [],
+    times: [],
+    allDay: false,
+    modifier: null,
+    comment: false,
+    additive,
+    fallback,
+  };
   if (reader.done() || reader.isSymbol(";") || reader.isSymbol("||") || reader.isSymbol(",")) return rule;
   // 24/7
   if (reader.peek()?.kind === "number" && (reader.peek() as { value: number }).value === 24 && reader.isSymbol("/", 1)) {
@@ -427,8 +465,8 @@ function inDates(rule: Rule, day: number): boolean {
   return rule.dates.some(({ start, end }) => {
     const startMonth = start.month!;
     const startDay = start.day ?? 1;
-    const endMonth = end ? end.month ?? startMonth : startMonth;
-    const endDay = end ? end.day ?? 31 : start.day ?? 31;
+    const endMonth = end ? (end.month ?? startMonth) : startMonth;
+    const endDay = end ? (end.day ?? 31) : (start.day ?? 31);
     const endYear = end?.year ?? start.year;
     if (start.year !== null) {
       const today = key(year, month, date);
@@ -463,11 +501,17 @@ function spans(rule: Rule): Range[] {
 /** Open ranges less the closed ones, both as [start, end) in minutes of one day. */
 function minus(ranges: Range[], removed: Range[]): Range[] {
   return ranges.flatMap((range) =>
-    removed.reduce<Range[]>((pieces, [cutStart, cutEnd]) =>
-      pieces.flatMap(([start, end]) => {
-        if (cutEnd <= start || cutStart >= end) return [[start, end]];
-        return [[start, cutStart], [cutEnd, end]].filter(([a, b]) => b > a) as Range[];
-      }), [range]),
+    removed.reduce<Range[]>(
+      (pieces, [cutStart, cutEnd]) =>
+        pieces.flatMap(([start, end]) => {
+          if (cutEnd <= start || cutStart >= end) return [[start, end]];
+          return [
+            [start, cutStart],
+            [cutEnd, end],
+          ].filter(([a, b]) => b > a) as Range[];
+        }),
+      [range],
+    ),
   );
 }
 
@@ -482,11 +526,14 @@ function merged(ranges: Range[]): Range[] {
 }
 
 export class OpeningHours {
-  private constructor(readonly text: string, private readonly rules: Rule[]) {}
+  private constructor(
+    readonly text: string,
+    private readonly rules: Rule[],
+  ) {}
 
   /** The hours, or null when the text cannot be read or needs more than it gives (see the file). */
   static parse(text: string | null | undefined): OpeningHours | null {
-    if (!text || !text.trim() || text.length > 255) return null;
+    if (!text?.trim() || text.length > 255) return null;
     try {
       const rules = readRules(text.trim());
       return rules.length ? new OpeningHours(text.trim(), rules) : null;
@@ -588,9 +635,11 @@ function clockText(minutes: number): string {
 function dayText({ open, unknown }: { open: Range[]; unknown: Range[] }): string {
   if (unknown.length && !open.length) return "unbekannt";
   if (!open.length) return "geschlossen";
-  return merged(open.map(([a, b]) => [a, b] as Range))
-    .map(([start, end]) => (start === 0 && end >= MINUTES_PER_DAY ? "24 Stunden" : `${clockText(start)}–${clockText(end)}`))
-    .join(", ") + (unknown.length ? ", sonst unbekannt" : "");
+  return (
+    merged(open.map(([a, b]) => [a, b] as Range))
+      .map(([start, end]) => (start === 0 && end >= MINUTES_PER_DAY ? "24 Stunden" : `${clockText(start)}–${clockText(end)}`))
+      .join(", ") + (unknown.length ? ", sonst unbekannt" : "")
+  );
 }
 
 // --- Wording, as the app's -------------------------------------------------------------------------------------------
@@ -626,7 +675,7 @@ export function openStateText(state: OpenState, now: LocalTime): string {
   return state.opens === null ? "Geschlossen" : `Geschlossen · ${opensText(state.opens, now)}`;
 }
 
-/** The planning's line to its destination (#228), short: the coloured word and what follows it. */
+/** The planning's line to its destination, short: the coloured word and what follows it. */
 export function openStateShort(state: OpenState, now: LocalTime): [string, string | null] {
   if (state.open) {
     if (state.until === null) return ["Geöffnet", null];

@@ -4,7 +4,7 @@ import java.time.Duration
 import java.time.ZonedDateTime
 
 /**
- * What the navigation notification shows beyond its two lines (#165), for Android's Live Update card on the lock screen:
+ * What the navigation notification shows beyond its two lines, for Android's Live Update card on the lock screen:
  * [chip] is the short text for the status bar chip, [segments] the whole trip as a bar with [progress] up to their sum, and
  * [points] the boardings of a connection on that bar. All in the same unit: meters on a street route, seconds on a connection.
  */
@@ -15,7 +15,10 @@ data class LiveCard(val chip: String?, val segments: List<LiveSegment>, val poin
 /** A stretch of the bar; [ride] is in a vehicle, else on foot or by bicycle. */
 data class LiveSegment(val length: Int, val ride: Boolean)
 
-/** The card for [navigation] at [now]; the bar never runs backwards within a stage and never past its end. The chip says what the guidance says (#336). */
+/**
+ * The card for [navigation] at [now]; the bar never runs backwards within a stage and never past its end. The chip says what
+ * the guidance says.
+ */
 fun liveCard(navigation: Navigation, now: ZonedDateTime): LiveCard {
     val chip = statusChip(navigation, now.toInstant())
     val connection = navigation.connection
@@ -33,7 +36,9 @@ fun liveCard(navigation: Navigation, now: ZonedDateTime): LiveCard {
 
 private fun transitCard(connection: TransitConnection, transit: TransitProgress, chip: String?): LiveCard {
     // Planned durations: a delay must not make the stretches behind the rider grow or shrink under the moving mark.
-    val segments = connection.legs.map { LiveSegment(Duration.between(it.departure, it.arrival).seconds.toInt().coerceAtLeast(MIN_LEG_SECONDS), !it.onStreet) }
+    val segments = connection.legs.map {
+        LiveSegment(Duration.between(it.departure, it.arrival).seconds.toInt().coerceAtLeast(MIN_LEG_SECONDS), !it.onStreet)
+    }
     val starts = segments.runningFold(0) { at, segment -> at + segment.length }
     val points = segments.indices.filter { segments[it].ride }.map { starts[it] }
     fun within(leg: Int, share: Double) = starts[leg] + (segments[leg].length * share.coerceIn(0.0, 1.0)).toInt()

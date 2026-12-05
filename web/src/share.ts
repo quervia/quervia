@@ -2,7 +2,7 @@ import type { Endpoint } from "./api";
 import { mapPointLabel } from "./directions";
 
 /**
- * A route handed to Quervia for Android (#126): `https://quervia.de/route#from=…&to=…&mode=…`. Everything is in the part
+ * A route handed to Quervia for Android: `https://quervia.de/route#from=…&to=…&mode=…`. Everything is in the part
  * after `#`, which a browser never sends to a server; the app reads the same format (RouteLink.kt). Without the app the
  * same link opens the route on this website.
  */
@@ -63,6 +63,8 @@ export function parseRoute(fragment: string): SharedRoute | null {
  */
 export function androidIntent(route: SharedRoute, origin: string): string {
   const host = new URL(origin).host;
-  return `intent://${host}${ROUTE_PATH}#Intent;scheme=https;package=${APP_PACKAGE};` +
-    `S.route=${encodeURIComponent(routeFragment(route))};S.browser_fallback_url=${encodeURIComponent(routeLink(route, origin))};end`;
+  return (
+    `intent://${host}${ROUTE_PATH}#Intent;scheme=https;package=${APP_PACKAGE};` +
+    `S.route=${encodeURIComponent(routeFragment(route))};S.browser_fallback_url=${encodeURIComponent(routeLink(route, origin))};end`
+  );
 }

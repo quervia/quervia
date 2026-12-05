@@ -28,7 +28,9 @@ class DeviceGuidance(context: Context) : Guidance {
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes).build()
     private var speech: TextToSpeech? = null
     private var ready = false
-    @Volatile override var problem: String? = null; private set
+
+    @Volatile override var problem: String? = null
+        private set
 
     override fun start() {
         if (speech != null) return
@@ -43,10 +45,17 @@ class DeviceGuidance(context: Context) : Guidance {
             tts.setAudioAttributes(attributes)
             tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) { audio.abandonAudioFocusRequest(focus) }
+                override fun onDone(utteranceId: String?) {
+                    audio.abandonAudioFocusRequest(focus)
+                }
+
                 @Deprecated("Deprecated in Java")
-                override fun onError(utteranceId: String?) { failed() }
-                override fun onError(utteranceId: String?, errorCode: Int) { failed() }
+                override fun onError(utteranceId: String?) {
+                    failed()
+                }
+                override fun onError(utteranceId: String?, errorCode: Int) {
+                    failed()
+                }
             })
             ready = true
         }
@@ -54,7 +63,8 @@ class DeviceGuidance(context: Context) : Guidance {
 
     private fun offlineGerman(tts: TextToSpeech): Voice? = runCatching {
         tts.voices.orEmpty().filter { voice ->
-            voice.locale.language == Locale.GERMAN.language && !voice.isNetworkConnectionRequired &&
+            voice.locale.language == Locale.GERMAN.language &&
+                !voice.isNetworkConnectionRequired &&
                 TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features
         }.maxByOrNull { (if (it.locale.country == "DE") 1000 else 0) + it.quality }
     }.getOrNull()
@@ -63,7 +73,7 @@ class DeviceGuidance(context: Context) : Guidance {
         announcement.haptic?.let(::vibrate)
         val tts = speech
         if (!speak || !ready || tts == null) return
-        // Android 17 refuses the focus and silences the speech of an app in the background without a foreground service (#159).
+        // Android 17 refuses the focus and silences the speech of an app in the background without a foreground service.
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) Log.w(TAG, "Audio focus refused for an announcement")
         tts.speak(announcement.text, TextToSpeech.QUEUE_FLUSH, OFFLINE_ONLY, announcement.text)
     }
@@ -76,8 +86,12 @@ class DeviceGuidance(context: Context) : Guidance {
     }
 
     private fun vibrate(haptic: Haptic) {
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-            else @Suppress("DEPRECATION") context.getSystemService(Vibrator::class.java)
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Vibrator::class.java)
+        }
         vibrator?.takeIf { it.hasVibrator() }?.vibrate(VibrationEffect.createWaveform(haptic.pattern, -1))
     }
 
@@ -91,6 +105,7 @@ class DeviceGuidance(context: Context) : Guidance {
 
     private companion object {
         const val TAG = "DeviceGuidance"
+
         // Google's engine switches a "local" voice to its server voice when the voice data is missing, unless told not to.
         @Suppress("DEPRECATION")
         val OFFLINE_ONLY = android.os.Bundle().apply {

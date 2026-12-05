@@ -7,7 +7,7 @@ import time
 import unittest
 import urllib.error
 import urllib.request
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -53,7 +53,18 @@ class TableTest(unittest.TestCase):
         self.assertEqual((53.08, 8.8), self.table.lookup("2a02:8200::1:5"))
 
     def test_other_countries_broken_rows_private_and_unknown_addresses_find_nothing(self):
-        for address in ("81.0.0.5", "82.0.0.5", "10.0.0.1", "192.168.1.1", "127.0.0.1", "203.0.113.7", "2001:db8::1", "1.1.1.1", "not an address", ""):
+        for address in (
+            "81.0.0.5",
+            "82.0.0.5",
+            "10.0.0.1",
+            "192.168.1.1",
+            "127.0.0.1",
+            "203.0.113.7",
+            "2001:db8::1",
+            "1.1.1.1",
+            "not an address",
+            "",
+        ):
             self.assertIsNone(self.table.lookup(address), address)
 
     def test_neighbouring_ranges_of_one_city_become_one(self):
@@ -82,7 +93,11 @@ class BuildTest(unittest.TestCase):
         self.asked = []
 
     def fetch(self, published, rows=None):
-        rows = rows if rows is not None else ROWS + [f"80.129.{n // 256}.{n % 256},80.129.{n // 256}.{n % 256},EU,DE,X,Y,50.{n % 90},7.0" for n in range(1200)]
+        rows = (
+            rows
+            if rows is not None
+            else ROWS + [f"80.129.{n // 256}.{n % 256},80.129.{n // 256}.{n % 256},EU,DE,X,Y,50.{n % 90},7.0" for n in range(1200)]
+        )
 
         def fetch(month, target):
             self.asked.append(month)
@@ -90,6 +105,7 @@ class BuildTest(unittest.TestCase):
                 raise urllib.error.HTTPError(f"https://download.db-ip.com/{month}", 404, "Not Found", {}, None)
             with gzip.open(target, "wt", encoding="utf-8") as stream:
                 stream.write("\n".join(rows) + "\n")
+
         return fetch
 
     def test_this_months_database_is_taken_and_last_months_while_it_is_not_out(self):
@@ -119,10 +135,10 @@ class BuildTest(unittest.TestCase):
         calls = []
         geoip.build = lambda target, today: calls.append(today) or saved(target, today, self.fetch({"2026-11"}))
         try:
-            november = datetime(2026, 11, 30, 12, tzinfo=timezone.utc)
+            november = datetime(2026, 11, 30, 12, tzinfo=UTC)
             self.assertEqual("2026-11", geoip.refresh(self.target, november)["month"])
             self.assertIsNone(geoip.refresh(self.target, november))
-            december = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+            december = datetime(2026, 12, 1, 12, tzinfo=UTC)
             os.utime(self.target, (december.timestamp() - 3600, december.timestamp() - 3600))
             self.assertIsNone(geoip.refresh(self.target, december))
             os.utime(self.target, (december.timestamp() - 90000, december.timestamp() - 90000))

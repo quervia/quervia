@@ -11,6 +11,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import java.time.ZonedDateTime
+import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -18,10 +20,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.ZonedDateTime
-import java.util.Collections
 
-/** A route sent from the website (#126) as https://quervia.de/route#… opens planned in the app, cold or while it runs. */
+/** A route sent from the website as https://quervia.de/route#… opens planned in the app, cold or while it runs. */
 @RunWith(AndroidJUnit4::class)
 class RouteLinkFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -46,8 +46,13 @@ class RouteLinkFlowTest {
                 routes += start to destination
                 return BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
             }
-            override suspend fun transitConnections(start: Endpoint, destination: Endpoint, time: ZonedDateTime, arriveBy: Boolean,
-                                                    regionalOnly: Boolean): List<TransitConnection> {
+            override suspend fun transitConnections(
+                start: Endpoint,
+                destination: Endpoint,
+                time: ZonedDateTime,
+                arriveBy: Boolean,
+                regionalOnly: Boolean
+            ): List<TransitConnection> {
                 transit += start to destination
                 return emptyList()
             }
@@ -63,11 +68,9 @@ class RouteLinkFlowTest {
     private fun link(address: String) = Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)
 
     /** As a browser or the camera opens a link: from outside, in a new task. */
-    private fun open(address: String) =
-        application.startActivity(link(address).setClass(application, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun open(address: String) = application.startActivity(link(address).setClass(application, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-    private fun waitForMap() =
-        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForMap() = compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun theSystemHandsRouteLinksToThisApp() {
         // The manifest's filter, which App Links verification (quervia.de/.well-known/assetlinks.json) then makes the default.
@@ -114,7 +117,12 @@ class RouteLinkFlowTest {
             compose.onNodeWithTag("modeTransit").assertIsSelected()
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Köln Hbf")
             // The station mark travels along, so transit starts at the trains.
-            assertEquals(listOf(Endpoint(MapPoint(50.9429, 6.9589), "Köln Hbf", station = true) to Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")), transit.toList())
+            assertEquals(
+                listOf(
+                    Endpoint(MapPoint(50.9429, 6.9589), "Köln Hbf", station = true) to Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")
+                ),
+                transit.toList()
+            )
             // The running screen took the link; no second copy of the app opened over it.
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 assertEquals(listOf(running), ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).toList())
@@ -124,7 +132,9 @@ class RouteLinkFlowTest {
             compose.waitUntil(5_000) { routes.size == 1 }
             val asked = routes.toList()
             open("https://quervia.de/route#to=50.9584%2C6.9739&toName=K%C3%B6lner+Zoo")
-            compose.waitUntil(10_000) { runCatching { compose.onNodeWithTag("destinationField").assertTextContains("Kölner Zoo") }.isSuccess }
+            compose.waitUntil(
+                10_000
+            ) { runCatching { compose.onNodeWithTag("destinationField").assertTextContains("Kölner Zoo") }.isSuccess }
             compose.onNodeWithTag("modeBicycle").assertIsSelected()
             compose.onNodeWithTag("startField").assert(!hasText("Köln Hbf", substring = true))
             assertEquals(asked, routes.toList())

@@ -24,7 +24,7 @@ test.describe("app endpoint stays as it was", () => {
 });
 
 test.describe("public website", () => {
-  // Public since #127: no password and nothing that keeps search engines out, except for the tester page (download.spec.ts).
+  // Public: no password and nothing that keeps search engines out, except for the tester page (download.spec.ts).
   test("page, robots.txt and /api answer without a password", async () => {
     for (const path of ["/", "/robots.txt", "/api/status"]) {
       const answer = await get(WEB, path);
@@ -41,7 +41,7 @@ test.describe("public website", () => {
     expect(page.body).not.toMatch(/<meta name="robots"/);
     expect(page.headers["content-security-policy"]).toContain("default-src 'self'");
     expect(page.headers["cache-control"]).toBe("no-cache");
-    expect(page.headers["server"]).toBeUndefined();
+    expect(page.headers.server).toBeUndefined();
   });
 
   test("robots.txt lets crawlers in, except for the tester page and its downloads", async () => {
@@ -74,7 +74,7 @@ test.describe("public website", () => {
     expect(tile.status).toBe(200);
     expect(JSON.parse(tile.body).path).toBe("/tiles/3/4/2");
     expect(tile.headers["cache-control"]).toBe("public, max-age=86400");
-    expect(tile.headers["server"]).toBeUndefined();
+    expect(tile.headers.server).toBeUndefined();
     const refused = await get(WEB, "/api/tiles/14/0/0");
     expect(refused.status).toBe(429);
     expect(refused.headers["cache-control"]).toBe("no-store");
@@ -97,10 +97,15 @@ test.describe("public website", () => {
     const links = await get(WEB, "/.well-known/assetlinks.json");
     expect(links.status).toBe(200);
     expect(links.headers["content-type"]).toMatch(/^application\/json/);
-    const statements = JSON.parse(links.body) as { relation: string[]; target: { package_name: string; sha256_cert_fingerprints: string[] } }[];
+    const statements = JSON.parse(links.body) as {
+      relation: string[];
+      target: { package_name: string; sha256_cert_fingerprints: string[] };
+    }[];
     // The release app is named with the key it is signed with (app/release-cert.sha256, docs/release.md).
     const release = readFileSync(new URL("../../app/release-cert.sha256", import.meta.url), "utf8").trim();
-    expect(statements.find((statement) => statement.target.package_name === "de.quervia.app")?.target.sha256_cert_fingerprints).toEqual([release]);
+    expect(statements.find((statement) => statement.target.package_name === "de.quervia.app")?.target.sha256_cert_fingerprints).toEqual([
+      release,
+    ]);
     for (const statement of statements) {
       expect(statement.relation).toEqual(["delegate_permission/common.handle_all_urls"]);
       for (const print of statement.target.sha256_cert_fingerprints) expect(print).toMatch(/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/);
@@ -111,8 +116,11 @@ test.describe("public website", () => {
   });
 
   test("the privacy page and the imprint name the provider, link each other and share one stylesheet and typeface", async () => {
-    // Google Play opens the privacy page from the store listing (#85); the provider has to be named openly (§ 5 DDG, #127).
-    const pages = [{ path: "/datenschutz", title: "Datenschutz – Quervia" }, { path: "/impressum", title: "Impressum – Quervia" }];
+    // Google Play opens the privacy page from the store listing; the provider has to be named openly (§ 5 DDG).
+    const pages = [
+      { path: "/datenschutz", title: "Datenschutz – Quervia" },
+      { path: "/impressum", title: "Impressum – Quervia" },
+    ];
     const styles = new Set<string>();
     const operator = loadOperator();
     for (const { path, title } of pages) {

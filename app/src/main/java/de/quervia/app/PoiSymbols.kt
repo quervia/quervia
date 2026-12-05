@@ -14,25 +14,50 @@ import androidx.compose.ui.graphics.vector.PathParser
  * A `poi` class not listed here is shown as [OTHER] from a closer zoom.
  */
 enum class PoiKind(val colour: Int, val path: String, val classes: List<String>) {
-    FOOD(0xff737980.toInt(), "M7 3v6a2 2 0 0 0 4 0V3M9 3v18M17 21V3c-2.5 1.5-3.5 4.5-3.5 9H17",
-        listOf("restaurant", "fast_food", "food_court")),
-    DRINK(0xff737980.toInt(), "M5 8h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M6 21h9",
-        listOf("cafe", "ice_cream", "bar", "beer", "pub", "biergarten")),
-    SHOP(0xff737980.toInt(), "M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2",
-        listOf("shop", "grocery", "supermarket", "convenience", "bakery", "butcher", "clothing_store", "alcohol_shop", "books",
+    FOOD(
+        0xff737980.toInt(),
+        "M7 3v6a2 2 0 0 0 4 0V3M9 3v18M17 21V3c-2.5 1.5-3.5 4.5-3.5 9H17",
+        listOf("restaurant", "fast_food", "food_court")
+    ),
+    DRINK(
+        0xff737980.toInt(),
+        "M5 8h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M6 21h9",
+        listOf("cafe", "ice_cream", "bar", "beer", "pub", "biergarten")
+    ),
+    SHOP(
+        0xff737980.toInt(),
+        "M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2",
+        listOf(
+            "shop", "grocery", "supermarket", "convenience", "bakery", "butcher", "clothing_store", "alcohol_shop", "books",
             "florist", "furniture", "hardware", "doityourself", "jewelry", "gift", "electronics", "mobile_phone", "shoes", "sports",
-            "toys", "optician", "hairdresser", "bicycle", "car", "department_store", "mall", "marketplace", "laundry", "music")),
+            "toys", "optician", "hairdresser", "bicycle", "car", "department_store", "mall", "marketplace", "laundry", "music"
+        )
+    ),
     HEALTH(0xff737980.toInt(), "M12 5v14M5 12h14", listOf("hospital", "pharmacy", "doctors", "doctor", "dentist", "clinic", "veterinary")),
-    CULTURE(0xff737980.toInt(), "M3 9l9-5 9 5M5 10v9M9.5 10v9M14.5 10v9M19 10v9M3 21h18",
-        listOf("museum", "art_gallery", "theatre", "cinema", "attraction", "castle", "monument", "memorial", "zoo", "aquarium",
-            "library", "arts_centre", "viewpoint", "ruins")),
+    CULTURE(
+        0xff737980.toInt(),
+        "M3 9l9-5 9 5M5 10v9M9.5 10v9M14.5 10v9M19 10v9M3 21h18",
+        listOf(
+            "museum", "art_gallery", "theatre", "cinema", "attraction", "castle", "monument", "memorial", "zoo", "aquarium",
+            "library", "arts_centre", "viewpoint", "ruins"
+        )
+    ),
     EDUCATION(0xff737980.toInt(), "M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5", listOf("school", "college", "university", "kindergarten")),
-    LODGING(0xff737980.toInt(), "M3 19V6M3 15h18v4M21 15v-2a3 3 0 0 0-3-3h-7v5M7 11.5h.01",
-        listOf("lodging", "hotel", "hostel", "guest_house", "motel", "campsite")),
-    LEISURE(0xff737980.toInt(), "M12 21v-6M12 3l6 12H6z",
-        listOf("park", "garden", "playground", "stadium", "sports_centre", "swimming", "swimming_pool", "golf", "pitch", "dog_park")),
-    TRANSIT(0xff737980.toInt(), "M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 11h14M8 21l2-4M16 21l-2-4",
-        listOf("aerialway", "harbor", "ferry_terminal")),
+    LODGING(
+        0xff737980.toInt(),
+        "M3 19V6M3 15h18v4M21 15v-2a3 3 0 0 0-3-3h-7v5M7 11.5h.01",
+        listOf("lodging", "hotel", "hostel", "guest_house", "motel", "campsite")
+    ),
+    LEISURE(
+        0xff737980.toInt(),
+        "M12 21v-6M12 3l6 12H6z",
+        listOf("park", "garden", "playground", "stadium", "sports_centre", "swimming", "swimming_pool", "golf", "pitch", "dog_park")
+    ),
+    TRANSIT(
+        0xff737980.toInt(),
+        "M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 11h14M8 21l2-4M16 21l-2-4",
+        listOf("aerialway", "harbor", "ferry_terminal")
+    ),
     WORSHIP(0xff737980.toInt(), "M4 21V11l8-7 8 7v10M10 21v-5h4v5", listOf("place_of_worship")),
     OTHER(0xff737980.toInt(), "M12 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5", emptyList());
 
@@ -59,7 +84,11 @@ internal fun poiTextColourExpression(): String = poiMatch { it.text }
 
 // OpenMapTiles files bookshops under the class library; the subclass tells them apart from public libraries.
 private fun poiMatch(value: (PoiKind) -> String): String = PoiKind.entries.filter { it.classes.isNotEmpty() }
-    .joinToString(",", """["case",["==",["get","subclass"],"books"],"${value(PoiKind.SHOP)}",["match",["get","class"],""", ""","${value(PoiKind.OTHER)}"]]""") { kind ->
+    .joinToString(
+        ",",
+        """["case",["==",["get","subclass"],"books"],"${value(PoiKind.SHOP)}",["match",["get","class"],""",
+        ""","${value(PoiKind.OTHER)}"]]"""
+    ) { kind ->
         kind.classes.joinToString(",", "[", "]") { "\"$it\"" } + ",\"${value(kind)}\""
     }
 
@@ -77,15 +106,32 @@ fun poiSymbol(kind: PoiKind, densityDpi: Int, sizeDp: Float = 18f, dark: Boolean
     val radius = size / 2f
     val ring = 1.5f * scale
     val glyph = if (dark) Color.parseColor(POI_NIGHT_GLYPH) else Color.WHITE
-    canvas.drawCircle(radius, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) Color.parseColor(POI_NIGHT_RING) else Color.WHITE })
-    canvas.drawCircle(radius, radius, radius - ring, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) Color.parseColor(POI_NIGHT_DISC) else kind.colour })
+    canvas.drawCircle(
+        radius,
+        radius,
+        radius,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (dark) Color.parseColor(POI_NIGHT_RING) else Color.WHITE
+        }
+    )
+    canvas.drawCircle(
+        radius,
+        radius,
+        radius - ring,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (dark) Color.parseColor(POI_NIGHT_DISC) else kind.colour
+        }
+    )
     // The 24-unit symbol fills about 60 % of the circle.
     val unit = size * .6f / 24f
     canvas.translate(radius - 12 * unit, radius - 12 * unit)
     canvas.scale(unit, unit)
     val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = glyph; style = Paint.Style.STROKE; strokeWidth = 2.6f
-        strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        color = glyph
+        style = Paint.Style.STROKE
+        strokeWidth = 2.6f
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
     }
     if (kind == PoiKind.OTHER) line.style = Paint.Style.FILL_AND_STROKE
     canvas.drawPath(PathParser().parsePathString(kind.path).toPath().asAndroidPath(), line)
@@ -93,13 +139,13 @@ fun poiSymbol(kind: PoiKind, densityDpi: Int, sizeDp: Float = 18f, dark: Boolean
 }
 
 /**
- * The `poi` classes drawn as stops (#207): OpenMapTiles files bus stops and stations under `bus`, and train, tram, light rail and
+ * The `poi` classes drawn as stops: OpenMapTiles files bus stops and stations under `bus`, and train, tram, light rail and
  * underground stops under `railway`.
  */
 internal val STOP_CLASSES = listOf("bus", "railway")
 
 /**
- * Words in the names of sightseeing bus stops, in lower case (#223): Köln's „CityTour Haltestelle 4: Neumarkt“ is tagged like a
+ * Words in the names of sightseeing bus stops, in lower case: Köln's „CityTour Haltestelle 4: Neumarkt“ is tagged like a
  * bus stop, but no timetable serves it (MOTIS does not know it). Measured 1.12.2026 in Köln, Berlin, Dresden and Heidelberg:
  * no stop of a timetable carries one of these words.
  */
@@ -128,14 +174,27 @@ fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boolean = fa
     val canvas = Canvas(bitmap)
     val radius = size / 2f
     val green = Color.parseColor(STOP_GLYPH)
-    canvas.drawCircle(radius, radius, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) Color.parseColor(POI_NIGHT_RING) else Color.WHITE })
+    canvas.drawCircle(
+        radius,
+        radius,
+        radius,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (dark) Color.parseColor(POI_NIGHT_RING) else Color.WHITE
+        }
+    )
     canvas.drawCircle(radius, radius, radius - 1.5f * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green })
     canvas.drawCircle(radius, radius, radius - 2.75f * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(STOP_DISC) })
     val unit = size / 24f
     canvas.scale(unit, unit)
-    canvas.drawPath(PathParser().parsePathString(STOP_PATH).toPath().asAndroidPath(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = green; style = Paint.Style.STROKE; strokeWidth = 2.6f; strokeCap = Paint.Cap.SQUARE
-    })
+    canvas.drawPath(
+        PathParser().parsePathString(STOP_PATH).toPath().asAndroidPath(),
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = green
+            style = Paint.Style.STROKE
+            strokeWidth = 2.6f
+            strokeCap = Paint.Cap.SQUARE
+        }
+    )
     return bitmap
 }
 
@@ -148,7 +207,7 @@ private const val RIDER_ARROW_PATH = "M12 3L19.5 20.5 12 16.2 4.5 20.5Z"
 internal const val RIDER_ARROW_DP = 34f
 
 /**
- * The rider as an arrow (#229): [fill] like the dot, with an edge in [edge] around it like the dot's, so it stands out on the
+ * The rider as an arrow: [fill] like the dot, with an edge in [edge] around it like the dot's, so it stands out on the
  * route line it lies on.
  */
 fun riderArrow(densityDpi: Int, fill: Int, edge: Int, sizeDp: Float = RIDER_ARROW_DP): Bitmap {
@@ -160,16 +219,28 @@ fun riderArrow(densityDpi: Int, fill: Int, edge: Int, sizeDp: Float = RIDER_ARRO
     canvas.scale(unit, unit)
     val path = PathParser().parsePathString(RIDER_ARROW_PATH).toPath().asAndroidPath()
     // The edge is drawn as a wide stroke below the fill, so half of it, 3 dp as around the dot, shows outside.
-    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = edge; style = Paint.Style.STROKE; strokeWidth = 6f / (unit / scale); strokeJoin = Paint.Join.ROUND
-    })
-    canvas.drawPath(path, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill; style = Paint.Style.FILL })
+    canvas.drawPath(
+        path,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = edge
+            style = Paint.Style.STROKE
+            strokeWidth = 6f / (unit / scale)
+            strokeJoin = Paint.Join.ROUND
+        }
+    )
+    canvas.drawPath(
+        path,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = fill
+            style = Paint.Style.FILL
+        }
+    )
     return bitmap
 }
 
 internal const val DOT_ROOM = "dot-room"
 
-/** How much room a dot on the map keeps free of names: the own position's dot with its edge, 12 dp around its middle (#280). */
+/** How much room a dot on the map keeps free of names: the own position's dot with its edge, 12 dp around its middle. */
 internal const val DOT_ROOM_DP = 24f
 
 /** An empty square of [sizeDp]: it draws nothing, but other symbols keep out of it. */

@@ -23,12 +23,18 @@ data class PassedStop(val name: String?, val point: MapPoint, val arrival: Insta
 data class TripRef(val trip: String, val serviceDate: String, val from: String, val to: String)
 
 /**
- * A rental bicycle on a cycling leg (#78): the [system] such as "KVB Rad", the stations to pick it up at and leave it at (null where
+ * A rental bicycle on a cycling leg: the [system] such as "KVB Rad", the stations to pick it up at and leave it at (null where
  * it stands free or may be left anywhere), and an https [link] to it from the operator's feed. [returnTo] is "station" or
  * "same_station" where the bicycle must go back to a station even when the planner names none (nextbike Düsseldorf).
  */
-data class Rental(val system: String?, val pickUp: String?, val dropOff: String?, val electric: Boolean = false, val link: String? = null,
-                  val returnTo: String? = null) {
+data class Rental(
+    val system: String?,
+    val pickUp: String?,
+    val dropOff: String?,
+    val electric: Boolean = false,
+    val link: String? = null,
+    val returnTo: String? = null
+) {
     /** How the bicycle is given back, as in "KVB Rad: an X ausleihen, <giveBack>". */
     val giveBack get() = dropOff?.let { "an $it zurückgeben" } ?: when (returnTo) {
         "same_station" -> "an der Ausleihstation zurückgeben"
@@ -68,12 +74,13 @@ data class TransitLeg(
     val color: Int? = null,
     val textColor: Int? = null,
     /** Of a train: LONG_DISTANCE, REGIONAL or SUBURBAN, as the own service tells them apart; null for other vehicles. */
-    val service: String? = null,
+    val service: String? = null
 ) {
     val tripRef get() = trip?.let { t -> serviceDate?.let { d -> from?.id?.let { f -> to?.id?.let { TripRef(t, d, f, it) } } } }
     val walking get() = mode == "WALK"
     val cycling get() = mode == "BICYCLE"
     val rented get() = cycling && rental != null
+
     /** On the street under the rider's own power, not in a vehicle: no line, no live data, guided turn by turn. */
     val onStreet get() = walking || cycling
     val live get() = departureDelay != null || arrivalDelay != null
@@ -91,6 +98,7 @@ data class TransitConnection(val departure: Instant, val arrival: Instant, val l
     val walkSeconds get() = legs.filter { it.walking }.sumOf { ChronoUnit.SECONDS.between(it.departure, it.arrival) }
     val cycleMeters get() = legs.filter { it.cycling }.sumOf { it.meters }
     val cycleSeconds get() = legs.filter { it.cycling }.sumOf { ChronoUnit.SECONDS.between(it.departure, it.arrival) }
+
     /** With a rental bicycle on at least one leg; such a connection never takes the own bicycle along. */
     val rented get() = legs.any { it.rented }
     val seconds get() = ChronoUnit.SECONDS.between(departure, arrival)
@@ -120,7 +128,15 @@ fun List<TransitConnection>.pageTime(direction: PageDirection): Pair<ZonedDateTi
 
 /** The same rides make the same connection, even when its live times moved between two requests; a walk is a walk. */
 private val TransitConnection.identity: List<Any> get() =
-    if (rides.isEmpty()) listOf("walk") else rides.map { ride -> ride.trip?.let { listOf(it, ride.serviceDate) } ?: listOf(ride.lineLabel, ride.departure, ride.arrival) }
+    if (rides.isEmpty()) {
+        listOf("walk")
+    } else {
+        rides.map { ride ->
+            ride.trip?.let {
+                listOf(it, ride.serviceDate)
+            } ?: listOf(ride.lineLabel, ride.departure, ride.arrival)
+        }
+    }
 
 /** Shown connections plus those of a further page that are not shown yet, in the order they leave. */
 fun List<TransitConnection>.withPage(page: List<TransitConnection>): List<TransitConnection> {
@@ -140,7 +156,7 @@ fun TransitConnection.transferAfter(ride: TransitLeg): Transfer? {
 }
 
 /**
- * The stops the map marks on a connection (#211): each ride boarded and left, where it is not a transfer, and each transfer as a
+ * The stops the map marks on a connection: each ride boarded and left, where it is not a transfer, and each transfer as a
  * capsule from the end of one ride to the start of the next. Rides without a course on the map are left out.
  */
 fun TransitConnection.mapStops(): List<MapStop> {
@@ -156,7 +172,7 @@ fun TransitConnection.mapStops(): List<MapStop> {
 }
 
 /**
- * Whether a transfer is tight (#211): less than [TIGHT_TRANSFER_SECONDS] are left besides the walk, or the live times leave none.
+ * Whether a transfer is tight: less than [TIGHT_TRANSFER_SECONDS] are left besides the walk, or the live times leave none.
  * The view of the trip then sets it apart in the transfer colours.
  */
 fun Transfer.tight() = seconds - walkSeconds < TIGHT_TRANSFER_SECONDS
@@ -213,7 +229,7 @@ fun TransitConnection.liveSummary(): String? {
     return delayLabel(worst)?.let { "Live: bis $it$partly" } ?: "Live: pünktlich$partly"
 }
 
-/** The right column of a connection row (#210): "pünktlich" or the largest live delay such as "+2 Min."; [late] marks a delay. */
+/** The right column of a connection row: "pünktlich" or the largest live delay such as "+2 Min."; [late] marks a delay. */
 data class Punctuality(val text: String, val late: Boolean)
 
 /** Null without live data for any of its rides, and for a cancelled connection, which says so below its band instead. */
@@ -226,7 +242,7 @@ fun TransitConnection.punctuality(): Punctuality? {
 }
 
 /**
- * The first ride the live times leave too little time to reach (#210): the ride before it arrives, plus the walk between them, after
+ * The first ride the live times leave too little time to reach: the ride before it arrives, plus the walk between them, after
  * it leaves. The same test as during guidance; with planned times it never holds.
  */
 fun TransitConnection.endangeredConnection(): TransitLeg? {
@@ -238,7 +254,7 @@ fun TransitConnection.endangeredConnection(): TransitLeg? {
     return null
 }
 
-/** What follows the duration in a connection row (#210): how it is travelled when that is not plain bus and train with a transfer. */
+/** What follows the duration in a connection row: how it is travelled when that is not plain bus and train with a transfer. */
 fun TransitConnection.wayNote(): String? = when {
     rented -> "mit Leihrad"
     legs.any { it.cycling } -> "mit dem Rad"
@@ -248,7 +264,7 @@ fun TransitConnection.wayNote(): String? = when {
 }
 
 /**
- * One piece of the line band (#210): a ride or a cycled stretch as a pill ([leg] set), or the walking between them as dots ([leg]
+ * One piece of the line band: a ride or a cycled stretch as a pill ([leg] set), or the walking between them as dots ([leg]
  * null). [seconds] is what its width follows; a walk also takes the waiting around it, a wait at the same stop is left out.
  */
 data class BandPiece(val leg: TransitLeg?, val seconds: Long)
@@ -272,7 +288,7 @@ fun TransitConnection.bandPieces(): List<BandPiece> {
 }
 
 /**
- * Widths for the pieces of a band [total] wide (#210): each in proportion to its [seconds], but never below its [minimums] (a pill
+ * Widths for the pieces of a band [total] wide: each in proportion to its [seconds], but never below its [minimums] (a pill
  * as wide as its line number). Pieces held at their minimum leave the rest to the others. The widths add up to [total] exactly;
  * when even the minimums do not fit, they are returned as they are.
  */
@@ -315,11 +331,11 @@ fun TransitConnection.bandPieceOfLegs(): List<Int> {
     }
 }
 
-/** Where the rider is on the line band (#230): in piece [piece] of [TransitConnection.bandPieces], [fraction] of its width along. */
+/** Where the rider is on the line band: in piece [piece] of [TransitConnection.bandPieces], [fraction] of its width along. */
 data class BandSpot(val piece: Int, val fraction: Float)
 
 /**
- * The rider's place on the connection's line band during guidance (#230). On foot by the share of the walk done, as the walk's
+ * The rider's place on the connection's line band during guidance. On foot by the share of the walk done, as the walk's
  * piece also holds the wait before the ride; at the stop at the start of the ride's pill; in the vehicle by the clock between its
  * live departure and arrival, but never before the stop last passed nor beyond the next one, so it moves with the stops counted.
  */
@@ -337,7 +353,13 @@ fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpo
         is TransitStage.Walk -> {
             val leg = legs[stage.leg]
             val walked = stage.progress?.let { walk ->
-                if (walk.arrived) 1.0 else if (leg.meters > 0) (1 - walk.remainingMeters / leg.meters).coerceIn(0.0, 1.0) else 0.0
+                if (walk.arrived) {
+                    1.0
+                } else if (leg.meters > 0) {
+                    (1 - walk.remainingMeters / leg.meters).coerceIn(0.0, 1.0)
+                } else {
+                    0.0
+                }
             } ?: 0.0
             val piece = pieceOf[stage.leg]
             if (!leg.walking) return BandSpot(piece, walked.toFloat())
@@ -374,7 +396,9 @@ sealed interface TransitTime {
 }
 
 enum class TimeKind(val label: String, val tag: String) {
-    NOW("Jetzt", "timeNow"), DEPART("Abfahrt", "timeDepart"), ARRIVE("Ankunft bis", "timeArrive")
+    NOW("Jetzt", "timeNow"),
+    DEPART("Abfahrt", "timeDepart"),
+    ARRIVE("Ankunft bis", "timeArrive")
 }
 
 val TransitTime.kind get() = when (this) {
@@ -403,7 +427,7 @@ fun TransitTime.description(): String = when (this) {
 }
 
 /**
- * The short label on the button above the connections (#210): "Ab jetzt", "Ab 16:40", "An 18:00"; tomorrow is "morgen", any other day
+ * The short label on the button above the connections: "Ab jetzt", "Ab 16:40", "An 18:00"; tomorrow is "morgen", any other day
  * than [today] is named with its date. Kept short so "Früher" still fits beside it.
  */
 fun TransitTime.label(today: LocalDate): String {
@@ -434,8 +458,11 @@ fun planningTime(local: LocalDateTime): ZonedDateTime {
     val window = "${Clock.format(from)} bis ${Clock.format(until)}"
     val day = dayLabel(wall.toLocalDate(), year = true)
     throw PlanningException(
-        if (transition.isGap) "Am $day gibt es $window Uhr wegen der Umstellung auf Sommerzeit nicht. Bitte eine andere Uhrzeit wählen."
-        else "Am $day gibt es $window Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist."
+        if (transition.isGap) {
+            "Am $day gibt es $window Uhr wegen der Umstellung auf Sommerzeit nicht. Bitte eine andere Uhrzeit wählen."
+        } else {
+            "Am $day gibt es $window Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist."
+        }
     )
 }
 
@@ -462,7 +489,15 @@ fun timetableNotice(status: DataStatus?, today: LocalDate): TimetableNotice? {
     val first = status?.firstDay ?: return null
     val last = status.lastDay ?: return null
     return when {
-        last.isBefore(today) -> TimetableNotice("Der geladene Sollfahrplan ist am ${dayLabel(last, year = true)} abgelaufen. ÖPNV-Verbindungen gibt es erst nach dem nächsten Datenwechsel.", true)
+        last.isBefore(
+            today
+        ) -> TimetableNotice(
+            "Der geladene Sollfahrplan ist am ${dayLabel(
+                last,
+                year = true
+            )} abgelaufen. ÖPNV-Verbindungen gibt es erst nach dem nächsten Datenwechsel.",
+            true
+        )
         first.isAfter(today) -> TimetableNotice("Der geladene Sollfahrplan gilt erst ab ${dayLabel(first, year = true)}.", true)
         else -> TimetableNotice("Geladener Sollfahrplan: ${dayLabel(first, year = true)} bis ${dayLabel(last, year = true)}", false)
     }
@@ -471,15 +506,13 @@ fun timetableNotice(status: DataStatus?, today: LocalDate): TimetableNotice? {
 /** A suggestion saves at least this much, so it never reads "0 Min. schneller". */
 private const val SUGGEST_FROM_SECONDS = 60
 
-fun List<TransitConnection>.quickestBikeAndRide(): TransitConnection? =
-    filter { c -> !c.cancelled && c.rides.isNotEmpty() && c.legs.any { it.cycling } && !c.rented }.minByOrNull { it.seconds }
+fun List<TransitConnection>.quickestBikeAndRide(): TransitConnection? = filter { c -> !c.cancelled && c.rides.isNotEmpty() && c.legs.any { it.cycling } && !c.rented }.minByOrNull { it.seconds }
 
 /**
  * Of connections planned with rental bicycles, the quickest that really rides one; those MOTIS found quicker on foot are no offer.
- * The whole way by rental bicycle is one of them (#269): the service leaves out what takes as long as that with a ride added.
+ * The whole way by rental bicycle is one of them: the service leaves out what takes as long as that with a ride added.
  */
-fun List<TransitConnection>.quickestRental(): TransitConnection? =
-    filter { c -> !c.cancelled && c.rented }.minByOrNull { it.seconds }
+fun List<TransitConnection>.quickestRental(): TransitConnection? = filter { c -> !c.cancelled && c.rented }.minByOrNull { it.seconds }
 
 /** [bikeAndRide] when it takes at least a minute less than every running connection in [shown], else null. */
 fun fasterBikeAndRide(shown: List<TransitConnection>, bikeAndRide: TransitConnection?): TransitConnection? {

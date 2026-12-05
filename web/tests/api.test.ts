@@ -1,11 +1,23 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { bicycleRoute, carRoute, placeAt, placeDetails, search, status, transit, tripRef, trips, type Endpoint, type Leg } from "../src/api";
-import { ServiceError, type Failure } from "../src/failures";
+import {
+  bicycleRoute,
+  carRoute,
+  type Endpoint,
+  type Leg,
+  placeAt,
+  placeDetails,
+  search,
+  status,
+  transit,
+  tripRef,
+  trips,
+} from "../src/api";
+import { type Failure, ServiceError } from "../src/failures";
 
-// The gateway adapter in api.ts without a browser (#328, #329): what goes to the gateway, what the page makes of its answers,
+// The gateway adapter in api.ts without a browser: what goes to the gateway, what the page makes of its answers,
 // and which kind of failure each refusal is (failures.test.ts covers the wording). fetch is the only thing replaced.
 
-const KOELN: Endpoint = { lat: 50.9430, lon: 6.9590, label: "Köln Hbf", station: true };
+const KOELN: Endpoint = { lat: 50.943, lon: 6.959, label: "Köln Hbf", station: true };
 const BONN: Endpoint = { lat: 50.7323, lon: 7.0966, label: "Bonn, Poppelsdorfer Allee" };
 const AT = { date: "2026-12-04", time: "16:00" };
 
@@ -15,12 +27,32 @@ const ARRIVAL = Date.parse("2026-12-04T15:31:00Z");
 /** One ride Köln → Bonn as the gateway sends it. */
 function ride(overrides: Record<string, unknown> = {}) {
   return {
-    mode: "REGIONAL_RAIL", line: "RE 5", lineName: "RE5", tripName: "RE 10519", headsign: "Koblenz Hbf",
-    from: { name: "Köln Hbf", platform: "5", id: "de:05315:11201" }, to: { name: "Bonn Hbf", platform: "1", id: "de:05314:61101" },
-    departure: DEPARTURE, arrival: ARRIVAL, departureDelay: 120, arrivalDelay: null, meters: 28_400,
-    coordinates: [[6.959, 50.943], [7.0, 50.85], [7.097, 50.732]],
-    trip: "RE10519-20261204", serviceDate: "2026-12-04", color: "#ff0000", textColor: "#FFFFFF", service: "REGIONAL",
-    stops: [{ name: "Köln Süd", at: [6.93, 50.92], arrival: DEPARTURE + 240_000 }, { name: "Brühl", at: [6.9, 50.83] }],
+    mode: "REGIONAL_RAIL",
+    line: "RE 5",
+    lineName: "RE5",
+    tripName: "RE 10519",
+    headsign: "Koblenz Hbf",
+    from: { name: "Köln Hbf", platform: "5", id: "de:05315:11201" },
+    to: { name: "Bonn Hbf", platform: "1", id: "de:05314:61101" },
+    departure: DEPARTURE,
+    arrival: ARRIVAL,
+    departureDelay: 120,
+    arrivalDelay: null,
+    meters: 28_400,
+    coordinates: [
+      [6.959, 50.943],
+      [7.0, 50.85],
+      [7.097, 50.732],
+    ],
+    trip: "RE10519-20261204",
+    serviceDate: "2026-12-04",
+    color: "#ff0000",
+    textColor: "#FFFFFF",
+    service: "REGIONAL",
+    stops: [
+      { name: "Köln Süd", at: [6.93, 50.92], arrival: DEPARTURE + 240_000 },
+      { name: "Brühl", at: [6.9, 50.83] },
+    ],
     ...overrides,
   };
 }
@@ -32,15 +64,21 @@ function answer(legs: unknown[], extra: Record<string, unknown> = {}) {
 /** Replaces fetch with one answer and keeps every request the page sends. */
 function gateway(status: number, body: unknown, headers: Record<string, string> = {}) {
   const sent: { url: string; body: unknown }[] = [];
-  vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
-    sent.push({ url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)) });
-    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
-  }));
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init: RequestInit) => {
+      sent.push({ url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
+    }),
+  );
   return sent;
 }
 
 async function refusal(promise: Promise<unknown>): Promise<ServiceError> {
-  const error = await promise.then(() => null, (e: unknown) => e);
+  const error = await promise.then(
+    () => null,
+    (e: unknown) => e,
+  );
   expect(error).toBeInstanceOf(ServiceError);
   return error as ServiceError;
 }
@@ -59,21 +97,31 @@ describe("transit request", () => {
   test("sends both points, the wall-clock time and the chosen options, and nothing about the labels", async () => {
     const sent = gateway(200, answer([ride({ mode: "BICYCLE", stops: [] }), ride()]));
     await transit(KOELN, BONN, AT, true, "park", true);
-    expect(sent).toEqual([{
-      url: "/api/transit",
-      body: {
-        start: { lat: 50.943, lon: 6.959, station: true }, destination: { lat: 50.7323, lon: 7.0966 },
-        date: "2026-12-04", time: "16:00", arriveBy: true, bicycle: "park", regionalOnly: true,
+    expect(sent).toEqual([
+      {
+        url: "/api/transit",
+        body: {
+          start: { lat: 50.943, lon: 6.959, station: true },
+          destination: { lat: 50.7323, lon: 7.0966 },
+          date: "2026-12-04",
+          time: "16:00",
+          arriveBy: true,
+          bicycle: "park",
+          regionalOnly: true,
+        },
       },
-    }]);
+    ]);
   });
 
   test("on foot and with all trains leaves the bicycle and the regional flag out", async () => {
     const sent = gateway(200, answer([ride()]));
     await transit(BONN, KOELN, AT, false, "walk", false);
     expect(sent[0].body).toEqual({
-      start: { lat: 50.7323, lon: 7.0966 }, destination: { lat: 50.943, lon: 6.959, station: true },
-      date: "2026-12-04", time: "16:00", arriveBy: false,
+      start: { lat: 50.7323, lon: 7.0966 },
+      destination: { lat: 50.943, lon: 6.959, station: true },
+      date: "2026-12-04",
+      time: "16:00",
+      arriveBy: false,
     });
   });
 });
@@ -88,9 +136,19 @@ describe("transit answer", () => {
     expect(connection.legs).toHaveLength(1);
     const leg = connection.legs[0];
     expect(leg).toMatchObject({
-      mode: "REGIONAL_RAIL", line: "RE 5", headsign: "Koblenz Hbf", departureDelay: 120, arrivalDelay: null, cancelled: false,
-      from: { name: "Köln Hbf", platform: "5", id: "de:05315:11201" }, to: { name: "Bonn Hbf", platform: "1", id: "de:05314:61101" },
-      color: "#ff0000", textColor: "#ffffff", service: "REGIONAL", rental: null, steps: [],
+      mode: "REGIONAL_RAIL",
+      line: "RE 5",
+      headsign: "Koblenz Hbf",
+      departureDelay: 120,
+      arrivalDelay: null,
+      cancelled: false,
+      from: { name: "Köln Hbf", platform: "5", id: "de:05315:11201" },
+      to: { name: "Bonn Hbf", platform: "1", id: "de:05314:61101" },
+      color: "#ff0000",
+      textColor: "#ffffff",
+      service: "REGIONAL",
+      rental: null,
+      steps: [],
     });
     // A passed stop without its time is left out; the ride is still shown.
     expect(leg.stops).toEqual([{ name: "Köln Süd", at: [6.93, 50.92], arrival: DEPARTURE + 240_000 }]);
@@ -113,7 +171,14 @@ describe("transit answer", () => {
     const bike = (link: string) => ride({ mode: "BICYCLE", stops: [], rental: { system: "nextbike", pickUp: "Neumarkt", link } });
     gateway(200, answer([bike("https://nextbike.de/de/koeln/")]));
     const [kept] = await transit(KOELN, BONN, AT, false, "rental", false);
-    expect(kept.legs[0].rental).toEqual({ system: "nextbike", pickUp: "Neumarkt", dropOff: null, electric: false, link: "https://nextbike.de/de/koeln/", returnTo: null });
+    expect(kept.legs[0].rental).toEqual({
+      system: "nextbike",
+      pickUp: "Neumarkt",
+      dropOff: null,
+      electric: false,
+      link: "https://nextbike.de/de/koeln/",
+      returnTo: null,
+    });
     for (const link of ["javascript:alert(1)", "http://nextbike.de/", "https://user:pw@nextbike.de/", "https://nextbike.de:8443/"]) {
       gateway(200, answer([bike(link)]));
       const [dropped] = await transit(KOELN, BONN, AT, false, "rental", false);
@@ -131,7 +196,11 @@ describe("transit refusals", () => {
   test("no connection is found nothing, with the regional choice it was asked with", async () => {
     gateway(422, { error: "no_connection" });
     expect(await failureOf(walk())).toEqual({ kind: "nothing_found", planning: "transit", regionalOnly: false });
-    expect(await failureOf(transit(KOELN, BONN, AT, false, "walk", true))).toEqual({ kind: "nothing_found", planning: "transit", regionalOnly: true });
+    expect(await failureOf(transit(KOELN, BONN, AT, false, "walk", true))).toEqual({
+      kind: "nothing_found",
+      planning: "transit",
+      regionalOnly: true,
+    });
   });
 
   test("outside the area names the points and the area", async () => {
@@ -179,30 +248,54 @@ describe("transit refusals", () => {
     expect(await failureOf(walk())).toEqual({ kind: "unavailable", service: "transit" });
     gateway(429, { error: "rate_limited" }, { "Retry-After": "90" });
     expect(await failureOf(walk())).toEqual({ kind: "rate_limited", retryAfter: "90" });
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
     expect(await failureOf(walk())).toEqual({ kind: "unreachable", service: "transit" });
   });
 
   test("a request the page gave up on stays an abort, never a failure the person reads", async () => {
     const controller = new AbortController();
-    vi.stubGlobal("fetch", vi.fn(async () => { controller.abort(); throw new DOMException("aborted", "AbortError"); }));
-    const error = await transit(KOELN, BONN, AT, false, "walk", false, controller.signal).then(() => null, (e: unknown) => e);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        controller.abort();
+        throw new DOMException("aborted", "AbortError");
+      }),
+    );
+    const error = await transit(KOELN, BONN, AT, false, "walk", false, controller.signal).then(
+      () => null,
+      (e: unknown) => e,
+    );
     expect(error).not.toBeInstanceOf(ServiceError);
     expect((error as Error).name).toBe("AbortError");
   });
 });
 
 describe("street routes", () => {
-  const route = { coordinates: [[6.959, 50.943], [7.097, 50.732]], meters: 31_200, seconds: 6300, steps: [
-    { turn: "DEPART", street: " ", at: [6.959, 50.943], meters: 400 },
-    { turn: "ROUNDABOUT", street: "Ring", at: [7.0, 50.8], meters: 800, exit: "2", ref: " B 9 " },
-    { turn: "FLY", street: "Luft", at: [7.0, 50.8], meters: 1 },
-  ] };
+  const route = {
+    coordinates: [
+      [6.959, 50.943],
+      [7.097, 50.732],
+    ],
+    meters: 31_200,
+    seconds: 6300,
+    steps: [
+      { turn: "DEPART", street: " ", at: [6.959, 50.943], meters: 400 },
+      { turn: "ROUNDABOUT", street: "Ring", at: [7.0, 50.8], meters: 800, exit: "2", ref: " B 9 " },
+      { turn: "FLY", street: "Luft", at: [7.0, 50.8], meters: 1 },
+    ],
+  };
 
   test("the car asks with its mode and keeps the turns the page knows", async () => {
     const sent = gateway(200, route);
     const found = await carRoute(KOELN, BONN);
-    expect(sent).toEqual([{ url: "/api/route", body: { start: { lat: 50.943, lon: 6.959 }, destination: { lat: 50.7323, lon: 7.0966 }, mode: "car" } }]);
+    expect(sent).toEqual([
+      { url: "/api/route", body: { start: { lat: 50.943, lon: 6.959 }, destination: { lat: 50.7323, lon: 7.0966 }, mode: "car" } },
+    ]);
     expect(found.steps).toEqual([
       { turn: "DEPART", street: null, at: [6.959, 50.943], meters: 400 },
       { turn: "ROUNDABOUT", street: "Ring", at: [7.0, 50.8], meters: 800, exit: "2", ref: "B 9" },
@@ -224,15 +317,33 @@ describe("street routes", () => {
 
 describe("search", () => {
   test("sends the text and the place to search near; places without a name or position are left out", async () => {
-    const sent = gateway(200, { places: [
-      { name: "Kölner Dom", lat: 50.9413, lon: 6.9583, locality: "Köln", category: " ", type: "place_of_worship", details: { wheelchair: "yes" } },
-      { name: " ", lat: 50.9, lon: 6.9 },
-      { name: "Ohne Lage", lat: "50.9", lon: 6.9 },
-    ] });
+    const sent = gateway(200, {
+      places: [
+        {
+          name: "Kölner Dom",
+          lat: 50.9413,
+          lon: 6.9583,
+          locality: "Köln",
+          category: " ",
+          type: "place_of_worship",
+          details: { wheelchair: "yes" },
+        },
+        { name: " ", lat: 50.9, lon: 6.9 },
+        { name: "Ohne Lage", lat: "50.9", lon: 6.9 },
+      ],
+    });
     const places = await search("Dom", { lat: 50.94, lon: 6.96 });
     expect(sent).toEqual([{ url: "/api/search", body: { query: "Dom", near: { lat: 50.94, lon: 6.96 } } }]);
     expect(places).toEqual([
-      { name: "Kölner Dom", lat: 50.9413, lon: 6.9583, locality: "Köln", category: null, type: "place_of_worship", details: { wheelchair: "yes" } },
+      {
+        name: "Kölner Dom",
+        lat: 50.9413,
+        lon: 6.9583,
+        locality: "Köln",
+        category: null,
+        type: "place_of_worship",
+        details: { wheelchair: "yes" },
+      },
     ]);
   });
 
@@ -243,7 +354,12 @@ describe("search", () => {
     expect(await failureOf(placeAt("Dom", { lat: 50.94, lon: 6.96 }))).toEqual({ kind: "place_refused" });
     gateway(200, { results: [] });
     expect(await failureOf(search("Dom", null))).toEqual({ kind: "invalid_answer", service: "search" });
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch");
+      }),
+    );
     expect(await failureOf(search("Dom", null))).toEqual({ kind: "unreachable", service: "search" });
   });
 });
@@ -256,12 +372,21 @@ describe("live state of rides", () => {
     expect(await trips([ref])).toEqual([{ cancelled: true, departureDelay: 60, arrivalDelay: null }]);
   });
 
-  test("rides from stops whose DELFI ids hold spaces or # are asked for, ids the gateway refuses are not (#362)", () => {
-    const leg = (trip: string, from: string) => ({ trip, serviceDate: "2026-12-07", from: { name: "Blumenstraße", platform: null, id: from },
-      to: { name: "Hauptbahnhof", platform: null, id: "delfi_de:09162:6:2:1" } }) as unknown as Leg;
+  test("rides from stops whose DELFI ids hold spaces or # are asked for, ids the gateway refuses are not", () => {
+    const leg = (trip: string, from: string) =>
+      ({
+        trip,
+        serviceDate: "2026-12-07",
+        from: { name: "Blumenstraße", platform: null, id: from },
+        to: { name: "Hauptbahnhof", platform: null, id: "delfi_de:09162:6:2:1" },
+      }) as unknown as Leg;
     const trip = "20261207_07:16_delfi_3500953608";
-    expect(tripRef(leg(trip, "delfi_de:09162:113:3:BMN 1"))).toEqual({ trip, serviceDate: "2026-12-07", from: "delfi_de:09162:113:3:BMN 1",
-      to: "delfi_de:09162:6:2:1" });
+    expect(tripRef(leg(trip, "delfi_de:09162:113:3:BMN 1"))).toEqual({
+      trip,
+      serviceDate: "2026-12-07",
+      from: "delfi_de:09162:113:3:BMN 1",
+      to: "delfi_de:09162:6:2:1",
+    });
     expect(tripRef(leg(trip, "delfi_de:05112:16032:1:#4"))?.from).toBe("delfi_de:05112:16032:1:#4");
     for (const from of ["a,b", "a\nb", "x".repeat(81)]) expect(tripRef(leg(trip, from))).toBeNull();
     expect(tripRef(leg("a b", "delfi_de:09162:113:3:BMN 1"))).toBeNull();
@@ -277,13 +402,29 @@ describe("live state of rides", () => {
 
 describe("data status", () => {
   test("states only what the release says", async () => {
-    gateway(200, { maintenance: false, realtime: true, release: {
-      timetable: { firstDay: "2026-12-01", lastDay: "14.12.2026", feedVersion: " 2026-49 " }, transitAttribution: "DELFI",
-      planningAreas: { transit: "Deutschland", car: null }, regionalOnly: true, rental: { attribution: "nextbike" },
-    } });
+    gateway(200, {
+      maintenance: false,
+      realtime: true,
+      release: {
+        timetable: { firstDay: "2026-12-01", lastDay: "14.12.2026", feedVersion: " 2026-49 " },
+        transitAttribution: "DELFI",
+        planningAreas: { transit: "Deutschland", car: null },
+        regionalOnly: true,
+        rental: { attribution: "nextbike" },
+      },
+    });
     expect(await status()).toEqual({
-      maintenance: false, realtime: true, firstDay: "2026-12-01", lastDay: null, feedVersion: "2026-49", transitAttribution: "DELFI",
-      transitArea: "Deutschland", carArea: null, regionalOnly: true, rental: true, rentalAttribution: "nextbike",
+      maintenance: false,
+      realtime: true,
+      firstDay: "2026-12-01",
+      lastDay: null,
+      feedVersion: "2026-49",
+      transitAttribution: "DELFI",
+      transitArea: "Deutschland",
+      carArea: null,
+      regionalOnly: true,
+      rental: true,
+      rentalAttribution: "nextbike",
     });
   });
 
@@ -295,12 +436,20 @@ describe("data status", () => {
 
 describe("place details", () => {
   test("keeps what the app would show", () => {
-    expect(placeDetails({ openingHours: " Mo-Fr 08:00-18:00 ", phone: "+49 221 123456", website: "https://example.org/cafe", wheelchair: "limited" }))
-      .toEqual({ openingHours: "Mo-Fr 08:00-18:00", phone: "+49 221 123456", website: "https://example.org/cafe", wheelchair: "limited" });
+    expect(
+      placeDetails({
+        openingHours: " Mo-Fr 08:00-18:00 ",
+        phone: "+49 221 123456",
+        website: "https://example.org/cafe",
+        wheelchair: "limited",
+      }),
+    ).toEqual({ openingHours: "Mo-Fr 08:00-18:00", phone: "+49 221 123456", website: "https://example.org/cafe", wheelchair: "limited" });
   });
 
   test("leaves out links that are not http or https, numbers that are no phone numbers and control characters", () => {
-    expect(placeDetails({ website: "javascript:alert(1)", phone: "call me", openingHours: "24/7\u0007", wheelchair: "maybe" })).toBeUndefined();
+    expect(
+      placeDetails({ website: "javascript:alert(1)", phone: "call me", openingHours: "24/7\u0007", wheelchair: "maybe" }),
+    ).toBeUndefined();
     expect(placeDetails({ website: "https://user:secret@example.org/" })).toBeUndefined();
     expect(placeDetails(null)).toBeUndefined();
   });

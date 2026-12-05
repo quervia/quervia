@@ -1,4 +1,4 @@
-"""Rough place of an IP address for the map's first view (#186), from a table on the own server.
+"""Rough place of an IP address for the map's first view, from a table on the own server.
 
 The table comes from DB-IP's free "IP to City Lite" database (CC BY 4.0, https://db-ip.com), cut down to Germany, where
 Quervia plans. `build` downloads it on the host, never with anything from a user request; the gateway only reads the
@@ -7,6 +7,7 @@ result. A looked-up address is neither stored nor sent anywhere.
     python3 backend/geoip.py build          # download this month's database (or last month's) and write the table
     python3 backend/geoip.py lookup ADDRESS # what the gateway would answer for ADDRESS
 """
+
 import argparse
 import bisect
 import csv
@@ -20,7 +21,7 @@ import threading
 import urllib.error
 import urllib.request
 from array import array
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 URL = "https://download.db-ip.com/free/dbip-city-lite-{month}.csv.gz"
@@ -85,6 +86,7 @@ def encode(v4, v6):
             for values in (firsts, lasts, lats, lons):
                 values.byteswap()
         return firsts.tobytes() + lasts.tobytes() + lats.tobytes() + lons.tobytes()
+
     return MAGIC + struct.pack("<II", len(v4), len(v6)) + part(v4, "I") + part(v6, "Q")
 
 
@@ -122,8 +124,14 @@ def build(target=None, today=None, fetch=download):
         partial = target.with_name(target.name + ".partial")
         partial.write_bytes(encode(v4, v6))
         partial.replace(target)
-        source = {"source": URL.format(month=month), "month": month, "license": ATTRIBUTION, "ipv4Ranges": len(v4), "ipv6Ranges": len(v6),
-                  "built": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        source = {
+            "source": URL.format(month=month),
+            "month": month,
+            "license": ATTRIBUTION,
+            "ipv4Ranges": len(v4),
+            "ipv6Ranges": len(v6),
+            "built": datetime.now(UTC).isoformat(timespec="seconds"),
+        }
         partial = target.with_name("source.json.partial")
         partial.write_text(json.dumps(source, indent=2) + "\n")
         partial.replace(target.with_name("source.json"))
@@ -137,7 +145,7 @@ def refresh(target=None, now=None):
     """Builds the table when it is missing or not from this month's database; tries at most once a day. Never raises, so
     a failure leaves the timetable update alone."""
     target = Path(target or Path(__file__).resolve().parent / "data" / "geoip" / "de.bin")
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     try:
         if target.exists():
             try:
@@ -149,7 +157,7 @@ def refresh(target=None, now=None):
         source = build(target, now.date())
         print(f"GeoIP table from DB-IP {source['month']}: {source['ipv4Ranges']} IPv4 and {source['ipv6Ranges']} IPv6 ranges")
         return source
-    except Exception as error:  # noqa: BLE001 - the old table, or none, keeps serving
+    except Exception as error:
         print(f"GeoIP table not renewed: {error}")
         return None
 
@@ -207,7 +215,7 @@ def decode(data):
     for version, count, kind, size in ((4, count4, "I", 4), (6, count6, "Q", 8)):
         values = []
         for item_kind, item_size in ((kind, size), (kind, size), ("f", 4), ("f", 4)):
-            values.append(array(item_kind, data[offset:offset + count * item_size]))
+            values.append(array(item_kind, data[offset : offset + count * item_size]))
             if len(values[-1]) != count:
                 raise ValueError("truncated GeoIP table")
             if sys.byteorder == "big":

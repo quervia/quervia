@@ -60,7 +60,12 @@ export default defineConfig({
     // The map (index.html), the Android download page (app.html, served as /app), the privacy page and the imprint
     // (datenschutz.html and impressum.html, served as /datenschutz and /impressum without the password, backend/Caddyfile).
     rollupOptions: {
-      input: { main: join(__dirname, "index.html"), app: join(__dirname, "app.html"), datenschutz: join(__dirname, "datenschutz.html"), impressum: join(__dirname, "impressum.html") },
+      input: {
+        main: join(__dirname, "index.html"),
+        app: join(__dirname, "app.html"),
+        datenschutz: join(__dirname, "datenschutz.html"),
+        impressum: join(__dirname, "impressum.html"),
+      },
     },
     // No inline scripts or styles: the Content-Security-Policy in backend/Caddyfile allows only own files.
     assetsInlineLimit: 0,

@@ -11,17 +11,27 @@ internal const val STOP_GROUP_METERS = 250.0
 
 /**
  * Masts of the same name within [STOP_GROUP_METERS] of each other become one stop, shown at the mast nearest to their middle,
- * so the name is written once (#207); with an [area] on screen, at the mast in it nearest to their middle. A stop is [ShownStop.near] when one of its masts is within [radius] of [center].
+ * so the name is written once; with an [area] on screen, at the mast in it nearest to their middle. A stop is [ShownStop.near] when one of its masts is within [radius] of [center].
  * Masts without a name stay apart; the same mast from two tiles counts once.
  */
-internal fun groupStops(masts: List<StopMast>, center: MapPoint?, radius: Double = WALK_RING_METERS, area: MapArea? = null): List<ShownStop> {
+internal fun groupStops(
+    masts: List<StopMast>,
+    center: MapPoint?,
+    radius: Double = WALK_RING_METERS,
+    area: MapArea? = null
+): List<ShownStop> {
     val groups = mutableListOf<MutableList<StopMast>>()
     masts.distinctBy { Triple(it.label, Math.round(it.point.latitude * 1e5), Math.round(it.point.longitude * 1e5)) }
         .sortedWith(compareBy<StopMast>({ it.label ?: "" }, { it.point.latitude }, { it.point.longitude }))
         .forEach { mast ->
             val group = mast.label?.let { label ->
                 val stop = stopName(label)
-                groups.firstOrNull { group -> group[0].label?.let(::stopName) == stop && group.any { metersBetween(it.point, mast.point) <= STOP_GROUP_METERS } }
+                groups.firstOrNull { group ->
+                    group[0].label?.let(::stopName) == stop &&
+                        group.any {
+                            metersBetween(it.point, mast.point) <= STOP_GROUP_METERS
+                        }
+                }
             }
             if (group != null) group += mast else groups += mutableListOf(mast)
         }
@@ -29,20 +39,27 @@ internal fun groupStops(masts: List<StopMast>, center: MapPoint?, radius: Double
         val middle = MapPoint(group.map { it.point.latitude }.average(), group.map { it.point.longitude }.average())
         // A stop reaching beyond the screen is shown at one of its masts on it, so it does not vanish off the edge.
         val shown = group.filter { area?.contains(it.point) != false }.ifEmpty { group }.minBy { metersBetween(it.point, middle) }
-        // Masts named by their platform (#284) stand for the stop without it, under the name they share.
+        // Masts named by their platform stand for the stop without it, under the name they share.
         val platforms = group.mapNotNull { it.label }.toSet().size > 1
-        ShownStop(if (platforms) shown.name?.let(::stopName) else shown.name, if (platforms) shown.label?.let(::stopName) else shown.label, shown.point,
-            center != null && group.any { metersBetween(it.point, center) <= radius })
+        ShownStop(
+            if (platforms) shown.name?.let(::stopName) else shown.name,
+            if (platforms) shown.label?.let(::stopName) else shown.label,
+            shown.point,
+            center != null && group.any { metersBetween(it.point, center) <= radius }
+        )
     }
 }
 
 /**
- * The stop a mast belongs to, without the platform its name may end in (#284): at Bonn's bus station each mast has its own name,
+ * The stop a mast belongs to, without the platform its name may end in: at Bonn's bus station each mast has its own name,
  * „Bonn Hauptbahnhof A1“ to „F2“ and „D1 Ausstieg“ (tiles of 2.12.2026); also „Steig 3“, „Gleis 2“, „Bstg. B“.
  */
 internal fun stopName(name: String): String = name.replace(PLATFORM, "").trim().ifEmpty { name }
 
-private val PLATFORM = Regex("""\s+(?:(?:Steig|Bussteig|Bstg\.?|Gleis|Bahnsteig|Platform)\s+\S+|[A-Z](?:\d{1,2}[a-z]?)?|\d{1,2}[a-z]?)(?:\s+(?:Ausstieg|Einstieg))?$""")
+private val PLATFORM =
+    Regex(
+        """\s+(?:(?:Steig|Bussteig|Bstg\.?|Gleis|Bahnsteig|Platform)\s+\S+|[A-Z](?:\d{1,2}[a-z]?)?|\d{1,2}[a-z]?)(?:\s+(?:Ausstieg|Einstieg))?$"""
+    )
 
 /** The part of the map on screen. */
 internal data class MapArea(val south: Double, val west: Double, val north: Double, val east: Double) {

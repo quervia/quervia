@@ -24,6 +24,9 @@ import de.quervia.app.Place
 import de.quervia.app.PlanningException
 import de.quervia.app.distanceLabel
 import de.quervia.app.durationLabel
+import java.time.ZonedDateTime
+import java.util.Locale
+import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -31,9 +34,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.time.ZonedDateTime
-import java.util.Locale
-import kotlin.math.roundToLong
 
 /** Work of one screen; it ends with the screen, so an answer that comes after the driver went back is dropped. */
 private fun Screen.work(parent: CoroutineScope): CoroutineScope {
@@ -45,15 +45,18 @@ private fun Screen.work(parent: CoroutineScope): CoroutineScope {
 }
 
 /** How many rows the car allows in a list while driving; Android Auto asks for at least six. */
-private fun CarContext.listLimit(): Int =
-    runCatching { getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST) }.getOrDefault(6).coerceAtLeast(1)
+private fun CarContext.listLimit(): Int = runCatching {
+    getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
+}.getOrDefault(6).coerceAtLeast(1)
 
 internal fun Endpoint.title(): String = label ?: "Punkt auf der Karte"
 
 private fun problemTemplate(problem: CarProblem, retry: (() -> Unit)?): Template = MessageTemplate.Builder(problem.text)
     .setTitle(problem.title)
     .setHeaderAction(Action.BACK)
-    .apply { if (problem.retry && retry != null) addAction(Action.Builder().setTitle("Erneut versuchen").setOnClickListener { retry() }.build()) }
+    .apply {
+        if (problem.retry && retry != null) addAction(Action.Builder().setTitle("Erneut versuchen").setOnClickListener { retry() }.build())
+    }
     .build()
 
 /** Choosing a destination in the car: the phone's favourites and recent destinations, and the search. */
@@ -62,7 +65,7 @@ class DestinationsCarScreen(
     private val planner: CarPlanner,
     private val map: CarMap?,
     scope: CoroutineScope,
-    private val clock: () -> ZonedDateTime,
+    private val clock: () -> ZonedDateTime
 ) : Screen(carContext) {
     private val work = work(scope)
     private var checked = false
@@ -80,9 +83,13 @@ class DestinationsCarScreen(
     override fun onGetTemplate(): Template {
         problem?.let { return problemTemplate(it, null) }
         val builder = ListTemplate.Builder().setTitle("Ziel wählen").setHeaderAction(Action.BACK)
-            .setActionStrip(ActionStrip.Builder().addAction(Action.Builder().setTitle("Suchen").setOnClickListener {
-                screenManager.push(SearchCarScreen(carContext, planner, map, work, clock))
-            }.build()).build())
+            .setActionStrip(
+                ActionStrip.Builder().addAction(
+                    Action.Builder().setTitle("Suchen").setOnClickListener {
+                        screenManager.push(SearchCarScreen(carContext, planner, map, work, clock))
+                    }.build()
+                ).build()
+            )
         if (!checked) return builder.setLoading(true).build()
         val saved = planner.destinations()
         val limit = carContext.listLimit()
@@ -93,9 +100,11 @@ class DestinationsCarScreen(
         }
         fun list(endpoints: List<Endpoint>) = ItemList.Builder().apply {
             endpoints.forEach { endpoint ->
-                addItem(Row.Builder().setTitle(endpoint.title()).setBrowsable(true).setOnClickListener {
-                    screenManager.push(RoutePreviewCarScreen(carContext, planner, map, work, clock, endpoint))
-                }.build())
+                addItem(
+                    Row.Builder().setTitle(endpoint.title()).setBrowsable(true).setOnClickListener {
+                        screenManager.push(RoutePreviewCarScreen(carContext, planner, map, work, clock, endpoint))
+                    }.build()
+                )
             }
         }.build()
         if (favorites.isNotEmpty()) builder.addSectionedList(SectionedItemList.create(list(favorites), "Favoriten"))
@@ -118,8 +127,9 @@ class SearchCarScreen(
     private val map: CarMap?,
     scope: CoroutineScope,
     private val clock: () -> ZonedDateTime,
-    initial: String? = null,
-) : Screen(carContext), SearchTemplate.SearchCallback {
+    initial: String? = null
+) : Screen(carContext),
+    SearchTemplate.SearchCallback {
     private val work = work(scope)
     private var text = initial.orEmpty()
     private var request: Job? = null
@@ -146,7 +156,9 @@ class SearchCarScreen(
         val query = searchText.trim()
         if (query.length < minimum) {
             if (pauseMillis > 0 && query.length < 3) {
-                places = emptyList(); message = null; loading = false
+                places = emptyList()
+                message = null
+                loading = false
                 invalidate()
             }
             return
@@ -179,9 +191,11 @@ class SearchCarScreen(
         if (loading) return builder.setLoading(true).build()
         val list = ItemList.Builder()
         places.take(carContext.listLimit()).forEach { place ->
-            list.addItem(Row.Builder().setTitle(place.name).apply { place.locality?.let { addText(it) } }.setBrowsable(true).setOnClickListener {
-                screenManager.push(RoutePreviewCarScreen(carContext, planner, map, work, clock, place.endpoint()))
-            }.build())
+            list.addItem(
+                Row.Builder().setTitle(place.name).apply { place.locality?.let { addText(it) } }.setBrowsable(true).setOnClickListener {
+                    screenManager.push(RoutePreviewCarScreen(carContext, planner, map, work, clock, place.endpoint()))
+                }.build()
+            )
         }
         message?.let { list.setNoItemsMessage(it) }
         return builder.setItemList(list.build()).build()
@@ -199,14 +213,16 @@ class RoutePreviewCarScreen(
     private val map: CarMap?,
     scope: CoroutineScope,
     private val clock: () -> ZonedDateTime,
-    private val destination: Endpoint,
+    private val destination: Endpoint
 ) : Screen(carContext) {
     private val work = work(scope)
     private var plan: CarPlan? = null
 
     init {
         lifecycle.addObserver(object : DefaultLifecycleObserver {
-            override fun onDestroy(owner: LifecycleOwner) { map?.preview(null) }
+            override fun onDestroy(owner: LifecycleOwner) {
+                map?.preview(null)
+            }
         })
         plan()
     }
@@ -227,14 +243,19 @@ class RoutePreviewCarScreen(
         return when (val current = plan) {
             null -> builder.setLoading(true).build()
             is CarPlan.Failed -> problemTemplate(current.problem) { plan() }
-            is CarPlan.Ready -> builder
-                .setItemList(ItemList.Builder().addItem(routeRow(current, clock())).setOnSelectedListener { }.setSelectedIndex(0).build())
-                .setNavigateAction(Action.Builder().setTitle("Los").setOnClickListener {
-                    planner.start(current)
-                    map?.preview(null)
-                    screenManager.popToRoot()
-                }.build())
-                .build()
+            is CarPlan.Ready ->
+                builder
+                    .setItemList(
+                        ItemList.Builder().addItem(routeRow(current, clock())).setOnSelectedListener { }.setSelectedIndex(0).build()
+                    )
+                    .setNavigateAction(
+                        Action.Builder().setTitle("Los").setOnClickListener {
+                            planner.start(current)
+                            map?.preview(null)
+                            screenManager.popToRoot()
+                        }.build()
+                    )
+                    .build()
         }
     }
 
@@ -243,7 +264,10 @@ class RoutePreviewCarScreen(
         fun routeRow(plan: CarPlan.Ready, now: ZonedDateTime): Row {
             val seconds = plan.route.seconds
             val arrival = now.plusSeconds(seconds.roundToLong())
-            val title = SpannableString("${durationLabel(seconds)} · Ankunft ca. ${String.format(Locale.GERMANY, "%02d:%02d", arrival.hour, arrival.minute)}")
+            val title =
+                SpannableString(
+                    "${durationLabel(seconds)} · Ankunft ca. ${String.format(Locale.GERMANY, "%02d:%02d", arrival.hour, arrival.minute)}"
+                )
             title.setSpan(DurationSpan.create(carSeconds(seconds)), 0, durationLabel(seconds).length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             val distance = distanceLabel(plan.route.meters)
             val text = SpannableString(distance)

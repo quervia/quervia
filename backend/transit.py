@@ -1,4 +1,4 @@
-"""Public transport planning (#327): which connections one request gets, whichever router finds them.
+"""Public transport planning: which connections one request gets, whichever router finds them.
 
 plan() is the only entry. It judges the request against the active release (area, timetable span, what the release can plan),
 picks how to ask the router (as planned, as the timetable runs with the cancelled trips beside, or with rental bicycles on either
@@ -6,11 +6,12 @@ side), drops what is not worth taking and answers in the shape the app and the w
 place() turns a request's start or end into a Place, plan() finds connections for a Query, trip() tells how one ride runs. In
 production that is MOTIS (motis.py); tests use a stand-in with ready-made connections.
 """
+
 import math
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 
-# Rental bicycles alone (#269): up to MOTIS' own 30 minutes, in which a bicycle rides less than 10 km on the road; further apart as
+# Rental bicycles alone: up to MOTIS' own 30 minutes, in which a bicycle rides less than 10 km on the road; further apart as
 # the crow flies it never finds one, so it is not asked (Berlin to Potsdam: 7 s of work for none).
 RENTAL_DIRECT_METERS = 10_000
 
@@ -43,8 +44,9 @@ def distance(a, b):
 @dataclass(frozen=True)
 class Place:
     """Where a plan starts or ends: the point, and the stop the router starts from there, if any. named marks a stop the client
-    sent (a guided connection searched again from the stop it gets off at, #163); a router that no longer knows it plans from the
+    sent (a guided connection searched again from the stop it gets off at); a router that no longer knows it plans from the
     point instead."""
+
     location: dict
     stop: str = None
     named: bool = False
@@ -59,6 +61,7 @@ class Query:
     """One question to the router. access is how the first stop is reached and the last one left: on foot (None), by own bicycle
     to the first stop ("park", Bike & Ride), with a rental bicycle on both sides ("rental"), only at the start ("rental_start") or
     only at the destination ("rental_destination"), or the whole way by rental bicycle as well ("rental_alone")."""
+
     start: Place
     destination: Place
     date: str
@@ -71,6 +74,7 @@ class Query:
 @dataclass
 class Connection:
     """One connection. legs are already in the shape the app reads; transfers only rank connections and are never sent."""
+
     departure: int
     arrival: int
     transfers: int
@@ -89,6 +93,7 @@ class Connection:
 class Plan:
     """The router's answer: connections, and with a bicycle at hand the quickest way without any ride: cycling (seconds and
     meters by own bicycle, asked with access "park") or alone (the rental bicycle the whole way, asked with "rental_alone")."""
+
     connections: list
     cycling: dict = None
     alone: Connection = None
@@ -98,7 +103,7 @@ def plan(release, router, live, start, destination, date, time, arrive_by=False,
     """Connections from start to destination (points as the request carries them) leaving at date and time, or with arrive_by
     arriving by then. bicycle is None, "park" or "rental", regional leaves out what a Deutschlandticket does not cover, live says
     whether the realtime feed is fresh. Raises NotPlannable with the client's reason, Unavailable when the router fails."""
-    # Only releases built for MOTIS can be planned with (OTP is gone, #325).
+    # Only releases built for MOTIS can be planned with (OTP is gone).
     if not release.transit:
         raise Unavailable("transit")
     if regional and not release.regional_only:
@@ -113,7 +118,9 @@ def plan(release, router, live, start, destination, date, time, arrive_by=False,
     if days and not days[0] <= date <= days[1]:
         raise NotPlannable({"error": "outside_schedule", "serviceDays": days})
     # By bicycle the ride starts at the point itself: from a train stop MOTIS would plan without the bicycle.
-    query = Query(Place(start) if bicycle == "park" else router.place(start), router.place(destination), date, time, arrive_by, regional, bicycle)
+    query = Query(
+        Place(start) if bicycle == "park" else router.place(start), router.place(destination), date, time, arrive_by, regional, bicycle
+    )
     try:
         if bicycle == "rental":
             connections, found, cycling = by_rental(router, query, live)
@@ -151,14 +158,14 @@ def as_running(router, query):
 
 def by_rental(router, query, live):
     """A rental bicycle is only ever a suggestion beside the connections on foot, which already list the cancelled trips; asked with
-    rentals MOTIS takes seconds (#78), so it is asked only as the timetable runs.
+    rentals MOTIS takes seconds, so it is asked only as the timetable runs.
 
     MOTIS prepares the start's side and then the destination's, and with rentals each side takes seconds where a system is large
-    (#196: nextbike Berlin 2 to 4 s a side). Between two points the bicycle is asked for at the start in one plan and at the
+    (nextbike Berlin 2 to 4 s a side). Between two points the bicycle is asked for at the start in one plan and at the
     destination in another, both at once, so the answer takes as long as the slower side instead of both. A connection with a
     rental bicycle at both ends is left out; on the routes measured (1.12.2026) it was at most a minute quicker than the best
     with one. A chosen station takes no rental bicycle anyway (MOTIS only rents from a point), so there one plan does it. The
-    whole way by rental bicycle is asked at once in a third plan (#269); in Berlin asking it with one of the sides made the
+    whole way by rental bicycle is asked at once in a third plan; in Berlin asking it with one of the sides made the
     suggestion 9 to 12 s instead of 5 (measured 2.12.2026)."""
     timetable = "running" if live else "planned"
     if not (query.start.point and query.destination.point):
@@ -172,7 +179,7 @@ def by_rental(router, query, live):
         found = [connection for answer in answers[:2] for connection in answer.connections]
         alone = answers[2].alone if near else None
     if alone:
-        # A rental bicycle and then a ride that take as long as the rental bicycle alone only add a wait and a stop or two (#269).
+        # A rental bicycle and then a ride that take as long as the rental bicycle alone only add a wait and a stop or two.
         found = [c for c in found if c.millis < alone.millis] + [alone]
     return worth_taking(found, query.arrive_by), found, None
 
@@ -186,12 +193,19 @@ def worth_taking(connections, arrive_by):
     """Leaves out a connection when another one leaves no earlier, arrives no later and changes no more often.
     Of the rest the three that arrive first (with arrive_by: leave last), shown in the order they leave.
     MOTIS lists by departure, so its first three are often slow direct rides before the fast one."""
+
     def key(c):
         return c.departure, c.arrival, c.transfers
+
     kept = []
     for connection in connections:
-        dominated = any(other.departure >= connection.departure and other.arrival <= connection.arrival
-                        and other.transfers <= connection.transfers and key(other) != key(connection) for other in connections)
+        dominated = any(
+            other.departure >= connection.departure
+            and other.arrival <= connection.arrival
+            and other.transfers <= connection.transfers
+            and key(other) != key(connection)
+            for other in connections
+        )
         if not dominated and all(key(c) != key(connection) for c in kept):
             kept.append(connection)
     kept.sort(key=lambda c: (-c.departure, c.arrival, c.transfers) if arrive_by else (c.arrival, -c.departure, c.transfers))

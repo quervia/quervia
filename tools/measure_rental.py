@@ -1,4 +1,4 @@
-"""Measures MOTIS with nextbike's rental bicycles next to the live service and records its answers for the gateway tests (#78).
+"""Measures MOTIS with nextbike's rental bicycles next to the live service and records its answers for the gateway tests.
 
 Runs backend/rental.py's fetch rounds into WORK/rental, then a second MOTIS on the active release's data with the rental folder
 (the live config plus the gbfs section data_release.py writes), on 127.0.0.1:PORT only. The live stack is not touched; the test
@@ -7,6 +7,7 @@ container is removed at the end. Writes WORK/result.md and WORK/fixtures/<name>.
 Usage on the server, as root, with rental.py next to it:
     python3 measure_rental.py
 """
+
 import json
 import subprocess
 import sys
@@ -15,11 +16,11 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rental  # noqa: E402
+import rental
 
 WORK = Path("/root/rental78")
 DATA = Path("/opt/open-maps/backend/data")
@@ -27,10 +28,20 @@ PORT = 18790
 NAME = "om-rental78"
 IMAGE = "open-maps-motis:2.11.4"
 GBFS = "gbfs:\n  feeds:\n    nextbike:\n      url: /rental/nextbike\n  update_interval: 60\n"
-DETAIL = {"detailedTransfers": "true", "detailedLegs": "true", "numItineraries": "6", "language": "de", "maxPreTransitTime": "1800",
-          "maxPostTransitTime": "1800"}
-RENTAL = {"preTransitModes": "WALK,RENTAL", "postTransitModes": "WALK,RENTAL", "preTransitRentalFormFactors": "BICYCLE",
-          "postTransitRentalFormFactors": "BICYCLE"}
+DETAIL = {
+    "detailedTransfers": "true",
+    "detailedLegs": "true",
+    "numItineraries": "6",
+    "language": "de",
+    "maxPreTransitTime": "1800",
+    "maxPostTransitTime": "1800",
+}
+RENTAL = {
+    "preTransitModes": "WALK,RENTAL",
+    "postTransitModes": "WALK,RENTAL",
+    "preTransitRentalFormFactors": "BICYCLE",
+    "postTransitRentalFormFactors": "BICYCLE",
+}
 # Start and end away from fast stops but near rental stations, in cities with nextbike systems.
 CASES = {
     "koeln_lindenthal_bonn": ((50.9300, 6.9100), (50.7317, 7.0969)),
@@ -58,7 +69,7 @@ def get(path, params, timeout=60):
             status, body = response.status, json.load(response)
     except urllib.error.HTTPError as error:
         status, body = error.code, error.read().decode(errors="replace")[:500]
-    except Exception as error:  # noqa: BLE001 - measured, not handled
+    except Exception as error:
         status, body = str(error)[:120], None
     return status, body, round((time.perf_counter() - started) * 1000)
 
@@ -79,8 +90,10 @@ def summary(body):
             if leg.get("rental"):
                 r = leg["rental"]
                 extra = f" [{r.get('systemName')}: {r.get('fromStationName')} -> {r.get('toStationName')}, {r.get('returnConstraint')}]"
-            legs.append(f"{leg['mode']} {leg.get('routeShortName') or ''} {leg['from'].get('name')} {leg['startTime'][11:16]}->{leg['to'].get('name')} "
-                        f"{leg['endTime'][11:16]} {round(leg.get('distance') or 0)}m{extra}")
+            legs.append(
+                f"{leg['mode']} {leg.get('routeShortName') or ''} {leg['from'].get('name')} {leg['startTime'][11:16]}->{leg['to'].get('name')} "
+                f"{leg['endTime'][11:16]} {round(leg.get('distance') or 0)}m{extra}"
+            )
         out.append(f"{item['startTime'][11:16]}-{item['endTime'][11:16]} UTC: " + " | ".join(legs))
     return out
 
@@ -115,12 +128,41 @@ def main():
         config += GBFS
     (WORK / "config.yml").write_text(config)
     subprocess.run(["docker", "rm", "-f", NAME], capture_output=True)
-    subprocess.run(["docker", "run", "-d", "--name", NAME, "--log-driver", "json-file", "--memory", "8g", "--cpus", "4", "--read-only", "--tmpfs", "/tmp",
-                    "-p", f"127.0.0.1:{PORT}:8080", "-v", f"{release}:/release:ro", "-v", f"{WORK / 'config.yml'}:/release/motis/data/config.yml:ro",
-                    "-v", f"{WORK / 'rental'}:/rental:ro", "-w", "/release/motis", IMAGE, "server"], check=True, capture_output=True)
+    subprocess.run(
+        [
+            "docker",
+            "run",
+            "-d",
+            "--name",
+            NAME,
+            "--log-driver",
+            "json-file",
+            "--memory",
+            "8g",
+            "--cpus",
+            "4",
+            "--read-only",
+            "--tmpfs",
+            "/tmp",
+            "-p",
+            f"127.0.0.1:{PORT}:8080",
+            "-v",
+            f"{release}:/release:ro",
+            "-v",
+            f"{WORK / 'config.yml'}:/release/motis/data/config.yml:ro",
+            "-v",
+            f"{WORK / 'rental'}:/rental:ro",
+            "-w",
+            "/release/motis",
+            IMAGE,
+            "server",
+        ],
+        check=True,
+        capture_output=True,
+    )
     try:
         begun = time.monotonic()
-        now = datetime.now(timezone.utc) + timedelta(minutes=5)
+        now = datetime.now(UTC) + timedelta(minutes=5)
         when = now.strftime("%Y-%m-%dT%H:%M:00Z")
         probe = {"fromPlace": "50.9300,6.9100", "toPlace": "50.7317,7.0969", "time": when, **DETAIL}
         while time.monotonic() - begun < 900:
@@ -132,25 +174,54 @@ def main():
         # GBFS loads after the timetable; give it two update intervals.
         time.sleep(150)
         status, providers, ms = get("/api/v1/rentals", {})
-        names = sorted(p.get("name") or p.get("id") for p in (providers or {}).get("providers", [])) if isinstance(providers, dict) else providers
+        names = (
+            sorted(p.get("name") or p.get("id") for p in (providers or {}).get("providers", []))
+            if isinstance(providers, dict)
+            else providers
+        )
         log("rental providers", status, len(names) if isinstance(names, list) else names, names if isinstance(names, list) else "")
         log("memory with rentals", memory())
         for name, (start, end) in CASES.items():
             params = {"fromPlace": f"{start[0]},{start[1]}", "toPlace": f"{end[0]},{end[1]}", "time": when, **DETAIL}
             for kind, extra in (("walk", {}), ("rental", RENTAL)):
                 status, body, ms = get("/api/v6/plan", {**params, **extra, "realtimeMode": "OFF"})
-                (WORK / "fixtures" / f"rental_{name}_{kind}.json").write_text(json.dumps(
-                    {"request": {"path": "/api/v6/plan", "params": {**params, **extra, "realtimeMode": "OFF"}}, "status": status, "ms": ms, "body": body},
-                    ensure_ascii=False, indent=1))
-                quickest = min(((datetime.fromisoformat(i["endTime"]) - datetime.fromisoformat(i["startTime"])).seconds // 60
-                                for i in (body or {}).get("itineraries", [])), default=None) if isinstance(body, dict) else None
+                (WORK / "fixtures" / f"rental_{name}_{kind}.json").write_text(
+                    json.dumps(
+                        {
+                            "request": {"path": "/api/v6/plan", "params": {**params, **extra, "realtimeMode": "OFF"}},
+                            "status": status,
+                            "ms": ms,
+                            "body": body,
+                        },
+                        ensure_ascii=False,
+                        indent=1,
+                    )
+                )
+                quickest = (
+                    min(
+                        (
+                            (datetime.fromisoformat(i["endTime"]) - datetime.fromisoformat(i["startTime"])).seconds // 60
+                            for i in (body or {}).get("itineraries", [])
+                        ),
+                        default=None,
+                    )
+                    if isinstance(body, dict)
+                    else None
+                )
                 log(f"## {name} {kind}: {status}, {ms} ms, quickest {quickest} min")
                 for line in summary(body):
                     log("   ", line)
         timings = []
         for _ in range(3):
-            for name, (start, end) in CASES.items():
-                params = {"fromPlace": f"{start[0]},{start[1]}", "toPlace": f"{end[0]},{end[1]}", "time": when, **DETAIL, **RENTAL, "realtimeMode": "OFF"}
+            for start, end in CASES.values():
+                params = {
+                    "fromPlace": f"{start[0]},{start[1]}",
+                    "toPlace": f"{end[0]},{end[1]}",
+                    "time": when,
+                    **DETAIL,
+                    **RENTAL,
+                    "realtimeMode": "OFF",
+                }
                 timings.append(get("/api/v6/plan", params)[2])
         timings.sort()
         log("rental plan ms: median", timings[len(timings) // 2], "max", timings[-1], "n", len(timings))

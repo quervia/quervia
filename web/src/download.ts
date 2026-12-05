@@ -36,7 +36,8 @@ export function parseRelease(value: unknown): Release | null {
   return { version, versionCode, date, file, bytes, sha256, changes: typeof changes === "string" ? changes.trim() : "" };
 }
 
-export const megabytes = (bytes: number) => `${(bytes / 1_000_000).toLocaleString("de-DE", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB`;
+export const megabytes = (bytes: number) =>
+  `${(bytes / 1_000_000).toLocaleString("de-DE", { maximumFractionDigits: 1, minimumFractionDigits: 1 })} MB`;
 
 export function germanDate(date: string): string {
   const [year, month, day] = date.split("-");

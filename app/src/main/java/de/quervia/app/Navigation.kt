@@ -27,15 +27,14 @@ data class RouteStep(
     val ref: String? = null,
     val towards: String? = null,
     val towardsRef: String? = null,
-    val junction: String? = null,
+    val junction: String? = null
 )
 
 /** Where the step leads: the street by name, else the road the signs name ("auf die A 3"). */
 internal fun RouteStep.onto(): String = street?.let { " auf $it" } ?: (towardsRef ?: ref)?.let { " auf die $it" }.orEmpty()
 
 /** Signs list destinations separated by commas or semicolons; a few are enough to recognise the sign. */
-internal fun RouteStep.destinations(limit: Int): List<String> =
-    towards?.split(',', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(limit).orEmpty()
+internal fun RouteStep.destinations(limit: Int): List<String> = towards?.split(',', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(limit).orEmpty()
 
 /** Motorway interchanges are named as such ("Kreuz Köln-Ost"), every other junction is an exit. */
 internal fun RouteStep.junctionLabel(): String? = junction?.let {
@@ -76,7 +75,7 @@ fun durationLabel(seconds: Double): String {
 }
 
 /**
- * The duration in a field of the mode switch (#209): "34 Min." or "1:32 Std.". Routes count started minutes like [durationLabel];
+ * The duration in a field of the mode switch: "34 Min." or "1:32 Std.". Routes count started minutes like [durationLabel];
  * connections are rounded like their row in the list, so both say the same.
  */
 fun switchDuration(seconds: Double, transit: Boolean): String {
@@ -102,7 +101,7 @@ data class NavigationProgress(
     val thenAfterMeters: Double?,
     val remainingMeters: Double,
     val remainingSeconds: Double,
-    val arrived: Boolean,
+    val arrived: Boolean
 )
 
 /**
@@ -113,20 +112,25 @@ class Navigator(private val route: BicycleRoute, val maxAccuracy: Float = 50f, p
     private val origin = route.points.first()
     private val metersPerLon = 111_320.0 * cos(Math.toRadians(origin.latitude))
     private val xy = route.points.map(::project)
+
     // Lengths on the sphere: the flat projection around the first point is off by several percent on a route across Germany.
-    private val along = DoubleArray(xy.size).also { a -> for (i in 1 until xy.size) a[i] = a[i - 1] + meters(route.points[i - 1], route.points[i]) }
+    private val along = DoubleArray(
+        xy.size
+    ).also { a -> for (i in 1 until xy.size) a[i] = a[i - 1] + meters(route.points[i - 1], route.points[i]) }
     private val total = along.last()
     private val speed = if (route.seconds > 0) total / route.seconds else 4.5
     private val steps: List<Pair<RouteStep, Double>> = buildList {
         var from = 0.0
         for (step in route.steps.drop(1)) {
             val at = snap(project(step.point), from, Double.MAX_VALUE).along
-            add(step to at); from = at
+            add(step to at)
+            from = at
         }
         add(RouteStep(Turn.ARRIVE, null, route.points.last(), 0.0) to total)
     }
     private var traveled = 0.0
-    var progress: NavigationProgress? = null; private set
+    var progress: NavigationProgress? = null
+        private set
 
     fun update(fix: LocationOutcome.Fix): NavigationProgress? {
         if ((fix.accuracyMeters ?: 0f) > maxAccuracy) return progress
@@ -146,9 +150,14 @@ class Navigator(private val route: BicycleRoute, val maxAccuracy: Float = 50f, p
                 else -> unproject(hit.point)
             },
             bearing = hit.bearing, offRouteMeters = hit.distance,
-            next = next, metersToNext = max(0.0, at - traveled), then = following?.first, thenAfterMeters = following?.let { it.second - at },
+            next = next,
+            metersToNext = max(
+                0.0,
+                at - traveled
+            ),
+            then = following?.first, thenAfterMeters = following?.let { it.second - at },
             remainingMeters = remaining, remainingSeconds = remaining / speed,
-            arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
+            arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED
         ).also { progress = it }
     }
 
@@ -158,13 +167,22 @@ class Navigator(private val route: BicycleRoute, val maxAccuracy: Float = 50f, p
         var best: Hit? = null
         for (i in 0 until xy.size - 1) {
             if (along[i + 1] < from || along[i] > to) continue
-            val (ax, ay) = xy[i]; val (bx, by) = xy[i + 1]
-            val dx = bx - ax; val dy = by - ay
+            val (ax, ay) = xy[i]
+            val (bx, by) = xy[i + 1]
+            val dx = bx - ax
+            val dy = by - ay
             val length = dx * dx + dy * dy
             val t = if (length == 0.0) 0.0 else min(1.0, max(0.0, ((p.first - ax) * dx + (p.second - ay) * dy) / length))
             val q = (ax + t * dx) to (ay + t * dy)
             val d = dist(p, q)
-            if (best == null || d < best.distance) best = Hit(q, along[i] + t * (along[i + 1] - along[i]), d, Math.toDegrees(atan2(dx, dy)).mod(360.0))
+            if (best == null || d < best.distance) {
+                best = Hit(
+                    q,
+                    along[i] + t * (along[i + 1] - along[i]),
+                    d,
+                    Math.toDegrees(atan2(dx, dy)).mod(360.0)
+                )
+            }
         }
         return best ?: Hit(xy.first(), 0.0, dist(p, xy.first()), 0.0)
     }
@@ -190,6 +208,7 @@ class Navigator(private val route: BicycleRoute, val maxAccuracy: Float = 50f, p
         const val CLOSE_FOLLOW = 150.0
         private const val BACKTRACK = 15.0
         private const val LOOKAHEAD = 400.0
+
         /** How far a fix may lie from the route and still count as on it. */
         internal const val OFF_ROUTE = 40.0
         private const val PASSED = 5.0

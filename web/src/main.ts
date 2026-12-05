@@ -3,27 +3,59 @@ import { AttributionControl, Map as MapLibreMap, NavigationControl, setWorkerUrl
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import "./style.css";
 import {
-  bicycleRoute, carRoute, placeAt, roughLocation, search, status, transit, trips, type BicycleRoute, type Connection, type DataStatus, type Endpoint, type Place, type PlaceDetails, type Point, type RouteStep,
+  type BicycleRoute,
+  bicycleRoute,
+  type Connection,
+  carRoute,
+  type DataStatus,
+  type Endpoint,
+  type Place,
+  type PlaceDetails,
+  type Point,
+  placeAt,
+  type RouteStep,
+  roughLocation,
+  search,
+  status,
+  transit,
+  trips,
 } from "./api";
 import { connectionRow, pendingRow, tripView } from "./connections";
-import { TransitSearch, type TransitChange } from "./transitSearch";
-import { button, el, icon, required } from "./dom";
-import { CLOSE_ZOOM, MapScene } from "./mapScene";
-import { sceneOf, type Scene } from "./scene";
-import { answerView, columnView, modeFields, type Mode, type Planned } from "./view";
-import { ServiceError } from "./failures";
 import { arrival, distanceLabel, duration, instruction, kilometres, mapPointLabel, positionLabel } from "./directions";
-import { POI_KINDS, STOP_IMAGE, poiSymbol, stopSymbol, worldStyle } from "./mapStyle";
+import { button, el, icon, required } from "./dom";
+import { ServiceError } from "./failures";
+import { CLOSE_ZOOM, MapScene } from "./mapScene";
+import { POI_KINDS, poiSymbol, STOP_IMAGE, stopSymbol, worldStyle } from "./mapStyle";
 import { isStation, placeKind, placeLike } from "./places";
 import { detailRows, hoursBlock, lineState, nowInKoeln } from "./placeView";
 import { loadRegionalOnly, storeRegionalOnly } from "./preferences";
 import { qrSvg } from "./qr";
-import { androidIntent, parseRoute, ROUTE_PATH, routeLink, type SharedRoute } from "./share";
-import { isFavorite, loadSaved, storeSaved, withFavorite, withoutFavorite, withoutRecents, withRecent, type SavedDestinations } from "./saved";
 import {
-  cancelled, dayLabel, planningInstant, punctuality, requestWall, shortTimeLabel, timetableNotice, wallOf,
-  type PageDirection, type Wall,
+  isFavorite,
+  loadSaved,
+  type SavedDestinations,
+  storeSaved,
+  withFavorite,
+  withoutFavorite,
+  withoutRecents,
+  withRecent,
+} from "./saved";
+import { type Scene, sceneOf } from "./scene";
+import { androidIntent, parseRoute, ROUTE_PATH, routeLink, type SharedRoute } from "./share";
+import {
+  cancelled,
+  dayLabel,
+  type PageDirection,
+  planningInstant,
+  punctuality,
+  requestWall,
+  shortTimeLabel,
+  timetableNotice,
+  type Wall,
+  wallOf,
 } from "./transit";
+import { type TransitChange, TransitSearch } from "./transitSearch";
+import { answerView, columnView, type Mode, modeFields, type Planned } from "./view";
 
 // Same thresholds as the app's PlannerViewModel.
 const SUGGEST_FROM = 3;
@@ -70,7 +102,7 @@ const swapButton = element<HTMLButtonElement>("swap");
 const modesBar = element<HTMLDivElement>("modes");
 const content = element<HTMLDivElement>("content");
 const appHint = element<HTMLParagraphElement>("app-hint");
-/** The hint links to the Android download page, which keeps the tester password for now (#127); true once it is public. */
+/** The hint links to the Android download page, which keeps the tester password for now; true once it is public. */
 const APP_PAGE_PUBLIC = false;
 const legalLinks = element<HTMLParagraphElement>("legal-links");
 const savedCard = element<HTMLElement>("saved");
@@ -92,10 +124,22 @@ const copyStatus = element<HTMLSpanElement>("copy-status");
 const sheet = element<HTMLDivElement>("sheet");
 const modeTabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab][data-mode]")];
 /** Each mode's field with the places for its duration, looked up once. */
-const modeFieldsOf = Object.fromEntries((["transit", "bicycle", "car"] as const).map((mode) => {
-  const tab = required(modeTabs.find((it) => it.dataset.mode === mode), `mode field "${mode}"`);
-  return [mode, { tab, time: required(tab.querySelector(".time"), `.time in the "${mode}" field`), said: required(tab.querySelector(".time-said"), `.time-said in the "${mode}" field`) }];
-})) as Record<"transit" | "bicycle" | "car", { tab: HTMLButtonElement; time: Element; said: Element }>;
+const modeFieldsOf = Object.fromEntries(
+  (["transit", "bicycle", "car"] as const).map((mode) => {
+    const tab = required(
+      modeTabs.find((it) => it.dataset.mode === mode),
+      `mode field "${mode}"`,
+    );
+    return [
+      mode,
+      {
+        tab,
+        time: required(tab.querySelector(".time"), `.time in the "${mode}" field`),
+        said: required(tab.querySelector(".time-said"), `.time-said in the "${mode}" field`),
+      },
+    ];
+  }),
+) as Record<"transit" | "bicycle" | "car", { tab: HTMLButtonElement; time: Element; said: Element }>;
 const modeList = required(modeTabs[0]?.parentElement, "list of mode fields");
 const panel = required(document.querySelector(".panel"), ".panel");
 const transitHeader = element<HTMLDivElement>("transit-header");
@@ -187,9 +231,9 @@ const plan = {
   time: { kind: "now" } as TransitTime,
   /** "Nur Nahverkehr": transit and the Bike & Ride suggestion without long-distance trains; kept in this browser. */
   regionalOnly: loadRegionalOnly(),
-  /** Start and destination are open as fields although both are chosen (from the header, #232). */
+  /** Start and destination are open as fields although both are chosen (from the header). */
   editing: false,
-  /** All three modes are asked for together (#232, as the app's #209); switching only shows another answer. */
+  /** All three modes are asked for together (as in the app); switching only shows another answer. */
   routes: { bicycle: unasked(), car: unasked() } as Record<Street, RouteAnswer>,
   /** The row under the pointer or the keyboard: the map shows it while the list is shown. */
   pointed: null as Connection | null,
@@ -200,7 +244,7 @@ const plan = {
 };
 
 /**
- * Transit's connections, suggestions, pages and the open trip with its live state (#330): asked through the own gateway, with
+ * Transit's connections, suggestions, pages and the open trip with its live state: asked through the own gateway, with
  * the browser's clock; the page only draws what it announces.
  */
 const transitSearch = new TransitSearch(
@@ -219,7 +263,7 @@ const transitNow = () => transitSearch.state;
 /** The row of each listed connection, so pointing at one marks it without drawing the list anew (which would lose the focus). */
 const rows = new Map<Connection, HTMLLIElement>();
 
-/** A place as the place view shows it (#244): name, "kind · place", the station mark and what OSM knows about it. */
+/** A place as the place view shows it: name, "kind · place", the station mark and what OSM knows about it. */
 interface ShownPlace extends Point {
   name: string;
   detail: string | null;
@@ -228,22 +272,29 @@ interface ShownPlace extends Point {
 }
 
 /**
- * The open place view (#244, as the app's PlaceView): for a place tapped on the map, it becomes the start or destination it was
+ * The open place view (as the app's PlaceView): for a place tapped on the map, it becomes the start or destination it was
  * opened for ([target]); opened from the planning ([planned]) it leads back there. [loading] while the search is asked for more.
  */
 let placeView: { place: ShownPlace; target: Target; loading: boolean; planned: boolean; request: AbortController | null } | null = null;
-/** The place last chosen as destination from a hit or the place view, with its details, for "Ort ansehen" (#228). */
+/** The place last chosen as destination from a hit or the place view, with its details, for "Ort ansehen". */
 let chosenPlace: ShownPlace | null = null;
 
 const shownPlace = (place: Place): ShownPlace => ({
-  name: place.name, lat: place.lat, lon: place.lon, station: isStation(place.category, place.type),
+  name: place.name,
+  lat: place.lat,
+  lon: place.lon,
+  station: isStation(place.category, place.type),
   detail: [place.category ? placeKind(place.category, place.type) : null, place.locality].filter(Boolean).join(" · ") || null,
   ...(place.details ? { details: place.details } : {}),
 });
 
 /** The place as a start or destination, keeping its kind and opening hours for the planning's line and the saved lists. */
 const placeEndpoint = (place: ShownPlace): Endpoint => ({
-  lat: place.lat, lon: place.lon, label: place.name, ...(place.station ? { station: true } : {}), ...(place.detail ? { detail: place.detail } : {}),
+  lat: place.lat,
+  lon: place.lon,
+  label: place.name,
+  ...(place.station ? { station: true } : {}),
+  ...(place.detail ? { detail: place.detail } : {}),
   ...(place.details?.openingHours ? { hours: place.details.openingHours } : {}),
 });
 
@@ -263,11 +314,15 @@ function colour(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
 }
 
-/** The map's own layers: start, destination, place, route or connection, own position (#332). */
-const mapScene = new MapScene(map, () => ({ accent: colour("--accent", "#1f6b4a"), surface: colour("--surface", "#ffffff"), ink: colour("--text", "#111418") }));
+/** The map's own layers: start, destination, place, route or connection, own position. */
+const mapScene = new MapScene(map, () => ({
+  accent: colour("--accent", "#1f6b4a"),
+  surface: colour("--surface", "#ffffff"),
+  ink: colour("--text", "#111418"),
+}));
 
 /**
- * The connection the map shows (#233): the open trip; else, while the list is shown, the row under the pointer or the keyboard,
+ * The connection the map shows: the open trip; else, while the list is shown, the row under the pointer or the keyboard,
  * else the first that runs (as the app's map strip).
  */
 function shownConnection(): Connection | null {
@@ -279,8 +334,11 @@ function shownConnection(): Connection | null {
 /** What the map shows now (scene.ts). */
 function currentScene(): Scene {
   return sceneOf({
-    start: plan.start, destination: plan.destination, place: placeView?.place ?? null,
-    route: plan.mode === "transit" ? null : plan.routes[plan.mode].route, connection: shownConnection(),
+    start: plan.start,
+    destination: plan.destination,
+    place: placeView?.place ?? null,
+    route: plan.mode === "transit" ? null : plan.routes[plan.mode].route,
+    connection: shownConnection(),
     position: position ? { lat: position.latitude, lon: position.longitude, accuracy: position.accuracy } : null,
   });
 }
@@ -291,7 +349,7 @@ function drawOverlays() {
 
 darkScheme.addEventListener("change", () => {
   map.setStyle(worldStyle(origin, darkScheme.matches));
-  // Light line colours get their edge in another case at night (#233).
+  // Light line colours get their edge in another case at night.
   if (transitNow().connections && plan.mode === "transit") showConnections();
   // Place symbols that outlive the style change are redrawn for the new scheme; any other is asked for again.
   for (const [id, kind] of kinds) {
@@ -302,7 +360,7 @@ darkScheme.addEventListener("change", () => {
   if (stop) map.updateImage(STOP_IMAGE, stop);
 });
 
-/** Shows the lines and both chosen points on the map, which lies beside the column or between the bars and never under them (#232). */
+/** Shows the lines and both chosen points on the map, which lies beside the column or between the bars and never under them. */
 function frame() {
   measureBars();
   mapScene.frame(currentScene());
@@ -401,10 +459,14 @@ function showResults(target: Target, text: string, places: Place[]) {
   }
   say(searchMessage, places.length === 1 ? "1 Treffer" : `${places.length} Treffer`);
   for (const place of places) {
-    const hit = button(null,
-      el("span", null, place.name), el("br", null), el("span", "muted", [placeKind(place.category, place.type), place.locality].filter(Boolean).join(" · ")));
+    const hit = button(
+      null,
+      el("span", null, place.name),
+      el("br", null),
+      el("span", "muted", [placeKind(place.category, place.type), place.locality].filter(Boolean).join(" · ")),
+    );
     hit.addEventListener("click", (event) => {
-      // Straight into the planning (#228); the place stays a click away through the line above the answer.
+      // Straight into the planning; the place stays a click away through the line above the answer.
       const chosen = shownPlace(place);
       if (target === "destination") chosenPlace = chosen;
       setEndpoint(target, placeEndpoint(chosen));
@@ -461,8 +523,10 @@ results.addEventListener("keydown", (event) => {
   const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
   if (event.key === "ArrowDown") buttons[Math.min(index + 1, buttons.length - 1)]?.focus();
   else if (event.key === "ArrowUp") (index <= 0 ? inputs[searchTarget] : buttons[index - 1]).focus();
-  else if (event.key === "Escape") { closeResults(); inputs[searchTarget].focus(); }
-  else return;
+  else if (event.key === "Escape") {
+    closeResults();
+    inputs[searchTarget].focus();
+  } else return;
   event.preventDefault();
 });
 
@@ -474,16 +538,22 @@ function planned(): Planned {
   const found = transitNow();
   const street = (mode: Street) => ({ loading: plan.routes[mode].loading, seconds: plan.routes[mode].route?.seconds ?? null });
   return {
-    start: plan.start, destination: plan.destination, editing: plan.editing, mode: plan.mode,
-    placing: placeView !== null, searching: !results.hidden, tripOpen: found.open !== null,
-    destinationIsPlace: placeLike(plan.destination), appPagePublic: APP_PAGE_PUBLIC,
+    start: plan.start,
+    destination: plan.destination,
+    editing: plan.editing,
+    mode: plan.mode,
+    placing: placeView !== null,
+    searching: !results.hidden,
+    tripOpen: found.open !== null,
+    destinationIsPlace: placeLike(plan.destination),
+    appPagePublic: APP_PAGE_PUBLIC,
     answers: { transit: { loading: found.loading, seconds: transitSeconds() }, bicycle: street("bicycle"), car: street("car") },
     carOffered: Boolean(dataStatus?.carArea),
   };
 }
 
 /**
- * Shows the column as the state says (#331): which parts are visible, the header, the mode switch with its durations, the line
+ * Shows the column as the state says: which parts are visible, the header, the mode switch with its durations, the line
  * above the answer and the notes below it. Cheap and without focus changes, so every change of state just calls it; the
  * content of an answer (route steps, connection rows) is drawn by showAnswer.
  */
@@ -527,9 +597,17 @@ function render() {
 
   const street = plan.mode === "transit" ? null : plan.routes[plan.mode];
   const found = transitNow();
-  const answer = answerView(now, street
-    ? { loading: street.loading, failure: street.failure?.failure ?? null, route: street.route !== null, connections: false }
-    : { loading: found.loading, failure: found.failure?.failure ?? null, route: false, connections: (found.connections?.length ?? 0) > 0 });
+  const answer = answerView(
+    now,
+    street
+      ? { loading: street.loading, failure: street.failure?.failure ?? null, route: street.route !== null, connections: false }
+      : {
+          loading: found.loading,
+          failure: found.failure?.failure ?? null,
+          route: false,
+          connections: (found.connections?.length ?? 0) > 0,
+        },
+  );
   routeCard.hidden = !answer.routeCard;
   connectionsCard.hidden = !answer.connectionsCard;
   if (answer.message) showMessage(answer.message);
@@ -541,9 +619,12 @@ function render() {
 function showMessage(message: NonNullable<ReturnType<typeof answerView>["message"]>) {
   const key = JSON.stringify(message);
   if (planMessage.dataset.said === key) return;
-  const action = message.recovery === "retry" ? retryWith(planNow)
-    : message.recovery === "time" ? { label: "Andere Zeit wählen", run: () => openTimeForm(true) }
-    : undefined;
+  const action =
+    message.recovery === "retry"
+      ? retryWith(planNow)
+      : message.recovery === "time"
+        ? { label: "Andere Zeit wählen", run: () => openTimeForm(true) }
+        : undefined;
   say(planMessage, message.text, message.error, action);
   planMessage.dataset.said = key;
 }
@@ -601,14 +682,16 @@ function setEndpoint(target: Target, endpoint: Endpoint) {
     planAll();
     return;
   }
-  // The answers were just dropped: render() inside showAnswer() takes the old durations off the fields (#337).
+  // The answers were just dropped: render() inside showAnswer() takes the old durations off the fields.
   showAnswer();
   say(planMessage, `${plan.selection === "start" ? "Start" : "Ziel"} suchen oder auf die Karte tippen.`);
   if (target === "destination") {
     map.flyTo({ center: [endpoint.lon, endpoint.lat], zoom: Math.max(map.getZoom(), LOCATE_ZOOM) });
     // As in the app: the route starts at the own position, but only once the person has allowed it before.
     navigator.permissions?.query({ name: "geolocation" }).then(
-      (permission) => { if (permission.state === "granted" && !plan.start && plan.destination === endpoint) usePositionAsStart(); },
+      (permission) => {
+        if (permission.state === "granted" && !plan.start && plan.destination === endpoint) usePositionAsStart();
+      },
       () => {},
     );
   }
@@ -627,7 +710,7 @@ function reset() {
   searched = { target: "destination", text: "" };
   say(searchMessage, "");
   say(planMessage, "");
-  // Also the modes lose the closed route's durations (#337).
+  // Also the modes lose the closed route's durations.
   showAnswer();
   showFavorite();
   showShare();
@@ -674,7 +757,7 @@ swapButton.addEventListener("click", () => {
   planAll();
 });
 
-// A click on a named place opens its place view (#244, as the app's #170); anywhere else the point is taken, as a tap in the app.
+// A click on a named place opens its place view (as in the app); anywhere else the point is taken, as a tap in the app.
 map.on("click", (event) => {
   const tapped = tappedPlace(event.point);
   if (tapped) {
@@ -701,18 +784,29 @@ function tappedPlace(point: { x: number; y: number }): { name: string; point: Po
   const layers = PLACE_LAYERS.filter((id) => map.getLayer(id));
   if (!layers.length) return null;
   const reach = 16;
-  const features = map.queryRenderedFeatures([[point.x - reach, point.y - reach], [point.x + reach, point.y + reach]], { layers });
+  const features = map.queryRenderedFeatures(
+    [
+      [point.x - reach, point.y - reach],
+      [point.x + reach, point.y + reach],
+    ],
+    { layers },
+  );
   for (const feature of features) {
     const properties = feature.properties ?? {};
-    const name = ["name", "name:de", "name:latin"].map((key) => properties[key]).find((value) => typeof value === "string" && value.trim() !== "") as string | undefined;
+    const name = ["name", "name:de", "name:latin"]
+      .map((key) => properties[key])
+      .find((value) => typeof value === "string" && value.trim() !== "") as string | undefined;
     if (!name) continue;
     const at = feature.geometry.type === "Point" ? feature.geometry.coordinates : null;
-    return { name: name.trim(), point: at ? { lat: at[1], lon: at[0] } : (({ lat, lng }) => ({ lat, lon: lng }))(map.unproject([point.x, point.y]).wrap()) };
+    return {
+      name: name.trim(),
+      point: at ? { lat: at[1], lon: at[0] } : (({ lat, lng }) => ({ lat, lon: lng }))(map.unproject([point.x, point.y]).wrap()),
+    };
   }
   return null;
 }
 
-// --- The place view (#244, as the app's PlaceSheet after #227 and #228) ----------------------------------------------------
+// --- The place view (as the app's PlaceSheet) ----------------------------------------------------
 
 /**
  * A named place clicked on the map opens the place view at once with what the map knows, its name; the own search is then asked
@@ -722,14 +816,20 @@ function showMapPlace(name: string, point: Point) {
   openPlace({ name, lat: point.lat, lon: point.lon, detail: null, station: false }, plan.selection, false, true);
 }
 
-/** "Ort ansehen" in the planning (#228): the destination's place view, with what it was chosen with; the search adds the rest. */
+/** "Ort ansehen" in the planning: the destination's place view, with what it was chosen with; the search adds the rest. */
 function showDestinationPlace() {
   const destination = plan.destination;
   if (!destination || !placeLike(destination)) return;
-  const known = chosenPlace && chosenPlace.lat === destination.lat && chosenPlace.lon === destination.lon && chosenPlace.name === destination.label
-    ? chosenPlace : null;
+  const known =
+    chosenPlace && chosenPlace.lat === destination.lat && chosenPlace.lon === destination.lon && chosenPlace.name === destination.label
+      ? chosenPlace
+      : null;
   const place: ShownPlace = known ?? {
-    name: destination.label, lat: destination.lat, lon: destination.lon, detail: destination.detail ?? null, station: destination.station === true,
+    name: destination.label,
+    lat: destination.lat,
+    lon: destination.lon,
+    detail: destination.detail ?? null,
+    station: destination.station === true,
     ...(destination.hours ? { details: { openingHours: destination.hours } } : {}),
   };
   openPlace(place, "destination", true, known === null);
@@ -774,7 +874,7 @@ function openPlace(place: ShownPlace, target: Target, planned: boolean, ask: boo
   );
 }
 
-/** The map moves the place into its free part only where the column or the sheet would hide it (#227: never under the sheet). */
+/** The map moves the place into its free part only where the column or the sheet would hide it (never under the sheet). */
 function placeInSight(place: Point) {
   measureBars();
   map.resize();
@@ -807,7 +907,7 @@ function showPlace() {
   placeRows.hidden = detailList.length === 0;
   placeSource.textContent = place.details ? "Angaben laut OpenStreetMap, ohne Gewähr." : "Keine Öffnungszeiten oder Kontaktdaten bekannt.";
   placeSource.hidden = view.loading;
-  // Opened from the planning (#228): the place is the destination already, the button leads back to it.
+  // Opened from the planning: the place is the destination already, the button leads back to it.
   placeRoute.textContent = view.planned ? "Zurück zur Route" : view.target === "start" ? "Als Start wählen" : "Route hierhin";
   showPlaceFavorite();
 }
@@ -905,19 +1005,21 @@ function toggleFavorite(endpoint: Endpoint) {
 }
 
 function showSaved() {
-  favoritesList.replaceChildren(...saved.favorites.map((favorite) => {
-    const remove = button("remove", icon(["path", { d: "M6 6l12 12M18 6L6 18" }]));
-    remove.setAttribute("aria-label", `${favorite.label} aus Favoriten entfernen`);
-    remove.title = "Aus Favoriten entfernen";
-    remove.addEventListener("click", () => {
-      const index = saved.favorites.indexOf(favorite);
-      updateSaved((current) => withoutFavorite(current, favorite));
-      // The focus moves on to the next entry instead of falling back to the page.
-      const buttons = favoritesList.querySelectorAll<HTMLButtonElement>("button.remove");
-      (buttons[Math.min(index, buttons.length - 1)] ?? inputs.destination).focus();
-    });
-    return el("li", null, placeButton(favorite, "favorite"), remove);
-  }));
+  favoritesList.replaceChildren(
+    ...saved.favorites.map((favorite) => {
+      const remove = button("remove", icon(["path", { d: "M6 6l12 12M18 6L6 18" }]));
+      remove.setAttribute("aria-label", `${favorite.label} aus Favoriten entfernen`);
+      remove.title = "Aus Favoriten entfernen";
+      remove.addEventListener("click", () => {
+        const index = saved.favorites.indexOf(favorite);
+        updateSaved((current) => withoutFavorite(current, favorite));
+        // The focus moves on to the next entry instead of falling back to the page.
+        const buttons = favoritesList.querySelectorAll<HTMLButtonElement>("button.remove");
+        (buttons[Math.min(index, buttons.length - 1)] ?? inputs.destination).focus();
+      });
+      return el("li", null, placeButton(favorite, "favorite"), remove);
+    }),
+  );
   recentsList.replaceChildren(...saved.recents.map((recent) => el("li", null, placeButton(recent, "recent"))));
   noFavorites.hidden = saved.favorites.length > 0;
   favoritesList.hidden = saved.favorites.length === 0;
@@ -1035,13 +1137,20 @@ function showNotices() {
   timetableLine.hidden = !timetable || timetable.warning;
   timetableLine.textContent = timetable && !timetable.warning ? timetable.text : "";
   transitNotes.hidden = plan.mode !== "transit";
-  footnote.textContent = plan.mode === "bicycle"
-    ? "Entfernung und Fahrzeit sind Schätzungen."
-    : plan.mode === "car" ? "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
-    : [dataStatus?.transitAttribution ? `${dataStatus.transitAttribution}${dataStatus.feedVersion ? ` · ${dataStatus.feedVersion}` : ""}.` : null,
-      // The source of the rental bicycles, while one is offered.
-      transitNow().rental && dataStatus?.rentalAttribution ? `${dataStatus.rentalAttribution}.` : null,
-    ].filter(Boolean).join(" ");
+  footnote.textContent =
+    plan.mode === "bicycle"
+      ? "Entfernung und Fahrzeit sind Schätzungen."
+      : plan.mode === "car"
+        ? "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
+        : [
+            dataStatus?.transitAttribution
+              ? `${dataStatus.transitAttribution}${dataStatus.feedVersion ? ` · ${dataStatus.feedVersion}` : ""}.`
+              : null,
+            // The source of the rental bicycles, while one is offered.
+            transitNow().rental && dataStatus?.rentalAttribution ? `${dataStatus.rentalAttribution}.` : null,
+          ]
+            .filter(Boolean)
+            .join(" ");
 }
 
 function selectedKind(): TransitTime["kind"] {
@@ -1058,7 +1167,8 @@ function openTimeForm(open: boolean) {
   if (!open) return;
   const time = plan.time;
   const wall = time.kind === "now" ? wallOf(Date.now()) : time.wall;
-  required(timeForm.querySelector<HTMLInputElement>(`input[name=time-kind][value=${time.kind}]`), `time choice "${time.kind}"`).checked = true;
+  required(timeForm.querySelector<HTMLInputElement>(`input[name=time-kind][value=${time.kind}]`), `time choice "${time.kind}"`).checked =
+    true;
   timeDate.value = wall.date;
   timeTime.value = wall.time;
   timeError.hidden = true;
@@ -1110,7 +1220,7 @@ regionalOnlyButton.addEventListener("click", () => {
 });
 
 // --- Planning -----------------------------------------------------------------------------------------------------------
-/** Asks every mode at once for the chosen start and destination (#232, as the app's plan()); the shown one first. */
+/** Asks every mode at once for the chosen start and destination (as the app's plan()); the shown one first. */
 function planAll() {
   if (!plan.start || !plan.destination) return;
   const order: Mode[] = [plan.mode, ...(["transit", "bicycle", "car"] as const).filter((mode) => mode !== plan.mode)];
@@ -1189,10 +1299,12 @@ function showRoute(route: BicycleRoute, now: Date) {
   const steps: RouteStep[] = [...route.steps, { turn: "ARRIVE", street: null, at: last, meters: 0 }];
   stepsList.replaceChildren(
     ...steps.map((step) => {
-      const show = button(null,
+      const show = button(
+        null,
         el("span", null, instruction(step)),
         // What follows the manoeuvre: how far to ride before the next one.
-        step.turn !== "ARRIVE" ? el("span", "muted", distanceLabel(step.meters)) : null);
+        step.turn !== "ARRIVE" ? el("span", "muted", distanceLabel(step.meters)) : null,
+      );
       show.title = "Auf der Karte zeigen";
       show.addEventListener("click", () => map.flyTo({ center: step.at, zoom: Math.max(map.getZoom(), STEP_ZOOM) }));
       return el("li", null, show);
@@ -1251,7 +1363,7 @@ function transitChanged(change: TransitChange) {
 
 /**
  * Bike & Ride and the rental bicycle are asked once for the shown connections, and only while the transit list is shown: the
- * answers for the other modes never trigger them (as the app, #209).
+ * answers for the other modes never trigger them (as the app).
  */
 function suggestAlternatives() {
   if (plan.mode !== "transit") return;
@@ -1260,7 +1372,7 @@ function suggestAlternatives() {
 }
 
 /**
- * The connections as rows with their line bands (#233, the app's #210): Bike & Ride and the rental bicycle at the end of them, a
+ * The connections as rows with their line bands (as in the app): Bike & Ride and the rental bicycle at the end of them, a
  * quiet stand-in while they are asked; or, once one is opened, the trip in its place.
  */
 function showConnections() {
@@ -1272,10 +1384,16 @@ function showConnections() {
     // A live refresh draws the trip anew; the keyboard stays on the same control.
     const controls = () => [...tripSection.querySelectorAll<HTMLElement>("button, a")];
     const focused = controls().indexOf(document.activeElement as HTMLElement);
-    tripSection.replaceChildren(...tripView(open, {
-      reference: transitNow().query?.at ?? 0, dark: darkScheme.matches, openStops: plan.openStops,
-      startName: plan.start?.label ?? "Start", destinationName: plan.destination?.label ?? "Ziel", back: () => closeTrip(),
-    }));
+    tripSection.replaceChildren(
+      ...tripView(open, {
+        reference: transitNow().query?.at ?? 0,
+        dark: darkScheme.matches,
+        openStops: plan.openStops,
+        startName: plan.start?.label ?? "Start",
+        destinationName: plan.destination?.label ?? "Ziel",
+        back: () => closeTrip(),
+      }),
+    );
     if (focused >= 0) controls()[focused]?.focus({ preventScroll: true });
   } else {
     tripSection.replaceChildren();
@@ -1297,8 +1415,13 @@ function showList() {
   const marked = all.length > 1 ? shownConnection() : null;
   const row = (connection: Connection, note: string | null = null) => {
     const item = connectionRow(connection, {
-      reference: found.query?.at ?? 0, shown: connection === marked, liveColumn, dark: darkScheme.matches, note,
-      open: () => openTrip(connection), point: (on) => pointAt(on ? connection : null),
+      reference: found.query?.at ?? 0,
+      shown: connection === marked,
+      liveColumn,
+      dark: darkScheme.matches,
+      note,
+      open: () => openTrip(connection),
+      point: (on) => pointAt(on ? connection : null),
     });
     rows.set(connection, item);
     return item;
@@ -1310,7 +1433,11 @@ function showList() {
   suggestionList.replaceChildren(
     ...(found.askingBikeAndRide ? [pendingRow("Rad + Bahn wird gesucht …")] : bikeAndRide ? [row(bikeAndRide)] : []),
     // No own bicycle is needed, but an account with each system on the way.
-    ...(found.askingRental ? [pendingRow("Leihrad + Bahn wird gesucht …")] : rental ? [row(rental, systems ? `Braucht ein Konto bei ${systems}.` : null)] : []),
+    ...(found.askingRental
+      ? [pendingRow("Leihrad + Bahn wird gesucht …")]
+      : rental
+        ? [row(rental, systems ? `Braucht ein Konto bei ${systems}.` : null)]
+        : []),
   );
   suggestionList.hidden = suggestionList.childElementCount === 0;
   if (focused) rows.get(focused)?.querySelector<HTMLButtonElement>(".row")?.focus({ preventScroll: true });
@@ -1318,8 +1445,13 @@ function showList() {
     const button = pageButtons[direction];
     const busy = found.paging === direction;
     button.disabled = found.paging !== null;
-    button.textContent = busy ? (direction === "earlier" ? "Frühere Verbindungen werden gesucht …" : "Spätere Verbindungen werden gesucht …")
-      : direction === "earlier" ? "Früher" : "Später";
+    button.textContent = busy
+      ? direction === "earlier"
+        ? "Frühere Verbindungen werden gesucht …"
+        : "Spätere Verbindungen werden gesucht …"
+      : direction === "earlier"
+        ? "Früher"
+        : "Später";
   }
   pageButtons.earlier.hidden = connections.length === 0 || trip;
   pageNotices.earlier.hidden ||= trip;
@@ -1400,6 +1532,7 @@ pageButtons.later.addEventListener("click", () => loadMore("later"));
 refreshButton.addEventListener("click", askTransitAgain);
 
 // --- Data status (timetable, live data, attribution) --------------------------------------------------------------------
+// biome-ignore lint/correctness/noUnusedVariables: read by ??= below, so a second call joins the running request.
 let statusRequest: Promise<void> | null = null;
 
 function refreshStatus() {
@@ -1452,7 +1585,9 @@ function startWatching() {
             : "Aktueller Standort gerade nicht ermittelbar. Erneut versuchen – oder Start suchen bzw. auf der Karte antippen.",
         );
       } else if (denied) {
-        showPositionMessage("Der Standort ist nicht freigegeben. Erlaube ihn in den Einstellungen des Browsers oder wähle Orte über die Suche.");
+        showPositionMessage(
+          "Der Standort ist nicht freigegeben. Erlaube ihn in den Einstellungen des Browsers oder wähle Orte über die Suche.",
+        );
       } else if (!position) {
         showPositionMessage("Der Standort ist gerade nicht verfügbar. Bitte gleich noch einmal versuchen oder Orte über die Suche wählen.");
       }
@@ -1488,7 +1623,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) void transitSearch.tick();
 });
 
-// --- First view (#186): where the person is, without asking ------------------------------------------------------------
+// --- First view: where the person is, without asking ------------------------------------------------------------
 // With the position allowed before, the browser's last position (up to a day old) or a new one; otherwise, or when there is
 // none, the city the own service finds for the connection's IP address. Never once the map was moved by hand or something
 // is planned.
@@ -1496,7 +1631,9 @@ const GEOIP_CREDIT = { text: "IP Geolocation by DB-IP", link: "https://db-ip.com
 const AREA_ZOOM = 13;
 const ROUGH_ZOOM = 11;
 let startViewOpen = true;
-map.on("movestart", (event) => { if ((event as { originalEvent?: Event }).originalEvent) startViewOpen = false; });
+map.on("movestart", (event) => {
+  if ((event as { originalEvent?: Event }).originalEvent) startViewOpen = false;
+});
 
 function startAt(point: Point, zoom: number, rough = false) {
   if (!startViewOpen || plan.start || plan.destination) return;
@@ -1506,14 +1643,24 @@ function startAt(point: Point, zoom: number, rough = false) {
 }
 
 async function showWhereThePersonIs() {
-  const rough = () => roughLocation().then((point) => { if (point) startAt(point, ROUGH_ZOOM, true); });
-  const allowed = "geolocation" in navigator && navigator.permissions
-    ? await navigator.permissions.query({ name: "geolocation" }).then((permission) => permission.state === "granted", () => false)
-    : false;
+  const rough = () =>
+    roughLocation().then((point) => {
+      if (point) startAt(point, ROUGH_ZOOM, true);
+    });
+  const allowed =
+    "geolocation" in navigator && navigator.permissions
+      ? await navigator.permissions.query({ name: "geolocation" }).then(
+          (permission) => permission.state === "granted",
+          () => false,
+        )
+      : false;
   if (!allowed) return rough();
   navigator.geolocation.getCurrentPosition(
-    (fix) => startAt({ lat: fix.coords.latitude, lon: fix.coords.longitude }, fix.coords.accuracy > ROUGH_FIX_METRES ? AREA_ZOOM : LOCATE_ZOOM),
-    () => { void rough(); },
+    (fix) =>
+      startAt({ lat: fix.coords.latitude, lon: fix.coords.longitude }, fix.coords.accuracy > ROUGH_FIX_METRES ? AREA_ZOOM : LOCATE_ZOOM),
+    () => {
+      void rough();
+    },
     { maximumAge: 24 * 60 * 60_000, timeout: 10_000 },
   );
 }
@@ -1524,18 +1671,25 @@ let tilesFailed = false;
 map.on("error", (event) => {
   if ((event as { sourceId?: string }).sourceId !== "world") return;
   tilesFailed = true;
-  mapMessage.textContent = navigator.onLine === false
-    ? "Keine Internetverbindung: Die Karte zeigt nur, was schon geladen ist. Suche und Planung gehen wieder, sobald die Verbindung zurück ist."
-    : "Teile der Karte konnten nicht geladen werden. Die Karte versucht es beim Verschieben oder Zoomen erneut; Suche und Planung funktionieren weiter.";
+  mapMessage.textContent =
+    navigator.onLine === false
+      ? "Keine Internetverbindung: Die Karte zeigt nur, was schon geladen ist. Suche und Planung gehen wieder, sobald die Verbindung zurück ist."
+      : "Teile der Karte konnten nicht geladen werden. Die Karte versucht es beim Verschieben oder Zoomen erneut; Suche und Planung funktionieren weiter.";
   mapMessage.hidden = false;
 });
 map.on("data", (event) => {
-  if (!tilesFailed || event.dataType !== "source" || (event as { sourceId?: string }).sourceId !== "world" || !(event as { tile?: unknown }).tile) return;
+  if (
+    !tilesFailed ||
+    event.dataType !== "source" ||
+    (event as { sourceId?: string }).sourceId !== "world" ||
+    !(event as { tile?: unknown }).tile
+  )
+    return;
   tilesFailed = false;
   mapMessage.hidden = true;
 });
 
-// --- Route to the app (#126) ---------------------------------------------------------------------------------------------
+// --- Route to the app ---------------------------------------------------------------------------------------------
 /** The own position as a start; a shared route leaves it out, so the phone starts at its own position instead. */
 const ownPositions = new WeakSet<Endpoint>();
 function ownPosition(fix: GeolocationCoordinates): Endpoint {
@@ -1567,9 +1721,10 @@ function showShare() {
   openAppLink.hidden = !android;
   openAppLink.href = androidIntent(route, origin);
   const start = route.start ? "" : " Start ist dort der eigene Standort, sobald er freigegeben ist.";
-  shareHint.textContent = (android
-    ? "Öffnet die Route in Quervia für Android; ohne App bleibt sie hier."
-    : "Mit der Handykamera scannen: Die Route öffnet sich in Quervia für Android, ohne App hier auf der Website.") + start;
+  shareHint.textContent =
+    (android
+      ? "Öffnet die Route in Quervia für Android; ohne App bleibt sie hier."
+      : "Mit der Handykamera scannen: Die Route öffnet sich in Quervia für Android, ohne App hier auf der Website.") + start;
   copyStatus.textContent = "";
 }
 

@@ -1,4 +1,4 @@
-import { expect, test, type Page, type Request, type Route } from "@playwright/test";
+import { expect, type Page, type Request, type Route, test } from "@playwright/test";
 import { loadOperator } from "../operator";
 import { CAFE, tile } from "./tiles";
 
@@ -15,7 +15,7 @@ async function serveTiles(page: Page) {
 const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
 const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
 
-/** Answers with [list], held back until [until] settles: a late answer comes when the test says so, not after a real wait (#262). */
+/** Answers with [list], held back until [until] settles: a late answer comes when the test says so, not after a real wait. */
 async function places(route: Route, list: unknown[], until?: Promise<unknown>) {
   await until;
   await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ places: list }) });
@@ -52,11 +52,14 @@ const mapState = (page: Page) =>
     return { lat: center.lat, lon: center.lng, zoom: map.getZoom(), moving: map.isMoving() };
   });
 
-/** Start and destination as the map draws them; which ones the state calls for, scene.test.ts checks without a browser (#332). */
+/** Start and destination as the map draws them; which ones the state calls for, scene.test.ts checks without a browser. */
 const renderedEndpoints = (page: Page) =>
   page.evaluate(() => {
     const map = (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map;
-    return map.queryRenderedFeatures({ layers: ["endpoints"] }).map((feature) => feature.properties.kind as string).sort();
+    return map
+      .queryRenderedFeatures({ layers: ["endpoints"] })
+      .map((feature) => feature.properties.kind as string)
+      .sort();
   });
 
 async function settled(page: Page) {
@@ -73,7 +76,7 @@ test("the map draws the app's style from the own origin only", async ({ page, ba
   page.on("request", (request) => {
     const url = request.url();
     if (url.startsWith("blob:") || url.startsWith("data:")) return;
-    if (!url.startsWith(origin + "/")) foreign.push(url);
+    if (!url.startsWith(`${origin}/`)) foreign.push(url);
     if (url.includes("/api/tiles/")) tiles.push(url);
     if (url.includes("/glyphs/")) glyphs.push(url);
   });
@@ -82,7 +85,9 @@ test("the map draws the app's style from the own origin only", async ({ page, ba
   });
   await serveTiles(page);
   await openMap(page);
-  await page.evaluate(() => (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.jumpTo({ center: [6.9583, 50.9413], zoom: 16 }));
+  await page.evaluate(() =>
+    (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.jumpTo({ center: [6.9583, 50.9413], zoom: 16 }),
+  );
 
   // The café from the tile appears with its name and the app's drawn symbol, labels use the bundled glyphs.
   await expect
@@ -93,18 +98,23 @@ test("the map draws the app's style from the own origin only", async ({ page, ba
       }),
     )
     .toContain(CAFE.name);
-  expect(await page.evaluate(() => (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.hasImage("poi-drink"))).toBe(true);
+  expect(
+    await page.evaluate(() => (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.hasImage("poi-drink")),
+  ).toBe(true);
   expect(tiles.length).toBeGreaterThan(0);
   expect(glyphs.length).toBeGreaterThan(0);
   await expect(page.getByText("© OpenMapTiles © OpenStreetMap contributors · ODbL")).toBeVisible();
   await expect(page.locator("#legal-links")).toBeVisible();
-  // No way to the download page while it keeps the tester password (#127).
+  // No way to the download page while it keeps the tester password.
   await expect(page.locator('a[href="/app"]')).toBeHidden();
   expect(foreign).toEqual([]);
   expect(violations).toEqual([]);
 });
 
-for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+for (const viewport of [
+  { width: 1280, height: 800 },
+  { width: 390, height: 844 },
+]) {
   test(`at ${viewport.width} px every map button stays visible and usable`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await serveTiles(page);
@@ -126,13 +136,15 @@ for (const viewport of [{ width: 1280, height: 800 }, { width: 390, height: 844 
   });
 }
 
-/** What the page is drawn with: the app's colours (Theme.kt), Barlow, and edges instead of shadows (#231). */
+/** What the page is drawn with: the app's colours (Theme.kt), Barlow, and edges instead of shadows. */
 async function look(page: Page) {
   // Every cut the page uses, loaded as the page would when it first draws it.
   const loaded = await page.evaluate(() =>
-    Promise.all(["400 16px Barlow", "500 16px Barlow", "600 16px Barlow", "700 16px Barlow", "700 16px 'Barlow Semi Condensed'"].map(
-      async (font) => (await document.fonts.load(font)).length === 1 && document.fonts.check(font),
-    )),
+    Promise.all(
+      ["400 16px Barlow", "500 16px Barlow", "600 16px Barlow", "700 16px Barlow", "700 16px 'Barlow Semi Condensed'"].map(
+        async (font) => (await document.fonts.load(font)).length === 1 && document.fonts.check(font),
+      ),
+    ),
   );
   return page.evaluate((loaded) => {
     // As the browser resolves it, so a shortened #fff reads the same as #ffffff.
@@ -146,7 +158,11 @@ async function look(page: Page) {
       .filter((element) => getComputedStyle(element).boxShadow !== "none")
       .map((element) => element.id || element.className.toString());
     return {
-      ground: token("--ground"), surface: token("--surface"), text: token("--text"), accent: token("--accent"), edge: token("--edge"),
+      ground: token("--ground"),
+      surface: token("--surface"),
+      text: token("--text"),
+      accent: token("--accent"),
+      edge: token("--edge"),
       font: getComputedStyle(document.body).fontFamily,
       figures: getComputedStyle(document.body).fontVariantNumeric,
       fonts: loaded,
@@ -162,7 +178,7 @@ async function look(page: Page) {
   }, loaded);
 }
 
-test("imprint and privacy page are one click away from the start view and the download page (#127)", async ({ page }) => {
+test("imprint and privacy page are one click away from the start view and the download page", async ({ page }) => {
   await openMap(page);
   const start = page.locator("#legal-links");
   await expect(start.getByRole("link", { name: "Impressum" })).toBeVisible();
@@ -192,8 +208,14 @@ test("the page wears the app's colours, Barlow from the own origin and edges ins
   await page.keyboard.press("Tab");
   const seen = await look(page);
   expect(seen).toMatchObject({
-    ground: "rgb(239, 239, 235)", surface: "rgb(255, 255, 255)", text: "rgb(17, 20, 24)", accent: "rgb(17, 20, 24)", edge: "rgb(195, 198, 193)",
-    figures: "tabular-nums", fonts: [true, true, true, true, true], panelEdge: "rgb(195, 198, 193)",
+    ground: "rgb(239, 239, 235)",
+    surface: "rgb(255, 255, 255)",
+    text: "rgb(17, 20, 24)",
+    accent: "rgb(17, 20, 24)",
+    edge: "rgb(195, 198, 193)",
+    figures: "tabular-nums",
+    fonts: [true, true, true, true, true],
+    panelEdge: "rgb(195, 198, 193)",
     shadows: [],
   });
   expect(seen.font).toMatch(/^Barlow,/);
@@ -207,8 +229,14 @@ test.describe("in dark mode", () => {
     await openMap(page);
     await page.keyboard.press("Tab");
     expect(await look(page)).toMatchObject({
-      ground: "rgb(16, 19, 22)", surface: "rgb(32, 37, 43)", text: "rgb(241, 242, 243)", accent: "rgb(241, 242, 243)", edge: "rgb(74, 81, 91)",
-      panelEdge: "rgb(74, 81, 91)", focus: { width: "2px", offset: "2px", colour: "rgb(241, 242, 243)" }, shadows: [],
+      ground: "rgb(16, 19, 22)",
+      surface: "rgb(32, 37, 43)",
+      text: "rgb(241, 242, 243)",
+      accent: "rgb(241, 242, 243)",
+      edge: "rgb(74, 81, 91)",
+      panelEdge: "rgb(74, 81, 91)",
+      focus: { width: "2px", offset: "2px", colour: "rgb(241, 242, 243)" },
+      shadows: [],
     });
   });
 
@@ -230,7 +258,7 @@ test.describe("search", () => {
       return places(route, [DOM, ZOO]);
     });
     await serveTiles(page);
-    // The page's own clock: the pause after typing passes at once, not by waiting (#262).
+    // The page's own clock: the pause after typing passes at once, not by waiting.
     await page.clock.install();
     await openMap(page);
     const search = page.getByRole("searchbox", { name: "Wohin?" });
@@ -314,7 +342,13 @@ test.describe("search", () => {
     let calls = 0;
     await page.route("**/api/search", (route) => {
       calls++;
-      if (calls === 1) return route.fulfill({ status: 429, headers: { "Retry-After": "7" }, contentType: "application/json", body: '{"error":"rate_limited"}' });
+      if (calls === 1)
+        return route.fulfill({
+          status: 429,
+          headers: { "Retry-After": "7" },
+          contentType: "application/json",
+          body: '{"error":"rate_limited"}',
+        });
       return places(route, [DOM]);
     });
     await openMap(page);
@@ -371,10 +405,12 @@ test.describe("own position", () => {
     expect(await page.evaluate(() => (window as unknown as { watches: number }).watches)).toBe(0);
 
     await page.getByRole("button", { name: "Mein Standort" }).click();
-    await expect.poll(async () => {
-      const view = await mapState(page);
-      return !view.moving && Math.abs(view.lat - 50.7374) < 0.001 && Math.abs(view.lon - 7.0982) < 0.001;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const view = await mapState(page);
+        return !view.moving && Math.abs(view.lat - 50.7374) < 0.001 && Math.abs(view.lon - 7.0982) < 0.001;
+      })
+      .toBe(true);
     expect((await mapState(page)).zoom).toBeGreaterThanOrEqual(15);
 
     await page.getByRole("searchbox", { name: "Wohin?" }).fill("Kölner");
@@ -383,22 +419,26 @@ test.describe("own position", () => {
   });
 });
 
-// --- First view (#186) -------------------------------------------------------------------------------------------------
+// --- First view -------------------------------------------------------------------------------------------------
 // Public places only: Berlin's centre stands in for the city of the connection, Bonn's main station for a position.
 
-const near = (view: { lat: number; lon: number }, lat: number, lon: number) => Math.abs(view.lat - lat) < 0.001 && Math.abs(view.lon - lon) < 0.001;
+const near = (view: { lat: number; lon: number }, lat: number, lon: number) =>
+  Math.abs(view.lat - lat) < 0.001 && Math.abs(view.lon - lon) < 0.001;
 
 test.describe("first view without the own position", () => {
   test.use({ permissions: [] });
 
   test("opens on the city the own service finds for the connection and names DB-IP", async ({ page }) => {
     await page.route("**/api/locate", (route) =>
-      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: { lat: 52.52, lon: 13.4 } }) }));
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: { lat: 52.52, lon: 13.4 } }) }),
+    );
     await openMap(page);
-    await expect.poll(async () => {
-      const view = await mapState(page);
-      return near(view, 52.52, 13.4) && Math.abs(view.zoom - 11) < 0.01;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const view = await mapState(page);
+        return near(view, 52.52, 13.4) && Math.abs(view.zoom - 11) < 0.01;
+      })
+      .toBe(true);
     await expect(page.locator(".maplibregl-ctrl-attrib")).toContainText("IP Geolocation by DB-IP");
   });
 
@@ -407,7 +447,8 @@ test.describe("first view without the own position", () => {
     const asked = new Promise<void>((resolve) => {
       void page.route("**/api/locate", (route) => {
         resolve();
-        answer = () => void route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: { lat: 52.52, lon: 13.4 } }) });
+        answer = () =>
+          void route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: { lat: 52.52, lon: 13.4 } }) });
       });
     });
     await openMap(page);
@@ -430,7 +471,9 @@ test.describe("first view without the own position", () => {
   });
 
   test("keeps the default view when the service has no place", async ({ page }) => {
-    await page.route("**/api/locate", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: null }) }));
+    await page.route("**/api/locate", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: null }) }),
+    );
     const answered = page.waitForResponse("**/api/locate");
     await openMap(page);
     await answered;
@@ -444,12 +487,16 @@ test.describe("first view with the own position allowed before", () => {
 
   test("opens at the position at street level without asking the service", async ({ page }) => {
     const locates: string[] = [];
-    page.on("request", (request) => { if (request.url().endsWith("/api/locate")) locates.push(request.url()); });
+    page.on("request", (request) => {
+      if (request.url().endsWith("/api/locate")) locates.push(request.url());
+    });
     await openMap(page);
-    await expect.poll(async () => {
-      const view = await mapState(page);
-      return near(view, 50.7323, 7.0982) && view.zoom >= 15;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const view = await mapState(page);
+        return near(view, 50.7323, 7.0982) && view.zoom >= 15;
+      })
+      .toBe(true);
     expect(locates).toEqual([]);
   });
 });
@@ -464,10 +511,15 @@ test.describe("own position refused", () => {
   });
 });
 
-// --- Bicycle route (#123) ----------------------------------------------------------------------------------------------
+// --- Bicycle route ----------------------------------------------------------------------------------------------
 
 const ROUTE = {
-  coordinates: [[6.9739, 50.9584], [6.965, 50.95], [6.96, 50.945], [6.9583, 50.9413]],
+  coordinates: [
+    [6.9739, 50.9584],
+    [6.965, 50.95],
+    [6.96, 50.945],
+    [6.9583, 50.9413],
+  ],
   meters: 3412,
   seconds: 721,
   steps: [
@@ -483,14 +535,26 @@ interface RouteBody {
 }
 
 /** Answers POST /api/route with [answer] for each request and keeps what the page sent; an answer with [until] waits for it. */
-async function routes(page: Page, answer: (body: RouteBody, call: number, request: Request) => { status?: number; body: unknown; headers?: Record<string, string>; until?: Promise<unknown> }) {
+async function routes(
+  page: Page,
+  answer: (
+    body: RouteBody,
+    call: number,
+    request: Request,
+  ) => { status?: number; body: unknown; headers?: Record<string, string>; until?: Promise<unknown> },
+) {
   const bodies: RouteBody[] = [];
   await page.route("**/api/route", async (route) => {
     const body = route.request().postDataJSON() as RouteBody;
     bodies.push(body);
     const reply = answer(body, bodies.length, route.request());
     await reply.until;
-    await route.fulfill({ status: reply.status ?? 200, headers: reply.headers, contentType: "application/json", body: JSON.stringify(reply.body) });
+    await route.fulfill({
+      status: reply.status ?? 200,
+      headers: reply.headers,
+      contentType: "application/json",
+      body: JSON.stringify(reply.body),
+    });
   });
   return bodies;
 }
@@ -503,7 +567,7 @@ async function searchPlaces(page: Page) {
 }
 
 async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  // With both points chosen the header stands in for the fields; it opens them again (#232).
+  // With both points chosen the header stands in for the fields; it opens them again.
   const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
   if (await header.isVisible()) await header.click();
   await page.getByRole("searchbox", { name: field }).fill(text);
@@ -514,7 +578,9 @@ async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: 
 const layerOrder = (page: Page) =>
   page.evaluate(() => {
     const map = (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map;
-    return map.getStyle().layers.map((layer) => ({ id: layer.id, type: layer.type, source: "source" in layer ? String(layer.source) : "" }));
+    return map
+      .getStyle()
+      .layers.map((layer) => ({ id: layer.id, type: layer.type, source: "source" in layer ? String(layer.source) : "" }));
   });
 
 const routeDrawn = (page: Page) =>
@@ -523,18 +589,29 @@ const routeDrawn = (page: Page) =>
     return map.queryRenderedFeatures({ layers: ["route"] }).length > 0;
   });
 
-/** Where start and destination are on the map, its size, and whatever part of the planning column lies over it (#232). */
+/** Where start and destination are on the map, its size, and whatever part of the planning column lies over it. */
 const layout = (page: Page, start: [number, number], destination: [number, number]) =>
-  page.evaluate(([a, b]) => {
-    const map = (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map;
-    const box = map.getContainer().getBoundingClientRect();
-    const covering = [...document.querySelectorAll<HTMLElement>(".panel, .bar, .modes, .content")]
-      .filter((element) => element.offsetParent !== null || getComputedStyle(element).position === "fixed")
-      .map((element) => element.getBoundingClientRect())
-      .filter((r) => r.width > 0 && r.height > 0 && r.left < box.right - 1 && box.left < r.right - 1 && r.top < box.bottom - 1 && box.top < r.bottom - 1)
-      .map((r) => `${r.left},${r.top},${r.right},${r.bottom}`);
-    return { points: [map.project(a), map.project(b)].map(({ x, y }) => ({ x, y })), width: box.width, height: box.height, covering };
-  }, [start, destination] as const);
+  page.evaluate(
+    ([a, b]) => {
+      const map = (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map;
+      const box = map.getContainer().getBoundingClientRect();
+      const covering = [...document.querySelectorAll<HTMLElement>(".panel, .bar, .modes, .content")]
+        .filter((element) => element.offsetParent !== null || getComputedStyle(element).position === "fixed")
+        .map((element) => element.getBoundingClientRect())
+        .filter(
+          (r) =>
+            r.width > 0 &&
+            r.height > 0 &&
+            r.left < box.right - 1 &&
+            box.left < r.right - 1 &&
+            r.top < box.bottom - 1 &&
+            box.top < r.bottom - 1,
+        )
+        .map((r) => `${r.left},${r.top},${r.right},${r.bottom}`);
+      return { points: [map.project(a), map.project(b)].map(({ x, y }) => ({ x, y })), width: box.width, height: box.height, covering };
+    },
+    [start, destination] as const,
+  );
 
 function inFreeView(view: Awaited<ReturnType<typeof layout>>) {
   // The map lies beside the column or between the bars, never under them, so a point on the map is a point in sight.
@@ -559,7 +636,7 @@ test.describe("bicycle route", () => {
     expect(bodies).toEqual([]);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
 
-    // Both chosen: the fields give way to the header with the destination and "von …" (#232).
+    // Both chosen: the fields give way to the header with the destination and "von …".
     await expect(page.locator("#route-title")).toHaveText("Kölner Dom");
     await expect(page.locator("#route-from")).toHaveText("von Kölner Zoo");
     await expect(page.getByRole("searchbox")).toHaveCount(0);
@@ -580,15 +657,21 @@ test.describe("bicycle route", () => {
     await expect.poll(() => renderedEndpoints(page)).toEqual(["destination", "start"]);
     inFreeView(await layout(page, [ZOO.lon, ZOO.lat], [DOM.lon, DOM.lat]));
     // The route lies below the map's names, so it cuts no letters out of them; start and destination lie above them, and the
-    // names keep out of their way (#280, #284).
+    // names keep out of their way.
     const order = await layerOrder(page);
     const firstName = order.findIndex((layer) => layer.type === "symbol" && !layer.id.endsWith("-room"));
     for (const id of ["route-casing", "route", "route-walk", "transfer-edge", "transfer", "stops-ridden"]) {
-      expect(order.findIndex((layer) => layer.id === id), id).toBeLessThan(firstName);
+      expect(
+        order.findIndex((layer) => layer.id === id),
+        id,
+      ).toBeLessThan(firstName);
     }
     const lastOfTheMap = order.map((layer) => layer.source).lastIndexOf("world");
     for (const id of ["endpoints", "endpoints-room", "position", "position-room"]) {
-      expect(order.findIndex((layer) => layer.id === id), id).toBeGreaterThan(lastOfTheMap);
+      expect(
+        order.findIndex((layer) => layer.id === id),
+        id,
+      ).toBeGreaterThan(lastOfTheMap);
     }
 
     // A turn in the list shows its place on the map.
@@ -599,7 +682,7 @@ test.describe("bicycle route", () => {
     expect(view.zoom).toBeGreaterThanOrEqual(17);
   });
 
-  test("with reduced motion a turn in the list moves the map at once, without a flight (#333)", async ({ page }) => {
+  test("with reduced motion a turn in the list moves the map at once, without a flight", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await searchPlaces(page);
     await routes(page, () => ({ body: ROUTE }));
@@ -621,17 +704,44 @@ test.describe("bicycle route", () => {
 
   test("by car the tab appears where the service plans cars, and the turns name the motorway signs", async ({ page }) => {
     await page.clock.setFixedTime(new Date("2026-11-26T21:00:00Z"));
-    await page.route("**/api/status", (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({
-      maintenance: false, realtime: false, release: { id: "r", planningAreas: { search: "Deutschland", bicycle: "Deutschland", car: "Deutschland", transit: "Deutschland" } },
-    }) }));
+    await page.route("**/api/status", (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({
+          maintenance: false,
+          realtime: false,
+          release: {
+            id: "r",
+            planningAreas: { search: "Deutschland", bicycle: "Deutschland", car: "Deutschland", transit: "Deutschland" },
+          },
+        }),
+      }),
+    );
     await searchPlaces(page);
-    const bodies = await routes(page, (body) => ({ body: (body as RouteBody & { mode?: string }).mode === "car" ? {
-      coordinates: ROUTE.coordinates, meters: 553400, seconds: 18834, steps: [
-        { turn: "DEPART", street: null, ref: "A 59", at: [6.9739, 50.9584], meters: 9000 },
-        { turn: "KEEP_RIGHT", street: null, at: [6.965, 50.95], meters: 540000, ref: "A 560", towards: "Köln, Frankfurt am Main, Siegburg, Sankt Augustin",
-          towardsRef: "A 3", junction: "Kreuz Bonn/Siegburg" },
-        { turn: "KEEP_LEFT", street: null, at: [6.96, 50.945], meters: 4000, towards: "Wörnitz; Weltringen", junction: "Wörnitz" },
-      ] } : ROUTE }));
+    const bodies = await routes(page, (body) => ({
+      body:
+        (body as RouteBody & { mode?: string }).mode === "car"
+          ? {
+              coordinates: ROUTE.coordinates,
+              meters: 553400,
+              seconds: 18834,
+              steps: [
+                { turn: "DEPART", street: null, ref: "A 59", at: [6.9739, 50.9584], meters: 9000 },
+                {
+                  turn: "KEEP_RIGHT",
+                  street: null,
+                  at: [6.965, 50.95],
+                  meters: 540000,
+                  ref: "A 560",
+                  towards: "Köln, Frankfurt am Main, Siegburg, Sankt Augustin",
+                  towardsRef: "A 3",
+                  junction: "Kreuz Bonn/Siegburg",
+                },
+                { turn: "KEEP_LEFT", street: null, at: [6.96, 50.945], meters: 4000, towards: "Wörnitz; Weltringen", junction: "Wörnitz" },
+              ],
+            }
+          : ROUTE,
+    }));
     await serveTiles(page);
     await openMap(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
@@ -650,7 +760,9 @@ test.describe("bicycle route", () => {
       /^Links halten Richtung Wörnitz, Weltringen – Ausfahrt Wörnitz\s*4,0 km$/,
       /^Ziel erreicht$/,
     ]);
-    await expect(page.locator("#footnote")).toHaveText("Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen.");
+    await expect(page.locator("#footnote")).toHaveText(
+      "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen.",
+    );
     expect(bodies.map((body) => (body as RouteBody & { mode?: string }).mode ?? "bicycle")).toEqual(["bicycle", "car"]);
     await expect.poll(() => routeDrawn(page)).toBe(true);
 
@@ -678,13 +790,16 @@ test.describe("bicycle route", () => {
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await settled(page);
 
-    // A point of the page on the map, which begins beside the column (#232).
+    // A point of the page on the map, which begins beside the column.
     const at = async (x: number, y: number) =>
-      page.evaluate(([px, py]) => {
-        const map = (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map;
-        const box = map.getContainer().getBoundingClientRect();
-        return map.unproject([px - box.left, py - box.top]);
-      }, [x, y] as const);
+      page.evaluate(
+        ([px, py]) => {
+          const map = (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map;
+          const box = map.getContainer().getBoundingClientRect();
+          return map.unproject([px - box.left, py - box.top]);
+        },
+        [x, y] as const,
+      );
     const first = await at(900, 300);
     await page.mouse.click(900, 300);
     await expect.poll(() => bodies.length).toBe(1);
@@ -706,7 +821,14 @@ test.describe("bicycle route", () => {
 
   test("frames both chosen points even where the route begins away from them", async ({ page }) => {
     // GraphHopper starts and ends on the nearest way; here that lies a few hundred metres from both chosen places.
-    const beside = { ...ROUTE, coordinates: [[6.968, 50.955], [6.965, 50.95], [6.961, 50.944]] };
+    const beside = {
+      ...ROUTE,
+      coordinates: [
+        [6.968, 50.955],
+        [6.965, 50.95],
+        [6.961, 50.944],
+      ],
+    };
     await searchPlaces(page);
     await routes(page, () => ({ body: beside }));
     await serveTiles(page);
@@ -762,7 +884,7 @@ test.describe("bicycle route", () => {
     await expect.poll(() => renderedEndpoints(page)).toEqual([]);
   });
 
-  test("after closing the route the modes show no durations of the old one (#337)", async ({ page }) => {
+  test("after closing the route the modes show no durations of the old one", async ({ page }) => {
     await searchPlaces(page);
     await routes(page, () => ({ body: ROUTE }));
     await openMap(page);
@@ -787,9 +909,11 @@ test.describe("bicycle route", () => {
     await openMap(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
-    await expect(page.getByText(
-      "Das Ziel liegt außerhalb des Gebiets Deutschland, in dem der eigene Dienst bisher Fahrradrouten planen kann. Ziel im Planungsgebiet suchen oder auf der Karte antippen.",
-    )).toBeVisible();
+    await expect(
+      page.getByText(
+        "Das Ziel liegt außerhalb des Gebiets Deutschland, in dem der eigene Dienst bisher Fahrradrouten planen kann. Ziel im Planungsgebiet suchen oder auf der Karte antippen.",
+      ),
+    ).toBeVisible();
     // Asking again unchanged cannot help.
     await expect(page.getByRole("button", { name: "Erneut versuchen" })).toHaveCount(0);
 
@@ -809,19 +933,26 @@ test.describe("bicycle route", () => {
     await openMap(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
-    await expect(page.getByText("Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen.")).toBeVisible();
+    await expect(
+      page.getByText("Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen."),
+    ).toBeVisible();
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
-    await expect(page.getByText(/^Der Start liegt außerhalb des Gebiets, in dem der eigene Dienst bisher Fahrradrouten planen kann\./)).toBeVisible();
+    await expect(
+      page.getByText(/^Der Start liegt außerhalb des Gebiets, in dem der eigene Dienst bisher Fahrradrouten planen kann\./),
+    ).toBeVisible();
     await expect(page.getByRole("region", { name: "Fahrradroute" })).toBeHidden();
   });
 
   test("a slowed-down, switching or broken service is explained and the retry plans the route", async ({ page }) => {
     await searchPlaces(page);
     await routes(page, (_, call) =>
-      call === 1 ? { status: 429, headers: { "Retry-After": "3" }, body: { error: "rate_limited" } }
-      : call === 2 ? { status: 503, body: { error: "maintenance" } }
-      : call === 3 ? { status: 502, body: { error: "upstream" } }
-      : { body: ROUTE },
+      call === 1
+        ? { status: 429, headers: { "Retry-After": "3" }, body: { error: "rate_limited" } }
+        : call === 2
+          ? { status: 503, body: { error: "maintenance" } }
+          : call === 3
+            ? { status: 502, body: { error: "upstream" } }
+            : { body: ROUTE },
     );
     await openMap(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
@@ -923,7 +1054,9 @@ test.describe("map data", () => {
     await expect(page.getByRole("searchbox", { name: "Wohin?" })).toBeEditable();
 
     failing = false;
-    await page.evaluate(() => (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.jumpTo({ center: [6.9583, 50.9413], zoom: 12 }));
+    await page.evaluate(() =>
+      (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.jumpTo({ center: [6.9583, 50.9413], zoom: 12 }),
+    );
     await expect(notice).toBeHidden();
   });
 });

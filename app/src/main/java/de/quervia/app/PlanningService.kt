@@ -1,13 +1,15 @@
 package de.quervia.app
 
+import java.net.HttpURLConnection
+import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URI
 
 data class MapPoint(val latitude: Double, val longitude: Double) {
-    init { require(latitude.isFinite() && latitude in -90.0..90.0 && longitude.isFinite() && longitude in -180.0..180.0) }
+    init {
+        require(latitude.isFinite() && latitude in -90.0..90.0 && longitude.isFinite() && longitude in -180.0..180.0)
+    }
 }
 
 /**
@@ -17,17 +19,36 @@ data class MapPoint(val latitude: Double, val longitude: Double) {
 data class BicycleRoute(val points: List<MapPoint>, val meters: Double, val seconds: Double, val steps: List<RouteStep> = emptyList())
 
 /** [station] marks a railway station: transit is then planned from its train stop rather than from the point on the map. */
-data class Place(val name: String, val locality: String?, val kind: String?, val point: MapPoint, val station: Boolean = false,
-                 val details: PlaceDetails? = null) {
-    /** [Endpoint.detail] keeps kind and place, so the search can show them for saved destinations too (#226). */
-    fun endpoint() = Endpoint(point, name, station, details?.openingHours, detail = listOfNotNull(kind, locality).joinToString(" · ").ifEmpty { null })
+data class Place(
+    val name: String,
+    val locality: String?,
+    val kind: String?,
+    val point: MapPoint,
+    val station: Boolean = false,
+    val details: PlaceDetails? = null
+) {
+    /** [Endpoint.detail] keeps kind and place, so the search can show them for saved destinations too. */
+    fun endpoint() = Endpoint(
+        point,
+        name,
+        station,
+        details?.openingHours,
+        detail = listOfNotNull(kind, locality).joinToString(" · ").ifEmpty {
+            null
+        }
+    )
 }
 
 /**
- * What OSM knows about a place beyond its name (#170), as far as the own search has it. [wheelchair] is "yes", "limited"
+ * What OSM knows about a place beyond its name, as far as the own search has it. [wheelchair] is "yes", "limited"
  * or "no"; [website] is always http or https, checked by the gateway and again here.
  */
-data class PlaceDetails(val openingHours: String? = null, val phone: String? = null, val website: String? = null, val wheelchair: String? = null) {
+data class PlaceDetails(
+    val openingHours: String? = null,
+    val phone: String? = null,
+    val website: String? = null,
+    val wheelchair: String? = null
+) {
     val empty get() = openingHours == null && phone == null && website == null && wheelchair == null
 }
 
@@ -35,7 +56,9 @@ fun placeDetails(json: JSONObject?): PlaceDetails? {
     json ?: return null
     fun text(key: String, limit: Int) = json.optString(key).trim().takeIf { it.isNotEmpty() && it.length <= limit && it.none(Char::isISOControl) }
     val website = text("website", 255)?.takeIf { url ->
-        runCatching { URI(url) }.getOrNull()?.let { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() && it.userInfo == null } == true
+        runCatching {
+            URI(url)
+        }.getOrNull()?.let { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() && it.userInfo == null } == true
     }
     val phone = text("phone", 40)?.takeIf { Regex("""\+?[0-9][0-9 ()/.\-]{2,30}""").matches(it) }
     val wheelchair = text("wheelchair", 10)?.takeIf { it in setOf("yes", "limited", "no") }
@@ -46,43 +69,74 @@ fun placeDetails(json: JSONObject?): PlaceDetails? {
 interface PlanningService {
     val mapStyle: String
     suspend fun search(query: String): List<Place>
+
     /** Places near [near] rank first; services without that preference answer as for the query alone. */
     suspend fun search(query: String, near: MapPoint?): List<Place> = search(query)
+
     /** The search entry of a place tapped on the map, by its [name] near its symbol at [point]; null when the search has none. */
     suspend fun place(name: String, point: MapPoint): Place? = null
     suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute
+
     /** By car on the own service's roads, without live traffic. */
     suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute = throw PlanningException(NO_CAR_SERVICE)
+
     /**
      * Up to three scheduled connections departing at or after [time], or with [arriveBy] arriving at or before it.
      * [time] is one instant; it is requested as a local time in [PlanningZone].
      */
-    suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: java.time.ZonedDateTime, arriveBy: Boolean): List<TransitConnection> =
-        throw PlanningException("ÖPNV ist an diesem Dienst nicht verfügbar.")
+    suspend fun transitConnections(
+        start: MapPoint,
+        destination: MapPoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean
+    ): List<TransitConnection> = throw PlanningException("ÖPNV ist an diesem Dienst nicht verfügbar.")
+
     /** As above; a service that knows stations is told which endpoint is one. [regionalOnly] leaves out what a Deutschlandticket does not cover. */
-    suspend fun transitConnections(start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean,
-                                   regionalOnly: Boolean = false): List<TransitConnection> =
-        transitConnections(start.point, destination.point, time, arriveBy)
+    suspend fun transitConnections(
+        start: Endpoint,
+        destination: Endpoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean,
+        regionalOnly: Boolean = false
+    ): List<TransitConnection> = transitConnections(start.point, destination.point, time, arriveBy)
+
     /** Like [transitConnections], but by bicycle to the first stop instead of on foot; the bicycle stays there (Bike & Ride). */
-    suspend fun bikeAndRideConnections(start: MapPoint, destination: MapPoint, time: java.time.ZonedDateTime, arriveBy: Boolean): List<TransitConnection> =
-        throw PlanningException("Rad + ÖPNV ist an diesem Dienst nicht verfügbar.")
+    suspend fun bikeAndRideConnections(
+        start: MapPoint,
+        destination: MapPoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean
+    ): List<TransitConnection> = throw PlanningException("Rad + ÖPNV ist an diesem Dienst nicht verfügbar.")
+
     /** As above; a destination that is a station is named as one. */
-    suspend fun bikeAndRideConnections(start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean,
-                                       regionalOnly: Boolean = false): List<TransitConnection> =
-        bikeAndRideConnections(start.point, destination.point, time, arriveBy)
+    suspend fun bikeAndRideConnections(
+        start: Endpoint,
+        destination: Endpoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean,
+        regionalOnly: Boolean = false
+    ): List<TransitConnection> = bikeAndRideConnections(start.point, destination.point, time, arriveBy)
+
     /**
-     * Like [transitConnections], but also with a rental bicycle to the first stop and from the last one (#78); only services whose
+     * Like [transitConnections], but also with a rental bicycle to the first stop and from the last one; only services whose
      * [DataStatus.rental] is set plan it.
      */
-    suspend fun rentalConnections(start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean,
-                                  regionalOnly: Boolean = false): List<TransitConnection> =
-        throw PlanningException(NO_RENTAL_SERVICE)
+    suspend fun rentalConnections(
+        start: Endpoint,
+        destination: Endpoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean,
+        regionalOnly: Boolean = false
+    ): List<TransitConnection> = throw PlanningException(NO_RENTAL_SERVICE)
+
     /** Live state of the rides of a guided connection, in the same order; refused when the service has none. */
     suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> = throw PlanningException("Kein Live-Stand verfügbar.")
+
     /** The service's data stand, or null when it cannot say; then the app makes no claim about it. */
     suspend fun dataStatus(): DataStatus? = null
+
     /**
-     * The city the service places this connection in by its IP address (#186), for the map's first view without a known
+     * The city the service places this connection in by its IP address, for the map's first view without a known
      * position; null when it cannot say. Only a rough guess: the service looks the address up in its own table.
      */
     suspend fun roughLocation(): MapPoint? = null
@@ -108,9 +162,9 @@ data class DataStatus(
     val carArea: String? = null,
     /** The active data marks long-distance trains, so transit can be planned without them. */
     val regionalOnly: Boolean = false,
-    /** The service plans with rental bicycles (#78); [rentalAttribution] names their source. */
+    /** The service plans with rental bicycles; [rentalAttribution] names their source. */
     val rental: Boolean = false,
-    val rentalAttribution: String? = null,
+    val rentalAttribution: String? = null
 )
 
 /** One line on how far the own service reaches compared with the world map; it names only what the service states. */
@@ -141,10 +195,12 @@ const val NO_CONNECTION = "Keine ÖPNV-Verbindung für diese Punkte zur gewählt
 const val NO_REGIONAL_CONNECTION = "Nur mit Nahverkehr keine Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder „Nur Nahverkehr“ ausschalten."
 const val NO_REGIONAL_SERVICE = "Der eigene Dienst kann gerade nicht nur mit Nahverkehr planen. „Nur Nahverkehr“ ausschalten, um alle Verbindungen zu sehen."
 const val MAINTENANCE = "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. Start, Ziel und Zeit bleiben erhalten – bitte in ein paar Minuten erneut versuchen."
+
 // Bike & Ride is only a suggestion beside transit; these refusals leave it out and are never shown.
 const val NO_BIKE_AND_RIDE_SERVICE = "Der eigene Dienst plant Rad + ÖPNV noch nicht."
 const val NO_BIKE_AND_RIDE = "Keine Verbindung mit Rad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
 const val CYCLING_FASTER = "Mit dem Rad direkt bist du schneller am Ziel"
+
 // Rental bicycles are only a suggestion as well; these refusals are never shown either.
 const val NO_RENTAL_SERVICE = "Der eigene Dienst plant gerade nicht mit Leihrädern."
 const val NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
@@ -170,13 +226,24 @@ internal fun rateLimited(retryAfter: String?): String {
  */
 internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException = when (answer?.optString("error")) {
     "outside_area" -> {
-        val points = answer.optJSONArray("points")?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
+        val points = answer.optJSONArray(
+            "points"
+        )?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
         val name = answer.optString("area").trim().takeIf { !answer.isNull("area") && it.isNotEmpty() && it.length <= 60 }
         val area = "außerhalb des Gebiets${name?.let { " $it" }.orEmpty()}, in dem der eigene Dienst bisher $planning kann"
         when {
-            "start" in points && "destination" in points -> PlanningException("Start und Ziel liegen $area. Beide im Planungsgebiet suchen oder auf der Karte antippen.", Recovery.CHANGE_START)
-            "start" in points -> PlanningException("Der Start liegt $area. Start im Planungsgebiet suchen oder auf der Karte antippen.", Recovery.CHANGE_START)
-            "destination" in points -> PlanningException("Das Ziel liegt $area. Ziel im Planungsgebiet suchen oder auf der Karte antippen.", Recovery.CHANGE_DESTINATION)
+            "start" in points && "destination" in points -> PlanningException(
+                "Start und Ziel liegen $area. Beide im Planungsgebiet suchen oder auf der Karte antippen.",
+                Recovery.CHANGE_START
+            )
+            "start" in points -> PlanningException(
+                "Der Start liegt $area. Start im Planungsgebiet suchen oder auf der Karte antippen.",
+                Recovery.CHANGE_START
+            )
+            "destination" in points -> PlanningException(
+                "Das Ziel liegt $area. Ziel im Planungsgebiet suchen oder auf der Karte antippen.",
+                Recovery.CHANGE_DESTINATION
+            )
             else -> nothing
         }
     }
@@ -185,14 +252,19 @@ internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, plann
             val array = answer.getJSONArray("serviceDays")
             java.time.LocalDate.parse(array.getString(0)) to java.time.LocalDate.parse(array.getString(1))
         }.getOrNull()?.takeIf { (first, last) -> !last.isBefore(first) }
-        val loaded = days?.let { (first, last) -> " Geladen ist der Fahrplan von ${dayLabel(first, year = true)} bis ${dayLabel(last, year = true)} – bitte eine Zeit in diesem Zeitraum wählen." }
+        val loaded = days?.let { (first, last) ->
+            " Geladen ist der Fahrplan von ${dayLabel(
+                first,
+                year = true
+            )} bis ${dayLabel(last, year = true)} – bitte eine Zeit in diesem Zeitraum wählen."
+        }
             ?: " Bitte eine andere Zeit wählen."
         PlanningException("Für diese Zeit liegt kein Sollfahrplan vor.$loaded", Recovery.CHANGE_TIME)
     }
     else -> nothing
 }
 
-/** Every connection with the bicycle took longer than cycling the whole way (#137); gateways before it never send this. */
+/** Every connection with the bicycle took longer than cycling the whole way; gateways before it never send this. */
 internal fun cyclingFaster(answer: JSONObject?): PlanningException? {
     if (answer?.optString("error") != "cycling_faster") return null
     val cycling = answer.optJSONObject("cycling")
@@ -205,10 +277,12 @@ internal fun cyclingFaster(seconds: Long, meters: Double): PlanningException {
     return PlanningException("$CYCLING_FASTER$way als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.", Recovery.NONE)
 }
 
-/** Text above the endpoint field; the adb-reverse address only helps developers, so release builds leave it out (#105). */
-fun endpointHint(debug: Boolean): String =
-    if (debug) "Nur dein eigener Server. Im Emulator mit adb reverse: http://127.0.0.1:18750. Andere Server benötigen HTTPS."
-    else "Nur dein eigener Server. Andere Server benötigen HTTPS."
+/** Text above the endpoint field; the adb-reverse address only helps developers, so release builds leave it out. */
+fun endpointHint(debug: Boolean): String = if (debug) {
+    "Nur dein eigener Server. Im Emulator mit adb reverse: http://127.0.0.1:18750. Andere Server benötigen HTTPS."
+} else {
+    "Nur dein eigener Server. Andere Server benötigen HTTPS."
+}
 
 fun validateEndpoint(value: String): String {
     val uri = URI(value.trim())
@@ -227,7 +301,13 @@ class HttpPlanningService(endpoint: String) : PlanningService {
     override suspend fun search(query: String, near: MapPoint?): List<Place> {
         val body = JSONObject().put("query", query).apply { near?.let { put("near", it.json()) } }
         val json = post("/search", body, readTimeout = 15_000, "Suchdienst") { status, _ ->
-            if (status == 400) PlanningException("Diesen Suchtext kann die Suche nicht verarbeiten. Bitte kürzer und ohne Sonderzeichen eingeben.") else null
+            if (status == 400) {
+                PlanningException(
+                    "Diesen Suchtext kann die Suche nicht verarbeiten. Bitte kürzer und ohne Sonderzeichen eingeben."
+                )
+            } else {
+                null
+            }
         }
         val places = json.getJSONArray("places")
         return (0 until places.length()).mapNotNull { placeFrom(places.getJSONObject(it)) }
@@ -248,7 +328,7 @@ class HttpPlanningService(endpoint: String) : PlanningService {
             kind = placeKind(place.optString("category"), place.optString("type")),
             point = MapPoint(place.getDouble("lat"), place.getDouble("lon")),
             station = isStation(place.optString("category"), place.optString("type")),
-            details = placeDetails(place.optJSONObject("details")),
+            details = placeDetails(place.optJSONObject("details"))
         )
     }.getOrNull()
 
@@ -269,10 +349,14 @@ class HttpPlanningService(endpoint: String) : PlanningService {
         val route = runCatching {
             val coordinates = json.getJSONArray("coordinates")
             BicycleRoute(
-                points = (0 until coordinates.length()).map { coordinates.getJSONArray(it).let { point -> MapPoint(point.getDouble(1), point.getDouble(0)) } },
+                points = (0 until coordinates.length()).map {
+                    coordinates.getJSONArray(it).let { point -> MapPoint(point.getDouble(1), point.getDouble(0)) }
+                },
                 meters = json.getDouble("meters"),
                 seconds = json.getDouble("seconds"),
-                steps = json.optJSONArray("steps")?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty(),
+                steps = json.optJSONArray(
+                    "steps"
+                )?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty()
             )
         }.getOrNull()
         if (route == null || route.points.size < 2 || !route.meters.isFinite() || !route.seconds.isFinite() || route.meters < 0 || route.seconds < 0) {
@@ -281,29 +365,55 @@ class HttpPlanningService(endpoint: String) : PlanningService {
         return route
     }
 
-    override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: java.time.ZonedDateTime, arriveBy: Boolean): List<TransitConnection> =
-        transitConnections(Endpoint(start), Endpoint(destination), time, arriveBy)
+    override suspend fun transitConnections(
+        start: MapPoint,
+        destination: MapPoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean
+    ): List<TransitConnection> = transitConnections(Endpoint(start), Endpoint(destination), time, arriveBy)
 
-    override suspend fun transitConnections(start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean,
-                                            regionalOnly: Boolean): List<TransitConnection> =
-        connections(start, destination, time, arriveBy, Access.WALK, regionalOnly)
+    override suspend fun transitConnections(
+        start: Endpoint,
+        destination: Endpoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean,
+        regionalOnly: Boolean
+    ): List<TransitConnection> = connections(start, destination, time, arriveBy, Access.WALK, regionalOnly)
 
-    override suspend fun bikeAndRideConnections(start: MapPoint, destination: MapPoint, time: java.time.ZonedDateTime, arriveBy: Boolean): List<TransitConnection> =
-        bikeAndRideConnections(Endpoint(start), Endpoint(destination), time, arriveBy)
+    override suspend fun bikeAndRideConnections(
+        start: MapPoint,
+        destination: MapPoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean
+    ): List<TransitConnection> = bikeAndRideConnections(Endpoint(start), Endpoint(destination), time, arriveBy)
 
-    override suspend fun bikeAndRideConnections(start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean,
-                                                regionalOnly: Boolean): List<TransitConnection> =
-        connections(start, destination, time, arriveBy, Access.BIKE_AND_RIDE, regionalOnly)
+    override suspend fun bikeAndRideConnections(
+        start: Endpoint,
+        destination: Endpoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean,
+        regionalOnly: Boolean
+    ): List<TransitConnection> = connections(start, destination, time, arriveBy, Access.BIKE_AND_RIDE, regionalOnly)
 
-    override suspend fun rentalConnections(start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean,
-                                           regionalOnly: Boolean): List<TransitConnection> =
-        connections(start, destination, time, arriveBy, Access.RENTAL, regionalOnly)
+    override suspend fun rentalConnections(
+        start: Endpoint,
+        destination: Endpoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean,
+        regionalOnly: Boolean
+    ): List<TransitConnection> = connections(start, destination, time, arriveBy, Access.RENTAL, regionalOnly)
 
     /** How the stops are reached: on foot, with the own bicycle left at the first stop, or also with a rental bicycle. */
     private enum class Access(val bicycle: String?) { WALK(null), BIKE_AND_RIDE("park"), RENTAL("rental") }
 
-    private suspend fun connections(start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access,
-                                    regionalOnly: Boolean): List<TransitConnection> {
+    private suspend fun connections(
+        start: Endpoint,
+        destination: Endpoint,
+        time: java.time.ZonedDateTime,
+        arriveBy: Boolean,
+        access: Access,
+        regionalOnly: Boolean
+    ): List<TransitConnection> {
         val bikeAndRide = access == Access.BIKE_AND_RIDE
         val local = requestLocalTime(time, arriveBy)
         val body = JSONObject().put("start", start.transitJson()).put("destination", destination.transitJson())
@@ -313,23 +423,54 @@ class HttpPlanningService(endpoint: String) : PlanningService {
             .apply { access.bicycle?.let { put("bicycle", it) } }
             .apply { if (regionalOnly) put("regionalOnly", true) }
         val json = post("/transit", body, readTimeout = 25_000, "ÖPNV-Dienst") { status, answer ->
-            if (status != 422) null
-            else if (answer?.optString("error") == "regional_unavailable") PlanningException(NO_REGIONAL_SERVICE, Recovery.NONE)
-            else if (answer?.optString("error") == "rental_unavailable") PlanningException(NO_RENTAL_SERVICE, Recovery.NONE)
-            else if (access == Access.RENTAL) notPlannable(answer, PlanningException(NO_RENTAL, Recovery.CHANGE_TIME), "mit Leihrad planen")
-            else if (bikeAndRide) cyclingFaster(answer) ?: notPlannable(answer, PlanningException(NO_BIKE_AND_RIDE, Recovery.CHANGE_TIME), "Rad + ÖPNV planen")
-            else notPlannable(answer, PlanningException(if (regionalOnly) NO_REGIONAL_CONNECTION else NO_CONNECTION, Recovery.CHANGE_TIME), "ÖPNV planen")
+            if (status != 422) {
+                null
+            } else if (answer?.optString("error") == "regional_unavailable") {
+                PlanningException(NO_REGIONAL_SERVICE, Recovery.NONE)
+            } else if (answer?.optString("error") == "rental_unavailable") {
+                PlanningException(NO_RENTAL_SERVICE, Recovery.NONE)
+            } else if (access == Access.RENTAL) {
+                notPlannable(answer, PlanningException(NO_RENTAL, Recovery.CHANGE_TIME), "mit Leihrad planen")
+            } else if (bikeAndRide) {
+                cyclingFaster(
+                    answer
+                ) ?: notPlannable(answer, PlanningException(NO_BIKE_AND_RIDE, Recovery.CHANGE_TIME), "Rad + ÖPNV planen")
+            } else {
+                notPlannable(
+                    answer,
+                    PlanningException(if (regionalOnly) NO_REGIONAL_CONNECTION else NO_CONNECTION, Recovery.CHANGE_TIME),
+                    "ÖPNV planen"
+                )
+            }
         }
-        val connections = runCatching { parseConnections(json) }.getOrElse { throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.", Recovery.RETRY) }
+        val connections = runCatching {
+            parseConnections(json)
+        }.getOrElse {
+            throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.", Recovery.RETRY)
+        }
         // A gateway from before Bike & Ride ignores the bicycle and answers with walks; those are no answer to this mode.
-        if (bikeAndRide && connections.isNotEmpty() && connections.none { c -> c.legs.any { it.cycling } }) throw PlanningException(NO_BIKE_AND_RIDE_SERVICE, Recovery.NONE)
+        if (bikeAndRide &&
+            connections.isNotEmpty() &&
+            connections.none { c ->
+                c.legs.any {
+                    it.cycling
+                }
+            }
+        ) {
+            throw PlanningException(NO_BIKE_AND_RIDE_SERVICE, Recovery.NONE)
+        }
         return connections
     }
 
     override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> {
-        val body = JSONObject().put("trips", org.json.JSONArray(trips.map {
-            JSONObject().put("trip", it.trip).put("serviceDate", it.serviceDate).put("from", it.from).put("to", it.to)
-        }))
+        val body = JSONObject().put(
+            "trips",
+            org.json.JSONArray(
+                trips.map {
+                    JSONObject().put("trip", it.trip).put("serviceDate", it.serviceDate).put("from", it.from).put("to", it.to)
+                }
+            )
+        )
         val json = post("/trips", body, readTimeout = 15_000, "ÖPNV-Dienst") { _, _ -> null }
         val answers = json.getJSONArray("trips")
         return (0 until answers.length()).map { answers.getJSONObject(it) }.map {
@@ -346,7 +487,9 @@ class HttpPlanningService(endpoint: String) : PlanningService {
                 connection.instanceFollowRedirects = false
                 check(connection.responseCode == 200)
                 parseDataStatus(JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
-            } finally { connection.disconnect() }
+            } finally {
+                connection.disconnect()
+            }
         }.getOrNull()
     }
 
@@ -359,12 +502,20 @@ class HttpPlanningService(endpoint: String) : PlanningService {
                 connection.instanceFollowRedirects = false
                 check(connection.responseCode == 200)
                 roughPlace(JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
-            } finally { connection.disconnect() }
+            } finally {
+                connection.disconnect()
+            }
         }.getOrNull()
     }
 
     /** [refused] names client-side reasons for a status; every other failure is reported as retryable, never guessed. */
-    private suspend fun post(path: String, body: JSONObject, readTimeout: Int, service: String, refused: (Int, JSONObject?) -> PlanningException?): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun post(
+        path: String,
+        body: JSONObject,
+        readTimeout: Int,
+        service: String,
+        refused: (Int, JSONObject?) -> PlanningException?
+    ): JSONObject = withContext(Dispatchers.IO) {
         val connection = URI("$base$path").toURL().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
@@ -379,7 +530,10 @@ class HttpPlanningService(endpoint: String) : PlanningService {
                 val answer = runCatching { JSONObject(connection.errorStream.bufferedReader().use { it.readText() }) }.getOrNull()
                 if (status == 503 && answer?.optString("error") == "maintenance") throw PlanningException(MAINTENANCE, Recovery.RETRY)
                 if (status == 429) throw PlanningException(rateLimited(connection.getHeaderField("Retry-After")), Recovery.RETRY)
-                throw refused(status, answer) ?: PlanningException("Der eigene $service ist gerade nicht verfügbar. Bitte erneut versuchen.", Recovery.RETRY)
+                throw refused(
+                    status,
+                    answer
+                ) ?: PlanningException("Der eigene $service ist gerade nicht verfügbar. Bitte erneut versuchen.", Recovery.RETRY)
             }
             JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
         } catch (error: PlanningException) {
@@ -387,27 +541,43 @@ class HttpPlanningService(endpoint: String) : PlanningService {
         } catch (_: java.net.SocketTimeoutException) {
             throw PlanningException("Der eigene $service antwortet nicht rechtzeitig. Bitte erneut versuchen.", Recovery.RETRY)
         } catch (_: Exception) {
-            throw PlanningException("Keine Verbindung zum eigenen $service. Prüfe Netz und Endpunkt und versuche es erneut.", Recovery.RETRY)
-        } finally { connection.disconnect() }
+            throw PlanningException(
+                "Keine Verbindung zum eigenen $service. Prüfe Netz und Endpunkt und versuche es erneut.",
+                Recovery.RETRY
+            )
+        } finally {
+            connection.disconnect()
+        }
     }
 }
 
 private fun MapPoint.json() = JSONObject().put("lat", latitude).put("lon", longitude)
 
-private fun Endpoint.transitJson() = point.json().apply { if (station) put("station", true); stop?.let { put("stop", it) } }
+private fun Endpoint.transitJson() = point.json().apply {
+    if (station) put("station", true)
+    stop?.let { put("stop", it) }
+}
 
 private fun JSONObject.text(key: String) = if (isNull(key)) null else getString(key).trim().takeIf { it.isNotEmpty() }
 
 private fun JSONObject.delay(key: String) = if (!has(key) || isNull(key)) null else getLong(key).also { require(it in -86_400..86_400) }
 
-private fun JSONObject.stop(key: String) = if (isNull(key)) null else getJSONObject(key).let {
-    TransitStop(it.getString("name"), it.text("platform"), if (it.has("id")) it.text("id") else null)
+private fun JSONObject.stop(key: String) = if (isNull(key)) {
+    null
+} else {
+    getJSONObject(key).let {
+        TransitStop(it.getString("name"), it.text("platform"), if (it.has("id")) it.text("id") else null)
+    }
 }
 
 private fun passedStop(json: JSONObject?): PassedStop? = runCatching {
     val at = json!!.getJSONArray("at")
-    PassedStop(if (json.has("name")) json.text("name") else null, MapPoint(at.getDouble(1), at.getDouble(0)),
-        java.time.Instant.ofEpochMilli(json.getLong("arrival")), json.optBoolean("live", false))
+    PassedStop(
+        if (json.has("name")) json.text("name") else null,
+        MapPoint(at.getDouble(1), at.getDouble(0)),
+        java.time.Instant.ofEpochMilli(json.getLong("arrival")),
+        json.optBoolean("live", false)
+    )
 }.getOrNull()
 
 internal fun parseConnections(json: JSONObject): List<TransitConnection> {
@@ -429,33 +599,52 @@ internal fun parseConnections(json: JSONObject): List<TransitConnection> {
                     departure = java.time.Instant.ofEpochMilli(leg.getLong("departure")),
                     arrival = java.time.Instant.ofEpochMilli(leg.getLong("arrival")),
                     meters = leg.getDouble("meters").also { require(it.isFinite() && it >= 0) },
-                    points = (0 until coordinates.length()).map { coordinates.getJSONArray(it).let { point -> MapPoint(point.getDouble(1), point.getDouble(0)) } },
+                    points = (0 until coordinates.length()).map {
+                        coordinates.getJSONArray(it).let { point -> MapPoint(point.getDouble(1), point.getDouble(0)) }
+                    },
                     departureDelay = leg.delay("departureDelay"),
                     arrivalDelay = leg.delay("arrivalDelay"),
                     cancelled = leg.optBoolean("cancelled", false),
-                    steps = leg.optJSONArray("steps")?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty(),
-                    stops = leg.optJSONArray("stops")?.let { stops -> (0 until stops.length()).mapNotNull { passedStop(stops.optJSONObject(it)) } }.orEmpty(),
+                    steps = leg.optJSONArray(
+                        "steps"
+                    )?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty(),
+                    stops = leg.optJSONArray(
+                        "stops"
+                    )?.let { stops -> (0 until stops.length()).mapNotNull { passedStop(stops.optJSONObject(it)) } }.orEmpty(),
                     trip = if (leg.has("trip")) leg.text("trip") else null,
                     serviceDate = if (leg.has("serviceDate")) leg.text("serviceDate") else null,
                     rental = rental(leg.optJSONObject("rental")),
                     color = parseLineColor(leg.text("color")),
                     textColor = parseLineColor(leg.text("textColor")),
-                    service = leg.text("service"),
+                    service = leg.text("service")
                 ).also { require(!it.arrival.isBefore(it.departure)) }
             }
         }
         require(legs.isNotEmpty())
-        TransitConnection(java.time.Instant.ofEpochMilli(connection.getLong("departure")), java.time.Instant.ofEpochMilli(connection.getLong("arrival")), legs,
-            live = json.optString("schedule") == "realtime")
+        TransitConnection(
+            java.time.Instant.ofEpochMilli(connection.getLong("departure")),
+            java.time.Instant.ofEpochMilli(connection.getLong("arrival")),
+            legs,
+            live = json.optString("schedule") == "realtime"
+        )
             .also { require(!it.arrival.isBefore(it.departure)) }
     }
 }
 
 /** A rental from the operator's feed; only plain https links are kept, so the app never opens anything else from it. */
 private fun rental(json: JSONObject?): Rental? = json?.let {
-    Rental(system = it.text("system"), pickUp = it.text("pickUp"), dropOff = it.text("dropOff"), electric = it.optBoolean("electric", false),
+    Rental(
+        system = it.text("system"),
+        pickUp = it.text("pickUp"),
+        dropOff = it.text("dropOff"),
+        electric = it.optBoolean("electric", false),
         returnTo = it.text("returnTo")?.takeIf { value -> value == "station" || value == "same_station" },
-        link = it.text("link")?.takeIf { link -> runCatching { URI(link) }.getOrNull()?.let { uri -> uri.scheme == "https" && uri.host != null && uri.userInfo == null } == true })
+        link = it.text("link")?.takeIf { link ->
+            runCatching {
+                URI(link)
+            }.getOrNull()?.let { uri -> uri.scheme == "https" && uri.host != null && uri.userInfo == null } == true
+        }
+    )
 }
 
 /** The gateway's answer to /locate: {"place": {"lat": …, "lon": …}} or {"place": null}. */
@@ -488,7 +677,7 @@ internal fun parseDataStatus(json: JSONObject): DataStatus {
         carArea = areas?.text("car"),
         regionalOnly = release?.optBoolean("regionalOnly", false) == true,
         rental = release?.optJSONObject("rental") != null,
-        rentalAttribution = release?.optJSONObject("rental")?.text("attribution"),
+        rentalAttribution = release?.optJSONObject("rental")?.text("attribution")
     )
 }
 
@@ -504,7 +693,7 @@ internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
         ref = json.sign("ref"),
         towards = json.sign("towards"),
         towardsRef = json.sign("towardsRef"),
-        junction = json.sign("junction"),
+        junction = json.sign("junction")
     )
 }.getOrNull()
 

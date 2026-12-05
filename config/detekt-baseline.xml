@@ -1,0 +1,588 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:Announcer.kt$Announcer$far != null &amp;&amp; progress.metersToNext in early..far &amp;&amp; progress.metersToNext &gt;= far - FAR_WINDOW &amp;&amp; done.add( step to Stage.FAR )</ID>
+    <ID>ComplexCondition:MainActivity.kt$!idle &amp;&amp; !searching &amp;&amp; placeView == null &amp;&amp; trip == null</ID>
+    <ID>ComplexCondition:MainActivity.kt$guide.foot.replan &amp;&amp; !(hasMessage &amp;&amp; !(wide &amp;&amp; timelineOpen))</ID>
+    <ID>ComplexCondition:MainActivity.kt$messageShown &amp;&amp; !compactMessage &amp;&amp; headHeight &gt; 0 &amp;&amp; footHeight &gt; 0 &amp;&amp; headHeight + footHeight + messageHeight &gt; total</ID>
+    <ID>ComplexCondition:MainActivity.kt$short &amp;&amp; largerHead &amp;&amp; headHeight &gt; 0 &amp;&amp; footHeight &gt; 0</ID>
+    <ID>ComplexCondition:NavigationSession.kt$NavigationSession$guide == null || replanner == null || search?.isActive == true || mutable.value?.arrived != false</ID>
+    <ID>ComplexCondition:NavigationSession.kt$NavigationSession$replan != null &amp;&amp; !replan.manual &amp;&amp; !replan.switched &amp;&amp; !replan.searching</ID>
+    <ID>ComplexCondition:PlannerViewModel.kt$PlannerViewModel$current.search?.let { it.target == target &amp;&amp; it.query == text &amp;&amp; !it.loading &amp;&amp; it.error == null } == true</ID>
+    <ID>ComplexCondition:PlannerViewModel.kt$PlannerViewModel$target == PointSelection.DESTINATION &amp;&amp; chosen.start == null &amp;&amp; !chosen.locating &amp;&amp; location.access() != LocationAccess.NONE</ID>
+    <ID>ComplexCondition:PlanningService.kt$HttpPlanningService$route == null || route.points.size &lt; 2 || !route.meters.isFinite() || !route.seconds.isFinite() || route.meters &lt; 0 || route.seconds &lt; 0</ID>
+    <ID>ComplexCondition:RouteLink.kt$RouteLink$!address.scheme.equals("https", ignoreCase = true) || !address.host.equals(HOST, ignoreCase = true) || address.port != -1 || address.rawUserInfo != null || address.rawQuery != null || address.rawPath != PATH</ID>
+    <ID>ComplexCondition:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$node.isVisibleToUser &amp;&amp; (node.contentDescription?.toString() == label || node.text?.toString() == label) &amp;&amp; (!selected || node.isSelected || node.parent?.isSelected == true)</ID>
+    <ID>ComplexCondition:RouteMap.kt$cover == null || turned || width &lt;= 0f || cover.top + cover.bottom &gt;= height</ID>
+    <ID>ComplexCondition:RouteMap.kt$touched || framed != 0 || !latestState.idle || latestState.placeView != null</ID>
+    <ID>ComplexCondition:TransitGuidance.kt$ride != null &amp;&amp; rideLeg != null &amp;&amp; !stage.cycling &amp;&amp; stage.pickUp == null</ID>
+    <ID>ComplexCondition:TransitGuide.kt$TransitGuide$leg != null &amp;&amp; !leg.onStreet &amp;&amp; fix != null &amp;&amp; (fix.accuracyMeters ?: 0f) &lt;= PRECISE_ENOUGH &amp;&amp; (distance(fix.point, leg.points.first()) &lt;= AT_STOP_METERS || tracks[index]?.awaySince == null)</ID>
+    <ID>CyclomaticComplexMethod:Announcer.kt$Announcer$fun next(progress: NavigationProgress): Announcement?</ID>
+    <ID>CyclomaticComplexMethod:BicycleFlowTest.kt$fun ComposeTestRule.assertEndpointsLikeTheFields( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, start: MapPoint, destination: MapPoint, checkStartMiddle: Boolean = true )</ID>
+    <ID>CyclomaticComplexMethod:CarTrip.kt$fun maneuverType(step: RouteStep): Int</ID>
+    <ID>CyclomaticComplexMethod:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
+    <ID>CyclomaticComplexMethod:GuidanceView.kt$private fun message(navigation: Navigation): GuidanceMessage?</ID>
+    <ID>CyclomaticComplexMethod:GuidanceView.kt$private fun transitNotification(transit: TransitProgress, destination: String?, at: Instant): Pair&lt;String, String&gt;</ID>
+    <ID>CyclomaticComplexMethod:LocationSource.kt$AndroidLocationSource$@SuppressLint("MissingPermission") // Checked by access() right before; a revoked permission ends the flow with Denied. override fun fixes(): Flow&lt;LocationOutcome&gt;</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun ConnectionList( state: PlannerState, model: PlannerViewModel, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState, divider: Boolean = true, oneLine: Boolean = false, modifier: Modifier )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun ModeSwitch(state: PlannerState, select: (TravelMode) -&gt; Unit, column: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun PlaceSheet( view: PlaceView, now: ZonedDateTime, here: MapPoint?, favorite: Boolean, use: () -&gt; Unit, toggleFavorite: () -&gt; Unit, column: Boolean = false, modifier: Modifier = Modifier )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun PlannerScreen( state: PlannerState, style: String, model: PlannerViewModel, useLocation: () -&gt; Unit, centerOnPosition: () -&gt; Unit, navigate: (Int?) -&gt; Unit, settings: () -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun ReplanPanel( shown: GuidanceMessage.Replan, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismiss: () -&gt; Unit, searchAgain: () -&gt; Unit, compact: Boolean = false )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun RoutePanel( state: PlannerState, choosing: Boolean, model: PlannerViewModel, navigate: (Int?) -&gt; Unit, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState = rememberScrollState(), column: Boolean = false, modifier: Modifier = Modifier )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@Composable private fun SearchField( target: PointSelection, endpoint: Endpoint?, active: Boolean, pill: Boolean = false, query: String? = null, shown: String? = null, onFocus: () -&gt; Unit, onType: (String) -&gt; Unit, onSearch: (String) -&gt; Unit )</ID>
+    <ID>CyclomaticComplexMethod:MainActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun NavigationScreen( state: PlannerState, style: String, session: NavigationSession, stop: () -&gt; Unit, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismissReplan: () -&gt; Unit, searchAgain: () -&gt; Unit, clock: () -&gt; ZonedDateTime )</ID>
+    <ID>CyclomaticComplexMethod:Navigation.kt$fun RouteStep.instruction(): String</ID>
+    <ID>CyclomaticComplexMethod:NavigationSession.kt$NavigationSession$fun start( route: BicycleRoute, destination: String?, source: LocationSource, pace: Pace = Pace.BICYCLE, replan: (suspend (MapPoint) -&gt; BicycleRoute)? = null )</ID>
+    <ID>CyclomaticComplexMethod:NavigationSession.kt$NavigationSession$fun startTransit( connection: TransitConnection, destination: String?, source: LocationSource, replan: (suspend (ReplanStart) -&gt; List&lt;TransitConnection&gt;)? = null, status: suspend (List&lt;TripRef&gt;) -&gt; List&lt;TripStatus&gt; )</ID>
+    <ID>CyclomaticComplexMethod:NavigationSession.kt$NavigationSession$private fun consider(problem: TransitProblem?, now: Long)</ID>
+    <ID>CyclomaticComplexMethod:NavigationSession.kt$NavigationSession$private fun find(problem: TransitProblem?, manual: Boolean)</ID>
+    <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
+    <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun DateRange.contains(date: LocalDate): Boolean</ID>
+    <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun supported(rule: Rule): Boolean</ID>
+    <ID>CyclomaticComplexMethod:PlannerViewModel.kt$PlannerViewModel$fun loadMore(direction: PageDirection)</ID>
+    <ID>CyclomaticComplexMethod:PlanningService.kt$HttpPlanningService$private suspend fun connections( start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access, regionalOnly: Boolean ): List&lt;TransitConnection&gt;</ID>
+    <ID>CyclomaticComplexMethod:PlanningService.kt$HttpPlanningService$private suspend fun route(start: MapPoint, destination: MapPoint, car: Boolean): BicycleRoute</ID>
+    <ID>CyclomaticComplexMethod:PlanningService.kt$internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException</ID>
+    <ID>CyclomaticComplexMethod:RouteMap.kt$@Composable fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
+    <ID>CyclomaticComplexMethod:Transit.kt$fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
+    <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable internal fun TransitStageRow( connection: TransitConnection, transit: TransitProgress, now: Instant, vertical: Boolean = false, stopsRoom: Int = Int.MAX_VALUE, stopsHeight: (Int) -&gt; Unit = {} )</ID>
+    <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable private fun NextStops(stage: TransitStage.Ride)</ID>
+    <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -&gt; Unit)</ID>
+    <ID>CyclomaticComplexMethod:TransitGuidance.kt$internal fun TransitProgress.head(walk: NavigationProgress?, now: Instant, destination: String?): GuidanceHead?</ID>
+    <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitAnnouncer$fun next(progress: TransitProgress): Announcement?</ID>
+    <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitAnnouncer$private fun stageAnnouncement(stage: TransitStage): Announcement</ID>
+    <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$fun update(fix: LocationOutcome.Fix?, now: Instant): TransitProgress</ID>
+    <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean</ID>
+    <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$private fun problem(now: Instant): TransitProblem?</ID>
+    <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun LegRows( connection: TransitConnection, index: Int, rides: List&lt;Int&gt;, times: List&lt;LegTimes&gt;?, here: TimelineHere?, behind: Boolean )</ID>
+    <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List&lt;Instant&gt;?, day: Instant, here: TimelineHere?, behind: Boolean)</ID>
+    <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb: String, place: String, live: Boolean, cancelled: Boolean)</ID>
+    <ID>CyclomaticComplexMethod:TransitTimeline.kt$internal fun TransitProgress.here(): TimelineHere?</ID>
+    <ID>CyclomaticComplexMethod:TripView.kt$@Composable private fun TripHead(connection: TransitConnection, day: Instant?, directionLines: Int)</ID>
+    <ID>CyclomaticComplexMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:GatewayAnswersTest.kt$GatewayAnswersTest$val (walk, rented, ride, free) = connection.legs</ID>
+    <ID>DestructuringDeclarationWithTooManyEntries:MainActivity.kt$(heads, messages, rest, feet)</ID>
+    <ID>ExplicitItLambdaParameter:BicycleFlowTest.kt${ kept, it -&gt; if (kept.any { other -&gt; other.kind == it.kind &amp;&amp; near(other.point, it.point) }) kept else kept + it }</ID>
+    <ID>ExplicitItLambdaParameter:ConnectionRows.kt${ index, it -&gt; if (pieces[index].leg == null) { WALK_MIN.roundToPx() } else { it.maxIntrinsicWidth( height ) } }</ID>
+    <ID>ExplicitItLambdaParameter:ConnectionRows.kt${ index, it -&gt; it.measure(Constraints.fixed(widths[index], height)) }</ID>
+    <ID>ExplicitItLambdaParameter:PlannerViewModel.kt$PlannerState${ i, it -&gt; MapLeg( it.points, street = it.onStreet, line = if (it.onStreet) null else it.lineColors(), cycled = it.cycling, gone = gone != null &amp;&amp; i &gt;= gone ) }</ID>
+    <ID>ImplicitDefaultLocale:BicycleFlowTest.kt$String.format("#%06x", colour and 0xffffff)</ID>
+    <ID>ImplicitDefaultLocale:CarMap.kt$CarMap$String.format("#%06x", argb and 0xffffff)</ID>
+    <ID>ImplicitDefaultLocale:RouteMap.kt$String.format("#%06x", colors.accent.toArgb() and 0xffffff)</ID>
+    <ID>ImplicitDefaultLocale:RouteMap.kt$String.format("#%06x", colors.surface.toArgb() and 0xffffff)</ID>
+    <ID>ImplicitDefaultLocale:RouteMap.kt$String.format("#%06x", rgb and 0xffffff)</ID>
+    <ID>ImplicitDefaultLocale:SharedMapDataTest.kt$String.format("#%06x", it.colour and 0xffffff)</ID>
+    <ID>ImplicitDefaultLocale:TransitFlowTest.kt$TransitFlowTest$String.format("#%06x", colour.toArgb() and 0xffffff)</ID>
+    <ID>ImplicitDefaultLocale:WebLineColorsTest.kt$String.format("#%06x", it)</ID>
+    <ID>ImplicitDefaultLocale:WebThemeTest.kt$WebThemeTest$String.format("#%06x", colour.toArgb() and 0xffffff)</ID>
+    <ID>LargeClass:PlannerViewModel.kt$PlannerViewModel : ViewModel</ID>
+    <ID>LargeClass:PlannerViewModelTest.kt$PlannerViewModelTest</ID>
+    <ID>LargeClass:TransitFlowTest.kt$TransitFlowTest</ID>
+    <ID>LargeClass:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest</ID>
+    <ID>LongMethod:BicycleFlowTest.kt$fun ComposeTestRule.assertEndpointsClearOfTheControls( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, points: List&lt;MapPoint&gt;, own: LocationOutcome.Fix? = null )</ID>
+    <ID>LongMethod:CarMap.kt$CarMap$private fun applyStyle()</ID>
+    <ID>LongMethod:GatewayAnswersTest.kt$GatewayAnswersTest$@Test fun bikeAndRideAsksForTheBicycleAndCyclesToTheStopAsSent()</ID>
+    <ID>LongMethod:GatewayAnswersTest.kt$GatewayAnswersTest$@Test fun rentalBicyclesAreAskedForAndTheirStationsAndLinkArriveAsSent()</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun ConnectionList( state: PlannerState, model: PlannerViewModel, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState, divider: Boolean = true, oneLine: Boolean = false, modifier: Modifier )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun PlaceSheet( view: PlaceView, now: ZonedDateTime, here: MapPoint?, favorite: Boolean, use: () -&gt; Unit, toggleFavorite: () -&gt; Unit, column: Boolean = false, modifier: Modifier = Modifier )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun PlannerScreen( state: PlannerState, style: String, model: PlannerViewModel, useLocation: () -&gt; Unit, centerOnPosition: () -&gt; Unit, navigate: (Int?) -&gt; Unit, settings: () -&gt; Unit )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun ReplanPanel( shown: GuidanceMessage.Replan, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismiss: () -&gt; Unit, searchAgain: () -&gt; Unit, compact: Boolean = false )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun RoutePanel( state: PlannerState, choosing: Boolean, model: PlannerViewModel, navigate: (Int?) -&gt; Unit, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState = rememberScrollState(), column: Boolean = false, modifier: Modifier = Modifier )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun SavedLists( state: PlannerState, target: PointSelection, choose: (Endpoint, PointSelection) -&gt; Unit, remove: (Endpoint) -&gt; Unit, clearRecents: () -&gt; Unit, useLocation: () -&gt; Unit )</ID>
+    <ID>LongMethod:MainActivity.kt$@Composable private fun SearchField( target: PointSelection, endpoint: Endpoint?, active: Boolean, pill: Boolean = false, query: String? = null, shown: String? = null, onFocus: () -&gt; Unit, onType: (String) -&gt; Unit, onSearch: (String) -&gt; Unit )</ID>
+    <ID>LongMethod:MainActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun NavigationScreen( state: PlannerState, style: String, session: NavigationSession, stop: () -&gt; Unit, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismissReplan: () -&gt; Unit, searchAgain: () -&gt; Unit, clock: () -&gt; ZonedDateTime )</ID>
+    <ID>LongMethod:MainActivity.kt$@OptIn(ExperimentalLayoutApi::class) @Composable private fun TransitHeader( state: PlannerState, now: ZonedDateTime, setRegionalOnly: (Boolean) -&gt; Unit, changeTime: () -&gt; Unit, earlier: (@Composable () -&gt; Unit)? = null, oneLine: Boolean = false )</ID>
+    <ID>LongMethod:MainActivity.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable private fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () -&gt; Unit, onChoose: (TimeKind, LocalDateTime) -&gt; String?)</ID>
+    <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
+    <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheHeaderShowsTheStartAndWhetherThePlaceIsOpenOnTwoLines()</ID>
+    <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
+    <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheMapStandsBesideTheColumnInFullHeightAndFramesTheRouteInItsOwnArea()</ID>
+    <ID>LongMethod:NavigationFlowTest.kt$NavigationFlowTest$@Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns()</ID>
+    <ID>LongMethod:NavigationSession.kt$NavigationSession$fun start( route: BicycleRoute, destination: String?, source: LocationSource, pace: Pace = Pace.BICYCLE, replan: (suspend (MapPoint) -&gt; BicycleRoute)? = null )</ID>
+    <ID>LongMethod:NavigationSession.kt$NavigationSession$private fun find(problem: TransitProblem?, manual: Boolean)</ID>
+    <ID>LongMethod:OwnPositionFlowTest.kt$OwnPositionFlowTest$@Test fun theOwnPositionAsStartLiesWholeOnTheMapWithItsHaloAndItsAccuracy()</ID>
+    <ID>LongMethod:PlannerViewModelTest.kt$PlannerViewModelTest$@Test fun `back closes the hits, the saved destinations, the place and the route in turn and leaves the app only from the start screen`()</ID>
+    <ID>LongMethod:RouteMap.kt$@Composable fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
+    <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aHitIsPlannedAtOnceAndItsPlaceStaysAtHandInThePlanning()</ID>
+    <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aPlaceTappedOnTheMapOpensThePlaceViewWithWhatTheSearchKnows()</ID>
+    <ID>LongMethod:StartScreenTest.kt$StartScreenTest$@Test fun theSavedDestinationsLieAtTheThumbFavouritesFirst()</ID>
+    <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun aFasterConnectionWithARentalBicycleIsSuggestedWithItsStationsAndTheOperatorsPage()</ID>
+    <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse()</ID>
+    <ID>LongMethod:TransitGuidance.kt$@Composable internal fun TransitStageRow( connection: TransitConnection, transit: TransitProgress, now: Instant, vertical: Boolean = false, stopsRoom: Int = Int.MAX_VALUE, stopsHeight: (Int) -&gt; Unit = {} )</ID>
+    <ID>LongMethod:TransitGuidance.kt$@Composable private fun NextStops(stage: TransitStage.Ride)</ID>
+    <ID>LongMethod:TransitGuidance.kt$@Composable private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -&gt; Unit)</ID>
+    <ID>LongMethod:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun aCancelledRideWithoutANewConnectionNoLongerStandsAsIfItRan()</ID>
+    <ID>LongMethod:TransitTimeline.kt$@Composable private fun LegRows( connection: TransitConnection, index: Int, rides: List&lt;Int&gt;, times: List&lt;LegTimes&gt;?, here: TimelineHere?, behind: Boolean )</ID>
+    <ID>LongMethod:TripView.kt$@Composable private fun TripHead(connection: TransitConnection, day: Instant?, directionLines: Int)</ID>
+    <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun everyContinentShowsALabelledMapFromTheOwnEndpoint()</ID>
+    <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
+    <ID>LongParameterList:Announcer.kt$Pace$( val defaultSpeed: Double, val maxSpeed: Double, val early: ClosedFloatingPointRange&lt;Double&gt;, val now: ClosedFloatingPointRange&lt;Double&gt;, val nowSeconds: Double, val thenWithin: Double, /** From this speed on a first heads-up comes at [farMeters]; null never. */ val farFrom: Double?, val farMeters: Double = 2000.0 )</ID>
+    <ID>LongParameterList:NavigationSession.kt$NavigationSession$( private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), private val onStart: () -&gt; Unit = {}, private val guidance: () -&gt; Guidance = { SilentGuidance }, muted: Boolean = false, private val saveMuted: (Boolean) -&gt; Unit = {}, private val clock: () -&gt; Long = System::currentTimeMillis, /** Each route the navigation follows, the first and every replanned one; [onEnd] when it is over. */ private val onRoute: (BicycleRoute) -&gt; Unit = {}, private val onEnd: () -&gt; Unit = {} )</ID>
+    <ID>LongParameterList:PlannerViewModel.kt$PlannerViewModel$( private var service: PlanningService, private val destinations: DestinationStore = MemoryDestinationStore(), private val navigation: NavigationSession = NavigationSession(), private val transitPreferences: TransitPreferences = MemoryTransitPreferences(), /** The one source of the own position; it never leaves the device. */ private val location: LocationSource = UnknownLocation, /** Whether the app may show notifications, which a guidance needs for its running notification (Android 13 on). */ private val notificationsAllowed: () -&gt; Boolean = { true }, /** Keeps the request waiting for the permission dialog across the process's death. */ private val saved: SavedStateHandle = SavedStateHandle(), val now: () -&gt; java.time.ZonedDateTime = ::departureNow )</ID>
+    <ID>LongParameterList:PlannerViewModelTest.kt$PlannerViewModelTest$( mode: String, from: TransitStop?, to: TransitStop?, departure: Instant, arrival: Instant, line: String? = null, lineName: String? = null, tripName: String? = null )</ID>
+    <ID>LongParameterList:PlanningService.kt$HttpPlanningService$( start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access, regionalOnly: Boolean )</ID>
+    <ID>LongParameterList:RouteMap.kt$( map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover?, ring: Boolean, zoomFor: (fit: Double?) -&gt; Double )</ID>
+    <ID>LongParameterList:RouteMap.kt$( map: MapLibreMap, width: Float, height: Float, density: Float, points: List&lt;MapPoint&gt;, cover: MapCover?, fillWhenSmall: Boolean = false )</ID>
+    <ID>LongParameterList:RouteMap.kt$( screen: List&lt;Pair&lt;Float, Float&gt;&gt;, left: Float, top: Float, right: Float, bottom: Float, zoomedIn: Boolean, minShare: Float = FRAME_MIN_SHARE )</ID>
+    <ID>LongParameterList:RouteMap.kt$( style: Style, center: MapPoint?, startMap: Boolean, masts: List&lt;StopMast&gt;, area: MapArea? = null, nameSize: Float = STOP_TEXT_SP, labelSide: Boolean = false )</ID>
+    <ID>LongParameterList:RouteMap.kt$(map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover, tapped: Boolean)</ID>
+    <ID>LongParameterList:TransitFlowTest.kt$TransitFlowTest$( connections: List&lt;TransitConnection&gt;, arriving: List&lt;TransitConnection&gt; = connections, slowDeparture: Boolean = false, bicycle: List&lt;TransitConnection&gt; = emptyList(), rental: List&lt;TransitConnection&gt;? = null, bicycleGate: CompletableDeferred&lt;Unit&gt;? = null, pages: ((Boolean) -&gt; List&lt;TransitConnection&gt;)? = null )</ID>
+    <ID>LongParameterList:TransitFlowTest.kt$TransitFlowTest$( mode: String, from: TransitStop?, to: TransitStop?, departure: Instant, arrival: Instant, points: List&lt;MapPoint&gt;, line: String? = null, tripName: String? = null, headsign: String? = null )</ID>
+    <ID>LoopWithTooManyJumpStatements:OpeningHours.kt$OpeningHours$for</ID>
+    <ID>LoopWithTooManyJumpStatements:RideTrack.kt$RideTrack$for</ID>
+    <ID>LoopWithTooManyJumpStatements:RouteLink.kt$RouteLink$for</ID>
+    <ID>LoopWithTooManyJumpStatements:TransitGuide.kt$TransitGuide$for</ID>
+    <ID>MagicNumber:Announcer.kt$10</ID>
+    <ID>MagicNumber:Announcer.kt$100</ID>
+    <ID>MagicNumber:Announcer.kt$50</ID>
+    <ID>MagicNumber:Announcer.kt$95</ID>
+    <ID>MagicNumber:Announcer.kt$975</ID>
+    <ID>MagicNumber:Announcer.kt$Announcer$.3</ID>
+    <ID>MagicNumber:Announcer.kt$Announcer$.7</ID>
+    <ID>MagicNumber:Announcer.kt$Announcer$1000.0</ID>
+    <ID>MagicNumber:Announcer.kt$Haptic.AHEAD$120</ID>
+    <ID>MagicNumber:Announcer.kt$Haptic.ARRIVE$100</ID>
+    <ID>MagicNumber:Announcer.kt$Haptic.ARRIVE$120</ID>
+    <ID>MagicNumber:Announcer.kt$Haptic.LEFT$450</ID>
+    <ID>MagicNumber:Announcer.kt$Haptic.RIGHT$120</ID>
+    <ID>MagicNumber:Announcer.kt$Haptic.RIGHT$150</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.BICYCLE$100.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.BICYCLE$15.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.BICYCLE$300.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.BICYCLE$4.5</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.BICYCLE$40.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.BICYCLE$5.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.CAR$1000.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.CAR$13.9</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.CAR$150.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.CAR$20.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.CAR$200.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.CAR$30.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.CAR$6.0</ID>
+    <ID>MagicNumber:Announcer.kt$Pace.CAR$60.0</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$.2f</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$.4</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$0xffffff</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$10f</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$12f</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$28f</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$300</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$3f</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$45.0</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$48</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$600</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$8f</ID>
+    <ID>MagicNumber:CarMap.kt$CarMap$900</ID>
+    <ID>MagicNumber:CarPlanner.kt$180.0</ID>
+    <ID>MagicNumber:CarPlanner.kt$4</ID>
+    <ID>MagicNumber:CarPlanner.kt$90.0</ID>
+    <ID>MagicNumber:CarPlanner.kt$CarPlanner$500f</ID>
+    <ID>MagicNumber:CarScreens.kt$6</ID>
+    <ID>MagicNumber:CarScreens.kt$SearchCarScreen$3</ID>
+    <ID>MagicNumber:CarTrip.kt$10</ID>
+    <ID>MagicNumber:CarTrip.kt$10.0</ID>
+    <ID>MagicNumber:CarTrip.kt$100</ID>
+    <ID>MagicNumber:CarTrip.kt$50</ID>
+    <ID>MagicNumber:CarTrip.kt$60</ID>
+    <ID>MagicNumber:CarTrip.kt$95</ID>
+    <ID>MagicNumber:CarTrip.kt$975</ID>
+    <ID>MagicNumber:CarTrip.kt$99</ID>
+    <ID>MagicNumber:DeviceGuidance.kt$DeviceGuidance$1000</ID>
+    <ID>MagicNumber:Glyphs.kt$Glyphs$2</ID>
+    <ID>MagicNumber:Glyphs.kt$Glyphs$24f</ID>
+    <ID>MagicNumber:GuidanceView.kt$60.0</ID>
+    <ID>MagicNumber:LineColors.kt$.04045</ID>
+    <ID>MagicNumber:LineColors.kt$.05</ID>
+    <ID>MagicNumber:LineColors.kt$.055</ID>
+    <ID>MagicNumber:LineColors.kt$.0722</ID>
+    <ID>MagicNumber:LineColors.kt$.2126</ID>
+    <ID>MagicNumber:LineColors.kt$.7152</ID>
+    <ID>MagicNumber:LineColors.kt$0x006E7A</ID>
+    <ID>MagicNumber:LineColors.kt$0x0A75A3</ID>
+    <ID>MagicNumber:LineColors.kt$0x1456B8</ID>
+    <ID>MagicNumber:LineColors.kt$0x1F7A3A</ID>
+    <ID>MagicNumber:LineColors.kt$0x5A6068</ID>
+    <ID>MagicNumber:LineColors.kt$0x7A3FA0</ID>
+    <ID>MagicNumber:LineColors.kt$0xA3122A</ID>
+    <ID>MagicNumber:LineColors.kt$0xD4007A</ID>
+    <ID>MagicNumber:LineColors.kt$0xff</ID>
+    <ID>MagicNumber:LineColors.kt$1.055</ID>
+    <ID>MagicNumber:LineColors.kt$12.92</ID>
+    <ID>MagicNumber:LineColors.kt$16</ID>
+    <ID>MagicNumber:LineColors.kt$2.4</ID>
+    <ID>MagicNumber:LineColors.kt$255.0</ID>
+    <ID>MagicNumber:LineColors.kt$8</ID>
+    <ID>MagicNumber:LocationSource.kt$10</ID>
+    <ID>MagicNumber:LocationSource.kt$1000f</ID>
+    <ID>MagicNumber:LocationSource.kt$10f</ID>
+    <ID>MagicNumber:Navigation.kt$10</ID>
+    <ID>MagicNumber:Navigation.kt$1000</ID>
+    <ID>MagicNumber:Navigation.kt$3</ID>
+    <ID>MagicNumber:Navigation.kt$50</ID>
+    <ID>MagicNumber:Navigation.kt$60</ID>
+    <ID>MagicNumber:Navigation.kt$95</ID>
+    <ID>MagicNumber:Navigation.kt$975</ID>
+    <ID>MagicNumber:Navigation.kt$Navigator$110_574.0</ID>
+    <ID>MagicNumber:Navigation.kt$Navigator$360.0</ID>
+    <ID>MagicNumber:Navigation.kt$Navigator$6_371_000.0</ID>
+    <ID>MagicNumber:NavigationService.kt$NavigationService.Companion$100</ID>
+    <ID>MagicNumber:NavigationSession.kt$NavigationSession$3</ID>
+    <ID>MagicNumber:OfflineRoute.kt$110_574.0</ID>
+    <ID>MagicNumber:OfflineRoute.kt$111_320.0</ID>
+    <ID>MagicNumber:OfflineRoute.kt$180.0</ID>
+    <ID>MagicNumber:OfflineRoute.kt$85.0</ID>
+    <ID>MagicNumber:OfflineRoute.kt$OfflineRoute$1000</ID>
+    <ID>MagicNumber:OfflineRoute.kt$OfflineRoute$24</ID>
+    <ID>MagicNumber:OfflineRoute.kt$OfflineRoute$3600</ID>
+    <ID>MagicNumber:OfflineRoute.kt$OfflineRoute$365L</ID>
+    <ID>MagicNumber:OfflineRoute.kt$OfflineRoute.&lt;no name provided&gt;.&lt;no name provided&gt;$1_048_576.0</ID>
+    <ID>MagicNumber:OpeningHours.kt$6</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours$6L</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$10</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$100</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$10_000</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$11</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$114</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$12</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$15</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$19</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$22</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$25</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$255</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$26</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$2L</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$3</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$30</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$31</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$32</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$39L</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$4</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$451</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$5</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$50L</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$60</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$7</ID>
+    <ID>MagicNumber:OpeningHours.kt$OpeningHours.Companion$8</ID>
+    <ID>MagicNumber:PlannerViewModel.kt$PlannerViewModel$200</ID>
+    <ID>MagicNumber:PlannerViewModel.kt$PlannerViewModel$500f</ID>
+    <ID>MagicNumber:PlanningService.kt$10</ID>
+    <ID>MagicNumber:PlanningService.kt$120</ID>
+    <ID>MagicNumber:PlanningService.kt$255</ID>
+    <ID>MagicNumber:PlanningService.kt$3600</ID>
+    <ID>MagicNumber:PlanningService.kt$40</ID>
+    <ID>MagicNumber:PlanningService.kt$59</ID>
+    <ID>MagicNumber:PlanningService.kt$60</ID>
+    <ID>MagicNumber:PlanningService.kt$86_400</ID>
+    <ID>MagicNumber:PlanningService.kt$HttpPlanningService$10_000</ID>
+    <ID>MagicNumber:PlanningService.kt$HttpPlanningService$200</ID>
+    <ID>MagicNumber:PlanningService.kt$HttpPlanningService$400</ID>
+    <ID>MagicNumber:PlanningService.kt$HttpPlanningService$422</ID>
+    <ID>MagicNumber:PlanningService.kt$HttpPlanningService$429</ID>
+    <ID>MagicNumber:PlanningService.kt$HttpPlanningService$503</ID>
+    <ID>MagicNumber:PlanningService.kt$HttpPlanningService$5_000</ID>
+    <ID>MagicNumber:PlanningService.kt$MapPoint$180.0</ID>
+    <ID>MagicNumber:PlanningService.kt$MapPoint$90.0</ID>
+    <ID>MagicNumber:PoiSymbols.kt$.6f</ID>
+    <ID>MagicNumber:PoiSymbols.kt$1.5f</ID>
+    <ID>MagicNumber:PoiSymbols.kt$12</ID>
+    <ID>MagicNumber:PoiSymbols.kt$2.6f</ID>
+    <ID>MagicNumber:PoiSymbols.kt$2.75f</ID>
+    <ID>MagicNumber:PoiSymbols.kt$24f</ID>
+    <ID>MagicNumber:PoiSymbols.kt$6f</ID>
+    <ID>MagicNumber:RideTrack.kt$RideTrack$110_574.0</ID>
+    <ID>MagicNumber:RideTrack.kt$RideTrack$6_371_000.0</ID>
+    <ID>MagicNumber:RouteLink.kt$RouteLink$180</ID>
+    <ID>MagicNumber:RouteLink.kt$RouteLink$90</ID>
+    <ID>MagicNumber:RouteMap.kt$.35f</ID>
+    <ID>MagicNumber:RouteMap.kt$.45f</ID>
+    <ID>MagicNumber:RouteMap.kt$0xffffff</ID>
+    <ID>MagicNumber:RouteMap.kt$110_574.0</ID>
+    <ID>MagicNumber:RouteMap.kt$111_320.0</ID>
+    <ID>MagicNumber:RouteMap.kt$16</ID>
+    <ID>MagicNumber:RouteMap.kt$16f</ID>
+    <ID>MagicNumber:RouteMap.kt$20</ID>
+    <ID>MagicNumber:RouteMap.kt$230</ID>
+    <ID>MagicNumber:RouteMap.kt$24f</ID>
+    <ID>MagicNumber:RouteMap.kt$310</ID>
+    <ID>MagicNumber:RouteMap.kt$32</ID>
+    <ID>MagicNumber:RouteMap.kt$40_075_016.686</ID>
+    <ID>MagicNumber:RouteMap.kt$48</ID>
+    <ID>MagicNumber:RouteMap.kt$512.0</ID>
+    <ID>MagicNumber:RouteMap.kt$600</ID>
+    <ID>MagicNumber:Stops.kt$110_574.0</ID>
+    <ID>MagicNumber:Stops.kt$111_320.0</ID>
+    <ID>MagicNumber:Stops.kt$1e5</ID>
+    <ID>MagicNumber:Transit.kt$3</ID>
+    <ID>MagicNumber:Transit.kt$60</ID>
+    <ID>MagicNumber:Transit.kt$60.0</ID>
+    <ID>MagicNumber:TransitGuidance.kt$3</ID>
+    <ID>MagicNumber:TransitGuide.kt$TransitGuide$110_574.0</ID>
+    <ID>MagicNumber:TransitGuide.kt$TransitGuide$111_320.0</ID>
+    <ID>MagicNumber:TransitGuide.kt$TransitGuide$30</ID>
+    <ID>MagicNumber:TransitGuide.kt$TransitGuide$60</ID>
+    <ID>MagicNumber:TransitTimeline.kt$180f</ID>
+    <ID>MagicNumber:TransitTimeline.kt$2.2f</ID>
+    <ID>MagicNumber:WorldStyle.kt$14</ID>
+    <ID>MagicNumber:WorldStyle.kt$8</ID>
+    <ID>MatchingDeclarationName:PoiSymbols.kt$PoiKind</ID>
+    <ID>MaxLineLength:AccessibilityFlowTest.kt$AccessibilityFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:AccessibilityFlowTest.kt$AccessibilityFlowTest.&lt;no name provided&gt;$override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean)</ID>
+    <ID>MaxLineLength:AccessibilityFlowTest.kt$AccessibilityFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:Announcer.kt$Announcer$val then = progress.then?.takeIf { (progress.thenAfterMeters ?: Double.MAX_VALUE) &lt;= pace.thenWithin &amp;&amp; it.turn != Turn.CONTINUE }</ID>
+    <ID>MaxLineLength:AnnouncerTest.kt$AnnouncerTest$"Navigation gestartet. In 8 Kilometern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg."</ID>
+    <ID>MaxLineLength:BicycleFlowTest.kt$"Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}".takeIf { switch.bottom &gt; barTop.get() + 1f }</ID>
+    <ID>MaxLineLength:BicycleFlowTest.kt$// For a failure message: where the middle was read and what lies 4 dp around it, to tell a misplaced read from a wrong colour.</ID>
+    <ID>MaxLineLength:BicycleFlowTest.kt$BicycleFlowTest$it.requestedOrientation = if (side) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT</ID>
+    <ID>MaxLineLength:BicycleFlowTest.kt$BicycleFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:BicycleFlowTest.kt$BicycleFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:BicycleFlowTest.kt$fun at(dx: Int, dy: Int)</ID>
+    <ID>MaxLineLength:BicycleFlowTest.kt$val</ID>
+    <ID>MaxLineLength:CarNavigationTest.kt$CarNavigationTest$Turn.SLIGHT_LEFT to Maneuver.TYPE_TURN_SLIGHT_LEFT</ID>
+    <ID>MaxLineLength:CarNavigationTest.kt$CarNavigationTest$Turn.SLIGHT_RIGHT to Maneuver.TYPE_TURN_SLIGHT_RIGHT</ID>
+    <ID>MaxLineLength:CarScreens.kt$SearchCarScreen$message</ID>
+    <ID>MaxLineLength:CarTrip.kt$fun destinationEstimate(progress: NavigationProgress, now: ZonedDateTime): TravelEstimate</ID>
+    <ID>MaxLineLength:CorridorTest.kt$CorridorTest$private fun inside(point: MapPoint, box: List&lt;MapPoint&gt;)</ID>
+    <ID>MaxLineLength:CoverageTextTest.kt$CoverageTextTest$)</ID>
+    <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest$private fun mapReady()</ID>
+    <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest$private fun waitFor(tag: String, timeout: Long = 5_000)</ID>
+    <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest.&lt;no name provided&gt;$override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean)</ID>
+    <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$ {</ID>
+    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"""{"maintenance": false, "realtime": true, "release": {"id": "r", "transitAttribution": "Fahrplandaten: gtfs.de", "timetable": {}}}"""</ID>
+    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"Das Ziel liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher Rad + ÖPNV planen kann. Ziel im Planungsgebiet suchen oder auf der Karte antippen."</ID>
+    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"Der Start liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher ÖPNV planen kann. Start im Planungsgebiet suchen oder auf der Karte antippen."</ID>
+    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"Mit dem Rad direkt bist du schneller am Ziel (7 Min., 2,1 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen."</ID>
+    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$planningAreas</ID>
+    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$steps</ID>
+    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$val body = """{"schedule": "%s", "connections": [{"departure": 1795209600000, "arrival": 1795210200000, "legs": [${legs.joinToString()}]}]}"""</ID>
+    <ID>MaxLineLength:Glyphs.kt$Glyphs$private fun fill(name: String, path: String)</ID>
+    <ID>MaxLineLength:GuidanceView.kt$GuidanceTop.Stage$data</ID>
+    <ID>MaxLineLength:GuidanceViewTest.kt$GuidanceViewTest$private fun at(hour: Int, minute: Int, second: Int = 0): Instant</ID>
+    <ID>MaxLineLength:GuidanceViewTest.kt$GuidanceViewTest$private fun view(navigation: Navigation, now: Instant, muted: Boolean = false, notificationsOff: Boolean = false)</ID>
+    <ID>MaxLineLength:LiveCardTest.kt$LiveCardTest$private fun at(hour: Int, minute: Int, second: Int = 0): Instant</ID>
+    <ID>MaxLineLength:LocationFlowTest.kt$LocationFlowTest$private fun waitForMap()</ID>
+    <ID>MaxLineLength:LocationFlowTest.kt$LocationFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:LocationSource.kt$LocationSource$/** The device's last position from the last [LAST_KNOWN_MS], without asking for a new one; only a hint, e.g. for nearby search results. */</ID>
+    <ID>MaxLineLength:MainActivity.kt$"${state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"}${state.dataStatus?.feedVersion?.let { " · $it" }.orEmpty()}."</ID>
+    <ID>MaxLineLength:MainActivity.kt$"Benachrichtigungen sind aus: Die Navigation läuft auch bei ausgeschaltetem Bildschirm weiter, zeigt sich dann aber nicht in der Statusleiste."</ID>
+    <ID>MaxLineLength:MainActivity.kt$// Bike &amp; Ride and the rental bicycle are asked after the connections; at the end of them their late answers move nothing.</ID>
+    <ID>MaxLineLength:MainActivity.kt$OpenMapsApplication$fun currentEndpoint(): String</ID>
+    <ID>MaxLineLength:MainActivity.kt$TransitStageRow</ID>
+    <ID>MaxLineLength:MainActivity.kt$fun upTo(height: Int)</ID>
+    <ID>MaxLineLength:MainActivity.kt$if (details == null) "Keine Öffnungszeiten oder Kontaktdaten bekannt." else "Angaben laut OpenStreetMap, ohne Gewähr."</ID>
+    <ID>MaxLineLength:MainActivity.kt$state = state</ID>
+    <ID>MaxLineLength:MainActivity.kt$val firstRow = if (transit?.stage is TransitStage.Ride) (least * 2).toInt() else firstRowHeight.takeIf { it &gt; 0 } ?: least.toInt()</ID>
+    <ID>MaxLineLength:MainActivity.kt$val placeCover = cover?.takeIf { state.placeView != null &amp;&amp; (wide || placeSheetTop?.let { top -&gt; mapBounds!!.bottom &lt;= top + 1f } == true) }</ID>
+    <ID>MaxLineLength:MainActivity.kt$}</ID>
+    <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$// The accuracy goes before the start is cut, and a cut start ends in "…" right before " · ", with no gap (photo at 1.3).</ID>
+    <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$private</ID>
+    <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:Navigation.kt$Navigator$private fun unproject(q: Pair&lt;Double, Double&gt;)</ID>
+    <ID>MaxLineLength:Navigation.kt$Turn</ID>
+    <ID>MaxLineLength:Navigation.kt$internal</ID>
+    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest$"Navigation gestartet. In 400 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg."</ID>
+    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest$automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }</ID>
+    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest$private fun ongoing(): Notification?</ID>
+    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest.&lt;no name provided&gt;$override suspend fun dataStatus()</ID>
+    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:NavigationFlowTest.kt$it.requestedOrientation = if (across) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT</ID>
+    <ID>MaxLineLength:NavigationService.kt$NavigationService.Companion$private</ID>
+    <ID>MaxLineLength:NavigationSession.kt$NavigationSession$*</ID>
+    <ID>MaxLineLength:NavigationSession.kt$NavigationSession$notice = "Standort nicht freigegeben – ohne Standort kann die App nicht führen. Freigabe in den Android-Einstellungen der App."</ID>
+    <ID>MaxLineLength:NavigationSession.kt$private const val APPROXIMATE_NAVIGATION = "Nur ungefährer Standort freigegeben – die Hinweise können springen. Für genaue Führung in den Android-Einstellungen „Genauer Standort“ erlauben."</ID>
+    <ID>MaxLineLength:NavigationSessionTest.kt$NavigationSessionTest$private</ID>
+    <ID>MaxLineLength:OpeningHours.kt$*</ID>
+    <ID>MaxLineLength:OpeningHours.kt$fun</ID>
+    <ID>MaxLineLength:OpeningHoursTest.kt$OpeningHoursTest$private</ID>
+    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest$fun</ID>
+    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest$private</ID>
+    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest$tight.isNotEmpty() -&gt; "Rand zu knapp: ${tight.mapValues { (it.value / dp).toInt() }} dp, Radius ${(radiusY / dp).toInt()} dp"</ID>
+    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest.&lt;no name provided&gt;$override fun fixes(): Flow&lt;LocationOutcome&gt;</ID>
+    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:OwnServicesOnlyTest.kt$OwnServicesOnlyTest$private fun shell(command: String)</ID>
+    <ID>MaxLineLength:PlaceKinds.kt$"bakery" to "Bäckerei"</ID>
+    <ID>MaxLineLength:PlaceKinds.kt$"books" to "Buchhandlung"</ID>
+    <ID>MaxLineLength:PlaceKinds.kt$"chemist" to "Drogerie"</ID>
+    <ID>MaxLineLength:PlaceKinds.kt$"fast_food" to "Imbiss"</ID>
+    <ID>MaxLineLength:PlaceKinds.kt$"man_made" to "Bauwerk"</ID>
+    <ID>MaxLineLength:PlaceKinds.kt$"university" to "Universität"</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerState$bikeAndRideLoading = false</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerState$fun</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerState$val</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$/** A new time keeps start and destination and asks only transit again; old connections disappear at once and a late answer is dropped. */</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$LocationOutcome.Disabled -&gt; "Standort ist auf dem Gerät ausgeschaltet. Einschalten und erneut versuchen – oder Start suchen bzw. auf der Karte antippen."</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$LocationOutcome.NoFix -&gt; "Aktueller Standort gerade nicht ermittelbar. Erneut versuchen – oder Start suchen bzw. auf der Karte antippen."</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$else -&gt; "Standort nicht freigegeben. Die Karte zeigt ihn erst nach einer Freigabe, die in den Android-Einstellungen der App jederzeit änderbar ist."</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$else -&gt; "Standort nicht freigegeben. Start suchen oder auf der Karte antippen – die Planung funktioniert auch ohne Standort. Freigabe ist jederzeit in den Android-Einstellungen der App änderbar."</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$if (target == PointSelection.DESTINATION &amp;&amp; chosen.start == null &amp;&amp; !chosen.locating &amp;&amp; location.access() != LocationAccess.NONE) useLocation()</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$selection = PointSelection.DESTINATION</ID>
+    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$val none = if (direction == PageDirection.EARLIER) "Keine früheren Verbindungen gefunden." else "Keine späteren Verbindungen gefunden."</ID>
+    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest$"Mit dem Rad direkt bist du schneller am Ziel (7 Min., 2,1 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen."</ID>
+    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest$@Test</ID>
+    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest$private fun at(hour: Int, minute: Int, plusDays: Long = 0): Instant</ID>
+    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest.FakeLocation$private</ID>
+    <ID>MaxLineLength:PlanningService.kt$HttpPlanningService$if</ID>
+    <ID>MaxLineLength:PlanningService.kt$PlanningService$/** As above; a service that knows stations is told which endpoint is one. [regionalOnly] leaves out what a Deutschlandticket does not cover. */</ID>
+    <ID>MaxLineLength:PlanningService.kt$const val MAINTENANCE = "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. Start, Ziel und Zeit bleiben erhalten – bitte in ein paar Minuten erneut versuchen."</ID>
+    <ID>MaxLineLength:PlanningService.kt$const val NO_CONNECTION = "Keine ÖPNV-Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder Start bzw. Ziel ändern."</ID>
+    <ID>MaxLineLength:PlanningService.kt$const val NO_REGIONAL_CONNECTION = "Nur mit Nahverkehr keine Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder „Nur Nahverkehr“ ausschalten."</ID>
+    <ID>MaxLineLength:PlanningService.kt$const val NO_REGIONAL_SERVICE = "Der eigene Dienst kann gerade nicht nur mit Nahverkehr planen. „Nur Nahverkehr“ ausschalten, um alle Verbindungen zu sehen."</ID>
+    <ID>MaxLineLength:PlanningService.kt$fun text(key: String, limit: Int)</ID>
+    <ID>MaxLineLength:PlanningService.kt$internal</ID>
+    <ID>MaxLineLength:PlanningService.kt$private</ID>
+    <ID>MaxLineLength:PlanningService.kt$return "Zu viele Anfragen in kurzer Zeit – der eigene Dienst bremst kurz, damit er für alle erreichbar bleibt. Eingaben bleiben erhalten, bitte $wait erneut versuchen."</ID>
+    <ID>MaxLineLength:RouteFramingTest.kt$RouteFramingTest$private fun framing(vararg points: Pair&lt;Float, Float&gt;, zoomedIn: Boolean = false)</ID>
+    <ID>MaxLineLength:RouteLink.kt$RouteLink$/** The route of an opened [link], or null when it is no route link or names no valid destination; a broken start only drops the start. */</ID>
+    <ID>MaxLineLength:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&amp;fromName=K%C3%B6ln+Hbf&amp;fromStation=1&amp;to=50.9413%2C6.9583&amp;toName=K%C3%B6lner+Dom&amp;mode=transit"</ID>
+    <ID>MaxLineLength:RouteLinkColdStartTest.kt$RouteLinkColdStartTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:RouteLinkColdStartTest.kt$RouteLinkColdStartTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:RouteLinkFlowTest.kt$RouteLinkFlowTest$private</ID>
+    <ID>MaxLineLength:RouteLinkFlowTest.kt$RouteLinkFlowTest$private fun waitForMap()</ID>
+    <ID>MaxLineLength:RouteLinkFlowTest.kt$RouteLinkFlowTest$private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&amp;fromName=K%C3%B6ln+Hbf&amp;fromStation=1&amp;to=50.9413%2C6.9583&amp;toName=K%C3%B6lner+Dom&amp;mode=transit"</ID>
+    <ID>MaxLineLength:RouteLinkFlowTest.kt$RouteLinkFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:RouteLinkTest.kt$RouteLinkTest$for</ID>
+    <ID>MaxLineLength:RouteMap.kt$fun underNames(layer: org.maplibre.android.style.layers.Layer)</ID>
+    <ID>MaxLineLength:RouteMap.kt$internal</ID>
+    <ID>MaxLineLength:RouteMap.kt$loaded.addOnCameraMoveStartedListener { reason -&gt; if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gesture() }</ID>
+    <ID>MaxLineLength:SavedDestinations.kt$SavedDestinations$fun withRecent(endpoint: Endpoint)</ID>
+    <ID>MaxLineLength:SavedDestinationsFlowTest.kt$SavedDestinationsFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:SearchFlowTest.kt$SearchFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:SearchFlowTest.kt$SearchFlowTest.&lt;no name provided&gt;$override suspend fun search(query: String)</ID>
+    <ID>MaxLineLength:SearchFlowTest.kt$SearchFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:SharedMapDataTest.kt$"\"stop\":{\"image\":\"$STOP_IMAGE\",\"disc\":\"$STOP_DISC\",\"glyph\":\"$STOP_GLYPH\",\"path\":\"$STOP_PATH\",\"size\":${STOP_SIZE_DP.toInt()}}\n}\n"</ID>
+    <ID>MaxLineLength:StartScreenTest.kt$StartScreenTest$fun texts(node: androidx.compose.ui.semantics.SemanticsNode)</ID>
+    <ID>MaxLineLength:StartScreenTest.kt$StartScreenTest$private fun waitForMap()</ID>
+    <ID>MaxLineLength:StartScreenTest.kt$StartScreenTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:StartScreenTest.kt$StartScreenTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:Stops.kt$"""\s+(?:(?:Steig|Bussteig|Bstg\.?|Gleis|Bahnsteig|Platform)\s+\S+|[A-Z](?:\d{1,2}[a-z]?)?|\d{1,2}[a-z]?)(?:\s+(?:Ausstieg|Einstieg))?$"""</ID>
+    <ID>MaxLineLength:Stops.kt$*</ID>
+    <ID>MaxLineLength:Theme.kt$background = p.ground</ID>
+    <ID>MaxLineLength:Transit.kt$"Am $day gibt es $window Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist."</ID>
+    <ID>MaxLineLength:Transit.kt$fun</ID>
+    <ID>MaxLineLength:Transit.kt$fun List&lt;TransitConnection&gt;.quickestBikeAndRide(): TransitConnection?</ID>
+    <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest$*</ID>
+    <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:TransitGuidance.kt$fun columnHeight(rows: List&lt;Row&gt;, compact: Boolean)</ID>
+    <ID>MaxLineLength:TransitGuidance.kt$internal</ID>
+    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$"„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, ${layout.lineCount} Zeilen, gekürzt in $ellipsized, "</ID>
+    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$SemanticsActions.ScrollBy !in message.config || message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f</ID>
+    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$private fun stop(tag: String, name: String)</ID>
+    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
+    <ID>MaxLineLength:TransitGuidanceHeadTest.kt$TransitGuidanceHeadTest$private fun at(hour: Int, minute: Int, second: Int = 0): Instant</ID>
+    <ID>MaxLineLength:TransitGuide.kt$/** Where the current walk or bicycle ride leads: a rental bicycle, the station to leave it at, the stop of the next ride, or the destination. */</ID>
+    <ID>MaxLineLength:TransitGuide.kt$TransitGuide$if (leg.arrivalDelay == null &amp;&amp; live[i]?.arrivalDelay == null &amp;&amp; tracks[i]?.delay == null) null else (leg.arrivalDelay ?: 0L) + shift</ID>
+    <ID>MaxLineLength:TransitGuide.kt$TransitGuide$private fun distance(a: MapPoint, b: MapPoint)</ID>
+    <ID>MaxLineLength:TransitGuide.kt$TransitStage.Ride$data</ID>
+    <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$"Mit dem Leihrad zur Station Zollstockgürtel/Höninger Weg. Rad dort zurückgeben, dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03."</ID>
+    <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$"Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48. Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03."</ID>
+    <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$private</ID>
+    <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$private fun at(hour: Int, minute: Int, second: Int = 0): Instant</ID>
+    <ID>MaxLineLength:TransitTimeline.kt$if (current.getOffNext) "nächste Haltestelle aussteigen: ${exit ?: "Ausstieg"}" else "noch ${current.stopsLeft} Halte bis ${exit ?: "zum Ausstieg"}"</ID>
+    <ID>MaxLineLength:TripView.kt$val headScrolls = headScrolls ?: (config.screenWidthDp &gt; config.screenHeightDp || androidx.compose.ui.platform.LocalDensity.current.fontScale &gt; 1.15f)</ID>
+    <ID>MaxLineLength:WebThemeTest.kt$WebThemeTest$"line" to p.line</ID>
+    <ID>MaxLineLength:WebThemeTest.kt$WebThemeTest$private</ID>
+    <ID>MaxLineLength:WorldMapTest.kt$WorldMapTest$private fun latinName(feature: Feature)</ID>
+    <ID>MaxLineLength:WorldMapTest.kt$WorldMapTest$val firstName = map.style!!.layers.indexOfFirst { it is org.maplibre.android.style.layers.SymbolLayer &amp;&amp; it.id in worldNames }</ID>
+    <ID>MaxLineLength:WorldMapTest.kt$WorldMapTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
+    <ID>MaxLineLength:WorldStyle.kt$fun anyWord(words: List&lt;String&gt;)</ID>
+    <ID>MaxLineLength:WorldStyle.kt$text-size</ID>
+    <ID>NestedBlockDepth:Announcer.kt$fun spokenDistance(meters: Double): String</ID>
+    <ID>NestedBlockDepth:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
+    <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheHeaderShowsTheStartAndWhetherThePlaceIsOpenOnTwoLines()</ID>
+    <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
+    <ID>NestedBlockDepth:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
+    <ID>NestedBlockDepth:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun acrossAtLargeFontsEachStopRowStandsWholeOrNotAtAll()</ID>
+    <ID>NestedBlockDepth:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun acrossTheMessageStandsFixedBelowTheHeadWithItsButtons()</ID>
+    <ID>NestedBlockDepth:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun atLargerFontTheBandKeepsTheStopToGetOffAtWhole()</ID>
+    <ID>NestedBlockDepth:TransitGuidanceHeadTest.kt$TransitGuidanceHeadTest$@Test fun theStopColumnFoldsStopsBeforeTheExitWhereTheyDoNotFit()</ID>
+    <ID>NestedBlockDepth:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
+    <ID>ReturnCount:Announcer.kt$Announcer$fun next(progress: NavigationProgress): Announcement?</ID>
+    <ID>ReturnCount:BicycleFlowTest.kt$fun findMapView(view: View): MapView?</ID>
+    <ID>ReturnCount:CarMap.kt$CarMap$fun preview(route: BicycleRoute?)</ID>
+    <ID>ReturnCount:CarMap.kt$CarMap$private fun follow(animate: Boolean)</ID>
+    <ID>ReturnCount:CarPlanner.kt$CarPlanner$suspend fun plan(destination: Endpoint): CarPlan</ID>
+    <ID>ReturnCount:CarPlanner.kt$fun carTarget(uri: String?): CarTarget?</ID>
+    <ID>ReturnCount:CarPlanner.kt$private fun point(text: String, label: String?): CarTarget.Point?</ID>
+    <ID>ReturnCount:CarScreens.kt$DestinationsCarScreen$override fun onGetTemplate(): Template</ID>
+    <ID>ReturnCount:CarTrip.kt$fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -&gt; CarIcon?): Trip?</ID>
+    <ID>ReturnCount:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
+    <ID>ReturnCount:GuidanceView.kt$private fun message(navigation: Navigation): GuidanceMessage?</ID>
+    <ID>ReturnCount:GuidanceView.kt$private fun notification(navigation: Navigation, at: Instant): Pair&lt;String, String&gt;</ID>
+    <ID>ReturnCount:LocationSource.kt$AndroidLocationSource$@SuppressLint("MissingPermission") // Checked by access() right before; a revoked permission gives no hint. override fun lastPosition(maxAgeMs: Long): MapPoint?</ID>
+    <ID>ReturnCount:LocationSource.kt$AndroidLocationSource$override suspend fun currentFix(): LocationOutcome</ID>
+    <ID>ReturnCount:NavigationFlowTest.kt$NavigationFlowTest$private fun findMapView(view: View): MapView?</ID>
+    <ID>ReturnCount:NavigationFlowTest.kt$NavigationFlowTest$private fun shows(node: AccessibilityNodeInfo?, text: String): Boolean</ID>
+    <ID>ReturnCount:NavigationSession.kt$NavigationSession$fun adopt(option: TransitConnection)</ID>
+    <ID>ReturnCount:NavigationSession.kt$NavigationSession$fun dismissReplan()</ID>
+    <ID>ReturnCount:NavigationSession.kt$NavigationSession$fun step(outcome: LocationOutcome?)</ID>
+    <ID>ReturnCount:NavigationSession.kt$NavigationSession$private fun consider(problem: TransitProblem?, now: Long)</ID>
+    <ID>ReturnCount:NavigationSession.kt$NavigationSession$private fun find(problem: TransitProblem?, manual: Boolean)</ID>
+    <ID>ReturnCount:OpeningHours.kt$OpeningHours$fun stateAt(time: LocalDateTime): OpenState?</ID>
+    <ID>ReturnCount:OpeningHours.kt$OpeningHours$private fun applies(rule: Rule, date: LocalDate): Boolean</ID>
+    <ID>ReturnCount:OpeningHours.kt$OpeningHours.Companion$private fun WeekDayRange.contains(date: LocalDate): Boolean</ID>
+    <ID>ReturnCount:OwnPositionFlowTest.kt$OwnPositionFlowTest$private fun findMapView(view: View): MapView?</ID>
+    <ID>ReturnCount:OwnServicesOnlyTest.kt$OwnServicesOnlyTest$private fun findMapView(view: View): MapView?</ID>
+    <ID>ReturnCount:PlannerViewModel.kt$PlannerViewModel$fun loadMore(direction: PageDirection)</ID>
+    <ID>ReturnCount:PlannerViewModel.kt$PlannerViewModel$fun showDestinationPlace()</ID>
+    <ID>ReturnCount:PlannerViewModel.kt$PlannerViewModel$private fun suggestAlternatives()</ID>
+    <ID>ReturnCount:QuerviaCarAppService.kt$QuerviaCarSession$private fun target(intent: Intent): Screen?</ID>
+    <ID>ReturnCount:RouteLink.kt$RouteLink$fun parse(link: String?, extra: String? = null): SharedRoute?</ID>
+    <ID>ReturnCount:RouteLink.kt$RouteLink$private fun point(parts: Map&lt;String, String&gt;, prefix: String): Endpoint?</ID>
+    <ID>ReturnCount:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$private fun visible(node: AccessibilityNodeInfo?, label: String, selected: Boolean): Boolean</ID>
+    <ID>ReturnCount:RouteMap.kt$internal fun needsFraming( screen: List&lt;Pair&lt;Float, Float&gt;&gt;, left: Float, top: Float, right: Float, bottom: Float, zoomedIn: Boolean, minShare: Float = FRAME_MIN_SHARE ): Boolean</ID>
+    <ID>ReturnCount:RouteMap.kt$private fun aroundPoint( map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover?, ring: Boolean, zoomFor: (fit: Double?) -&gt; Double ): Pair&lt;CameraUpdate, Boolean&gt;</ID>
+    <ID>ReturnCount:RouteMap.kt$private fun keepVisibleBetweenOverlays( map: MapLibreMap, width: Float, height: Float, density: Float, points: List&lt;MapPoint&gt;, cover: MapCover?, fillWhenSmall: Boolean = false )</ID>
+    <ID>ReturnCount:SavedDestinations.kt$PreferencesDestinationStore$private fun read(key: String): List&lt;Endpoint&gt;</ID>
+    <ID>ReturnCount:SearchFlowTest.kt$SearchFlowTest$private fun findMapView(view: View): MapView?</ID>
+    <ID>ReturnCount:Transit.kt$fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
+    <ID>ReturnCount:Transit.kt$fun TransitConnection.liveSummary(): String?</ID>
+    <ID>ReturnCount:Transit.kt$fun TransitConnection.punctuality(): Punctuality?</ID>
+    <ID>ReturnCount:Transit.kt$fun TransitConnection.transferAfter(ride: TransitLeg): Transfer?</ID>
+    <ID>ReturnCount:Transit.kt$fun TransitStop.label(mode: String): String</ID>
+    <ID>ReturnCount:Transit.kt$fun bandWidths(seconds: List&lt;Long&gt;, minimums: List&lt;Int&gt;, total: Int): List&lt;Int&gt;</ID>
+    <ID>ReturnCount:Transit.kt$fun timetableNotice(status: DataStatus?, today: LocalDate): TimetableNotice?</ID>
+    <ID>ReturnCount:TransitFlowTest.kt$TransitFlowTest$private fun findMapView(view: View): MapView?</ID>
+    <ID>ReturnCount:TransitGuidance.kt$internal fun TransitProgress.goneRide(): Int?</ID>
+    <ID>ReturnCount:TransitGuidance.kt$internal fun bandColumns(stops: List&lt;BandStop&gt;, total: Float, least: Float): List&lt;Pair&lt;BandStop, Float&gt;&gt;</ID>
+    <ID>ReturnCount:TransitGuidance.kt$internal fun foldStops(ahead: Int, passed: Boolean, fit: Int): StopFold</ID>
+    <ID>ReturnCount:TransitGuide.kt$TransitAnnouncer$fun next(progress: TransitProgress): Announcement?</ID>
+    <ID>ReturnCount:TransitGuide.kt$TransitGuide$private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean</ID>
+    <ID>ReturnCount:TransitGuide.kt$TransitGuide$private fun missed(i: Int, now: Instant): Boolean</ID>
+    <ID>ReturnCount:TransitGuide.kt$TransitGuide$private fun problem(now: Instant): TransitProblem?</ID>
+    <ID>ReturnCount:TransitGuideTest.kt$TransitGuideTest$private fun train(time: Instant, late: Long): MapPoint</ID>
+    <ID>ReturnCount:WorldMapTest.kt$WorldMapTest$private fun findMapView(view: View): MapView?</ID>
+    <ID>SpreadOperator:RouteMap.kt$( RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach), *layers.toTypedArray() )</ID>
+    <ID>SwallowedException:CarPlanner.kt$CarPlanner$other: Exception</ID>
+    <ID>SwallowedException:LocationSource.kt$AndroidLocationSource$revoked: SecurityException</ID>
+    <ID>TooGenericExceptionCaught:CarPlanner.kt$CarPlanner$other: Exception</ID>
+    <ID>TooGenericExceptionCaught:CarScreens.kt$SearchCarScreen$other: Exception</ID>
+    <ID>TooGenericExceptionCaught:NavigationSession.kt$NavigationSession$error: Exception</ID>
+    <ID>TooGenericExceptionCaught:PlannerViewModel.kt$LatestRequest$error: Exception</ID>
+    <ID>TooManyFunctions:CarMap.kt$CarMap : SurfaceCallbackCarMapControls</ID>
+    <ID>TooManyFunctions:CarTrip.kt$de.quervia.app.car.CarTrip.kt</ID>
+    <ID>TooManyFunctions:ConnectionRows.kt$de.quervia.app.ConnectionRows.kt</ID>
+    <ID>TooManyFunctions:MainActivity.kt$de.quervia.app.MainActivity.kt</ID>
+    <ID>TooManyFunctions:NavigationSession.kt$NavigationSession</ID>
+    <ID>TooManyFunctions:OpeningHours.kt$OpeningHours$Companion</ID>
+    <ID>TooManyFunctions:PlannerViewModel.kt$PlannerState</ID>
+    <ID>TooManyFunctions:PlannerViewModel.kt$PlannerViewModel : ViewModel</ID>
+    <ID>TooManyFunctions:PlanningService.kt$HttpPlanningService : PlanningService</ID>
+    <ID>TooManyFunctions:PlanningService.kt$PlanningService</ID>
+    <ID>TooManyFunctions:PlanningService.kt$de.quervia.app.PlanningService.kt</ID>
+    <ID>TooManyFunctions:RouteMap.kt$de.quervia.app.RouteMap.kt</ID>
+    <ID>TooManyFunctions:Transit.kt$de.quervia.app.Transit.kt</ID>
+    <ID>TooManyFunctions:TransitGuidance.kt$de.quervia.app.TransitGuidance.kt</ID>
+    <ID>TooManyFunctions:TransitGuide.kt$TransitGuide</ID>
+    <ID>TooManyFunctions:TransitTimeline.kt$de.quervia.app.TransitTimeline.kt</ID>
+    <ID>UnusedParameter:TransitGuide.kt$TransitGuide$i: Int</ID>
+    <ID>VariableNaming:NavigationSessionTest.kt$NavigationSessionTest$val brühl = MapPoint(50.8290, 6.9050)</ID>
+    <ID>VariableNaming:NavigationSessionTest.kt$NavigationSessionTest$val köln = MapPoint(50.9430, 6.9590)</ID>
+  </CurrentIssues>
+</SmellBaseline>

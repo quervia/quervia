@@ -8,11 +8,10 @@ import org.junit.Test
 
 /** When the map moves to a route: free map is 1000 x 600 px between the search card and the sheet. */
 class RouteFramingTest {
-    private fun framing(vararg points: Pair<Float, Float>, zoomedIn: Boolean = false) =
-        needsFraming(points.toList(), left = 40f, top = 300f, right = 1040f, bottom = 900f, zoomedIn = zoomedIn)
+    private fun framing(vararg points: Pair<Float, Float>, zoomedIn: Boolean = false) = needsFraming(points.toList(), left = 40f, top = 300f, right = 1040f, bottom = 900f, zoomedIn = zoomedIn)
 
     @Test fun aRouteSqueezedIntoAFewPixelsOfAMapOfTheWholeCountryIsZoomedInTo() {
-        // Köln–Bonn on the start view of Germany (#217): all points on free map, but only about 10 px apart.
+        // Köln–Bonn on the start view of Germany: all points on free map, but only about 10 px apart.
         assertTrue(framing(520f to 590f, 524f to 600f, 517f to 598f))
     }
 
@@ -38,7 +37,7 @@ class RouteFramingTest {
         assertFalse(framing())
     }
 
-    // #264: the ring of five minutes on foot (400 m) fits the free map at its shorter side, with 16 dp (here 42 px) to spare.
+    // The ring of five minutes on foot (400 m) fits the free map at its shorter side, with 16 dp (here 42 px) to spare.
     @Test fun theWalkRingFitsTheShorterSideOfTheFreeMap() {
         // At zoom 15 the ring is 400 m × 1.5 px = 600 px wide in radius: upright on 1080 px wide free map it needs to zoom out,
         // to a radius of 540 − 42 = 498 px.
@@ -53,7 +52,7 @@ class RouteFramingTest {
         // Without room or measure there is nothing to fit.
         assertNull(ringZoom(15.0, 1.5, 80f, 800f, 42f))
         assertNull(ringZoom(15.0, 0.0, 1080f, 1400f, 42f))
-        // The view on the own position stays between zoom 14 and 15 (#264): below 14 the map loses its names and stops.
+        // The view on the own position stays between zoom 14 and 15: below 14 the map loses its names and stops.
         assertEquals(14.5, ringStartZoom(14.5, 15.0), 0.0)
         assertEquals(15.0, ringStartZoom(15.6, 15.0), 0.0)
         assertEquals(14.0, ringStartZoom(13.8, 15.0), 0.0)

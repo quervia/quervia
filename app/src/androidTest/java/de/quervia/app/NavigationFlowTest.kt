@@ -1,24 +1,32 @@
 package de.quervia.app
 
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.test.core.app.ActivityScenario
-import androidx.test.core.app.ApplicationProvider
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.receiveAsFlow
 import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.graphics.RectF
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.time.Duration
+import java.time.LocalDateTime
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.receiveAsFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,17 +35,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import android.graphics.RectF
-import android.view.View
-import android.view.ViewGroup
-import androidx.compose.ui.geometry.Offset
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
-import java.time.Duration
-import java.time.LocalDateTime
 
 /** Start, follow and finish a bicycle or car navigation; only the planning boundary and the device location are fixed. */
 @RunWith(AndroidJUnit4::class)
@@ -49,17 +49,27 @@ class NavigationFlowTest {
     private val end = Place("Venloer Straße", "Ehrenfeld, Köln", "Straße", MapPoint(50.9345, 6.9343))
     private val corner = MapPoint(50.9345, 6.9300)
     private val jog = MapPoint(50.9345, 6.93085)
-    private val route = BicycleRoute(listOf(start.point, corner, jog, end.point), 800.0, 200.0, listOf(
-        RouteStep(Turn.DEPART, "Gottesweg", start.point, 500.0),
-        RouteStep(Turn.RIGHT, "Venloer Straße", corner, 60.0),
-        RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0),
-    ))
+    private val route = BicycleRoute(
+        listOf(start.point, corner, jog, end.point),
+        800.0,
+        200.0,
+        listOf(
+            RouteStep(Turn.DEPART, "Gottesweg", start.point, 500.0),
+            RouteStep(Turn.RIGHT, "Venloer Straße", corner, 60.0),
+            RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0)
+        )
+    )
     private val fixes = Channel<LocationOutcome>(Channel.UNLIMITED)
     private val planned = java.util.concurrent.atomic.AtomicInteger()
-    private fun detour(from: MapPoint, to: MapPoint) = BicycleRoute(listOf(from, MapPoint(from.latitude, to.longitude), to), 600.0, 150.0, listOf(
-        RouteStep(Turn.DEPART, "Umweg", from, 300.0),
-        RouteStep(Turn.LEFT, "Ehrenfeldgürtel", MapPoint(from.latitude, to.longitude), 300.0),
-    ))
+    private fun detour(from: MapPoint, to: MapPoint) = BicycleRoute(
+        listOf(from, MapPoint(from.latitude, to.longitude), to),
+        600.0,
+        150.0,
+        listOf(
+            RouteStep(Turn.DEPART, "Umweg", from, 300.0),
+            RouteStep(Turn.LEFT, "Ehrenfeldgürtel", MapPoint(from.latitude, to.longitude), 300.0)
+        )
+    )
     private val said = java.util.Collections.synchronizedList(mutableListOf<Pair<Announcement, Boolean>>())
 
     @Before fun setUp() {
@@ -70,11 +80,12 @@ class NavigationFlowTest {
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
             override suspend fun search(query: String) = listOf(if (query.startsWith("Gottes")) start else end)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                if (planned.getAndIncrement() == 0) route else detour(start, destination)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = if (planned.getAndIncrement() == 0) route else detour(start, destination)
         }
         application.testGuidance = object : Guidance {
-            override fun announce(announcement: Announcement, speak: Boolean) { said += announcement to speak }
+            override fun announce(announcement: Announcement, speak: Boolean) {
+                said += announcement to speak
+            }
         }
         if (application.navigation.muted.value) application.navigation.toggleMute()
         application.testLocation = object : LocationSource {
@@ -98,7 +109,7 @@ class NavigationFlowTest {
         compose.onNodeWithTag(field).performImeAction()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("searchResult")[0].performClick()
-        // A destination hit opens the place view first (#170).
+        // A destination hit opens the place view first.
     }
 
     private fun waitForText(tag: String, text: String) = compose.waitUntil(5_000) {
@@ -112,9 +123,12 @@ class NavigationFlowTest {
             choose("destinationField", "Venloer")
             choose("startField", "Gottesweg")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
-            // A service that plans no cars still shows the car field (#209), but without a duration and with its reason.
+            // A service that plans no cars still shows the car field, but without a duration and with its reason.
             compose.waitUntil(5_000) {
-                compose.onAllNodes(hasTestTag("modeCarDuration") and hasText("–"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(
+                    hasTestTag("modeCarDuration") and hasText("–"),
+                    useUnmergedTree = true
+                ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("4 Min.")
             compose.onNodeWithTag("modeCar").performClick()
@@ -145,11 +159,24 @@ class NavigationFlowTest {
     }
 
     @Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns() {
-        val drive = BicycleRoute(listOf(start.point, corner, jog, end.point), 800.0, 7_500.0, listOf(
-            RouteStep(Turn.DEPART, null, start.point, 500.0, ref = "A 59"),
-            RouteStep(Turn.KEEP_RIGHT, null, corner, 60.0, towards = "Köln, Frankfurt am Main, Siegburg", towardsRef = "A 3", junction = "Kreuz Bonn/Siegburg"),
-            RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0),
-        ))
+        val drive = BicycleRoute(
+            listOf(start.point, corner, jog, end.point),
+            800.0,
+            7_500.0,
+            listOf(
+                RouteStep(Turn.DEPART, null, start.point, 500.0, ref = "A 59"),
+                RouteStep(
+                    Turn.KEEP_RIGHT,
+                    null,
+                    corner,
+                    60.0,
+                    towards = "Köln, Frankfurt am Main, Siegburg",
+                    towardsRef = "A 3",
+                    junction = "Kreuz Bonn/Siegburg"
+                ),
+                RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0)
+            )
+        )
         val cars = java.util.concurrent.atomic.AtomicInteger()
         val bicycles = application.testService!!
         application.testService = object : PlanningService by bicycles {
@@ -161,12 +188,17 @@ class NavigationFlowTest {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             choose("destinationField", "Venloer")
             choose("startField", "Gottesweg")
-            // All three modes are asked at once; the car field shows its duration before it is chosen (#209).
+            // All three modes are asked at once; the car field shows its duration before it is chosen.
             compose.waitUntil(5_000) {
-                compose.onAllNodes(hasTestTag("modeCarDuration") and hasText("2:05 Std."), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(
+                    hasTestTag("modeCarDuration") and hasText("2:05 Std."),
+                    useUnmergedTree = true
+                ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("modeCar").performClick()
-            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2 Std. 5 Min.")).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2 Std. 5 Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
             compose.onNodeWithTag("routeNotes").performClick()
             compose.onNodeWithTag("transitAttribution").assertTextContains("ohne aktuelle Verkehrslage", substring = true)
@@ -181,12 +213,19 @@ class NavigationFlowTest {
             waitForText("maneuverText", "Rechts halten auf die A 3 Richtung Köln, Frankfurt am Main, Siegburg – Kreuz Bonn/Siegburg")
             compose.onNodeWithTag("navigationRemaining").assertTextContains("Std.", substring = true)
             compose.waitUntil(5_000) { said.isNotEmpty() }
-            assertEquals("Navigation gestartet. In 400 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
-                said[0].first.text)
+            assertEquals(
+                "Navigation gestartet. In 400 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
+                said[0].first.text
+            )
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9340, 6.9300), 5f, false))
             compose.waitUntil(5_000) { said.size == 2 }
-            assertEquals(Announcement("Jetzt rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg, dann leicht links.",
-                Haptic.RIGHT), said[1].first)
+            assertEquals(
+                Announcement(
+                    "Jetzt rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg, dann leicht links.",
+                    Haptic.RIGHT
+                ),
+                said[1].first
+            )
             compose.onNodeWithTag("stopNavigation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
@@ -208,7 +247,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("stopNavigation").assertTextEquals("Beenden").performClick()
             compose.onNodeWithTag("routeDuration").assertTextEquals("4 Min.")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Venloer Straße")
-            // #202: back in the planner the panel rests on the switch as before, below the own-position button and the attribution.
+            // Back in the planner the panel rests on the switch as before, below the own-position button and the attribution.
             compose.assertPanelRestsOnTheSwitch(scenario)
             compose.onNodeWithTag("routeNotes").performClick()
             compose.onNodeWithTag("planRoute").performScrollTo().performClick()
@@ -262,7 +301,7 @@ class NavigationFlowTest {
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.9341), 6f, false))
             waitForText("maneuverText", "Ziel erreicht")
             waitForNotification("Ziel erreicht")
-            // The service stays a few seconds after the arrival, so "Ziel erreicht" is still said in the background (#159).
+            // The service stays a few seconds after the arrival, so "Ziel erreicht" is still said in the background.
             compose.waitUntil(15_000) { ongoing() == null }
             compose.onNodeWithTag("stopNavigation").performClick()
         } finally {
@@ -270,7 +309,7 @@ class NavigationFlowTest {
         }
     }
 
-    /** Not silent (a Pixel hides silent ones when locked), and readable with "sensitive content" hidden (#165). */
+    /** Not silent (a Pixel hides silent ones when locked), and readable with "sensitive content" hidden. */
     private fun assertShownOnTheLockScreen(notification: Notification) {
         val manager = application.getSystemService(NotificationManager::class.java)
         val channel = manager.getNotificationChannel(notification.channelId)
@@ -308,7 +347,7 @@ class NavigationFlowTest {
 
     /**
      * Locked with a PIN, set up like a Pixel: silent notifications hidden and sensitive content hidden. The next turn must
-     * still be readable without unlocking (#165); with the old silent channel nothing showed at all. Locked, the card is
+     * still be readable without unlocking; with the old silent channel nothing showed at all. Locked, the card is
      * collapsed to the title and the bar; the arrival line shows once it is pulled open.
      */
     @Test fun theNextTurnIsReadableOnTheLockScreen() {
@@ -374,7 +413,10 @@ class NavigationFlowTest {
 
             compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ansagen stummschalten").performClick()
             compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ansagen einschalten")
-            assertEquals(true, application.getSharedPreferences("navigation", android.content.Context.MODE_PRIVATE).getBoolean("muted", false))
+            assertEquals(
+                true,
+                application.getSharedPreferences("navigation", android.content.Context.MODE_PRIVATE).getBoolean("muted", false)
+            )
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9344, 6.9300), 5f, false))
             compose.waitUntil(5_000) { said.size == 2 }
             assertEquals(Announcement("Jetzt rechts abbiegen auf Venloer Straße, dann leicht links.", Haptic.RIGHT) to false, said[1])
@@ -384,7 +426,7 @@ class NavigationFlowTest {
     }
 
     @Test fun leavingTheRouteReplansFromTheCurrentPositionToTheSameDestination() {
-        // The session's own clock, moved on by hand: the replanning waits until the rider has been away for 6 s (#262).
+        // The session's own clock, moved on by hand: the replanning waits until the rider has been away for 6 s.
         val now = AtomicReference(LocalDateTime.of(2026, 12, 2, 10, 0).atZone(PlanningZone))
         application.testClock = { now.get() }
         val scenario = startNavigation()
@@ -420,7 +462,9 @@ class NavigationFlowTest {
     /** The navigation camera keeps the rider in the middle of its padded area, so its target is the rider. */
     private fun cameraOn(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): Boolean {
         var near = false
-        scenario.onActivity { near = map.cameraPosition.target!!.distanceTo(LatLng(point.latitude, point.longitude)) < 15 && map.cameraPosition.zoom > 16.5 }
+        scenario.onActivity {
+            near = map.cameraPosition.target!!.distanceTo(LatLng(point.latitude, point.longitude)) < 15 && map.cameraPosition.zoom > 16.5
+        }
         return near
     }
 
@@ -440,7 +484,13 @@ class NavigationFlowTest {
     private fun swipeMap(scenario: ActivityScenario<MainActivity>) {
         val screen = IntArray(2)
         val size = IntArray(2)
-        scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.let { it.getLocationOnScreen(screen); size[0] = it.width; size[1] = it.height } }
+        scenario.onActivity { activity ->
+            findMapView(activity.window.decorView)!!.let {
+                it.getLocationOnScreen(screen)
+                size[0] = it.width
+                size[1] = it.height
+            }
+        }
         val from = Offset(screen[0] + size[0] * .5f, screen[1] + size[1] * .5f)
         val to = Offset(screen[0] + size[0] * .3f, screen[1] + size[1] * .35f)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -458,7 +508,7 @@ class NavigationFlowTest {
     }
 
     /**
-     * #161: a finger on the map stops the camera from following, a new fix no longer pulls it back, and "Zur Position" brings
+     * A finger on the map stops the camera from following, a new fix no longer pulls it back, and "Zur Position" brings
      * it to the rider again; a fix too coarse to guide by, as in a train, is shown with its circle and followed as well.
      */
     @Test fun movingTheMapStopsFollowingUntilZurPosition() {
@@ -482,7 +532,9 @@ class NavigationFlowTest {
             // Before any fix the button says so instead of jumping to the start of the route.
             swipeMap(scenario)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("centerOnPosition").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNode(hasTestTag("centerOnPosition") and hasContentDescription("Karte auf meinen Standort")).assertHasClickAction().performClick()
+            compose.onNode(
+                hasTestTag("centerOnPosition") and hasContentDescription("Karte auf meinen Standort")
+            ).assertHasClickAction().performClick()
             compose.onNodeWithTag("noPositionNotice").assertIsDisplayed().assertTextEquals("Gerade kein Standort.")
             compose.onNodeWithTag("centerOnPosition").assertIsDisplayed()
 
@@ -531,7 +583,7 @@ class NavigationFlowTest {
     private fun near(heading: Double?, expected: Double) = heading != null && Math.abs(((heading - expected + 540) % 360) - 180) < 2
 
     /**
-     * #229: with a direction of travel the rider is an arrow turned to it, also after the user turned the map away from it;
+     * With a direction of travel the rider is an arrow turned to it, also after the user turned the map away from it;
      * before the first fix, with a fix too coarse to guide by and at the destination a dot.
      */
     @Test fun theRiderIsAnArrowInTheDirectionOfTravelAndADotWithoutOne() {
@@ -559,8 +611,14 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("centerOnPosition").fetchSemanticsNodes().isNotEmpty() }
             scenario.onActivity {
                 map.cancelTransitions()
-                map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newCameraPosition(org.maplibre.android.camera.CameraPosition.Builder()
-                    .target(LatLng(east.latitude, east.longitude)).zoom(17.0).tilt(45.0).bearing(200.0).padding(0.0, 0.0, 0.0, 0.0).build()))
+                map.moveCamera(
+                    org.maplibre.android.camera.CameraUpdateFactory.newCameraPosition(
+                        org.maplibre.android.camera.CameraPosition.Builder()
+                            .target(
+                                LatLng(east.latitude, east.longitude)
+                            ).zoom(17.0).tilt(45.0).bearing(200.0).padding(0.0, 0.0, 0.0, 0.0).build()
+                    )
+                )
             }
             compose.waitUntil(5_000) { near(arrowAt(scenario, map, east), 90.0) }
             scenario.onActivity { assertEquals(200.0, map.cameraPosition.bearing, 1.0) }
@@ -584,7 +642,7 @@ class NavigationFlowTest {
     }
 
     /**
-     * #265: across, the guidance stands as a column beside the map, which keeps the full height; the arrow lies in the lower part
+     * Across, the guidance stands as a column beside the map, which keeps the full height; the arrow lies in the lower part
      * of the visible map, and turning the phone during the guidance keeps where it stands.
      */
     @Test fun acrossTheGuidanceStandsBesideTheMapAndTurningKeepsIt() {
@@ -599,11 +657,18 @@ class NavigationFlowTest {
             val bars = AtomicReference<androidx.core.graphics.Insets>()
             scenario.onActivity {
                 window.set(intArrayOf(it.window.decorView.width, it.window.decorView.height))
-                bars.set(androidx.core.view.ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()))
+                bars.set(
+                    androidx.core.view.ViewCompat.getRootWindowInsets(
+                        it.window.decorView
+                    )!!.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                )
             }
             val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
             assertTrue("Spalte $column schmaler als 360 dp", column.width >= 360 * density - 1)
-            assertTrue("Karte $mapArea nicht neben der Spalte $column", mapArea.left >= column.right - 1 && mapArea.right >= window.get()[0] - 1)
+            assertTrue(
+                "Karte $mapArea nicht neben der Spalte $column",
+                mapArea.left >= column.right - 1 && mapArea.right >= window.get()[0] - 1
+            )
             assertTrue("Karte $mapArea nicht in voller Höhe ${window.get()[1]}", mapArea.top <= 1 && mapArea.bottom >= window.get()[1] - 1)
             for (tag in listOf("maneuver", "thenManeuver", "navigationArrival", "stopNavigation", "muteNavigation")) {
                 val node = compose.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInWindow
@@ -619,7 +684,10 @@ class NavigationFlowTest {
                 val at = map.projection.toScreenLocation(LatLng(north.latitude, north.longitude))
                 val top = bars.get().top.toFloat()
                 val bottom = view.height - bars.get().bottom.toFloat()
-                assertTrue("Pfeil $at nicht in der Karte ${view.width}x${view.height}", at.x in 0f..view.width.toFloat() && at.y in top..bottom)
+                assertTrue(
+                    "Pfeil $at nicht in der Karte ${view.width}x${view.height}",
+                    at.x in 0f..view.width.toFloat() && at.y in top..bottom
+                )
                 assertTrue("Pfeil $at nicht im unteren Teil der freien Karte $top..$bottom", at.y >= top + (bottom - top) * .55f)
             }
             // Turned upright and back: the guidance goes on at the same step, the map over the full width again.
@@ -642,7 +710,7 @@ class NavigationFlowTest {
     }
 }
 
-/** Turns the activity across or upright and waits for the recreated map (#264, #265). */
+/** Turns the activity across or upright and waits for the recreated map. */
 fun androidx.compose.ui.test.junit4.ComposeTestRule.turnTo(scenario: ActivityScenario<MainActivity>, across: Boolean) {
     scenario.onActivity {
         it.requestedOrientation = if (across) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT

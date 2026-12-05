@@ -12,24 +12,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import okhttp3.OkHttpClient
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
-import org.junit.Rule
-import androidx.test.core.app.ApplicationProvider
-import org.junit.After
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.geojson.Feature
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.module.http.HttpRequestUtil
 import java.io.File
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -41,6 +26,21 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.tan
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.module.http.HttpRequestUtil
+import org.maplibre.geojson.Feature
 
 /**
  * Only against a release with the whole world (instrumentation argument worldTiles=true): every continent shows a
@@ -50,26 +50,49 @@ import kotlin.math.tan
 class WorldMapTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation }
-    @After fun locationBack() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null }
+    @Before fun withoutLocation() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+    }
 
-    private val labelLayers = arrayOf("road-labels", "water-labels", "place-labels-local", "place-labels-district", "place-labels", "state-labels", "country-labels")
+    @After fun locationBack() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+    }
+
+    private val labelLayers =
+        arrayOf(
+            "road-labels",
+            "water-labels",
+            "place-labels-local",
+            "place-labels-district",
+            "place-labels",
+            "state-labels",
+            "country-labels"
+        )
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val places = listOf(
-        "koeln" to (LatLng(50.94, 6.96) to 11.0), "tokio" to (LatLng(35.68, 139.69) to 10.0), "new-york" to (LatLng(40.71, -74.0) to 11.0),
-        "rio" to (LatLng(-22.91, -43.17) to 10.0), "kairo" to (LatLng(30.04, 31.24) to 10.0), "moskau" to (LatLng(55.755, 37.62) to 14.0),
-        "welt" to (LatLng(30.0, 10.0) to 1.5),
+        "koeln" to (LatLng(50.94, 6.96) to 11.0),
+        "tokio" to (LatLng(35.68, 139.69) to 10.0),
+        "new-york" to (LatLng(40.71, -74.0) to 11.0),
+        "rio" to (LatLng(-22.91, -43.17) to 10.0),
+        "kairo" to (LatLng(30.04, 31.24) to 10.0),
+        "moskau" to (LatLng(55.755, 37.62) to 14.0),
+        "welt" to (LatLng(30.0, 10.0) to 1.5)
     )
 
     @Test fun everyContinentShowsALabelledMapFromTheOwnEndpoint() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("worldTiles") == "true")
         val hosts = Collections.synchronizedSet(mutableSetOf<String>())
         val statuses = Collections.synchronizedList(mutableListOf<Int>())
-        HttpRequestUtil.setOkHttpClient(OkHttpClient.Builder().addInterceptor { chain ->
-            chain.request().url.let { hosts += "${it.host}:${it.port}" }
-            chain.proceed(chain.request()).also { statuses += it.code }
-        }.build())
-        val folder = File(instrumentation.targetContext.getExternalFilesDir(null), "world-map").apply { deleteRecursively(); mkdirs() }
+        HttpRequestUtil.setOkHttpClient(
+            OkHttpClient.Builder().addInterceptor { chain ->
+                chain.request().url.let { hosts += "${it.host}:${it.port}" }
+                chain.proceed(chain.request()).also { statuses += it.code }
+            }.build()
+        )
+        val folder = File(instrumentation.targetContext.getExternalFilesDir(null), "world-map").apply {
+            deleteRecursively()
+            mkdirs()
+        }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
@@ -96,7 +119,10 @@ class WorldMapTest {
                 }
                 assertTrue("$name: map did not finish loading tile $centerTile", idle.await(30, TimeUnit.SECONDS))
                 instrumentation.waitForIdleSync()
-                File(folder, "$name.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+                File(
+                    folder,
+                    "$name.png"
+                ).outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
                 scenario.onActivity { activity ->
                     val view = findMapView(activity.window.decorView)!!
                     view.removeOnTileActionListener(tileListener)
@@ -111,7 +137,14 @@ class WorldMapTest {
             assertEquals("missing labels or labels without bundled glyphs", emptyMap<String, List<String>>(), unreadable)
             assertEquals("tile requests slowed down by the rate limiter", 0, statuses.count { it == 429 })
             println("WorldMapTest: ${statuses.size} tile requests, statuses ${statuses.groupingBy { it }.eachCount()}")
-            assertEquals(setOf(validateEndpoint(BuildConfig.DEFAULT_ENDPOINT).substringAfter("://").let { if (':' in it) it else "$it:443" }), hosts.toSet())
+            assertEquals(
+                setOf(
+                    validateEndpoint(BuildConfig.DEFAULT_ENDPOINT).substringAfter("://").let {
+                        if (':' in it) it else "$it:443"
+                    }
+                ),
+                hosts.toSet()
+            )
         } finally {
             scenario.close()
             HttpRequestUtil.setOkHttpClient(null)
@@ -119,7 +152,7 @@ class WorldMapTest {
     }
 
     /**
-     * #280: on the real map the start (the own position) and the destination of Köln–Bonn no longer lie on the names of their towns;
+     * On the real map the start (the own position) and the destination of Köln–Bonn no longer lie on the names of their towns;
      * the names move beside them or yield. Upright in the strip above the connections, on the bicycle's large map, and across.
      */
     @Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable() {
@@ -130,10 +163,16 @@ class WorldMapTest {
         val bonn = Place("Bonn Hauptbahnhof", "Bonn", "Bahnhof", MapPoint(50.7320, 7.0972))
         val zone = java.time.ZoneId.of("Europe/Berlin")
         fun at(hour: Int, minute: Int) = java.time.LocalDateTime.of(2026, 11, 18, hour, minute).atZone(zone).toInstant()
-        val ride = TransitConnection(at(8, 20), at(8, 48), listOf(
-            TransitLeg("RAIL", "RE5", null, null, "Koblenz Hbf", TransitStop("Köln Hbf", null), TransitStop("Bonn Hbf", null),
-                at(8, 20), at(8, 48), 30_000.0, listOf(neumarkt, MapPoint(50.8300, 7.0400), bonn.point)),
-        ))
+        val ride = TransitConnection(
+            at(8, 20),
+            at(8, 48),
+            listOf(
+                TransitLeg(
+                    "RAIL", "RE5", null, null, "Koblenz Hbf", TransitStop("Köln Hbf", null), TransitStop("Bonn Hbf", null),
+                    at(8, 20), at(8, 48), 30_000.0, listOf(neumarkt, MapPoint(50.8300, 7.0400), bonn.point)
+                )
+            )
+        )
         val fix = LocationOutcome.Fix(neumarkt, 10f, false)
         val world = HttpPlanningService(BuildConfig.DEFAULT_ENDPOINT)
         application.testClock = { java.time.LocalDateTime.of(2026, 11, 18, 8, 0).atZone(zone) }
@@ -142,14 +181,22 @@ class WorldMapTest {
             override val mapStyle = world.mapStyle
             override suspend fun search(query: String) = listOf(bonn)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
-            override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: java.time.ZonedDateTime, arriveBy: Boolean) = listOf(ride)
+            override suspend fun transitConnections(
+                start: MapPoint,
+                destination: MapPoint,
+                time: java.time.ZonedDateTime,
+                arriveBy: Boolean
+            ) = listOf(ride)
         }
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = fix
             override fun fixes(): kotlinx.coroutines.flow.Flow<LocationOutcome> = kotlinx.coroutines.flow.flowOf(fix)
         }
-        val folder = File(instrumentation.targetContext.getExternalFilesDir(null), "endpoint-labels").apply { deleteRecursively(); mkdirs() }
+        val folder = File(instrumentation.targetContext.getExternalFilesDir(null), "endpoint-labels").apply {
+            deleteRecursively()
+            mkdirs()
+        }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             var map = compose.loadedMap(scenario)
@@ -157,7 +204,9 @@ class WorldMapTest {
             compose.onNodeWithTag("destinationField").performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithTag("searchResult")[0].performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeTransitDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodesWithTag("modeTransitDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             val problems = mutableListOf<String>()
             for (across in listOf(false, true)) {
                 if (across) {
@@ -173,7 +222,10 @@ class WorldMapTest {
                     compose.onNodeWithTag(mode).performClick()
                     val name = "${if (across) "quer" else "hoch"}-$mode"
                     awaitRenderedLabels(scenario, map, name)
-                    File(folder, "$name.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+                    File(
+                        folder,
+                        "$name.png"
+                    ).outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
                     scenario.onActivity { activity ->
                         val view = findMapView(activity.window.decorView)!!
                         val dp = activity.resources.displayMetrics.density
@@ -181,11 +233,26 @@ class WorldMapTest {
                             .mapNotNull { it.getStringProperty("name:de") ?: it.getStringProperty("name") }
                         if (shown.isEmpty()) problems += "$name: keine Ortsnamen auf der Karte"
                         // The route lies below every name of the map, so it cuts no letters out of them; start, destination and the own
-                        // position with the room they keep lie above all of them (#284).
+                        // position with the room they keep lie above all of them.
                         val order = map.style!!.layers.map { it.id }
                         val firstName = map.style!!.layers.indexOfFirst { it is org.maplibre.android.style.layers.SymbolLayer && it.id in worldNames }
-                        for (id in listOf("route-casing", "bicycle-route", "walk-route", "transfer-casing", "transfer", "transfer-stop", "ride-stops")) {
-                            if (order.indexOf(id) !in 0 until firstName) problems += "$name: $id liegt nicht unter den Namen (Ebene ${order.indexOf(id)}, Namen ab $firstName)"
+                        for (id in listOf(
+                            "route-casing",
+                            "bicycle-route",
+                            "walk-route",
+                            "transfer-casing",
+                            "transfer",
+                            "transfer-stop",
+                            "ride-stops"
+                        )) {
+                            if (order.indexOf(
+                                    id
+                                ) !in 0 until firstName
+                            ) {
+                                problems += "$name: $id liegt nicht unter den Namen (Ebene ${order.indexOf(
+                                    id
+                                )}, Namen ab $firstName)"
+                            }
                         }
                         for (id in listOf("endpoints", "rider", ENDPOINTS_ROOM, RIDER_ROOM)) {
                             if (order.indexOf(id) < order.indexOf("stops-near")) problems += "$name: $id liegt unter den Namen"
@@ -194,7 +261,10 @@ class WorldMapTest {
                             val screen = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
                             // The own position's dot with its edge reaches 12 dp around its middle, the destination's 10 dp.
                             val dot = RectF(screen.x - 12 * dp, screen.y - 12 * dp, screen.x + 12 * dp, screen.y + 12 * dp)
-                            val covered = map.queryRenderedFeatures(dot, *townLayers).mapNotNull { it.getStringProperty("name:de") ?: it.getStringProperty("name") }
+                            val covered = map.queryRenderedFeatures(
+                                dot,
+                                *townLayers
+                            ).mapNotNull { it.getStringProperty("name:de") ?: it.getStringProperty("name") }
                             if (covered.isNotEmpty()) problems += "$name: Punkt $point liegt auf $covered (gezeigt: $shown)"
                         }
                     }
@@ -210,7 +280,7 @@ class WorldMapTest {
     }
 
     /**
-     * #284 on the real map: the start map around Köln Neumarkt names no fountain in the blue of water; close up at the Dom the
+     * On the real map: the start map around Köln Neumarkt names no fountain in the blue of water; close up at the Dom the
      * fountains are named in grey. At Bonn's bus station the masts named by their platform are one stop on the map.
      */
     @Test fun fountainsComeLateInGreyAndABusStationIsOneStop() {
@@ -224,36 +294,61 @@ class WorldMapTest {
             override suspend fun currentFix() = fix
             override fun fixes(): kotlinx.coroutines.flow.Flow<LocationOutcome> = kotlinx.coroutines.flow.flowOf(fix)
         }
-        val folder = File(instrumentation.targetContext.getExternalFilesDir(null), "map-quiet").apply { deleteRecursively(); mkdirs() }
+        val folder = File(instrumentation.targetContext.getExternalFilesDir(null), "map-quiet").apply {
+            deleteRecursively()
+            mkdirs()
+        }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         fun names(map: MapLibreMap, vararg layers: String): List<String> {
             val found = AtomicReference<List<String>>()
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
-                found.set(map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), *layers)
-                    .mapNotNull { runCatching { it.getStringProperty("name") }.getOrNull() })
+                found.set(
+                    map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), *layers)
+                        .mapNotNull { runCatching { it.getStringProperty("name") }.getOrNull() }
+                )
             }
             return found.get()
         }
         fun show(map: MapLibreMap, name: String, at: LatLng, zoom: Double) {
             scenario.onActivity { map.moveCamera(CameraUpdateFactory.newLatLngZoom(at, zoom)) }
             awaitRenderedLabels(scenario, map, name)
-            File(folder, "$name.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(
+                folder,
+                "$name.png"
+            ).outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         try {
             val map = compose.loadedMap(scenario)
             // The start map with its ring, as the app opens it on the own position.
             compose.waitUntil(15_000) { names(map, "stops-near").isNotEmpty() }
             awaitRenderedLabels(scenario, map, "start")
-            File(folder, "start.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(
+                folder,
+                "start.png"
+            ).outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
             val water = names(map, "water-labels", "fountain-labels")
-            assertTrue("Brunnen auf der Startkarte bei Zoom ${map.cameraPosition.zoom}: $water", water.none { word -> FOUNTAIN_WORDS.any { it in word.lowercase() } })
+            assertTrue(
+                "Brunnen auf der Startkarte bei Zoom ${map.cameraPosition.zoom}: $water",
+                water.none { word ->
+                    FOUNTAIN_WORDS.any {
+                        it in word.lowercase()
+                    }
+                }
+            )
 
             // Close up at the Dom the Domfontäne and its neighbours are named, in the grey layer.
             show(map, "dom-nah", LatLng(50.9413, 6.9580), 17.5)
             val fountains = names(map, "fountain-labels")
             assertTrue("keine Brunnennamen nah am Dom", fountains.isNotEmpty())
-            assertTrue("Brunnen in Blau: ${names(map, "water-labels")}", names(map, "water-labels").none { word -> FOUNTAIN_WORDS.any { it in word.lowercase() } })
+            assertTrue(
+                "Brunnen in Blau: ${names(map, "water-labels")}",
+                names(map, "water-labels").none { word ->
+                    FOUNTAIN_WORDS.any {
+                        it in word.lowercase()
+                    }
+                }
+            )
 
             // Bonn's bus station: one point for all its platforms.
             val zob = LatLng(50.7320, 7.0995)
@@ -264,15 +359,25 @@ class WorldMapTest {
                 val found = AtomicReference<List<String>>()
                 scenario.onActivity { activity ->
                     val view = findMapView(activity.window.decorView)!!
-                    found.set(map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), *STOP_LAYERS.toTypedArray())
-                        .mapNotNull { runCatching { it.getStringProperty("name:de") }.getOrNull() }.filter { it.startsWith("Bonn Hauptbahnhof") })
+                    found.set(
+                        map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), *STOP_LAYERS.toTypedArray())
+                            .mapNotNull {
+                                runCatching {
+                                    it.getStringProperty(
+                                        "name:de"
+                                    )
+                                }.getOrNull()
+                            }.filter { it.startsWith("Bonn Hauptbahnhof") }
+                    )
                 }
                 return found.get()
             }
             // The masts are gathered once the map stands still; the points follow in the next frame.
             runCatching { compose.waitUntil(10_000) { busStation().size == 1 } }
             val station = busStation()
-            File(folder, "bonn-zob.png").outputStream().use { instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(folder, "bonn-zob.png").outputStream().use {
+                instrumentation.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
             assertEquals("Punkte des Bonner Hauptbahnhofs: $station", 1, station.size)
         } finally {
             scenario.close()
@@ -283,7 +388,11 @@ class WorldMapTest {
 
     /** The symbol layers of the map itself, from [WORLD_LAYERS]. */
     private val worldNames = org.json.JSONArray(WORLD_LAYERS.replace("LABEL", LABEL)).let { layers ->
-        (0 until layers.length()).map { layers.getJSONObject(it) }.filter { it.getString("type") == "symbol" }.map { it.getString("id") }.toSet()
+        (0 until layers.length()).map {
+            layers.getJSONObject(
+                it
+            )
+        }.filter { it.getString("type") == "symbol" }.map { it.getString("id") }.toSet()
     }
 
     /** Waits until the camera stands still and the map has drawn every tile of it, so the names are placed for good. */
@@ -306,8 +415,7 @@ class WorldMapTest {
         instrumentation.waitForIdleSync()
     }
 
-    private fun latinName(feature: Feature) =
-        listOf("name:de", "name:latin").firstNotNullOfOrNull { key -> feature.getStringProperty(key)?.takeIf { it.isNotBlank() } }
+    private fun latinName(feature: Feature) = listOf("name:de", "name:latin").firstNotNullOfOrNull { key -> feature.getStringProperty(key)?.takeIf { it.isNotBlank() } }
 
     /** The world source has 512 px vector tiles, so MapLibre covers a camera zoom with tiles of its floor. */
     private fun tileAt(center: LatLng, zoom: Double): Triple<Int, Int, Int> {
@@ -323,8 +431,10 @@ class WorldMapTest {
 
     private fun findMapView(view: View): MapView? {
         if (view is MapView) return view
-        if (view is ViewGroup) for (i in 0 until view.childCount) {
-            findMapView(view.getChildAt(i))?.let { return it }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findMapView(view.getChildAt(i))?.let { return it }
+            }
         }
         return null
     }

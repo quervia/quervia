@@ -6,6 +6,12 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -13,24 +19,23 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.LocalDate
-import java.time.LocalDateTime
-import java.time.ZonedDateTime
-import java.util.Collections
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 /** Failures come from the deterministic planning boundary, shaped like the own gateway's answers; the flow is the real app. */
 @RunWith(AndroidJUnit4::class)
 class FailureFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation }
-    @After fun locationBack() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null }
+    @Before fun withoutLocation() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+    }
+
+    @After fun locationBack() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+    }
 
     private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
@@ -39,20 +44,38 @@ class FailureFlowTest {
     private val connection = TransitConnection(
         LocalDateTime.of(2026, 9, 2, 8, 20).atZone(PlanningZone).toInstant(),
         LocalDateTime.of(2026, 9, 2, 9, 21).atZone(PlanningZone).toInstant(),
-        listOf(TransitLeg("TRAM", "16", null, null, null, null, null,
-            LocalDateTime.of(2026, 9, 2, 8, 20).atZone(PlanningZone).toInstant(),
-            LocalDateTime.of(2026, 9, 2, 9, 21).atZone(PlanningZone).toInstant(), 27_000.0, listOf(bonn.point, zoo.point))),
+        listOf(
+            TransitLeg(
+                "TRAM", "16", null, null, null, null, null,
+                LocalDateTime.of(2026, 9, 2, 8, 20).atZone(PlanningZone).toInstant(),
+                LocalDateTime.of(2026, 9, 2, 9, 21).atZone(PlanningZone).toInstant(), 27_000.0, listOf(bonn.point, zoo.point)
+            )
+        )
     )
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
 
-    /** Destinations saved by earlier tests would show beside the map and in the search (#245); these flows start without any. */
-    @Before fun withoutSavedDestinations() { PreferencesDestinationStore(application).save(SavedDestinations()) }
+    /** Destinations saved by earlier tests would show beside the map and in the search; these flows start without any. */
+    @Before fun withoutSavedDestinations() {
+        PreferencesDestinationStore(application).save(SavedDestinations())
+    }
 
     private fun serve(
-        places: suspend (String) -> List<Place> = { query -> listOf(if (query.startsWith("Bonn")) bonn else if (query.startsWith("München")) munich else zoo) },
+        places: suspend (
+            String
+        ) -> List<Place> = { query ->
+            listOf(
+                if (query.startsWith("Bonn")) {
+                    bonn
+                } else if (query.startsWith("München")) {
+                    munich
+                } else {
+                    zoo
+                }
+            )
+        },
         connections: suspend (ZonedDateTime) -> List<TransitConnection> = { listOf(connection) },
         status: DataStatus? = null,
-        bicycle: suspend (MapPoint, MapPoint) -> BicycleRoute,
+        bicycle: suspend (MapPoint, MapPoint) -> BicycleRoute
     ) {
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
@@ -71,8 +94,7 @@ class FailureFlowTest {
         application.testClock = null
     }
 
-    private fun mapReady() =
-        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    private fun mapReady() = compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
 
     private fun choose(field: String, query: String) {
         compose.onNodeWithTag(field).performTextClearance()
@@ -80,16 +102,20 @@ class FailureFlowTest {
         compose.onNodeWithTag(field).performImeAction()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("searchResult")[0].performClick()
-        // A destination hit opens the place view first (#170).
+        // A destination hit opens the place view first.
     }
 
-    private fun waitFor(tag: String, timeout: Long = 5_000) =
-        compose.waitUntil(timeout) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(tag: String, timeout: Long = 5_000) = compose.waitUntil(timeout) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun serverFailureKeepsTheInputsAndARetryPlansTheRoute() {
         val calls = AtomicInteger()
         serve { start, destination ->
-            if (calls.incrementAndGet() == 1) throw PlanningException("Der eigene Routendienst ist gerade nicht verfügbar. Bitte erneut versuchen.", Recovery.RETRY)
+            if (calls.incrementAndGet() == 1) {
+                throw PlanningException(
+                    "Der eigene Routendienst ist gerade nicht verfügbar. Bitte erneut versuchen.",
+                    Recovery.RETRY
+                )
+            }
             delay(1_500)
             BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
         }
@@ -122,7 +148,14 @@ class FailureFlowTest {
         application.testClock = { LocalDateTime.of(2026, 9, 1, 8, 0).atZone(PlanningZone) }
         val outside = JSONObject("""{"error":"outside_schedule","serviceDays":["2026-09-02","2026-12-12"]}""")
         serve(connections = { time ->
-            if (time.toLocalDate() < LocalDate.of(2026, 9, 2)) throw notPlannable(outside, PlanningException(NO_CONNECTION, Recovery.CHANGE_TIME))
+            if (time.toLocalDate() < LocalDate.of(
+                    2026,
+                    9,
+                    2
+                )
+            ) {
+                throw notPlannable(outside, PlanningException(NO_CONNECTION, Recovery.CHANGE_TIME))
+            }
             listOf(connection)
         }) { start, destination -> BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0) }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -170,7 +203,10 @@ class FailureFlowTest {
             compose.onNodeWithTag("changeStart").assertIsDisplayed()
             compose.onNodeWithTag("map").performTouchInput { click(Offset(width * .5f, height * .3f)) }
             compose.waitUntil(5_000) {
-                compose.onAllNodes(hasTestTag("routeFrom") and hasText("Kartenpunkt", substring = true), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(
+                    hasTestTag("routeFrom") and hasText("Kartenpunkt", substring = true),
+                    useUnmergedTree = true
+                ).fetchSemanticsNodes().isNotEmpty()
             }
             waitFor("routeDuration")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Köln Zoo/Flora")
@@ -186,7 +222,13 @@ class FailureFlowTest {
             when {
                 query == "Xyzzy" -> emptyList()
                 // The first text answers last; its hits must never replace the newer search.
-                query == "Bonn" -> { withContext(NonCancellable) { delay(2_500); slowAnswered.set(true) }; listOf(bonn) }
+                query == "Bonn" -> {
+                    withContext(NonCancellable) {
+                        delay(2_500)
+                        slowAnswered.set(true)
+                    }
+                    listOf(bonn)
+                }
                 else -> listOf(zoo)
             }
         }) { start, destination -> BicycleRoute(listOf(start, destination), 3_200.0, 720.0) }
@@ -222,7 +264,10 @@ class FailureFlowTest {
         val transitCalls = AtomicInteger()
         serve(connections = {
             transitCalls.incrementAndGet()
-            withContext(NonCancellable) { delay(2_500); transitAnswered.set(true) }
+            withContext(NonCancellable) {
+                delay(2_500)
+                transitAnswered.set(true)
+            }
             listOf(connection)
         }) { start, destination ->
             BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
@@ -243,7 +288,7 @@ class FailureFlowTest {
             compose.onNodeWithTag("connection").assertDoesNotExist()
             compose.onNodeWithTag("routeDuration").assertIsDisplayed()
             compose.onNodeWithTag("modeBicycle").assertIsSelected()
-            // All modes are asked at once (#209): the transit answer was kept, so switching again asks nothing.
+            // All modes are asked at once: the transit answer was kept, so switching again asks nothing.
             compose.onNodeWithTag("modeTransit").performClick()
             waitFor("connection")
             assertEquals(1, transitCalls.get())
@@ -265,7 +310,9 @@ class FailureFlowTest {
             choose("destinationField", "Köln Zoo")
             choose("startField", "Bonn UN Campus")
             waitFor("routeError")
-            compose.onNodeWithTag("routeError").assertIsDisplayed().assertTextContains("auf neue Karten- und Fahrplandaten umgestellt", substring = true)
+            compose.onNodeWithTag(
+                "routeError"
+            ).assertIsDisplayed().assertTextContains("auf neue Karten- und Fahrplandaten umgestellt", substring = true)
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Bonn UN Campus", substring = true)
             compose.onNodeWithTag("retryPlan").performClick()
             waitFor("routeDuration")
@@ -298,24 +345,36 @@ class FailureFlowTest {
 
     @Test fun anExpiredTimetableIsShownAsSuchAndNotAsCurrent() {
         application.testClock = { LocalDateTime.of(2026, 12, 20, 9, 0).atZone(PlanningZone) }
-        val expired = DataStatus(false, "r1", LocalDate.of(2026, 9, 2), LocalDate.of(2026, 12, 12), "VERSION_1", java.time.Instant.parse("2026-11-15T21:22:28Z"))
+        val expired =
+            DataStatus(
+                false,
+                "r1",
+                LocalDate.of(2026, 9, 2),
+                LocalDate.of(2026, 12, 12),
+                "VERSION_1",
+                java.time.Instant.parse("2026-11-15T21:22:28Z")
+            )
         serve(status = expired) { start, destination -> BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0) }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             mapReady()
             choose("destinationField", "Köln Zoo")
             compose.onNodeWithTag("modeTransit").performClick()
-            // Without a start yet, the transit warning already stands above the hint; the rest is under "Hinweise" (#209).
+            // Without a start yet, the transit warning already stands above the hint; the rest is under "Hinweise".
             compose.onNodeWithTag("timetableStatus").assertTextContains("am Sa 12.12.2026 abgelaufen", substring = true)
-            // Scrolled to first: across, the panel in the column is low and the hint (#296), "Hinweise" (#264) or the end of what it
+            // Scrolled to first: across, the panel in the column is low and the hint, "Hinweise" or the end of what it
             // folds out may lie below its edge.
             compose.onNodeWithTag("selectionHint").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
-            // Opened by a tap, the notes come into view below "Hinweise" without scrolling (#298), instead of folding out below the edge.
+            // Opened by a tap, the notes come into view below "Hinweise" without scrolling, instead of folding out below the edge.
             compose.onNodeWithTag("routeNotes").assertIsDisplayed()
             // Measured unclipped: the whole first note within the panel's window.
-            val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
-            val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
+            val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchSemanticsNode().let {
+                it.positionInRoot.y to it.positionInRoot.y + it.size.height
+            }
+            val panel = compose.onNodeWithTag(
+                "routePanel"
+            ).fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
             assertTrue("first note $notice whole in the panel $panel", notice.first >= panel.first && notice.second <= panel.second)
             compose.onNodeWithText("VERSION_1", substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("mapDataStatus").performScrollTo().assertTextContains("Stand So 15.11.2026", substring = true)

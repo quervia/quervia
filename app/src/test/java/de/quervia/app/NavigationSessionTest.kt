@@ -1,5 +1,6 @@
 package de.quervia.app
 
+import java.time.LocalDateTime
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.onCompletion
@@ -15,14 +16,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDateTime
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NavigationSessionTest {
     private val start = MapPoint(50.9300, 6.9300)
     private val corner = MapPoint(50.9345, 6.9300)
-    private val route = BicycleRoute(listOf(start, corner), 500.0, 125.0, listOf(
-        RouteStep(Turn.DEPART, "Gottesweg", start, 500.0)))
+    private val route = BicycleRoute(
+        listOf(start, corner),
+        500.0,
+        125.0,
+        listOf(
+            RouteStep(Turn.DEPART, "Gottesweg", start, 500.0)
+        )
+    )
 
     @Test fun theSessionOutlivesItsScreensAndStopsListeningWhenEnded() {
         val dispatcher = StandardTestDispatcher()
@@ -39,9 +45,12 @@ class NavigationSessionTest {
             var saved: Boolean? = null
             val recorder = object : Guidance {
                 override val problem = "keine Stimme"
-                override fun announce(announcement: Announcement, speak: Boolean) { said += announcement.text to speak }
+                override fun announce(announcement: Announcement, speak: Boolean) {
+                    said += announcement.text to speak
+                }
             }
-            val session = NavigationSession(TestScope(dispatcher), onStart = { started++ }, guidance = { recorder }, saveMuted = { saved = it })
+            val session =
+                NavigationSession(TestScope(dispatcher), onStart = { started++ }, guidance = { recorder }, saveMuted = { saved = it })
             session.start(route, "Venloer Straße", source)
             advanceUntilIdle()
             assertEquals(1, started)
@@ -64,13 +73,31 @@ class NavigationSessionTest {
 
     @Test fun theNotificationNamesTheNextTurnAndTheArrival() {
         val noon = LocalDateTime.of(2026, 11, 24, 12, 0).atZone(PlanningZone)
-        assertEquals("Navigation läuft" to "Warte auf Standort …", guidanceView(Navigation(route, "Venloer Straße"), muted = false, notificationsOff = false, noon.toInstant()).notification)
+        assertEquals(
+            "Navigation läuft" to "Warte auf Standort …",
+            guidanceView(Navigation(route, "Venloer Straße"), muted = false, notificationsOff = false, noon.toInstant()).notification
+        )
         val progress = Navigator(route.copy(steps = route.steps + RouteStep(Turn.RIGHT, "Venloer Straße", corner, 0.0)))
             .update(LocationOutcome.Fix(MapPoint(50.9310, 6.9300), 8f, false))
-        assertEquals("400 m · Rechts abbiegen auf Venloer Straße" to "Ankunft ca. 12:01 · 400 m bis Venloer Straße",
-            guidanceView(Navigation(route, "Venloer Straße", progress), muted = false, notificationsOff = false, noon.toInstant()).notification)
+        assertEquals(
+            "400 m · Rechts abbiegen auf Venloer Straße" to "Ankunft ca. 12:01 · 400 m bis Venloer Straße",
+            guidanceView(
+                Navigation(route, "Venloer Straße", progress),
+                muted = false,
+                notificationsOff = false,
+                noon.toInstant()
+            ).notification
+        )
         val arrived = Navigator(route).update(LocationOutcome.Fix(corner, 5f, false))
-        assertEquals("Ziel erreicht" to "Venloer Straße", guidanceView(Navigation(route, "Venloer Straße", arrived), muted = false, notificationsOff = false, noon.toInstant()).notification)
+        assertEquals(
+            "Ziel erreicht" to "Venloer Straße",
+            guidanceView(
+                Navigation(route, "Venloer Straße", arrived),
+                muted = false,
+                notificationsOff = false,
+                noon.toInstant()
+            ).notification
+        )
     }
 
     @Test fun leavingTheRouteForAWhileReplansFromHereAndAFailureIsRetriedLater() {
@@ -87,11 +114,20 @@ class NavigationSessionTest {
             var fail = true
             val said = mutableListOf<String>()
             val recorder = object : Guidance {
-                override fun announce(announcement: Announcement, speak: Boolean) { said += announcement.text }
+                override fun announce(announcement: Announcement, speak: Boolean) {
+                    said += announcement.text
+                }
             }
             val routes = mutableListOf<BicycleRoute>()
             var ended = 0
-            val session = NavigationSession(TestScope(dispatcher), guidance = { recorder }, clock = { now }, onRoute = { routes += it }, onEnd = { ended++ })
+            val session =
+                NavigationSession(
+                    TestScope(dispatcher),
+                    guidance = { recorder },
+                    clock = { now },
+                    onRoute = { routes += it },
+                    onEnd = { ended++ }
+                )
             session.start(route, "Venloer Straße", source) { from ->
                 asked += from
                 if (fail) error("offline")
@@ -142,16 +178,18 @@ class NavigationSessionTest {
             val session = NavigationSession(TestScope(dispatcher))
             session.start(route, null, source)
             advanceUntilIdle()
-            fixes.emit(LocationOutcome.Fix(MapPoint(50.9312, 6.9310), 5f, false)); advanceUntilIdle()
+            fixes.emit(LocationOutcome.Fix(MapPoint(50.9312, 6.9310), 5f, false))
+            advanceUntilIdle()
             assertEquals("Abseits der Route.", session.state.value!!.routeNotice)
-            fixes.emit(LocationOutcome.Fix(MapPoint(50.9315, 6.9300), 5f, false)); advanceUntilIdle()
+            fixes.emit(LocationOutcome.Fix(MapPoint(50.9315, 6.9300), 5f, false))
+            advanceUntilIdle()
             assertNull(session.state.value!!.routeNotice)
             session.stop()
         }
     }
 
     /**
-     * #159: the navigation's foreground service ends on [Navigation.arrived]. A walk that reaches its stop must not count as
+     * The navigation's foreground service ends on [Navigation.arrived]. A walk that reaches its stop must not count as
      * arrived, or the service stops while the guidance goes on, and Android 17 then silences the ride's announcements in the
      * background. A fix of 45 m is good enough for the walk's own navigator but not to leave the walk.
      */
@@ -162,12 +200,20 @@ class NavigationSessionTest {
             val home = MapPoint(50.9060, 6.9440)
             val stop = MapPoint(50.9050, 6.9440)
             val goal = MapPoint(50.9510, 6.9594)
-            val connection = TransitConnection(at(16, 58), at(17, 22), listOf(
-                TransitLeg("WALK", null, null, null, null, null, TransitStop("Zollstockgürtel", "1"), at(16, 58), at(17, 3), 111.0,
-                    listOf(home, stop), steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))),
-                TransitLeg("TRAM", "12", null, null, "Merkenich", TransitStop("Zollstockgürtel", "1"), TransitStop("Ebertplatz", null),
-                    at(17, 3), at(17, 22), 6_000.0, listOf(stop, goal)),
-            ))
+            val connection = TransitConnection(
+                at(16, 58),
+                at(17, 22),
+                listOf(
+                    TransitLeg(
+                        "WALK", null, null, null, null, null, TransitStop("Zollstockgürtel", "1"), at(16, 58), at(17, 3), 111.0,
+                        listOf(home, stop), steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))
+                    ),
+                    TransitLeg(
+                        "TRAM", "12", null, null, "Merkenich", TransitStop("Zollstockgürtel", "1"), TransitStop("Ebertplatz", null),
+                        at(17, 3), at(17, 22), 6_000.0, listOf(stop, goal)
+                    )
+                )
+            )
             val fixes = MutableSharedFlow<LocationOutcome>()
             val source = object : LocationSource {
                 override fun access() = LocationAccess.PRECISE
@@ -198,7 +244,7 @@ class NavigationSessionTest {
 
     /**
      * In a train fixes are often coarser than guidance accepts. The rider stays where the last precise fix put them, but the map
-     * is shown where the device is now, so "Zur Position" does not jump back minutes along the line (#161).
+     * is shown where the device is now, so "Zur Position" does not jump back minutes along the line.
      */
     @Test fun aFixTooCoarseToGuideByIsStillShownUntilAPreciseOneFollows() {
         val dispatcher = StandardTestDispatcher()
@@ -207,10 +253,16 @@ class NavigationSessionTest {
             val bonn = MapPoint(50.7320, 7.0970)
             val brühl = MapPoint(50.8290, 6.9050)
             val köln = MapPoint(50.9430, 6.9590)
-            val connection = TransitConnection(at(12, 33), at(13, 0), listOf(
-                TransitLeg("REGIONAL_RAIL", "RB 48", null, null, "Wuppertal", TransitStop("Bonn Hbf", "2"), TransitStop("Köln Hbf", "6"),
-                    at(12, 33), at(13, 0), 30_000.0, listOf(bonn, brühl, köln)),
-            ))
+            val connection = TransitConnection(
+                at(12, 33),
+                at(13, 0),
+                listOf(
+                    TransitLeg(
+                        "REGIONAL_RAIL", "RB 48", null, null, "Wuppertal", TransitStop("Bonn Hbf", "2"), TransitStop("Köln Hbf", "6"),
+                        at(12, 33), at(13, 0), 30_000.0, listOf(bonn, brühl, köln)
+                    )
+                )
+            )
             val fixes = MutableSharedFlow<LocationOutcome>()
             val source = object : LocationSource {
                 override fun access() = LocationAccess.PRECISE
@@ -278,7 +330,7 @@ class NavigationSessionTest {
         }
     }
 
-    // #163: a connection with a transfer at Ebertplatz, from the tram 12 to the Stadtbahn 18.
+    // A connection with a transfer at Ebertplatz, from the tram 12 to the Stadtbahn 18.
     private fun at(hour: Int, minute: Int, second: Int = 0) = LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
     private val home = MapPoint(50.9060, 6.9440)
     private val a = MapPoint(50.9050, 6.9440)
@@ -290,31 +342,54 @@ class NavigationSessionTest {
     private val stopB = TransitStop("Ebertplatz", null, "nv:b")
     private val stopC = TransitStop("Ebertplatz", "2", "nv:c")
     private val stopD = TransitStop("Slabystr.", null, "nv:d")
-    private val tram12 = TransitLeg("TRAM", "12", null, null, "Merkenich", stopA, stopB, at(17, 3), at(17, 22), 6_000.0, listOf(a, b),
-        trip = "nv:t1", serviceDate = "2026-11-24")
-    private val planned = TransitConnection(at(16, 58), at(17, 49), listOf(
-        TransitLeg("WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 3), 111.0, listOf(home, a),
-            steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))),
-        tram12,
-        TransitLeg("WALK", null, null, null, null, stopB, stopC, at(17, 22), at(17, 23), 30.0, listOf(b, c)),
-        TransitLeg("TRAM", "18", null, null, "Thielenbruch", stopC, stopD, at(17, 34), at(17, 41), 2_500.0, listOf(c, d),
-            trip = "nv:t2", serviceDate = "2026-11-24"),
-        TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 41), at(17, 49), 450.0, listOf(d, goal)),
-    ))
-    private val bus = TransitLeg("BUS", "140", null, null, "Ostheim", TransitStop("Ebertplatz", "B", "nv:e"), stopD,
-        at(17, 36), at(17, 44), 2_000.0, listOf(c, d), trip = "nv:t3", serviceDate = "2026-11-24")
+    private val tram12 = TransitLeg(
+        "TRAM", "12", null, null, "Merkenich", stopA, stopB, at(17, 3), at(17, 22), 6_000.0, listOf(a, b),
+        trip = "nv:t1", serviceDate = "2026-11-24"
+    )
+    private val planned = TransitConnection(
+        at(16, 58),
+        at(17, 49),
+        listOf(
+            TransitLeg(
+                "WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 3), 111.0, listOf(home, a),
+                steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))
+            ),
+            tram12,
+            TransitLeg("WALK", null, null, null, null, stopB, stopC, at(17, 22), at(17, 23), 30.0, listOf(b, c)),
+            TransitLeg(
+                "TRAM", "18", null, null, "Thielenbruch", stopC, stopD, at(17, 34), at(17, 41), 2_500.0, listOf(c, d),
+                trip = "nv:t2", serviceDate = "2026-11-24"
+            ),
+            TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 41), at(17, 49), 450.0, listOf(d, goal))
+        )
+    )
+    private val bus = TransitLeg(
+        "BUS", "140", null, null, "Ostheim", TransitStop("Ebertplatz", "B", "nv:e"), stopD,
+        at(17, 36), at(17, 44), 2_000.0, listOf(c, d), trip = "nv:t3", serviceDate = "2026-11-24"
+    )
     private val onFoot = TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 44), at(17, 52), 450.0, listOf(d, goal))
+
     /** From Ebertplatz: the bus instead of the Stadtbahn 18, eight minutes later. */
     private val byBus = TransitConnection(at(17, 36), at(17, 52), listOf(bus, onFoot))
+
     /** From home: on foot to the tram 12, then the bus. */
     private val fromHome = TransitConnection(at(17, 0), at(17, 52), listOf(planned.legs[0], tram12, planned.legs[2], bus, onFoot))
 
-    private class Rider(val session: NavigationSession, val fixes: MutableSharedFlow<LocationOutcome>, val said: MutableList<String>,
-                        val asked: MutableList<ReplanStart>, val trips: MutableList<List<TripRef>>)
+    private class Rider(
+        val session: NavigationSession,
+        val fixes: MutableSharedFlow<LocationOutcome>,
+        val said: MutableList<String>,
+        val asked: MutableList<ReplanStart>,
+        val trips: MutableList<List<TripRef>>
+    )
 
     /** Accompanies [planned] at 17:00 with [status] as the live data and [replan] as the new search; the test moves [clock]. */
-    private fun TestScope.ride(dispatcher: kotlinx.coroutines.test.TestDispatcher, clock: () -> java.time.Instant,
-                               status: (List<TripRef>) -> List<TripStatus>, replan: suspend (ReplanStart) -> List<TransitConnection>): Rider {
+    private fun TestScope.ride(
+        dispatcher: kotlinx.coroutines.test.TestDispatcher,
+        clock: () -> java.time.Instant,
+        status: (List<TripRef>) -> List<TripStatus>,
+        replan: suspend (ReplanStart) -> List<TransitConnection>
+    ): Rider {
         val fixes = MutableSharedFlow<LocationOutcome>()
         val source = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
@@ -325,10 +400,18 @@ class NavigationSessionTest {
         val asked = mutableListOf<ReplanStart>()
         val trips = mutableListOf<List<TripRef>>()
         val recorder = object : Guidance {
-            override fun announce(announcement: Announcement, speak: Boolean) { said += announcement.text }
+            override fun announce(announcement: Announcement, speak: Boolean) {
+                said += announcement.text
+            }
         }
         val session = NavigationSession(TestScope(dispatcher), guidance = { recorder }, clock = { clock().toEpochMilli() })
-        session.startTransit(planned, "Slabystr.", source, replan = { asked += it; replan(it) }) { trips += it; status(it) }
+        session.startTransit(planned, "Slabystr.", source, replan = {
+            asked += it
+            replan(it)
+        }) {
+            trips += it
+            status(it)
+        }
         return Rider(session, fixes, said, asked, trips)
     }
 
@@ -345,8 +428,11 @@ class NavigationSessionTest {
                 assertEquals(listOf(ReplanStart(home, null, at(17, 0))), rider.asked)
                 assertEquals(fromHome, state.connection)
                 assertEquals(TransitReplan(reason = "Stadtbahn 18 fällt aus.", switched = true, from = rider.asked.single()), state.replan)
-                assertEquals("Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:52. Zu Fuß zur Haltestelle Zollstockgürtel. " +
-                    "Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.", rider.said.last())
+                assertEquals(
+                    "Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:52. Zu Fuß zur Haltestelle Zollstockgürtel. " +
+                        "Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+                    rider.said.last()
+                )
                 assertFalse(rider.said.contains("Stadtbahn 18 fällt aus."))
                 assertEquals(at(17, 52), state.transit!!.arrival)
                 // From now on the live data is asked for the rides of the new connection.
@@ -365,8 +451,15 @@ class NavigationSessionTest {
         val dispatcher = StandardTestDispatcher()
         runTest(dispatcher) {
             val now = at(17, 10)
-            val slower = TransitConnection(at(17, 40), at(17, 58), listOf(bus.copy(line = "150", trip = "nv:t4", departure = at(17, 40), arrival = at(17, 50)),
-                onFoot.copy(departure = at(17, 50), arrival = at(17, 58))))
+            val slower =
+                TransitConnection(
+                    at(17, 40),
+                    at(17, 58),
+                    listOf(
+                        bus.copy(line = "150", trip = "nv:t4", departure = at(17, 40), arrival = at(17, 50)),
+                        onFoot.copy(departure = at(17, 50), arrival = at(17, 58))
+                    )
+                )
             val rider = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(it.trip == "nv:t2", 0, 0) } }) { listOf(slower, byBus) }
             try {
                 runCurrent()
@@ -390,7 +483,18 @@ class NavigationSessionTest {
         runTest(dispatcher) {
             var now = at(17, 8)
             // The tram 12 arrives at 17:33:40, a minute's walk before the Stadtbahn 18 at 17:34.
-            val rider = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(false, 0, if (it.trip == "nv:t1") 700 else 0) } }) { listOf(byBus, byBus.copy(arrival = at(18, 30))) }
+            val rider =
+                ride(dispatcher, {
+                    now
+                }, { trips ->
+                    trips.map {
+                        TripStatus(
+                            false,
+                            0,
+                            if (it.trip == "nv:t1") 700 else 0
+                        )
+                    }
+                }) { listOf(byBus, byBus.copy(arrival = at(18, 30))) }
             try {
                 runCurrent()
                 val state = rider.session.state.value!!
@@ -399,8 +503,11 @@ class NavigationSessionTest {
                 assertEquals(listOf(byBus, byBus.copy(arrival = at(18, 30))), state.replan!!.options)
                 assertEquals("Anschluss an Stadtbahn 18 ist laut Live-Daten nicht zu schaffen.", state.replan!!.reason)
                 assertFalse(state.replan!!.switched)
-                assertEquals("Anschluss an Stadtbahn 18 ist laut Live-Daten nicht zu schaffen. Andere Verbindung möglich: " +
-                    "Bus 140 Richtung Ostheim, Gleis B um 17:36, Ankunft 17:52.", rider.said.last())
+                assertEquals(
+                    "Anschluss an Stadtbahn 18 ist laut Live-Daten nicht zu schaffen. Andere Verbindung möglich: " +
+                        "Bus 140 Richtung Ostheim, Gleis B um 17:36, Ankunft 17:52.",
+                    rider.said.last()
+                )
                 // The offer stands; it is not asked again every tick or minute.
                 now = at(17, 10)
                 advanceTimeBy(120_000)
@@ -425,7 +532,12 @@ class NavigationSessionTest {
         val dispatcher = StandardTestDispatcher()
         runTest(dispatcher) {
             var now = at(17, 8)
-            val rider = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(false, 0, if (it.trip == "nv:t1") 700 else 0) } }) { listOf(byBus) }
+            val rider =
+                ride(
+                    dispatcher,
+                    { now },
+                    { trips -> trips.map { TripStatus(false, 0, if (it.trip == "nv:t1") 700 else 0) } }
+                ) { listOf(byBus) }
             try {
                 runCurrent()
                 rider.session.dismissReplan()
@@ -442,7 +554,10 @@ class NavigationSessionTest {
                 // Without any fix the rider is taken to be at the stop of the Stadtbahn 18.
                 assertEquals(ReplanStart(c, stopC, at(17, 35)), rider.asked.last())
                 assertEquals(byBus, rider.session.state.value!!.connection)
-                assertTrue(rider.said.last(), rider.said.last().startsWith("Anschluss an Stadtbahn 18 verpasst. Neue Verbindung, Ankunft 17:52."))
+                assertTrue(
+                    rider.said.last(),
+                    rider.said.last().startsWith("Anschluss an Stadtbahn 18 verpasst. Neue Verbindung, Ankunft 17:52.")
+                )
             } finally {
                 rider.session.stop()
             }
@@ -457,8 +572,14 @@ class NavigationSessionTest {
             val rider = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(it.trip == "nv:t2", 0, 0) } }) { answer() }
             try {
                 runCurrent()
-                assertEquals(TransitReplan(reason = "Stadtbahn 18 fällt aus.", failure = "Keine andere Verbindung gefunden.", from = rider.asked.single()),
-                    rider.session.state.value!!.replan)
+                assertEquals(
+                    TransitReplan(
+                        reason = "Stadtbahn 18 fällt aus.",
+                        failure = "Keine andere Verbindung gefunden.",
+                        from = rider.asked.single()
+                    ),
+                    rider.session.state.value!!.replan
+                )
                 assertEquals("Stadtbahn 18 fällt aus. Gerade keine neue Verbindung gefunden.", rider.said.last())
                 assertEquals(planned, rider.session.state.value!!.connection)
                 answer = { error("offline") }
@@ -470,7 +591,10 @@ class NavigationSessionTest {
                 advanceTimeBy(15_000)
                 runCurrent()
                 assertEquals(2, rider.asked.size)
-                assertEquals("Neue Suche gerade nicht möglich. Bitte gleich erneut versuchen.", rider.session.state.value!!.replan!!.failure)
+                assertEquals(
+                    "Neue Suche gerade nicht möglich. Bitte gleich erneut versuchen.",
+                    rider.session.state.value!!.replan!!.failure
+                )
                 assertEquals(1, rider.said.count { it.contains("Gerade keine neue Verbindung") })
                 answer = { listOf(fromHome) }
                 now = at(17, 2)
@@ -488,7 +612,12 @@ class NavigationSessionTest {
         runTest(dispatcher) {
             val now = at(17, 10)
             // The planned connection itself comes back as well; it is no other connection and not offered.
-            val rider = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(false, 0, 0) } }) { listOf(planned.copy(legs = planned.legs.drop(2)), byBus) }
+            val rider =
+                ride(
+                    dispatcher,
+                    { now },
+                    { trips -> trips.map { TripStatus(false, 0, 0) } }
+                ) { listOf(planned.copy(legs = planned.legs.drop(2)), byBus) }
             try {
                 runCurrent()
                 assertNull(rider.session.state.value!!.replan)

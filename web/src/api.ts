@@ -1,4 +1,4 @@
-import { ServiceError, type Failure, type Planning, type Service } from "./failures";
+import { type Failure, type Planning, type Service, ServiceError } from "./failures";
 import { parseLineColor } from "./lines";
 
 /** The gateway is reached on the own origin under /api (backend/Caddyfile), so the browser never talks to anyone else. */
@@ -13,14 +13,14 @@ export interface Point {
 export interface Endpoint extends Point {
   label: string;
   station?: boolean;
-  /** Kind and place of a chosen place ("Café · Altstadt-Nord, Köln"), as the app's Endpoint.detail (#226, #228). */
+  /** Kind and place of a chosen place ("Café · Altstadt-Nord, Köln"), as the app's Endpoint.detail. */
   detail?: string;
-  /** The place's OSM opening_hours, kept with the destination for the line in the planning (#228, #244). */
+  /** The place's OSM opening_hours, kept with the destination for the line in the planning. */
   hours?: string;
 }
 
 /**
- * What OSM knows about a place beyond its name (#170), as far as the own search has it. [wheelchair] is "yes", "limited" or
+ * What OSM knows about a place beyond its name, as far as the own search has it. [wheelchair] is "yes", "limited" or
  * "no"; [website] is always http or https, checked by the gateway and again here (as the app's placeDetails).
  */
 export interface PlaceDetails {
@@ -84,12 +84,16 @@ export async function search(query: string, near: Point | null, signal?: AbortSi
 }
 
 /**
- * The search's entry for a place tapped on the map (#170, #244): the same name within about 100 m of its symbol, with kind,
+ * The search's entry for a place tapped on the map: the same name within about 100 m of its symbol, with kind,
  * address and details; null when the search does not know it. Only the place's own position goes to the service.
  */
 export async function placeAt(name: string, point: Point, signal?: AbortSignal): Promise<Place | null> {
-  const answer = await post<{ place?: unknown }>("/place", { name, point: { lat: point.lat, lon: point.lon } }, "search", signal, (status) =>
-    status === 400 ? { kind: "place_refused" } : null,
+  const answer = await post<{ place?: unknown }>(
+    "/place",
+    { name, point: { lat: point.lat, lon: point.lon } },
+    "search",
+    signal,
+    (status) => (status === 400 ? { kind: "place_refused" } : null),
   );
   return answer.place ? placeFrom(answer.place) : null;
 }
@@ -97,11 +101,17 @@ export async function placeAt(name: string, point: Point, signal?: AbortSignal):
 function placeFrom(value: unknown): Place | null {
   const place = value as Record<string, unknown>;
   if (typeof place !== "object" || place === null || typeof place.name !== "string" || place.name.trim() === "") return null;
-  if (typeof place.lat !== "number" || typeof place.lon !== "number" || !Number.isFinite(place.lat) || !Number.isFinite(place.lon)) return null;
+  if (typeof place.lat !== "number" || typeof place.lon !== "number" || !Number.isFinite(place.lat) || !Number.isFinite(place.lon))
+    return null;
   const word = (key: string) => (typeof place[key] === "string" && (place[key] as string).trim() !== "" ? (place[key] as string) : null);
   const details = placeDetails(place.details);
   return {
-    name: place.name, locality: word("locality"), category: word("category"), type: word("type"), lat: place.lat, lon: place.lon,
+    name: place.name,
+    locality: word("locality"),
+    category: word("category"),
+    type: word("type"),
+    lat: place.lat,
+    lon: place.lon,
     ...(details ? { details } : {}),
   };
 }
@@ -114,18 +124,20 @@ export function placeDetails(value: unknown): PlaceDetails | undefined {
     const raw = json[key];
     if (typeof raw !== "string") return undefined;
     const trimmed = raw.trim();
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what this refuses.
     return trimmed !== "" && trimmed.length <= limit && !/[\u0000-\u001f\u007f-\u009f]/.test(trimmed) ? trimmed : undefined;
   };
   const details: PlaceDetails = {};
   const hours = text("openingHours", 255);
   if (hours) details.openingHours = hours;
   const phone = text("phone", 40);
-  if (phone && /^\+?[0-9][0-9 ()/.\-]{2,30}$/.test(phone)) details.phone = phone;
+  if (phone && /^\+?[0-9][0-9 ()/.-]{2,30}$/.test(phone)) details.phone = phone;
   const website = text("website", 255);
   if (website) {
     try {
       const url = new URL(website);
-      if ((url.protocol === "https:" || url.protocol === "http:") && url.hostname !== "" && url.username === "" && url.password === "") details.website = website;
+      if ((url.protocol === "https:" || url.protocol === "http:") && url.hostname !== "" && url.username === "" && url.password === "")
+        details.website = website;
     } catch {
       // Not a link: left out.
     }
@@ -136,8 +148,19 @@ export function placeDetails(value: unknown): PlaceDetails | undefined {
 }
 
 export type Turn =
-  | "DEPART" | "CONTINUE" | "SLIGHT_LEFT" | "LEFT" | "SHARP_LEFT" | "SLIGHT_RIGHT" | "RIGHT" | "SHARP_RIGHT" | "UTURN" | "ROUNDABOUT"
-  | "KEEP_LEFT" | "KEEP_RIGHT" | "ARRIVE";
+  | "DEPART"
+  | "CONTINUE"
+  | "SLIGHT_LEFT"
+  | "LEFT"
+  | "SHARP_LEFT"
+  | "SLIGHT_RIGHT"
+  | "RIGHT"
+  | "SHARP_RIGHT"
+  | "UTURN"
+  | "ROUNDABOUT"
+  | "KEEP_LEFT"
+  | "KEEP_RIGHT"
+  | "ARRIVE";
 
 /**
  * One manoeuvre: what to do at [at] (longitude, latitude), then follow [street] for [meters]. By car also the road number
@@ -162,8 +185,20 @@ export interface BicycleRoute {
   steps: RouteStep[];
 }
 
-const TURNS = new Set<string>(["DEPART", "CONTINUE", "SLIGHT_LEFT", "LEFT", "SHARP_LEFT", "SLIGHT_RIGHT", "RIGHT", "SHARP_RIGHT", "UTURN", "ROUNDABOUT",
-  "KEEP_LEFT", "KEEP_RIGHT"]);
+const TURNS = new Set<string>([
+  "DEPART",
+  "CONTINUE",
+  "SLIGHT_LEFT",
+  "LEFT",
+  "SHARP_LEFT",
+  "SLIGHT_RIGHT",
+  "RIGHT",
+  "SHARP_RIGHT",
+  "UTURN",
+  "ROUNDABOUT",
+  "KEEP_LEFT",
+  "KEEP_RIGHT",
+]);
 
 /**
  * Reasons the gateway proves in a 422 answer when it could not plan [planning]. Anything it does not state stays [nothing], so a
@@ -172,13 +207,22 @@ const TURNS = new Set<string>(["DEPART", "CONTINUE", "SLIGHT_LEFT", "LEFT", "SHA
 export function notPlannable(answer: Record<string, unknown> | null, planning: Planning, nothing: Failure): Failure {
   if (answer?.error === "outside_area") {
     const points = new Set(Array.isArray(answer.points) ? answer.points : []);
-    const area = typeof answer.area === "string" && answer.area.trim() !== "" && answer.area.trim().length <= 60 ? answer.area.trim() : null;
-    const which = points.has("start") && points.has("destination") ? "both" : points.has("start") ? "start" : points.has("destination") ? "destination" : null;
+    const area =
+      typeof answer.area === "string" && answer.area.trim() !== "" && answer.area.trim().length <= 60 ? answer.area.trim() : null;
+    const which =
+      points.has("start") && points.has("destination")
+        ? "both"
+        : points.has("start")
+          ? "start"
+          : points.has("destination")
+            ? "destination"
+            : null;
     if (which) return { kind: "outside_area", planning, points: which, area };
   }
   if (answer?.error === "outside_schedule") {
     const days = Array.isArray(answer.serviceDays) ? answer.serviceDays : [];
-    const valid = days.length === 2 && days.every((day) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) && days[0] <= days[1];
+    const valid =
+      days.length === 2 && days.every((day) => typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day)) && days[0] <= days[1];
     return { kind: "outside_schedule", days: valid ? [days[0], days[1]] : null };
   }
   return nothing;
@@ -195,7 +239,11 @@ export async function carRoute(start: Point, destination: Point, signal?: AbortS
 }
 
 async function streetRoute(start: Point, destination: Point, car: boolean, signal?: AbortSignal): Promise<BicycleRoute> {
-  const body = { start: { lat: start.lat, lon: start.lon }, destination: { lat: destination.lat, lon: destination.lon }, ...(car ? { mode: "car" } : {}) };
+  const body = {
+    start: { lat: start.lat, lon: start.lon },
+    destination: { lat: destination.lat, lon: destination.lon },
+    ...(car ? { mode: "car" } : {}),
+  };
   const planning = car ? "car" : "bicycle";
   const answer = await post<Partial<BicycleRoute>>("/route", body, "route", signal, (status, refusal) => {
     if (status !== 422) return null;
@@ -217,17 +265,23 @@ function cleanStep(step: RouteStep): RouteStep {
     at: step.at,
     meters: step.meters,
     ...(typeof step.exit === "string" && /^\d+$/.test(step.exit) ? { exit: step.exit } : {}),
-    ...Object.fromEntries((["ref", "towards", "towardsRef", "junction"] as const).flatMap((key) => {
-      const value = step[key];
-      return typeof value === "string" && value.trim() !== "" && value.trim().length <= 120 ? [[key, value.trim()]] : [];
-    })),
+    ...Object.fromEntries(
+      (["ref", "towards", "towardsRef", "junction"] as const).flatMap((key) => {
+        const value = step[key];
+        return typeof value === "string" && value.trim() !== "" && value.trim().length <= 120 ? [[key, value.trim()]] : [];
+      }),
+    ),
   };
 }
 
 function isPosition(value: unknown): value is [number, number] {
   return (
-    Array.isArray(value) && value.length >= 2 && Number.isFinite(value[0]) && Number.isFinite(value[1]) &&
-    Math.abs(value[0]) <= 180 && Math.abs(value[1]) <= 90
+    Array.isArray(value) &&
+    value.length >= 2 &&
+    Number.isFinite(value[0]) &&
+    Number.isFinite(value[1]) &&
+    Math.abs(value[0]) <= 180 &&
+    Math.abs(value[1]) <= 90
   );
 }
 
@@ -269,9 +323,9 @@ export interface Leg {
   steps: RouteStep[];
   trip: string | null;
   serviceDate: string | null;
-  /** A ride with a rental bicycle (#78); null for the own bicycle and everything else. */
+  /** A ride with a rental bicycle; null for the own bicycle and everything else. */
   rental: Rental | null;
-  /** The line's colour and the colour of text on it from the operator's timetable data, as "#rrggbb"; null where it has none (#233). */
+  /** The line's colour and the colour of text on it from the operator's timetable data, as "#rrggbb"; null where it has none. */
   color: string | null;
   textColor: string | null;
   /** Of a train: LONG_DISTANCE, REGIONAL or SUBURBAN, as the own service tells them apart; null for other vehicles. */
@@ -309,12 +363,14 @@ export interface Connection {
   live: boolean;
 }
 
-/** Every connection with the bicycle took longer than cycling the whole way (#137); gateways before it never send this. */
+/** Every connection with the bicycle took longer than cycling the whole way; gateways before it never send this. */
 export function cyclingFaster(answer: Record<string, unknown> | null): Failure | null {
   if (answer?.error !== "cycling_faster") return null;
   const cycling = answer.cycling as Record<string, unknown> | null | undefined;
-  const seconds = cycling?.seconds, meters = cycling?.meters;
-  const known = typeof seconds === "number" && seconds >= 1 && seconds <= 86_400 && typeof meters === "number" && Number.isFinite(meters) && meters > 0;
+  const seconds = cycling?.seconds,
+    meters = cycling?.meters;
+  const known =
+    typeof seconds === "number" && seconds >= 1 && seconds <= 86_400 && typeof meters === "number" && Number.isFinite(meters) && meters > 0;
   return { kind: "cycling_faster", seconds: known ? seconds : null, meters: known ? meters : null };
 }
 
@@ -330,19 +386,34 @@ export type Access = "walk" | "park" | "rental";
  * the first stop, with "rental" also by rental bicycle to the first stop and from the last one. [regionalOnly] leaves out what a
  * Deutschlandticket does not cover.
  */
-export async function transit(start: Endpoint, destination: Endpoint, at: WallTime, arriveBy: boolean, access: Access, regionalOnly: boolean,
-                              signal?: AbortSignal): Promise<Connection[]> {
+export async function transit(
+  start: Endpoint,
+  destination: Endpoint,
+  at: WallTime,
+  arriveBy: boolean,
+  access: Access,
+  regionalOnly: boolean,
+  signal?: AbortSignal,
+): Promise<Connection[]> {
   const body = {
-    start: transitPoint(start), destination: transitPoint(destination), date: at.date, time: at.time, arriveBy,
+    start: transitPoint(start),
+    destination: transitPoint(destination),
+    date: at.date,
+    time: at.time,
+    arriveBy,
     ...(access !== "walk" ? { bicycle: access } : {}),
     ...(regionalOnly ? { regionalOnly: true } : {}),
   };
   const planning: Planning = access === "walk" ? "transit" : access;
   const answer = await post<Record<string, unknown>>("/transit", body, "transit", signal, (status, refusal) =>
-    status !== 422 ? null
-    : refusal?.error === "regional_unavailable" ? { kind: "not_offered", what: "regional_only" }
-    : access === "rental" && refusal?.error === "rental_unavailable" ? { kind: "not_offered", what: "rental" }
-    : (access === "park" ? cyclingFaster(refusal) : null) ?? notPlannable(refusal, planning, { kind: "nothing_found", planning, regionalOnly }),
+    status !== 422
+      ? null
+      : refusal?.error === "regional_unavailable"
+        ? { kind: "not_offered", what: "regional_only" }
+        : access === "rental" && refusal?.error === "rental_unavailable"
+          ? { kind: "not_offered", what: "rental" }
+          : ((access === "park" ? cyclingFaster(refusal) : null) ??
+            notPlannable(refusal, planning, { kind: "nothing_found", planning, regionalOnly })),
   );
   let connections: Connection[];
   try {
@@ -363,7 +434,8 @@ function fail(): never {
 
 const text = (value: unknown) => (typeof value === "string" && value.trim() !== "" ? value.trim() : null);
 const millis = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : fail());
-const delay = (value: unknown) => (value === null || value === undefined ? null : typeof value === "number" && Math.abs(value) <= 86_400 ? value : fail());
+const delay = (value: unknown) =>
+  value === null || value === undefined ? null : typeof value === "number" && Math.abs(value) <= 86_400 ? value : fail();
 
 function stop(value: unknown): Stop | null {
   if (value === null || value === undefined) return null;
@@ -387,16 +459,26 @@ export function parseConnections(answer: Record<string, unknown>): Connection[] 
       if (arrival < departure) fail();
       return {
         mode: text(leg.mode) ?? fail(),
-        line: text(leg.line), lineName: text(leg.lineName), tripName: text(leg.tripName), headsign: text(leg.headsign),
-        from: stop(leg.from), to: stop(leg.to),
-        departure, arrival,
-        departureDelay: delay(leg.departureDelay), arrivalDelay: delay(leg.arrivalDelay),
+        line: text(leg.line),
+        lineName: text(leg.lineName),
+        tripName: text(leg.tripName),
+        headsign: text(leg.headsign),
+        from: stop(leg.from),
+        to: stop(leg.to),
+        departure,
+        arrival,
+        departureDelay: delay(leg.departureDelay),
+        arrivalDelay: delay(leg.arrivalDelay),
         cancelled: leg.cancelled === true,
-        meters, coordinates,
+        meters,
+        coordinates,
         steps: (Array.isArray(leg.steps) ? leg.steps : []).filter(isStep).map(cleanStep),
-        trip: text(leg.trip), serviceDate: text(leg.serviceDate),
+        trip: text(leg.trip),
+        serviceDate: text(leg.serviceDate),
         rental: rental(leg.rental),
-        color: parseLineColor(leg.color), textColor: parseLineColor(leg.textColor), service: text(leg.service),
+        color: parseLineColor(leg.color),
+        textColor: parseLineColor(leg.textColor),
+        service: text(leg.service),
         stops: (Array.isArray(leg.stops) ? leg.stops : []).flatMap(passedStop),
       };
     });
@@ -420,16 +502,27 @@ function passedStop(value: unknown): PassedStop[] {
 function rental(value: unknown): Rental | null {
   if (typeof value !== "object" || value === null) return null;
   const json = value as Record<string, unknown>;
-  const name = (field: unknown) => { const t = text(field); return t && t.length <= 120 ? t : null; };
-  return { system: name(json.system), pickUp: name(json.pickUp), dropOff: name(json.dropOff), electric: json.electric === true, link: httpsLink(json.link),
-    returnTo: json.returnTo === "station" || json.returnTo === "same_station" ? json.returnTo : null };
+  const name = (field: unknown) => {
+    const t = text(field);
+    return t && t.length <= 120 ? t : null;
+  };
+  return {
+    system: name(json.system),
+    pickUp: name(json.pickUp),
+    dropOff: name(json.dropOff),
+    electric: json.electric === true,
+    link: httpsLink(json.link),
+    returnTo: json.returnTo === "station" || json.returnTo === "same_station" ? json.returnTo : null,
+  };
 }
 
 export function httpsLink(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 500) return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "" && url.port === "" ? url.href : null;
+    return url.protocol === "https:" && url.hostname !== "" && url.username === "" && url.password === "" && url.port === ""
+      ? url.href
+      : null;
   } catch {
     return null;
   }
@@ -451,14 +544,15 @@ export interface TripStatus {
 
 const TRIP_ID = /^[A-Za-z0-9_.:-]{1,80}$/;
 // GTFS ids may be any text; DELFI's stop ids hold spaces, "#" or umlauts ("de:09162:113:3:BMN 1").
-// eslint-disable-next-line no-control-regex
+// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are exactly what this refuses.
 const STOP_ID = /^[^\x00-\x1f\x7f,]{1,80}$/u;
 
 /** A ride the gateway's /trips accepts; others are not asked for (the gateway would refuse the whole request). */
 export function tripRef(leg: Leg): TripRef | null {
   const ref = { trip: leg.trip, serviceDate: leg.serviceDate, from: leg.from?.id, to: leg.to?.id };
   if (!ref.trip || !ref.serviceDate || !ref.from || !ref.to) return null;
-  if (!TRIP_ID.test(ref.trip) || ![ref.from, ref.to].every((id) => STOP_ID.test(id!)) || !/^\d{4}-\d{2}-\d{2}$/.test(ref.serviceDate)) return null;
+  if (!TRIP_ID.test(ref.trip) || ![ref.from, ref.to].every((id) => STOP_ID.test(id!)) || !/^\d{4}-\d{2}-\d{2}$/.test(ref.serviceDate))
+    return null;
   return ref as TripRef;
 }
 
@@ -490,7 +584,7 @@ export interface DataStatus {
   carArea: string | null;
   /** The active data marks long-distance trains, so transit can be planned without them. */
   regionalOnly: boolean;
-  /** The active data plans with rental bicycles (#78); [rentalAttribution] names their source. */
+  /** The active data plans with rental bicycles; [rentalAttribution] names their source. */
   rental: boolean;
   rentalAttribution: string | null;
 }
@@ -523,7 +617,7 @@ export async function status(signal?: AbortSignal): Promise<DataStatus | null> {
 }
 
 /**
- * The city the own service places this connection in by its IP address (#186), for the first view of the map when the
+ * The city the own service places this connection in by its IP address, for the first view of the map when the
  * own position is not known; null when it cannot say. The service looks the address up in its own table and keeps nothing.
  */
 export async function roughLocation(signal?: AbortSignal): Promise<Point | null> {
@@ -531,7 +625,8 @@ export async function roughLocation(signal?: AbortSignal): Promise<Point | null>
     const response = await fetch(`${API}/locate`, { cache: "no-store", signal });
     if (response.status !== 200) return null;
     const place = ((await response.json()) as { place?: unknown }).place as Record<string, unknown> | null | undefined;
-    const lat = place?.lat, lon = place?.lon;
+    const lat = place?.lat,
+      lon = place?.lon;
     if (typeof lat !== "number" || typeof lon !== "number" || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
     return { lat, lon };
   } catch {

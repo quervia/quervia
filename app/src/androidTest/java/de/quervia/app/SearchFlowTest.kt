@@ -8,19 +8,22 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
-import androidx.test.core.app.ActivityScenario
 import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Rule
-import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraPosition
@@ -28,16 +31,18 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import java.util.Collections
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class SearchFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation }
-    @After fun locationBack() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null }
+    @Before fun withoutLocation() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+    }
+
+    @After fun locationBack() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+    }
 
     private val station = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973))
     private val platform = Place("Bonn Hauptbahnhof, Gleis 1", "Zentrum, Bonn", "Bahnsteig", MapPoint(50.7317, 7.0969))
@@ -50,8 +55,7 @@ class SearchFlowTest {
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
-            override suspend fun search(query: String) =
-                if (query == "Am Hof 1") listOf(amHofNorth, amHofPorz) else listOf(station, platform, building)
+            override suspend fun search(query: String) = if (query == "Am Hof 1") listOf(amHofNorth, amHofPorz) else listOf(station, platform, building)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination
                 return BicycleRoute(listOf(start, destination), 27_400.0, 5_700.0)
@@ -70,7 +74,7 @@ class SearchFlowTest {
             assertEquals(emptyList<Pair<MapPoint, MapPoint>>(), routes.toList())
 
             compose.onNodeWithText("Bahnsteig · Zentrum, Bonn").performClick()
-            // The hit goes straight to the planning, without the place view in between (#228).
+            // The hit goes straight to the planning, without the place view in between.
             compose.onNodeWithTag("placeView").assertDoesNotExist()
             compose.onNodeWithTag("searchResults").assertDoesNotExist()
             compose.onNodeWithTag("destinationField").assertTextContains("Bonn Hauptbahnhof, Gleis 1")
@@ -84,7 +88,7 @@ class SearchFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeDistance").assertTextEquals("27,4 km")
             assertEquals(listOf(amHofNorth.point to platform.point), routes.toList())
-            // With both points the header names the route (#209).
+            // With both points the header names the route.
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Bonn Hauptbahnhof, Gleis 1")
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Am Hof 1")
 
@@ -96,8 +100,14 @@ class SearchFlowTest {
                 scenario.onActivity { activity ->
                     val view = findMapView(activity.window.decorView)!!
                     val bounds = map.get().projection.visibleRegion.latLngBounds
-                    val endpointsVisible = listOf(amHofNorth, platform).all { bounds.contains(LatLng(it.point.latitude, it.point.longitude)) }
-                    val routeDrawn = map.get().queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), "bicycle-route").isNotEmpty()
+                    val endpointsVisible = listOf(
+                        amHofNorth,
+                        platform
+                    ).all { bounds.contains(LatLng(it.point.latitude, it.point.longitude)) }
+                    val routeDrawn = map.get().queryRenderedFeatures(
+                        RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()),
+                        "bicycle-route"
+                    ).isNotEmpty()
                     shown.set(endpointsVisible && routeDrawn)
                 }
                 shown.get()
@@ -116,7 +126,14 @@ class SearchFlowTest {
             override suspend fun search(query: String) = search(query, null)
             override suspend fun search(query: String, near: MapPoint?): List<Place> {
                 asked += query to near
-                return if (query.startsWith("Neum")) listOf(Place("Neumarkt", "Altstadt-Süd, Köln", "Haltestelle", MapPoint(50.9359, 6.9476))) else emptyList()
+                return if (query.startsWith(
+                        "Neum"
+                    )
+                ) {
+                    listOf(Place("Neumarkt", "Altstadt-Süd, Köln", "Haltestelle", MapPoint(50.9359, 6.9476)))
+                } else {
+                    emptyList()
+                }
             }
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
@@ -144,22 +161,31 @@ class SearchFlowTest {
     }
 
     /**
-     * A hit is planned at once (#228); its place stays at hand in a line over the panel, with whether it is open now, and opens the
+     * A hit is planned at once; its place stays at hand in a line over the panel, with whether it is open now, and opens the
      * place view with opening hours and contact. Back and its button lead to the planning again.
      */
     @Test fun aHitIsPlannedAtOnceAndItsPlaceStaysAtHandInThePlanning() {
         val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
         // Around the clock and never: the same on any day the test runs.
-        val bakery = Place("Bäckerei Schmitz", "Ehrenfeld, Köln", "Bäckerei", MapPoint(50.9490, 6.9180),
-            details = PlaceDetails("24/7", "+49 221 123456", "https://www.baeckerei-schmitz.de", "limited"))
-        val closed = Place("Lager Nord", "Nippes, Köln", "Geschäft", MapPoint(50.9650, 6.9530), details = PlaceDetails(openingHours = "Mo-Su off"))
+        val bakery = Place(
+            "Bäckerei Schmitz",
+            "Ehrenfeld, Köln",
+            "Bäckerei",
+            MapPoint(50.9490, 6.9180),
+            details = PlaceDetails("24/7", "+49 221 123456", "https://www.baeckerei-schmitz.de", "limited")
+        )
+        val closed =
+            Place("Lager Nord", "Nippes, Köln", "Geschäft", MapPoint(50.9650, 6.9530), details = PlaceDetails(openingHours = "Mo-Su off"))
         val address = Place("Am Hof 1", "Altstadt-Nord, Köln", "Adresse", MapPoint(50.9394, 6.9583))
         val asked = Collections.synchronizedList(mutableListOf<String>())
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
             override suspend fun search(query: String) = if (query == "Am Hof 1") listOf(address) else listOf(bakery, closed)
-            override suspend fun place(name: String, point: MapPoint): Place? { asked += name; return null }
+            override suspend fun place(name: String, point: MapPoint): Place? {
+                asked += name
+                return null
+            }
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination
                 return BicycleRoute(listOf(start, destination), 3_000.0, 600.0)
@@ -188,13 +214,15 @@ class SearchFlowTest {
             compose.onNodeWithTag("placeName").assertIsDisplayed().assertTextEquals("Bäckerei Schmitz")
             compose.onNodeWithTag("placeKind").assertTextEquals("Bäckerei · Ehrenfeld, Köln")
             compose.onNodeWithTag("openState").assertIsDisplayed().assertTextEquals("Geöffnet")
-            compose.onNodeWithTag("openingDay").assertTextContains("Mo–So", substring = true).assertTextContains("24 Stunden", substring = true)
+            compose.onNodeWithTag(
+                "openingDay"
+            ).assertTextContains("Mo–So", substring = true).assertTextContains("24 Stunden", substring = true)
             compose.onNodeWithTag("placeWheelchair").assertTextEquals("Eingeschränkt rollstuhlgerecht")
             compose.onNodeWithTag("placePhone").assertIsDisplayed().assertTextContains("+49 221 123456", substring = true)
             compose.onNodeWithTag("placeWebsite").assertIsDisplayed().assertTextContains("baeckerei-schmitz.de", substring = true)
             compose.onNodeWithTag("placeSource").assertTextEquals("Angaben laut OpenStreetMap, ohne Gewähr.")
             assertEquals(emptyList<String>(), asked.toList())
-            // The name stands once, in the sheet; the bar at the top names what is shown (#253, #256).
+            // The name stands once, in the sheet; the bar at the top names what is shown.
             compose.onAllNodesWithText("Bäckerei Schmitz").assertCountEquals(1)
             compose.onNodeWithTag("barCaption").assertTextEquals("Ziel der Route")
             // Back returns to the planning, not out of it; so does the sheet's button.
@@ -206,7 +234,7 @@ class SearchFlowTest {
             compose.onNodeWithTag("placeRoute").assertTextEquals("Zurück zur Route").performClick()
             compose.onNodeWithTag("placeView").assertDoesNotExist()
             compose.onNodeWithTag("routeDuration").assertIsDisplayed()
-            // From the planning, the bar names what is shown instead of an empty search field, and the caption does nothing (#256).
+            // From the planning, the bar names what is shown instead of an empty search field, and the caption does nothing.
             compose.onNodeWithTag("destinationPlace").performClick()
             compose.onNodeWithTag("destinationField").assertDoesNotExist()
             compose.onNodeWithTag("barCaption").assertIsDisplayed().assertTextEquals("Ziel der Route").assertHasNoClickAction()
@@ -217,17 +245,21 @@ class SearchFlowTest {
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Bäckerei Schmitz")
             assertEquals(listOf(closed.point to bakery.point), routes.toList())
 
-            // Swapped, the destination is closed at any time: the line says it for the arrival, as the only note in the planning
-            // (#253), and names the source to TalkBack.
+            // Swapped, the destination is closed at any time: the line says it for the arrival, as the only note in the planning,
+            // and names the source to TalkBack.
             compose.onNodeWithTag("swapEndpoints").performClick()
             compose.waitUntil(5_000) { routes.size == 2 }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("arrivalNote", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithTag("arrivalNote", useUnmergedTree = true).assertCountEquals(1)
             compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).assertTextContains("Bei Ankunft ", substring = true)
                 .assertTextContains(" geschlossen", substring = true)
-                .assert(SemanticsMatcher("names the source") { node ->
-                    node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.any { it.endsWith("laut OpenStreetMap") } == true
-                })
+                .assert(
+                    SemanticsMatcher("names the source") { node ->
+                        node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription)?.any {
+                            it.endsWith("laut OpenStreetMap")
+                        } == true
+                    }
+                )
             compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("routePanel").assert(hasAnyDescendant(hasTestTag("arrivalNote")).not())
 
@@ -248,7 +280,8 @@ class SearchFlowTest {
     }
 
     @Test fun aPlaceTappedOnTheMapOpensThePlaceViewWithWhatTheSearchKnows() {
-        val reichard = Place("Café Reichard", "Altstadt-Nord, Köln", "Café", MapPoint(50.9400, 6.9600), details = PlaceDetails(openingHours = "24/7"))
+        val reichard =
+            Place("Café Reichard", "Altstadt-Nord, Köln", "Café", MapPoint(50.9400, 6.9600), details = PlaceDetails(openingHours = "24/7"))
         val asked = Collections.synchronizedList(mutableListOf<Pair<String, MapPoint>>())
         val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
@@ -288,19 +321,23 @@ class SearchFlowTest {
             compose.onNodeWithTag("map").performTouchInput { click(androidx.compose.ui.geometry.Offset(symbol.get().x, symbol.get().y)) }
 
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("placeKind").fetchSemanticsNodes().isNotEmpty() }
-            // The tapped place is in sight already: the map does not move (#172), and the place is marked where it was.
+            // The tapped place is in sight already: the map does not move, and the place is marked where it was.
             compose.assertPlaceMarkedAboveTheSheet(scenario, map.get(), MapPoint(50.94, 6.96))
             assertEquals(before, cameraOf(scenario, map.get()))
             compose.onNodeWithTag("placeName").assertIsDisplayed().assertTextEquals("Café Reichard")
-            // The name stands once, in the sheet; the bar at the top is the search field with the way back (#253).
+            // The name stands once, in the sheet; the bar at the top is the search field with the way back.
             compose.onAllNodesWithText("Café Reichard").assertCountEquals(1)
             compose.onNodeWithTag("closePlace").assertIsDisplayed()
             compose.onNodeWithTag("placeKind").assertTextEquals("Café · Altstadt-Nord, Köln")
             compose.onNodeWithTag("openState").assertTextEquals("Geöffnet")
-            // The sheet's star keeps the place as a favourite and lets it go again (#227).
+            // The sheet's star keeps the place as a favourite and lets it go again.
             val favourite = compose.onNodeWithTag("toggleFavorite")
-            favourite.assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "kein Favorit")).performClick()
-            favourite.assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "als Favorit gespeichert"))
+            favourite.assert(
+                SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "kein Favorit")
+            ).performClick()
+            favourite.assert(
+                SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "als Favorit gespeichert")
+            )
             assertTrue(PreferencesDestinationStore(application).load().favorites.any { it.label == "Café Reichard" })
             favourite.performClick()
             assertTrue(PreferencesDestinationStore(application).load().favorites.none { it.label == "Café Reichard" })
@@ -309,7 +346,7 @@ class SearchFlowTest {
             assertEquals(6.96, asked.single().second.longitude, 0.0001)
             // Nothing is chosen by the tap itself.
             assertEquals(emptyList<Pair<MapPoint, MapPoint>>(), routes.toList())
-            // The field in the bar opens the search as a list (#253); back from it, the same tap opens the place again.
+            // The field in the bar opens the search as a list; back from it, the same tap opens the place again.
             compose.onNodeWithTag("destinationField").performClick()
             compose.onNodeWithTag("placeView").assertDoesNotExist()
             compose.onNodeWithTag("searchList").assertIsDisplayed()
@@ -329,8 +366,8 @@ class SearchFlowTest {
     }
 
     /**
-     * #300: after a search, a place tapped on the map no longer sits below the old search text: the field stands empty ("Wohin?"),
-     * the name stands once, in the sheet (#253). Back from the place returns to the hits of that search, with its text.
+     * After a search, a place tapped on the map no longer sits below the old search text: the field stands empty ("Wohin?"),
+     * the name stands once, in the sheet. Back from the place returns to the hits of that search, with its text.
      */
     @Test fun aPlaceTappedAfterASearchClearsTheFieldAndBackReturnsToTheHits() {
         val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.94, 6.96))
@@ -358,7 +395,7 @@ class SearchFlowTest {
             Espresso.pressBack()
             compose.onNodeWithTag("searchList").assertDoesNotExist()
             assertEquals("Dom", field())
-            // Opening and closing the search again in between keeps the hits to return to: PlannerViewModelTest (#334).
+            // Opening and closing the search again in between keeps the hits to return to: PlannerViewModelTest.
 
             val map = AtomicReference<MapLibreMap>()
             scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
@@ -398,7 +435,7 @@ class SearchFlowTest {
     }
 
     /**
-     * The search is a list over the screen (#226): each hit with kind and place, and on the right its distance as the crow flies
+     * The search is a list over the screen: each hit with kind and place, and on the right its distance as the crow flies
      * from the own position; without a position the distance is left out. Back returns to the map.
      */
     @Test fun hitsShowTheirDistanceOnlyWithAnOwnPosition() {
@@ -429,7 +466,9 @@ class SearchFlowTest {
             var scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 searchDom()
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchDistance", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+                compose.waitUntil(
+                    5_000
+                ) { compose.onAllNodesWithTag("searchDistance", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
                 val hits = compose.onAllNodesWithTag("searchResult")
                 hits[0].assertTextContains("Kölner Dom").assertTextContains("Kirche · Altstadt-Nord, Köln").assertTextContains("950 m")
                 hits[1].assertTextContains("Bonn Hauptbahnhof").assertTextContains("Bahnhof · Zentrum, Bonn").assertTextContains("24,9 km")
@@ -457,7 +496,7 @@ class SearchFlowTest {
     }
 
     /**
-     * Back closes the search with a hardware keyboard too (#305). Off touch mode Android handed the focus that the field let go of
+     * Back closes the search with a hardware keyboard too. Off touch mode Android handed the focus that the field let go of
      * straight back to it; the focus opened the search with the saved destinations again, so back only opened and closed the
      * keyboard and the map never came back. Enter on such a keyboard leaves touch mode, as on the emulator in the report.
      */
@@ -514,10 +553,11 @@ class SearchFlowTest {
         }
     }
 
-    /** A hit goes straight to the planning (#228); without a start yet the map moves to the destination as it did to the place. */
+    /** A hit goes straight to the planning; without a start yet the map moves to the destination as it did to the place. */
     @Test fun aHitFromTheSearchMovesTheMapToTheDestinationOnceAndMarksIt() {
-        // Far outside the start view over Cologne, as the bakery in Neuehrenfeld was from the Neumarkt in #172.
-        val bakery = Place("Bäckerei Kraus", "Zentrum, Bonn", "Bäckerei", MapPoint(50.7340, 7.0990), details = PlaceDetails(openingHours = "24/7"))
+        // Far outside the start view over Cologne, as the bakery in Neuehrenfeld was from the Neumarkt.
+        val bakery =
+            Place("Bäckerei Kraus", "Zentrum, Bonn", "Bäckerei", MapPoint(50.7340, 7.0990), details = PlaceDetails(openingHours = "24/7"))
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
@@ -581,9 +621,13 @@ class SearchFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = compose.loadedMap(scenario)
-            // Zoomed out to the whole country, as a fresh start can show it (#219), with Bonn a tenth of the map below its middle:
+            // Zoomed out to the whole country, as a fresh start can show it, with Bonn a tenth of the map below its middle:
             // on free map between the fields and the controls, where the map used to leave it as a dot.
-            compose.runOnIdle { map.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(bakery.point.latitude, bakery.point.longitude), 5.0)) }
+            compose.runOnIdle {
+                map.moveCamera(
+                    CameraUpdateFactory.newLatLngZoom(LatLng(bakery.point.latitude, bakery.point.longitude), 5.0)
+                )
+            }
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
                 val above = map.projection.fromScreenLocation(android.graphics.PointF(view.width / 2f, view.height * .4f))
@@ -638,15 +682,23 @@ class SearchFlowTest {
     }
 
     /**
-     * Once the camera stands still, the destination [point] is drawn on free map (#228): below the fields and the chip row, above
+     * Once the camera stands still, the destination [point] is drawn on free map: below the fields and the chip row, above
      * the map attribution and the button to the own position.
      */
     private fun ComposeTestRule.assertDestinationOnFreeMap(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint) {
         waitForStillCamera(scenario, map)
-        // Across (#264) the fields and their chips stand in the column beside the map; there the status bar is its top edge.
-        val top = if (besideColumn() != null) statusBarBottom(scenario) else onNodeWithTag("useLocation").fetchSemanticsNode().boundsInWindow.bottom
-        val bottom = minOf(onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow.top,
-            onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow.top)
+        // Across the fields and their chips stand in the column beside the map; there the status bar is its top edge.
+        val top = if (besideColumn() != null) {
+            statusBarBottom(
+                scenario
+            )
+        } else {
+            onNodeWithTag("useLocation").fetchSemanticsNode().boundsInWindow.bottom
+        }
+        val bottom = minOf(
+            onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow.top,
+            onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow.top
+        )
         val drawn = AtomicBoolean(false)
         val inWindow = AtomicReference<Float>()
         val radius = AtomicReference<Float>()
@@ -668,17 +720,23 @@ class SearchFlowTest {
 
     /**
      * Once the camera stands still, [point] is drawn with the place mark on free map: below the bar at the top, above the place
-     * sheet (#227), the map attribution and the button to the own position. Returns where it lies in the map view.
+     * sheet, the map attribution and the button to the own position. Returns where it lies in the map view.
      */
-    private fun ComposeTestRule.assertPlaceMarkedAboveTheSheet(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): android.graphics.PointF {
+    private fun ComposeTestRule.assertPlaceMarkedAboveTheSheet(
+        scenario: ActivityScenario<MainActivity>,
+        map: MapLibreMap,
+        point: MapPoint
+    ): android.graphics.PointF {
         waitForStillCamera(scenario, map)
         waitUntil(5_000) { renderedPlaces(scenario, map) == 1 }
-        // Across (#264) bar and sheet stand in the column beside the map: the map's own top is the status bar, its bottom the controls.
+        // Across bar and sheet stand in the column beside the map: the map's own top is the status bar, its bottom the controls.
         val across = besideColumn() != null
         val barEnd = if (across) statusBarBottom(scenario) else onNodeWithTag("startSearchBar").fetchSemanticsNode().boundsInWindow.bottom
-        val controlsTop = minOf(onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow.top,
+        val controlsTop = minOf(
+            onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow.top,
             onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow.top,
-            if (across) Float.MAX_VALUE else onNodeWithTag("placeView").fetchSemanticsNode().boundsInWindow.top)
+            if (across) Float.MAX_VALUE else onNodeWithTag("placeView").fetchSemanticsNode().boundsInWindow.top
+        )
         val screen = AtomicReference<android.graphics.PointF>()
         val inWindow = AtomicReference<Float>()
         val radius = AtomicReference<Float>()
@@ -696,7 +754,9 @@ class SearchFlowTest {
         val problems = listOfNotNull(
             "nicht markiert bei ${screen.get()}".takeIf { !marked.get() },
             "oben ${inWindow.get() - radius.get()} unter der Leiste bis $barEnd".takeIf { inWindow.get() - radius.get() < barEnd },
-            "unten ${inWindow.get() + radius.get()} unter Tafel/Hinweis/Standortknopf ab $controlsTop".takeIf { inWindow.get() + radius.get() > controlsTop },
+            "unten ${inWindow.get() + radius.get()} unter Tafel/Hinweis/Standortknopf ab $controlsTop".takeIf {
+                inWindow.get() + radius.get() > controlsTop
+            }
         )
         if (problems.isNotEmpty()) fail("Ort nicht frei sichtbar: " + problems.joinToString("; "))
         return screen.get()
@@ -704,8 +764,10 @@ class SearchFlowTest {
 
     private fun findMapView(view: View): MapView? {
         if (view is MapView) return view
-        if (view is ViewGroup) for (i in 0 until view.childCount) {
-            findMapView(view.getChildAt(i))?.let { return it }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                findMapView(view.getChildAt(i))?.let { return it }
+            }
         }
         return null
     }

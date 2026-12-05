@@ -15,7 +15,7 @@
   --line: #e0e1dd;
   /* The outline of a surface over the map: layers are told apart by tone and this edge, not by shadows. */
   --edge: #c3c6c1;
-  /* The edge of a control (buttons with an edge, chips, inputs): at least 3:1 on the surface, unlike the quiet edge and line (#242). */
+  /* The edge of a control (buttons with an edge, chips, inputs): at least 3:1 on the surface, unlike the quiet edge and line. */
   --control: #81868d;
   --track: #eeefeb;
   --live: #0a6b35;

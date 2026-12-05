@@ -15,27 +15,39 @@ enum class PointSelection { START, DESTINATION }
 
 /**
  * [station] comes from a search hit for a railway station; transit then starts or ends at its trains. [hours] is the place's
- * OSM opening_hours (#170), kept so the planning can say when the destination is closed at arrival. [stop] names a transit stop
- * by its id in the timetable: a guided connection searched again from the stop the rider gets off at (#163).
+ * OSM opening_hours, kept so the planning can say when the destination is closed at arrival. [stop] names a transit stop
+ * by its id in the timetable: a guided connection searched again from the stop the rider gets off at.
  */
-data class Endpoint(val point: MapPoint, val label: String? = null, val station: Boolean = false, val hours: String? = null, val stop: String? = null,
-                    val detail: String? = null)
+data class Endpoint(
+    val point: MapPoint,
+    val label: String? = null,
+    val station: Boolean = false,
+    val hours: String? = null,
+    val stop: String? = null,
+    val detail: String? = null
+)
 
 /**
- * The place view (#170): a search hit for the destination or a place tapped on the map, shown with what is known about it
+ * The place view: a search hit for the destination or a place tapped on the map, shown with what is known about it
  * before it becomes the start or destination of [target]. [loading] while the search is asked about a tapped place.
  */
-/** [tapped]: opened from a place symbol on the map, which the user sees already; the map then stays where it is (#172). */
-/** [planned]: opened from the planning for its destination (#228), so the main button returns to the planning. */
-data class PlaceView(val place: Place, val target: PointSelection, val loading: Boolean = false, val tapped: Boolean = false,
-                     val planned: Boolean = false, val returnTo: SearchState? = null)
+/** [tapped]: opened from a place symbol on the map, which the user sees already; the map then stays where it is. */
+/** [planned]: opened from the planning for its destination, so the main button returns to the planning. */
+data class PlaceView(
+    val place: Place,
+    val target: PointSelection,
+    val loading: Boolean = false,
+    val tapped: Boolean = false,
+    val planned: Boolean = false,
+    val returnTo: SearchState? = null
+)
 
 /**
  * A request to move the map to [point]; [id] tells a repeated request for the same point apart.
  * The map reports it carried out with [PlannerViewModel.recentered], so a recreated map does not repeat it.
- * [zoom] null keeps a closer zoom, at least street level. A [start] view (#186) is dropped by a map the user already moved.
+ * [zoom] null keeps a closer zoom, at least street level. A [start] view is dropped by a map the user already moved.
  */
-/** A request to move the map to [point]; with [ring] the view shows the ring of five minutes on foot around it whole (#264). */
+/** A request to move the map to [point]; with [ring] the view shows the ring of five minutes on foot around it whole. */
 data class Recenter(val point: MapPoint, val id: Int, val zoom: Double? = null, val start: Boolean = false, val ring: Boolean = false)
 
 data class SearchState(
@@ -43,45 +55,53 @@ data class SearchState(
     val query: String,
     val loading: Boolean = false,
     val places: List<Place>? = null,
-    val error: PlanningProblem? = null,
+    val error: PlanningProblem? = null
 )
 
 /** Why "Früher" or "Später" added nothing; the shown connections stay. */
 data class PageNotice(val direction: PageDirection, val text: String)
 
-/** The bicycle or car route for the current start and destination (#209): asked together with the other modes. */
+/** The bicycle or car route for the current start and destination: asked together with the other modes. */
 data class RouteAnswer(val route: BicycleRoute? = null, val loading: Boolean = false, val error: PlanningProblem? = null)
 
 /**
  * A stretch the map draws: dashed on the [street] (walking to a stop), else solid, in [line]'s colours or ink. A [cycled] street
- * stretch is drawn solid in ink like the bicycle route (#211), as its piece of the line band is. A [gone] stretch, a ride gone for
- * sure in the guidance and all after it, is drawn as pale as on the band (#301).
+ * stretch is drawn solid in ink like the bicycle route, as its piece of the line band is. A [gone] stretch, a ride gone for
+ * sure in the guidance and all after it, is drawn as pale as on the band.
  */
-data class MapLeg(val points: List<MapPoint>, val street: Boolean, val line: LineColors? = null, val cycled: Boolean = false, val gone: Boolean = false)
+data class MapLeg(
+    val points: List<MapPoint>,
+    val street: Boolean,
+    val line: LineColors? = null,
+    val cycled: Boolean = false,
+    val gone: Boolean = false
+)
 
 /**
- * The stops of the drawn connection (#211): where a ride is boarded or left, a white dot ringed in its line colour ([transfer] null),
+ * The stops of the drawn connection: where a ride is boarded or left, a white dot ringed in its line colour ([transfer] null),
  * or a transfer, a capsule from where one ride is left ([point]) to where the next is boarded ([transfer]).
  */
 data class MapStop(val point: MapPoint, val line: LineColors? = null, val transfer: MapPoint? = null)
 
 /**
- * The planning screen's main view (#334). START: only the search and the map. SEARCH: the search as a list. PLACE: the place
+ * The planning screen's main view. START: only the search and the map. SEARCH: the search as a list. PLACE: the place
  * view. CHOOSING: start and destination as fields, while one is missing. ROUTE: the bicycle or car route. CONNECTIONS: the list
- * of connections. TRIP: the chosen connection, in place of the list (#211). While start or destination of a whole route are
- * changed, the route or the list stays below the fields (#344): only the [PlannerState.bar] changes.
+ * of connections. TRIP: the chosen connection, in place of the list. While start or destination of a whole route are
+ * changed, the route or the list stays below the fields: only the [PlannerState.bar] changes.
  */
 enum class PlannerView { START, SEARCH, PLACE, CHOOSING, ROUTE, CONNECTIONS, TRIP }
 
 /** The bar at the top edge: the start screen's search, the fields, the route's header, or the chosen trip's bar. */
 enum class PlannerBar { SEARCH, FIELDS, HEADER, TRIP }
 
-/** What the own position is asked for (#335); [PlannerViewModel.request] carries it out or names the grants to ask for first. */
+/** What the own position is asked for; [PlannerViewModel.request] carries it out or names the grants to ask for first. */
 sealed interface LocationAction {
     /** "Mein Standort als Start", or the planning taking the own position by itself for a new destination. */
     data object Start : LocationAction
+
     /** The button that centers the map on the own position. */
     data object Center : LocationAction
+
     /** "Begleiten": the shown connection at [connection], or the bicycle or car route when null. */
     data class Guide(val connection: Int? = null) : LocationAction
 
@@ -115,7 +135,7 @@ data class PlannerState(
     val selection: PointSelection = PointSelection.DESTINATION,
     val search: SearchState? = null,
     val placeView: PlaceView? = null,
-    /** The shown mode; all three are asked at once for a start and destination (#209), so switching shows an answer at hand. */
+    /** The shown mode; all three are asked at once for a start and destination, so switching shows an answer at hand. */
     val mode: TravelMode = TravelMode.BICYCLE,
     val bicycle: RouteAnswer = RouteAnswer(),
     val car: RouteAnswer = RouteAnswer(),
@@ -125,9 +145,9 @@ data class PlannerState(
     val transitLoading: Boolean = false,
     val transitError: PlanningProblem? = null,
     val bikeAndRide: TransitConnection? = null,
-    /** The quickest connection with a rental bicycle to or from the stops (#78), if the service plans with them. */
+    /** The quickest connection with a rental bicycle to or from the stops, if the service plans with them. */
     val rental: TransitConnection? = null,
-    /** The Bike & Ride and rental requests on their way: the list holds a quiet row for each where its suggestion may appear (#210). */
+    /** The Bike & Ride and rental requests on their way: the list holds a quiet row for each where its suggestion may appear. */
     val bikeAndRideLoading: Boolean = false,
     val rentalLoading: Boolean = false,
     /** False after "search again from here" during a guidance: the bicycle may already be parked at a stop. */
@@ -138,9 +158,9 @@ data class PlannerState(
     val regionalOnly: Boolean = false,
     /** The instant [connections] were requested for: the reference day for "(+1)" marks. */
     val requestedAt: java.time.ZonedDateTime? = null,
-    /** Index into [connections], or [SUGGESTION] or [RENTAL_SUGGESTION], of the connection opened as the chosen trip (#211), if any. */
+    /** Index into [connections], or [SUGGESTION] or [RENTAL_SUGGESTION], of the connection opened as the chosen trip, if any. */
     val expanded: Int? = null,
-    /** The connection last tapped in the list; the map strip keeps showing it after it is closed again (#210). */
+    /** The connection last tapped in the list; the map strip keeps showing it after it is closed again. */
     val picked: TransitConnection? = null,
     /** Earlier or later connections being added to [connections]. */
     val paging: PageDirection? = null,
@@ -153,14 +173,14 @@ data class PlannerState(
     /** The own position while the app is in front and location is granted; it never leaves the device. */
     val position: LocationOutcome.Fix? = null,
     val recenter: Recenter? = null,
-    /** The map opened on the city found for the IP address (#186); its source is named under the planning (CC BY 4.0). */
+    /** The map opened on the city found for the IP address; its source is named under the planning (CC BY 4.0). */
     val roughStart: Boolean = false,
-    /** The search as a list over the screen (#226): opened by a field, kept while hits are shown, closed by back or by a choice. */
+    /** The search as a list over the screen: opened by a field, kept while hits are shown, closed by back or by a choice. */
     val searchOpen: Boolean = false,
-    /** Start and destination as fields, opened from the header (#209); a new start or destination closes them again. */
+    /** Start and destination as fields, opened from the header; a new start or destination closes them again. */
     val editing: Boolean = false,
     /** Location is granted, precise or approximate: the own position is followed while the app is in front. */
-    val locationGranted: Boolean = false,
+    val locationGranted: Boolean = false
 ) {
     fun endpoint(target: PointSelection) = if (target == PointSelection.START) start else destination
 
@@ -209,7 +229,7 @@ data class PlannerState(
         else -> PlannerView.CONNECTIONS
     }
 
-    /** What stands at the top edge. On the start screen and over a place it is the search (#225, #253), else the planning's own. */
+    /** What stands at the top edge. On the start screen and over a place it is the search, else the planning's own. */
     val bar: PlannerBar get() = when (view) {
         PlannerView.PLACE, PlannerView.START -> PlannerBar.SEARCH
         PlannerView.SEARCH -> if (idle) PlannerBar.SEARCH else PlannerBar.FIELDS
@@ -221,13 +241,13 @@ data class PlannerState(
     /** Bus and train: a map strip above the list, or above the chosen trip. Bicycle and car: the map takes the height. */
     val listShown get() = view == PlannerView.CONNECTIONS || view == PlannerView.TRIP
 
-    /** The chosen trip (#211), shown in place of the list. */
+    /** The chosen trip, shown in place of the list. */
     val trip get() = openConnection.takeIf { view == PlannerView.TRIP }
 
     /** The quick choices belong to the fields, but not to the search, which offers its own. */
     private val quickChoices get() = fieldsShown && view != PlannerView.SEARCH
 
-    /** "Mein Standort als Start" beside the fields, unless the start is the own position already (#344). */
+    /** "Mein Standort als Start" beside the fields, unless the start is the own position already. */
     val locationChipShown get() = quickChoices && start?.isOwnPosition != true
 
     /** Saved destinations beside the fields, while the destination is missing. */
@@ -236,14 +256,14 @@ data class PlannerState(
     /** The row of quick choices beside the fields; none where it would be empty. */
     val chipsShown get() = locationChipShown || savedChipsShown
 
-    /** On the start screen the saved destinations lie at the thumb (#225), while there are any. */
+    /** On the start screen the saved destinations lie at the thumb, while there are any. */
     val savedRowShown get() = view == PlannerView.START && (saved.favorites.isNotEmpty() || saved.recents.isNotEmpty())
 
-    /** The destination's place stays at hand in the planning (#228), not in the chosen trip. */
+    /** The destination's place stays at hand in the planning, not in the chosen trip. */
     val placeLineShown get() = bar == PlannerBar.HEADER && destination?.placeLike == true
 
     /**
-     * What back does now (#179, #300), the first that applies: the trip returns to the list, the place to where it was opened
+     * What back does now, the first that applies: the trip returns to the list, the place to where it was opened
      * from, the search closes, the fields return to the header, the route closes. Null: back leaves the app.
      */
     val back: PlannerBack? get() = when {
@@ -273,26 +293,32 @@ data class PlannerState(
 
     val openConnection get() = expanded?.let(::connectionAt)
 
-    /** The connection the map strip above the list draws (#209): the opened one, else the one last tapped (#210), else the first that runs. */
+    /** The connection the map strip above the list draws: the opened one, else the one last tapped, else the first that runs. */
     val shownConnection get() = openConnection ?: picked?.takeIf { it in connections.orEmpty() || it == suggestion || it == rentalSuggestion }
         ?: connections?.firstOrNull { !it.cancelled }
 
     /**
      * What the map draws: the bicycle or car route, or the legs of the shown connection, walking and cycling to a stop marked
-     * and each ride in its line colours (#208).
+     * and each ride in its line colours.
      */
     val mapLegs: List<MapLeg> get() = when (mode) {
         TravelMode.BICYCLE, TravelMode.CAR -> (navigation?.route ?: route)?.let { listOf(MapLeg(it.points, street = false)) }.orEmpty()
         TravelMode.TRANSIT -> {
-            // In the guidance, from a ride gone for sure on, as on the line band (#281, #301); the way before it stays as it is.
+            // In the guidance, from a ride gone for sure on, as on the line band; the way before it stays as it is.
             val gone = navigation?.connection?.let { navigation.transit?.goneRide() }
             (navigation?.connection ?: shownConnection)?.legs?.mapIndexed { i, it ->
-                MapLeg(it.points, street = it.onStreet, line = if (it.onStreet) null else it.lineColors(), cycled = it.cycling, gone = gone != null && i >= gone)
+                MapLeg(
+                    it.points,
+                    street = it.onStreet,
+                    line = if (it.onStreet) null else it.lineColors(),
+                    cycled = it.cycling,
+                    gone = gone != null && i >= gone
+                )
             }.orEmpty()
         }
     }
 
-    /** Where the drawn connection's rides are boarded and left, and its transfers (#211); none for bicycle and car. */
+    /** Where the drawn connection's rides are boarded and left, and its transfers; none for bicycle and car. */
     val mapStops: List<MapStop> get() = if (mode != TravelMode.TRANSIT) emptyList() else (navigation?.connection ?: shownConnection)?.mapStops().orEmpty()
 
     fun noConnectionProblem() = PlanningProblem(noConnection, Recovery.CHANGE_TIME)
@@ -302,8 +328,10 @@ data class PlannerState(
     fun clearedResults() = clearedTransit().copy(bicycle = RouteAnswer(), car = RouteAnswer())
 
     /** Only the transit answer goes, e.g. for a new time: the bicycle and car routes still fit. */
-    fun clearedTransit() = copy(connections = null, transitSeconds = null, transitLoading = false, transitError = null, bikeAndRide = null, rental = null,
-        bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, picked = null, paging = null, pageNotice = null)
+    fun clearedTransit() = copy(
+        connections = null, transitSeconds = null, transitLoading = false, transitError = null, bikeAndRide = null, rental = null,
+        bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, picked = null, paging = null, pageNotice = null
+    )
 
     fun withRoute(mode: TravelMode, answer: RouteAnswer) = if (mode == TravelMode.CAR) copy(car = answer) else copy(bicycle = answer)
 }
@@ -323,8 +351,11 @@ private class LatestRequest(private val scope: CoroutineScope) {
         job = scope.launch {
             val result = try {
                 Result.success(work())
-            } catch (cancelled: CancellationException) { throw cancelled
-            } catch (error: Exception) { Result.failure(error) }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
             if (id == generation) deliver(result)
         }
     }
@@ -343,10 +374,15 @@ class PlannerViewModel(
     private val notificationsAllowed: () -> Boolean = { true },
     /** Keeps the request waiting for the permission dialog across the process's death. */
     private val saved: SavedStateHandle = SavedStateHandle(),
-    val now: () -> java.time.ZonedDateTime = ::departureNow,
+    val now: () -> java.time.ZonedDateTime = ::departureNow
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(PlannerState(saved = destinations.load(), regionalOnly = transitPreferences.regionalOnly(),
-        locationGranted = location.access() != LocationAccess.NONE))
+    private val mutableState = MutableStateFlow(
+        PlannerState(
+            saved = destinations.load(),
+            regionalOnly = transitPreferences.regionalOnly(),
+            locationGranted = location.access() != LocationAccess.NONE
+        )
+    )
     val state = mutableState.asStateFlow()
     private val bicycleRequest = LatestRequest(viewModelScope)
     private val carRequest = LatestRequest(viewModelScope)
@@ -370,7 +406,9 @@ class PlannerViewModel(
         statusRequest.launch({ service.dataStatus() }) { result -> mutableState.value = state.value.copy(dataStatus = result.getOrNull()) }
     }
 
-    fun select(selection: PointSelection) { mutableState.value = mutableState.value.copy(selection = selection) }
+    fun select(selection: PointSelection) {
+        mutableState.value = mutableState.value.copy(selection = selection)
+    }
 
     fun place(point: MapPoint) {
         searchRequest.cancel()
@@ -386,9 +424,14 @@ class PlannerViewModel(
     fun showMapPlace(name: String, point: MapPoint) {
         searchRequest.cancel()
         val current = state.value
-        // Back from the place returns to the search shown or last closed before the tap, with its hits (#300).
-        val view = PlaceView(Place(name, null, null, point), current.selection, loading = name.trim().length in 2..200, tapped = true,
-            returnTo = current.search?.takeIf { it.places != null } ?: closedSearch)
+        // Back from the place returns to the search shown or last closed before the tap, with its hits.
+        val view = PlaceView(
+            Place(name, null, null, point),
+            current.selection,
+            loading = name.trim().length in 2..200,
+            tapped = true,
+            returnTo = current.search?.takeIf { it.places != null } ?: closedSearch
+        )
         mutableState.value = current.copy(search = null, searchOpen = false, placeView = view)
         if (!view.loading) return
         placeRequest.launch({ service.place(name.trim(), point) }) { result ->
@@ -409,7 +452,7 @@ class PlannerViewModel(
     }
 
     /**
-     * "Ort ansehen" in the planning (#228): the destination's place view, with all it was chosen with. A saved destination brings
+     * "Ort ansehen" in the planning: the destination's place view, with all it was chosen with. A saved destination brings
      * its name, opening hours and kind; the own search is then asked for the rest, as for a place tapped on the map.
      */
     fun showDestinationPlace() {
@@ -418,10 +461,19 @@ class PlannerViewModel(
         val label = destination.label ?: return
         searchRequest.cancel()
         val known = chosenPlace?.takeIf { it.point == destination.point && it.name == label }
-        val place = known ?: Place(label, null, destination.detail, destination.point, destination.station,
-            destination.hours?.let { PlaceDetails(openingHours = it) })
+        val place = known ?: Place(
+            label,
+            null,
+            destination.detail,
+            destination.point,
+            destination.station,
+            destination.hours?.let { PlaceDetails(openingHours = it) }
+        )
         val loading = known == null && label.trim().length in 2..200
-        mutableState.value = current.copy(search = null, placeView = PlaceView(place, PointSelection.DESTINATION, loading = loading, tapped = true, planned = true))
+        mutableState.value = current.copy(
+            search = null,
+            placeView = PlaceView(place, PointSelection.DESTINATION, loading = loading, tapped = true, planned = true)
+        )
         if (!loading) return
         placeRequest.launch({ service.place(label.trim(), destination.point) }) { result ->
             val shown = state.value.placeView?.takeIf { it.planned && it.place.point == destination.point } ?: return@launch
@@ -431,7 +483,7 @@ class PlannerViewModel(
         }
     }
 
-    /** The place last chosen as destination from a hit or the place view, with its details, for "Ort ansehen" (#228). */
+    /** The place last chosen as destination from a hit or the place view, with its details, for "Ort ansehen". */
     private var chosenPlace: Place? = null
 
     /** Back to the map or the planning it was opened from. */
@@ -440,19 +492,24 @@ class PlannerViewModel(
         mutableState.value = state.value.copy(placeView = null, search = state.value.placeView?.returnTo ?: state.value.search)
     }
 
-    /** The hits closed last by back, while the field still names their search; a place tapped on the map returns to them (#300). */
+    /** The hits closed last by back, while the field still names their search; a place tapped on the map returns to them. */
     private var closedSearch: SearchState? = null
 
     fun search(target: PointSelection, query: String) = find(target, query, pauseMillis = 0)
 
     /** While typing; the pause lets a fast typist send one request per break instead of one per letter. */
     fun suggest(target: PointSelection, query: String) {
-        if (query.trim().length >= SUGGEST_FROM) find(target, query, SUGGEST_PAUSE_MILLIS)
-        else if (state.value.search?.target == target) dismissSearch(keep = false)
+        if (query.trim().length >= SUGGEST_FROM) {
+            find(target, query, SUGGEST_PAUSE_MILLIS)
+        } else if (state.value.search?.target == target) {
+            dismissSearch(keep = false)
+        }
     }
 
     /** Where the map was last left; ranks nearby places first when there is neither a start nor a known position. */
-    fun mapMoved(center: MapPoint) { mapCenter = center }
+    fun mapMoved(center: MapPoint) {
+        mapCenter = center
+    }
 
     private var mapCenter: MapPoint? = null
 
@@ -467,23 +524,37 @@ class PlannerViewModel(
             return
         }
         // Searching a start manually replaces a pending location request instead of racing it.
-        val locating = if (target == PointSelection.START) { locationRequest.cancel(); false } else current.locating
+        val locating = if (target == PointSelection.START) {
+            locationRequest.cancel()
+            false
+        } else {
+            current.locating
+        }
         val shown = current.search?.takeIf { it.target == target }?.places
-        mutableState.value = current.copy(selection = target, search = SearchState(target, text, loading = true, places = shown), locating = locating,
-            placeView = null)
+        mutableState.value = current.copy(
+            selection = target,
+            search = SearchState(target, text, loading = true, places = shown),
+            locating = locating,
+            placeView = null
+        )
         val near = current.start?.point ?: current.position?.point ?: mapCenter
-        searchRequest.launch({ delay(pauseMillis); service.search(text, near) }) { result ->
+        searchRequest.launch({
+            delay(pauseMillis)
+            service.search(text, near)
+        }) { result ->
             val search = result.fold(
                 { SearchState(target, text, places = it) },
-                { SearchState(target, text, error = it.problem("Die Suche konnte nicht geladen werden. Bitte erneut versuchen.")) },
+                { SearchState(target, text, error = it.problem("Die Suche konnte nicht geladen werden. Bitte erneut versuchen.")) }
             )
             mutableState.value = state.value.copy(search = search)
         }
     }
 
-    fun retrySearch() { state.value.search?.let { search(it.target, it.query) } }
+    fun retrySearch() {
+        state.value.search?.let { search(it.target, it.query) }
+    }
 
-    /** A field opens the search for [target] as a list over the screen (#226). */
+    /** A field opens the search for [target] as a list over the screen. */
     fun openSearch(target: PointSelection) {
         mutableState.value = state.value.copy(searchOpen = true, selection = target)
     }
@@ -494,13 +565,15 @@ class PlannerViewModel(
         dismissSearch(keep)
     }
 
-    /** The header opens start and destination as fields (#209). */
+    /** The header opens start and destination as fields. */
     fun edit() {
         if (state.value.complete) mutableState.value = state.value.copy(editing = true)
     }
 
     /** Back from the fields to the header, start and destination as they are. */
-    fun stopEditing() { mutableState.value = state.value.copy(editing = false) }
+    fun stopEditing() {
+        mutableState.value = state.value.copy(editing = false)
+    }
 
     /** Back, see [PlannerState.back]; false when there is nothing left to close and back leaves the app. */
     fun back(): Boolean {
@@ -514,7 +587,7 @@ class PlannerViewModel(
         return true
     }
 
-    /** [keep]: the field still names this search (back closed the list), so a place tapped on the map can return to it (#300). */
+    /** [keep]: the field still names this search (back closed the list), so a place tapped on the map can return to it. */
     fun dismissSearch(keep: Boolean = true) {
         searchRequest.cancel()
         placeRequest.cancel()
@@ -525,7 +598,7 @@ class PlannerViewModel(
     }
 
     /**
-     * A hit is taken at once, for the destination too: the planning answers right away (#228). The place view opens from a place
+     * A hit is taken at once, for the destination too: the planning answers right away. The place view opens from a place
      * tapped on the map, or from "Ort ansehen" in the planning.
      */
     fun choose(place: Place) {
@@ -537,7 +610,7 @@ class PlannerViewModel(
         setEndpoint(target, place.endpoint(), state.value.copy(search = null, placeView = null))
     }
 
-    /** A saved destination is planned through the same path as a search hit; from the search for the start it becomes the start (#226). */
+    /** A saved destination is planned through the same path as a search hit; from the search for the start it becomes the start. */
     fun chooseSaved(endpoint: Endpoint, target: PointSelection = PointSelection.DESTINATION) {
         closedSearch = null
         searchRequest.cancel()
@@ -546,7 +619,7 @@ class PlannerViewModel(
     }
 
     /**
-     * A route from a link (#126), planned as if start and destination were chosen here: what was on screen goes, a running
+     * A route from a link, planned as if start and destination were chosen here: what was on screen goes, a running
      * navigation stays. Without a start the screen asks for one, or takes the own position once that is allowed.
      */
     fun openShared(route: SharedRoute) {
@@ -560,7 +633,7 @@ class PlannerViewModel(
         updateSaved { if (it.isFavorite(destination)) it.withoutFavorite(destination) else it.withFavorite(destination) }
     }
 
-    /** The star in the place view (#227): the shown place becomes a favourite, or stops being one. */
+    /** The star in the place view: the shown place becomes a favourite, or stops being one. */
     fun togglePlaceFavorite() {
         val place = state.value.placeView?.place?.endpoint() ?: return
         updateSaved { if (it.isFavorite(place)) it.withoutFavorite(place) else it.withFavorite(place) }
@@ -577,7 +650,7 @@ class PlannerViewModel(
     }
 
     /**
-     * Asks for the own position for [action] (#335): with the grants it needs it is carried out at once and the answer is empty;
+     * Asks for the own position for [action]: with the grants it needs it is carried out at once and the answer is empty;
      * else it waits for [answered], and the answer names the grants the permission dialog is to ask for. Never asks by itself.
      */
     fun request(action: LocationAction): Set<Grant> {
@@ -625,12 +698,21 @@ class PlannerViewModel(
     /** [parked]: the start is where the guidance stopped, so the bicycle may stay parked and is not suggested. */
     private fun useLocation(parked: Boolean = false) {
         val current = state.value
-        val search = if (current.search?.target == PointSelection.START) { searchRequest.cancel(); null } else current.search
+        val search = if (current.search?.target == PointSelection.START) {
+            searchRequest.cancel()
+            null
+        } else {
+            current.search
+        }
         mutableState.value = current.copy(locating = true, locationNotice = null, search = search)
         locationRequest.launch({ location.currentFix() }) { result ->
             when (val outcome = result.getOrElse { LocationOutcome.NoFix }) {
-                is LocationOutcome.Fix -> setEndpoint(PointSelection.START, Endpoint(outcome.point, outcome.label()), state.value.copy(position = outcome),
-                    bicycleAtHand = !parked)
+                is LocationOutcome.Fix -> setEndpoint(
+                    PointSelection.START,
+                    Endpoint(outcome.point, outcome.label()),
+                    state.value.copy(position = outcome),
+                    bicycleAtHand = !parked
+                )
                 else -> locationUnavailable(outcome)
             }
         }
@@ -645,8 +727,11 @@ class PlannerViewModel(
         }
         val current = state.value
         // Point the next map tap at the start only when there is no start yet; never redirect a pending destination choice.
-        mutableState.value = current.copy(locating = false, locationNotice = notice,
-            selection = if (current.start == null) PointSelection.START else current.selection)
+        mutableState.value = current.copy(
+            locating = false,
+            locationNotice = notice,
+            selection = if (current.start == null) PointSelection.START else current.selection
+        )
     }
 
     /** Follows the shown bicycle or car route with continuous fixes until arrival or [stopNavigation]. */
@@ -663,7 +748,7 @@ class PlannerViewModel(
 
     /**
      * Accompanies one of the shown connections from here to its destination. When it no longer works, or when asked by hand, the
-     * rest of the way is searched again to the same destination, on foot to the stops and with "Nur Nahverkehr" as chosen (#163).
+     * rest of the way is searched again to the same destination, on foot to the stops and with "Nur Nahverkehr" as chosen.
      */
     private fun startTransitGuidance(index: Int) {
         val current = state.value
@@ -671,13 +756,18 @@ class PlannerViewModel(
         val destination = current.destination ?: Endpoint(connection.legs.last().points.last())
         val regionalOnly = current.regionalOnly
         navigation.startTransit(connection, current.destination?.label, location, replan = { from ->
-            service.transitConnections(Endpoint(from.point, from.stop?.name, stop = from.stop?.id), destination,
-                from.time.atZone(PlanningZone), false, regionalOnly)
+            service.transitConnections(
+                Endpoint(from.point, from.stop?.name, stop = from.stop?.id),
+                destination,
+                from.time.atZone(PlanningZone),
+                false,
+                regionalOnly
+            )
         }) { service.tripStatus(it) }
         mutableState.value = current.copy(navigation = navigation.state.value)
     }
 
-    /** Searches the rest of the guided connection again from where the rider can change now (#163). */
+    /** Searches the rest of the guided connection again from where the rider can change now. */
     fun replanTransit() = navigation.replanTransit()
 
     /** Follows a connection the last search during the guidance found. */
@@ -704,11 +794,15 @@ class PlannerViewModel(
         searchRequest.cancel()
         locationRequest.cancel()
         placeRequest.cancel()
-        mutableState.value = state.value.clearedResults().copy(start = null, destination = null, search = null, placeView = null,
-            selection = PointSelection.DESTINATION, locating = false, locationNotice = null, bicycleAtHand = true, searchOpen = false, editing = false)
+        mutableState.value = state.value.clearedResults().copy(
+            start = null, destination = null, search = null, placeView = null,
+            selection = PointSelection.DESTINATION, locating = false, locationNotice = null, bicycleAtHand = true, searchOpen = false, editing = false
+        )
     }
 
-    fun dismissLocationNotice() { mutableState.value = state.value.copy(locationNotice = null) }
+    fun dismissLocationNotice() {
+        mutableState.value = state.value.copy(locationNotice = null)
+    }
 
     fun positionChanged(outcome: LocationOutcome) {
         val fix = outcome as? LocationOutcome.Fix
@@ -724,10 +818,16 @@ class PlannerViewModel(
 
     /** Moves the map to the own position, asking for a single fix when none is known yet. */
     private fun centerOnPosition() {
-        state.value.position?.let { center(it.point, ring = !it.approximate); return }
+        state.value.position?.let {
+            center(it.point, ring = !it.approximate)
+            return
+        }
         positionRequest.launch({ location.currentFix() }) { result ->
             when (val outcome = result.getOrElse { LocationOutcome.NoFix }) {
-                is LocationOutcome.Fix -> { mutableState.value = state.value.copy(position = outcome); center(outcome.point, ring = !outcome.approximate) }
+                is LocationOutcome.Fix -> {
+                    mutableState.value = state.value.copy(position = outcome)
+                    center(outcome.point, ring = !outcome.approximate)
+                }
                 else -> positionUnavailable(outcome)
             }
         }
@@ -742,12 +842,12 @@ class PlannerViewModel(
         mutableState.value = state.value.copy(position = null, locationNotice = notice)
     }
 
-    /** Whether the map's first view may still follow where the user is (#186); asked for once per screen. */
+    /** Whether the map's first view may still follow where the user is; asked for once per screen. */
     private enum class StartView { NOT_ASKED, OPEN, DONE }
     private var startView = StartView.NOT_ASKED
 
     /**
-     * Moves the map once at start to where the user is (#186), without asking for anything: with location granted to the
+     * Moves the map once at start to where the user is, without asking for anything: with location granted to the
      * device's last position at once and then to the first fix; without a grant, or while no position is known, to the
      * city the own service finds for the connection's IP address. Only while nothing is planned or opened and the user
      * has not moved the map.
@@ -778,7 +878,10 @@ class PlannerViewModel(
             mapTouched()
             return
         }
-        mutableState.value = current.copy(recenter = Recenter(point, ++centerings, zoom, start = true, ring = zoom == POSITION_ZOOM), roughStart = current.roughStart || rough)
+        mutableState.value = current.copy(
+            recenter = Recenter(point, ++centerings, zoom, start = true, ring = zoom == POSITION_ZOOM),
+            roughStart = current.roughStart || rough
+        )
     }
 
     private var centerings = 0
@@ -802,7 +905,7 @@ class PlannerViewModel(
     }
 
     /**
-     * Switching only shows another answer: all three modes were asked for together (#209), so nothing is asked again. The Bike & Ride
+     * Switching only shows another answer: all three modes were asked for together, so nothing is asked again. The Bike & Ride
      * and rental suggestions belong to the transit list and are asked for once it is shown.
      */
     fun selectMode(mode: TravelMode) {
@@ -819,8 +922,15 @@ class PlannerViewModel(
         searchRequest.cancel()
         placeRequest.cancel()
         locationRequest.cancel()
-        mutableState.value = current.clearedResults().copy(start = destination.copy(stop = null), destination = start.copy(stop = null), search = null,
-            placeView = null, locating = false, searchOpen = false, editing = false)
+        mutableState.value = current.clearedResults().copy(
+            start = destination.copy(stop = null),
+            destination = start.copy(stop = null),
+            search = null,
+            placeView = null,
+            locating = false,
+            searchOpen = false,
+            editing = false
+        )
         plan()
     }
 
@@ -832,7 +942,11 @@ class PlannerViewModel(
         val time = when (kind) {
             TimeKind.NOW -> TransitTime.Now
             TimeKind.DEPART, TimeKind.ARRIVE -> {
-                val at = try { planningTime(local) } catch (error: PlanningException) { return error.userMessage }
+                val at = try {
+                    planningTime(local)
+                } catch (error: PlanningException) {
+                    return error.userMessage
+                }
                 if (kind == TimeKind.DEPART) TransitTime.DepartAt(at) else TransitTime.ArriveBy(at)
             }
         }
@@ -855,21 +969,25 @@ class PlannerViewModel(
         if (current.complete) ask(TravelMode.TRANSIT)
     }
 
-    /** Opens exactly one connection as the view of the chosen trip (#211); tapping the open one closes it. */
+    /** Opens exactly one connection as the view of the chosen trip; tapping the open one closes it. */
     fun toggleConnection(index: Int) {
         val current = state.value
         if (current.connectionAt(index) == null) return
-        // From the list below the fields (#344) the trip opens with its own bar; back from it finds the header.
-        mutableState.value = current.copy(expanded = if (current.expanded == index) null else index, picked = current.connectionAt(index), editing = false)
+        // From the list below the fields the trip opens with its own bar; back from it finds the header.
+        mutableState.value = current.copy(
+            expanded = if (current.expanded == index) null else index,
+            picked = current.connectionAt(index),
+            editing = false
+        )
     }
 
-    /** Back from the chosen trip to the list (#211); the map strip keeps drawing that connection. */
+    /** Back from the chosen trip to the list; the map strip keeps drawing that connection. */
     fun closeConnection() {
         val current = state.value
         if (current.expanded != null) mutableState.value = current.copy(expanded = null)
     }
 
-    /** Asks all three modes at once for the chosen start and destination (#209); each answer arrives on its own. */
+    /** Asks all three modes at once for the chosen start and destination; each answer arrives on its own. */
     fun plan() {
         if (!state.value.complete) return
         // The shown mode first, so its answer is not queued behind the others.
@@ -909,7 +1027,7 @@ class PlannerViewModel(
                 }) { result ->
                     result.fold(
                         { mutableState.value = state.value.withRoute(mode, RouteAnswer(route = it)) },
-                        { failed(mode, it.problem("Die Route konnte nicht geladen werden. Bitte erneut versuchen.")) },
+                        { failed(mode, it.problem("Die Route konnte nicht geladen werden. Bitte erneut versuchen.")) }
                     )
                 }
             }
@@ -925,15 +1043,25 @@ class PlannerViewModel(
                 transitRequest.launch({ service.transitConnections(from, to, at, arriveBy, regionalOnly) }) { result ->
                     result.fold(
                         { connections ->
-                            if (connections.isEmpty()) failed(TravelMode.TRANSIT, current.noConnectionProblem())
-                            else {
+                            if (connections.isEmpty()) {
+                                failed(TravelMode.TRANSIT, current.noConnectionProblem())
+                            } else {
                                 val shown = connections.atMostThreeRunning()
-                                mutableState.value = state.value.copy(connections = shown, transitSeconds = shown.filterNot { it.cancelled }.minOfOrNull { it.seconds },
-                                    requestedAt = at, transitLoading = false)
+                                mutableState.value = state.value.copy(
+                                    connections = shown,
+                                    transitSeconds = shown.filterNot { it.cancelled }.minOfOrNull { it.seconds },
+                                    requestedAt = at,
+                                    transitLoading = false
+                                )
                                 suggestAlternatives()
                             }
                         },
-                        { failed(TravelMode.TRANSIT, it.problem("Die Verbindungen konnten nicht geladen werden. Bitte erneut versuchen.")) },
+                        {
+                            failed(
+                                TravelMode.TRANSIT,
+                                it.problem("Die Verbindungen konnten nicht geladen werden. Bitte erneut versuchen.")
+                            )
+                        }
                     )
                 }
             }
@@ -942,7 +1070,7 @@ class PlannerViewModel(
 
     /**
      * Bike & Ride and the rental bicycle are asked once for the shown connections, and only while the transit list is shown: the
-     * answers for the other modes never trigger them (#209).
+     * answers for the other modes never trigger them.
      */
     private fun suggestAlternatives() {
         val current = state.value
@@ -980,19 +1108,28 @@ class PlannerViewModel(
                 { page ->
                     val merged = listed.withPage(page.atMostThreeRunning())
                     val opened = now.openConnection
-                    val expanded = if (now.expanded == SUGGESTION || now.expanded == RENTAL_SUGGESTION) now.expanded
-                        else opened?.let { merged.indexOf(it).takeIf { index -> index >= 0 } }
-                    val paged = now.copy(connections = merged, expanded = expanded, paging = null,
-                        pageNotice = if (merged.size == listed.size) PageNotice(direction, none) else null)
+                    val expanded = if (now.expanded == SUGGESTION || now.expanded == RENTAL_SUGGESTION) {
+                        now.expanded
+                    } else {
+                        opened?.let { merged.indexOf(it).takeIf { index -> index >= 0 } }
+                    }
+                    val paged = now.copy(
+                        connections = merged,
+                        expanded = expanded,
+                        paging = null,
+                        pageNotice = if (merged.size == listed.size) PageNotice(direction, none) else null
+                    )
                     // A faster connection on the new page can retire the suggestion; then nothing stays open.
                     mutableState.value = if (paged.openConnection == null) paged.copy(expanded = null) else paged
                 },
                 { error ->
                     val problem = error.problem("Weitere Verbindungen konnten nicht geladen werden. Bitte erneut versuchen.")
-                    mutableState.value = now.copy(paging = null,
-                        pageNotice = PageNotice(direction, if (now.isNoConnection(problem)) none else problem.message))
+                    mutableState.value = now.copy(
+                        paging = null,
+                        pageNotice = PageNotice(direction, if (now.isNoConnection(problem)) none else problem.message)
+                    )
                     if (problem.message == MAINTENANCE) refreshStatus()
-                },
+                }
             )
         }
     }
@@ -1024,8 +1161,11 @@ class PlannerViewModel(
             Recovery.CHANGE_DESTINATION -> PointSelection.DESTINATION
             else -> null
         }?.takeIf { mode == current.mode } ?: current.selection
-        val answered = if (mode == TravelMode.TRANSIT) current.copy(transitLoading = false, transitError = problem)
-            else current.withRoute(mode, RouteAnswer(error = problem))
+        val answered = if (mode == TravelMode.TRANSIT) {
+            current.copy(transitLoading = false, transitError = problem)
+        } else {
+            current.withRoute(mode, RouteAnswer(error = problem))
+        }
         mutableState.value = answered.copy(selection = selection)
         // Maintenance ends with a data switch; the shown data stand must follow it.
         if (problem.message == MAINTENANCE) refreshStatus()
@@ -1038,11 +1178,22 @@ class PlannerViewModel(
         mutableState.value = if (target == PointSelection.START) {
             // A manual start always wins over a location fix that is still pending.
             locationRequest.cancel()
-            cleared.copy(start = endpoint, selection = PointSelection.DESTINATION, locating = false, locationNotice = null, bicycleAtHand = bicycleAtHand)
+            cleared.copy(
+                start = endpoint,
+                selection = PointSelection.DESTINATION,
+                locating = false,
+                locationNotice = null,
+                bicycleAtHand = bicycleAtHand
+            )
         } else {
             val saved = cleared.saved.withRecent(endpoint)
             destinations.save(saved)
-            cleared.copy(destination = endpoint, saved = saved, bicycleAtHand = bicycleAtHand, selection = if (current.start == null) PointSelection.START else PointSelection.DESTINATION)
+            cleared.copy(
+                destination = endpoint,
+                saved = saved,
+                bicycleAtHand = bicycleAtHand,
+                selection = if (current.start == null) PointSelection.START else PointSelection.DESTINATION
+            )
         }
         plan()
         // As in the mock-up the route starts at "Mein Standort", but only once the user has granted location before: a destination
@@ -1065,11 +1216,14 @@ private const val PENDING_LOCATION = "pendingLocation"
 private const val SUGGEST_FROM = 3
 private const val SUGGEST_PAUSE_MILLIS = 300L
 
-/** How old the device's last position may be to open the map there until the first fix comes (#186). */
+/** How old the device's last position may be to open the map there until the first fix comes. */
 private const val START_VIEW_LAST_KNOWN_MS = 24 * 60 * 60_000L
+
 /** Streets around a precise position, like the button that centers on it. */
 private const val POSITION_ZOOM = 15.0
+
 /** The part of town an approximate position covers. */
 private const val AREA_ZOOM = 13.0
+
 /** The city and its surroundings: an IP address seldom says more, and is sometimes a city off. */
 private const val ROUGH_ZOOM = 11.0

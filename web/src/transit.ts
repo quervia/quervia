@@ -13,7 +13,13 @@ export interface Wall {
 }
 
 const wallFormat = new Intl.DateTimeFormat("en-CA", {
-  timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  timeZone: ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
 });
 
 export function wallOf(ms: number): Wall {
@@ -27,10 +33,12 @@ export function instantsOf(wall: Wall): number[] {
   const [hour, minute] = wall.time.split(":").map(Number);
   const asUtc = Date.UTC(year, month - 1, day, hour, minute);
   // Germany is one or two hours ahead of UTC.
-  return [2, 1].map((hours) => asUtc - hours * 3_600_000).filter((ms) => {
-    const shown = wallOf(ms);
-    return shown.date === wall.date && shown.time === wall.time;
-  });
+  return [2, 1]
+    .map((hours) => asUtc - hours * 3_600_000)
+    .filter((ms) => {
+      const shown = wallOf(ms);
+      return shown.date === wall.date && shown.time === wall.time;
+    });
 }
 
 const WEEKDAYS = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
@@ -51,8 +59,11 @@ export function planningInstant(wall: Wall): number {
   const at = instantsOf(wall);
   if (at.length === 1) return at[0];
   const day = dayLabel(wall.date, true);
-  if (at.length === 0) throw new Error(`Am ${day} gibt es 02:00 bis 02:59 Uhr wegen der Umstellung auf Sommerzeit nicht. Bitte eine andere Uhrzeit wählen.`);
-  throw new Error(`Am ${day} gibt es 02:00 bis 02:59 Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist.`);
+  if (at.length === 0)
+    throw new Error(`Am ${day} gibt es 02:00 bis 02:59 Uhr wegen der Umstellung auf Sommerzeit nicht. Bitte eine andere Uhrzeit wählen.`);
+  throw new Error(
+    `Am ${day} gibt es 02:00 bis 02:59 Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist.`,
+  );
 }
 
 /**
@@ -88,15 +99,27 @@ export function delayLabel(seconds: number): string | null {
 
 export function modeLabel(mode: string): string {
   switch (mode) {
-    case "WALK": return "Fußweg";
-    case "BICYCLE": return "Rad";
-    case "RAIL": return "Zug";
-    case "SUBWAY": return "U-Bahn";
-    case "TRAM": return "Stadtbahn";
-    case "BUS": case "COACH": return "Bus";
-    case "FERRY": return "Fähre";
-    case "FUNICULAR": case "GONDOLA": case "CABLE_CAR": return "Seilbahn";
-    default: return "ÖV";
+    case "WALK":
+      return "Fußweg";
+    case "BICYCLE":
+      return "Rad";
+    case "RAIL":
+      return "Zug";
+    case "SUBWAY":
+      return "U-Bahn";
+    case "TRAM":
+      return "Stadtbahn";
+    case "BUS":
+    case "COACH":
+      return "Bus";
+    case "FERRY":
+      return "Fähre";
+    case "FUNICULAR":
+    case "GONDOLA":
+    case "CABLE_CAR":
+      return "Seilbahn";
+    default:
+      return "ÖV";
   }
 }
 
@@ -111,7 +134,8 @@ export function lineLabel(leg: Leg): string {
 export function stopLabel(stop: Stop, mode: string): string {
   const platform = stop.platform;
   if (!platform) return stop.name;
-  if (stop.name.includes(`(${platform})`) || stop.name.includes(`Gleis ${platform}`) || stop.name.includes(`Steig ${platform}`)) return stop.name;
+  if (stop.name.includes(`(${platform})`) || stop.name.includes(`Gleis ${platform}`) || stop.name.includes(`Steig ${platform}`))
+    return stop.name;
   return `${stop.name} · ${mode === "BUS" || mode === "COACH" ? "Steig" : "Gleis"} ${platform}`;
 }
 
@@ -184,7 +208,10 @@ export function transferAfter(connection: Connection, ride: Leg): { at: Stop | n
   if (index < 0) return null;
   let next = -1;
   for (let i = index + 1; i < connection.legs.length; i++) {
-    if (!onStreet(connection.legs[i])) { next = i; break; }
+    if (!onStreet(connection.legs[i])) {
+      next = i;
+      break;
+    }
   }
   if (next < 0) return null;
   const walk = connection.legs.slice(index + 1, next).reduce((sum, leg) => sum + seconds(leg), 0);
@@ -196,7 +223,11 @@ export function timetableNotice(status: DataStatus | null, today: string): { tex
   const first = status?.firstDay;
   const last = status?.lastDay;
   if (!first || !last) return null;
-  if (last < today) return { text: `Der geladene Sollfahrplan ist am ${dayLabel(last, true)} abgelaufen. ÖPNV-Verbindungen gibt es erst nach dem nächsten Datenwechsel.`, warning: true };
+  if (last < today)
+    return {
+      text: `Der geladene Sollfahrplan ist am ${dayLabel(last, true)} abgelaufen. ÖPNV-Verbindungen gibt es erst nach dem nächsten Datenwechsel.`,
+      warning: true,
+    };
   if (first > today) return { text: `Der geladene Sollfahrplan gilt erst ab ${dayLabel(first, true)}.`, warning: true };
   return { text: `Geladener Sollfahrplan: ${dayLabel(first, true)} bis ${dayLabel(last, true)}`, warning: false };
 }
@@ -206,19 +237,21 @@ const SUGGEST_FROM_SECONDS = 60;
 
 const duration = (connection: Connection) => (connection.arrival - connection.departure) / 1000;
 
-/** A connection with a rental bicycle on the way (#78). */
+/** A connection with a rental bicycle on the way. */
 export const rented = (connection: Connection) => connection.legs.some((leg) => leg.rental !== null);
 
 const quickest = (connections: Connection[]) =>
   connections.reduce<Connection | null>((best, c) => (best === null || duration(c) < duration(best) ? c : best), null);
 
 export function quickestBikeAndRide(connections: Connection[]): Connection | null {
-  return quickest(connections.filter((c) => !cancelled(c) && rides(c).length > 0 && !rented(c) && c.legs.some((leg) => leg.mode === "BICYCLE")));
+  return quickest(
+    connections.filter((c) => !cancelled(c) && rides(c).length > 0 && !rented(c) && c.legs.some((leg) => leg.mode === "BICYCLE")),
+  );
 }
 
 /**
  * The quickest running connection with a rental bicycle; those on foot only are already in the list. The whole way by rental
- * bicycle is one of them (#269): the service leaves out what takes as long as that with a ride added.
+ * bicycle is one of them: the service leaves out what takes as long as that with a ride added.
  */
 export function quickestRental(connections: Connection[]): Connection | null {
   return quickest(connections.filter((c) => !cancelled(c) && rented(c)));
@@ -231,10 +264,12 @@ export function fasterBikeAndRide(shown: Connection[], bikeAndRide: Connection |
   return duration(bikeAndRide) <= Math.min(...running) - SUGGEST_FROM_SECONDS ? bikeAndRide : null;
 }
 
-/** The right column of a connection row (#210, #233): "pünktlich" or the largest live delay such as "+2 Min.". */
+/** The right column of a connection row: "pünktlich" or the largest live delay such as "+2 Min.". */
 export function punctuality(connection: Connection): { text: string; late: boolean } | null {
   if (cancelled(connection)) return null;
-  const delays = rides(connection).flatMap((leg) => [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null));
+  const delays = rides(connection).flatMap((leg) =>
+    [leg.departureDelay, leg.arrivalDelay].filter((delay): delay is number => delay !== null),
+  );
   if (delays.length === 0) return null;
   const worst = delayLabel(delays.reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a)));
   return { text: worst ?? "pünktlich", late: worst !== null };
@@ -286,7 +321,7 @@ export function bandPieces(connection: Connection): { leg: Leg | null; seconds: 
 }
 
 /**
- * The short label on the button above the connections (#210): "Ab jetzt", "Ab 16:40", "An 18:00"; tomorrow is "morgen", any other
+ * The short label on the button above the connections: "Ab jetzt", "Ab 16:40", "An 18:00"; tomorrow is "morgen", any other
  * day than [today] is named with its date. Kept short so "Früher" still fits beside it.
  */
 export function shortTimeLabel(time: { kind: "now" } | { kind: "depart" | "arrive"; wall: Wall }, today: string): string {

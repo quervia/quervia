@@ -1,9 +1,9 @@
 import { describe, expect, test } from "vitest";
 import type { Connection, Leg } from "../src/api";
 import { EMPTY_SCENE, MapScene, type SceneMap } from "../src/mapScene";
-import { accuracyCircle, framed, sceneOf, sceneSources, type Shown } from "../src/scene";
+import { accuracyCircle, framed, type Shown, sceneOf, sceneSources } from "../src/scene";
 
-// What the map draws above its own layers (#332), without a browser: the scene from the state, and a map stand-in that keeps
+// What the map draws above its own layers, without a browser: the scene from the state, and a map stand-in that keeps
 // what the adapter hands to MapLibre.
 
 const ZOO = { lat: 50.9584, lon: 6.9739 };
@@ -12,9 +12,29 @@ const nothing: Shown = { start: null, destination: null, place: null, route: nul
 
 function leg(mode: string, coordinates: [number, number][], extra: Partial<Leg> = {}): Leg {
   return {
-    mode, line: null, lineName: null, tripName: null, headsign: null, from: null, to: null, departure: 0, arrival: 60_000,
-    departureDelay: null, arrivalDelay: null, cancelled: false, meters: 100, coordinates, steps: [], trip: null, serviceDate: null,
-    rental: null, color: null, textColor: null, service: null, stops: [], ...extra,
+    mode,
+    line: null,
+    lineName: null,
+    tripName: null,
+    headsign: null,
+    from: null,
+    to: null,
+    departure: 0,
+    arrival: 60_000,
+    departureDelay: null,
+    arrivalDelay: null,
+    cancelled: false,
+    meters: 100,
+    coordinates,
+    steps: [],
+    trip: null,
+    serviceDate: null,
+    rental: null,
+    color: null,
+    textColor: null,
+    service: null,
+    stops: [],
+    ...extra,
   };
 }
 
@@ -25,7 +45,10 @@ const D: [number, number] = [6.958, 50.942];
 const E: [number, number] = [7.1, 50.73];
 /** Walk, tram 18 in red, walk to the platform, RE 5 in grey, walk. */
 const CONNECTION: Connection = {
-  departure: 0, arrival: 300_000, live: false, legs: [
+  departure: 0,
+  arrival: 300_000,
+  live: false,
+  legs: [
     leg("WALK", [A, B]),
     leg("TRAM", [B, C], { line: "18", color: "#e3000f", departure: 60_000, arrival: 120_000 }),
     leg("WALK", [C, D], { departure: 120_000, arrival: 150_000 }),
@@ -54,8 +77,19 @@ describe("scene", () => {
 
   test("a connection: rides in their colours, walks dotted, stops where rides begin and end, the transfer on foot as a capsule", () => {
     const scene = sceneOf({ ...nothing, connection: CONNECTION });
-    expect(scene.lines.map(({ walk, color }) => [walk, color])).toEqual([[true, null], [false, "#e3000f"], [true, null], [false, "#808080"], [true, null]]);
-    expect(scene.stops).toEqual([{ at: B, color: "#e3000f" }, { at: C, color: "#e3000f" }, { at: D, color: "#808080" }, { at: E, color: "#808080" }]);
+    expect(scene.lines.map(({ walk, color }) => [walk, color])).toEqual([
+      [true, null],
+      [false, "#e3000f"],
+      [true, null],
+      [false, "#808080"],
+      [true, null],
+    ]);
+    expect(scene.stops).toEqual([
+      { at: B, color: "#e3000f" },
+      { at: C, color: "#e3000f" },
+      { at: D, color: "#808080" },
+      { at: E, color: "#808080" },
+    ]);
     expect(scene.transfers).toEqual([[C, D]]);
   });
 
@@ -95,9 +129,15 @@ describe("accuracy circle", () => {
 
 describe("sources", () => {
   test("each part of the scene as the GeoJSON its layer draws", () => {
-    const sources = sceneSources(sceneOf({ ...nothing, start: ZOO, destination: DOM, connection: CONNECTION, position: { ...ZOO, accuracy: 10 } }));
+    const sources = sceneSources(
+      sceneOf({ ...nothing, start: ZOO, destination: DOM, connection: CONNECTION, position: { ...ZOO, accuracy: 10 } }),
+    );
     expect(sources.endpoints.features.map((feature) => feature.properties)).toEqual([{ kind: "start" }, { kind: "destination" }]);
-    expect(sources.route.features[1]).toEqual({ type: "Feature", properties: { walk: false, color: "#e3000f" }, geometry: { type: "LineString", coordinates: [B, C] } });
+    expect(sources.route.features[1]).toEqual({
+      type: "Feature",
+      properties: { walk: false, color: "#e3000f" },
+      geometry: { type: "LineString", coordinates: [B, C] },
+    });
     expect(sources.transfers.features.map((feature) => feature.geometry)).toEqual([{ type: "LineString", coordinates: [C, D] }]);
     expect(sources.accuracy.features[0].geometry.type).toBe("Polygon");
     expect(sources.place.features).toEqual([]);
@@ -114,17 +154,31 @@ function stubMap() {
   const map = {
     getSource: (id: string) => {
       const source = sources.get(id);
-      return source && { setData: (data: unknown) => { source.data = data; } };
+      return (
+        source && {
+          setData: (data: unknown) => {
+            source.data = data;
+          },
+        }
+      );
     },
-    addSource: (id: string, spec: { data: unknown; attribution?: string }) => { sources.set(id, { data: spec.data, attribution: spec.attribution }); },
+    addSource: (id: string, spec: { data: unknown; attribution?: string }) => {
+      sources.set(id, { data: spec.data, attribution: spec.attribution });
+    },
     getLayer: (id: string) => (layers.includes(id) ? { id } : undefined),
-    addLayer: (layer: { id: string }) => { layers.push(layer.id); },
+    addLayer: (layer: { id: string }) => {
+      layers.push(layer.id);
+    },
     getStyle: () => ({ layers: [{ id: "place-label", type: "symbol" }] }),
     isStyleLoaded: () => styleLoaded,
     hasImage: () => false,
     addImage: () => {},
-    on: (_: string, run: () => void) => { listeners.push(run); },
-    fitBounds: (bounds: unknown, options: unknown) => { fitted.push({ bounds, options }); },
+    on: (_: string, run: () => void) => {
+      listeners.push(run);
+    },
+    fitBounds: (bounds: unknown, options: unknown) => {
+      fitted.push({ bounds, options });
+    },
     resize: () => {},
     getContainer: () => ({ clientWidth: 1000, clientHeight: 600 }),
   };
@@ -176,7 +230,9 @@ describe("map adapter", () => {
     const scene = new MapScene(stub.map, colours);
     stub.newStyle();
     scene.credit("odd", { text: "<b>A & B</b>", link: 'https://example.org/?a="1"', licence: "CC0" });
-    expect(stub.sources.get("odd")?.attribution).toBe('<a href="https://example.org/?a=&#34;1&#34;">&#60;b&#62;A &#38; B&#60;/b&#62;</a> (CC0)');
+    expect(stub.sources.get("odd")?.attribution).toBe(
+      '<a href="https://example.org/?a=&#34;1&#34;">&#60;b&#62;A &#38; B&#60;/b&#62;</a> (CC0)',
+    );
   });
 
   test("framing holds the lines and both points, with room for the controls, never closer than zoom 17", () => {
@@ -186,7 +242,10 @@ describe("map adapter", () => {
     expect(stub.fitted).toEqual([]);
     scene.frame(sceneOf({ ...nothing, start: ZOO, destination: DOM }));
     const [{ bounds, options }] = stub.fitted as { bounds: { toArray(): number[][] }; options: unknown }[];
-    expect(bounds.toArray()).toEqual([[DOM.lon, DOM.lat], [ZOO.lon, ZOO.lat]]);
+    expect(bounds.toArray()).toEqual([
+      [DOM.lon, DOM.lat],
+      [ZOO.lon, ZOO.lat],
+    ]);
     expect(options).toEqual({ padding: { top: 40, bottom: 50, left: 40, right: 80 }, maxZoom: 17 });
   });
 });

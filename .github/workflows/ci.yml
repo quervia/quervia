@@ -1,6 +1,6 @@
 name: CI
-# The public repository's checks: backend tests, Android unit tests, lint and build, website build and its end-to-end
-# tests against the real proxy configuration. Only GitHub-hosted runners: pull requests from forks run here.
+# The public repository's checks: code style (ruff, ktlint, detekt, Biome), backend tests, Android unit tests, lint and
+# build, website build and its end-to-end tests against the real proxy configuration. Only GitHub-hosted runners: pull requests from forks run here.
 on:
   push:
     branches: [main]
@@ -23,6 +23,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check . && ruff format --check .
       - run: python3 -m unittest discover -s backend/tests
 
   android:
@@ -39,6 +41,7 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+      - run: ./gradlew --console=plain :app:ktlintCheck :app:detekt
       - run: ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 
   web:
@@ -53,6 +56,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm --prefix web ci --no-fund --no-audit
+      - run: npm --prefix web run lint
       - run: npm --prefix web run test
       - run: npm --prefix web run build
       - run: cd web && npx tsc --noEmit -p tsconfig.tests.json

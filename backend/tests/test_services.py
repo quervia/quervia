@@ -1,4 +1,5 @@
-"""Each own service's adapter against a small HTTP stand-in (#327): an answer, or Unavailable, never anything in between."""
+"""Each own service's adapter against a small HTTP stand-in: an answer, or Unavailable, never anything in between."""
+
 import json
 import socket
 import sys
@@ -27,19 +28,25 @@ class ServiceTestCase(unittest.TestCase):
         test = self
 
         class Service(BaseHTTPRequestHandler):
-            def log_message(self, *_): pass
+            def log_message(self, *_):
+                pass
+
             def do_GET(self):
                 test.asked.append(self.path)
                 status, body = test.answer
                 body = body if isinstance(body, bytes) else json.dumps(body).encode()
-                self.send_response(status); self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
 
         self.service = ThreadingHTTPServer(("127.0.0.1", 0), Service)
         threading.Thread(target=self.service.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
         self.url = f"http://127.0.0.1:{self.service.server_port}"
 
     def tearDown(self):
-        self.service.shutdown(); self.service.server_close()
+        self.service.shutdown()
+        self.service.server_close()
 
 
 class PhotonTest(ServiceTestCase):
@@ -60,21 +67,48 @@ class GraphHopperTest(ServiceTestCase):
     start, destination = {"lat": 50.94, "lon": 6.96}, {"lat": 50.73, "lon": 7.1}
 
     def test_a_route_in_the_apps_shape_with_the_profile_of_its_kind(self):
-        self.answer = (200, {"paths": [{"distance": 30000, "time": 6000000, "points": {"coordinates": [[6.96, 50.94], [7.1, 50.73]]},
-                                        "instructions": [{"sign": 0, "interval": [0, 1], "distance": 30000, "street_name": "Rheinufer"}]}]})
+        self.answer = (
+            200,
+            {
+                "paths": [
+                    {
+                        "distance": 30000,
+                        "time": 6000000,
+                        "points": {"coordinates": [[6.96, 50.94], [7.1, 50.73]]},
+                        "instructions": [{"sign": 0, "interval": [0, 1], "distance": 30000, "street_name": "Rheinufer"}],
+                    }
+                ]
+            },
+        )
         route = services.GraphHopper(self.url, "bicycle").route(self.release, self.start, self.destination)
-        self.assertEqual({"coordinates": [[6.96, 50.94], [7.1, 50.73]], "meters": 30000, "seconds": 6000.0,
-                          "steps": [{"turn": "DEPART", "street": "Rheinufer", "at": [6.96, 50.94], "meters": 30000}]}, route)
+        self.assertEqual(
+            {
+                "coordinates": [[6.96, 50.94], [7.1, 50.73]],
+                "meters": 30000,
+                "seconds": 6000.0,
+                "steps": [{"turn": "DEPART", "street": "Rheinufer", "at": [6.96, 50.94], "meters": 30000}],
+            },
+            route,
+        )
         services.GraphHopper(self.url, "car").route(self.release, self.start, self.destination)
-        self.assertEqual(["profile=bike", "profile=car"], [part for path in self.asked for part in path.split("&") if part.startswith("profile=")])
+        self.assertEqual(
+            ["profile=bike", "profile=car"], [part for path in self.asked for part in path.split("&") if part.startswith("profile=")]
+        )
 
     def test_a_route_graphhopper_cannot_find_is_not_plannable_anything_else_unavailable(self):
-        self.answer = (400, {"message": "x", "hints": [{"details": "com.graphhopper.util.exceptions.PointOutOfBoundsException", "point_index": 1}]})
+        self.answer = (
+            400,
+            {"message": "x", "hints": [{"details": "com.graphhopper.util.exceptions.PointOutOfBoundsException", "point_index": 1}]},
+        )
         with self.assertRaises(NotPlannable) as reason:
             services.GraphHopper(self.url, "bicycle").route(self.release, self.start, self.destination)
         self.assertEqual({"error": "outside_area", "points": ["destination"], "area": "Deutschland"}, reason.exception.body)
-        for answer in ((500, {"message": "x"}), (400, b"<html>"), (200, {"paths": [{"distance": 1}]}),
-                       (200, {"paths": [{"distance": 5, "time": 1, "points": {"coordinates": [[6.9, 95.0], [6.9, 50.0]]}}]})):
+        for answer in (
+            (500, {"message": "x"}),
+            (400, b"<html>"),
+            (200, {"paths": [{"distance": 1}]}),
+            (200, {"paths": [{"distance": 5, "time": 1, "points": {"coordinates": [[6.9, 95.0], [6.9, 50.0]]}}]}),
+        ):
             with self.subTest(answer=answer), self.assertRaises(Unavailable):
                 self.answer = answer
                 services.GraphHopper(self.url, "bicycle").route(self.release, self.start, self.destination)
@@ -127,11 +161,29 @@ class MotisRouterTest(ServiceTestCase):
 
 class ServicesTest(unittest.TestCase):
     def test_each_service_at_its_own_address(self):
-        bundle = services.Services.of({"SEARCH_URL": "http://s", "BICYCLE_URL": "http://b", "CAR_URL": "http://c", "MOTIS_URL": "http://m",
-                                       "REALTIME_URL": "http://r", "TILES_URL": "http://t/world"})
-        self.assertEqual(("http://s", "http://b", "bicycle", "http://c", "car", "http://m", "http://r", "http://t/world"),
-                         (bundle.search.url, bundle.bicycle.url, bundle.bicycle.kind, bundle.car.url, bundle.car.kind, bundle.transit.url,
-                          bundle.realtime.url, bundle.tiles.url))
+        bundle = services.Services.of(
+            {
+                "SEARCH_URL": "http://s",
+                "BICYCLE_URL": "http://b",
+                "CAR_URL": "http://c",
+                "MOTIS_URL": "http://m",
+                "REALTIME_URL": "http://r",
+                "TILES_URL": "http://t/world",
+            }
+        )
+        self.assertEqual(
+            ("http://s", "http://b", "bicycle", "http://c", "car", "http://m", "http://r", "http://t/world"),
+            (
+                bundle.search.url,
+                bundle.bicycle.url,
+                bundle.bicycle.kind,
+                bundle.car.url,
+                bundle.car.kind,
+                bundle.transit.url,
+                bundle.realtime.url,
+                bundle.tiles.url,
+            ),
+        )
         self.assertEqual("http://transit:8080", services.Services.of({}).transit.url)
 
 

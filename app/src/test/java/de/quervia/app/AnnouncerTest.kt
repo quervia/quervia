@@ -9,11 +9,16 @@ class AnnouncerTest {
     private val corner = MapPoint(50.9345, 6.9300)
     private val jog = MapPoint(50.9345, 6.93085)
     private val end = MapPoint(50.9345, 6.9343)
-    private val route = BicycleRoute(listOf(start, corner, jog, end), 800.0, 200.0, listOf(
-        RouteStep(Turn.DEPART, "Gottesweg", start, 500.0),
-        RouteStep(Turn.RIGHT, "Venloer Straße", corner, 60.0),
-        RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0),
-    ))
+    private val route = BicycleRoute(
+        listOf(start, corner, jog, end),
+        800.0,
+        200.0,
+        listOf(
+            RouteStep(Turn.DEPART, "Gottesweg", start, 500.0),
+            RouteStep(Turn.RIGHT, "Venloer Straße", corner, 60.0),
+            RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0)
+        )
+    )
 
     /** Rides north to the corner, then east, at [metersPerSecond]; returns what was said at each fix, nulls left out. */
     private fun ride(metersPerSecond: Double): List<Pair<Int, Announcement>> {
@@ -23,8 +28,11 @@ class AnnouncerTest {
         val said = mutableListOf<Pair<Int, Announcement>>()
         var along = 0.0
         while (along <= 800) {
-            val point = if (along <= 497.6) MapPoint(50.9300 + along / 110_574.0, 6.9300)
-                else MapPoint(50.9345, 6.9300 + (along - 497.6) / 70_170.0)
+            val point = if (along <= 497.6) {
+                MapPoint(50.9300 + along / 110_574.0, 6.9300)
+            } else {
+                MapPoint(50.9345, 6.9300 + (along - 497.6) / 70_170.0)
+            }
             navigator.update(LocationOutcome.Fix(point, 5f, false))?.let { progress ->
                 announcer.next(progress)?.let { said += along.toInt() to it }
             }
@@ -36,13 +44,16 @@ class AnnouncerTest {
 
     @Test fun eachTurnIsAnnouncedAheadAndThenOnceMoreJustBefore() {
         val said = ride(5.0)
-        assertEquals(listOf(
-            0 to Announcement("Navigation gestartet. In 500 Metern rechts abbiegen auf Venloer Straße.", null),
-            350 to Announcement("In 150 Metern rechts abbiegen auf Venloer Straße.", null),
-            475 to Announcement("Jetzt rechts abbiegen auf Venloer Straße, dann leicht links.", Haptic.RIGHT),
-            535 to Announcement("Jetzt leicht links.", Haptic.LEFT),
-            775 to Announcement("Ziel erreicht.", Haptic.ARRIVE),
-        ), said)
+        assertEquals(
+            listOf(
+                0 to Announcement("Navigation gestartet. In 500 Metern rechts abbiegen auf Venloer Straße.", null),
+                350 to Announcement("In 150 Metern rechts abbiegen auf Venloer Straße.", null),
+                475 to Announcement("Jetzt rechts abbiegen auf Venloer Straße, dann leicht links.", Haptic.RIGHT),
+                535 to Announcement("Jetzt leicht links.", Haptic.LEFT),
+                775 to Announcement("Ziel erreicht.", Haptic.ARRIVE)
+            ),
+            said
+        )
     }
 
     @Test fun aFasterRiderIsWarnedEarlier() {
@@ -63,9 +74,23 @@ class AnnouncerTest {
     private val motorway = MapPoint(50.7000, 7.1000)
     private val fork = MapPoint(50.7000 + 8_000 / 110_574.0, 7.1000)
     private val exit = MapPoint(50.7000 + 10_000 / 110_574.0, 7.1000)
-    private val keepRight = RouteStep(Turn.KEEP_RIGHT, null, fork, 2_000.0, ref = "A 560", towards = "Köln, Frankfurt am Main, Siegburg",
-        towardsRef = "A 3", junction = "Kreuz Bonn/Siegburg")
-    private val drive = BicycleRoute(listOf(motorway, fork, exit), 10_000.0, 300.0, listOf(RouteStep(Turn.DEPART, null, motorway, 8_000.0, ref = "A 59"), keepRight))
+    private val keepRight = RouteStep(
+        Turn.KEEP_RIGHT,
+        null,
+        fork,
+        2_000.0,
+        ref = "A 560",
+        towards = "Köln, Frankfurt am Main, Siegburg",
+        towardsRef = "A 3",
+        junction = "Kreuz Bonn/Siegburg"
+    )
+    private val drive =
+        BicycleRoute(
+            listOf(motorway, fork, exit),
+            10_000.0,
+            300.0,
+            listOf(RouteStep(Turn.DEPART, null, motorway, 8_000.0, ref = "A 59"), keepRight)
+        )
 
     private fun driveAt(metersPerSecond: Double, pace: Pace): List<Pair<Int, String>> {
         var time = 0L
@@ -98,9 +123,15 @@ class AnnouncerTest {
 
     @Test fun aBicycleOnTheSameRoadGetsNoTwoKilometreWarning() {
         val said = driveAt(5.0, Pace.BICYCLE).map { it.second }
-        assertEquals(listOf("Navigation gestartet. In 8 Kilometern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
-            "In 150 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
-            "Jetzt rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.", "Ziel erreicht."), said)
+        assertEquals(
+            listOf(
+                "Navigation gestartet. In 8 Kilometern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
+                "In 150 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
+                "Jetzt rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
+                "Ziel erreicht."
+            ),
+            said
+        )
     }
 
     @Test fun signsAreShownWithUpToThreeDestinationsAndExitsByName() {
@@ -110,7 +141,10 @@ class AnnouncerTest {
         assertEquals("links halten Richtung Wörnitz und Weltringen, Ausfahrt Wörnitz", spoken(ramp.copy(turn = Turn.KEEP_LEFT)))
         assertEquals("Links halten", RouteStep(Turn.KEEP_LEFT, null, fork, 0.0).instruction())
         // A named street wins over the road number; without either the step says only where to turn.
-        assertEquals("Rechts abbiegen auf Konrad-Adenauer-Ufer", RouteStep(Turn.RIGHT, "Konrad-Adenauer-Ufer", fork, 0.0, ref = "B 51").instruction())
+        assertEquals(
+            "Rechts abbiegen auf Konrad-Adenauer-Ufer",
+            RouteStep(Turn.RIGHT, "Konrad-Adenauer-Ufer", fork, 0.0, ref = "B 51").instruction()
+        )
         assertEquals("Weiter auf die B 9", RouteStep(Turn.CONTINUE, null, fork, 0.0, ref = "B 9").instruction())
         assertEquals("5 Std. 14 Min.", durationLabel(18_834.0))
         assertEquals("59 Min.", durationLabel(3_540.0))
@@ -122,6 +156,9 @@ class AnnouncerTest {
         assertEquals("einem Kilometer", spokenDistance(1_020.0))
         assertEquals("2 Kilometern", spokenDistance(1_990.0))
         assertEquals("1,4 Kilometern", spokenDistance(1_420.0))
-        assertEquals("im Kreisverkehr die zweite Ausfahrt auf Aachener Straße", spoken(RouteStep(Turn.ROUNDABOUT, "Aachener Straße", start, 0.0, "2")))
+        assertEquals(
+            "im Kreisverkehr die zweite Ausfahrt auf Aachener Straße",
+            spoken(RouteStep(Turn.ROUNDABOUT, "Aachener Straße", start, 0.0, "2"))
+        )
     }
 }

@@ -6,17 +6,17 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.Collections
 
 /**
  * Location states and the permission answer are simulated deterministically; no personal positions are used. What the dialog asks
- * for and what follows its answer (refused, location off, granted before) is PlannerViewModelTest's (#335); here the screen's
+ * for and what follows its answer (refused, location off, granted before) is PlannerViewModelTest's; here the screen's
  * way from the chip through the dialog to the route.
  */
 @RunWith(AndroidJUnit4::class)
@@ -24,6 +24,7 @@ class LocationFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+
     // Public point in front of Köln Hauptbahnhof.
     private val cologneStation = MapPoint(50.9430, 6.9585)
     private val bonnStation = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973))
@@ -33,7 +34,10 @@ class LocationFlowTest {
     private class SimulatedLocation(var access: LocationAccess, val outcome: LocationOutcome) : LocationSource {
         @Volatile var fixes = 0
         override fun access() = access
-        override suspend fun currentFix(): LocationOutcome { fixes++; return if (access == LocationAccess.NONE) LocationOutcome.Denied else outcome }
+        override suspend fun currentFix(): LocationOutcome {
+            fixes++
+            return if (access == LocationAccess.NONE) LocationOutcome.Denied else outcome
+        }
     }
 
     private fun deterministicPlanning() {
@@ -50,7 +54,10 @@ class LocationFlowTest {
     private fun simulate(location: SimulatedLocation, answer: LocationAccess): MutableList<LocationAccess> {
         val prompts = Collections.synchronizedList(mutableListOf<LocationAccess>())
         application.testLocation = location
-        application.testPermissionDialog = { prompts += answer; location.access = answer }
+        application.testPermissionDialog = {
+            prompts += answer
+            location.access = answer
+        }
         return prompts
     }
 
@@ -67,8 +74,7 @@ class LocationFlowTest {
         compose.onNodeWithText("Bahnhof · Zentrum, Bonn").performClick()
     }
 
-    private fun waitForMap() =
-        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForMap() = compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun grantedApproximateLocationStartsTheRouteAndCanBeReplaced() {
         deterministicPlanning()
@@ -89,9 +95,9 @@ class LocationFlowTest {
             assertEquals(listOf(cologneStation to bonnStation.point), routes.toList())
             val read = location.fixes
 
-            // Replace the location start manually; no further position is read for it. The header opens the fields (#209).
+            // Replace the location start manually; no further position is read for it. The header opens the fields.
             compose.onNodeWithTag("routeHeader").performClick()
-            // The route stays below the fields, and the own position is not offered again as the start it already is (#344).
+            // The route stays below the fields, and the own position is not offered again as the start it already is.
             compose.onNodeWithTag("startField").assertIsDisplayed()
             compose.onNodeWithTag("routeDuration").assertIsDisplayed()
             compose.onNodeWithTag("selectionHint").assertDoesNotExist()

@@ -1,13 +1,13 @@
 package de.quervia.app
 
+import java.time.Instant
+import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Instant
-import java.time.LocalDateTime
 
-/** The head, the row below it and the rider's dot on the line band while a connection is accompanied (#230). */
+/** The head, the row below it and the rider's dot on the line band while a connection is accompanied. */
 class TransitGuidanceHeadTest {
     private fun at(hour: Int, minute: Int, second: Int = 0): Instant = LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
     private val home = MapPoint(50.9060, 6.9440)
@@ -20,19 +20,33 @@ class TransitGuidanceHeadTest {
     private val stopB = TransitStop("Ebertplatz", null, "nv:b")
     private val stopC = TransitStop("Ebertplatz", "2", "nv:c")
     private val stopD = TransitStop("Slabystr.", null, "nv:d")
-    private val tram12 = TransitLeg("TRAM", "12", null, null, "Merkenich", stopA, stopB, at(17, 3), at(17, 22), 6_000.0, listOf(a, b),
-        stops = listOf(PassedStop("Gottesweg", a, at(17, 6)), PassedStop("Rudolfplatz", a, at(17, 10)), PassedStop("Friesenplatz", b, at(17, 15))),
-        trip = "nv:t1", serviceDate = "2026-11-24")
-    private val tram18 = TransitLeg("TRAM", "18", null, null, "Thielenbruch", stopC, stopD, at(17, 34), at(17, 41), 2_500.0, listOf(c, d),
-        stops = listOf(PassedStop("Zoo/Flora", c, at(17, 37))), trip = "nv:t2", serviceDate = "2026-11-24")
-    private val connection = TransitConnection(at(16, 58), at(17, 49), listOf(
-        TransitLeg("WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 3), 111.0, listOf(home, a),
-            steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))),
-        tram12,
-        TransitLeg("WALK", null, null, null, null, stopB, stopC, at(17, 22), at(17, 23), 30.0, listOf(b, c)),
-        tram18,
-        TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 41), at(17, 49), 450.0, listOf(d, goal)),
-    ))
+    private val tram12 = TransitLeg(
+        "TRAM", "12", null, null, "Merkenich", stopA, stopB, at(17, 3), at(17, 22), 6_000.0, listOf(a, b),
+        stops = listOf(
+            PassedStop("Gottesweg", a, at(17, 6)),
+            PassedStop("Rudolfplatz", a, at(17, 10)),
+            PassedStop("Friesenplatz", b, at(17, 15))
+        ),
+        trip = "nv:t1", serviceDate = "2026-11-24"
+    )
+    private val tram18 = TransitLeg(
+        "TRAM", "18", null, null, "Thielenbruch", stopC, stopD, at(17, 34), at(17, 41), 2_500.0, listOf(c, d),
+        stops = listOf(PassedStop("Zoo/Flora", c, at(17, 37))), trip = "nv:t2", serviceDate = "2026-11-24"
+    )
+    private val connection = TransitConnection(
+        at(16, 58),
+        at(17, 49),
+        listOf(
+            TransitLeg(
+                "WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 3), 111.0, listOf(home, a),
+                steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))
+            ),
+            tram12,
+            TransitLeg("WALK", null, null, null, null, stopB, stopC, at(17, 22), at(17, 23), 30.0, listOf(b, c)),
+            tram18,
+            TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 41), at(17, 49), 450.0, listOf(d, goal))
+        )
+    )
 
     private fun fix(point: MapPoint) = LocationOutcome.Fix(point, 8f, false)
 
@@ -40,11 +54,15 @@ class TransitGuidanceHeadTest {
         assertEquals(listOf(0, 1, 2, 3, 4), connection.bandPieceOfLegs())
         assertEquals(5, connection.bandPieces().size)
         // A walk and a bicycle ride in a row: the bicycle has its own pill, the walk before it its own piece.
-        val bikeAndRide = TransitConnection(at(16, 58), at(17, 22), listOf(
-            connection.legs[0].copy(arrival = at(17, 0)),
-            TransitLeg("BICYCLE", null, null, null, null, null, stopA, at(17, 0), at(17, 3), 900.0, listOf(home, a)),
-            tram12,
-        ))
+        val bikeAndRide = TransitConnection(
+            at(16, 58),
+            at(17, 22),
+            listOf(
+                connection.legs[0].copy(arrival = at(17, 0)),
+                TransitLeg("BICYCLE", null, null, null, null, null, stopA, at(17, 0), at(17, 3), 900.0, listOf(home, a)),
+                tram12
+            )
+        )
         assertEquals(listOf(0, 1, 2), bikeAndRide.bandPieceOfLegs())
         assertEquals(listOf(null, "BICYCLE", "TRAM"), bikeAndRide.bandPieces().map { it.leg?.mode })
     }
@@ -87,13 +105,27 @@ class TransitGuidanceHeadTest {
         assertEquals(GuidanceHead("100 m", "Zur Haltestelle Zollstockgürtel"), walk)
 
         val waiting = guide.update(fix(a), at(17, 1))
-        assertEquals(GuidanceHead("in\u00A02\u00A0Min.", "Richtung Merkenich · Gleis\u00A01", tram12), waiting.head(null, at(17, 1), "Slabystr."))
+        assertEquals(
+            GuidanceHead("in\u00A02\u00A0Min.", "Richtung Merkenich · Gleis\u00A01", tram12),
+            waiting.head(null, at(17, 1), "Slabystr.")
+        )
         assertEquals(GuidanceHead("jetzt", "Richtung Merkenich · Gleis\u00A01", tram12), waiting.head(null, at(17, 2, 30), "Slabystr."))
 
         val riding = guide.update(null, at(17, 4))
         assertEquals(GuidanceHead("Noch 4 Halte", "Aussteigen: Ebertplatz · 17:22", tram12), riding.head(null, at(17, 4), "Slabystr."))
-        assertEquals(GuidanceHead("Gleich aussteigen", "Nächster Halt: Ebertplatz · 17:22", tram12, spoken = "Nächster Halt Ebertplatz, dort aussteigen"), guide.update(null, at(17, 16)).head(null, at(17, 16), "Slabystr."))
-        assertEquals(GuidanceHead("Jetzt aussteigen", "Ebertplatz · 17:22", tram12), guide.update(null, at(17, 21, 30)).head(null, at(17, 21, 30), "Slabystr."))
+        assertEquals(
+            GuidanceHead(
+                "Gleich aussteigen",
+                "Nächster Halt: Ebertplatz · 17:22",
+                tram12,
+                spoken = "Nächster Halt Ebertplatz, dort aussteigen"
+            ),
+            guide.update(null, at(17, 16)).head(null, at(17, 16), "Slabystr.")
+        )
+        assertEquals(
+            GuidanceHead("Jetzt aussteigen", "Ebertplatz · 17:22", tram12),
+            guide.update(null, at(17, 21, 30)).head(null, at(17, 21, 30), "Slabystr.")
+        )
 
         guide.update(fix(b), at(17, 22))
         guide.update(fix(c), at(17, 23))
@@ -112,7 +144,7 @@ class TransitGuidanceHeadTest {
     }
 
     /**
-     * #281: a ride gone for sure no longer stands as if it ran; a foreseen problem changes nothing. Gone means cancelled, or a
+     * A ride gone for sure no longer stands as if it ran; a foreseen problem changes nothing. Gone means cancelled, or a
      * transfer to it missed, and only while it is not behind the rider.
      */
     @Test fun onlyARideGoneForSureIsShownAsGone() {
@@ -141,12 +173,18 @@ class TransitGuidanceHeadTest {
         missed.live(mapOf(1 to TripStatus(false, 0, 700)))
         assertEquals(3, missed.update(null, at(17, 35)).goneRide())
         // A problem about a leg already behind is not shown as gone, nor anything at the destination.
-        val behind = TransitProgress(TransitStage.Ride(3, tram18, 1, at(17, 41)), null, at(17, 49), TransitProblem("Stadtbahn 12 fällt aus.", certain = true, leg = 1))
+        val behind =
+            TransitProgress(
+                TransitStage.Ride(3, tram18, 1, at(17, 41)),
+                null,
+                at(17, 49),
+                TransitProblem("Stadtbahn 12 fällt aus.", certain = true, leg = 1)
+            )
         assertNull(behind.goneRide())
         assertNull(behind.copy(stage = TransitStage.Arrived).goneRide())
     }
 
-    /** #268: a name wraps after a space or a hyphen onto two lines; the narrower of one line and the best break counts. */
+    /** A name wraps after a space or a hyphen onto two lines; the narrower of one line and the best break counts. */
     @Test fun aStopNameNeedsTheWiderLineOfItsBestBreak() {
         val width = { text: String -> text.length * 10f }
         assertEquals(100f, twoLineWidth("Ebertplatz", width))
@@ -155,13 +193,19 @@ class TransitGuidanceHeadTest {
         assertEquals(90f, twoLineWidth("Am Zollstock", width))
     }
 
-    /** #268: where every name fits an even share, the stops share the band evenly, as before. */
+    /** Where every name fits an even share, the stops share the band evenly, as before. */
     @Test fun shortNamesShareTheBandEvenly() {
-        val stops = listOf(BandStop("Zollstock", 60f, passed = true), BandStop("Gottesweg", 60f), BandStop("Friesenplatz", 70f), BandStop("Ebertplatz", 70f, exit = true))
+        val stops =
+            listOf(
+                BandStop("Zollstock", 60f, passed = true),
+                BandStop("Gottesweg", 60f),
+                BandStop("Friesenplatz", 70f),
+                BandStop("Ebertplatz", 70f, exit = true)
+            )
         assertEquals(List(4) { 80f }, bandColumns(stops, 320f, least = 56f).map { it.second })
     }
 
-    /** #268: the stop to get off at is never cut short; first the passed stop goes, then the stops between give way. */
+    /** The stop to get off at is never cut short; first the passed stop goes, then the stops between give way. */
     @Test fun theExitKeepsItsWholeNameAndThePassedStopGoesFirst() {
         val passed = BandStop("Zollstockgürtel", 110f, passed = true)
         val next = BandStop("Gottesweg", 70f)
@@ -186,7 +230,7 @@ class TransitGuidanceHeadTest {
         assertEquals(60f, narrow[1].second, .01f)
     }
 
-    /** #265: the column of stops across keeps the next stop and the exit in view; the passed stop goes first, then stops fold. */
+    /** The column of stops across keeps the next stop and the exit in view; the passed stop goes first, then stops fold. */
     @Test fun theStopColumnFoldsStopsBeforeTheExitWhereTheyDoNotFit() {
         // All fit: the passed stop, the two ahead and the exit.
         assertEquals(StopFold(passed = true, kept = 2, folded = 0), foldStops(ahead = 2, passed = true, fit = 4))
@@ -199,27 +243,37 @@ class TransitGuidanceHeadTest {
         assertEquals(StopFold(passed = true, kept = 3, folded = 5), foldStops(ahead = 8, passed = true, fit = 6))
         // A fold always takes at least two stops: one row for one stop would gain nothing.
         assertEquals(StopFold(passed = false, kept = 2, folded = 2), foldStops(ahead = 4, passed = false, fit = 4))
-        // #291: room for two rows only, e.g. across at 1.3 times the font size: the next stop and the exit, the stops between left
+        // Room for two rows only, e.g. across at 1.3 times the font size: the next stop and the exit, the stops between left
         // out without a row. Before, the column took three rows and scrolled the next stop out of view to show the exit.
         assertEquals(StopFold(passed = false, kept = 1, folded = 1, row = false), foldStops(ahead = 2, passed = true, fit = 2))
         assertEquals(StopFold(passed = false, kept = 1, folded = 2, row = false), foldStops(ahead = 3, passed = false, fit = 2))
         assertEquals(StopFold(passed = false, kept = 1, folded = 7, row = false), foldStops(ahead = 8, passed = true, fit = 2))
-        // #301: a row stands whole or not at all. Room for one row: the exit alone; for none: no stop, the head names the exit.
+        // A row stands whole or not at all. Room for one row: the exit alone; for none: no stop, the head names the exit.
         // Before, the column still took the next stop and the exit and showed a row cut through under the head.
         assertEquals(StopFold(passed = false, kept = 0, folded = 2, row = false), foldStops(ahead = 2, passed = true, fit = 1))
         assertEquals(StopFold(passed = false, kept = 0, folded = 0), foldStops(ahead = 0, passed = true, fit = 1))
-        assertEquals(StopFold(passed = false, kept = 0, folded = 2, row = false, exit = false), foldStops(ahead = 2, passed = true, fit = 0))
-        assertEquals(StopFold(passed = false, kept = 0, folded = 0, row = false, exit = false), foldStops(ahead = 0, passed = true, fit = 0))
-        for (ahead in 0..12) for (fit in 0..12) for (passed in listOf(true, false)) {
-            val fold = foldStops(ahead, passed, fit)
-            assertEquals(ahead, fold.kept + fold.folded)
-            // The exit is shown wherever a row fits, the next stop wherever two do; a fold row always takes at least two stops.
-            assertEquals("$ahead/$fit/$passed", fit >= 1, fold.exit)
-            assertTrue("$ahead/$fit/$passed", ahead == 0 || fit < 2 || fold.kept >= 1)
-            assertTrue("$ahead/$fit/$passed", !fold.row || fold.folded >= 2)
-            // Never more rows than fit.
-            val rows = (if (fold.passed) 1 else 0) + fold.kept + (if (fold.row) 1 else 0) + (if (fold.exit) 1 else 0)
-            assertTrue("$ahead/$fit/$passed", rows <= fit)
+        assertEquals(
+            StopFold(passed = false, kept = 0, folded = 2, row = false, exit = false),
+            foldStops(ahead = 2, passed = true, fit = 0)
+        )
+        assertEquals(
+            StopFold(passed = false, kept = 0, folded = 0, row = false, exit = false),
+            foldStops(ahead = 0, passed = true, fit = 0)
+        )
+        for (ahead in 0..12) {
+            for (fit in 0..12) {
+                for (passed in listOf(true, false)) {
+                    val fold = foldStops(ahead, passed, fit)
+                    assertEquals(ahead, fold.kept + fold.folded)
+                    // The exit is shown wherever a row fits, the next stop wherever two do; a fold row always takes at least two stops.
+                    assertEquals("$ahead/$fit/$passed", fit >= 1, fold.exit)
+                    assertTrue("$ahead/$fit/$passed", ahead == 0 || fit < 2 || fold.kept >= 1)
+                    assertTrue("$ahead/$fit/$passed", !fold.row || fold.folded >= 2)
+                    // Never more rows than fit.
+                    val rows = (if (fold.passed) 1 else 0) + fold.kept + (if (fold.row) 1 else 0) + (if (fold.exit) 1 else 0)
+                    assertTrue("$ahead/$fit/$passed", rows <= fit)
+                }
+            }
         }
     }
 }

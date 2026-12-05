@@ -15,6 +15,11 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
@@ -28,19 +33,19 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.geojson.Point
-import java.util.Collections
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class BicycleFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
 
-    @Before fun withoutLocation() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation }
-    @After fun locationBack() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null }
+    @Before fun withoutLocation() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+    }
+
+    @After fun locationBack() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+    }
 
     @Test fun chooseTwoMapPointsAndReadBicycleRoute() {
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
@@ -64,7 +69,9 @@ class BicycleFlowTest {
             compose.onNodeWithTag("map").performTouchInput { click(Offset(width * .35f, height * .34f)) }
             // MapLibre confirms a single tap after its double-tap recognition interval.
             compose.waitUntil(5_000) {
-                compose.onAllNodes(hasTestTag("destinationField") and hasText("Kartenpunkt", substring = true)).fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodes(
+                    hasTestTag("destinationField") and hasText("Kartenpunkt", substring = true)
+                ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("map").performTouchInput { click(Offset(width * .65f, height * .47f)) }
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
@@ -123,12 +130,14 @@ class BicycleFlowTest {
             val restored = compose.loadedMap(scenario)
             compose.assertEndpointsLikeTheFields(scenario, restored, bonn.point, zoo.point)
             compose.assertEndpointsClearOfTheControls(scenario, restored, listOf(bonn.point, zoo.point))
-            // Turned to the other side and back, as the phone is in the hand (#272): start and destination stay clear of the status
+            // Turned to the other side and back, as the phone is in the hand: start and destination stay clear of the status
             // bar and the controls, also across, where the map runs under the status bar.
             val across = AtomicReference<Boolean>()
             scenario.onActivity { across.set(it.window.decorView.width > it.window.decorView.height) }
             for (side in listOf(!across.get(), across.get())) {
-                scenario.onActivity { it.requestedOrientation = if (side) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                scenario.onActivity {
+                    it.requestedOrientation = if (side) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
                 compose.waitUntil(10_000) {
                     val size = AtomicReference<IntArray>()
                     scenario.onActivity { size.set(intArrayOf(it.window.decorView.width, it.window.decorView.height)) }
@@ -186,22 +195,32 @@ fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): 
         map.snapshot { bitmap ->
             // The picture is a frame drawn after the asking, the answer comes later on the main thread, where a running animation has
             // moved the camera on: the points would be projected to where they are now and read where the picture does not show them
-            // (#352, a dot's middle read beside it while the route was framed). Only a camera that stood still the whole time drew the
+            // (a dot's middle read beside it while the route was framed). Only a camera that stood still the whole time drew the
             // picture where the projection puts the points.
-            if (map.cameraPosition != asked) { snapped.countDown(); return@snapshot }
+            if (map.cameraPosition != asked) {
+                snapped.countDown()
+                return@snapshot
+            }
             val features = map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), "endpoints")
-            result.set(features.mapNotNull { feature ->
-                val point = feature.geometry() as? Point ?: return@mapNotNull null
-                val screen = map.projection.toScreenLocation(LatLng(point.latitude(), point.longitude()))
-                val x = screen.x.toInt().coerceIn(0, bitmap.width - 1)
-                val y = screen.y.toInt().coerceIn(0, bitmap.height - 1)
-                // For a failure message: where the middle was read and what lies 4 dp around it, to tell a misplaced read from a wrong colour.
-                val step = (4 * activity.resources.displayMetrics.density).toInt()
-                fun at(dx: Int, dy: Int) = hex(bitmap.getPixel((x + dx).coerceIn(0, bitmap.width - 1), (y + dy).coerceIn(0, bitmap.height - 1)))
-                val where = "bei (${screen.x}, ${screen.y}) in Karte ${view.width}x${view.height}, Bild ${bitmap.width}x${bitmap.height}, " +
-                    "4 dp oben ${at(0, -step)} unten ${at(0, step)} links ${at(-step, 0)} rechts ${at(step, 0)}"
-                DrawnEndpoint(feature.getStringProperty("kind"), MapPoint(point.latitude(), point.longitude()), bitmap.getPixel(x, y), where)
-            })
+            result.set(
+                features.mapNotNull { feature ->
+                    val point = feature.geometry() as? Point ?: return@mapNotNull null
+                    val screen = map.projection.toScreenLocation(LatLng(point.latitude(), point.longitude()))
+                    val x = screen.x.toInt().coerceIn(0, bitmap.width - 1)
+                    val y = screen.y.toInt().coerceIn(0, bitmap.height - 1)
+                    // For a failure message: where the middle was read and what lies 4 dp around it, to tell a misplaced read from a wrong colour.
+                    val step = (4 * activity.resources.displayMetrics.density).toInt()
+                    fun at(dx: Int, dy: Int) = hex(bitmap.getPixel((x + dx).coerceIn(0, bitmap.width - 1), (y + dy).coerceIn(0, bitmap.height - 1)))
+                    val where = "bei (${screen.x}, ${screen.y}) in Karte ${view.width}x${view.height}, Bild ${bitmap.width}x${bitmap.height}, " +
+                        "4 dp oben ${at(0, -step)} unten ${at(0, step)} links ${at(-step, 0)} rechts ${at(step, 0)}"
+                    DrawnEndpoint(
+                        feature.getStringProperty("kind"),
+                        MapPoint(point.latitude(), point.longitude()),
+                        bitmap.getPixel(x, y),
+                        where
+                    )
+                }
+            )
             snapped.countDown()
         }
     }
@@ -217,19 +236,26 @@ fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainActivity>,
         val position = AtomicReference<CameraPosition>()
         scenario.onActivity { position.set(map.cameraPosition) }
         val now = SystemClock.uptimeMillis()
-        if (position.get() != last) { last = position.get(); stillSince = now }
+        if (position.get() != last) {
+            last = position.get()
+            stillSince = now
+        }
         now - stillSince >= 500
     }
 }
 
 /**
  * Start and destination, each with its symbol, lie on free map: below the header (or the fields and their chips), above the panel
- * and clear of the map attribution and the button to the own position. Across (#264) the map stands beside the column: they lie
+ * and clear of the map attribution and the button to the own position. Across the map stands beside the column: they lie
  * right of the column, below the status bar and left of navigation buttons at the far side. Read in window pixels once the camera
  * stands still.
  */
-fun ComposeTestRule.assertEndpointsClearOfTheControls(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, points: List<MapPoint>,
-                                                     own: LocationOutcome.Fix? = null) {
+fun ComposeTestRule.assertEndpointsClearOfTheControls(
+    scenario: ActivityScenario<MainActivity>,
+    map: MapLibreMap,
+    points: List<MapPoint>,
+    own: LocationOutcome.Fix? = null
+) {
     waitForStillCamera(scenario, map)
     fun bounds(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInWindow
     val column = besideColumn()
@@ -237,14 +263,18 @@ fun ComposeTestRule.assertEndpointsClearOfTheControls(scenario: ActivityScenario
     val windowWidth = AtomicReference<Float>()
     scenario.onActivity { activity ->
         windowWidth.set(activity.window.decorView.width.toFloat())
-        bars.set(androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)!!
-            .getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()))
+        bars.set(
+            androidx.core.view.ViewCompat.getRootWindowInsets(activity.window.decorView)!!
+                .getInsets(
+                    androidx.core.view.WindowInsetsCompat.Type.systemBars() or androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                )
+        )
     }
-    // The chosen trip (#211) has its own bar in the header's place.
+    // The chosen trip has its own bar in the header's place.
     val header = listOf("routeBar", "tripBar").firstOrNull { onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty() }
     val mapArea = bounds(onNodeWithTag("map"))
     // The status bar covers the window from its top edge, the navigation buttons across from its far edge. The map usually runs
-    // under them; in a window that is not drawn edge to edge it begins below them, and only its own edge counts (#272).
+    // under them; in a window that is not drawn edge to edge it begins below them, and only its own edge counts.
     val topEnd = when {
         column != null -> maxOf(mapArea.top, bars.get().top.toFloat())
         header != null -> bounds(onNodeWithTag(header)).bottom
@@ -256,7 +286,16 @@ fun ComposeTestRule.assertEndpointsClearOfTheControls(scenario: ActivityScenario
     val mapStart = column?.right ?: mapArea.left
     val mapRight = if (column != null) minOf(mapArea.right, windowWidth.get() - bars.get().right) else mapArea.right
     val controls = mapOf("Kartenhinweis" to bounds(onNodeWithText(MAP_ATTRIBUTION))) +
-        (if (onAllNodesWithTag("centerOnPosition").fetchSemanticsNodes().isNotEmpty()) mapOf("Standortknopf" to bounds(onNodeWithTag("centerOnPosition"))) else emptyMap())
+        (
+            if (onAllNodesWithTag(
+                    "centerOnPosition"
+                ).fetchSemanticsNodes().isNotEmpty()
+            ) {
+                mapOf("Standortknopf" to bounds(onNodeWithTag("centerOnPosition")))
+            } else {
+                emptyMap()
+            }
+            )
     val symbols = mutableListOf<Pair<MapPoint, androidx.compose.ui.geometry.Rect>>()
     scenario.onActivity { activity ->
         val view = findMapView(activity.window.decorView)!!
@@ -266,7 +305,7 @@ fun ComposeTestRule.assertEndpointsClearOfTheControls(scenario: ActivityScenario
             val screen = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
             val centre = Offset(origin[0] + screen.x, origin[1] + screen.y)
             // The endpoint circle: 7 dp radius plus its ring of up to 3 dp. The [own] position drawn on it adds its halo of 20 dp and
-            // the circle of its accuracy, as large as the projection draws it (#280).
+            // the circle of its accuracy, as large as the projection draws it.
             val accuracy = own?.takeIf { it.point == point }?.accuracyMeters?.let { meters ->
                 val north = map.projection.toScreenLocation(LatLng(point.latitude + meters / 110_574.0, point.longitude))
                 screen.y - north.y
@@ -280,16 +319,16 @@ fun ComposeTestRule.assertEndpointsClearOfTheControls(scenario: ActivityScenario
             "$point reicht mit oben ${symbol.top} in Kopfleiste/Felder bis $topEnd".takeIf { symbol.top < topEnd },
             "$point reicht mit unten ${symbol.bottom} unter den Kartenrand $mapEnd".takeIf { symbol.bottom > mapEnd },
             "$point reicht mit links ${symbol.left} unter die Spalte bis $mapStart".takeIf { symbol.left < mapStart },
-            "$point reicht mit rechts ${symbol.right} über den Kartenrand $mapRight".takeIf { symbol.right > mapRight },
+            "$point reicht mit rechts ${symbol.right} über den Kartenrand $mapRight".takeIf { symbol.right > mapRight }
         ) + controls.mapNotNull { (name, area) -> "$point $symbol überdeckt $name $area".takeIf { symbol.overlaps(area) } }
     }
     if (problems.isNotEmpty()) fail("Start oder Ziel liegt unter Bedienelementen: " + problems.joinToString("; "))
 }
 
 /**
- * The planning for the bicycle or car rests in its place (#202, #209): the map ends on the panel, the panel on the mode switch, the
+ * The planning for the bicycle or car rests in its place: the map ends on the panel, the panel on the mode switch, the
  * switch above the system's navigation bar, and the map attribution and the button to the own position lie whole on the map. Across
- * (#264) panel and switch stand in the column beside the map instead, and the map's controls lie whole on the map above the bar.
+ * panel and switch stand in the column beside the map instead, and the map's controls lie whole on the map above the bar.
  */
 fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScenario<MainActivity>) {
     waitForIdle()
@@ -304,15 +343,17 @@ fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScenario<MainA
     val map = bounds("map")
     val panel = bounds("routePanel")
     val switch = bounds("modeSwitch")
-    val controls = mapOf("Kartenhinweis" to onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow,
-        "Standortknopf" to bounds("centerOnPosition"))
+    val controls = mapOf(
+        "Kartenhinweis" to onNodeWithText(MAP_ATTRIBUTION).fetchSemanticsNode().boundsInWindow,
+        "Standortknopf" to bounds("centerOnPosition")
+    )
     val column = besideColumn()
     if (column != null) {
         val beside = listOfNotNull(
-            "Tafel ${panel} nicht in der Spalte ${column}".takeIf { panel.left < column.left - 1f || panel.right > column.right + 1f },
-            "Umschalter ${switch} nicht in der Spalte ${column}".takeIf { switch.left < column.left - 1f || switch.right > column.right + 1f },
+            "Tafel $panel nicht in der Spalte $column".takeIf { panel.left < column.left - 1f || panel.right > column.right + 1f },
+            "Umschalter $switch nicht in der Spalte $column".takeIf { switch.left < column.left - 1f || switch.right > column.right + 1f },
             "Tafel endet bei ${panel.bottom}, Umschalter beginnt bei ${switch.top}".takeIf { panel.bottom > switch.top + 1f },
-            "Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}".takeIf { switch.bottom > barTop.get() + 1f },
+            "Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}".takeIf { switch.bottom > barTop.get() + 1f }
         ) + controls.mapNotNull { (name, area) ->
             "$name $area nicht ganz auf der Karte $map über der Leiste ${barTop.get()}"
                 .takeIf { area.left < map.left - 1f || area.right > map.right + 1f || area.bottom > minOf(map.bottom, barTop.get()) + 1f }
@@ -323,14 +364,18 @@ fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScenario<MainA
     val problems = listOfNotNull(
         "Karte endet bei ${map.bottom}, Tafel beginnt bei ${panel.top}".takeIf { map.bottom > panel.top + 1f },
         "Tafel endet bei ${panel.bottom}, Umschalter beginnt bei ${switch.top}".takeIf { panel.bottom > switch.top + 1f },
-        "Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}".takeIf { switch.bottom > barTop.get() + 1f },
-    ) + controls.mapNotNull { (name, area) -> "$name reicht bis ${area.bottom}, unter den Kartenrand ${map.bottom}".takeIf { area.bottom > map.bottom + 1f } }
+        "Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}".takeIf { switch.bottom > barTop.get() + 1f }
+    ) + controls.mapNotNull { (name, area) ->
+        "$name reicht bis ${area.bottom}, unter den Kartenrand ${map.bottom}".takeIf {
+            area.bottom > map.bottom + 1f
+        }
+    }
     if (problems.isNotEmpty()) fail("Planung steht nicht an ihrem Platz: " + problems.joinToString("; "))
 }
 
-fun sameColour(actual: Int, expected: Int) =
-    abs(Color.red(actual) - Color.red(expected)) <= 6 && abs(Color.green(actual) - Color.green(expected)) <= 6 &&
-        abs(Color.blue(actual) - Color.blue(expected)) <= 6
+fun sameColour(actual: Int, expected: Int) = abs(Color.red(actual) - Color.red(expected)) <= 6 &&
+    abs(Color.green(actual) - Color.green(expected)) <= 6 &&
+    abs(Color.blue(actual) - Color.blue(expected)) <= 6
 
 private fun hex(colour: Int) = String.format("#%06x", colour and 0xffffff)
 
@@ -339,33 +384,50 @@ private fun hex(colour: Int) = String.format("#%06x", colour and 0xffffff)
  * destination filled (accent in its middle, like the destination field's dot), each once and at its own place.
  * [checkStartMiddle] is false where something else is drawn on top of the start, e.g. the own position.
  */
-fun ComposeTestRule.assertEndpointsLikeTheFields(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, start: MapPoint,
-                                                 destination: MapPoint, checkStartMiddle: Boolean = true) {
+fun ComposeTestRule.assertEndpointsLikeTheFields(
+    scenario: ActivityScenario<MainActivity>,
+    map: MapLibreMap,
+    start: MapPoint,
+    destination: MapPoint,
+    checkStartMiddle: Boolean = true
+) {
     val palette = paletteOf(scenario)
     val surface = palette.surface.toArgb()
     val accent = palette.accent.toArgb()
+
     // Rendered features come back from tiles, so their coordinates are rounded to the tile grid.
     fun near(a: MapPoint, b: MapPoint) = LatLng(a.latitude, a.longitude).distanceTo(LatLng(b.latitude, b.longitude)) < 30.0
     var last: List<DrawnEndpoint>? = emptyList()
     fun likeTheFields(): Boolean {
         // A missing snapshot counts as "not yet": the wait is for a frame drawn by a still camera, a lasting gap still fails below.
-        // A point on a tile border comes back once per tile, a few metres apart; it is still drawn once (#264, seen across).
+        // A point on a tile border comes back once per tile, a few metres apart; it is still drawn once (seen across).
         val drawn = drawnEndpoints(scenario, map)?.fold(emptyList<DrawnEndpoint>()) { kept, it ->
             if (kept.any { other -> other.kind == it.kind && near(other.point, it.point) }) kept else kept + it
         }.also { last = it } ?: return false
         val starts = drawn.filter { it.kind == PointKind.START.key }
         val destinations = drawn.filter { it.kind == PointKind.DESTINATION.key }
-        return drawn.size == 2 && starts.size == 1 && destinations.size == 1 && near(starts[0].point, start) && near(destinations[0].point, destination) &&
-            (!checkStartMiddle || sameColour(starts[0].middle, surface)) && sameColour(destinations[0].middle, accent)
+        return drawn.size == 2 &&
+            starts.size == 1 &&
+            destinations.size == 1 &&
+            near(starts[0].point, start) &&
+            near(destinations[0].point, destination) &&
+            (!checkStartMiddle || sameColour(starts[0].middle, surface)) &&
+            sameColour(destinations[0].middle, accent)
     }
     // The camera may still be moving to frame the route; wait for a drawn frame that shows both, not for a fixed time. The frame
     // that showed them is the answer: a second picture taken afterwards could only catch a later move and is not needed.
     var seen = false
-    try { waitUntil(10_000) { likeTheFields().also { seen = it } } } catch (_: ComposeTimeoutException) { }
+    try {
+        waitUntil(10_000) { likeTheFields().also { seen = it } }
+    } catch (_: ComposeTimeoutException) { }
     if (seen) return
     val drawn = last
-    if (drawn == null) fail("Karte lieferte kein Bild bei stillstehender Kamera")
-    else fail("Start und Ziel nicht wie die Eingabefelder gezeichnet (erwartet Start ${hex(surface)} hohl, Ziel ${hex(accent)} gefüllt): " +
-        drawn.joinToString("; ") { "${it.kind} ${it.point} Mitte ${hex(it.middle)} ${it.where}" })
+    if (drawn == null) {
+        fail("Karte lieferte kein Bild bei stillstehender Kamera")
+    } else {
+        fail(
+            "Start und Ziel nicht wie die Eingabefelder gezeichnet (erwartet Start ${hex(surface)} hohl, Ziel ${hex(accent)} gefüllt): " +
+                drawn.joinToString("; ") { "${it.kind} ${it.point} Mitte ${hex(it.middle)} ${it.where}" }
+        )
+    }
 }
-

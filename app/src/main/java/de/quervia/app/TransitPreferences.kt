@@ -10,7 +10,9 @@ interface TransitPreferences {
 
 class MemoryTransitPreferences(private var regionalOnly: Boolean = false) : TransitPreferences {
     override fun regionalOnly() = regionalOnly
-    override fun saveRegionalOnly(value: Boolean) { regionalOnly = value }
+    override fun saveRegionalOnly(value: Boolean) {
+        regionalOnly = value
+    }
 }
 
 /** App-private like the saved destinations; backup and device transfer are off for all app data. */

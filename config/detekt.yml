@@ -1,0 +1,39 @@
+# detekt on top of its default rules (buildUponDefaultConfig). ktlint does the formatting (.editorconfig);
+# detekt looks at size, complexity and likely mistakes. Findings that existed when detekt came in are frozen in
+# config/detekt-baseline.xml: new code must pass, old code is cleaned up ticket by ticket (see the clean-code epic).
+# Never add a finding to the baseline to get a change through; fix it, or suppress it with @Suppress and a reason.
+
+complexity:
+  LongParameterList:
+    # Composables take their state and callbacks as parameters; that is the Compose way, not a smell.
+    ignoreAnnotated: ['Composable']
+  LongMethod:
+    # Default 60 lines; composables get room for their layout but still have a limit.
+    threshold: 60
+
+naming:
+  FunctionNaming:
+    # Composables are named like types (Compose API guidelines).
+    ignoreAnnotated: ['Composable']
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][A-Za-z0-9_]*'
+
+style:
+  MaxLineLength:
+    # Same limit as the formatter (.editorconfig); comments count too.
+    maxLineLength: 140
+  MagicNumber:
+    # Sizes, colours and offsets in layout code are design values, not magic numbers.
+    ignoreAnnotated: ['Composable']
+    ignorePropertyDeclaration: true
+    ignoreCompanionObjectPropertyDeclaration: true
+  WildcardImport:
+    excludeImports:
+      - 'androidx.compose.foundation.layout.*'
+      - 'androidx.compose.material3.*'
+      - 'androidx.compose.runtime.*'
+      - 'androidx.compose.ui.test.*'
+      - 'kotlinx.coroutines.*'
+      - 'kotlinx.coroutines.test.*'
+      - 'org.junit.Assert.*'
+      - 'org.maplibre.android.style.layers.PropertyFactory.*'

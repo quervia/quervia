@@ -2,7 +2,7 @@ package de.quervia.app
 
 import java.net.URLDecoder
 
-/** A route sent from the website (#126). Without a start the phone starts at its own position, once that is allowed. */
+/** A route sent from the website. Without a start the phone starts at its own position, once that is allowed. */
 data class SharedRoute(val start: Endpoint?, val destination: Endpoint, val mode: TravelMode)
 
 /**
@@ -22,12 +22,23 @@ object RouteLink {
         link ?: return null
         val address = runCatching { java.net.URI(link.substringBefore('#')) }.getOrNull() ?: return null
         // Scheme and host in any case, as a scanned code may carry them; no port, user, query or other path.
-        if (!address.scheme.equals("https", ignoreCase = true) || !address.host.equals(HOST, ignoreCase = true) ||
-            address.port != -1 || address.rawUserInfo != null || address.rawQuery != null || address.rawPath != PATH) return null
+        if (!address.scheme.equals("https", ignoreCase = true) ||
+            !address.host.equals(HOST, ignoreCase = true) ||
+            address.port != -1 ||
+            address.rawUserInfo != null ||
+            address.rawQuery != null ||
+            address.rawPath != PATH
+        ) {
+            return null
+        }
         val fragment = link.substringAfter('#', "").ifEmpty { extra.orEmpty() }
         val parts = parameters(fragment)
         val destination = point(parts, "to") ?: return null
-        val mode = when (parts["mode"]) { "transit" -> TravelMode.TRANSIT; "car" -> TravelMode.CAR; else -> TravelMode.BICYCLE }
+        val mode = when (parts["mode"]) {
+            "transit" -> TravelMode.TRANSIT
+            "car" -> TravelMode.CAR
+            else -> TravelMode.BICYCLE
+        }
         return SharedRoute(point(parts, "from"), destination, mode)
     }
 

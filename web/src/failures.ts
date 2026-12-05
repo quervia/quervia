@@ -2,7 +2,7 @@ import { distanceLabel, minutes } from "./directions";
 import { dayLabel } from "./transit";
 
 /**
- * Why a request to the own services failed, as a fixed kind with what the explanation needs (#329). api.ts reads the
+ * Why a request to the own services failed, as a fixed kind with what the explanation needs. api.ts reads the
  * gateway's answers into these; the page decides by the kind, never by the wording. [explain] turns one into the sentence
  * the person reads and the next step, worded as the app's PlanningService.
  */
@@ -29,7 +29,7 @@ export type Failure =
   | { kind: "nothing_found"; planning: Planning; regionalOnly: boolean }
   /** The service does not plan this at the moment, or a gateway from before it does not know it. */
   | { kind: "not_offered"; what: "car" | "regional_only" | "bike_and_ride" | "rental" }
-  /** Every Bike & Ride connection took longer than cycling the whole way (#137); the way by bicycle where the gateway sends it. */
+  /** Every Bike & Ride connection took longer than cycling the whole way; the way by bicycle where the gateway sends it. */
   | { kind: "cycling_faster"; seconds: number | null; meters: number | null }
   /** Anything else that went wrong while the page did [task]. */
   | { kind: "unexpected"; task: "search" | "route" | "connections" | "more" };
@@ -52,7 +52,11 @@ const SERVICE_NAMES: Record<Service, string> = { search: "Suchdienst", route: "R
 
 /** What the service plans in its area, as "… in dem der eigene Dienst bisher [x] kann". */
 const PLANS: Record<Planning, string> = {
-  bicycle: "Fahrradrouten planen", car: "Autorouten planen", transit: "ÖPNV planen", park: "Rad + ÖPNV planen", rental: "mit Leihrad planen",
+  bicycle: "Fahrradrouten planen",
+  car: "Autorouten planen",
+  transit: "ÖPNV planen",
+  park: "Rad + ÖPNV planen",
+  rental: "mit Leihrad planen",
 };
 
 export const CYCLING_FASTER = "Mit dem Rad direkt bist du schneller am Ziel";
@@ -61,25 +65,33 @@ export const CYCLING_FASTER = "Mit dem Rad direkt bist du schneller am Ziel";
 export function explain(failure: Failure): Explanation {
   switch (failure.kind) {
     case "maintenance":
-      return retry("Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. Eingaben bleiben erhalten – bitte in ein paar Minuten erneut versuchen.");
+      return retry(
+        "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. Eingaben bleiben erhalten – bitte in ein paar Minuten erneut versuchen.",
+      );
     case "rate_limited":
-      return retry(`Zu viele Anfragen in kurzer Zeit – der eigene Dienst bremst kurz, damit er für alle erreichbar bleibt. Eingaben bleiben erhalten, bitte ${wait(failure.retryAfter)} erneut versuchen.`);
+      return retry(
+        `Zu viele Anfragen in kurzer Zeit – der eigene Dienst bremst kurz, damit er für alle erreichbar bleibt. Eingaben bleiben erhalten, bitte ${wait(failure.retryAfter)} erneut versuchen.`,
+      );
     case "unreachable":
       return retry(`Keine Verbindung zum eigenen ${SERVICE_NAMES[failure.service]}. Prüfe die Internetverbindung und versuche es erneut.`);
     case "unavailable":
       return retry(`Der eigene ${SERVICE_NAMES[failure.service]} ist gerade nicht verfügbar. Bitte erneut versuchen.`);
     case "invalid_answer":
-      return retry(failure.service === "transit"
-        ? "Der eigene ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen."
-        : `Der eigene ${SERVICE_NAMES[failure.service]} hat unverständlich geantwortet. Bitte erneut versuchen.`);
+      return retry(
+        failure.service === "transit"
+          ? "Der eigene ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen."
+          : `Der eigene ${SERVICE_NAMES[failure.service]} hat unverständlich geantwortet. Bitte erneut versuchen.`,
+      );
     case "query_refused":
       return { text: "Diesen Suchtext kann die Suche nicht verarbeiten. Bitte kürzer und ohne Sonderzeichen eingeben.", recovery: "none" };
     case "place_refused":
       return { text: "Zu diesem Ort kann die Suche nichts nachschlagen.", recovery: "none" };
     case "outside_area": {
       const area = `außerhalb des Gebiets${failure.area ? ` ${failure.area}` : ""}, in dem der eigene Dienst bisher ${PLANS[failure.planning]} kann`;
-      if (failure.points === "both") return { text: `Start und Ziel liegen ${area}. Beide im Planungsgebiet suchen oder auf der Karte antippen.`, recovery: "start" };
-      if (failure.points === "start") return { text: `Der Start liegt ${area}. Start im Planungsgebiet suchen oder auf der Karte antippen.`, recovery: "start" };
+      if (failure.points === "both")
+        return { text: `Start und Ziel liegen ${area}. Beide im Planungsgebiet suchen oder auf der Karte antippen.`, recovery: "start" };
+      if (failure.points === "start")
+        return { text: `Der Start liegt ${area}. Start im Planungsgebiet suchen oder auf der Karte antippen.`, recovery: "start" };
       return { text: `Das Ziel liegt ${area}. Ziel im Planungsgebiet suchen oder auf der Karte antippen.`, recovery: "destination" };
     }
     case "outside_schedule": {
@@ -108,17 +120,23 @@ const retry = (text: string): Explanation => ({ text, recovery: "retry" });
 function wait(retryAfter: string | null): string {
   const raw = retryAfter?.trim() ?? "";
   const seconds = /^\d+$/.test(raw) ? Number(raw) : NaN;
-  return !(seconds >= 1 && seconds <= 3600) ? "gleich"
-    : seconds === 1 ? "in einer Sekunde"
-    : seconds < 120 ? `in ${seconds} Sekunden`
-    : `in ${Math.ceil(seconds / 60)} Minuten`;
+  return !(seconds >= 1 && seconds <= 3600)
+    ? "gleich"
+    : seconds === 1
+      ? "in einer Sekunde"
+      : seconds < 120
+        ? `in ${seconds} Sekunden`
+        : `in ${Math.ceil(seconds / 60)} Minuten`;
 }
 
 /** A street route that does not exist needs other points; a connection may exist at another time. */
 function nothingFound(planning: Planning, regionalOnly: boolean): Explanation {
   switch (planning) {
     case "bicycle":
-      return { text: "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen.", recovery: "none" };
+      return {
+        text: "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen.",
+        recovery: "none",
+      };
     case "car":
       return { text: "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen.", recovery: "none" };
     case "transit":
@@ -138,7 +156,8 @@ function nothingFound(planning: Planning, regionalOnly: boolean): Explanation {
 
 const NOT_OFFERED: Record<Extract<Failure, { kind: "not_offered" }>["what"], string> = {
   car: "Der eigene Dienst plant gerade keine Autorouten. Fahrrad oder ÖPNV wählen.",
-  regional_only: "Der eigene Dienst kann gerade nicht nur mit Nahverkehr planen. „Nur Nahverkehr“ ausschalten, um alle Verbindungen zu sehen.",
+  regional_only:
+    "Der eigene Dienst kann gerade nicht nur mit Nahverkehr planen. „Nur Nahverkehr“ ausschalten, um alle Verbindungen zu sehen.",
   bike_and_ride: "Der eigene Dienst plant Rad + ÖPNV noch nicht.",
   rental: "Der eigene Dienst plant gerade nicht mit Leihrädern.",
 };

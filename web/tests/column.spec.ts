@@ -1,6 +1,6 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
-// #232: a fixed column on a computer, built like the app on a phone; the header with destination, star and swap; three modes
+// A fixed column on a computer, built like the app on a phone; the header with destination, star and swap; three modes
 // asked at once, each with its duration.
 
 const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
@@ -8,23 +8,56 @@ const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism"
 const NOW = Date.parse("2026-11-26T13:00:00Z");
 const at = (minutes: number) => NOW + minutes * 60_000;
 const STATUS = {
-  maintenance: false, realtime: false,
+  maintenance: false,
+  realtime: false,
   release: { id: "r", planningAreas: { search: "Deutschland", bicycle: "Deutschland", car: "Deutschland", transit: "Deutschland" } },
 };
 const walk = (from: number, to: number) => ({
-  mode: "WALK", line: null, lineName: null, tripName: null, headsign: null, from: null, to: null, departure: at(from), arrival: at(to),
-  departureDelay: null, arrivalDelay: null, cancelled: false, meters: 300, coordinates: [[6.97, 50.955], [6.968, 50.953]], steps: [], stops: [],
+  mode: "WALK",
+  line: null,
+  lineName: null,
+  tripName: null,
+  headsign: null,
+  from: null,
+  to: null,
+  departure: at(from),
+  arrival: at(to),
+  departureDelay: null,
+  arrivalDelay: null,
+  cancelled: false,
+  meters: 300,
+  coordinates: [
+    [6.97, 50.955],
+    [6.968, 50.953],
+  ],
+  steps: [],
+  stops: [],
 });
 const STOP = { name: "Köln Zoo/Flora", platform: null, id: "a" };
 /** 14:04 – 14:38 and 14:10 – 14:31: the quicker one (21 minutes) is what the Bahn field shows. */
 const CONNECTIONS = [
-  { departure: at(4), arrival: at(38), cancelled: false, legs: [{ ...walk(4, 38), mode: "TRAM", line: "18", headsign: "Bonn", from: STOP, to: STOP, trip: "t1", serviceDate: "2026-11-26" }] },
-  { departure: at(10), arrival: at(31), cancelled: false, legs: [{ ...walk(10, 31), mode: "TRAM", line: "16", headsign: "Bonn", from: STOP, to: STOP, trip: "t2", serviceDate: "2026-11-26" }] },
+  {
+    departure: at(4),
+    arrival: at(38),
+    cancelled: false,
+    legs: [{ ...walk(4, 38), mode: "TRAM", line: "18", headsign: "Bonn", from: STOP, to: STOP, trip: "t1", serviceDate: "2026-11-26" }],
+  },
+  {
+    departure: at(10),
+    arrival: at(31),
+    cancelled: false,
+    legs: [{ ...walk(10, 31), mode: "TRAM", line: "16", headsign: "Bonn", from: STOP, to: STOP, trip: "t2", serviceDate: "2026-11-26" }],
+  },
 ];
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+const json = (route: Route, body: unknown, status = 200) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
-interface Asked { bicycle: unknown[]; car: unknown[]; transit: unknown[] }
+interface Asked {
+  bicycle: unknown[];
+  car: unknown[];
+  transit: unknown[];
+}
 type Mode = keyof Asked;
 
 /**
@@ -35,8 +68,16 @@ async function setUp(page: Page, options: { hold?: boolean; car?: null } = {}) {
   await page.clock.setFixedTime(NOW);
   const asked: Asked = { bicycle: [], car: [], transit: [] };
   const opened: Record<Mode, () => void> = { bicycle: () => {}, car: () => {}, transit: () => {} };
-  const gates = Object.fromEntries((["bicycle", "car", "transit"] as Mode[]).map((mode) =>
-    [mode, options.hold ? new Promise<void>((open) => { opened[mode] = open; }) : Promise.resolve()])) as Record<Mode, Promise<void>>;
+  const gates = Object.fromEntries(
+    (["bicycle", "car", "transit"] as Mode[]).map((mode) => [
+      mode,
+      options.hold
+        ? new Promise<void>((open) => {
+            opened[mode] = open;
+          })
+        : Promise.resolve(),
+    ]),
+  ) as Record<Mode, Promise<void>>;
   await page.route("**/api/status", (route) => json(route, STATUS));
   await page.route("**/api/search", (route) => {
     const { query } = route.request().postDataJSON();
@@ -48,7 +89,16 @@ async function setUp(page: Page, options: { hold?: boolean; car?: null } = {}) {
     asked[car ? "car" : "bicycle"].push(body);
     if (car && options.car === null) return json(route, { error: "no_route" }, 422);
     return gates[car ? "car" : "bicycle"].then(() =>
-      json(route, { coordinates: [[ZOO.lon, ZOO.lat], [DOM.lon, DOM.lat]], meters: car ? 4200 : 3000, seconds: car ? 5520 : 700, steps: [] }));
+      json(route, {
+        coordinates: [
+          [ZOO.lon, ZOO.lat],
+          [DOM.lon, DOM.lat],
+        ],
+        meters: car ? 4200 : 3000,
+        seconds: car ? 5520 : 700,
+        steps: [],
+      }),
+    );
   });
   await page.route("**/api/transit", (route) => {
     const body = route.request().postDataJSON();
@@ -77,10 +127,18 @@ const durations = (page: Page) => page.locator("[role=tab]:not([hidden]) .time")
 test.describe("on a computer", () => {
   test.use({ viewport: { width: 1280, height: 800 } });
 
-  test("the column stands at the left edge, the map fills the rest; the start lists saved destinations and the app at its foot", async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem("quervia.destinations", JSON.stringify({
-      favorites: [{ lat: 50.9584, lon: 6.9739, label: "Zoo" }], recents: [{ lat: 50.9413, lon: 6.9583, label: "Dom" }],
-    })));
+  test("the column stands at the left edge, the map fills the rest; the start lists saved destinations and the app at its foot", async ({
+    page,
+  }) => {
+    await page.addInitScript(() =>
+      window.localStorage.setItem(
+        "quervia.destinations",
+        JSON.stringify({
+          favorites: [{ lat: 50.9584, lon: 6.9739, label: "Zoo" }],
+          recents: [{ lat: 50.9413, lon: 6.9583, label: "Dom" }],
+        }),
+      ),
+    );
     await setUp(page);
     const column = (await page.getByRole("region", { name: "Routenplanung" }).boundingBox())!;
     const map = (await page.locator("#map").boundingBox())!;
@@ -94,7 +152,7 @@ test.describe("on a computer", () => {
     await expect(saved.getByRole("list", { name: "Letzte Ziele" })).toHaveText(["Dom"]);
     await expect(saved.getByText("Nur in diesem Browser gespeichert, nicht auf dem Server.")).toBeVisible();
     await expect(page.getByRole("button", { name: "Gespeichert" })).toHaveCount(0);
-    // The foot of the column (the legal links; the app hint waits for a public download page, #127), not over the map.
+    // The foot of the column (the legal links; the app hint waits for a public download page), not over the map.
     const hint = (await page.locator("#legal-links").boundingBox())!;
     expect(hint.x + hint.width).toBeLessThanOrEqual(column.width);
     expect(hint.y + hint.height).toBeGreaterThan(700);
@@ -116,7 +174,9 @@ test.describe("on a computer", () => {
   });
 });
 
-test("all three modes are asked at once; each field shows … until its answer and then its duration, or – without a route", async ({ page }) => {
+test("all three modes are asked at once; each field shows … until its answer and then its duration, or – without a route", async ({
+  page,
+}) => {
   const { asked, release } = await setUp(page, { hold: true });
   await zooToDom(page);
   await expect(durations(page)).toHaveText(["…", "…", "…"]);
@@ -168,8 +228,11 @@ test("the header opens the fields to change a point, back returns unchanged, and
   await expect.poll(() => [asked.bicycle.length, asked.car.length, asked.transit.length]).toEqual([2, 2, 2]);
   expect(asked.bicycle[1]).toEqual({ start: { lat: DOM.lat, lon: DOM.lon }, destination: { lat: ZOO.lat, lon: ZOO.lon } });
   // A swapped start never becomes a recent destination.
-  expect(await page.evaluate(() => JSON.parse(window.localStorage.getItem("quervia.destinations")!).recents.map((it: { label: string }) => it.label)))
-    .toEqual(["Kölner Dom"]);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(window.localStorage.getItem("quervia.destinations")!).recents.map((it: { label: string }) => it.label),
+    ),
+  ).toEqual(["Kölner Dom"]);
 });
 
 test.describe("on a phone", () => {

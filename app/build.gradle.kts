@@ -4,6 +4,8 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jlleitschuh.gradle.ktlint")
+    id("io.gitlab.arturbosch.detekt")
 }
 // Own release key, never checked in: keystore.properties in the project root, or the file named by
 // -PquerviaKeystore (scripts/release-apk.sh). storeFile is relative to that file. Without a key the
@@ -18,25 +20,35 @@ if (releaseKey == null && providers.gradleProperty("querviaRequireReleaseKey").i
 
 android {
     namespace = "de.quervia.app"
-    // 36 for the Live Update notification (#165).
+    // 36 for the Live Update notification.
     compileSdk = 36
     defaultConfig {
         // Fixed once the first tester APK is out: a new id is a new app (docs/release.md).
         applicationId = "de.quervia.app"
         minSdk = 26
-        // Google Play takes new apps and updates only with targetSdk 36 or higher since 31.08.2026 (#85, docs/play.md).
+        // Google Play takes new apps and updates only with targetSdk 36 or higher since 31.08.2026 (docs/play.md).
         targetSdk = 36
         versionCode = 5
         versionName = "0.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "DEFAULT_ENDPOINT", "\"" + providers.gradleProperty("openMapsEndpoint").getOrElse("http://127.0.0.1:18750").replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
+        buildConfigField(
+            "String",
+            "DEFAULT_ENDPOINT",
+            "\"" +
+                providers.gradleProperty(
+                    "openMapsEndpoint"
+                ).getOrElse("http://127.0.0.1:18750").replace("\\", "\\\\").replace("\"", "\\\"") +
+                "\""
+        )
     }
     signingConfigs {
-        if (releaseKey != null) create("release") {
-            storeFile = releaseKeyFile.parentFile.resolve(releaseKey.getProperty("storeFile"))
-            storePassword = releaseKey.getProperty("storePassword")
-            keyAlias = releaseKey.getProperty("keyAlias")
-            keyPassword = releaseKey.getProperty("keyPassword")
+        if (releaseKey != null) {
+            create("release") {
+                storeFile = releaseKeyFile.parentFile.resolve(releaseKey.getProperty("storeFile"))
+                storePassword = releaseKey.getProperty("storePassword")
+                keyAlias = releaseKey.getProperty("keyAlias")
+                keyPassword = releaseKey.getProperty("keyPassword")
+            }
         }
     }
     buildTypes {
@@ -52,9 +64,18 @@ android {
         }
     }
     // Google Play's encrypted dependency report would make the APK and the bundle less reproducible; Quervia has no closed dependencies.
-    dependenciesInfo { includeInApk = false; includeInBundle = false }
-    buildFeatures { compose = true; buildConfig = true }
-    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
     kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
     // Robolectric reads the app's resources for the car screen's icons.
@@ -69,9 +90,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.2")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("org.maplibre.gl:android-sdk:13.7.1")
-    // Android Auto (#149): Google's open-source template library; no Play services, no network of its own.
+    // Android Auto: Google's open-source template library; no Play services, no network of its own.
     implementation("androidx.car.app:app:1.7.0")
-    // Opening hours of places (#170): Simon Poole's parser for OSM's opening_hours syntax (MIT, pure Java, no network).
+    // Opening hours of places: Simon Poole's parser for OSM's opening_hours syntax (MIT, pure Java, no network).
     implementation("ch.poole:OpeningHoursParser:0.28.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
@@ -88,4 +109,11 @@ dependencies {
     // Same version MapLibre ships at runtime; the network test records every map request through it.
     androidTestImplementation("com.squareup.okhttp3:okhttp:4.12.0")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
+
+detekt {
+    buildUponDefaultConfig = true
+    config.setFrom(rootProject.file("config/detekt.yml"))
+    baseline = rootProject.file("config/detekt-baseline.xml")
+    source.setFrom("src/main/java", "src/test/java", "src/androidTest/java")
 }

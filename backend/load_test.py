@@ -3,14 +3,15 @@
 Prints a Markdown report for the evidence. Only public sample places are sent. Memory is sampled with docker stats only
 for a loopback endpoint, so a remote run never reports the containers of this machine. --restart restarts the live services first so the cold pass starts with empty caches.
 --pause makes each worker wait between requests like a person; 429 answers of the own rate limit are counted apart.
---web 10,25,50 instead measures visitors of the website (#127) in stages of --minutes each: a browser loads a map view as
+--web 10,25,50 instead measures visitors of the website in stages of --minutes each: a browser loads a map view as
 twelve tiles over six connections at once, zooms and pans, types a search, plans a route; between steps it waits like a
 person. A stage stops early once more than 5 % of its requests fail, so the test never keeps an overloaded service busy.
 Usage: python3 backend/load_test.py [--endpoint https://host] [--minutes 10] [--workers 4] [--pause 0] [--date YYYY-MM-DD] [--restart]
        python3 backend/load_test.py --web 10,25,50 [--minutes 3] [--think 2,6]
 """
-import concurrent.futures
+
 import argparse
+import concurrent.futures
 import http.client
 import json
 import random
@@ -25,8 +26,20 @@ from data_release import tile_of
 from quality_samples import BICYCLE, POINTS, SEARCHES, TRANSIT
 
 AREA = (50.62, 51.05, 6.05, 7.60)
-WORLD = [(35.68, 139.69), (40.71, -74.0), (-33.87, 151.21), (-1.29, 36.82), (-22.91, -43.17), (55.75, 37.62), (28.61, 77.21),
-         (48.86, 2.35), (34.05, -118.24), (30.04, 31.24), (1.35, 103.82), (64.15, -21.94)]
+WORLD = [
+    (35.68, 139.69),
+    (40.71, -74.0),
+    (-33.87, 151.21),
+    (-1.29, 36.82),
+    (-22.91, -43.17),
+    (55.75, 37.62),
+    (28.61, 77.21),
+    (48.86, 2.35),
+    (34.05, -118.24),
+    (30.04, 31.24),
+    (1.35, 103.82),
+    (64.15, -21.94),
+]
 SERVICES = ("gateway", "search", "bicycle", "transit", "tiles")
 
 
@@ -38,8 +51,9 @@ def point(name):
 def samples(day):
     requests = [("Suche", "POST", "/search", {"query": query}) for queries in SEARCHES.values() for query in queries]
     requests += [("Fahrrad", "POST", "/route", {"start": point(a), "destination": point(b)}) for a, b, _ in BICYCLE]
-    requests += [("ÖPNV", "POST", "/transit", {"start": point(a), "destination": point(b), "date": day, "time": "08:00"})
-                 for a, b, _ in TRANSIT]
+    requests += [
+        ("ÖPNV", "POST", "/transit", {"start": point(a), "destination": point(b), "date": day, "time": "08:00"}) for a, b, _ in TRANSIT
+    ]
     return requests
 
 
@@ -56,8 +70,8 @@ def random_tile(rng):
 
 
 GERMANY = (47.3, 55.0, 5.9, 15.0)
-VIEW_COLUMNS, VIEW_ROWS = 4, 3     # 512-px vector tiles over a 1280 x 800 window
-BROWSER_CONNECTIONS = 6            # parallel requests of a browser to one host over HTTP/1.1
+VIEW_COLUMNS, VIEW_ROWS = 4, 3  # 512-px vector tiles over a 1280 x 800 window
+BROWSER_CONNECTIONS = 6  # parallel requests of a browser to one host over HTTP/1.1
 VIEW = "Kartenansicht (12 Kacheln, Zeit bis zur letzten)"
 
 
@@ -111,7 +125,9 @@ class Visitor:
             self.fetch("Suche", "POST", "/search", {"query": query[:length]})
             time.sleep(0.4)
         self.pause()
-        kind, method, path, body = random_transit(rng, self.day) if rng.random() < 0.4 else rng.choice([r for r in self.requests if r[0] == "Fahrrad"])
+        kind, method, path, body = (
+            random_transit(rng, self.day) if rng.random() < 0.4 else rng.choice([r for r in self.requests if r[0] == "Fahrrad"])
+        )
         self.fetch(kind, method, path, body)
         end = body["destination"]
         self.show(end["lat"], end["lon"], 13)
@@ -149,7 +165,7 @@ def web_stage(endpoint, requests, day, visitors, minutes, think):
     threads = [threading.Thread(target=person, args=(1000 * visitors + seed,)) for seed in range(visitors)]
     for thread in threads:
         thread.start()
-        time.sleep(min(0.5, 10 / visitors))    # arriving over a few seconds, not all in the same millisecond
+        time.sleep(min(0.5, 10 / visitors))  # arriving over a few seconds, not all in the same millisecond
     for thread in threads:
         thread.join()
     return results, time.time() - started, sessions[0], stop.is_set(), sent[0]
@@ -159,7 +175,12 @@ def random_transit(rng, day):
     # Transit covers only Köln–Bonn; the Germany-wide bicycle samples would only measure "outside".
     a, b = rng.sample(sorted(name for name, (lat, lon) in POINTS.items() if 50.4 <= lat <= 51.3 and 5.9 <= lon <= 7.8), 2)
     hour = rng.randint(6, 20)
-    return "ÖPNV", "POST", "/transit", {"start": point(a), "destination": point(b), "date": day, "time": f"{hour:02d}:{rng.choice((0, 15, 30, 45)):02d}"}
+    return (
+        "ÖPNV",
+        "POST",
+        "/transit",
+        {"start": point(a), "destination": point(b), "date": day, "time": f"{hour:02d}:{rng.choice((0, 15, 30, 45)):02d}"},
+    )
 
 
 class Client:
@@ -195,8 +216,10 @@ def restart_and_wait(endpoint):
     client, deadline = Client(endpoint), time.time() + 900
     while time.time() < deadline:
         # Readiness touches a route outside the samples, so the cold pass still meets cold caches for every sample.
-        ready = client.send("POST", "/search", {"query": "Köln"})[0] == 200 and client.send(
-            "POST", "/route", {"start": point("Siegburg Bf"), "destination": point("Euskirchen Bf")})[0] == 200
+        ready = (
+            client.send("POST", "/search", {"query": "Köln"})[0] == 200
+            and client.send("POST", "/route", {"start": point("Siegburg Bf"), "destination": point("Euskirchen Bf")})[0] == 200
+        )
         if ready:
             return
         time.sleep(2)
@@ -210,8 +233,9 @@ class Memory(threading.Thread):
 
     def run(self):
         while not self.stopped.is_set():
-            result = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}"],
-                                    capture_output=True, text=True)
+            result = subprocess.run(
+                ["docker", "stats", "--no-stream", "--format", "{{.Name}}\t{{.MemUsage}}\t{{.CPUPerc}}"], capture_output=True, text=True
+            )
             for line in result.stdout.splitlines():
                 name, usage, cpu = line.split("\t")
                 if name.startswith(("open-maps-app-", "open-maps-proxy-")):
@@ -240,7 +264,9 @@ def table(results):
         times = [ms for k, _, ms in results if k == kind]
         failed = sum(1 for k, status, _ in results if k == kind and (status == 0 or status >= 500))
         limited = sum(1 for k, status, _ in results if k == kind and status == 429)
-        lines.append(f"| {kind} | {len(times)} | {failed} | {limited} | {statistics.median(times):.0f} | {percentile(times, 0.95):.0f} | {max(times):.0f} |")
+        lines.append(
+            f"| {kind} | {len(times)} | {failed} | {limited} | {statistics.median(times):.0f} | {percentile(times, 0.95):.0f} | {max(times):.0f} |"
+        )
     return "\n".join(lines)
 
 
@@ -296,8 +322,10 @@ def main():
         for visitors in (int(value) for value in options.web.split(",")):
             results, elapsed, sessions, stopped, sent = web_stage(endpoint, requests, day, visitors, options.minutes, think)
             note = ", ABGEBROCHEN: mehr als 5 % Fehler" if stopped else ""
-            print(f"### {visitors} gleichzeitige Besucher, {elapsed / 60:.1f} min, {sent / elapsed:.1f} Anfragen/s, "
-                  f"{sessions} Besuche beendet{note}\n\n{table(results)}\n")
+            print(
+                f"### {visitors} gleichzeitige Besucher, {elapsed / 60:.1f} min, {sent / elapsed:.1f} Anfragen/s, "
+                f"{sessions} Besuche beendet{note}\n\n{table(results)}\n"
+            )
             if stopped:
                 break
         memory.stopped.set()
@@ -313,8 +341,10 @@ def main():
     print(f"### Erster Durchlauf ({'kalt' if options.restart else 'Caches nicht geleert'})\n\n{table(cold)}\n")
     print(f"### Zweiter Durchlauf (warm)\n\n{table(warm)}\n")
     pacing = f", je {options.pause:g} s Pause" if options.pause else ""
-    print(f"### Last: {options.workers} parallele Nutzer{pacing}, {elapsed / 60:.1f} min, {len(loaded) / elapsed:.1f} Anfragen/s"
-          f" (60 % Kacheln, davon die Hälfte weltweit, 15 % zufällige ÖPNV-Anfragen, Rest Stichproben)\n\n{table(loaded)}\n")
+    print(
+        f"### Last: {options.workers} parallele Nutzer{pacing}, {elapsed / 60:.1f} min, {len(loaded) / elapsed:.1f} Anfragen/s"
+        f" (60 % Kacheln, davon die Hälfte weltweit, 15 % zufällige ÖPNV-Anfragen, Rest Stichproben)\n\n{table(loaded)}\n"
+    )
     print_memory(memory)
 
 

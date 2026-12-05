@@ -1,4 +1,6 @@
 """Own planning endpoint. Only fixed local upstreams, no request/access logging."""
+
+import contextlib
 import hashlib
 import hmac
 import ipaddress
@@ -10,8 +12,8 @@ import secrets
 import threading
 import time
 import unicodedata
-from datetime import datetime
 import urllib.parse
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import geoip
@@ -23,12 +25,19 @@ from transit import NotPlannable, Unavailable, distance
 TILE_PATH = re.compile(r"/tiles/(\d{1,2})/(\d{1,7})/(\d{1,7})\Z")
 RELEASE_DIR = os.environ.get("RELEASE_DIR", "/release")
 STATE_DIR = os.environ.get("STATE_DIR", "/state")
-# Burst size and refill per second for one sender. Measured on the VPS (#20): about 3.4 transit plans/s saturated four
+# Burst size and refill per second for one sender. Measured on the VPS: about 3.4 transit plans/s saturated four
 # cores of the router then, so one sender gets a small share of that; a map view needs up to a few hundred tiles at once.
 # A guided connection asks for its live state about once a minute; the bucket leaves room for a few riders behind one address.
-LIMITS = {"transit": (10, 0.2), "route": (20, 0.5), "search": (60, 3.0), "place": (60, 3.0), "trips": (10, 0.1), "tiles": (600, 30.0),
-          # The app asks once when it starts without a known position (#186).
-          "locate": (10, 0.1)}
+LIMITS = {
+    "transit": (10, 0.2),
+    "route": (20, 0.5),
+    "search": (60, 3.0),
+    "place": (60, 3.0),
+    "trips": (10, 0.1),
+    "tiles": (600, 30.0),
+    # The app asks once when it starts without a known position.
+    "locate": (10, 0.1),
+}
 FORGET_AFTER = 300
 
 
@@ -36,16 +45,21 @@ def point(value):
     if not isinstance(value, dict):
         raise ValueError("point")
     lat, lon = value.get("lat"), value.get("lon")
-    if (type(lat) not in (float, int) or type(lon) not in (float, int)
-            or not math.isfinite(lat) or not math.isfinite(lon)
-            or not -90 <= lat <= 90 or not -180 <= lon <= 180):
+    if (
+        type(lat) not in (float, int)
+        or type(lon) not in (float, int)
+        or not math.isfinite(lat)
+        or not math.isfinite(lon)
+        or not -90 <= lat <= 90
+        or not -180 <= lon <= 180
+    ):
         raise ValueError("point")
     return {"lat": lat, "lon": lon}
 
 
 def transit_point(value):
     """A transit start or destination; "station": true marks a station the person chose by name, not a point on the map. "stop"
-    names the stop itself by its MOTIS id: a guided connection searched again from the stop the rider gets off at (#163)."""
+    names the stop itself by its MOTIS id: a guided connection searched again from the stop the rider gets off at."""
     location = point(value)
     station = value.get("station", False)
     if type(station) is not bool:
@@ -65,7 +79,7 @@ def route(services, release, start, destination, mode="bicycle"):
         if not release.graph("car"):
             raise NotPlannable({"error": "no_car"})
         return services.car.route(release, start, destination)
-    # Every release since #91 has a Germany-wide bicycle graph; one without it cannot be planned with (OTP is gone, #325).
+    # Every release has a Germany-wide bicycle graph; one without it cannot be planned with (OTP is gone).
     if not release.graph("bicycle"):
         raise Unavailable("bicycle")
     return services.bicycle.route(release, start, destination)
@@ -111,8 +125,12 @@ def trip_requests(body):
     requests = []
     for item in trips:
         values = [item.get(key) if isinstance(item, dict) else None for key in ("trip", "serviceDate", "from", "to")]
-        if not all(isinstance(v, str) for v in values) or not SERVICE_DATE.fullmatch(values[1]) \
-                or not TRIP_ID.fullmatch(values[0]) or not all(STOP_ID.fullmatch(v) for v in values[2:]):
+        if (
+            not all(isinstance(v, str) for v in values)
+            or not SERVICE_DATE.fullmatch(values[1])
+            or not TRIP_ID.fullmatch(values[0])
+            or not all(STOP_ID.fullmatch(v) for v in values[2:])
+        ):
             raise ValueError("trip")
         requests.append(values)
     return requests
@@ -126,8 +144,8 @@ def trip_status(release, router, trip, service_date, boarding, alighting):
 
 
 def bicycle_access(value):
-    """How the first stop is reached: on foot (None), by bicycle, which is left there ("park", Bike & Ride, #78), or also with a
-    rental bicycle, to the first stop and from the last ("rental", #78)."""
+    """How the first stop is reached: on foot (None), by bicycle, which is left there ("park", Bike & Ride), or also with a
+    rental bicycle, to the first stop and from the last ("rental")."""
     if value is None or value in ("park", "rental"):
         return value
     raise ValueError("bicycle")
@@ -160,7 +178,7 @@ def detail_text(extra, keys, limit):
 
 
 def place_details(extra):
-    """Opening hours, phone, website and wheelchair access of a place, as far as OSM has them (#170); Photon keeps only the
+    """Opening hours, phone, website and wheelchair access of a place, as far as OSM has them; Photon keeps only the
     tags data_release.PLACE_DETAIL_TAGS names. Values are checked here, so the app gets nothing it would have to distrust."""
     if not isinstance(extra, dict):
         return {}
@@ -202,8 +220,14 @@ def place(feature, labels=None):
     nameless = not properties.get("name") and label
     locality = ", ".join(dict.fromkeys(part for part in (street if nameless else None, near, town) if part and part != name)) or None
     details = place_details(properties.get("extra"))
-    return {"name": name, "locality": locality, "category": properties.get("osm_key"), "type": properties.get("osm_value"), **coordinates,
-            **({"details": details} if details else {})}
+    return {
+        "name": name,
+        "locality": locality,
+        "category": properties.get("osm_key"),
+        "type": properties.get("osm_value"),
+        **coordinates,
+        **({"details": details} if details else {}),
+    }
 
 
 def folded(text):
@@ -226,7 +250,9 @@ def category_terms(path):
     return terms, labels
 
 
-CATEGORY_TERMS, CATEGORY_LABELS = category_terms(os.environ.get("SEARCH_TERMS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "search_terms.json")))
+CATEGORY_TERMS, CATEGORY_LABELS = category_terms(
+    os.environ.get("SEARCH_TERMS", os.path.join(os.path.dirname(os.path.abspath(__file__)), "search_terms.json"))
+)
 # "Apotheke in der Nähe" asks for the same as "Apotheke"; "Cafés in Ehrenfeld" names the place to look around.
 NEARBY = re.compile(r" (?:in der nahe|in meiner nahe|in der umgebung|hier|nahebei|near me|nearby)\Z")
 # Only plain prepositions: "Café im Hof" or "Restaurant am Markt" are more likely names than "cafés in the town of Hof".
@@ -287,8 +313,19 @@ def nearby(index, categories, center):
     for reach in (0.03, 0.12):
         span = reach / math.cos(math.radians(approximate["lat"]))
         box = (approximate["lon"] - span, approximate["lat"] - reach, approximate["lon"] + span, approximate["lat"] + reach)
-        found = photon(index, {"include": ",".join(categories), **approximate, "zoom": 16, "location_bias_scale": 0, "limit": 40,
-                        "lang": "de", "bbox": ",".join(f"{value:.4f}" for value in box)}, CATEGORY_LABELS)
+        found = photon(
+            index,
+            {
+                "include": ",".join(categories),
+                **approximate,
+                "zoom": 16,
+                "location_bias_scale": 0,
+                "limit": 40,
+                "lang": "de",
+                "bbox": ",".join(f"{value:.4f}" for value in box),
+            },
+            CATEGORY_LABELS,
+        )
         # The wider box holds everything the narrower one did, so its answer replaces the first.
         places = distinct(sorted(found, key=lambda hit: distance(center, hit)), 50)[:8] or places
         if len(places) >= 3:
@@ -297,8 +334,17 @@ def nearby(index, categories, center):
 
 
 # Stops, platforms and their lifts carry the town in their name ("Oper Köln") without being the place that is meant.
-STOP_PARTS = {("highway", "bus_stop"), ("highway", "platform"), ("highway", "elevator"), ("railway", "platform"), ("railway", "tram_stop"),
-              ("railway", "subway_entrance"), ("railway", "stop"), ("public_transport", "platform"), ("public_transport", "stop_position")}
+STOP_PARTS = {
+    ("highway", "bus_stop"),
+    ("highway", "platform"),
+    ("highway", "elevator"),
+    ("railway", "platform"),
+    ("railway", "tram_stop"),
+    ("railway", "subway_entrance"),
+    ("railway", "stop"),
+    ("public_transport", "platform"),
+    ("public_transport", "stop_position"),
+}
 # Small words of town names that never start the town's own adjective ("Frankfurt am Main", "Bad Honnef").
 TOWN_FILLERS = {"am", "an", "der", "im", "in", "bei", "ob", "vor", "bad", "st", "sankt"}
 
@@ -322,7 +368,7 @@ def town_landmark(index, text, near, features, parameters):
     """The town's own place of that name for a single word, or None: in Köln "Dom" means the Kölner Dom and "Zoo" the Kölner Zoo.
 
     Photon ranks a place named exactly like the word (kiosk "Dom") far above "Kölner Dom", which then misses the list even with
-    40 hits; with the town added it comes first (#180). The town is the one of the closest hit, so Photon learns nothing new
+    40 hits; with the town added it comes first. The town is the one of the closest hit, so Photon learns nothing new
     about the user."""
     query = words(text)
     if len(query) != 1 or len(query[0]) < 3 or any(char.isdigit() for char in query[0]):
@@ -372,7 +418,9 @@ def search(index, text, near=None):
         categories, where = request
         if where:
             # The place's own coordinates are public; only the user's position is withheld beyond about a kilometre.
-            found = photon(index, {"q": where, "limit": 1, "lang": "de", "layer": AROUND_LAYERS, **({**rounded(near), "zoom": 12} if near else {})})
+            found = photon(
+                index, {"q": where, "limit": 1, "lang": "de", "layer": AROUND_LAYERS, **({**rounded(near), "zoom": 12} if near else {})}
+            )
             center = found[0] if found else None
         else:
             center = near
@@ -397,8 +445,19 @@ def place_at(index, name, near):
     reach = 0.001
     span = reach / math.cos(math.radians(near["lat"]))
     box = (near["lon"] - span, near["lat"] - reach, near["lon"] + span, near["lat"] + reach)
-    found = photon(index, {"q": name, "lat": round(near["lat"], 3), "lon": round(near["lon"], 3), "zoom": 18, "location_bias_scale": 0, "limit": 10,
-                    "lang": "de", "bbox": ",".join(f"{value:.4f}" for value in box)})
+    found = photon(
+        index,
+        {
+            "q": name,
+            "lat": round(near["lat"], 3),
+            "lon": round(near["lon"], 3),
+            "zoom": 18,
+            "location_bias_scale": 0,
+            "limit": 10,
+            "lang": "de",
+            "bbox": ",".join(f"{value:.4f}" for value in box),
+        },
+    )
     wanted = folded(name)
     matches = [hit for hit in found if folded(hit["name"]) == wanted and distance(hit, near) <= 120]
     if not matches:
@@ -466,7 +525,7 @@ GEOIP = geoip.Table()
 
 
 def rough_place(forwarded):
-    """The city of the address the TLS proxy saw (#186), or None. Only that address is looked up, never one a client names,
+    """The city of the address the TLS proxy saw, or None. Only that address is looked up, never one a client names,
     so the gateway is no lookup service for other addresses. Nothing about it is kept."""
     if not forwarded:
         return None
@@ -475,7 +534,7 @@ def rough_place(forwarded):
 
 
 class Handler(BaseHTTPRequestHandler):
-    # Seconds a connection may stay silent while the gateway reads a request or writes its answer (#321). Without it a
+    # Seconds a connection may stay silent while the gateway reads a request or writes its answer. Without it a
     # request that announces a body and never sends it holds its thread for good, and every connection gets one.
     timeout = 15
 
@@ -495,10 +554,8 @@ class Handler(BaseHTTPRequestHandler):
         for name, value in headers:
             self.send_header(name, value)
         self.end_headers()
-        try:
+        with contextlib.suppress(BrokenPipeError, ConnectionResetError):
             self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
 
     def limited(self, kind):
         """Only the TLS proxy sets X-Forwarded-For; without it the request came from the server itself (loopback port)."""
@@ -554,8 +611,13 @@ class Handler(BaseHTTPRequestHandler):
         return body
 
     def do_POST(self):
-        handler = {"/route": self.post_route, "/search": self.post_search, "/place": self.post_place, "/transit": self.post_transit,
-                   "/trips": self.post_trips}.get(self.path)
+        handler = {
+            "/route": self.post_route,
+            "/search": self.post_search,
+            "/place": self.post_place,
+            "/transit": self.post_transit,
+            "/trips": self.post_trips,
+        }.get(self.path)
         if not handler:
             self.respond(404, {"error": "not_found"})
             return
@@ -599,8 +661,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             services = self.server.services
-            self.respond(200, transit.plan(self.server.release(), services.transit, services.realtime.fresh(), start, destination, date, time,
-                                           latest_arrival, bicycle, regional))
+            self.respond(
+                200,
+                transit.plan(
+                    self.server.release(),
+                    services.transit,
+                    services.realtime.fresh(),
+                    start,
+                    destination,
+                    date,
+                    time,
+                    latest_arrival,
+                    bicycle,
+                    regional,
+                ),
+            )
         except NotPlannable as reason:
             self.respond(422, reason.body)
         except Exception:
@@ -615,7 +690,10 @@ class Handler(BaseHTTPRequestHandler):
         try:
             release = self.server.release()
             services = self.server.services
-            self.respond(200, {"live": services.realtime.fresh(), "trips": [trip_status(release, services.transit, *request) for request in requests]})
+            self.respond(
+                200,
+                {"live": services.realtime.fresh(), "trips": [trip_status(release, services.transit, *request) for request in requests]},
+            )
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 
@@ -630,7 +708,6 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(200, {"places": search(self.server.services.search, text, near)})
         except Exception:
             self.respond(502, {"error": "search_unavailable"})
-
 
     def post_place(self, body):
         try:
@@ -647,8 +724,8 @@ class Handler(BaseHTTPRequestHandler):
 
 class Server(ThreadingHTTPServer):
     def __init__(self, address, handler, release=lambda: Release.load(RELEASE_DIR), services=None):
-        """release gives the active release; each request calls it once and plans with that one only (#326). services are the own
-        services behind the gateway (#327); without them those of the Compose stack."""
+        """release gives the active release; each request calls it once and plans with that one only. services are the own
+        services behind the gateway; without them those of the Compose stack."""
         super().__init__(address, handler)
         self.release, self.services = release, services or Services.of()
 

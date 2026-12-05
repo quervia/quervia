@@ -7,35 +7,39 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlin.math.pow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdate
 import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.gestures.MoveGestureDetector
 import org.maplibre.android.gestures.RotateGestureDetector
 import org.maplibre.android.gestures.ShoveGestureDetector
 import org.maplibre.android.gestures.StandardScaleGestureDetector
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.layers.PropertyFactory.*
+import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.android.style.sources.VectorSource
 import org.maplibre.geojson.Feature
@@ -43,23 +47,33 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.pow
 
 /**
  * How far, in pixels, controls cover the map from its top and bottom edge: the search card with its chips above,
  * the sheet with the map attribution and the button to the own position below. Framing keeps start and destination
- * with their symbols between them. Across, the map beside the column also runs under the navigation buttons on its [right] (#264).
+ * with their symbols between them. Across, the map beside the column also runs under the navigation buttons on its [right].
  */
 data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f)
 
 @Composable
-fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -> Unit = {},
-             cover: MapCover? = null, onRecentered: (Int) -> Unit = {}, follow: Boolean = true, onGesture: () -> Unit = {},
-             onPlace: ((String, MapPoint) -> Unit)? = null, placeCover: MapCover? = null, onTouched: () -> Unit = {}, strip: Boolean = false,
-             trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner") {
+fun RouteMap(
+    styleJson: String,
+    state: PlannerState,
+    onPoint: (MapPoint) -> Unit,
+    modifier: Modifier = Modifier,
+    onCenter: (MapPoint) -> Unit = {},
+    cover: MapCover? = null,
+    onRecentered: (Int) -> Unit = {},
+    follow: Boolean = true,
+    onGesture: () -> Unit = {},
+    onPlace: ((String, MapPoint) -> Unit)? = null,
+    placeCover: MapCover? = null,
+    onTouched: () -> Unit = {},
+    strip: Boolean = false,
+    trip: Boolean = false,
+    frameKey: Int = 0,
+    saveKey: String = "planner"
+) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val latestState by rememberUpdatedState(state)
@@ -72,18 +86,18 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
     val latestOnTouched by rememberUpdatedState(onTouched)
     val navigating = state.navigation != null
     val latestNavigating by rememberUpdatedState(navigating)
-    // Saved under fixed keys: across (#264) the map sits elsewhere in the tree than upright, and a rotation must still find its camera.
+    // Saved under fixed keys: across the map sits elsewhere in the tree than upright, and a rotation must still find its camera.
     var camera by rememberSaveable(key = "$saveKey.camera") { mutableStateOf(doubleArrayOf(50.94, 6.96, 12.4, 0.0, 0.0)) }
     // Saved across recreation so a rotation does not undo the user's own panning.
     var framed by rememberSaveable(key = "$saveKey.framed") { mutableStateOf(0) }
-    // The map's size as the strip above the connections (#209), until the large map has framed the route anew.
+    // The map's size as the strip above the connections, until the large map has framed the route anew.
     var stripSize by rememberSaveable(key = "$saveKey.strip") { mutableStateOf(0) }
     val latestStrip by rememberUpdatedState(strip)
-    // The map over the chosen trip (#211) fills with the trip, as the large map does with a route; the strip above the list only keeps it in view.
+    // The map over the chosen trip fills with the trip, as the large map does with a route; the strip above the list only keeps it in view.
     val latestTrip by rememberUpdatedState(trip)
-    // Set by the user's first own move of the map; from then on the first view no longer follows their position (#186).
+    // Set by the user's first own move of the map; from then on the first view no longer follows their position.
     var touched by rememberSaveable(key = "$saveKey.touched") { mutableStateOf(false) }
-    // The place view's point the map was last moved to (#172), so a recreated map does not move to it again.
+    // The place view's point the map was last moved to, so a recreated map does not move to it again.
     var shownPlace by rememberSaveable(key = "$saveKey.shownPlace") { mutableStateOf<String?>(null) }
     val density = LocalDensity.current.density
     val colors = OpenMaps.colors
@@ -95,15 +109,16 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
         MapView(context).also { it.onCreate(null) }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    // The planning shows the map as a strip above the connections or over the full height (#209); a new size frames again.
+    // The planning shows the map as a strip above the connections or over the full height; a new size frames again.
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
-    // Where the first view (#186) left the camera, or where it opened; anything else that moves it ends the first view.
+    // Where the first view left the camera, or where it opened; anything else that moves it ends the first view.
     var startCamera by remember { mutableStateOf<CameraPosition?>(null) }
     // The position and zoom of a first view that shows the ring of five minutes on foot, as long as nothing else moved the map.
     var ringStart by rememberSaveable(key = "$saveKey.ringStart") { mutableStateOf<DoubleArray?>(null) }
-    // Where the ring does not fit even at zoom 14 above and below, its label "5 Min." stands at its side instead (#264).
+    // Where the ring does not fit even at zoom 14 above and below, its label "5 Min." stands at its side instead.
     var ringLabelSide by rememberSaveable(key = "$saveKey.ringLabelSide") { mutableStateOf(false) }
     val latestRingLabelSide by rememberUpdatedState(ringLabelSide)
+
     // The free part of the map once the controls around it have been measured; the whole map if they never are.
     suspend fun freeMap(): MapCover? = withTimeoutOrNull(2_000) { snapshotFlow { latestCover }.filterNotNull().first() }
     var readyStyle by remember { mutableStateOf<Style?>(null) }
@@ -112,7 +127,13 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
         // Framing leaves a padding in the camera, so its target is the middle of the free area, not of the view.
         // The padding is not restored, so the point in the middle of the view is kept: the map looks the same after recreation.
         val padded = position.padding?.any { it != 0.0 } == true && view.width > 0 && view.height > 0
-        val target = if (padded) loaded.projection.fromScreenLocation(PointF(view.width / 2f, view.height / 2f)) else position.target ?: return
+        val target = if (padded) {
+            loaded.projection.fromScreenLocation(
+                PointF(view.width / 2f, view.height / 2f)
+            )
+        } else {
+            position.target ?: return
+        }
         camera = doubleArrayOf(target.latitude, target.longitude, position.zoom, position.tilt, position.bearing)
     }
     DisposableEffect(view, owner) {
@@ -122,67 +143,90 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
             when (event) {
                 Lifecycle.Event.ON_START -> view.onStart()
                 Lifecycle.Event.ON_RESUME -> view.onResume()
-                Lifecycle.Event.ON_PAUSE -> { map?.let(::saveCamera); view.onPause() }
+                Lifecycle.Event.ON_PAUSE -> {
+                    map?.let(::saveCamera)
+                    view.onPause()
+                }
                 Lifecycle.Event.ON_STOP -> view.onStop()
                 else -> Unit
             }
         }
         owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer); view.onPause(); view.onStop(); view.onDestroy() }
-    }
-    AndroidView(factory = {
-        view.apply {
-            getMapAsync { loaded ->
-                loaded.uiSettings.isAttributionEnabled = false // Attribution is persistently visible in Compose.
-                loaded.uiSettings.isLogoEnabled = false
-                loaded.cameraPosition = CameraPosition.Builder()
-                    .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
-                startCamera = loaded.cameraPosition
-                loaded.addOnCameraIdleListener {
-                    saveCamera(loaded)
-                    loaded.cameraPosition.target?.let { latestOnCenter(MapPoint(it.latitude, it.longitude)) }
-                }
-                loaded.addOnMapClickListener { point ->
-                    // A named place symbol under the finger opens the place view (#170); anywhere else the point is taken as before.
-                    val place = latestOnPlace?.let { tappedPlace(loaded, point, density) }
-                    if (place != null) latestOnPlace?.invoke(place.first, place.second) else latestOnPoint(MapPoint(point.latitude, point.longitude))
-                    true
-                }
-                // Only the user's own finger counts. The gesture listeners are told directly: the camera's "move started" is
-                // dropped while a following animation runs, and with a fix every second one nearly always does (#161).
-                val gesture = {
-                    if (!touched) { touched = true; latestOnTouched() }
-                    if (latestNavigating) latestOnGesture()
-                }
-                // Restored after the app was ended in the background: the user had moved the map before.
-                if (touched) latestOnTouched()
-                loaded.addOnMoveListener(object : MapLibreMap.OnMoveListener {
-                    override fun onMoveBegin(detector: MoveGestureDetector) = gesture()
-                    override fun onMove(detector: MoveGestureDetector) = Unit
-                    override fun onMoveEnd(detector: MoveGestureDetector) = Unit
-                })
-                loaded.addOnScaleListener(object : MapLibreMap.OnScaleListener {
-                    override fun onScaleBegin(detector: StandardScaleGestureDetector) = gesture()
-                    override fun onScale(detector: StandardScaleGestureDetector) = Unit
-                    override fun onScaleEnd(detector: StandardScaleGestureDetector) = Unit
-                })
-                loaded.addOnRotateListener(object : MapLibreMap.OnRotateListener {
-                    override fun onRotateBegin(detector: RotateGestureDetector) = gesture()
-                    override fun onRotate(detector: RotateGestureDetector) = Unit
-                    override fun onRotateEnd(detector: RotateGestureDetector) = Unit
-                })
-                loaded.addOnShoveListener(object : MapLibreMap.OnShoveListener {
-                    override fun onShoveBegin(detector: ShoveGestureDetector) = gesture()
-                    override fun onShove(detector: ShoveGestureDetector) = Unit
-                    override fun onShoveEnd(detector: ShoveGestureDetector) = Unit
-                })
-                // Double tap and quick zoom have no listener of their own.
-                loaded.addOnCameraMoveStartedListener { reason -> if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gesture() }
-                map = loaded
-            }
+        onDispose {
+            owner.lifecycle.removeObserver(observer)
+            view.onPause()
+            view.onStop()
+            view.onDestroy()
         }
-    }, modifier = modifier.onSizeChanged { mapSize = it }.semantics { contentDescription = if (readyStyle != null) "Karte bereit" else "Karte lädt" })
-    // The start map (#207) shows the stops in walking distance of a precise position until a destination is chosen; the circle
+    }
+    AndroidView(
+        factory = {
+            view.apply {
+                getMapAsync { loaded ->
+                    loaded.uiSettings.isAttributionEnabled = false // Attribution is persistently visible in Compose.
+                    loaded.uiSettings.isLogoEnabled = false
+                    loaded.cameraPosition = CameraPosition.Builder()
+                        .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
+                    startCamera = loaded.cameraPosition
+                    loaded.addOnCameraIdleListener {
+                        saveCamera(loaded)
+                        loaded.cameraPosition.target?.let { latestOnCenter(MapPoint(it.latitude, it.longitude)) }
+                    }
+                    loaded.addOnMapClickListener { point ->
+                        // A named place symbol under the finger opens the place view; anywhere else the point is taken as before.
+                        val place = latestOnPlace?.let { tappedPlace(loaded, point, density) }
+                        if (place != null) {
+                            latestOnPlace?.invoke(
+                                place.first,
+                                place.second
+                            )
+                        } else {
+                            latestOnPoint(MapPoint(point.latitude, point.longitude))
+                        }
+                        true
+                    }
+                    // Only the user's own finger counts. The gesture listeners are told directly: the camera's "move started" is
+                    // dropped while a following animation runs, and with a fix every second one nearly always does.
+                    val gesture = {
+                        if (!touched) {
+                            touched = true
+                            latestOnTouched()
+                        }
+                        if (latestNavigating) latestOnGesture()
+                    }
+                    // Restored after the app was ended in the background: the user had moved the map before.
+                    if (touched) latestOnTouched()
+                    loaded.addOnMoveListener(object : MapLibreMap.OnMoveListener {
+                        override fun onMoveBegin(detector: MoveGestureDetector) = gesture()
+                        override fun onMove(detector: MoveGestureDetector) = Unit
+                        override fun onMoveEnd(detector: MoveGestureDetector) = Unit
+                    })
+                    loaded.addOnScaleListener(object : MapLibreMap.OnScaleListener {
+                        override fun onScaleBegin(detector: StandardScaleGestureDetector) = gesture()
+                        override fun onScale(detector: StandardScaleGestureDetector) = Unit
+                        override fun onScaleEnd(detector: StandardScaleGestureDetector) = Unit
+                    })
+                    loaded.addOnRotateListener(object : MapLibreMap.OnRotateListener {
+                        override fun onRotateBegin(detector: RotateGestureDetector) = gesture()
+                        override fun onRotate(detector: RotateGestureDetector) = Unit
+                        override fun onRotateEnd(detector: RotateGestureDetector) = Unit
+                    })
+                    loaded.addOnShoveListener(object : MapLibreMap.OnShoveListener {
+                        override fun onShoveBegin(detector: ShoveGestureDetector) = gesture()
+                        override fun onShove(detector: ShoveGestureDetector) = Unit
+                        override fun onShoveEnd(detector: ShoveGestureDetector) = Unit
+                    })
+                    // Double tap and quick zoom have no listener of their own.
+                    loaded.addOnCameraMoveStartedListener { reason -> if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gesture() }
+                    map = loaded
+                }
+            }
+        },
+        modifier = modifier.onSizeChanged {
+            mapSize = it
+        }.semantics { contentDescription = if (readyStyle != null) "Karte bereit" else "Karte lädt" }
+    )
+    // The start map shows the stops in walking distance of a precise position until a destination is chosen; the circle
     // moves only after the user walked a bit, so a fix every second does not refilter the map.
     val startMap = state.destination == null && !navigating
     val precise = state.position?.takeUnless { it.approximate }?.point
@@ -212,85 +256,183 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
     LaunchedEffect(map, themedStyle) {
         readyStyle = null
         val symbols = Style.Builder().fromJson(themedStyle)
-        PoiKind.entries.forEach { symbols.withImage(it.image, poiSymbol(it, context.resources.displayMetrics.densityDpi, dark = colors.dark)) }
+        PoiKind.entries.forEach {
+            symbols.withImage(
+                it.image,
+                poiSymbol(it, context.resources.displayMetrics.densityDpi, dark = colors.dark)
+            )
+        }
         symbols.withImage(STOP_IMAGE, stopSymbol(context.resources.displayMetrics.densityDpi, dark = colors.dark))
-        symbols.withImage(RIDER_ARROW, riderArrow(context.resources.displayMetrics.densityDpi, colors.accent.toArgb(), colors.surface.toArgb()))
+        symbols.withImage(
+            RIDER_ARROW,
+            riderArrow(context.resources.displayMetrics.densityDpi, colors.accent.toArgb(), colors.surface.toArgb())
+        )
         symbols.withImage(DOT_ROOM, dotRoom(context.resources.displayMetrics.densityDpi))
         map?.setStyle(symbols) { style ->
-            // The five-minute ring around the own position on the start map (#207), below everything the app draws on the map.
+            // The five-minute ring around the own position on the start map, below everything the app draws on the map.
             style.addSource(GeoJsonSource(WALK_RING, FeatureCollection.fromFeatures(emptyArray<Feature>())))
-            style.addLayer(LineLayer(WALK_RING, WALK_RING).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Polygon")))
-                .withProperties(lineColor(accent), lineWidth(1.5f), lineOpacity(.35f)))
-            style.addLayer(SymbolLayer(WALK_RING_LABEL, WALK_RING).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point")))
-                .withProperties(textField(WALK_RING_TEXT), textFont(arrayOf("Noto Sans Regular")), textSize(11f),
-                    textColor(colors.muted.toArgb()), textHaloColor(colors.ground.toArgb()), textHaloWidth(1.5f),
-                    textAnchor(Expression.get(RING_LABEL_ANCHOR)),
-                    textOffset(Expression.match(Expression.get(RING_LABEL_ANCHOR), Expression.literal("left"), Expression.literal(arrayOf(.4f, 0f)),
-                        Expression.literal(arrayOf(0f, .3f))))))
-            // The route with its stops and transfers lies below the map's names (#284): a name keeps its letters over the route, while
-            // start, destination and the own position stay on top of everything and the names move aside for them (#280).
+            style.addLayer(
+                LineLayer(WALK_RING, WALK_RING).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Polygon")))
+                    .withProperties(lineColor(accent), lineWidth(1.5f), lineOpacity(.35f))
+            )
+            style.addLayer(
+                SymbolLayer(WALK_RING_LABEL, WALK_RING).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point")))
+                    .withProperties(
+                        textField(WALK_RING_TEXT),
+                        textFont(arrayOf("Noto Sans Regular")),
+                        textSize(11f),
+                        textColor(colors.muted.toArgb()),
+                        textHaloColor(colors.ground.toArgb()),
+                        textHaloWidth(1.5f),
+                        textAnchor(Expression.get(RING_LABEL_ANCHOR)),
+                        textOffset(
+                            Expression.match(
+                                Expression.get(RING_LABEL_ANCHOR),
+                                Expression.literal("left"),
+                                Expression.literal(arrayOf(.4f, 0f)),
+                                Expression.literal(arrayOf(0f, .3f))
+                            )
+                        )
+                    )
+            )
+            // The route with its stops and transfers lies below the map's names: a name keeps its letters over the route, while
+            // start, destination and the own position stay on top of everything and the names move aside for them.
             val names = style.layers.firstOrNull { it is SymbolLayer }?.id
             fun underNames(layer: org.maplibre.android.style.layers.Layer) = if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
             style.addSource(GeoJsonSource("route", FeatureCollection.fromFeatures(emptyArray<Feature>())))
             // Same source for both modes: rides solid, walking legs of the opened connection dashed. A ride is drawn in its line
-            // colour (#208), a light one with a fine edge as its casing; the bicycle and car route in ink.
-            // A ride gone for sure in the guidance and what comes after it are as pale as on the line band (#301).
+            // colour, a light one with a fine edge as its casing; the bicycle and car route in ink.
+            // A ride gone for sure in the guidance and what comes after it are as pale as on the line band.
             val rides = Expression.eq(Expression.get("walk"), false)
             val opacity = lineOpacity(Expression.get(OPACITY))
-            underNames(LineLayer("route-casing", "route").withFilter(rides)
-                .withProperties(lineColor(Expression.toColor(Expression.get("casing"))), lineWidth(10f), lineCap("round"), lineJoin("round"), opacity))
-            underNames(LineLayer("bicycle-route", "route").withFilter(rides)
-                .withProperties(lineColor(Expression.toColor(Expression.get("color"))), lineWidth(6f), lineCap("round"), lineJoin("round"), opacity))
-            // A transfer (#211): a white capsule edged in ink from where one ride is left to where the next is boarded, the walk
+            underNames(
+                LineLayer("route-casing", "route").withFilter(rides)
+                    .withProperties(
+                        lineColor(Expression.toColor(Expression.get("casing"))),
+                        lineWidth(10f),
+                        lineCap("round"),
+                        lineJoin("round"),
+                        opacity
+                    )
+            )
+            underNames(
+                LineLayer("bicycle-route", "route").withFilter(rides)
+                    .withProperties(
+                        lineColor(Expression.toColor(Expression.get("color"))),
+                        lineWidth(6f),
+                        lineCap("round"),
+                        lineJoin("round"),
+                        opacity
+                    )
+            )
+            // A transfer: a white capsule edged in ink from where one ride is left to where the next is boarded, the walk
             // between them dotted inside it; at one and the same stop a ring of the capsule's size.
             style.addSource(GeoJsonSource(TRANSFERS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
             val capsule = Expression.eq(Expression.geometryType(), Expression.literal("LineString"))
-            underNames(LineLayer("transfer-casing", TRANSFERS).withFilter(capsule)
-                .withProperties(lineColor(colors.text.toArgb()), lineWidth(16f), lineCap("round"), lineJoin("round")))
-            underNames(LineLayer("transfer", TRANSFERS).withFilter(capsule)
-                .withProperties(lineColor(colors.surface.toArgb()), lineWidth(12f), lineCap("round"), lineJoin("round")))
-            underNames(CircleLayer("transfer-stop", TRANSFERS).withFilter(Expression.not(capsule))
-                .withProperties(circleRadius(6f), circleColor(colors.surface.toArgb()), circleStrokeColor(colors.text.toArgb()), circleStrokeWidth(2f)))
-            underNames(LineLayer("walk-route", "route").withFilter(Expression.eq(Expression.get("walk"), true))
-                .withProperties(lineColor(accent), lineWidth(4f), lineDasharray(arrayOf(1.5f, 1.5f)), opacity))
-            // Where a ride is boarded or left: a white dot ringed in its line colour, as in the line band of the trip (#211).
+            underNames(
+                LineLayer("transfer-casing", TRANSFERS).withFilter(capsule)
+                    .withProperties(lineColor(colors.text.toArgb()), lineWidth(16f), lineCap("round"), lineJoin("round"))
+            )
+            underNames(
+                LineLayer("transfer", TRANSFERS).withFilter(capsule)
+                    .withProperties(lineColor(colors.surface.toArgb()), lineWidth(12f), lineCap("round"), lineJoin("round"))
+            )
+            underNames(
+                CircleLayer("transfer-stop", TRANSFERS).withFilter(Expression.not(capsule))
+                    .withProperties(
+                        circleRadius(6f),
+                        circleColor(colors.surface.toArgb()),
+                        circleStrokeColor(colors.text.toArgb()),
+                        circleStrokeWidth(2f)
+                    )
+            )
+            underNames(
+                LineLayer("walk-route", "route").withFilter(Expression.eq(Expression.get("walk"), true))
+                    .withProperties(lineColor(accent), lineWidth(4f), lineDasharray(arrayOf(1.5f, 1.5f)), opacity)
+            )
+            // Where a ride is boarded or left: a white dot ringed in its line colour, as in the line band of the trip.
             style.addSource(GeoJsonSource(RIDE_STOPS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
-            underNames(CircleLayer(RIDE_STOPS, RIDE_STOPS).withProperties(circleRadius(4.5f), circleColor(colors.surface.toArgb()),
-                circleStrokeColor(Expression.toColor(Expression.get("color"))), circleStrokeWidth(2.5f)))
+            underNames(
+                CircleLayer(RIDE_STOPS, RIDE_STOPS).withProperties(
+                    circleRadius(4.5f),
+                    circleColor(colors.surface.toArgb()),
+                    circleStrokeColor(Expression.toColor(Expression.get("color"))),
+                    circleStrokeWidth(2.5f)
+                )
+            )
             style.addSource(GeoJsonSource("points", FeatureCollection.fromFeatures(emptyArray<Feature>())))
             // Same symbols as the search fields: the start a hollow ring, the destination a filled dot.
             val start = Expression.eq(Expression.get("kind"), Expression.literal(PointKind.START.key))
-            style.addLayer(CircleLayer("endpoints", "points").withProperties(circleRadius(7f),
-                circleColor(Expression.switchCase(start, Expression.color(colors.surface.toArgb()), Expression.color(colors.accent.toArgb()))),
-                circleStrokeColor(Expression.switchCase(start, Expression.color(colors.accent.toArgb()), Expression.color(colors.surface.toArgb()))),
-                circleStrokeWidth(Expression.switchCase(start, Expression.literal(3f), Expression.literal(2f)))))
-            // The place view's place (#172): a soft halo around a symbol drawn like the field it is opened for.
+            style.addLayer(
+                CircleLayer("endpoints", "points").withProperties(
+                    circleRadius(7f),
+                    circleColor(
+                        Expression.switchCase(start, Expression.color(colors.surface.toArgb()), Expression.color(colors.accent.toArgb()))
+                    ),
+                    circleStrokeColor(
+                        Expression.switchCase(start, Expression.color(colors.accent.toArgb()), Expression.color(colors.surface.toArgb()))
+                    ),
+                    circleStrokeWidth(Expression.switchCase(start, Expression.literal(3f), Expression.literal(2f)))
+                )
+            )
+            // The place view's place: a soft halo around a symbol drawn like the field it is opened for.
             style.addSource(GeoJsonSource("place", FeatureCollection.fromFeatures(emptyArray<Feature>())))
             val placeStart = Expression.eq(Expression.get("kind"), Expression.literal(PointKind.START.key))
             style.addLayer(CircleLayer("place-halo", "place").withProperties(circleRadius(18f), circleColor(accent), circleOpacity(.22f)))
-            style.addLayer(CircleLayer("place", "place").withProperties(circleRadius(8f),
-                circleColor(Expression.switchCase(placeStart, Expression.color(colors.surface.toArgb()), Expression.color(colors.accent.toArgb()))),
-                circleStrokeColor(Expression.switchCase(placeStart, Expression.color(colors.accent.toArgb()), Expression.color(colors.surface.toArgb()))),
-                circleStrokeWidth(Expression.switchCase(placeStart, Expression.literal(3f), Expression.literal(2f)))))
+            style.addLayer(
+                CircleLayer("place", "place").withProperties(
+                    circleRadius(8f),
+                    circleColor(
+                        Expression.switchCase(
+                            placeStart,
+                            Expression.color(colors.surface.toArgb()),
+                            Expression.color(colors.accent.toArgb())
+                        )
+                    ),
+                    circleStrokeColor(
+                        Expression.switchCase(
+                            placeStart,
+                            Expression.color(colors.accent.toArgb()),
+                            Expression.color(colors.surface.toArgb())
+                        )
+                    ),
+                    circleStrokeWidth(Expression.switchCase(placeStart, Expression.literal(3f), Expression.literal(2f)))
+                )
+            )
             style.addSource(GeoJsonSource("accuracy", FeatureCollection.fromFeatures(emptyArray<Feature>())))
             style.addLayer(FillLayer("accuracy", "accuracy").withProperties(fillColor(accent), fillOpacity(.12f), fillOutlineColor(accent)))
             style.addSource(GeoJsonSource("rider", FeatureCollection.fromFeatures(emptyArray<Feature>())))
             // The halo lies flat on the tilted map like the arrow; on the flat planning map it is the same circle as before.
-            style.addLayer(CircleLayer("rider-halo", "rider").withProperties(circleRadius(20f), circleColor(accent), circleOpacity(.2f),
-                circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP)))
-            // With a direction of travel the rider is an arrow turned to it (#229), flat on the map, so it keeps pointing the way
+            style.addLayer(
+                CircleLayer("rider-halo", "rider").withProperties(
+                    circleRadius(20f),
+                    circleColor(accent),
+                    circleOpacity(.2f),
+                    circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP)
+                )
+            )
+            // With a direction of travel the rider is an arrow turned to it, flat on the map, so it keeps pointing the way
             // of travel when the user turns the map; without one a dot.
             val turned = Expression.has(HEADING)
-            style.addLayer(CircleLayer("rider", "rider").withFilter(Expression.not(turned))
-                .withProperties(circleRadius(9f), circleColor(accent), circleStrokeColor(casing), circleStrokeWidth(3f)))
-            style.addLayer(SymbolLayer(RIDER_ARROW, "rider").withFilter(turned).withProperties(iconImage(RIDER_ARROW),
-                iconRotate(Expression.toNumber(Expression.get(HEADING))), iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
-                iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP), iconAllowOverlap(true), iconIgnorePlacement(true)))
-            // Room for start, destination and the own position among the map's names (#280): an empty symbol of the dot's size,
+            style.addLayer(
+                CircleLayer("rider", "rider").withFilter(Expression.not(turned))
+                    .withProperties(circleRadius(9f), circleColor(accent), circleStrokeColor(casing), circleStrokeWidth(3f))
+            )
+            style.addLayer(
+                SymbolLayer(RIDER_ARROW, "rider").withFilter(turned).withProperties(
+                    iconImage(RIDER_ARROW),
+                    iconRotate(Expression.toNumber(Expression.get(HEADING))),
+                    iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                    iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
+                    iconAllowOverlap(true),
+                    iconIgnorePlacement(true)
+                )
+            )
+            // Room for start, destination and the own position among the map's names: an empty symbol of the dot's size,
             // placed before the names, which lie below it, so a town's name moves beside the dot or yields instead of being cut by it.
             style.addLayer(SymbolLayer(ENDPOINTS_ROOM, "points").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
             style.addLayer(SymbolLayer(RIDER_ROOM, "rider").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
-            // While a route is followed the map is quiet (#282): place symbols only once zoomed far in, as in the car; stops stay.
+            // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             updateMap(style, latestState, colors)
             updatePlace(style, latestState.placeView)
@@ -308,18 +450,33 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
     val arrow = state.navigation?.heading?.takeIf { position == null }
     LaunchedEffect(readyStyle, dot, position, arrow) {
         val style = readyStyle ?: return@LaunchedEffect
-        style.getSourceAs<GeoJsonSource>("rider")?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(dot).map {
-            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).apply { if (arrow != null) addNumberProperty(HEADING, arrow) }
-        }.toTypedArray()))
-        val area = position?.let { fix -> fix.accuracyMeters?.takeIf { it.isFinite() && it > 0f }?.let { accuracyCircle(fix.point, it.toDouble()) } }
-        style.getSourceAs<GeoJsonSource>("accuracy")?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(area).map(Feature::fromGeometry).toTypedArray()))
+        style.getSourceAs<GeoJsonSource>("rider")?.setGeoJson(
+            FeatureCollection.fromFeatures(
+                listOfNotNull(dot).map {
+                    Feature.fromGeometry(
+                        Point.fromLngLat(it.longitude, it.latitude)
+                    ).apply { if (arrow != null) addNumberProperty(HEADING, arrow) }
+                }.toTypedArray()
+            )
+        )
+        val area = position?.let { fix ->
+            fix.accuracyMeters?.takeIf {
+                it.isFinite() && it > 0f
+            }?.let { accuracyCircle(fix.point, it.toDouble()) }
+        }
+        style.getSourceAs<GeoJsonSource>(
+            "accuracy"
+        )?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(area).map(Feature::fromGeometry).toTypedArray()))
     }
     val placeView = state.placeView
     LaunchedEffect(readyStyle, placeView?.place?.point, placeView?.target) { readyStyle?.let { updatePlace(it, placeView) } }
-    // A place opened from the search may lie anywhere; the map moves to it once, unless it is already on free map (#172).
+    // A place opened from the search may lie anywhere; the map moves to it once, unless it is already on free map.
     val placePoint = placeView?.place?.point
     LaunchedEffect(map, placePoint, placeCover) {
-        if (placePoint == null) { shownPlace = null; return@LaunchedEffect }
+        if (placePoint == null) {
+            shownPlace = null
+            return@LaunchedEffect
+        }
         val loaded = map ?: return@LaunchedEffect
         // Waits until the place card has been measured, so the place does not end up under it.
         val free = placeCover ?: return@LaunchedEffect
@@ -335,15 +492,31 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
         // Handed back at once: a map recreated by a rotation or design change must not move to the position again.
         latestOnRecentered(request.id)
         if (request.start) {
-            // The first view (#186) never takes the map from the user, a framed route or anything else that moved it since.
+            // The first view never takes the map from the user, a framed route or anything else that moved it since.
             val now = loaded.cameraPosition
             val before = startCamera
-            val moved = before?.target == null || now.target == null || now.target!!.distanceTo(before.target!!) > 1.0 ||
+            val moved = before?.target == null ||
+                now.target == null ||
+                now.target!!.distanceTo(before.target!!) > 1.0 ||
                 kotlin.math.abs(now.zoom - before.zoom) > .01
-            if (touched || framed != 0 || moved) { latestOnTouched(); return@LaunchedEffect }
+            if (touched || framed != 0 || moved) {
+                latestOnTouched()
+                return@LaunchedEffect
+            }
             val free = if (request.ring) freeMap() else null
-            if (touched || framed != 0) { latestOnTouched(); return@LaunchedEffect }
-            val (update, cut) = aroundPoint(loaded, view.width.toFloat(), view.height.toFloat(), density, request.point, free, request.ring) { fit ->
+            if (touched || framed != 0) {
+                latestOnTouched()
+                return@LaunchedEffect
+            }
+            val (update, cut) = aroundPoint(
+                loaded,
+                view.width.toFloat(),
+                view.height.toFloat(),
+                density,
+                request.point,
+                free,
+                request.ring
+            ) { fit ->
                 ringStartZoom(fit, request.zoom ?: now.zoom)
             }
             loaded.moveCamera(update)
@@ -354,20 +527,34 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
         }
         ringStart = null
         val free = if (request.ring) freeMap() else null
-        val (update, cut) = aroundPoint(loaded, view.width.toFloat(), view.height.toFloat(), density, request.point, free, request.ring) { fit ->
+        val (update, cut) = aroundPoint(
+            loaded,
+            view.width.toFloat(),
+            view.height.toFloat(),
+            density,
+            request.point,
+            free,
+            request.ring
+        ) { fit ->
             request.zoom ?: maxOf(loaded.cameraPosition.zoom, ringStartZoom(fit, POSITION_RING_ZOOM))
         }
         loaded.animateCamera(update, 600)
         if (request.ring) ringLabelSide = cut
     }
-    // A rotation while the first view is still untouched shows the ring whole in the new shape of the map as well (#264), and so
+    // A rotation while the first view is still untouched shows the ring whole in the new shape of the map as well, and so
     // does a free map that changes once the system bars are known.
     LaunchedEffect(map, mapSize, cover) {
         val loaded = map ?: return@LaunchedEffect
         val shown = ringStart ?: return@LaunchedEffect
-        if (touched || framed != 0 || !latestState.idle || latestState.placeView != null) { ringStart = null; return@LaunchedEffect }
+        if (touched || framed != 0 || !latestState.idle || latestState.placeView != null) {
+            ringStart = null
+            return@LaunchedEffect
+        }
         val free = freeMap()
-        if (touched || framed != 0) { ringStart = null; return@LaunchedEffect }
+        if (touched || framed != 0) {
+            ringStart = null
+            return@LaunchedEffect
+        }
         val point = MapPoint(shown[0], shown[1])
         val (update, cut) = aroundPoint(loaded, view.width.toFloat(), view.height.toFloat(), density, point, free, ring = true) { fit ->
             ringStartZoom(fit, shown[2])
@@ -376,7 +563,7 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
         ringLabelSide = cut
         startCamera = loaded.cameraPosition
     }
-    // A finger on the map stops the following until "Zur Position" (#161): no jerk back while looking around.
+    // A finger on the map stops the following until "Zur Position": no jerk back while looking around.
     val following = navigating && follow
     LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover) {
         val loaded = map ?: return@LaunchedEffect
@@ -384,18 +571,23 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
         loaded.uiSettings.isCompassEnabled = !navigating
         if (!following) return@LaunchedEffect
         val target = rider ?: state.navigation?.route?.points?.firstOrNull() ?: return@LaunchedEffect
-        // The rider sits in the lower third of the map between the step at the top and the bar at the bottom (#229), so more of
+        // The rider sits in the lower third of the map between the step at the top and the bar at the bottom, so more of
         // the road ahead shows; also in landscape, where little map is left between them.
         val top = cover?.top?.toDouble() ?: 0.0
         val bottom = cover?.bottom?.toDouble() ?: 0.0
         val free = maxOf(0.0, view.height - top - bottom)
-        loaded.animateCamera(CameraUpdateFactory.newCameraPosition(CameraPosition.Builder().target(target.latLng())
-            .zoom(17.0).tilt(45.0).bearing(heading ?: 0.0).padding(0.0, top + free * RIDER_LOW, 0.0, bottom).build()), 900)
+        loaded.animateCamera(
+            CameraUpdateFactory.newCameraPosition(
+                CameraPosition.Builder().target(target.latLng())
+                    .zoom(17.0).tilt(45.0).bearing(heading ?: 0.0).padding(0.0, top + free * RIDER_LOW, 0.0, bottom).build()
+            ),
+            900
+        )
     }
     val legs = state.mapLegs
     LaunchedEffect(readyStyle, state.start, state.destination, legs) { readyStyle?.let { updateMap(it, state, colors) } }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
-    // first frame, while the map beside the column keeps its size (#264).
+    // first frame, while the map beside the column keeps its size.
     LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey) {
         val loaded = map ?: return@LaunchedEffect
         // While navigating the camera follows the rider or stays where the user moved it; framing a new route would fight both.
@@ -409,24 +601,42 @@ fun RouteMap(styleJson: String, state: PlannerState, onPoint: (MapPoint) -> Unit
         val fromStrip = stripSize != 0 && !latestStrip && size != stripSize && latestState.mode != TravelMode.TRANSIT
         // The map view takes its new size in the layout pass after the one that reported it.
         withFrameNanos { }
-        // Marked only once framed: a run cancelled while waiting for the frame (new legs, new size) leaves it to the next run (#222).
+        // Marked only once framed: a run cancelled while waiting for the frame (new legs, new size) leaves it to the next run.
         framed = key
-        if (latestStrip) stripSize = size else if (fromStrip) stripSize = 0
-        // A move still running, e.g. to the place just opened, would end after this check and leave the start off the map (#222).
+        if (latestStrip) {
+            stripSize = size
+        } else if (fromStrip) {
+            stripSize = 0
+        }
+        // A move still running, e.g. to the place just opened, would end after this check and leave the start off the map.
         loaded.cancelTransitions()
-        // A destination without a start yet, now that a hit goes straight to the planning (#228), is shown as the place view showed
-        // the hit: on free map, zoomed in to the streets, also from a map of the whole country (#219). A point tapped on the map
+        // A destination without a start yet, now that a hit goes straight to the planning, is shown as the place view showed
+        // the hit: on free map, zoomed in to the streets, also from a map of the whole country. A point tapped on the map
         // is in sight already and stays where it is.
         val destination = state.destination
         if (state.start == null && destination != null && legs.isEmpty()) {
-            showPlace(loaded, view.width.toFloat(), view.height.toFloat(), density, destination.point, latestCover ?: MapCover(230 * density, 310 * density),
-                tapped = destination.label == null)
+            showPlace(
+                loaded,
+                view.width.toFloat(),
+                view.height.toFloat(),
+                density,
+                destination.point,
+                latestCover ?: MapCover(230 * density, 310 * density),
+                tapped = destination.label == null
+            )
         } else {
-            // The own position as the start shows its accuracy around it; the circle is framed with it (#280).
+            // The own position as the start shows its accuracy around it; the circle is framed with it.
             val own = latestState.position?.takeIf { !it.approximate && it.point == state.start?.point }
             val reach = own?.accuracyMeters?.takeIf { it.isFinite() && it > 0f }?.let { circleReach(own.point, it.toDouble()) }.orEmpty()
-            keepVisibleBetweenOverlays(loaded, view.width.toFloat(), view.height.toFloat(), density, points + reach, latestCover,
-                fillWhenSmall = fromStrip || latestTrip)
+            keepVisibleBetweenOverlays(
+                loaded,
+                view.width.toFloat(),
+                view.height.toFloat(),
+                density,
+                points + reach,
+                latestCover,
+                fillWhenSmall = fromStrip || latestTrip
+            )
         }
     }
 }
@@ -439,15 +649,19 @@ private fun MapPoint.latLng() = LatLng(latitude, longitude)
  */
 private const val RIDER_LOW = .45
 
-/** The property of the rider's feature that holds the direction of travel in degrees from north, when there is one (#229). */
+/** The property of the rider's feature that holds the direction of travel in degrees from north, when there is one. */
 internal const val HEADING = "heading"
 
 /** The northern, eastern, southern and western points of a circle of [meters] around [center]. */
 internal fun circleReach(center: MapPoint, meters: Double): List<MapPoint> {
     val north = meters / 110_574.0
     val east = meters / (111_320.0 * kotlin.math.cos(Math.toRadians(center.latitude)))
-    return listOf(MapPoint(center.latitude + north, center.longitude), MapPoint(center.latitude, center.longitude + east),
-        MapPoint(center.latitude - north, center.longitude), MapPoint(center.latitude, center.longitude - east))
+    return listOf(
+        MapPoint(center.latitude + north, center.longitude),
+        MapPoint(center.latitude, center.longitude + east),
+        MapPoint(center.latitude - north, center.longitude),
+        MapPoint(center.latitude, center.longitude - east)
+    )
 }
 
 private fun accuracyCircle(center: MapPoint, meters: Double): Polygon {
@@ -462,11 +676,19 @@ private fun accuracyCircle(center: MapPoint, meters: Double): Polygon {
 
 /**
  * The camera that shows [point] at the zoom [zoomFor] picks; with [ring] in the middle of the free map, and [zoomFor] is handed the
- * zoom at which the ring of five minutes on foot around it fits there whole (#264). Also whether the ring at that zoom is cut off
+ * zoom at which the ring of five minutes on foot around it fits there whole. Also whether the ring at that zoom is cut off
  * above and below, so its label has to move to its side.
  */
-private fun aroundPoint(map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover?, ring: Boolean,
-                        zoomFor: (fit: Double?) -> Double): Pair<CameraUpdate, Boolean> {
+private fun aroundPoint(
+    map: MapLibreMap,
+    width: Float,
+    height: Float,
+    density: Float,
+    point: MapPoint,
+    cover: MapCover?,
+    ring: Boolean,
+    zoomFor: (fit: Double?) -> Double
+): Pair<CameraUpdate, Boolean> {
     val now = map.cameraPosition.zoom
     if (!ring || width <= 0f || height <= 0f) return CameraUpdateFactory.newLatLngZoom(point.latLng(), zoomFor(null)) to false
     val top = cover?.top ?: 0f
@@ -480,21 +702,23 @@ private fun aroundPoint(map: MapLibreMap, width: Float, height: Float, density: 
     val scale = perMeter * 2.0.pow(zoom - now)
     val dx = right / 2 - width / 2
     val dy = (top + bottom) / 2 - height / 2
-    val target = LatLng(point.latitude + dy / scale / 110_574.0,
-        point.longitude - dx / scale / (111_320.0 * kotlin.math.cos(Math.toRadians(point.latitude))))
+    val target = LatLng(
+        point.latitude + dy / scale / 110_574.0,
+        point.longitude - dx / scale / (111_320.0 * kotlin.math.cos(Math.toRadians(point.latitude)))
+    )
     val cut = perMeter * 2.0.pow(zoom - now) * WALK_RING_METERS > (bottom - top) / 2
     return CameraUpdateFactory.newLatLngZoom(target, zoom) to cut
 }
 
 /**
- * The zoom of a view on the own position with its ring (#264): where the ring fits with room to spare, at most [most]; never
+ * The zoom of a view on the own position with its ring: where the ring fits with room to spare, at most [most]; never
  * below zoom 14, where the map would lose its street names, places and stops: there the room shrinks, or the ring is cut off.
  */
 internal fun ringStartZoom(fit: Double?, most: Double): Double = fit?.coerceIn(minOf(RING_LEAST_ZOOM, most), most) ?: most
 
 /**
- * The zoom at which the ring of five minutes on foot (#207) fits whole into a free map of [freeWidth] × [freeHeight] pixels,
- * measured at its shorter side with [margin] to spare, so its label "5 Min." below it stays on the map too (#264).
+ * The zoom at which the ring of five minutes on foot fits whole into a free map of [freeWidth] × [freeHeight] pixels,
+ * measured at its shorter side with [margin] to spare, so its label "5 Min." below it stays on the map too.
  * [pixelsPerMeter] holds at [zoom]; null where there is no room or nothing is measured.
  */
 internal fun ringZoom(zoom: Double, pixelsPerMeter: Double, freeWidth: Float, freeHeight: Float, margin: Float): Double? {
@@ -504,24 +728,30 @@ internal fun ringZoom(zoom: Double, pixelsPerMeter: Double, freeWidth: Float, fr
 }
 
 /** How many screen pixels a metre takes at [zoom] and [latitude]: MapLibre's tiles are 512 dp at zoom 0, around the equator. */
-internal fun pixelsPerMeter(zoom: Double, latitude: Double, density: Float): Double =
-    density * 512.0 * 2.0.pow(zoom) / (40_075_016.686 * kotlin.math.cos(Math.toRadians(latitude)))
+internal fun pixelsPerMeter(zoom: Double, latitude: Double, density: Float): Double = density * 512.0 * 2.0.pow(zoom) / (40_075_016.686 * kotlin.math.cos(Math.toRadians(latitude)))
 
-/** Room between the ring of five minutes on foot and the edge of the free map (#264). */
+/** Room between the ring of five minutes on foot and the edge of the free map. */
 private const val RING_MARGIN_DP = 16f
 
-/** Below this the map has only the tiles of zoom 13: hardly a street name, no places and no stops (#264). */
+/** Below this the map has only the tiles of zoom 13: hardly a street name, no places and no stops. */
 private const val RING_LEAST_ZOOM = 14.0
 
-/** The own position is shown at street level, unless the ring around it needs the map to zoom out (#264). */
+/** The own position is shown at street level, unless the ring around it needs the map to zoom out. */
 private const val POSITION_RING_ZOOM = 15.0
 
-private fun keepVisibleBetweenOverlays(map: MapLibreMap, width: Float, height: Float, density: Float, points: List<MapPoint>, cover: MapCover?,
-                                       fillWhenSmall: Boolean = false) {
+private fun keepVisibleBetweenOverlays(
+    map: MapLibreMap,
+    width: Float,
+    height: Float,
+    density: Float,
+    points: List<MapPoint>,
+    cover: MapCover?,
+    fillWhenSmall: Boolean = false
+) {
     if (width <= 0f || height <= 0f) return
     val side = 32 * density
     // The bounds hold the points' centres; the symbols and a small gap must fit as well: the own position as the start is the widest,
-    // with its halo of 20 dp (#280).
+    // with its halo of 20 dp.
     val symbol = FRAME_SYMBOL_DP * density
     // Capped so that a tall overlay, e.g. with large system fonts, still leaves a fifth of the map for the route.
     val top = minOf((cover?.top ?: (230 * density)) + symbol, height * .35f)
@@ -529,10 +759,13 @@ private fun keepVisibleBetweenOverlays(map: MapLibreMap, width: Float, height: F
     val right = side + (cover?.right ?: 0f)
     val screen = points.map { map.projection.toScreenLocation(it.latLng()).let { at -> at.x to at.y } }
     val zoom = map.cameraPosition.zoom
-    // Back from the strip to the large map (#209) a route filling the strip looks lost, so it is framed anew below half the free map.
+    // Back from the strip to the large map a route filling the strip looks lost, so it is framed anew below half the free map.
     val share = if (fillWhenSmall) FRAME_FILL_SHARE else FRAME_MIN_SHARE
     if (!needsFraming(screen, side, top, width - right, height - bottom, zoomedIn = zoom >= FRAME_MAX_ZOOM, minShare = share)) return
-    if (points.toSet().size == 1) { map.animateCamera(CameraUpdateFactory.newLatLng(points[0].latLng()), 600); return }
+    if (points.toSet().size == 1) {
+        map.animateCamera(CameraUpdateFactory.newLatLng(points[0].latLng()), 600)
+        return
+    }
     val padding = intArrayOf(side.toInt(), top.toInt(), right.toInt(), bottom.toInt())
     // The same camera CameraUpdateFactory.newLatLngBounds would move to.
     val fit = map.getCameraForLatLngBounds(LatLngBounds.fromLatLngs(points.map { it.latLng() }), padding) ?: return
@@ -545,11 +778,18 @@ private fun keepVisibleBetweenOverlays(map: MapLibreMap, width: Float, height: F
 /**
  * Whether points at these [screen] positions need the camera: one lies outside the free map between [left], [top], [right]
  * and [bottom], or several are squeezed into less than a quarter of it both ways, as on a map still showing the whole
- * country after a fresh start (#217). A map already [zoomedIn] to street level is not zoomed further for a short route,
+ * country after a fresh start. A map already [zoomedIn] to street level is not zoomed further for a short route,
  * and a route that already fills a good part of the free map stays where it is, so switching between connections does not jerk.
  */
-internal fun needsFraming(screen: List<Pair<Float, Float>>, left: Float, top: Float, right: Float, bottom: Float, zoomedIn: Boolean,
-                          minShare: Float = FRAME_MIN_SHARE): Boolean {
+internal fun needsFraming(
+    screen: List<Pair<Float, Float>>,
+    left: Float,
+    top: Float,
+    right: Float,
+    bottom: Float,
+    zoomedIn: Boolean,
+    minShare: Float = FRAME_MIN_SHARE
+): Boolean {
     if (screen.isEmpty()) return false
     if (screen.any { (x, y) -> x !in left..right || y !in top..bottom }) return true
     if (zoomedIn) return false
@@ -560,13 +800,13 @@ internal fun needsFraming(screen: List<Pair<Float, Float>>, left: Float, top: Fl
     return width < (right - left) * minShare && height < (bottom - top) * minShare
 }
 
-/** Room around a framed point: the own position's halo (20 dp) and a gap, so start and destination lie whole on free map (#280). */
+/** Room around a framed point: the own position's halo (20 dp) and a gap, so start and destination lie whole on free map. */
 internal const val FRAME_SYMBOL_DP = 24f
 
-/** Below this share of the free map in both directions a route is too small to read, and the map zooms in to it (#217). */
+/** Below this share of the free map in both directions a route is too small to read, and the map zooms in to it. */
 private const val FRAME_MIN_SHARE = .25f
 
-/** Back from the strip above the connections (#209), a route spanning less than half the free map both ways is framed anew. */
+/** Back from the strip above the connections, a route spanning less than half the free map both ways is framed anew. */
 private const val FRAME_FILL_SHARE = .5f
 
 /** Framing a route never zooms in beyond street level. */
@@ -575,7 +815,7 @@ private const val FRAME_MAX_ZOOM = 17.0
 /**
  * Moves the map so [point] lies on free map between [cover]'s top (the place card) and bottom, zoomed in to street level;
  * a place already there stays where it is if it was [tapped] as a symbol, or the map is close enough to show place symbols.
- * On a map zoomed out further, e.g. to the whole country after a fresh start, nearly every search hit lies "there" as a dot (#219).
+ * On a map zoomed out further, e.g. to the whole country after a fresh start, nearly every search hit lies "there" as a dot.
  */
 private fun showPlace(map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover, tapped: Boolean) {
     if (width <= 0f || height <= 0f) return
@@ -602,9 +842,15 @@ private const val PLACE_SYMBOL_ZOOM = 13.0
 private fun updatePlace(style: Style, view: PlaceView?) {
     val point = view?.place?.point
     val kind = if (view?.target == PointSelection.START) PointKind.START else PointKind.DESTINATION
-    style.getSourceAs<GeoJsonSource>("place")?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(point).map {
-        Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)).also { feature -> feature.addStringProperty("kind", kind.key) }
-    }.toTypedArray()))
+    style.getSourceAs<GeoJsonSource>("place")?.setGeoJson(
+        FeatureCollection.fromFeatures(
+            listOfNotNull(point).map {
+                Feature.fromGeometry(
+                    Point.fromLngLat(it.longitude, it.latitude)
+                ).also { feature -> feature.addStringProperty("kind", kind.key) }
+            }.toTypedArray()
+        )
+    )
 }
 
 private fun updateMap(style: Style, state: PlannerState, colors: Palette) {
@@ -612,31 +858,55 @@ private fun updateMap(style: Style, state: PlannerState, colors: Palette) {
         Feature.fromGeometry(LineString.fromLngLats(leg.points.map { Point.fromLngLat(it.longitude, it.latitude) })).also { feature ->
             feature.addBooleanProperty("walk", leg.street && !leg.cycled)
             feature.addStringProperty("color", hexColor(leg.line?.background ?: colors.accent.toArgb()))
-            feature.addStringProperty("casing", hexColor((if (leg.line?.edged(colors.dark) == true) colors.edge else colors.surface).toArgb()))
+            feature.addStringProperty(
+                "casing",
+                hexColor((if (leg.line?.edged(colors.dark) == true) colors.edge else colors.surface).toArgb())
+            )
             feature.addNumberProperty(OPACITY, if (leg.gone) GONE_ALPHA else 1f)
         }
     }
     style.getSourceAs<GeoJsonSource>("route")?.setGeoJson(FeatureCollection.fromFeatures(lines.toTypedArray()))
     val stops = state.mapStops
     // Each stop carries its number, so that a stop cut in pieces by the tiles is still one stop.
-    style.getSourceAs<GeoJsonSource>(RIDE_STOPS)?.setGeoJson(FeatureCollection.fromFeatures(stops.filter { it.transfer == null && it.line != null }.mapIndexed { n, stop ->
-        Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
-            feature.addNumberProperty("n", n)
-            // A line colour that would vanish on the white dot's ring is drawn in ink instead.
-            feature.addStringProperty("color", hexColor(if (stop.line!!.edged(colors.dark)) colors.text.toArgb() else stop.line.background))
-        }
-    }.toTypedArray()))
-    style.getSourceAs<GeoJsonSource>(TRANSFERS)?.setGeoJson(FeatureCollection.fromFeatures(stops.filter { it.transfer != null }.mapIndexed { n, stop ->
-        val to = stop.transfer!!
-        val from = Point.fromLngLat(stop.point.longitude, stop.point.latitude)
-        // A line of no length draws nothing; the same stop is a ring instead.
-        (if (metersBetween(stop.point, to) < 1.0) Feature.fromGeometry(from)
-        else Feature.fromGeometry(LineString.fromLngLats(listOf(from, Point.fromLngLat(to.longitude, to.latitude))))).also { it.addNumberProperty("n", n) }
-    }.toTypedArray()))
-    val points = listOfNotNull(state.start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
-    style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(FeatureCollection.fromFeatures(points.map { (kind, point) ->
-        Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude)).also { it.addStringProperty("kind", kind.key) }
-    }.toTypedArray()))
+    style.getSourceAs<GeoJsonSource>(RIDE_STOPS)?.setGeoJson(
+        FeatureCollection.fromFeatures(
+            stops.filter { it.transfer == null && it.line != null }.mapIndexed { n, stop ->
+                Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
+                    feature.addNumberProperty("n", n)
+                    // A line colour that would vanish on the white dot's ring is drawn in ink instead.
+                    feature.addStringProperty(
+                        "color",
+                        hexColor(if (stop.line!!.edged(colors.dark)) colors.text.toArgb() else stop.line.background)
+                    )
+                }
+            }.toTypedArray()
+        )
+    )
+    style.getSourceAs<GeoJsonSource>(TRANSFERS)?.setGeoJson(
+        FeatureCollection.fromFeatures(
+            stops.filter { it.transfer != null }.mapIndexed { n, stop ->
+                val to = stop.transfer!!
+                val from = Point.fromLngLat(stop.point.longitude, stop.point.latitude)
+                // A line of no length draws nothing; the same stop is a ring instead.
+                (
+                    if (metersBetween(stop.point, to) < 1.0) {
+                        Feature.fromGeometry(from)
+                    } else {
+                        Feature.fromGeometry(LineString.fromLngLats(listOf(from, Point.fromLngLat(to.longitude, to.latitude))))
+                    }
+                    ).also { it.addNumberProperty("n", n) }
+            }.toTypedArray()
+        )
+    )
+    val points =
+        listOfNotNull(state.start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
+    style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(
+        FeatureCollection.fromFeatures(
+            points.map { (kind, point) ->
+                Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude)).also { it.addStringProperty("kind", kind.key) }
+            }.toTypedArray()
+        )
+    )
 }
 
 private fun hexColor(rgb: Int) = String.format("#%06x", rgb and 0xffffff)
@@ -651,10 +921,12 @@ private const val WALK_RING = "walk-ring"
 internal const val ENDPOINTS_ROOM = "endpoints-room"
 internal const val RIDER_ROOM = "rider-room"
 private const val RIDE_STOPS = "ride-stops"
+
 /** The property of a stretch of the route with how opaque it is drawn. */
 internal const val OPACITY = "opacity"
 private const val TRANSFERS = "transfers"
 private const val WALK_RING_LABEL = "walk-ring-label"
+
 /** Which side of its point the ring's label stands on: "top" hangs it below the ring, "left" puts it beside it. */
 private const val RING_LABEL_ANCHOR = "anchor"
 private const val WALK_RING_TEXT = "5 Min."
@@ -672,34 +944,57 @@ private const val STOP_TEXT_SP = 12f
 private const val STOP_ZOOM = 14.0
 
 /**
- * The stops on the map (#207). On the start map with a precise position: the ring of five minutes on foot around [center], the
+ * The stops on the map. On the start map with a precise position: the ring of five minutes on foot around [center], the
  * stops in it as H with their name, the others as dots and, from zoom 16, as H. On the start map without one: dots, and H from
  * zoom 16. The H stand for all [masts] of a stop ([groupStops]), so dots are left out where H are drawn. Once a destination is
  * chosen the stops step back to dots, so the route is the only thing in colour.
  */
-internal fun showStops(style: Style, center: MapPoint?, startMap: Boolean, masts: List<StopMast>, area: MapArea? = null, nameSize: Float = STOP_TEXT_SP,
-                       labelSide: Boolean = false) {
+internal fun showStops(
+    style: Style,
+    center: MapPoint?,
+    startMap: Boolean,
+    masts: List<StopMast>,
+    area: MapArea? = null,
+    nameSize: Float = STOP_TEXT_SP,
+    labelSide: Boolean = false
+) {
     val ringCenter = center?.takeIf { startMap }
     val ring = ringCenter?.let { accuracyCircle(it, WALK_RING_METERS) }
-    style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(groupStops(masts, ringCenter, area = area).map { stop ->
-        Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
-            stop.name?.let { feature.addStringProperty("name", it) }
-            stop.label?.let { feature.addStringProperty("name:de", it) }
-            feature.addBooleanProperty("near", stop.near)
-        }
-    }.toTypedArray()))
+    style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.setGeoJson(
+        FeatureCollection.fromFeatures(
+            groupStops(masts, ringCenter, area = area).map { stop ->
+                Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
+                    stop.name?.let { feature.addStringProperty("name", it) }
+                    stop.label?.let { feature.addStringProperty("name:de", it) }
+                    feature.addBooleanProperty("near", stop.near)
+                }
+            }.toTypedArray()
+        )
+    )
     style.getLayer("stops-near")?.setProperties(visibility(if (ring != null) Property.VISIBLE else Property.NONE), textSize(nameSize))
     style.getLayer("stops")?.setProperties(visibility(if (startMap) Property.VISIBLE else Property.NONE), textSize(nameSize))
     // Dots only where no H stands: beyond the ring, and on the start map below zoom 16.
     style.getLayer("stops-dot")?.maxZoom = if (startMap) 16f else 24f
     // The label hangs below the ring's southern point; where the ring is cut off above and below, it stands beside its eastern one.
     val label = ringCenter?.let {
-        if (labelSide) Feature.fromGeometry(Point.fromLngLat(it.longitude + WALK_RING_METERS / (111_320.0 * kotlin.math.cos(Math.toRadians(it.latitude))),
-            it.latitude)).apply { addStringProperty(RING_LABEL_ANCHOR, "left") }
-        else Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude - WALK_RING_METERS / 110_574.0)).apply { addStringProperty(RING_LABEL_ANCHOR, "top") }
+        if (labelSide) {
+            Feature.fromGeometry(
+                Point.fromLngLat(
+                    it.longitude + WALK_RING_METERS / (111_320.0 * kotlin.math.cos(Math.toRadians(it.latitude))),
+                    it.latitude
+                )
+            ).apply { addStringProperty(RING_LABEL_ANCHOR, "left") }
+        } else {
+            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude - WALK_RING_METERS / 110_574.0)).apply {
+                addStringProperty(RING_LABEL_ANCHOR, "top")
+            }
+        }
     }
-    style.getSourceAs<GeoJsonSource>(WALK_RING)?.setGeoJson(FeatureCollection.fromFeatures(
-        listOfNotNull(ring?.let(Feature::fromGeometry), label).toTypedArray()))
+    style.getSourceAs<GeoJsonSource>(WALK_RING)?.setGeoJson(
+        FeatureCollection.fromFeatures(
+            listOfNotNull(ring?.let(Feature::fromGeometry), label).toTypedArray()
+        )
+    )
 }
 
 /**
@@ -709,7 +1004,14 @@ internal fun showStops(style: Style, center: MapPoint?, startMap: Boolean, masts
 private fun freeArea(map: MapLibreMap, width: Float, height: Float, cover: MapCover?): MapArea {
     val turned = map.cameraPosition.bearing != 0.0 || map.cameraPosition.tilt != 0.0
     if (cover == null || turned || width <= 0f || cover.top + cover.bottom >= height) {
-        return map.projection.visibleRegion.latLngBounds.let { MapArea(it.latitudeSouth, it.longitudeWest, it.latitudeNorth, it.longitudeEast) }
+        return map.projection.visibleRegion.latLngBounds.let {
+            MapArea(
+                it.latitudeSouth,
+                it.longitudeWest,
+                it.latitudeNorth,
+                it.longitudeEast
+            )
+        }
     }
     val northWest = map.projection.fromScreenLocation(PointF(0f, cover.top))
     val southEast = map.projection.fromScreenLocation(PointF(width, height - cover.bottom))
@@ -739,12 +1041,20 @@ private fun tappedPlace(map: MapLibreMap, tap: LatLng, density: Float): Pair<Str
     val layers = PLACE_LAYERS.filter { map.style?.getLayer(it) != null }.takeIf { it.isNotEmpty() } ?: return null
     val screen = map.projection.toScreenLocation(tap)
     val reach = 16 * density
-    val features = map.queryRenderedFeatures(RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach), *layers.toTypedArray())
+    val features = map.queryRenderedFeatures(
+        RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach),
+        *layers.toTypedArray()
+    )
     return features.firstNotNullOfOrNull { feature ->
         val name = listOf("name", "name:de", "name:latin").firstNotNullOfOrNull { key ->
             runCatching { feature.getStringProperty(key) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
         } ?: return@firstNotNullOfOrNull null
-        val position = (feature.geometry() as? Point)?.let { MapPoint(it.latitude(), it.longitude()) } ?: MapPoint(tap.latitude, tap.longitude)
+        val position = (feature.geometry() as? Point)?.let {
+            MapPoint(
+                it.latitude(),
+                it.longitude()
+            )
+        } ?: MapPoint(tap.latitude, tap.longitude)
         name to position
     }
 }

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createRequire } from "node:module";
-import { devices, expect, test, type Page } from "@playwright/test";
+import { join } from "node:path";
+import { devices, expect, type Page, test } from "@playwright/test";
 import jsQR from "jsqr";
 import { get } from "./http";
 
@@ -16,9 +16,19 @@ const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 
 test.describe("download files", () => {
   test("keep the tester password while the rest of the website is public, and stay out of search engines", async () => {
-    // Niels, 04.12.2026 (#127): the tester APK is not for everyone yet.
-    for (const path of ["/app", "/app/", "/app.html", "/App", "/APP.HTML", "/%61pp.html", "/downloads", "/downloads/latest.json",
-      "/downloads/quervia-9.8.7.apk", "/Downloads/latest.json"]) {
+    // Niels, 04.12.2026: the tester APK is not for everyone yet.
+    for (const path of [
+      "/app",
+      "/app/",
+      "/app.html",
+      "/App",
+      "/APP.HTML",
+      "/%61pp.html",
+      "/downloads",
+      "/downloads/latest.json",
+      "/downloads/quervia-9.8.7.apk",
+      "/Downloads/latest.json",
+    ]) {
       const answer = await get(WEB, path);
       expect(answer.status, path).toBe(401);
       expect(answer.body, path).not.toContain("9.8.7");
@@ -38,7 +48,11 @@ test.describe("download files", () => {
     expect(apk.headers["content-disposition"]).toBe("attachment");
     expect(apk.headers["cache-control"]).toBe("no-cache");
     expect(apk.headers["x-robots-tag"]).toBe("noindex, nofollow");
-    expect(createHash("sha256").update(readFileSync(join(DOWNLOADS, file))).digest("hex")).toBe(sha256);
+    expect(
+      createHash("sha256")
+        .update(readFileSync(join(DOWNLOADS, file)))
+        .digest("hex"),
+    ).toBe(sha256);
     expect(apk.body).toBe(readFileSync(join(DOWNLOADS, file), "utf8"));
     const latest = await get(WEB, "/downloads/latest.json", { auth: true });
     expect(latest.headers["cache-control"]).toBe("no-cache");
@@ -94,7 +108,9 @@ test.describe("download page on a phone", () => {
     await expect(page.getByRole("link", { name: /APK herunterladen/ })).toBeHidden();
 
     await page.unroute("**/downloads/latest.json");
-    await page.route("**/downloads/latest.json", (route) => route.fulfill({ status: 200, contentType: "application/json", body: '{"version": "1", "file": "https://example.org/x.apk"}' }));
+    await page.route("**/downloads/latest.json", (route) =>
+      route.fulfill({ status: 200, contentType: "application/json", body: '{"version": "1", "file": "https://example.org/x.apk"}' }),
+    );
     await page.reload();
     await expect(page.getByRole("status")).toHaveText(/lässt sich gerade nicht laden/);
     await expect(page.getByRole("link", { name: /APK herunterladen/ })).toBeHidden();
@@ -150,7 +166,11 @@ for (const scheme of ["light", "dark"] as const) {
       await page.getByText("Prüfsumme (SHA-256)").click();
       await page.addScriptTag({ path: AXE });
       const found = await page.evaluate(async () => {
-        const axe = (window as unknown as { axe: { run: (context: unknown, options: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } }).axe;
+        const axe = (
+          window as unknown as {
+            axe: { run: (context: unknown, options: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> };
+          }
+        ).axe;
         const result = await axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } });
         return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
       });

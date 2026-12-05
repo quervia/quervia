@@ -12,11 +12,16 @@ class NavigatorTest {
     private val corner = MapPoint(50.9345, 6.9300)
     private val jog = MapPoint(50.9345, 6.93085)
     private val end = MapPoint(50.9345, 6.9343)
-    private val route = BicycleRoute(listOf(start, corner, jog, end), 800.0, 200.0, listOf(
-        RouteStep(Turn.DEPART, "Gottesweg", start, 500.0),
-        RouteStep(Turn.RIGHT, "Venloer Straße", corner, 60.0),
-        RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0),
-    ))
+    private val route = BicycleRoute(
+        listOf(start, corner, jog, end),
+        800.0,
+        200.0,
+        listOf(
+            RouteStep(Turn.DEPART, "Gottesweg", start, 500.0),
+            RouteStep(Turn.RIGHT, "Venloer Straße", corner, 60.0),
+            RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0)
+        )
+    )
 
     private fun fix(lat: Double, lon: Double, accuracy: Float? = 8f) = LocationOutcome.Fix(MapPoint(lat, lon), accuracy, false)
 
@@ -39,7 +44,7 @@ class NavigatorTest {
         assertNull(pastCorner.then)
     }
 
-    /** #229: the rider is an arrow in the direction of travel only while on the route with a fix good enough to guide by. */
+    /** The rider is an arrow in the direction of travel only while on the route with a fix good enough to guide by. */
     @Test fun theRiderHasADirectionOfTravelOnlyOnTheRouteWithAGoodFix() {
         val navigator = Navigator(route)
         assertNull("before the first fix there is no direction", Navigation(route).heading)
@@ -47,7 +52,10 @@ class NavigatorTest {
         assertEquals(0.0, Navigation(route, progress = north).heading!!, 1.0)
         val east = navigator.update(fix(50.9345, 6.9302))!!
         assertEquals(90.0, Navigation(route, progress = east).heading!!, 1.0)
-        assertNull("a fix too coarse to guide by is drawn as a dot", Navigation(route, progress = east, roughFix = fix(50.9346, 6.9310, accuracy = 150f)).heading)
+        assertNull(
+            "a fix too coarse to guide by is drawn as a dot",
+            Navigation(route, progress = east, roughFix = fix(50.9346, 6.9310, accuracy = 150f)).heading
+        )
         val away = Navigator(route).update(fix(50.9310, 6.9310))!!
         assertTrue(away.offRouteMeters > Navigator.OFF_ROUTE)
         assertNull("away from the route the stretch's direction is not the rider's", Navigation(route, progress = away).heading)
@@ -91,14 +99,18 @@ class NavigatorTest {
     }
 
     @Test fun roundaboutsNameTheirExit() {
-        assertEquals("Im Kreisverkehr 2. Ausfahrt auf Aachener Straße", RouteStep(Turn.ROUNDABOUT, "Aachener Straße", start, 10.0, "2").instruction())
+        assertEquals(
+            "Im Kreisverkehr 2. Ausfahrt auf Aachener Straße",
+            RouteStep(Turn.ROUNDABOUT, "Aachener Straße", start, 10.0, "2").instruction()
+        )
     }
 
     @Test fun distancesAlongARouteAcrossGermanyAreMeasuredOnTheSphere() {
         val cologne = MapPoint(50.94, 6.95)
         val south = MapPoint(48.14, 6.95)
         val munich = MapPoint(48.14, 11.57)
-        val navigator = Navigator(BicycleRoute(listOf(cologne, south, munich), 654_000.0, 21_600.0, listOf(RouteStep(Turn.DEPART, null, cologne, 0.0))))
+        val navigator =
+            Navigator(BicycleRoute(listOf(cologne, south, munich), 654_000.0, 21_600.0, listOf(RouteStep(Turn.DEPART, null, cologne, 0.0))))
         val progress = navigator.update(LocationOutcome.Fix(cologne, 5f, false))!!
         // 311 km south, then 343 km east along 48.14° N; a flat projection at Köln's latitude would make the second part 324 km.
         assertEquals(654_000.0, progress.remainingMeters, 2_000.0)

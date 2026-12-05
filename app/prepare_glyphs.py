@@ -3,6 +3,7 @@
 Public bulk download with a pinned checksum. Only Latin ranges carry glyphs; every other range gets an empty but valid
 PBF, so MapLibre never sees a missing resource for rare characters.
 """
+
 import hashlib
 import io
 import sys

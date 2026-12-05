@@ -13,7 +13,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Where a rider is along one ride (#164). Precise fixes are laid onto the ride's line and turned into metres along it; every
+ * Where a rider is along one ride. Precise fixes are laid onto the ride's line and turned into metres along it; every
  * stop gets its metres once. While such fixes come in, they alone say which stops lie behind and when the ride ends, so a
  * vehicle that runs later than the timetable or the live data know is followed where it really is. Comparing the metres with
  * the timetable gives the observed delay; without fixes on the line (tunnel, underground, a fix beside the line) the clock goes
@@ -23,8 +23,11 @@ internal class RideTrack(private val leg: TransitLeg) {
     private val origin = leg.points.first()
     private val metersPerLon = 111_320.0 * cos(Math.toRadians(origin.latitude))
     private val xy = leg.points.map(::project)
+
     // Lengths on the sphere, as in Navigator: a flat projection is off by several percent on a long train ride.
-    private val along = DoubleArray(xy.size).also { a -> for (i in 1 until xy.size) a[i] = a[i - 1] + meters(leg.points[i - 1], leg.points[i]) }
+    private val along = DoubleArray(
+        xy.size
+    ).also { a -> for (i in 1 until xy.size) a[i] = a[i - 1] + meters(leg.points[i - 1], leg.points[i]) }
     private val total = along.last()
 
     /** Metres along the line of each passed stop, in their order; a stop never lies before the one ahead of it. */
@@ -44,18 +47,25 @@ internal class RideTrack(private val leg: TransitLeg) {
     }
 
     /** The furthest metre a fix on the line has reached; it never goes back. */
-    var traveled = 0.0; private set
+    var traveled = 0.0
+        private set
     private var lastOnLine: Instant? = null
 
     /** Seconds the vehicle runs behind the timetable at the last fix on the line; null before the first one after departure. */
-    var delay: Long? = null; private set
+    var delay: Long? = null
+        private set
 
     /** When the last precise fix came, on the line or not. */
-    var lastFix: Instant? = null; private set
-    /** Since when precise fixes lie away from the line ahead without a break; null while the last one is on it (#163). */
-    var awaySince: Instant? = null; private set
+    var lastFix: Instant? = null
+        private set
+
+    /** Since when precise fixes lie away from the line ahead without a break; null while the last one is on it. */
+    var awaySince: Instant? = null
+        private set
+
     /** Where the last precise fix put the rider. */
-    var lastPoint: MapPoint? = null; private set
+    var lastPoint: MapPoint? = null
+        private set
 
     fun update(fix: LocationOutcome.Fix?, now: Instant) {
         if (fix == null || (fix.accuracyMeters ?: 0f) > PRECISE_ENOUGH) return
@@ -132,8 +142,10 @@ internal class RideTrack(private val leg: TransitLeg) {
 
     /** Metres along the line of the point on segment [i] closest to [p], and how far [p] is from it. */
     private fun onSegment(p: Pair<Double, Double>, i: Int): Pair<Double, Double> {
-        val (ax, ay) = xy[i]; val (bx, by) = xy[i + 1]
-        val dx = bx - ax; val dy = by - ay
+        val (ax, ay) = xy[i]
+        val (bx, by) = xy[i + 1]
+        val dx = bx - ax
+        val dy = by - ay
         val length = dx * dx + dy * dy
         val t = if (length == 0.0) 0.0 else min(1.0, max(0.0, ((p.first - ax) * dx + (p.second - ay) * dy) / length))
         return along[i] + t * (along[i + 1] - along[i]) to hypot(p.first - (ax + t * dx), p.second - (ay + t * dy))
@@ -150,6 +162,7 @@ internal class RideTrack(private val leg: TransitLeg) {
 
     private companion object {
         const val PRECISE_ENOUGH = 40f
+
         /** A fix further from the line is not on this ride: a parallel road, a wrong train, or a poor fix. */
         const val ON_LINE = 100.0
         const val FRESH_SECONDS = 45L

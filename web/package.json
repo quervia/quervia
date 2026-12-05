@@ -6,9 +6,12 @@
   "scripts": {
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "lint": "biome ci .",
+    "format": "biome check --write ."
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.10",
     "@maplibre/geojson-vt": "6.3.3",
     "@maplibre/vt-pbf": "4.3.3",
     "@playwright/test": "1.63.0",

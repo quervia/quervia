@@ -5,6 +5,7 @@ markers, also as the forwarded sender address the rate limit sees, then looks fo
 layers, log directories and the search index. Exit code 1 if a marker is found anywhere.
 Usage: python3 backend/privacy_check.py [https://host], the optional endpoint sends the requests through the TLS proxy.
 """
+
 import json
 import secrets
 import subprocess
@@ -14,8 +15,11 @@ import urllib.request
 
 LOOPBACK = "http://127.0.0.1:18750"
 GATEWAY = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else LOOPBACK
-CONTAINERS = {service: f"open-maps-app-{service}-1" for service in ("edge", "gateway", "realtime-fetch", "realtime", "search", "bicycle", "transit", "tiles")}
-# Only releases with a car graph run the car service, and only releases with rental bicycles run their fetcher (#78).
+CONTAINERS = {
+    service: f"open-maps-app-{service}-1"
+    for service in ("edge", "gateway", "realtime-fetch", "realtime", "search", "bicycle", "transit", "tiles")
+}
+# Only releases with a car graph run the car service, and only releases with rental bicycles run their fetcher.
 OPTIONAL = {service: f"open-maps-app-{service}-1" for service in ("car", "rental-fetch")}
 PROXY = "open-maps-proxy-proxy-1"
 WATCHED = {
@@ -47,7 +51,7 @@ def send(path, body, endpoint=GATEWAY, sender=None):
 
 
 def locate(endpoint, sender):
-    """The rough place of the start view (#186): a GET whose only content is the forwarded sender address."""
+    """The rough place of the start view: a GET whose only content is the forwarded sender address."""
     request = urllib.request.Request(endpoint + "/locate", headers={"X-Forwarded-For": sender})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
@@ -90,8 +94,12 @@ def changed_files(name):
 
 
 def read_only_mounts(name):
-    result = subprocess.run(["docker", "inspect", "-f", "{{range .Mounts}}{{if not .RW}}{{println .Destination}}{{end}}{{end}}", name],
-                            capture_output=True, text=True, check=True)
+    result = subprocess.run(
+        ["docker", "inspect", "-f", "{{range .Mounts}}{{if not .RW}}{{println .Destination}}{{end}}{{end}}", name],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     return [line for line in result.stdout.splitlines() if line]
 
 
@@ -99,10 +107,12 @@ def hits(name, markers, paths):
     pattern = " ".join(f"-e '{marker}'" for marker in markers)
     # Nothing at runtime can write to read-only mounts, and they hold the 87 GB world tiles that would take hours to scan.
     skip = " -o ".join(f"-path {mount!r}" for mount in read_only_mounts(name))
-    walk = f"find \"$p\" \\( {skip} \\) -prune -o -type f" if skip else "find \"$p\" -type f"
+    walk = f'find "$p" \\( {skip} \\) -prune -o -type f' if skip else 'find "$p" -type f'
     # Short options only: BusyBox grep in the Alpine-based containers rejects --no-messages and would find nothing.
-    script = (f"for p in {' '.join(repr(p) for p in paths)}; do [ -f \"$p\" ] || [ -d \"$p\" ] && "
-              f"{walk} -exec grep -lsF {pattern} {{}} + 2> /dev/null; done; true")
+    script = (
+        f'for p in {" ".join(repr(p) for p in paths)}; do [ -f "$p" ] || [ -d "$p" ] && '
+        f"{walk} -exec grep -lsF {pattern} {{}} + 2> /dev/null; done; true"
+    )
     result = subprocess.run(["docker", "exec", "-u", "0", name, "sh", "-c", script], capture_output=True, text=True)
     if result.stderr.strip():
         sys.exit(f"File search in {name} failed: {result.stderr.strip()}")
@@ -121,14 +131,18 @@ def main():
     statuses += [locate(LOOPBACK, address) for address in sender.split(", ")]
     print(f"Sent {len(statuses)} synthetic requests, answers {statuses}")
     found = []
-    containers = CONTAINERS | {service: name for service, name in OPTIONAL.items() if running(name)} | ({"proxy": PROXY} if running(PROXY) else {})
+    containers = (
+        CONTAINERS | {service: name for service, name in OPTIONAL.items() if running(name)} | ({"proxy": PROXY} if running(PROXY) else {})
+    )
     for service, name in containers.items():
         logs = subprocess.run(["docker", "logs", name], capture_output=True, text=True)
         readable = logs.returncode == 0
         in_logs = readable and any(marker in logs.stdout + logs.stderr for marker in markers)
         files = hits(name, markers, changed_files(name) + WATCHED.get(service, []))
-        print(f"{service}: container log {'readable' if readable else 'not kept'}{', MARKER FOUND' if in_logs else ''};"
-              f" marker in files: {files or 'none'}")
+        print(
+            f"{service}: container log {'readable' if readable else 'not kept'}{', MARKER FOUND' if in_logs else ''};"
+            f" marker in files: {files or 'none'}"
+        )
         found += ([f"{service}: container log"] if in_logs else []) + [f"{service}: {path}" for path in files]
     if found:
         print("Synthetic request content was kept:\n  " + "\n  ".join(found))

@@ -2,7 +2,7 @@ import { switchDuration } from "./directions";
 import { explain, type Failure, type Recovery } from "./failures";
 
 /**
- * What the column shows, derived from what is planned (#331): which parts are visible, how the modes and the header read, and
+ * What the column shows, derived from what is planned: which parts are visible, how the modes and the header read, and
  * what the line above the answer says. Pure functions; main.ts applies the result to the page in render() and keeps only
  * the focus to itself.
  */
@@ -14,14 +14,14 @@ export const MODES: readonly Mode[] = ["transit", "bicycle", "car"];
 export interface Planned {
   start: { label: string } | null;
   destination: { label: string } | null;
-  /** Start and destination are open as fields although both are chosen (from the header, #232). */
+  /** Start and destination are open as fields although both are chosen (from the header). */
   editing: boolean;
   mode: Mode;
-  /** A place view is open (#244); it takes the whole column, or the sheet on a phone. */
+  /** A place view is open; it takes the whole column, or the sheet on a phone. */
   placing: boolean;
   /** Search hits are listed. */
   searching: boolean;
-  /** A transit connection is open as the trip (#233). */
+  /** A transit connection is open as the trip. */
   tripOpen: boolean;
   /** The destination is a place with a view of its own (not an address or a point on the map). */
   destinationIsPlace: boolean;
@@ -57,17 +57,17 @@ export interface ColumnView {
 }
 
 /**
- * What the column shows (#232): on the start the search with favourites and recent destinations; with a point missing (or opened
+ * What the column shows: on the start the search with favourites and recent destinations; with a point missing (or opened
  * from the header) the two fields; with both chosen the header. The modes and the answer as soon as anything is chosen.
  */
 export function columnView(planned: Planned): ColumnView {
   const planning = planned.start !== null || planned.destination !== null;
   const complete = planned.start !== null && planned.destination !== null;
   const header = complete && !planned.editing;
-  // A place view takes the whole column, or the sheet at the bottom on a phone (#244); the rest waits behind it.
+  // A place view takes the whole column, or the sheet at the bottom on a phone; the rest waits behind it.
   const placing = planned.placing;
   const searching = planned.searching && !placing;
-  // The trip has its own head in the colour of its first line, with the way back to the list (#233).
+  // The trip has its own head in the colour of its first line, with the way back to the list.
   const trip = planned.tripOpen && planned.mode === "transit" && !placing;
   const editing = planned.editing && complete;
   return {
@@ -102,8 +102,8 @@ export interface ModeField {
 }
 
 /**
- * The mode switch (#232, as the app's #209): each field's duration once its answer is there, "…" until then and "–" without
- * one. Before start and destination are both chosen no field shows any time, so a closed route leaves none behind (#337).
+ * The mode switch (as in the app): each field's duration once its answer is there, "…" until then and "–" without
+ * one. Before start and destination are both chosen no field shows any time, so a closed route leaves none behind.
  */
 export function modeFields(planned: Planned): ModeField[] {
   const complete = planned.start !== null && planned.destination !== null;
@@ -150,7 +150,11 @@ export function answerView(planned: Planned, answer: AnswerState): AnswerView {
     connectionsCard: complete && transit && answer.connections && !planned.tripOpen,
   };
   if (!complete) return { ...view, message: null };
-  if (answer.loading) return { ...view, message: { text: transit ? "Verbindungen werden gesucht …" : "Route wird berechnet …", error: false, recovery: null } };
+  if (answer.loading)
+    return {
+      ...view,
+      message: { text: transit ? "Verbindungen werden gesucht …" : "Route wird berechnet …", error: false, recovery: null },
+    };
   if (answer.failure) {
     const { text, recovery } = explain(answer.failure);
     return { ...view, message: { text, error: true, recovery: recovery === "retry" || recovery === "time" ? recovery : null } };

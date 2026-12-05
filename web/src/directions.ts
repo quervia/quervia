@@ -15,21 +15,43 @@ export function instruction(step: Signed): string {
   switch (step.turn) {
     case "KEEP_LEFT":
     case "KEEP_RIGHT": {
-      const towards = [...new Set((step.towards ?? "").split(/[,;]/).map((part) => part.trim()).filter(Boolean))].slice(0, 3);
-      const junction = step.junction ? (/^(Kreuz|Dreieck|Autobahn)/.test(step.junction) ? step.junction : `Ausfahrt ${step.junction}`) : null;
+      const towards = [
+        ...new Set(
+          (step.towards ?? "")
+            .split(/[,;]/)
+            .map((part) => part.trim())
+            .filter(Boolean),
+        ),
+      ].slice(0, 3);
+      const junction = step.junction
+        ? /^(Kreuz|Dreieck|Autobahn)/.test(step.junction)
+          ? step.junction
+          : `Ausfahrt ${step.junction}`
+        : null;
       return `${step.turn === "KEEP_LEFT" ? "Links" : "Rechts"} halten${on}${towards.length ? ` Richtung ${towards.join(", ")}` : ""}${junction ? ` – ${junction}` : ""}`;
     }
-    case "DEPART": return on ? `Los${on}` : "Losfahren";
-    case "CONTINUE": return on ? `Weiter${on}` : "Geradeaus weiter";
-    case "SLIGHT_LEFT": return `Leicht links${on}`;
-    case "LEFT": return `Links abbiegen${on}`;
-    case "SHARP_LEFT": return `Scharf links${on}`;
-    case "SLIGHT_RIGHT": return `Leicht rechts${on}`;
-    case "RIGHT": return `Rechts abbiegen${on}`;
-    case "SHARP_RIGHT": return `Scharf rechts${on}`;
-    case "UTURN": return `Wenden${on}`;
-    case "ROUNDABOUT": return (step.exit ? `Im Kreisverkehr ${step.exit}. Ausfahrt` : "In den Kreisverkehr") + on;
-    case "ARRIVE": return "Ziel erreicht";
+    case "DEPART":
+      return on ? `Los${on}` : "Losfahren";
+    case "CONTINUE":
+      return on ? `Weiter${on}` : "Geradeaus weiter";
+    case "SLIGHT_LEFT":
+      return `Leicht links${on}`;
+    case "LEFT":
+      return `Links abbiegen${on}`;
+    case "SHARP_LEFT":
+      return `Scharf links${on}`;
+    case "SLIGHT_RIGHT":
+      return `Leicht rechts${on}`;
+    case "RIGHT":
+      return `Rechts abbiegen${on}`;
+    case "SHARP_RIGHT":
+      return `Scharf rechts${on}`;
+    case "UTURN":
+      return `Wenden${on}`;
+    case "ROUNDABOUT":
+      return (step.exit ? `Im Kreisverkehr ${step.exit}. Ausfahrt` : "In den Kreisverkehr") + on;
+    case "ARRIVE":
+      return "Ziel erreicht";
   }
 }
 
@@ -58,7 +80,7 @@ export function duration(seconds: number): string {
   return total % 60 === 0 ? `${total / 60} Std.` : `${Math.floor(total / 60)} Std. ${total % 60} Min.`;
 }
 
-/** A duration in the mode switch (#232), as the app's switchDuration: "34 Min.", "1:32 Std."; transit rounds, the street modes start minutes. */
+/** A duration in the mode switch, as the app's switchDuration: "34 Min.", "1:32 Std."; transit rounds, the street modes start minutes. */
 export function switchDuration(seconds: number, transit: boolean): string {
   const total = transit ? Math.round(seconds / 60) : Math.ceil(seconds / 60);
   return total < 60 ? `${total} Min.` : `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")} Std.`;

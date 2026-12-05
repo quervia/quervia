@@ -12,7 +12,13 @@ const val MAX_FAVORITES = 50
 data class SavedDestinations(val favorites: List<Endpoint> = emptyList(), val recents: List<Endpoint> = emptyList()) {
     fun isFavorite(endpoint: Endpoint) = favorites.any { it.point == endpoint.point }
 
-    fun withFavorite(endpoint: Endpoint) = copy(favorites = (listOf(endpoint) + favorites.filterNot { it.point == endpoint.point }).take(MAX_FAVORITES))
+    fun withFavorite(endpoint: Endpoint) = copy(
+        favorites = (
+            listOf(endpoint) + favorites.filterNot {
+                it.point == endpoint.point
+            }
+            ).take(MAX_FAVORITES)
+    )
 
     fun withoutFavorite(endpoint: Endpoint) = copy(favorites = favorites.filterNot { it.point == endpoint.point })
 
@@ -28,7 +34,9 @@ interface DestinationStore {
 
 class MemoryDestinationStore(private var saved: SavedDestinations = SavedDestinations()) : DestinationStore {
     override fun load() = saved
-    override fun save(saved: SavedDestinations) { this.saved = saved }
+    override fun save(saved: SavedDestinations) {
+        this.saved = saved
+    }
 }
 
 /**
@@ -50,15 +58,25 @@ class PreferencesDestinationStore(context: Context) : DestinationStore {
         return (0 until array.length()).mapNotNull { index ->
             runCatching {
                 val item = array.getJSONObject(index)
-                Endpoint(MapPoint(item.getDouble("lat"), item.getDouble("lon")), if (item.isNull("label")) null else item.getString("label"),
-                    item.optBoolean("station", false), item.optString("hours").takeIf { it.isNotBlank() },
-                    detail = item.optString("detail").takeIf { it.isNotBlank() })
+                Endpoint(
+                    MapPoint(item.getDouble("lat"), item.getDouble("lon")),
+                    if (item.isNull("label")) null else item.getString("label"),
+                    item.optBoolean("station", false),
+                    item.optString("hours").takeIf { it.isNotBlank() },
+                    detail = item.optString("detail").takeIf { it.isNotBlank() }
+                )
             }.getOrNull()
         }
     }
 
-    private fun write(endpoints: List<Endpoint>) = JSONArray(endpoints.map {
-        JSONObject().put("lat", it.point.latitude).put("lon", it.point.longitude).put("label", it.label ?: JSONObject.NULL)
-            .apply { if (it.station) put("station", true); it.hours?.let { hours -> put("hours", hours) }; it.detail?.let { detail -> put("detail", detail) } }
-    }).toString()
+    private fun write(endpoints: List<Endpoint>) = JSONArray(
+        endpoints.map {
+            JSONObject().put("lat", it.point.latitude).put("lon", it.point.longitude).put("label", it.label ?: JSONObject.NULL)
+                .apply {
+                    if (it.station) put("station", true)
+                    it.hours?.let { hours -> put("hours", hours) }
+                    it.detail?.let { detail -> put("detail", detail) }
+                }
+        }
+    ).toString()
 }

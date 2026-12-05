@@ -1,0 +1,33 @@
+// Biome lints and formats the website (TypeScript, CSS, HTML): one tool in place of ESLint and Prettier.
+// ESLint's TypeScript parser does not run with TypeScript 7, which the website builds with.
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true, "root": ".." },
+  "files": {
+    // Generated from the backend's data and the map style; their generators decide the layout.
+    "includes": ["**", "!src/generated", "!public", "!dist"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    // Same limit as the app (.editorconfig) and the backend (ruff.toml).
+    "lineWidth": 140
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": {
+        // Used where an earlier check guarantees the value, and on Playwright locators in the tests.
+        "noNonNullAssertion": "off",
+        // The stylesheets order their rules by component; moving a rule to satisfy this would change the cascade.
+        "noDescendingSpecificity": "off"
+      }
+    }
+  },
+  "javascript": {
+    "formatter": { "quoteStyle": "double", "trailingCommas": "all", "semicolons": "always" }
+  },
+  "assist": { "enabled": true, "actions": { "source": { "organizeImports": "on" } } }
+}

@@ -1,4 +1,4 @@
-"""Measures transit routers (OTP, MOTIS, GraphHopper-PT) on the live server next to the running service, for #37.
+"""Measures transit routers (OTP, MOTIS, GraphHopper-PT) on the live server next to the running service.
 
 Each candidate builds and serves in its own container with a fixed memory and CPU limit; a guard kills the measured
 container when the host runs short of memory or disk, so the live service keeps its share. Nothing of the live service
@@ -12,6 +12,7 @@ Usage on the server (as root, in tmux):
     python3 measure_transit.py cleanup [--all]    # removes graphs (and with --all also sources); results stay
 Results: WORK/results.jsonl (one JSON object per step) and WORK/result.md (readable summary).
 """
+
 import csv
 import hashlib
 import io
@@ -27,7 +28,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 WORK = Path(os.environ.get("MEASURE_WORK", "/root/measure-transit"))
@@ -54,20 +55,47 @@ OSM_DE = "https://download.geofabrik.de/europe/germany-latest.osm.pbf"
 MOTIS_RELEASE = "https://api.github.com/repos/motis-project/motis/releases/latest"
 
 POINTS = {
-    "Bonn UN Campus": (50.7200, 7.1150), "Köln Zoo": (50.9580, 6.9730), "Bonn-Beuel Bf": (50.7383, 7.1273), "Bonn Hbf": (50.7317, 7.0969),
-    "Euskirchen Bf": (50.6596, 6.7909), "Köln Dom": (50.9413, 6.9583), "Gummersbach Bf": (51.0270, 7.5640), "Siegburg Bf": (50.7935, 7.2027),
-    "Aachen Hbf": (50.7678, 6.0911), "München Hbf": (48.1402, 11.5600), "Hamburg Hbf": (53.5526, 10.0067), "Freiburg Hbf": (47.9977, 7.8421),
-    "Berlin Alexanderplatz": (52.5219, 13.4132), "Dresden Hbf": (51.0405, 13.7320), "Koblenz Hbf": (50.3510, 7.5880),
-    "Mainz Hbf": (50.0013, 8.2589), "Frankfurt Hbf": (50.1071, 8.6638), "Flensburg Bf": (54.7745, 9.4369),
-    "Garmisch-Partenkirchen Bf": (47.4917, 11.0960), "Siegen Hbf": (50.8750, 8.0170),
+    "Bonn UN Campus": (50.7200, 7.1150),
+    "Köln Zoo": (50.9580, 6.9730),
+    "Bonn-Beuel Bf": (50.7383, 7.1273),
+    "Bonn Hbf": (50.7317, 7.0969),
+    "Euskirchen Bf": (50.6596, 6.7909),
+    "Köln Dom": (50.9413, 6.9583),
+    "Gummersbach Bf": (51.0270, 7.5640),
+    "Siegburg Bf": (50.7935, 7.2027),
+    "Aachen Hbf": (50.7678, 6.0911),
+    "München Hbf": (48.1402, 11.5600),
+    "Hamburg Hbf": (53.5526, 10.0067),
+    "Freiburg Hbf": (47.9977, 7.8421),
+    "Berlin Alexanderplatz": (52.5219, 13.4132),
+    "Dresden Hbf": (51.0405, 13.7320),
+    "Koblenz Hbf": (50.3510, 7.5880),
+    "Mainz Hbf": (50.0013, 8.2589),
+    "Frankfurt Hbf": (50.1071, 8.6638),
+    "Flensburg Bf": (54.7745, 9.4369),
+    "Garmisch-Partenkirchen Bf": (47.4917, 11.0960),
+    "Siegen Hbf": (50.8750, 8.0170),
 }
 # The same five as quality_samples.py; Germany adds long distance with changes, regional across several associations, rural.
 PROBES = {
-    "kb": [("Bonn UN Campus", "Köln Zoo"), ("Bonn-Beuel Bf", "Bonn Hbf"), ("Euskirchen Bf", "Köln Dom"), ("Gummersbach Bf", "Siegburg Bf"),
-           ("Aachen Hbf", "Köln Dom")],
-    "de": [("Bonn UN Campus", "Köln Zoo"), ("Aachen Hbf", "Köln Dom"), ("Köln Dom", "München Hbf"), ("Hamburg Hbf", "Freiburg Hbf"),
-           ("Berlin Alexanderplatz", "Dresden Hbf"), ("Aachen Hbf", "Koblenz Hbf"), ("Mainz Hbf", "Frankfurt Hbf"),
-           ("Gummersbach Bf", "Siegen Hbf"), ("Flensburg Bf", "Garmisch-Partenkirchen Bf")],
+    "kb": [
+        ("Bonn UN Campus", "Köln Zoo"),
+        ("Bonn-Beuel Bf", "Bonn Hbf"),
+        ("Euskirchen Bf", "Köln Dom"),
+        ("Gummersbach Bf", "Siegburg Bf"),
+        ("Aachen Hbf", "Köln Dom"),
+    ],
+    "de": [
+        ("Bonn UN Campus", "Köln Zoo"),
+        ("Aachen Hbf", "Köln Dom"),
+        ("Köln Dom", "München Hbf"),
+        ("Hamburg Hbf", "Freiburg Hbf"),
+        ("Berlin Alexanderplatz", "Dresden Hbf"),
+        ("Aachen Hbf", "Koblenz Hbf"),
+        ("Mainz Hbf", "Frankfurt Hbf"),
+        ("Gummersbach Bf", "Siegen Hbf"),
+        ("Flensburg Bf", "Garmisch-Partenkirchen Bf"),
+    ],
 }
 
 OTP_QUERY = """query P($from: InputCoordinates!, $to: InputCoordinates!, $date: String!, $time: String!) {
@@ -78,11 +106,11 @@ OTP_QUERY = """query P($from: InputCoordinates!, $to: InputCoordinates!, $date: 
 
 
 def log(*parts):
-    print(datetime.now(timezone.utc).strftime("%H:%M:%S"), *parts, flush=True)
+    print(datetime.now(UTC).strftime("%H:%M:%S"), *parts, flush=True)
 
 
 def record(value):
-    value = {"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), **value}
+    value = {"at": datetime.now(UTC).isoformat(timespec="seconds"), **value}
     WORK.mkdir(parents=True, exist_ok=True)
     with RESULTS.open("a") as out:
         out.write(json.dumps(value, ensure_ascii=False) + "\n")
@@ -115,8 +143,11 @@ def folder_bytes(path):
 
 def live_memory():
     out = sh("docker", "stats", "--no-stream", "--format", "{{.Name}} {{.MemUsage}}", check=False).stdout
-    return {line.split()[0].removeprefix("open-maps-app-"): line.split(" ", 1)[1].split(" / ")[0] for line in out.splitlines()
-            if line.startswith("open-maps-app-")}
+    return {
+        line.split()[0].removeprefix("open-maps-app-"): line.split(" ", 1)[1].split(" / ")[0]
+        for line in out.splitlines()
+        if line.startswith("open-maps-app-")
+    }
 
 
 def live_health():
@@ -131,7 +162,7 @@ def parse_size(text):
     text = text.strip()
     for unit, factor in (("GiB", 2**30), ("MiB", 2**20), ("KiB", 2**10), ("GB", 10**9), ("MB", 10**6), ("kB", 10**3), ("B", 1)):
         if text.endswith(unit):
-            return int(float(text[:-len(unit)]) * factor)
+            return int(float(text[: -len(unit)]) * factor)
     return 0
 
 
@@ -181,7 +212,11 @@ def head(url):
     request = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            return {"status": response.status, "bytes": int(response.headers.get("Content-Length") or 0), "lastModified": response.headers.get("Last-Modified")}
+            return {
+                "status": response.status,
+                "bytes": int(response.headers.get("Content-Length") or 0),
+                "lastModified": response.headers.get("Last-Modified"),
+            }
     except urllib.error.HTTPError as error:
         return {"status": error.code}
     except Exception as error:
@@ -199,6 +234,7 @@ def digest(path, kind="sha256"):
 def gtfs_stats(path):
     """Counts and the service span of a feed, without unpacking it to disk."""
     with zipfile.ZipFile(path) as feed:
+
         def rows(name):
             if name not in feed.namelist():
                 return
@@ -210,27 +246,59 @@ def gtfs_stats(path):
             days += [row["start_date"], row["end_date"]]
         days += [row["date"] for row in rows("calendar_dates.txt") if row.get("exception_type") == "1"]
         info = next(rows("feed_info.txt"), {}) or {}
-        return {**counts, "firstDay": min(days) if days else None, "lastDay": max(days) if days else None,
-                "unpackedBytes": sum(item.file_size for item in feed.infolist()), "files": sorted(feed.namelist()),
-                "publisher": info.get("feed_publisher_name"), "version": info.get("feed_version")}
+        return {
+            **counts,
+            "firstDay": min(days) if days else None,
+            "lastDay": max(days) if days else None,
+            "unpackedBytes": sum(item.file_size for item in feed.infolist()),
+            "files": sorted(feed.namelist()),
+            "publisher": info.get("feed_publisher_name"),
+            "version": info.get("feed_version"),
+        }
 
 
 def sources():
     SOURCES.mkdir(parents=True, exist_ok=True)
-    record({"step": "sources-head", "deFull": head(GTFS_DE_FULL), **{feed: head(url) for feed, url in GTFS_DE.items()}, "osm": head(OSM_DE)})
+    record(
+        {"step": "sources-head", "deFull": head(GTFS_DE_FULL), **{feed: head(url) for feed, url in GTFS_DE.items()}, "osm": head(OSM_DE)}
+    )
     for feed, url in GTFS_DE.items():
         target = SOURCES / f"{feed}.zip"
         started = time.monotonic()
         modified = download(url, target)
-        record({"step": "source", "name": f"gtfs.de {feed}", "url": url, "lastModified": modified, "bytes": target.stat().st_size,
-                "sha256": digest(target), "seconds": round(time.monotonic() - started), "stats": gtfs_stats(target)})
+        record(
+            {
+                "step": "source",
+                "name": f"gtfs.de {feed}",
+                "url": url,
+                "lastModified": modified,
+                "bytes": target.stat().st_size,
+                "sha256": digest(target),
+                "seconds": round(time.monotonic() - started),
+                "stats": gtfs_stats(target),
+            }
+        )
     target = SOURCES / "germany.osm.pbf"
     started = time.monotonic()
     modified = download(OSM_DE, target)
-    expected = urllib.request.urlopen(urllib.request.Request(OSM_DE + ".md5", headers={"User-Agent": USER_AGENT}), timeout=30).read().split()[0].decode()
+    expected = (
+        urllib.request.urlopen(urllib.request.Request(OSM_DE + ".md5", headers={"User-Agent": USER_AGENT}), timeout=30)
+        .read()
+        .split()[0]
+        .decode()
+    )
     actual = digest(target, "md5")
-    record({"step": "source", "name": "OSM Deutschland", "url": OSM_DE, "lastModified": modified, "bytes": target.stat().st_size,
-            "md5ok": actual == expected, "seconds": round(time.monotonic() - started)})
+    record(
+        {
+            "step": "source",
+            "name": "OSM Deutschland",
+            "url": OSM_DE,
+            "lastModified": modified,
+            "bytes": target.stat().st_size,
+            "md5ok": actual == expected,
+            "seconds": round(time.monotonic() - started),
+        }
+    )
     if actual != expected:
         sys.exit("Germany extract does not match its checksum")
 
@@ -259,8 +327,9 @@ def probe_day():
 
 
 def get(url, body=None, timeout=120):
-    request = urllib.request.Request(url, json.dumps(body).encode() if body is not None else None,
-                                     {"Content-Type": "application/json"} if body is not None else {})
+    request = urllib.request.Request(
+        url, json.dumps(body).encode() if body is not None else None, {"Content-Type": "application/json"} if body is not None else {}
+    )
     started = time.perf_counter()
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -274,21 +343,44 @@ def get(url, body=None, timeout=120):
 
 # Each candidate: how to build, how to serve, how to ask and how to read the answer.
 
+
 def otp_build(run, osm, feeds, limit):
     for feed in feeds:
         shutil.copyfile(feed, run / f"{feed.stem}.gtfs.zip")
     shutil.copyfile(osm, run / "osm.pbf")
-    (run / "build-config.json").write_text(json.dumps({"osm": [{"source": "osm.pbf", "osmTagMapping": "germany"}],
-                                                       "transitFeeds": [{"type": "gtfs", "feedId": f.stem, "source": f"{f.stem}.gtfs.zip"} for f in feeds]}))
-    return ["-e", f"JAVA_TOOL_OPTIONS=-Xmx{heap(limit)} -XX:+ExitOnOutOfMemoryError -XX:-HeapDumpOnOutOfMemoryError",
-            "-v", f"{run}:/var/opentripplanner", OTP_IMAGE, "--build", "--save"], run / "graph.obj"
+    (run / "build-config.json").write_text(
+        json.dumps(
+            {
+                "osm": [{"source": "osm.pbf", "osmTagMapping": "germany"}],
+                "transitFeeds": [{"type": "gtfs", "feedId": f.stem, "source": f"{f.stem}.gtfs.zip"} for f in feeds],
+            }
+        )
+    )
+    return [
+        "-e",
+        f"JAVA_TOOL_OPTIONS=-Xmx{heap(limit)} -XX:+ExitOnOutOfMemoryError -XX:-HeapDumpOnOutOfMemoryError",
+        "-v",
+        f"{run}:/var/opentripplanner",
+        OTP_IMAGE,
+        "--build",
+        "--save",
+    ], run / "graph.obj"
 
 
 def otp_serve(run, limit):
-    for name in ("osm.pbf",) + tuple(p.name for p in run.glob("*.gtfs.zip")):
+    for name in ("osm.pbf", *tuple(p.name for p in run.glob("*.gtfs.zip"))):
         (run / name).unlink(missing_ok=True)
-    return ["-e", f"JAVA_TOOL_OPTIONS=-Xmx{heap(limit)} -XX:+ExitOnOutOfMemoryError -XX:-HeapDumpOnOutOfMemoryError",
-            "-v", f"{run}:/var/opentripplanner:ro", "-p", f"127.0.0.1:{PORT}:8080", OTP_IMAGE, "--load", "--serve"]
+    return [
+        "-e",
+        f"JAVA_TOOL_OPTIONS=-Xmx{heap(limit)} -XX:+ExitOnOutOfMemoryError -XX:-HeapDumpOnOutOfMemoryError",
+        "-v",
+        f"{run}:/var/opentripplanner:ro",
+        "-p",
+        f"127.0.0.1:{PORT}:8080",
+        OTP_IMAGE,
+        "--load",
+        "--serve",
+    ]
 
 
 def otp_ask(start, end, day):
@@ -298,8 +390,12 @@ def otp_ask(start, end, day):
     if status == 200 and isinstance(answer, dict):
         for item in ((answer.get("data") or {}).get("plan") or {}).get("itineraries") or []:
             rides = [leg for leg in item["legs"] if leg["mode"] != "WALK"]
-            lines = " → ".join((leg.get("route") or {}).get("shortName") or (leg.get("trip") or {}).get("tripShortName") or leg["mode"] for leg in rides)
-            found.append(f"{round((item['endTime'] - item['startTime']) / 60000)} min, {max(0, len(rides) - 1)} Umst., {lines or 'nur Fußweg'}")
+            lines = " → ".join(
+                (leg.get("route") or {}).get("shortName") or (leg.get("trip") or {}).get("tripShortName") or leg["mode"] for leg in rides
+            )
+            found.append(
+                f"{round((item['endTime'] - item['startTime']) / 60000)} min, {max(0, len(rides) - 1)} Umst., {lines or 'nur Fußweg'}"
+            )
     return status, found, ms
 
 
@@ -342,26 +438,55 @@ logging:
 
 def gh_build(run, osm, feeds, limit):
     mounts = gh_config(run, osm, feeds)
-    return ["-e", f"JAVA_TOOL_OPTIONS=-Xmx{heap(limit)} -XX:+ExitOnOutOfMemoryError -XX:-HeapDumpOnOutOfMemoryError", *mounts,
-            "--entrypoint", "java", GH_IMAGE, "-jar", "/opt/graphhopper.jar", "import", "/opt/pt.yml"], run / "graph" / "properties.txt"
+    return [
+        "-e",
+        f"JAVA_TOOL_OPTIONS=-Xmx{heap(limit)} -XX:+ExitOnOutOfMemoryError -XX:-HeapDumpOnOutOfMemoryError",
+        *mounts,
+        "--entrypoint",
+        "java",
+        GH_IMAGE,
+        "-jar",
+        "/opt/graphhopper.jar",
+        "import",
+        "/opt/pt.yml",
+    ], run / "graph" / "properties.txt"
 
 
 def gh_serve(run, limit, osm=None, feeds=None):
     mounts = gh_config(run, osm, feeds)
-    return ["-e", f"JAVA_TOOL_OPTIONS=-Xmx{heap(limit)} -XX:+ExitOnOutOfMemoryError -XX:-HeapDumpOnOutOfMemoryError", *mounts,
-            "-p", f"127.0.0.1:{PORT}:8989", "--entrypoint", "java", GH_IMAGE, "-jar", "/opt/graphhopper.jar", "server", "/opt/pt.yml"]
+    return [
+        "-e",
+        f"JAVA_TOOL_OPTIONS=-Xmx{heap(limit)} -XX:+ExitOnOutOfMemoryError -XX:-HeapDumpOnOutOfMemoryError",
+        *mounts,
+        "-p",
+        f"127.0.0.1:{PORT}:8989",
+        "--entrypoint",
+        "java",
+        GH_IMAGE,
+        "-jar",
+        "/opt/graphhopper.jar",
+        "server",
+        "/opt/pt.yml",
+    ]
 
 
 def berlin(day, clock="08:00"):
     """08:00 in Berlin as UTC, for the APIs that take an instant."""
     offset = 2 if 3 < day.month < 11 else 1
     hours, minutes = map(int, clock.split(":"))
-    return datetime(day.year, day.month, day.day, hours - offset, minutes, tzinfo=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return datetime(day.year, day.month, day.day, hours - offset, minutes, tzinfo=UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def gh_ask(start, end, day):
-    query = urllib.parse.urlencode([("point", f"{start[0]},{start[1]}"), ("point", f"{end[0]},{end[1]}"), ("pt.earliest_departure_time", berlin(day)),
-                                    ("pt.limit_solutions", "3"), ("locale", "de")])
+    query = urllib.parse.urlencode(
+        [
+            ("point", f"{start[0]},{start[1]}"),
+            ("point", f"{end[0]},{end[1]}"),
+            ("pt.earliest_departure_time", berlin(day)),
+            ("pt.limit_solutions", "3"),
+            ("locale", "de"),
+        ]
+    )
     status, answer, ms = get(f"http://127.0.0.1:{PORT}/route-pt?{query}")
     found = []
     if status == 200 and isinstance(answer, dict):
@@ -420,14 +545,27 @@ reverse_geocoding: false
 
 def motis_serve(run, limit):
     shutil.rmtree(run / "in", ignore_errors=True)
-    return ["-v", f"{WORK / 'motis'}:/opt/motis:ro", "-v", f"{run}:/run", "-w", "/run", "-p", f"127.0.0.1:{PORT}:8080", MOTIS_BASE,
-            "/opt/motis/motis", "server"]
+    return [
+        "-v",
+        f"{WORK / 'motis'}:/opt/motis:ro",
+        "-v",
+        f"{run}:/run",
+        "-w",
+        "/run",
+        "-p",
+        f"127.0.0.1:{PORT}:8080",
+        MOTIS_BASE,
+        "/opt/motis/motis",
+        "server",
+    ]
 
 
 def motis_ask(start, end, day):
     found = []
     for version in ("v5", "v1"):
-        query = urllib.parse.urlencode({"fromPlace": f"{start[0]},{start[1]}", "toPlace": f"{end[0]},{end[1]}", "time": berlin(day), "numItineraries": "3"})
+        query = urllib.parse.urlencode(
+            {"fromPlace": f"{start[0]},{start[1]}", "toPlace": f"{end[0]},{end[1]}", "time": berlin(day), "numItineraries": "3"}
+        )
         status, answer, ms = get(f"http://127.0.0.1:{PORT}/api/{version}/plan?{query}")
         if status != 404:
             break
@@ -435,7 +573,9 @@ def motis_ask(start, end, day):
         for item in answer.get("itineraries", [])[:3]:
             rides = [leg for leg in item.get("legs", []) if leg.get("mode") not in ("WALK", "BIKE", "CAR")]
             lines = " → ".join(leg.get("routeShortName") or leg.get("tripShortName") or leg.get("mode") for leg in rides)
-            found.append(f"{round(item.get('duration', 0) / 60)} min, {item.get('transfers', max(0, len(rides) - 1))} Umst., {lines or 'nur Fußweg'}")
+            found.append(
+                f"{round(item.get('duration', 0) / 60)} min, {item.get('transfers', max(0, len(rides) - 1))} Umst., {lines or 'nur Fußweg'}"
+            )
     return status, found, ms
 
 
@@ -454,8 +594,8 @@ def heap(limit):
 def container(name, limit, args, timeout=None, detach=False):
     base = ["docker", "run", "--name", name, "--memory", limit, "--memory-swap", limit, "--cpus", CPUS, "--log-driver", "json-file"]
     if detach:
-        return subprocess.run(base + ["-d"] + args, check=True, capture_output=True, text=True)
-    return subprocess.run(base + ["--network", "none"] + args, capture_output=True, text=True, timeout=timeout)
+        return subprocess.run([*base, "-d", *args], check=True, capture_output=True, text=True)
+    return subprocess.run([*base, "--network", "none", *args], capture_output=True, text=True, timeout=timeout)
 
 
 def remove(name):
@@ -488,8 +628,15 @@ def measure(area, key):
     osm, feeds = inputs(area)
     name = f"om-measure-{area}-{key}"
     remove(name)
-    result = {"step": "measure", "area": area, "candidate": candidate["name"], "limits": limits, "availableBefore": available(),
-              "diskFreeBefore": free_disk(), "live": live_memory()}
+    result = {
+        "step": "measure",
+        "area": area,
+        "candidate": candidate["name"],
+        "limits": limits,
+        "availableBefore": available(),
+        "diskFreeBefore": free_disk(),
+        "live": live_memory(),
+    }
     try:
         args, output = candidate["build"](run, osm, feeds, limits["build"])
         started = time.monotonic()
@@ -502,9 +649,16 @@ def measure(area, key):
                 code, tail = "timeout", ""
         logs = sh("docker", "logs", "--tail", "40", name, check=False)
         remove(name)
-        result["build"] = {"seconds": round(time.monotonic() - started), "exit": code, "peakBytes": guard.peak, "minAvailable": guard.min_available,
-                           "killed": guard.killed, "liveHealthFailures": guard.health_failures, "outputBytes": folder_bytes(run),
-                           "tail": (tail or logs.stdout + logs.stderr)[-1500:] if code != 0 else None}
+        result["build"] = {
+            "seconds": round(time.monotonic() - started),
+            "exit": code,
+            "peakBytes": guard.peak,
+            "minAvailable": guard.min_available,
+            "killed": guard.killed,
+            "liveHealthFailures": guard.health_failures,
+            "outputBytes": folder_bytes(run),
+            "tail": (tail or logs.stdout + logs.stderr)[-1500:] if code != 0 else None,
+        }
         if code != 0 or not output.exists():
             result["outcome"] = "build failed"
             return
@@ -525,7 +679,14 @@ def measure(area, key):
             else:
                 logs = sh("docker", "logs", "--tail", "40", name, check=False)
                 serve["tail"] = (logs.stdout + logs.stderr)[-1500:]
-        serve.update({"peakBytes": guard.peak, "minAvailable": guard.min_available, "killed": guard.killed, "liveHealthFailures": guard.health_failures})
+        serve.update(
+            {
+                "peakBytes": guard.peak,
+                "minAvailable": guard.min_available,
+                "killed": guard.killed,
+                "liveHealthFailures": guard.health_failures,
+            }
+        )
         result["serve"] = serve
         result["outcome"] = "ok" if ready is not None else "serve failed"
     except Exception as error:
@@ -539,20 +700,28 @@ def measure(area, key):
 
 
 def report():
-    lines = ["# ÖPNV-Router: Messung auf dem Server (#37)", ""]
+    lines = ["# ÖPNV-Router: Messung auf dem Server", ""]
     for line in RESULTS.read_text().splitlines() if RESULTS.exists() else []:
         value = json.loads(line)
         if value["step"] == "source":
-            lines.append(f"- Quelle {value['name']}: {value['bytes'] / 10**6:.0f} MB, Stand {value.get('lastModified')}, {json.dumps(value.get('stats', {}).get('stop_times'))} Halte-Zeiten")
+            lines.append(
+                f"- Quelle {value['name']}: {value['bytes'] / 10**6:.0f} MB, Stand {value.get('lastModified')}, {json.dumps(value.get('stats', {}).get('stop_times'))} Halte-Zeiten"
+            )
         elif value["step"] == "measure":
             build, serve = value.get("build", {}), value.get("serve", {})
-            lines += ["", f"## {value['candidate']} · {value['area']} · {value['outcome']}",
-                      f"Bau {build.get('seconds')} s, Spitze {gib(build.get('peakBytes'))} (Grenze {value['limits']['build']}), Daten {value.get('dataBytes', 0) / 10**9:.1f} GB, "
-                      f"min. frei {gib(build.get('minAvailable'))}{', ' + build['killed'] if build.get('killed') else ''}",
-                      f"Betrieb: bereit nach {serve.get('readySeconds')} s, {gib(serve.get('memoryAfterLoad'))} nach Laden, {gib(serve.get('memoryAfterProbes'))} nach Stichproben, "
-                      f"min. frei {gib(serve.get('minAvailable'))}", ""]
+            lines += [
+                "",
+                f"## {value['candidate']} · {value['area']} · {value['outcome']}",
+                f"Bau {build.get('seconds')} s, Spitze {gib(build.get('peakBytes'))} (Grenze {value['limits']['build']}), Daten {value.get('dataBytes', 0) / 10**9:.1f} GB, "
+                f"min. frei {gib(build.get('minAvailable'))}{', ' + build['killed'] if build.get('killed') else ''}",
+                f"Betrieb: bereit nach {serve.get('readySeconds')} s, {gib(serve.get('memoryAfterLoad'))} nach Laden, {gib(serve.get('memoryAfterProbes'))} nach Stichproben, "
+                f"min. frei {gib(serve.get('minAvailable'))}",
+                "",
+            ]
             for answer in serve.get("answers", []):
-                lines.append(f"- {answer['from']} → {answer['to']}: {answer['status']}, {answer['ms'][0]} / {answer['ms'][1]} ms; {'; '.join(answer['connections']) or 'keine Verbindung'}")
+                lines.append(
+                    f"- {answer['from']} → {answer['to']}: {answer['status']}, {answer['ms'][0]} / {answer['ms'][1]} ms; {'; '.join(answer['connections']) or 'keine Verbindung'}"
+                )
             if build.get("tail") or serve.get("tail"):
                 lines += ["", "```", (build.get("tail") or serve.get("tail"))[-800:], "```"]
     REPORT.write_text("\n".join(lines) + "\n")
@@ -566,7 +735,9 @@ def main():
     elif command == "run":
         area = sys.argv[2]
         keys = sys.argv[3:] or (["otp", "motis", "gh"] if area == "kb" else ["motis", "otp", "gh"])
-        record({"step": "start", "area": area, "candidates": keys, "available": available(), "diskFree": free_disk(), "live": live_memory()})
+        record(
+            {"step": "start", "area": area, "candidates": keys, "available": available(), "diskFree": free_disk(), "live": live_memory()}
+        )
         for key in keys:
             if available() < MIN_AVAILABLE + 8 * 2**30:
                 record({"step": "skipped", "area": area, "candidate": key, "reason": f"only {gib(available())} available"})

@@ -55,6 +55,9 @@ npm --prefix web run build                                 # web/dist, served by
 ## Checks
 
 ```sh
+ruff check . && ruff format --check .                      # Python code style (pip install -r requirements-dev.txt)
+./gradlew :app:ktlintCheck :app:detekt                     # Kotlin code style; ./gradlew :app:ktlintFormat fixes the layout
+npm --prefix web run lint                                  # website code style (Biome); npm --prefix web run format fixes it
 python3 -m unittest discover -s backend/tests
 ./gradlew testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 ./gradlew connectedDebugAndroidTest                        # with an emulator; the tests clear the app's saved places
@@ -62,7 +65,7 @@ npm --prefix web run test                                  # website modules in 
 QUERVIA_EXAMPLE_OPERATOR=1 npm --prefix web run build && web/tests/e2e.sh   # website and proxy, needs Docker
 ```
 
-CI runs the first, second, fourth and fifth line for every pull request. The critical flows and the tests that guard them
+CI runs all of them except the emulator tests for every pull request. The critical flows and the tests that guard them
 are listed in [docs/feature-map.md](docs/feature-map.md).
 
 ## Data

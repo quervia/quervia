@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { ServiceError, explain, type Failure } from "../src/failures";
+import { explain, type Failure, ServiceError } from "../src/failures";
 
-// What the person reads for each kind of failure, and what the page offers as the next step (#329). The sentences are the
+// What the person reads for each kind of failure, and what the page offers as the next step. The sentences are the
 // app's PlanningService's; the page decides by the kind, so a change of wording never changes what the page does.
 
 const said = (failure: Failure) => explain(failure);
@@ -9,19 +9,23 @@ const said = (failure: Failure) => explain(failure);
 describe("wording", () => {
   test("no connection depends on whether only regional trains were asked for", () => {
     expect(said({ kind: "nothing_found", planning: "transit", regionalOnly: false })).toEqual({
-      text: "Keine ÖPNV-Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder Start bzw. Ziel ändern.", recovery: "time",
+      text: "Keine ÖPNV-Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder Start bzw. Ziel ändern.",
+      recovery: "time",
     });
     expect(said({ kind: "nothing_found", planning: "transit", regionalOnly: true })).toEqual({
-      text: "Nur mit Nahverkehr keine Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder „Nur Nahverkehr“ ausschalten.", recovery: "time",
+      text: "Nur mit Nahverkehr keine Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder „Nur Nahverkehr“ ausschalten.",
+      recovery: "time",
     });
   });
 
   test("no street route needs other points, not another time", () => {
     expect(said({ kind: "nothing_found", planning: "bicycle", regionalOnly: false })).toEqual({
-      text: "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen.", recovery: "none",
+      text: "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen.",
+      recovery: "none",
     });
     expect(said({ kind: "nothing_found", planning: "car", regionalOnly: false }).text).toBe(
-      "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen.");
+      "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen.",
+    );
   });
 
   test("outside the area names the point, the area and what the service plans there, and leads to that point", () => {
@@ -44,11 +48,14 @@ describe("wording", () => {
       text: "Für diese Zeit liegt kein Sollfahrplan vor. Geladen ist der Fahrplan von Di 01.12.2026 bis Mo 14.12.2026 – bitte eine Zeit in diesem Zeitraum wählen.",
       recovery: "time",
     });
-    expect(said({ kind: "outside_schedule", days: null }).text).toBe("Für diese Zeit liegt kein Sollfahrplan vor. Bitte eine andere Zeit wählen.");
+    expect(said({ kind: "outside_schedule", days: null }).text).toBe(
+      "Für diese Zeit liegt kein Sollfahrplan vor. Bitte eine andere Zeit wählen.",
+    );
   });
 
   test("too many requests says how long to wait", () => {
-    const wait = (retryAfter: string | null) => said({ kind: "rate_limited", retryAfter }).text.match(/bitte (.*) erneut versuchen\.$/)?.[1];
+    const wait = (retryAfter: string | null) =>
+      said({ kind: "rate_limited", retryAfter }).text.match(/bitte (.*) erneut versuchen\.$/)?.[1];
     expect(wait("1")).toBe("in einer Sekunde");
     expect(wait("90")).toBe("in 90 Sekunden");
     expect(wait("121")).toBe("in 3 Minuten");
@@ -59,25 +66,37 @@ describe("wording", () => {
   });
 
   test("services are named by what they do", () => {
-    expect(said({ kind: "unreachable", service: "search" }).text).toBe("Keine Verbindung zum eigenen Suchdienst. Prüfe die Internetverbindung und versuche es erneut.");
-    expect(said({ kind: "unavailable", service: "route" }).text).toBe("Der eigene Routendienst ist gerade nicht verfügbar. Bitte erneut versuchen.");
-    expect(said({ kind: "invalid_answer", service: "transit" }).text).toBe("Der eigene ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.");
-    expect(said({ kind: "invalid_answer", service: "search" }).text).toBe("Der eigene Suchdienst hat unverständlich geantwortet. Bitte erneut versuchen.");
+    expect(said({ kind: "unreachable", service: "search" }).text).toBe(
+      "Keine Verbindung zum eigenen Suchdienst. Prüfe die Internetverbindung und versuche es erneut.",
+    );
+    expect(said({ kind: "unavailable", service: "route" }).text).toBe(
+      "Der eigene Routendienst ist gerade nicht verfügbar. Bitte erneut versuchen.",
+    );
+    expect(said({ kind: "invalid_answer", service: "transit" }).text).toBe(
+      "Der eigene ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.",
+    );
+    expect(said({ kind: "invalid_answer", service: "search" }).text).toBe(
+      "Der eigene Suchdienst hat unverständlich geantwortet. Bitte erneut versuchen.",
+    );
   });
 
   test("cycling faster than Bike & Ride shows the way only where it is known", () => {
     expect(said({ kind: "cycling_faster", seconds: 2700, meters: 24_000 })).toEqual({
-      text: "Mit dem Rad direkt bist du schneller am Ziel (45 Min., 24,0 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.", recovery: "none",
+      text: "Mit dem Rad direkt bist du schneller am Ziel (45 Min., 24,0 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.",
+      recovery: "none",
     });
     expect(said({ kind: "cycling_faster", seconds: null, meters: null }).text).toBe(
-      "Mit dem Rad direkt bist du schneller am Ziel als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.");
+      "Mit dem Rad direkt bist du schneller am Ziel als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.",
+    );
   });
 
   test("what the service does not offer has no next step", () => {
     for (const what of ["car", "regional_only", "bike_and_ride", "rental"] as const) {
       expect(said({ kind: "not_offered", what }).recovery).toBe("none");
     }
-    expect(said({ kind: "not_offered", what: "car" }).text).toBe("Der eigene Dienst plant gerade keine Autorouten. Fahrrad oder ÖPNV wählen.");
+    expect(said({ kind: "not_offered", what: "car" }).text).toBe(
+      "Der eigene Dienst plant gerade keine Autorouten. Fahrrad oder ÖPNV wählen.",
+    );
   });
 });
 
@@ -85,7 +104,9 @@ describe("ServiceError", () => {
   test("reads as its explanation and keeps its kind", () => {
     const error = new ServiceError({ kind: "maintenance" });
     expect(error.failure).toEqual({ kind: "maintenance" });
-    expect(error.message).toBe("Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. Eingaben bleiben erhalten – bitte in ein paar Minuten erneut versuchen.");
+    expect(error.message).toBe(
+      "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. Eingaben bleiben erhalten – bitte in ein paar Minuten erneut versuchen.",
+    );
     expect(error.recovery).toBe("retry");
   });
 

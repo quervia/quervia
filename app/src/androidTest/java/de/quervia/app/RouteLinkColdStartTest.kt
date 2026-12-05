@@ -9,15 +9,15 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.time.ZonedDateTime
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.ZonedDateTime
 
 /**
- * #154: started cold by a route link, the fields were filled but the result sheet stayed below the screen for good.
+ * Started cold by a route link, the fields were filled but the result sheet stayed below the screen for good.
  * Deliberately without a compose test rule: it runs effects on its own clock, where the sheet never got stuck.
  * The screen is read like `uiautomator dump` does, which shows only what is on screen.
  */
@@ -35,13 +35,28 @@ class RouteLinkColdStartTest {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
             override suspend fun search(query: String) = emptyList<Place>()
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
+
             // A found connection: a failure expands the sheet, which brought it back on screen and hid the bug.
-            override suspend fun transitConnections(start: Endpoint, destination: Endpoint, time: ZonedDateTime, arriveBy: Boolean,
-                                                    regionalOnly: Boolean): List<TransitConnection> {
+            override suspend fun transitConnections(
+                start: Endpoint,
+                destination: Endpoint,
+                time: ZonedDateTime,
+                arriveBy: Boolean,
+                regionalOnly: Boolean
+            ): List<TransitConnection> {
                 val departure = time.toInstant()
-                return listOf(TransitConnection(departure, departure.plusSeconds(600), listOf(
-                    TransitLeg("WALK", null, null, null, null, null, null, departure, departure.plusSeconds(600), 300.0,
-                        listOf(start.point, destination.point)))))
+                return listOf(
+                    TransitConnection(
+                        departure,
+                        departure.plusSeconds(600),
+                        listOf(
+                            TransitLeg(
+                                "WALK", null, null, null, null, null, null, departure, departure.plusSeconds(600), 300.0,
+                                listOf(start.point, destination.point)
+                            )
+                        )
+                    )
+                )
             }
         }
     }
@@ -54,8 +69,12 @@ class RouteLinkColdStartTest {
 
     private fun visible(node: AccessibilityNodeInfo?, label: String, selected: Boolean): Boolean {
         if (node == null) return false
-        if (node.isVisibleToUser && (node.contentDescription?.toString() == label || node.text?.toString() == label) &&
-            (!selected || node.isSelected || node.parent?.isSelected == true)) return true
+        if (node.isVisibleToUser &&
+            (node.contentDescription?.toString() == label || node.text?.toString() == label) &&
+            (!selected || node.isSelected || node.parent?.isSelected == true)
+        ) {
+            return true
+        }
         return (0 until node.childCount).any { visible(node.getChild(it), label, selected) }
     }
 
@@ -70,9 +89,12 @@ class RouteLinkColdStartTest {
     }
 
     @Test fun aColdLinkShowsTheResultSheetOnScreen() {
-        val link = Intent(Intent.ACTION_VIEW, Uri.parse(hbfToDom)).addCategory(Intent.CATEGORY_BROWSABLE).setClass(application, MainActivity::class.java)
+        val link = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse(hbfToDom)
+        ).addCategory(Intent.CATEGORY_BROWSABLE).setClass(application, MainActivity::class.java)
         ActivityScenario.launch<MainActivity>(link).use {
-            // Since #209 the header names start and destination, and the connections sit in a list under the map strip.
+            // The header names start and destination, and the connections sit in a list under the map strip.
             assertTrue("Start from the link in the header", onScreen("von Köln Hbf"))
             assertTrue("Connection on screen", onScreen("10 Min. · zu Fuß"))
             assertTrue("Transit chosen in the switch", onScreen("Bus und Bahn", selected = true))

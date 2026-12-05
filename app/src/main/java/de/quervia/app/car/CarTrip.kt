@@ -10,13 +10,13 @@ import androidx.car.app.navigation.model.RoutingInfo
 import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.TravelEstimate
 import androidx.car.app.navigation.model.Trip
-import de.quervia.app.guidanceView
 import de.quervia.app.Navigation
 import de.quervia.app.NavigationProgress
 import de.quervia.app.R
 import de.quervia.app.RouteStep
 import de.quervia.app.Turn
 import de.quervia.app.distanceLabel
+import de.quervia.app.guidanceView
 import de.quervia.app.instruction
 import java.time.ZonedDateTime
 import kotlin.math.ceil
@@ -121,8 +121,17 @@ fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -> CarIcon?
 /** Everything the car screen shows, as the phone would write it; the screen is sent again only when this changes. */
 fun carScreenContent(navigation: Navigation?, muted: Boolean, now: ZonedDateTime): List<Any?> {
     val progress = navigation?.progress
-    return listOf(navigation == null, navigation?.pace, navigation?.arrived, navigation?.routeNotice, navigation?.destination, muted,
+    return listOf(
+        navigation == null, navigation?.pace, navigation?.arrived, navigation?.routeNotice, navigation?.destination, muted,
         progress?.next, progress?.then?.takeIf { !progress.arrived }, progress?.let { distanceLabel(it.metersToNext) },
         progress?.let { distanceLabel(it.remainingMeters) },
-        navigation?.let { guidanceView(it, muted, notificationsOff = false, now.toInstant()).foot.arrival }?.let { at -> at.hour * 60 + at.minute })
+        navigation?.let {
+            guidanceView(
+                it,
+                muted,
+                notificationsOff = false,
+                now.toInstant()
+            ).foot.arrival
+        }?.let { at -> at.hour * 60 + at.minute }
+    )
 }

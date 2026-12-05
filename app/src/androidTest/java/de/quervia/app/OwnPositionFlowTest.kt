@@ -6,15 +6,17 @@ import android.os.ParcelFileDescriptor
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.lifecycle.Lifecycle
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -28,8 +30,6 @@ import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
-import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicReference
 
 /** The own position as a dot with its accuracy while the app is in front, and the button that centers the map on it. */
 @RunWith(AndroidJUnit4::class)
@@ -42,8 +42,8 @@ class OwnPositionFlowTest {
     private val listening = AtomicInteger()
 
     @Before fun setUp() {
-        // Saved destinations add the row at the thumb to the start screen (#225), which makes the map shorter; a route planned
-        // by an earlier test must not move the start map's edge (#246).
+        // Saved destinations add the row at the thumb to the start screen, which makes the map shorter; a route planned
+        // by an earlier test must not move the start map's edge.
         application.getSharedPreferences("destinations", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
@@ -90,7 +90,11 @@ class OwnPositionFlowTest {
             fixes.trySend(LocationOutcome.Fix(neumarkt, 25f, false))
             compose.waitUntil(5_000) { drawn(scenario, map, "rider") }
             // Moved away first, so the button has something to do.
-            compose.runOnIdle { map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(org.maplibre.android.geometry.LatLng(50.73, 7.1), 12.0)) }
+            compose.runOnIdle {
+                map.moveCamera(
+                    org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(org.maplibre.android.geometry.LatLng(50.73, 7.1), 12.0)
+                )
+            }
             compose.onNodeWithTag("centerOnPosition").performClick()
             compose.waitUntil(10_000) { drawn(scenario, map, "rider") && drawn(scenario, map, "accuracy") }
             assertRingOnFreeMap(scenario, map, neumarkt)
@@ -105,7 +109,11 @@ class OwnPositionFlowTest {
         override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
         override suspend fun search(query: String) = emptyList<Place>()
         override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
-        override suspend fun roughLocation(): MapPoint? { roughAsked.incrementAndGet(); answer?.await(); return place }
+        override suspend fun roughLocation(): MapPoint? {
+            roughAsked.incrementAndGet()
+            answer?.await()
+            return place
+        }
     }
 
     /** Turns the phone to the other side, as a hand would; the activity comes back with a new map. */
@@ -117,18 +125,25 @@ class OwnPositionFlowTest {
         }
         val wasAcross = across()
         scenario.onActivity {
-            it.requestedOrientation = if (wasAcross) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            it.requestedOrientation = if (wasAcross) {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            } else {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            }
         }
         compose.waitUntil(10_000) { runCatching { across() != wasAcross }.getOrDefault(false) }
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
     }
 
-    private fun cameraAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint, zoom: Double) =
-        camera(scenario, map).let { it.target!!.distanceTo(org.maplibre.android.geometry.LatLng(point.latitude, point.longitude)) < 20 && Math.abs(it.zoom - zoom) < .01 }
+    private fun cameraAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint, zoom: Double) = camera(scenario, map).let {
+        it.target!!.distanceTo(
+            org.maplibre.android.geometry.LatLng(point.latitude, point.longitude)
+        ) < 20 &&
+            Math.abs(it.zoom - zoom) < .01
+    }
 
-    // #186: the map opens where the user is, without a dialog; public places only, no personal position.
+    // The map opens where the user is, without a dialog; public places only, no personal position.
     @Test fun withoutAGrantTheMapOpensOnTheCityOfTheConnection() {
         val bonn = MapPoint(50.7339, 7.0997)
         application.testService = roughly(bonn)
@@ -144,7 +159,11 @@ class OwnPositionFlowTest {
             compose.onNodeWithTag("roughStartMapAttribution").assertIsDisplayed()
             assertTrue(!drawn(scenario, map, "rider") && !drawn(scenario, map, "accuracy"))
             // A rotation keeps the map where it is and does not ask again.
-            compose.runOnIdle { map.moveCamera(org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(org.maplibre.android.geometry.LatLng(50.94, 6.96), 12.0)) }
+            compose.runOnIdle {
+                map.moveCamera(
+                    org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(org.maplibre.android.geometry.LatLng(50.94, 6.96), 12.0)
+                )
+            }
             scenario.recreate()
             val restored = compose.loadedMap(scenario)
             compose.waitForStillCamera(scenario, restored)
@@ -171,7 +190,7 @@ class OwnPositionFlowTest {
             fixes.trySend(LocationOutcome.Fix(neumarkt, 25f, false))
             compose.waitUntil(10_000) { drawn(scenario, map, "rider") }
             assertRingOnFreeMap(scenario, map, neumarkt)
-            // Turned while nobody moved the map: the ring fits the map's new shape as well (#264).
+            // Turned while nobody moved the map: the ring fits the map's new shape as well.
             turn(scenario)
             val turned = compose.loadedMap(scenario)
             assertRingOnFreeMap(scenario, turned, neumarkt)
@@ -341,7 +360,7 @@ class OwnPositionFlowTest {
     }
 
     /**
-     * #280: the own position as the start, with its halo and the circle of its accuracy, lies whole on free map, in the strip above the
+     * The own position as the start, with its halo and the circle of its accuracy, lies whole on free map, in the strip above the
      * connections, in the chosen trip and on the large map of the bicycle, upright and across.
      */
     @Test fun theOwnPositionAsStartLiesWholeOnTheMapWithItsHaloAndItsAccuracy() {
@@ -350,18 +369,36 @@ class OwnPositionFlowTest {
         val zone = java.time.ZoneId.of("Europe/Berlin")
         fun at(hour: Int, minute: Int) = java.time.LocalDateTime.of(2026, 11, 18, hour, minute).atZone(zone).toInstant()
         val hbf = MapPoint(50.9430, 6.9585)
-        val ride = TransitConnection(at(8, 10), at(8, 48), listOf(
-            TransitLeg("WALK", null, null, null, null, null, TransitStop("Köln Hbf", null), at(8, 10), at(8, 20), 1_200.0, listOf(neumarkt, hbf)),
-            TransitLeg("RAIL", "RE5", null, null, "Koblenz Hbf", TransitStop("Köln Hbf", null), TransitStop("Bonn Hbf", null),
-                at(8, 20), at(8, 48), 30_000.0, listOf(hbf, MapPoint(50.8300, 7.0400), bonn.point)),
-        ))
+        val ride = TransitConnection(
+            at(8, 10),
+            at(8, 48),
+            listOf(
+                TransitLeg(
+                    "WALK", null, null, null, null, null,
+                    TransitStop(
+                        "Köln Hbf",
+                        null
+                    ),
+                    at(8, 10), at(8, 20), 1_200.0, listOf(neumarkt, hbf)
+                ),
+                TransitLeg(
+                    "RAIL", "RE5", null, null, "Koblenz Hbf", TransitStop("Köln Hbf", null), TransitStop("Bonn Hbf", null),
+                    at(8, 20), at(8, 48), 30_000.0, listOf(hbf, MapPoint(50.8300, 7.0400), bonn.point)
+                )
+            )
+        )
         val fix = LocationOutcome.Fix(neumarkt, 10f, false)
         application.testClock = { java.time.LocalDateTime.of(2026, 11, 18, 8, 0).atZone(zone) }
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
             override suspend fun search(query: String) = listOf(bonn)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
-            override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: java.time.ZonedDateTime, arriveBy: Boolean) = listOf(ride)
+            override suspend fun transitConnections(
+                start: MapPoint,
+                destination: MapPoint,
+                time: java.time.ZonedDateTime,
+                arriveBy: Boolean
+            ) = listOf(ride)
         }
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
@@ -378,10 +415,15 @@ class OwnPositionFlowTest {
             compose.onNodeWithTag("destinationField").performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithTag("searchResult")[0].performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeTransitDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodesWithTag("modeTransitDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Mein Standort", substring = true)
             for (across in listOf(false, true)) {
-                if (across) { turn(scenario); map = compose.loadedMap(scenario) }
+                if (across) {
+                    turn(scenario)
+                    map = compose.loadedMap(scenario)
+                }
                 // The strip above the connections, the chosen trip, and the large map of the bicycle.
                 compose.onNodeWithTag("modeTransit").performClick()
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
@@ -402,7 +444,7 @@ class OwnPositionFlowTest {
         }
     }
 
-    /** #280: on a short way the circle of a rough fix reaches further than the room at the side of the route; it is framed whole too. */
+    /** On a short way the circle of a rough fix reaches further than the room at the side of the route; it is framed whole too. */
     @Test fun onAShortWayTheCircleOfARoughFixIsFramedWhole() {
         // Public square, no personal position: about 600 m west of the own position.
         val rudolfplatz = Place("Rudolfplatz", "Innenstadt, Köln", "Platz", MapPoint(50.9364, 6.9397))
@@ -435,20 +477,24 @@ class OwnPositionFlowTest {
         }
     }
 
-    // #207: the start map shows the stops in walking distance of the own position as H with their name, inside the ring of five
+    // The start map shows the stops in walking distance of the own position as H with their name, inside the ring of five
     // minutes on foot; the stops beyond are dots. Once a destination is chosen the ring goes and every stop is a dot.
     @Test fun theStartMapHighlightsTheStopsInWalkingDistanceUntilADestinationIsChosen() {
         // Made-up stops around the public square, no personal position. The far one lies outside the ring (about 500 m) but still
-        // on screen at zoom 14 to 15, with room to spare above the bottom edge (#246, #264).
+        // on screen at zoom 14 to 15, with room to spare above the bottom edge.
         val near = MapPoint(neumarkt.latitude + .0018, neumarkt.longitude)
         // A second mast of the same stop across the street: the stop is still named once.
         val nearMast = MapPoint(near.latitude + .0003, near.longitude + .0003)
         val far = MapPoint(neumarkt.latitude - .0045, neumarkt.longitude)
         val rudolfplatz = Place("Rudolfplatz", "Innenstadt, Köln", "Platz", MapPoint(50.9364, 6.9397))
         application.testService = object : PlanningService {
-            override val mapStyle = stopStyle("Nahe Haltestelle" to near, "Nahe Haltestelle" to nearMast, "Ferne Haltestelle" to far,
-                // A sightseeing bus stop, tagged like a bus stop but in no timetable (#223).
-                "Kölner CityTour Haltestelle 4" to MapPoint(neumarkt.latitude - .0012, neumarkt.longitude + .001))
+            override val mapStyle = stopStyle(
+                "Nahe Haltestelle" to near,
+                "Nahe Haltestelle" to nearMast,
+                "Ferne Haltestelle" to far,
+                // A sightseeing bus stop, tagged like a bus stop but in no timetable.
+                "Kölner CityTour Haltestelle 4" to MapPoint(neumarkt.latitude - .0012, neumarkt.longitude + .001)
+            )
             override suspend fun search(query: String) = listOf(rudolfplatz)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
@@ -474,7 +520,7 @@ class OwnPositionFlowTest {
             // Beyond the ring only a dot below zoom 16, no H and no name.
             assertTrue("Ferne Haltestelle als Punkt", "Ferne Haltestelle" in names(scenario, map, "stops-dot"))
             assertTrue(names(scenario, map, "stops").isEmpty())
-            // "5 Min." stands on the free map, below the ring or, where the ring is cut off, beside it (#264).
+            // "5 Min." stands on the free map, below the ring or, where the ring is cut off, beside it.
             assertTrue("„5 Min.“ auf der freien Karte", drawnOnFreeMap(scenario, map, "walk-ring-label"))
 
             compose.onNodeWithTag("destinationField").performTextInput("Rudolfplatz")
@@ -497,13 +543,27 @@ class OwnPositionFlowTest {
         val style = org.json.JSONObject(worldStyle("http://127.0.0.1:9"))
         val features = org.json.JSONArray()
         stops.forEach { (name, point) ->
-            features.put(org.json.JSONObject().put("type", "Feature")
-                .put("geometry", org.json.JSONObject().put("type", "Point").put("coordinates", org.json.JSONArray().put(point.longitude).put(point.latitude)))
-                .put("properties", org.json.JSONObject().put("class", "bus").put("subclass", "bus_stop").put("rank", 1)
-                    .put("name", name).put("name:latin", name)))
+            features.put(
+                org.json.JSONObject().put("type", "Feature")
+                    .put(
+                        "geometry",
+                        org.json.JSONObject().put(
+                            "type",
+                            "Point"
+                        ).put("coordinates", org.json.JSONArray().put(point.longitude).put(point.latitude))
+                    )
+                    .put(
+                        "properties",
+                        org.json.JSONObject().put("class", "bus").put("subclass", "bus_stop").put("rank", 1)
+                            .put("name", name).put("name:latin", name)
+                    )
+            )
         }
-        style.getJSONObject("sources").put("world", org.json.JSONObject().put("type", "geojson")
-            .put("data", org.json.JSONObject().put("type", "FeatureCollection").put("features", features)))
+        style.getJSONObject("sources").put(
+            "world",
+            org.json.JSONObject().put("type", "geojson")
+                .put("data", org.json.JSONObject().put("type", "FeatureCollection").put("features", features))
+        )
         // A GeoJSON source has a single layer; every layer of the style reads it.
         val layers = style.getJSONArray("layers")
         for (i in 0 until layers.length()) layers.getJSONObject(i).remove("source-layer")
@@ -528,12 +588,14 @@ class OwnPositionFlowTest {
 
     private fun onScreen(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, vararg points: MapPoint): List<PointF> {
         val screen = AtomicReference<List<PointF>>()
-        scenario.onActivity { screen.set(points.map { map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(it.latitude, it.longitude)) }) }
+        scenario.onActivity {
+            screen.set(points.map { map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(it.latitude, it.longitude)) })
+        }
         return screen.get()
     }
 
     /**
-     * The map shows the ring of five minutes on foot around [point] in the middle of the free map (#264): beside the column, below
+     * The map shows the ring of five minutes on foot around [point] in the middle of the free map: beside the column, below
      * the status bar, above the button at the bottom and clear of the system bar at the side, between zoom 14 and 15. Above zoom 14
      * whole with about 16 dp to spare and as large as its shorter side allows unless the map is at street level already; at zoom
      * 14 the room may shrink or the ring be cut off, only where the shorter side is too short. Measured from the projection.
@@ -553,8 +615,13 @@ class OwnPositionFlowTest {
             val view = findMapView(decor)!!
             val at = IntArray(2).also(view::getLocationInWindow)
             val bars = ViewCompat.getRootWindowInsets(decor)!!.getInsets(WindowInsetsCompat.Type.systemBars())
-            val free = RectF(0f, maxOf(0f, bars.top - at[1].toFloat()), minOf(view.width.toFloat(), decor.width - bars.right - at[0].toFloat()),
-                button.top - at[1])
+            val free =
+                RectF(
+                    0f,
+                    maxOf(0f, bars.top - at[1].toFloat()),
+                    minOf(view.width.toFloat(), decor.width - bars.right - at[0].toFloat()),
+                    button.top - at[1]
+                )
             found = map.queryRenderedFeatures(free, layer).isNotEmpty()
         }
         return found
@@ -575,30 +642,48 @@ class OwnPositionFlowTest {
             val bottom = button.top - at[1]
             val projection = map.projection
             val middle = projection.toScreenLocation(org.maplibre.android.geometry.LatLng(point.latitude, point.longitude))
-            val north = projection.toScreenLocation(org.maplibre.android.geometry.LatLng(point.latitude + WALK_RING_METERS / 110_574.0, point.longitude))
-            val east = projection.toScreenLocation(org.maplibre.android.geometry.LatLng(point.latitude,
-                point.longitude + WALK_RING_METERS / (111_320.0 * Math.cos(Math.toRadians(point.latitude)))))
+            val north = projection.toScreenLocation(
+                org.maplibre.android.geometry.LatLng(point.latitude + WALK_RING_METERS / 110_574.0, point.longitude)
+            )
+            val east = projection.toScreenLocation(
+                org.maplibre.android.geometry.LatLng(
+                    point.latitude,
+                    point.longitude + WALK_RING_METERS / (111_320.0 * Math.cos(Math.toRadians(point.latitude)))
+                )
+            )
             val radiusY = middle.y - north.y
             val radiusX = east.x - middle.x
-            val room = mapOf("links" to middle.x - radiusX - left, "oben" to middle.y - radiusY - top,
-                "rechts" to right - middle.x - radiusX, "unten" to bottom - middle.y - radiusY)
+            val room = mapOf(
+                "links" to middle.x - radiusX - left,
+                "oben" to middle.y - radiusY - top,
+                "rechts" to right - middle.x - radiusX,
+                "unten" to bottom - middle.y - radiusY
+            )
             val shorter = minOf(right - left, bottom - top)
             val zoom = map.cameraPosition.zoom
             val tight = room.filterValues { it < 14 * dp }
             // Off the middle of the free map; across the app keeps 16 dp more air below the status bar, half of it shifts the ring.
             val offX = middle.x - (left + right) / 2
             val offY = middle.y - (top + bottom) / 2
-            misfit.set(when {
-                zoom < 14.0 - .01 || zoom > 15.0 + .01 -> "Zoom $zoom außerhalb von 14 bis 15"
-                Math.abs(offX) > 12 * dp || Math.abs(offY) > 12 * dp -> "Ring nicht mittig: ${(offX / dp).toInt()}/${(offY / dp).toInt()} dp"
-                // At the floor of zoom 14 the room may shrink or the ring be cut off, but only because the shorter side asked for it.
-                zoom <= 14.0 + .01 -> if (room.values.min() < 18 * dp) null
-                    else "Zoom 14, obwohl der Ring näher passen würde: Rand ${room.mapValues { (it.value / dp).toInt() }} dp"
-                tight.isNotEmpty() -> "Rand zu knapp: ${tight.mapValues { (it.value / dp).toInt() }} dp, Radius ${(radiusY / dp).toInt()} dp"
-                zoom < 15.0 - .01 && radiusY < shorter / 2 - 48 * dp ->
-                    "Ring zu klein: Radius ${(radiusY / dp).toInt()} dp bei kürzerer Seite ${(shorter / dp).toInt()} dp"
-                else -> null
-            })
+            misfit.set(
+                when {
+                    zoom < 14.0 - .01 || zoom > 15.0 + .01 -> "Zoom $zoom außerhalb von 14 bis 15"
+                    Math.abs(
+                        offX
+                    ) > 12 * dp ||
+                        Math.abs(offY) > 12 * dp -> "Ring nicht mittig: ${(offX / dp).toInt()}/${(offY / dp).toInt()} dp"
+                    // At the floor of zoom 14 the room may shrink or the ring be cut off, but only because the shorter side asked for it.
+                    zoom <= 14.0 + .01 -> if (room.values.min() < 18 * dp) {
+                        null
+                    } else {
+                        "Zoom 14, obwohl der Ring näher passen würde: Rand ${room.mapValues { (it.value / dp).toInt() }} dp"
+                    }
+                    tight.isNotEmpty() -> "Rand zu knapp: ${tight.mapValues { (it.value / dp).toInt() }} dp, Radius ${(radiusY / dp).toInt()} dp"
+                    zoom < 15.0 - .01 && radiusY < shorter / 2 - 48 * dp ->
+                        "Ring zu klein: Radius ${(radiusY / dp).toInt()} dp bei kürzerer Seite ${(shorter / dp).toInt()} dp"
+                    else -> null
+                }
+            )
         }
         return misfit.get()
     }

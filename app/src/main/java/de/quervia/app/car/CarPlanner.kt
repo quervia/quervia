@@ -12,8 +12,8 @@ import de.quervia.app.Place
 import de.quervia.app.PlanningException
 import de.quervia.app.PlanningService
 import de.quervia.app.SavedDestinations
-import kotlinx.coroutines.CancellationException
 import java.net.URLDecoder
+import kotlinx.coroutines.CancellationException
 
 /** Why the car cannot plan right now, as the car display says it: a short title and what to do. */
 data class CarProblem(val title: String, val text: String, val retry: Boolean = true)
@@ -24,7 +24,7 @@ sealed interface CarPlan {
 }
 
 /**
- * Plans a car route from the car display (#149, stage 2): the destination from the phone's favourites and recent
+ * Plans a car route from the car display (stage 2): the destination from the phone's favourites and recent
  * destinations or from a search, the start is the current position. The same service, location and navigation as the
  * phone; the car only adds a way to choose. Saved destinations are only read here, the phone stays their one writer.
  */
@@ -32,14 +32,23 @@ class CarPlanner(
     private val service: () -> PlanningService,
     private val saved: () -> SavedDestinations,
     private val location: () -> LocationSource,
-    private val navigation: NavigationSession,
+    private val navigation: NavigationSession
 ) {
     /** The last position found for planning; searches prefer places near it. */
-    var position: MapPoint? = null; private set
+    var position: MapPoint? = null
+        private set
 
     /** Null when the own service plans car routes or cannot say; otherwise why the car display offers none. */
     suspend fun unavailable(): CarProblem? {
-        val status = try { service().dataStatus() } catch (cancelled: CancellationException) { throw cancelled } catch (other: Exception) { null }
+        val status = try {
+            service().dataStatus()
+        } catch (
+            cancelled: CancellationException
+        ) {
+            throw cancelled
+        } catch (other: Exception) {
+            null
+        }
         return if (status != null && status.carArea == null) UNAVAILABLE else null
     }
 
@@ -54,7 +63,7 @@ class CarPlanner(
     }
 
     /**
-     * Where the car's map opens (#186), as on the phone: with location granted the device's last position at once, then a
+     * Where the car's map opens, as on the phone: with location granted the device's last position at once, then a
      * new fix; without a grant or a last position, the city the own service finds for the connection's IP address first.
      * Each better guess goes to [show] with its zoom. Never asks for a permission.
      */
@@ -62,9 +71,18 @@ class CarPlanner(
         val source = location()
         val access = source.access()
         val last = if (access == LocationAccess.NONE) null else source.lastPosition(START_LAST_KNOWN_MS)
-        if (last != null) show(last, if (access == LocationAccess.PRECISE) POSITION_ZOOM else AREA_ZOOM)
-        else {
-            val city = try { service().roughLocation() } catch (cancelled: CancellationException) { throw cancelled } catch (other: Exception) { null }
+        if (last != null) {
+            show(last, if (access == LocationAccess.PRECISE) POSITION_ZOOM else AREA_ZOOM)
+        } else {
+            val city = try {
+                service().roughLocation()
+            } catch (
+                cancelled: CancellationException
+            ) {
+                throw cancelled
+            } catch (other: Exception) {
+                null
+            }
             if (city != null) show(city, ROUGH_ZOOM)
         }
         if (access == LocationAccess.NONE) return
@@ -77,10 +95,19 @@ class CarPlanner(
     suspend fun plan(destination: Endpoint): CarPlan {
         val from = when (val outcome = location().currentFix()) {
             is LocationOutcome.Fix -> outcome.point.also { position = it }
-            LocationOutcome.Denied -> return CarPlan.Failed(CarProblem("Standort nicht freigegeben",
-                "Erlaube Quervia am Handy den Standort, wenn du stehst. Ohne Standort gibt es keinen Start.", retry = false))
-            LocationOutcome.Disabled -> return CarPlan.Failed(CarProblem("Standort ist ausgeschaltet", "Standort am Handy einschalten und erneut versuchen."))
-            LocationOutcome.NoFix -> return CarPlan.Failed(CarProblem("Gerade kein Standort", "Die Position ist noch nicht bekannt. Gleich erneut versuchen."))
+            LocationOutcome.Denied -> return CarPlan.Failed(
+                CarProblem(
+                    "Standort nicht freigegeben",
+                    "Erlaube Quervia am Handy den Standort, wenn du stehst. Ohne Standort gibt es keinen Start.",
+                    retry = false
+                )
+            )
+            LocationOutcome.Disabled -> return CarPlan.Failed(
+                CarProblem("Standort ist ausgeschaltet", "Standort am Handy einschalten und erneut versuchen.")
+            )
+            LocationOutcome.NoFix -> return CarPlan.Failed(
+                CarProblem("Gerade kein Standort", "Die Position ist noch nicht bekannt. Gleich erneut versuchen.")
+            )
         }
         return try {
             CarPlan.Ready(destination, service().carRoute(from, destination.point))
@@ -105,8 +132,11 @@ class CarPlanner(
         const val AREA_ZOOM = 13.0
         const val ROUGH_ZOOM = 11.0
         private const val START_LAST_KNOWN_MS = 24 * 60 * 60_000L
-        val UNAVAILABLE = CarProblem("Autonavigation hier noch nicht verfügbar",
-            "Der eigene Dienst plant noch keine Autorouten. Am Handy gehen Fahrrad und ÖPNV.", retry = false)
+        val UNAVAILABLE = CarProblem(
+            "Autonavigation hier noch nicht verfügbar",
+            "Der eigene Dienst plant noch keine Autorouten. Am Handy gehen Fahrrad und ÖPNV.",
+            retry = false
+        )
     }
 }
 

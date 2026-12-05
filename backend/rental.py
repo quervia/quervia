@@ -1,11 +1,13 @@
 """Fetches the public GBFS feeds of nextbike's systems in Germany and of Call a Bike on a fixed timer (`rental.py`) and writes them as files into
-the volume the transit service (MOTIS) reads its rental bicycles from (#78). Like realtime-fetch it is the only one with
+the volume the transit service (MOTIS) reads its rental bicycles from. Like realtime-fetch it is the only one with
 internet, takes no requests and sends nothing that depends on a user: the same files every minute, whether anyone plans or not.
 
 Layout, as MOTIS reads a GBFS directory: per group (nextbike, callabike) <RENTAL_DIR>/<group>/manifest.json lists the systems
 (Lamassu format), and each system has its own folder with gbfs.json and one <feed>.json per feed. A system whose station status is older than STALE_AFTER leaves
 the manifest, so MOTIS never sends anyone to bicycles that may long be gone. A group without any such system lists the stand-in
-EMPTY instead: MOTIS 2.11.4 stops updating rentals for good at a manifest without systems (#354)."""
+EMPTY instead: MOTIS 2.11.4 stops updating rentals for good at a manifest without systems."""
+
+import contextlib
 import gzip
 import io
 import json
@@ -33,14 +35,25 @@ GROUP = "nextbike"
 # One folder, and one feed for MOTIS, per group.
 GROUPS = (GROUP, *FIXED)
 # The feeds MOTIS reads; system_hours, system_regions and system_pricing_plans stay out.
-FEEDS = ("system_information", "vehicle_types", "station_information", "station_status", "free_bike_status", "vehicle_status", "geofencing_zones")
+FEEDS = (
+    "system_information",
+    "vehicle_types",
+    "station_information",
+    "station_status",
+    "free_bike_status",
+    "vehicle_status",
+    "geofencing_zones",
+)
 # The system a group lists when none of its own can be planned with: a folder with a system but no stations and no bicycles.
 # At a manifest without systems MOTIS 2.11.4 waits on an empty set of tasks that never ends, and with it every rental update
-# until the transit service restarts (#354: nobody got a rental bicycle for 25 hours). Fixed upstream after 2.11.4, in
+# until the transit service restarts (nobody got a rental bicycle for 25 hours). Fixed upstream after 2.11.4, in
 # update_aggregated_feed_provider_feeds. nextbike's systems are called nextbike_<domain>, Call a Bike's callabike.
 EMPTY = "keine"
-EMPTY_FEEDS = {"system_information": {"system_id": EMPTY, "language": "de", "name": "Keine Leihräder", "timezone": "Europe/Berlin"},
-               "station_information": {"stations": []}, "station_status": {"stations": []}}
+EMPTY_FEEDS = {
+    "system_information": {"system_id": EMPTY, "language": "de", "name": "Keine Leihräder", "timezone": "Europe/Berlin"},
+    "station_information": {"stations": []},
+    "station_status": {"stations": []},
+}
 # Without these a system cannot be planned with; the others are optional.
 REQUIRED = ("system_information", "station_information", "station_status")
 # What changes by the minute; the rest (names, places, zones) at most hourly, whatever ttl a feed announces.
@@ -102,8 +115,11 @@ def feed_urls(discovery):
     for language in languages:
         feeds = data[language].get("feeds") if isinstance(data[language], dict) else None
         if isinstance(feeds, list):
-            urls = {feed["name"]: feed["url"] for feed in feeds
-                    if isinstance(feed, dict) and feed.get("name") in FEEDS and isinstance(feed.get("url"), str) and allowed(feed["url"])}
+            urls = {
+                feed["name"]: feed["url"]
+                for feed in feeds
+                if isinstance(feed, dict) and feed.get("name") in FEEDS and isinstance(feed.get("url"), str) and allowed(feed["url"])
+            }
             if urls:
                 return language, urls
     raise ValueError("discovery")
@@ -127,8 +143,12 @@ class System:
     def discovery(self):
         """The discovery file MOTIS reads for the feed names, only of feeds already written; the URLs stay nextbike's, MOTIS reads
         the files next to it."""
-        return {"last_updated": int(time.time()), "ttl": STATIC_INTERVAL, "version": "2.3",
-                "data": {self.language: {"feeds": [{"name": name, "url": url} for name, url in self.urls.items() if name in self.written]}}}
+        return {
+            "last_updated": int(time.time()),
+            "ttl": STATIC_INTERVAL,
+            "version": "2.3",
+            "data": {self.language: {"feeds": [{"name": name, "url": url} for name, url in self.urls.items() if name in self.written]}},
+        }
 
     def refresh(self, folder, now):
         """Fetches the feeds that are due; a failing feed keeps its last file and is asked again next round."""
@@ -151,7 +171,10 @@ class System:
 def discover(listing=None):
     """The German nextbike systems and Call a Bike with their feeds; a system whose discovery fails is left out this time, also
     when nextbike's own list cannot be had."""
-    found = [(GROUP, f"nextbike_{domain}", GBFS_URL.format(domain=domain)) for domain in domains(listing if listing is not None else get(SYSTEMS_URL))]
+    found = [
+        (GROUP, f"nextbike_{domain}", GBFS_URL.format(domain=domain))
+        for domain in domains(listing if listing is not None else get(SYSTEMS_URL))
+    ]
     found += [(group, system_id, url) for group, systems in FIXED.items() for system_id, url in systems.items()]
     systems = {}
     for group, system_id, url in found:
@@ -166,15 +189,27 @@ def discover(listing=None):
 
 def manifest(systems, now, group=GROUP):
     listed = [system.id for system in systems.values() if system.group == group and system.usable(now)] or [EMPTY]
-    return {"last_updated": int(now), "ttl": INTERVAL, "version": "2.3", "systems": [{"id": system_id, "url": system_id} for system_id in listed]}
+    return {
+        "last_updated": int(now),
+        "ttl": INTERVAL,
+        "version": "2.3",
+        "systems": [{"id": system_id, "url": system_id} for system_id in listed],
+    }
 
 
 def write_empty(folder, now):
     """The stand-in's feeds as MOTIS reads them from a folder; it takes only the feed names from the discovery file."""
     for name, data in EMPTY_FEEDS.items():
         write_json(os.path.join(folder, f"{name}.json"), {"last_updated": int(now), "ttl": STATIC_INTERVAL, "version": "2.3", "data": data})
-    write_json(os.path.join(folder, "gbfs.json"), {"last_updated": int(now), "ttl": STATIC_INTERVAL, "version": "2.3",
-                                                   "data": {"de": {"feeds": [{"name": name, "url": f"{name}.json"} for name in EMPTY_FEEDS]}}})
+    write_json(
+        os.path.join(folder, "gbfs.json"),
+        {
+            "last_updated": int(now),
+            "ttl": STATIC_INTERVAL,
+            "version": "2.3",
+            "data": {"de": {"feeds": [{"name": name, "url": f"{name}.json"} for name in EMPTY_FEEDS]}},
+        },
+    )
 
 
 def round_trip(root, systems, now):
@@ -206,14 +241,14 @@ def keep_fetching(root, stopped, clock=time.time):
                 if not any(system.group == GROUP for system in found.values()):
                     found = {**{key: value for key, value in systems.items() if value.group == GROUP}, **found}
                 # Feeds already fetched stay; a system nextbike no longer lists leaves.
-                systems = {key: systems[key] if key in systems and systems[key].urls == value.urls else value for key, value in found.items()}
+                systems = {
+                    key: systems[key] if key in systems and systems[key].urls == value.urls else value for key, value in found.items()
+                }
             except Exception:
                 pass
             discovered = now
-        try:
+        with contextlib.suppress(OSError):
             round_trip(root, systems, now)
-        except OSError:
-            pass
         stopped.wait(max(1, INTERVAL - (clock() - now)))
 
 

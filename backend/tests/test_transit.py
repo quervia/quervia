@@ -1,5 +1,6 @@
-"""The planner's rules (transit.py) against a stand-in router with ready-made connections (#327). What MOTIS answers and how the
+"""The planner's rules (transit.py) against a stand-in router with ready-made connections. What MOTIS answers and how the
 gateway reads it is tested in test_planning.py."""
+
 import sys
 import threading
 import unittest
@@ -15,8 +16,13 @@ BONN = {"lat": 50.7317, "lon": 7.0969}
 KOELN = {"lat": 50.943, "lon": 6.9589}
 BEUEL = {"lat": 50.7377, "lon": 7.126}
 BERLIN = {"lat": 52.5251, "lon": 13.3694}
-MANIFEST = {"transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "timetable": {"firstDay": "2026-11-21", "lastDay": "2026-12-21",
-            "feeds": {"rv": {"longDistanceRoutes": 50}}}, "planningAreas": {"transit": "Deutschland"}, "rental": {"attribution": "nextbike"}}
+MANIFEST = {
+    "transitRouter": "motis",
+    "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+    "timetable": {"firstDay": "2026-11-21", "lastDay": "2026-12-21", "feeds": {"rv": {"longDistanceRoutes": 50}}},
+    "planningAreas": {"transit": "Deutschland"},
+    "rental": {"attribution": "nextbike"},
+}
 
 
 def ride(leaves, arrives, transfers=0, cancelled=False, line="RB26"):
@@ -32,8 +38,11 @@ class Router:
         self.plans, self.queries, self.lock = plans, [], threading.Lock()
 
     def place(self, location):
-        return Place({"lat": location["lat"], "lon": location["lon"]}, "rv_bonn_hbf" if location.get("station") else location.get("stop"),
-                     named=bool(location.get("stop")))
+        return Place(
+            {"lat": location["lat"], "lon": location["lon"]},
+            "rv_bonn_hbf" if location.get("station") else location.get("stop"),
+            named=bool(location.get("stop")),
+        )
 
     def plan(self, query, timetable):
         with self.lock:
@@ -80,12 +89,20 @@ class LiveTest(unittest.TestCase):
         answer = plan(router, live=True)
         self.assertEqual("realtime", answer["schedule"])
         # A cancelled trip from the running timetable is never offered; of the annotated ones only those within the running span.
-        self.assertEqual([(running[0].departure, running[0].arrival, False), (annotated[1].departure, annotated[1].arrival, True),
-                          (running[1].departure, running[1].arrival, False)], lines(answer))
+        self.assertEqual(
+            [
+                (running[0].departure, running[0].arrival, False),
+                (annotated[1].departure, annotated[1].arrival, True),
+                (running[1].departure, running[1].arrival, False),
+            ],
+            lines(answer),
+        )
         self.assertEqual({(None, "running"), (None, "annotated")}, set(router.queries))
 
     def test_no_running_connection_lists_no_cancelled_one_either(self):
-        router = Router({(None, "running"): Plan([ride(10, 50, cancelled=True)]), (None, "annotated"): Plan([ride(10, 50, cancelled=True)])})
+        router = Router(
+            {(None, "running"): Plan([ride(10, 50, cancelled=True)]), (None, "annotated"): Plan([ride(10, 50, cancelled=True)])}
+        )
         with self.assertRaises(NotPlannable) as reason:
             plan(router, live=True)
         self.assertEqual({"error": "no_connection"}, reason.exception.body)
@@ -111,8 +128,13 @@ class BicycleTest(unittest.TestCase):
 
     def test_rental_bicycles_between_two_points_are_asked_for_on_each_side_and_alone_at_once(self):
         alone = ride(20, 52)
-        router = Router({("rental_start", "planned"): Plan([ride(0, 30), ride(5, 37)]), ("rental_destination", "planned"): Plan([ride(10, 38)]),
-                         ("rental_alone", "planned"): Plan([ride(0, 20)], alone=alone)})
+        router = Router(
+            {
+                ("rental_start", "planned"): Plan([ride(0, 30), ride(5, 37)]),
+                ("rental_destination", "planned"): Plan([ride(10, 38)]),
+                ("rental_alone", "planned"): Plan([ride(0, 20)], alone=alone),
+            }
+        )
         answer = plan(router, destination=BEUEL, bicycle="rental")
         self.assertEqual({("rental_start", "planned"), ("rental_destination", "planned"), ("rental_alone", "planned")}, set(router.queries))
         # The third plan's connections are not offered, only its ride with the rental bicycle alone; a connection that takes as
@@ -132,12 +154,24 @@ class BicycleTest(unittest.TestCase):
 class ReleaseAndScheduleTest(unittest.TestCase):
     def test_what_the_release_cannot_plan_is_judged_before_asking(self):
         router = Router({})
-        # A release from before MOTIS (#325), then MOTIS releases that cannot leave out long-distance trains or lack rental bicycles.
-        cases = [(None, {}, Unavailable, None),
-                 ({"timetable": {"firstDay": "2026-11-21", "lastDay": "2026-12-21"}}, {"regional": True}, NotPlannable, {"error": "regional_unavailable"}),
-                 ({"rental": None}, {"bicycle": "rental"}, NotPlannable, {"error": "rental_unavailable"}),
-                 ({}, {"destination": {"lat": 48.2, "lon": 16.37}}, NotPlannable, {"error": "outside_area", "points": ["destination"], "area": "Deutschland"}),
-                 ({}, {"date": "2027-03-03"}, NotPlannable, {"error": "outside_schedule", "serviceDays": ["2026-11-21", "2026-12-21"]})]
+        # A release from before MOTIS, then MOTIS releases that cannot leave out long-distance trains or lack rental bicycles.
+        cases = [
+            (None, {}, Unavailable, None),
+            (
+                {"timetable": {"firstDay": "2026-11-21", "lastDay": "2026-12-21"}},
+                {"regional": True},
+                NotPlannable,
+                {"error": "regional_unavailable"},
+            ),
+            ({"rental": None}, {"bicycle": "rental"}, NotPlannable, {"error": "rental_unavailable"}),
+            (
+                {},
+                {"destination": {"lat": 48.2, "lon": 16.37}},
+                NotPlannable,
+                {"error": "outside_area", "points": ["destination"], "area": "Deutschland"},
+            ),
+            ({}, {"date": "2027-03-03"}, NotPlannable, {"error": "outside_schedule", "serviceDays": ["2026-11-21", "2026-12-21"]}),
+        ]
         for changes, options, error, body in cases:
             manifest = {"id": "20261117T120000Z"} if changes is None else {**MANIFEST, **changes}
             with self.subTest(changes=changes, options=options), self.assertRaises(error) as reason:

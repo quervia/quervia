@@ -8,7 +8,7 @@ enum class Haptic(val pattern: LongArray) {
     LEFT(longArrayOf(0, 450)),
     RIGHT(longArrayOf(0, 150, 120, 150)),
     AHEAD(longArrayOf(0, 120)),
-    ARRIVE(longArrayOf(0, 120, 100, 120, 100, 120)),
+    ARRIVE(longArrayOf(0, 120, 100, 120, 100, 120))
 }
 
 data class Announcement(val text: String, val haptic: Haptic?)
@@ -39,10 +39,10 @@ enum class Pace(
     val thenWithin: Double,
     /** From this speed on a first heads-up comes at [farMeters]; null never. */
     val farFrom: Double?,
-    val farMeters: Double = 2000.0,
+    val farMeters: Double = 2000.0
 ) {
     BICYCLE(4.5, 15.0, 100.0..300.0, 15.0..40.0, 5.0, 100.0, null),
-    CAR(13.9, 60.0, 150.0..1000.0, 30.0..200.0, 6.0, 200.0, 20.0),
+    CAR(13.9, 60.0, 150.0..1000.0, 30.0..200.0, 6.0, 200.0, 20.0)
 }
 
 /**
@@ -54,13 +54,14 @@ class Announcer(
     private val pace: Pace = Pace.BICYCLE,
     /** A replanned route goes on at the speed already measured, so the far heads-up is not lost while it is measured again. */
     initialSpeed: Double? = null,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val done = mutableSetOf<Pair<RouteStep, Stage>>()
     private var started = false
     private var arrived = false
     private var last: Pair<Long, Double>? = null
-    var speed = initialSpeed ?: pace.defaultSpeed; private set
+    var speed = initialSpeed ?: pace.defaultSpeed
+        private set
 
     private enum class Stage { FAR, EARLY, NOW }
 
@@ -86,15 +87,28 @@ class Announcer(
             done += step to Stage.FAR
             val then = progress.then?.takeIf { (progress.thenAfterMeters ?: Double.MAX_VALUE) <= pace.thenWithin && it.turn != Turn.CONTINUE }
             // Named as "dann …", the following turn needs no heads-up of its own.
-            then?.let { done += it to Stage.EARLY; done += it to Stage.FAR }
-            val text = "Jetzt ${spoken(step)}" + (then?.let { if (it.turn == Turn.ARRIVE) ", dann ist das Ziel erreicht" else ", dann ${spoken(it)}" }.orEmpty())
+            then?.let {
+                done += it to Stage.EARLY
+                done += it to Stage.FAR
+            }
+            val text = "Jetzt ${spoken(step)}" + (
+                then?.let {
+                    if (it.turn == Turn.ARRIVE) ", dann ist das Ziel erreicht" else ", dann ${spoken(it)}"
+                }.orEmpty()
+                )
             return Announcement("$text.", haptic(step.turn))
         }
         if (progress.metersToNext in now..early && done.add(step to Stage.EARLY)) {
             done += step to Stage.FAR
             return Announcement("In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
         }
-        if (far != null && progress.metersToNext in early..far && progress.metersToNext >= far - FAR_WINDOW && done.add(step to Stage.FAR)) {
+        if (far != null &&
+            progress.metersToNext in early..far &&
+            progress.metersToNext >= far - FAR_WINDOW &&
+            done.add(
+                step to Stage.FAR
+            )
+        ) {
             return Announcement("In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
         }
         return null
@@ -111,6 +125,7 @@ class Announcer(
 
     private companion object {
         const val EARLY_SECONDS = 30.0
+
         /** The far heads-up only right at its distance: a turn first seen 1.2 km ahead gets the 30-second one, not a late "far" one. */
         const val FAR_WINDOW = 500.0
     }
@@ -138,8 +153,11 @@ fun spokenDistance(meters: Double): String = when {
     meters < 95 -> "${maxOf(10, (meters / 10).roundToInt() * 10)} Metern"
     meters < 975 -> "${(meters / 50).roundToInt() * 50} Metern"
     else -> (meters / 100).roundToInt().let { tenths ->
-        if (tenths == 10) "einem Kilometer"
-        else "${tenths / 10}${if (tenths % 10 == 0) "" else ",${tenths % 10}"} Kilometern"
+        if (tenths == 10) {
+            "einem Kilometer"
+        } else {
+            "${tenths / 10}${if (tenths % 10 == 0) "" else ",${tenths % 10}"} Kilometern"
+        }
     }
 }
 

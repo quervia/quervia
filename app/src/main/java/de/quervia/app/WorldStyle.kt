@@ -11,12 +11,21 @@ import org.json.JSONObject
 fun worldStyle(base: String): String = JSONObject().apply {
     put("version", 8)
     put("glyphs", "asset://glyphs/{fontstack}/{range}.pbf")
-    put("sources", JSONObject().put("world", JSONObject()
-        .put("type", "vector").put("tiles", JSONArray().put("$base/tiles/{z}/{x}/{y}"))
-        .put("minzoom", 0).put("maxzoom", 14)
-        .put("attribution", MAP_ATTRIBUTION))
-        // The stops the map shows as H, one per stop (#207), filled by the app from the tiles' stops.
-        .put(STOPS_SOURCE, JSONObject().put("type", "geojson").put("data", JSONObject().put("type", "FeatureCollection").put("features", JSONArray()))))
+    put(
+        "sources",
+        JSONObject().put(
+            "world",
+            JSONObject()
+                .put("type", "vector").put("tiles", JSONArray().put("$base/tiles/{z}/{x}/{y}"))
+                .put("minzoom", 0).put("maxzoom", 14)
+                .put("attribution", MAP_ATTRIBUTION)
+        )
+            // The stops the map shows as H, one per stop, filled by the app from the tiles' stops.
+            .put(
+                STOPS_SOURCE,
+                JSONObject().put("type", "geojson").put("data", JSONObject().put("type", "FeatureCollection").put("features", JSONArray()))
+            )
+    )
     put("layers", JSONArray(APP_LAYERS.replace("LABEL", LABEL)).put(JSONObject(STOPS_NEAR_LAYER.replace("LABEL", LABEL))))
 }.toString()
 
@@ -25,11 +34,14 @@ const val MAP_ATTRIBUTION = "© OpenMapTiles © OpenStreetMap contributors · OD
 // Only Latin glyph ranges ship with the app: a feature without a German or Latin name stays unlabelled instead of showing gaps.
 internal const val LABEL = """["coalesce",["get","name:de"],["get","name:latin"]]"""
 
-/** Every layer that draws place symbols, and the names of fountains that look like them (#284); while a route is followed they show only once zoomed far in ([QUIET_PLACE_ZOOM]). */
+/**
+ * Every layer that draws place symbols, and the names of fountains that look like them; while a route is followed they show
+ * only once zoomed far in ([QUIET_PLACE_ZOOM]).
+ */
 internal val PLACE_SYMBOL_LAYERS = listOf("poi-major", "poi", "poi-shop", "poi-other", "fountain-labels")
 
 /**
- * From this zoom on place symbols show while a route is followed (#234 in the car, #282 in the guidance on the phone): at the
+ * From this zoom on place symbols show while a route is followed (in the car and in the guidance on the phone): at the
  * following zoom the street and the route speak alone. Stops stay on the phone.
  */
 internal const val QUIET_PLACE_ZOOM = 18f
@@ -55,19 +67,22 @@ private fun String.withStops() = replace("STOP_LAYOUT", STOP_LAYOUT).replace("ST
     .replace("STOP_FILTER", STOP_FILTER).replace("STOP_DISC", STOP_DISC).replace("STOP_GLYPH", STOP_GLYPH)
 
 /**
- * Stops on the start map (#207): [WORLD_LAYERS] draw every bus, tram and train stop as a small dot from zoom 14 and as the stop
+ * Stops on the start map: [WORLD_LAYERS] draw every bus, tram and train stop as a small dot from zoom 14 and as the stop
  * sign's H with its name from zoom 16. The tiles hold each mast of a stop on its own, so in the app the H come from
  * [STOPS_SOURCE] instead, one per stop ([groupStops]); the website keeps the tiles' masts. The ones in walking distance are
  * drawn by this layer, which only the app has: H with their name from zoom 14, hidden until the map shows a ring ([showStops]).
  * It comes last, so its symbols are placed before every other label.
  */
 internal val STOPS_NEAR_LAYER = """{"id":"stops-near","type":"symbol","source":"$STOPS_SOURCE","minzoom":14,"filter":["==",["get","near"],true],
-    "layout":STOP_LAYOUT_HIDDEN,"paint":STOP_PAINT}""".replace("STOP_LAYOUT_HIDDEN", STOP_LAYOUT.dropLast(1) + ""","visibility":"none"}""").withStops()
+    "layout":STOP_LAYOUT_HIDDEN,"paint":STOP_PAINT}""".replace(
+    "STOP_LAYOUT_HIDDEN",
+    STOP_LAYOUT.dropLast(1) + ""","visibility":"none"}"""
+).withStops()
 
 internal const val STOPS_SOURCE = "stops"
 
 /**
- * Words in the names of fountains, in lower case (#284). The tiles file a fountain's basin as a lake, with nothing but its name to
+ * Words in the names of fountains, in lower case. The tiles file a fountain's basin as a lake, with nothing but its name to
  * tell it apart: in Köln and Bonn (2.12.2026) a few square metres each, e.g. Römerbrunnen, Domfontäne, Wasserstele, Kaiserbrunnen.
  * Blue names belong to water seen as an area; a fountain's name comes late and in the grey of the place names. A pond or lake
  * named after a fountain (Brunnenweiher) stays water.
@@ -169,9 +184,12 @@ internal val WORLD_LAYERS = """[
      "paint":{"text-color":"#45414b","text-halo-color":"#ffffff","text-halo-width":2}}
 ]"""
     .withStops()
-    .replace("POI_LAYOUT", """{"icon-image":POI_IMAGE,"icon-size":1,"symbol-sort-key":["get","rank"],"text-field":LABEL,"text-font":["Noto Sans Regular"],
-        "text-size":11,"text-max-width":8,"text-anchor":"top","text-offset":[0,0.9],"text-optional":true}""")
-    // A town's name stands on its point; where that is taken, e.g. by the start or destination of a route (#280), it moves to a side.
+    .replace(
+        "POI_LAYOUT",
+        """{"icon-image":POI_IMAGE,"icon-size":1,"symbol-sort-key":["get","rank"],"text-field":LABEL,"text-font":["Noto Sans Regular"],
+        "text-size":11,"text-max-width":8,"text-anchor":"top","text-offset":[0,0.9],"text-optional":true}"""
+    )
+    // A town's name stands on its point; where that is taken, e.g. by the start or destination of a route, it moves to a side.
     // The offset clears the room the start keeps (12 dp around its middle) also when the town's point lies right under it.
     .replace("PLACE_ANCHORS", """"text-variable-anchor":["center","left","right","top","bottom"],"text-radial-offset":1.1""")
     .replace("FOUNTAIN", FOUNTAIN_FILTER)
@@ -185,8 +203,11 @@ internal val WORLD_LAYERS = """[
 internal val APP_LAYERS = listOf("stops-dot", "stops").fold(WORLD_LAYERS) { layers, id ->
     val start = layers.indexOf("""{"id":"$id",""").also { require(it >= 0) { "$id layer not found" } }
     val head = layers.substring(start, layers.indexOf(STOP_FILTER, start) + STOP_FILTER.length)
-    layers.replace(head, head.replace(""""source":"world","source-layer":"poi"""", """"source":"$STOPS_SOURCE"""")
-        .replace(STOP_FILTER, """["!=",["get","near"],true]"""))
+    layers.replace(
+        head,
+        head.replace(""""source":"world","source-layer":"poi"""", """"source":"$STOPS_SOURCE"""")
+            .replace(STOP_FILTER, """["!=",["get","near"],true]""")
+    )
 }
 
 /** Night variant of the world style: the same layers, with each light colour swapped for its dark counterpart in one pass. */
@@ -201,5 +222,5 @@ private val NIGHT = mapOf(
     // The edge under the main roads: at night the roads are lighter than the ground anyway, so it sinks into it.
     "#c6c9c3" to "#14181c",
     // Place-of-interest names, see PoiKind.
-    "#4f555c" to "#b3b9c0",
+    "#4f555c" to "#b3b9c0"
 )

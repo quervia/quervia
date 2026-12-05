@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The website's place view (#244) reads a place's OSM `opening_hours` in the browser as [OpeningHours] does in the app. It cannot
+ * The website's place view reads a place's OSM `opening_hours` in the browser as [OpeningHours] does in the app. It cannot
  * use the app's parser, so web/src/hours.ts reads them itself; web/src/generated/opening-hours.json holds what the app makes of
  * real and tricky hours at several moments, and the website's tests check its own reading against every case. The test fails as
  * soon as the app's reading or wording changes without regenerating it:
@@ -256,7 +256,7 @@ private val SHARED_HOURS = listOf(
     "24/7 \"x\"",
     "24/7 unknown",
     "24/7 off; Mo-Fr 09:00-17:00",
-    "Mo-Fr 08:00-20:00; Tu,Th 08:00-21:00",
+    "Mo-Fr 08:00-20:00; Tu,Th 08:00-21:00"
 )
 
 /** Moments in Köln time: a Wednesday morning, close to closing, late at night, a weekend night, Christmas and a first Sunday. */
@@ -269,25 +269,37 @@ private val SHARED_MOMENTS = listOf(
     LocalDateTime.of(2026, 12, 6, 12, 0),
     LocalDateTime.of(2026, 12, 24, 10, 0),
     LocalDateTime.of(2026, 12, 25, 11, 0),
-    LocalDateTime.of(2027, 6, 30, 10, 0),
+    LocalDateTime.of(2027, 6, 30, 10, 0)
 )
 
 internal fun sharedOpeningHours(): String {
     fun text(value: String?) = value?.let { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" } ?: "null"
     val cases = SHARED_HOURS.joinToString(",\n", "[\n", "\n]") { source ->
         val hours = OpeningHours.parse(source)
-        val moments = if (hours == null) "[]" else SHARED_MOMENTS.joinToString(",", "[", "]") { moment ->
-            val state = hours.stateAt(moment)
-            val short = state?.let { openStateShort(it, moment) }
-            "\n    {\"at\":${text(moment.toString())},\"state\":${text(state?.let { openStateText(it, moment) })}," +
-                "\"short\":${short?.let { "[${text(it.first)},${text(it.second)}]" } ?: "null"}," +
-                "\"warn\":${state?.let { !it.openWithoutWarning(moment) } ?: "null"}}"
+        val moments = if (hours == null) {
+            "[]"
+        } else {
+            SHARED_MOMENTS.joinToString(",", "[", "]") { moment ->
+                val state = hours.stateAt(moment)
+                val short = state?.let { openStateShort(it, moment) }
+                "\n    {\"at\":${text(moment.toString())},\"state\":${text(state?.let { openStateText(it, moment) })}," +
+                    "\"short\":${short?.let { "[${text(it.first)},${text(it.second)}]" } ?: "null"}," +
+                    "\"warn\":${state?.let { !it.openWithoutWarning(moment) } ?: "null"}}"
+            }
         }
         // The week once for each day the moments fall on.
-        val weeks = if (hours == null) "[]" else SHARED_MOMENTS.map { it.toLocalDate() }.distinct().joinToString(",", "[", "]") { day ->
-            "\n    {\"day\":${text(day.toString())},\"week\":" + hours.week(day).joinToString(",", "[", "]") { "[${text(it.days)},${text(it.text)},${it.today}]" } + "}"
+        val weeks = if (hours == null) {
+            "[]"
+        } else {
+            SHARED_MOMENTS.map { it.toLocalDate() }.distinct().joinToString(",", "[", "]") { day ->
+                "\n    {\"day\":${text(day.toString())},\"week\":" + hours.week(day).joinToString(",", "[", "]") {
+                    "[${text(it.days)},${text(it.text)},${it.today}]"
+                } + "}"
+            }
         }
-        "  {\"text\":${text(source)},\"read\":${hours != null},\"holidays\":${hours?.mentionsHolidays ?: false},\"moments\":$moments,\"weeks\":$weeks}"
+        "  {\"text\":${text(
+            source
+        )},\"read\":${hours != null},\"holidays\":${hours?.mentionsHolidays ?: false},\"moments\":$moments,\"weeks\":$weeks}"
     }
     return "{\n\"cases\":$cases\n}\n"
 }

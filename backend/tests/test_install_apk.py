@@ -16,8 +16,16 @@ def release(version: str, content: bytes, **changes) -> dict[str, bytes]:
     """The three files scripts/release-apk.sh leaves in dist/, as scripts/publish-apk.sh packs them."""
     file = f"quervia-{version}.apk"
     digest = hashlib.sha256(content).hexdigest()
-    latest = {"version": version, "versionCode": 3, "date": "2026-11-28", "file": file, "bytes": len(content), "sha256": digest,
-              "commit": "abc1234", "changes": "Neu"} | changes
+    latest = {
+        "version": version,
+        "versionCode": 3,
+        "date": "2026-11-28",
+        "file": file,
+        "bytes": len(content),
+        "sha256": digest,
+        "commit": "abc1234",
+        "changes": "Neu",
+    } | changes
     return {file: content, f"{file}.sha256": f"{digest}  {file}\n".encode(), "latest.json": json.dumps(latest).encode()}
 
 
@@ -58,7 +66,10 @@ class InstallApkTest(unittest.TestCase):
     def test_keeps_the_previous_apk_and_removes_older_ones(self):
         for version in ("0.1.1", "0.1.2", "0.1.3"):
             install_apk.install(archive(release(version, f"apk {version}".encode())))
-        self.assertEqual(self.published(), ["latest.json", "quervia-0.1.2.apk", "quervia-0.1.2.apk.sha256", "quervia-0.1.3.apk", "quervia-0.1.3.apk.sha256"])
+        self.assertEqual(
+            self.published(),
+            ["latest.json", "quervia-0.1.2.apk", "quervia-0.1.2.apk.sha256", "quervia-0.1.3.apk", "quervia-0.1.3.apk.sha256"],
+        )
         # The same version again keeps it and its predecessor's files are no longer needed.
         install_apk.install(archive(release("0.1.3", b"apk 0.1.3")))
         self.assertEqual(self.published(), ["latest.json", "quervia-0.1.3.apk", "quervia-0.1.3.apk.sha256"])
@@ -94,6 +105,7 @@ class InstallApkTest(unittest.TestCase):
             info.type = tarfile.SYMTYPE
             info.linkname = "/etc/passwd"
             tar.addfile(info)
+
         self.assertRefused(archive(files, link), "unerwarteter Eintrag")
         self.assertFalse((self.root / "escape.apk").exists())
 

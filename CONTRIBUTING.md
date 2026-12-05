@@ -37,6 +37,10 @@ the commit.
 
 ## Style
 
-- Kotlin, TypeScript and Python as in the surrounding code; comments in English, user-facing text in German.
+- The formatters decide the layout: ktlint for Kotlin (`./gradlew :app:ktlintFormat`), Biome for the website
+  (`npm --prefix web run format`), ruff for Python (`ruff format`). CI checks it, along with their linters and detekt.
+- detekt's baseline (`config/detekt-baseline.xml`) holds findings from before detekt came in. New code passes without
+  it; never add a finding there to get a change through.
+- Comments in English, user-facing text in German.
 - Text sizes in the app come from the type steps in `Theme.kt`, colours from the theme, never fixed values.
 - Comments like `(#238)` refer to the internal tracker; new comments should explain the why without needing one.

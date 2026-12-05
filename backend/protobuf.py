@@ -23,10 +23,10 @@ def fields(data):
             value, index = varint(data, index)
         elif wire == 2:
             size, index = varint(data, index)
-            value, index = data[index:index + size], index + size
+            value, index = data[index : index + size], index + size
         elif wire in (1, 5):
             size = 8 if wire == 1 else 4
-            value, index = data[index:index + size], index + size
+            value, index = data[index : index + size], index + size
         else:
             raise ValueError("wire type")
         if index > len(data):

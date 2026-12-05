@@ -2,7 +2,6 @@ import gzip
 import hashlib
 import io
 import json
-import os
 import re
 import ssl
 import subprocess
@@ -59,7 +58,12 @@ class SplitTest(unittest.TestCase):
 
 class CancellationTest(unittest.TestCase):
     def test_a_trip_skipped_at_every_stop_is_cancelled_as_a_whole_and_partly_skipped_trips_stay_as_they_are(self):
-        data = feed(1_795_200_000, trip_update("bus-7", skipped=range(1, 4)), trip_update("bus-8", skipped=[2]), trip_update("bus-9", skipped=range(1, 3)))
+        data = feed(
+            1_795_200_000,
+            trip_update("bus-7", skipped=range(1, 4)),
+            trip_update("bus-8", skipped=[2]),
+            trip_update("bus-9", skipped=range(1, 3)),
+        )
         value = realtime.split(data, {"nv": {"bus-7": 3, "bus-8": 3, "bus-9": 3}})
         self.assertEqual({"nv": 1}, value["cancelledTrips"])
         cancelled, partly, too_few = entities(value["messages"]["nv"])
@@ -73,19 +77,29 @@ class CancellationTest(unittest.TestCase):
 
 def timed_update(trip, *stops):
     """A trip update as gtfs.de sends it: per stop the sequence and arrival/departure delays, or SKIPPED."""
+
     def event(delay):
         return field(1, delay)
-    updates = b"".join(field(2, field(1, sequence) + (field(5, realtime.SKIPPED) if delays is None else
-                                                      field(2, event(delays[0])) + field(3, event(delays[1])) + field(5, 0)))
-                       for sequence, delays in stops)
+
+    updates = b"".join(
+        field(
+            2,
+            field(1, sequence)
+            + (field(5, realtime.SKIPPED) if delays is None else field(2, event(delays[0])) + field(3, event(delays[1])) + field(5, 0)),
+        )
+        for sequence, delays in stops
+    )
     descriptor = field(1, trip.encode()) + field(3, b"20261126") + field(4, 0)
     return field(3, field(1, descriptor) + updates)
 
 
 def stop(sequence, arrival=None, departure=None):
     """One stop update with only the times given, as at either end of a trip."""
-    return field(2, field(1, sequence) + b"".join(field(number, field(1, delay)) for number, delay in ((2, arrival), (3, departure))
-                                                  if delay is not None))
+    return field(
+        2,
+        field(1, sequence)
+        + b"".join(field(number, field(1, delay)) for number, delay in ((2, arrival), (3, departure)) if delay is not None),
+    )
 
 
 def trip(trip_id, *stops):
@@ -94,9 +108,15 @@ def trip(trip_id, *stops):
 
 class TooEarlyTest(unittest.TestCase):
     def test_a_trip_given_another_vehicles_times_runs_by_timetable_and_plausibly_early_ones_stay(self):
-        # Tram 66 from Bad Honnef at 17:52 on 26.11.2026: its first twelve stops skipped, then 27 minutes early (#116).
-        other_vehicle = timed_update("hnts", *[(sequence, None) for sequence in range(12)],
-                                     (13, (-1622, -1602)), (15, (-1632, -1612)), (22, (-1612, -1592)), (36, (-1652, -1632)))
+        # Tram 66 from Bad Honnef at 17:52 on 26.11.2026: its first twelve stops skipped, then 27 minutes early.
+        other_vehicle = timed_update(
+            "hnts",
+            *[(sequence, None) for sequence in range(12)],
+            (13, (-1622, -1602)),
+            (15, (-1632, -1612)),
+            (22, (-1612, -1592)),
+            (36, (-1652, -1632)),
+        )
         early = timed_update("bus-early", (0, (-90, -60)), (5, (-240, -180)))
         late = timed_update("ice-late", (0, (120, 120)), (4, (240, 240)))
         at_limit = timed_update("bus-limit", (3, (realtime.EARLIEST, realtime.EARLIEST)))
@@ -137,15 +157,43 @@ def every_minute(first, *gaps):
 
 
 class AgainstTimetableTest(unittest.TestCase):
-    # Tram 16 from Bonn Bad Godesberg at 15:05 on 26.11.2026 (trip jnpo), stop sequences 0-49 and the feed's delays (#116).
-    TRAM_16 = [(15 * 60 + 5 + m, 15 * 60 + 5 + m) for m in [0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 17, 19, 20, 22, 24, 25, 27, 29,
-                                                            30, 32, 34]] + [(15 * 60 + 41, 15 * 60 + 43)] + \
-        [(15 * 60 + 5 + m, 15 * 60 + 5 + m) for m in [40, 42, 46, 48, 49, 50, 52, 54, 55, 58, 60, 62, 64, 67, 69, 70, 72, 74, 75, 77, 78,
-                                                      81, 83, 84, 86]]
-    TRAM_16_DELAYS = [(0, (1689, 1689)), (2, (1290, 1291)), (3, (1232, 1233)), (4, (1174, 1175)), (5, (1116, 1117)), (6, (998, 999)),
-                      (7, (940, 941)), (8, (822, 823)), (9, (764, 765)), (10, (706, 707)), (11, (648, 649)), (12, (530, 531)),
-                      (13, (412, 413)), (14, (294, 295)), (15, (236, 237)), (16, (118, 119)), (17, (0, 295)), (21, (345, 363)),
-                      (24, (417, 417)), (28, (419, 486)), (29, (507, 546)), (42, (877, 877)), (49, (877, 877))]
+    # Tram 16 from Bonn Bad Godesberg at 15:05 on 26.11.2026 (trip jnpo), stop sequences 0-49 and the feed's delays.
+    TRAM_16 = (
+        [
+            (15 * 60 + 5 + m, 15 * 60 + 5 + m)
+            for m in [0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 17, 19, 20, 22, 24, 25, 27, 29, 30, 32, 34]
+        ]
+        + [(15 * 60 + 41, 15 * 60 + 43)]
+        + [
+            (15 * 60 + 5 + m, 15 * 60 + 5 + m)
+            for m in [40, 42, 46, 48, 49, 50, 52, 54, 55, 58, 60, 62, 64, 67, 69, 70, 72, 74, 75, 77, 78, 81, 83, 84, 86]
+        ]
+    )
+    TRAM_16_DELAYS = [
+        (0, (1689, 1689)),
+        (2, (1290, 1291)),
+        (3, (1232, 1233)),
+        (4, (1174, 1175)),
+        (5, (1116, 1117)),
+        (6, (998, 999)),
+        (7, (940, 941)),
+        (8, (822, 823)),
+        (9, (764, 765)),
+        (10, (706, 707)),
+        (11, (648, 649)),
+        (12, (530, 531)),
+        (13, (412, 413)),
+        (14, (294, 295)),
+        (15, (236, 237)),
+        (16, (118, 119)),
+        (17, (0, 295)),
+        (21, (345, 363)),
+        (24, (417, 417)),
+        (28, (419, 486)),
+        (29, (507, 546)),
+        (42, (877, 877)),
+        (49, (877, 877)),
+    ]
 
     def keeps(self, times, *stops):
         table = stop_times(("t", [(clock(a), clock(d)) if isinstance(a, int) else (a, d) for a, d in times]))
@@ -163,52 +211,75 @@ class AgainstTimetableTest(unittest.TestCase):
         self.assertTrue(self.keeps(every_minute(600, 30, 30), (0, (600, 600)), (1, (360, 360)), (2, (120, 120))))
         # Single stops several minutes off their neighbours, as in the local feeds on 26.11.2026 (trips pkm9, a8su, 4a73).
         self.assertTrue(self.keeps(every_minute(600, 1, 1, 1, 1), (0, (0, 0)), (1, (780, 780)), (2, (480, 480)), (4, (0, 0))))
-        self.assertTrue(self.keeps(every_minute(600, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 2), (0, (0, 0)), (1, (540, 540)), (2, (0, 0)),
-                                   (13, (0, 0))))
+        self.assertTrue(
+            self.keeps(every_minute(600, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 2), (0, (0, 0)), (1, (540, 540)), (2, (0, 0)), (13, (0, 0)))
+        )
         self.assertTrue(self.keeps(every_minute(600, 8, 1, 1, 1), (0, (480, 480)), (1, (120, 120)), (4, (120, 120))))
 
     def reported(self, text):
         """Whether a trip written as "sequence@arrival/departure ±delay/±delay, ..." stays; sequences not listed are planned
         one minute after the previous one (or before the first listed one) and not reported."""
-        stops = [(int(sequence), arrival, departure, int(delays.split("/")[0]), int(delays.split("/")[1]))
-                 for sequence, arrival, departure, delays in (re.fullmatch(r"(\d+)@(\S+)/(\S+) (\S+)", part).groups() for part in text.split(", "))]
+        stops = [
+            (int(sequence), arrival, departure, int(delays.split("/")[0]), int(delays.split("/")[1]))
+            for sequence, arrival, departure, delays in (
+                re.fullmatch(r"(\d+)@(\S+)/(\S+) (\S+)", part).groups() for part in text.split(", ")
+            )
+        ]
         times, listed = [], {sequence: (arrival, departure) for sequence, arrival, departure, _, _ in stops}
         for sequence in range(stops[-1][0] + 1):
             if sequence in listed:
                 times.append(listed[sequence])
             else:
-                minute = int(times[-1][1][:2]) * 60 + int(times[-1][1][3:]) + 1 if times else \
-                    int(stops[0][1][:2]) * 60 + int(stops[0][1][3:]) - stops[0][0] + sequence
+                minute = (
+                    int(times[-1][1][:2]) * 60 + int(times[-1][1][3:]) + 1
+                    if times
+                    else int(stops[0][1][:2]) * 60 + int(stops[0][1][3:]) - stops[0][0] + sequence
+                )
                 times.append((clock(minute), clock(minute)))
         return self.keeps(times, *[(sequence, (arrival, departure)) for sequence, _, _, arrival, departure in stops])
 
     def test_trips_that_stand_still_or_run_backwards_for_several_stops_go(self):
         # From the feed on 26.11.2026: a train an hour late on paper that reaches 40 stops at about 17:19 (wit3), and a bus whose
         # times run backwards over a quarter of an hour (140n1).
-        self.assertFalse(self.reported(
-            "0@16:05/16:05 +0/+0, 1@16:05/16:06 +4464/+4404, 2@16:07/16:07 +4344/+4344, 4@16:11/16:11 +4104/+4104, "
-            "8@16:16/16:17 +3804/+3744, 12@16:24/16:24 +3324/+3324, 20@16:37/16:37 +2544/+2544, 30@16:54/16:54 +1524/+1524, "
-            "40@17:15/17:15 +264/+264"))
-        self.assertFalse(self.reported(
-            "0@16:30/16:30 +1740/+1740, 1@16:33/16:33 +1380/+1380, 2@16:35/16:35 +1140/+1140, 3@16:36/16:36 +0/+0, "
-            "4@16:37/16:37 +900/+900, 5@16:39/16:39 +660/+660, 6@16:41/16:41 +420/+420, 7@16:42/16:42 +300/+300, "
-            "8@16:44/16:44 +0/+0, 9@16:45/16:45 +0/+0"))
+        self.assertFalse(
+            self.reported(
+                "0@16:05/16:05 +0/+0, 1@16:05/16:06 +4464/+4404, 2@16:07/16:07 +4344/+4344, 4@16:11/16:11 +4104/+4104, "
+                "8@16:16/16:17 +3804/+3744, 12@16:24/16:24 +3324/+3324, 20@16:37/16:37 +2544/+2544, 30@16:54/16:54 +1524/+1524, "
+                "40@17:15/17:15 +264/+264"
+            )
+        )
+        self.assertFalse(
+            self.reported(
+                "0@16:30/16:30 +1740/+1740, 1@16:33/16:33 +1380/+1380, 2@16:35/16:35 +1140/+1140, 3@16:36/16:36 +0/+0, "
+                "4@16:37/16:37 +900/+900, 5@16:39/16:39 +660/+660, 6@16:41/16:41 +420/+420, 7@16:42/16:42 +300/+300, "
+                "8@16:44/16:44 +0/+0, 9@16:45/16:45 +0/+0"
+            )
+        )
 
     def test_on_time_at_the_last_stop_on_time_arrivals_and_delay_made_up_while_standing_stay(self):
         # Also from 26.11.2026: a bus a quarter of an hour late reported on time at its last stop (lqz), a bus reported on time on
         # arrival and late on departure (12azu), and a tram that makes up nine minutes in a planned ten-minute stop (liuz).
-        self.assertTrue(self.reported(
-            "0@16:10/16:10 +0/+0, 1@16:11/16:11 +780/+780, 2@16:13/16:13 +900/+900, 3@16:16/16:16 +960/+960, "
-            "9@16:33/16:33 +780/+780, 10@16:37/16:37 +900/+900, 13@16:40/16:40 +780/+780, 16@16:45/16:45 +960/+960, "
-            "17@16:46/16:46 +0/+0"))
-        self.assertTrue(self.reported(
-            "0@16:05/16:05 +0/+0, 3@16:08/16:08 +0/+275, 12@16:19/16:19 +0/+351, 13@16:20/16:20 +0/+0, 14@16:21/16:21 +0/+425, "
-            "23@16:34/16:34 +0/+0, 24@16:35/16:35 +0/+506, 25@16:37/16:37 +0/+507, 30@16:45/16:45 +0/+507, 31@16:47/16:47 +0/+507, "
-            "32@16:49/16:49 +0/+428, 34@16:52/16:52 +0/+428, 35@16:53/16:53 +0/+0"))
-        self.assertTrue(self.reported(
-            "24@16:57/16:57 +701/+701, 31@17:05/17:05 +596/+604, 32@17:06/17:06 +578/+721, 33@17:07/17:07 +700/+700, "
-            "34@17:10/17:10 +618/+618, 35@17:10/17:20 +624/+86, 37@17:22/17:22 +46/+69, 38@17:23/17:23 +76/+92, "
-            "39@17:24/17:24 +71/+79, 44@17:30/17:30 +60/+60"))
+        self.assertTrue(
+            self.reported(
+                "0@16:10/16:10 +0/+0, 1@16:11/16:11 +780/+780, 2@16:13/16:13 +900/+900, 3@16:16/16:16 +960/+960, "
+                "9@16:33/16:33 +780/+780, 10@16:37/16:37 +900/+900, 13@16:40/16:40 +780/+780, 16@16:45/16:45 +960/+960, "
+                "17@16:46/16:46 +0/+0"
+            )
+        )
+        self.assertTrue(
+            self.reported(
+                "0@16:05/16:05 +0/+0, 3@16:08/16:08 +0/+275, 12@16:19/16:19 +0/+351, 13@16:20/16:20 +0/+0, 14@16:21/16:21 +0/+425, "
+                "23@16:34/16:34 +0/+0, 24@16:35/16:35 +0/+506, 25@16:37/16:37 +0/+507, 30@16:45/16:45 +0/+507, 31@16:47/16:47 +0/+507, "
+                "32@16:49/16:49 +0/+428, 34@16:52/16:52 +0/+428, 35@16:53/16:53 +0/+0"
+            )
+        )
+        self.assertTrue(
+            self.reported(
+                "24@16:57/16:57 +701/+701, 31@17:05/17:05 +596/+604, 32@17:06/17:06 +578/+721, 33@17:07/17:07 +700/+700, "
+                "34@17:10/17:10 +618/+618, 35@17:10/17:20 +624/+86, 37@17:22/17:22 +46/+69, 38@17:23/17:23 +76/+92, "
+                "39@17:24/17:24 +71/+79, 44@17:30/17:30 +60/+60"
+            )
+        )
 
     def test_without_a_timetable_for_the_trip_only_the_early_check_applies(self):
         stops = [(0, (300, 300)), (1, (0, 0))]
@@ -218,11 +289,14 @@ class AgainstTimetableTest(unittest.TestCase):
 
 class ReadTimetableTest(unittest.TestCase):
     def test_counts_and_planned_minutes_per_trip(self):
-        table = realtime.read_timetable(io.StringIO(
-            "trip_id,arrival_time,departure_time,stop_sequence\n"
-            "a,08:00:00,08:01:00,1\na,08:05:00,08:05:00,3\na,25:10:00,25:10:00,4\n"
-            "b,09:00:00,09:00:00,0\nc,10:00:00,10:00:00,0\nb,09:05:00,09:05:00,1\n"
-            "d,,,0\nd,11:00:00,11:00:00,1\n"))
+        table = realtime.read_timetable(
+            io.StringIO(
+                "trip_id,arrival_time,departure_time,stop_sequence\n"
+                "a,08:00:00,08:01:00,1\na,08:05:00,08:05:00,3\na,25:10:00,25:10:00,4\n"
+                "b,09:00:00,09:00:00,0\nc,10:00:00,10:00:00,0\nb,09:05:00,09:05:00,1\n"
+                "d,,,0\nd,11:00:00,11:00:00,1\n"
+            )
+        )
         self.assertEqual({"a": 3, "b": 2, "c": 1, "d": 2}, {trip: table[trip] for trip in table})
         self.assertEqual([None, (8 * 3600, 8 * 3600 + 60), None, (8 * 3600 + 300,) * 2, (25 * 3600 + 600,) * 2], table.planned("a"))
         self.assertIsNone(table.planned("b"))
@@ -242,15 +316,27 @@ class SnapshotTest(unittest.TestCase):
         self.snapshot = realtime.Snapshot(str(self.path), clock=lambda: self.now[0])
 
     def store(self, *trips):
-        realtime.write_snapshot(str(self.path), realtime.split(feed(1_795_200_000, *map(trip_update, trips)), {"nv": dict.fromkeys(trips, 12)}))
+        realtime.write_snapshot(
+            str(self.path), realtime.split(feed(1_795_200_000, *map(trip_update, trips)), {"nv": dict.fromkeys(trips, 12)})
+        )
 
     def test_stale_or_missing_data_tells_otp_to_plan_by_timetable(self):
         self.assertEqual([], entities(self.snapshot.message("nv")))
         self.assertFalse(self.snapshot.status()["fresh"])
         self.store("bus-7")
         self.assertEqual(1, len(entities(self.snapshot.message("nv"))))
-        self.assertEqual({"fresh": True, "feedTimestamp": 1_795_200_000, "tripUpdates": {"nv": 1}, "unmatchedTripUpdates": 0,
-                          "cancelledTrips": {"nv": 0}, "implausibleTrips": {"nv": 0}, "lastError": None}, self.snapshot.status())
+        self.assertEqual(
+            {
+                "fresh": True,
+                "feedTimestamp": 1_795_200_000,
+                "tripUpdates": {"nv": 1},
+                "unmatchedTripUpdates": 0,
+                "cancelledTrips": {"nv": 0},
+                "implausibleTrips": {"nv": 0},
+                "lastError": None,
+            },
+            self.snapshot.status(),
+        )
         self.now[0] += realtime.STALE_AFTER
         empty = self.snapshot.message("nv")
         self.assertEqual([], entities(empty))
@@ -282,11 +368,14 @@ class FetchTest(unittest.TestCase):
         test = self
 
         class Source(BaseHTTPRequestHandler):
-            def log_message(self, *_): pass
+            def log_message(self, *_):
+                pass
+
             def do_GET(self):
                 test.requests.append(dict(self.headers))
                 if self.headers.get("If-None-Match") == '"v1"':
-                    self.send_response(304); self.end_headers()
+                    self.send_response(304)
+                    self.end_headers()
                     return
                 body = gzip.compress(test.payload)
                 self.send_response(200)
@@ -303,7 +392,8 @@ class FetchTest(unittest.TestCase):
 
     def tearDown(self):
         realtime.FEED_URL = self.saved
-        self.source.shutdown(); self.source.server_close()
+        self.source.shutdown()
+        self.source.server_close()
 
     def test_fixed_request_without_user_data_and_unchanged_files_are_not_sent_again(self):
         body, etag = realtime.fetch(None)
@@ -334,20 +424,73 @@ class FetchTest(unittest.TestCase):
 def certificates(folder):
     """A throwaway CA, a server certificate for 127.0.0.1 and a client certificate with its key in one PEM, like the
     Mobilithek's machine certificate; made with openssl for each test run, so no key is kept in the repository."""
+
     def openssl(*arguments):
         subprocess.run(["openssl", *arguments], cwd=folder, check=True, capture_output=True)
 
     # Python 3.13 checks certificates strictly: the CA needs its key usage, every certificate its key identifiers.
-    openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "2", "-subj", "/CN=test-ca",
-            "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+    openssl(
+        "req",
+        "-x509",
+        "-newkey",
+        "ec",
+        "-pkeyopt",
+        "ec_paramgen_curve:prime256v1",
+        "-nodes",
+        "-keyout",
+        "ca.key",
+        "-out",
+        "ca.pem",
+        "-days",
+        "2",
+        "-subj",
+        "/CN=test-ca",
+        "-addext",
+        "basicConstraints=critical,CA:TRUE",
+        "-addext",
+        "keyUsage=critical,keyCertSign,cRLSign",
+    )
     identifiers = "\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid"
-    for name, extension in (("server", "subjectAltName=IP:127.0.0.1" + identifiers), ("client", "extendedKeyUsage=clientAuth" + identifiers)):
-        openssl("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", f"{name}.key", "-out", f"{name}.csr", "-subj", f"/CN={name}.machine.test")
+    for name, extension in (
+        ("server", "subjectAltName=IP:127.0.0.1" + identifiers),
+        ("client", "extendedKeyUsage=clientAuth" + identifiers),
+    ):
+        openssl(
+            "req",
+            "-newkey",
+            "ec",
+            "-pkeyopt",
+            "ec_paramgen_curve:prime256v1",
+            "-nodes",
+            "-keyout",
+            f"{name}.key",
+            "-out",
+            f"{name}.csr",
+            "-subj",
+            f"/CN={name}.machine.test",
+        )
         Path(folder, f"{name}.ext").write_text(extension + "\n")
-        openssl("x509", "-req", "-in", f"{name}.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", f"{name}.pem", "-days", "2",
-                "-extfile", f"{name}.ext")
+        openssl(
+            "x509",
+            "-req",
+            "-in",
+            f"{name}.csr",
+            "-CA",
+            "ca.pem",
+            "-CAkey",
+            "ca.key",
+            "-CAcreateserial",
+            "-out",
+            f"{name}.pem",
+            "-days",
+            "2",
+            "-extfile",
+            f"{name}.ext",
+        )
     Path(folder, "client-with-key.pem").write_text(Path(folder, "client.pem").read_text() + Path(folder, "client.key").read_text())
-    return {name: str(Path(folder, f"{name}.pem")) for name in ("ca", "server", "client-with-key")} | {"server-key": str(Path(folder, "server.key"))}
+    return {name: str(Path(folder, f"{name}.pem")) for name in ("ca", "server", "client-with-key")} | {
+        "server-key": str(Path(folder, "server.key"))
+    }
 
 
 class Sources:
@@ -359,7 +502,9 @@ class Sources:
 
         def serving(payload, secure):
             class Source(BaseHTTPRequestHandler):
-                def log_message(self, *_): pass
+                def log_message(self, *_):
+                    pass
+
                 def do_GET(self):
                     peer = self.connection.getpeercert() if secure else None
                     sources.requests.append((secure, dict(self.headers), peer and dict(item[0] for item in peer["subject"])))
@@ -380,12 +525,14 @@ class Sources:
             return server
 
         self.servers = [serving(gtfs_de, False), serving(delfi, True)]
-        self.patches = [mock.patch.object(realtime, "FEED_URL", f"http://127.0.0.1:{self.servers[0].server_port}/realtime-free.pb"),
-                        mock.patch.object(realtime, "DELFI_FEED_URL", f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID=1"),
-                        mock.patch.object(realtime, "DELFI_SIRI_URL", f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID=2"),
-                        mock.patch.object(realtime, "CLIENT_CERTIFICATE", self.paths["client-with-key"]),
-                        # Stands in for the Telekom root the Mobilithek's chain ends in.
-                        mock.patch.object(realtime, "MOBILITHEK_AUTHORITY", self.paths["ca"])]
+        self.patches = [
+            mock.patch.object(realtime, "FEED_URL", f"http://127.0.0.1:{self.servers[0].server_port}/realtime-free.pb"),
+            mock.patch.object(realtime, "DELFI_FEED_URL", f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID=1"),
+            mock.patch.object(realtime, "DELFI_SIRI_URL", f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID=2"),
+            mock.patch.object(realtime, "CLIENT_CERTIFICATE", self.paths["client-with-key"]),
+            # Stands in for the Telekom root the Mobilithek's chain ends in.
+            mock.patch.object(realtime, "MOBILITHEK_AUTHORITY", self.paths["ca"]),
+        ]
         for patch in self.patches:
             patch.start()
 
@@ -393,22 +540,27 @@ class Sources:
         for patch in self.patches:
             patch.stop()
         for server in self.servers:
-            server.shutdown(); server.server_close()
+            server.shutdown()
+            server.server_close()
 
 
 class DelfiSourceTest(unittest.TestCase):
-    """#361: a release built from DELFI gets its regional and local trips' realtime from DELFI's stream on the Mobilithek, which
+    """A release built from DELFI gets its regional and local trips' realtime from DELFI's stream on the Mobilithek, which
     answers only the subscriber's client certificate, and DB Fernverkehr's from gtfs.de as before."""
 
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         self.release, self.snapshots = self.folder / "release", self.folder / "snapshot"
-        self.release.mkdir(); self.snapshots.mkdir()
+        self.release.mkdir()
+        self.snapshots.mkdir()
         for name, trips in (("fv", ("ice-1",)), ("delfi", ("3485119078", "3485091998"))):
             with zipfile.ZipFile(self.release / f"{name}.gtfs.zip", "w") as timetable:
                 timetable.writestr("stop_times.txt", "trip_id,stop_sequence\n" + "".join(f"{trip},{n}\n" for trip in trips for n in (0, 1)))
-        self.sources = Sources(self.folder, feed(1_795_200_000, trip_update("ice-1"), trip_update("3485119078")),
-                               feed(1_795_200_030, trip_update("3485119078"), trip_update("3485091998"), trip_update("unknown")))
+        self.sources = Sources(
+            self.folder,
+            feed(1_795_200_000, trip_update("ice-1"), trip_update("3485119078")),
+            feed(1_795_200_030, trip_update("3485119078"), trip_update("3485091998"), trip_update("unknown")),
+        )
 
     def tearDown(self):
         self.sources.close()
@@ -440,8 +592,10 @@ class DelfiSourceTest(unittest.TestCase):
         self.assertEqual(["3485119078", "3485091998"], [realtime.trip_id(entity) for entity in entities(server.message("delfi"))])
         self.assertEqual([], entities(server.message("nv")))
         status = server.status()
-        self.assertEqual((True, 1_795_200_000, {"fv": 1, "rv": 0, "nv": 0, "delfi": 2}, 2),
-                         (status["fresh"], status["feedTimestamp"], status["tripUpdates"], status["unmatchedTripUpdates"]))
+        self.assertEqual(
+            (True, 1_795_200_000, {"fv": 1, "rv": 0, "nv": 0, "delfi": 2}, 2),
+            (status["fresh"], status["feedTimestamp"], status["tripUpdates"], status["unmatchedTripUpdates"]),
+        )
         # gtfs.de's stream also carries DELFI's trip, but in a DELFI release only the DELFI stream fills that feed.
         self.assertEqual((1, 1), (status["sources"]["gtfs.de"]["unmatchedTripUpdates"], status["sources"]["delfi"]["unmatchedTripUpdates"]))
 
@@ -463,8 +617,10 @@ class DelfiSourceTest(unittest.TestCase):
         # gtfs.de's snapshot is 300 s old and still fresh, DELFI's 270 s; ten seconds later gtfs.de's is stale.
         self.assertTrue(server.status()["fresh"])
         now[0] += 10
-        self.assertEqual((False, False, True), (server.status()["fresh"], server.status()["sources"]["gtfs.de"]["fresh"],
-                                                server.status()["sources"]["delfi"]["fresh"]))
+        self.assertEqual(
+            (False, False, True),
+            (server.status()["fresh"], server.status()["sources"]["gtfs.de"]["fresh"], server.status()["sources"]["delfi"]["fresh"]),
+        )
         self.assertEqual(2, len(entities(server.message("delfi"))))
         self.assertEqual([], entities(server.message("fv")))
 
@@ -481,7 +637,9 @@ class DelfiSourceTest(unittest.TestCase):
     def test_a_server_without_sources_json_looks_only_at_gtfs_des_snapshot_as_before(self):
         server = realtime.Snapshots(str(self.snapshots), clock=lambda: 1_795_200_060)
         self.assertFalse(server.status()["fresh"])
-        realtime.write_snapshot(str(self.snapshots / "current.json"), realtime.split(feed(1_795_200_000, trip_update("bus-7")), {"nv": {"bus-7": 12}}))
+        realtime.write_snapshot(
+            str(self.snapshots / "current.json"), realtime.split(feed(1_795_200_000, trip_update("bus-7")), {"nv": {"bus-7": 12}})
+        )
         self.assertEqual((True, ["gtfs.de"]), (server.status()["fresh"], list(server.status()["sources"])))
 
 
@@ -490,7 +648,9 @@ class PinnedRootTest(unittest.TestCase):
         """Measured 5.12.2026 with openssl s_client on mobilithek.info:8443: *.mobilithek.info, Telekom Security OV RSA CA 26A,
         Telekom Security TLS RSA Root 2023; the image's CA bundle lacks that root."""
         pem = Path(realtime.MOBILITHEK_AUTHORITY)
-        self.assertEqual(Path(realtime.__file__).resolve().parent / "certificates" / "telekom-security-tls-rsa-root-2023.pem", pem.resolve())
+        self.assertEqual(
+            Path(realtime.__file__).resolve().parent / "certificates" / "telekom-security-tls-rsa-root-2023.pem", pem.resolve()
+        )
         self.assertEqual(1, pem.read_text().count("BEGIN CERTIFICATE"))
         fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem.read_text())).hexdigest().upper()
         self.assertEqual("EFC65CADBB59ADB6EFE84DA22311B35624B71B3B1EA0DA8B6655174EC8978646", fingerprint)

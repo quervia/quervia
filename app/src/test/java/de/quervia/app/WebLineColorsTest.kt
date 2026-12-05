@@ -7,7 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The website (web/, #233) draws line numbers, line bands and the map in the app's line colours (#208). It reads
+ * The website (web/) draws line numbers, line bands and the map in the app's line colours. It reads
  * web/src/generated/line-colors.json, which is [sharedLineColors]: the colour of each vehicle type, and cases of [lineColors] and
  * [LineColors.edged] that the website's e2e tests draw and check. The test fails as soon as the app's colours or rules change without
  * regenerating it: `UPDATE_SHARED_LINE_COLORS=1 ./gradlew testDebugUnitTest --tests '*WebLineColorsTest'`.
@@ -49,7 +49,7 @@ private val SHARED_CASES = listOf(
     ColourCase("BUS", color = 0x2A2F35),
     ColourCase("RAIL", "LONG_DISTANCE"),
     ColourCase("RAIL", "SUBURBAN"),
-    ColourCase("GONDOLA"),
+    ColourCase("GONDOLA")
 )
 
 internal fun sharedLineColors(): String {
@@ -61,9 +61,13 @@ internal fun sharedLineColors(): String {
         "\"$key\":${hex(modeColor(if (mode == "*") "OTHER" else mode, service))}"
     }
     val cases = SHARED_CASES.joinToString(",\n", "[\n", "\n]") { case ->
-        val colors = TransitLeg(case.mode, "1", null, null, null, null, null, Instant.EPOCH, Instant.EPOCH, 0.0, emptyList(),
-            color = case.color, textColor = case.textColor, service = case.service).lineColors()
-        "  {\"mode\":\"${case.mode}\",\"service\":${text(case.service)},\"color\":${hex(case.color)},\"textColor\":${hex(case.textColor)}," +
+        val colors = TransitLeg(
+            case.mode, "1", null, null, null, null, null, Instant.EPOCH, Instant.EPOCH, 0.0, emptyList(),
+            color = case.color, textColor = case.textColor, service = case.service
+        ).lineColors()
+        "  {\"mode\":\"${case.mode}\",\"service\":${text(
+            case.service
+        )},\"color\":${hex(case.color)},\"textColor\":${hex(case.textColor)}," +
             "\"background\":${hex(colors.background)},\"content\":${hex(colors.content)}," +
             "\"edgedLight\":${colors.edged(dark = false)},\"edgedDark\":${colors.edged(dark = true)}}"
     }

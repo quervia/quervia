@@ -19,7 +19,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** The real location source against the platform's LocationManager (#238): switching the location on later must not need a restart. */
+/** The real location source against the platform's LocationManager: switching the location on later must not need a restart. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -34,7 +34,10 @@ class AndroidLocationSourceTest {
     }
 
     private fun fix(point: MapPoint) = Location(LocationManager.GPS_PROVIDER).apply {
-        latitude = point.latitude; longitude = point.longitude; accuracy = 5f; time = System.currentTimeMillis()
+        latitude = point.latitude
+        longitude = point.longitude
+        accuracy = 5f
+        time = System.currentTimeMillis()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

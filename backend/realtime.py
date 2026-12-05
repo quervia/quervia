@@ -3,12 +3,14 @@ the internal network (`realtime.py`). The two run as separate services that shar
 fetcher is the only one with internet and takes no requests, and the server judges each snapshot's age itself, so a dead or
 hung fetcher still makes the router fall back to the timetable.
 
-Sources (#361): gtfs.de's public stream for its feeds, and for releases built from DELFI (#359) DELFI's own stream, which the
+Sources: gtfs.de's public stream for its feeds, and for releases built from DELFI, DELFI's own stream, which the
 Mobilithek hands only to a subscriber's client certificate, filled up with DELFI's SIRI ET Bahndaten for the trains that stream
 leaves out (siri.py)."""
+
 import array
 import base64
 import collections
+import contextlib
 import csv
 import gzip
 import io
@@ -30,17 +32,21 @@ FEED_URL = os.environ.get("REALTIME_FEED_URL", "https://realtime.gtfs.de/realtim
 # DELFI-Realtime GTFS-RT Trip Updates (Mobilithek offer 858688352316981248, CC BY-SA 4.0), pulled once a minute through the
 # project's subscription. The Mobilithek answers only with the subscriber's machine certificate, which the server keeps outside
 # the repository and mounts read-only for this service alone (docs/hosting.md).
-DELFI_FEED_URL = os.environ.get("DELFI_REALTIME_URL",
-                                "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID=1065963649532411904")
+DELFI_FEED_URL = os.environ.get(
+    "DELFI_REALTIME_URL", "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID=1065963649532411904"
+)
 # DELFI-Realtime SIRI ET Bahndaten (Mobilithek offer 832259263033151488, CC BY-SA 4.0): regional and suburban trains, a full
 # delivery every five minutes, on the same subscription certificate.
-DELFI_SIRI_URL = os.environ.get("DELFI_SIRI_URL",
-                                "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID=1065993452260302848")
+DELFI_SIRI_URL = os.environ.get(
+    "DELFI_SIRI_URL", "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID=1065993452260302848"
+)
 CLIENT_CERTIFICATE = os.environ.get("REALTIME_CLIENT_CERTIFICATE", "/secrets/mobilithek.pem")
 # The Mobilithek's server certificate chains up to this root, which the image's CA bundle (Debian bookworm, 2025) lacks; the
 # DELFI fetch trusts it alone. Valid until 27.3.2048.
-MOBILITHEK_AUTHORITY = os.environ.get("REALTIME_SERVER_AUTHORITY",
-                                      os.path.join(os.path.dirname(os.path.abspath(__file__)), "certificates", "telekom-security-tls-rsa-root-2023.pem"))
+MOBILITHEK_AUTHORITY = os.environ.get(
+    "REALTIME_SERVER_AUTHORITY",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "certificates", "telekom-security-tls-rsa-root-2023.pem"),
+)
 RELEASE_DIR = os.environ.get("RELEASE_DIR", "/release")
 SNAPSHOT_FILE = os.environ.get("REALTIME_SNAPSHOT", "/snapshot/current.json")
 # Each source fills the release's feeds it names; a release without any of them leaves the source unfetched. gtfs.de's stream
@@ -58,13 +64,13 @@ USER_AGENT = "open-maps-realtime"
 SKIPPED = 1
 CANCELED = 3
 # Leaving more than this ahead of the timetable, a trip carries another vehicle's times: gtfs.de gave the 17:52 tram 66 from Bad
-# Honnef the stops of one running half an hour earlier, 27 minutes early from Bonn on (#116). MOTIS would plan with a tram that
+# Honnef the stops of one running half an hour earlier, 27 minutes early from Bonn on. MOTIS would plan with a tram that
 # does not exist, so such a trip goes out and runs by timetable. On 26.11.2026 about half a percent of the trips were that early, some by
 # exactly a day; a minute or two early stays.
 EARLIEST = -10 * 60
 # With the timetable at hand a trip can also be checked against itself. gtfs.de gave tram 16 from Bad Godesberg at 15:05 a delay of
 # 28 minutes at its first stop that shrank by a minute per stop, so it reached the next 17 stops within two minutes and MOTIS showed
-# them all at the same time (#116). A trip goes out when, at two stops in a row, it has covered FAST_SPAN or more of driving time
+# them all at the same time. A trip goes out when, at two stops in a row, it has covered FAST_SPAN or more of driving time
 # (the timetable without its planned stops) in less than a FAST_SHARE of it, or in negative time: no tram, bus or train catches up
 # that fast. Single stops stay: in the local feeds one stop is often several minutes off its neighbours or reported on time between
 # late ones, and on 26.11.2026 a check that did not allow for that would have dropped 2.5 % of the local trips.
@@ -97,8 +103,8 @@ class Timetable(dict):
         if not value >> 32:
             return None
         start, sequences = (value >> 32) - 1, value >> 16 & 0xFFFF
-        times = self.minutes[2 * start:2 * (start + sequences)]
-        return [None if UNKNOWN in times[i:i + 2] else (times[i] * 60, times[i + 1] * 60) for i in range(0, len(times), 2)]
+        times = self.minutes[2 * start : 2 * (start + sequences)]
+        return [None if UNKNOWN in times[i : i + 2] else (times[i] * 60, times[i + 1] * 60) for i in range(0, len(times), 2)]
 
 
 def minutes(value):
@@ -131,7 +137,7 @@ def read_timetable(lines):
         except (ValueError, IndexError):
             sequence = arrival = departure = None
         if sequence is None or not last < sequence < last + 1 + 50 or not 0 <= arrival <= departure < UNKNOWN:
-            del table.minutes[2 * start:]
+            del table.minutes[2 * start :]
             start = None
             continue
         table.minutes.extend([UNKNOWN] * (2 * (sequence - last - 1)) + [arrival, departure])
@@ -189,8 +195,9 @@ def stop_delays(entity):
             stop = dict.fromkeys((1, 2, 3, 5))
             for stop_field, stop_value in fields(value):
                 if stop_field in (2, 3):
-                    stop[stop_field] = next((signed(delay) for delay_field, delay in fields(stop_value)
-                                             if delay_field == 1 and type(delay) is int), None)
+                    stop[stop_field] = next(
+                        (signed(delay) for delay_field, delay in fields(stop_value) if delay_field == 1 and type(delay) is int), None
+                    )
                 elif stop_field in (1, 5) and type(stop_value) is int:
                     stop[stop_field] = stop_value
             arrival, departure = stop[2], stop[3]
@@ -278,7 +285,7 @@ def split(data, trips):
     """Trip updates sorted into the release's feeds; alerts, vehicle positions, other areas' trips and implausible trips
     are dropped."""
     header, kept, unmatched = None, {feed: [] for feed in trips}, 0
-    cancellations, dropped = {feed: 0 for feed in trips}, {feed: 0 for feed in trips}
+    cancellations, dropped = dict.fromkeys(trips, 0), dict.fromkeys(trips, 0)
     for number, value in fields(data):
         if number == 1:
             header = value
@@ -289,7 +296,8 @@ def split(data, trips):
             feed = next((name for name, ids in trips.items() if trip in ids), None)
             if not feed:
                 unmatched += 1
-            elif implausible(value, lambda: trips[feed].planned(trip) if isinstance(trips[feed], Timetable) else None):
+            # implausible() calls the lambda at once, so it reads this round's feed and trip.
+            elif implausible(value, lambda: trips[feed].planned(trip) if isinstance(trips[feed], Timetable) else None):  # noqa: B023
                 dropped[feed] += 1
             elif skipped_everywhere(value, trips[feed][trip]):
                 kept[feed].append(cancelled(value))
@@ -304,13 +312,20 @@ def split(data, trips):
     timestamp = dict(fields(header)).get(3)
     if type(timestamp) is not int:
         raise ValueError("no timestamp")
-    return {"timestamp": timestamp, "messages": {feed: feed_message(header, entities) for feed, entities in kept.items()},
-            "tripUpdates": {feed: len(entities) for feed, entities in kept.items()}, "unmatchedTripUpdates": unmatched,
-            "cancelledTrips": cancellations, "implausibleTrips": dropped}
+    return {
+        "timestamp": timestamp,
+        "messages": {feed: feed_message(header, entities) for feed, entities in kept.items()},
+        "tripUpdates": {feed: len(entities) for feed, entities in kept.items()},
+        "unmatchedTripUpdates": unmatched,
+        "cancelledTrips": cancellations,
+        "implausibleTrips": dropped,
+    }
 
 
 def encode(value):
-    return json.dumps({**value, "messages": {feed: base64.b64encode(message).decode() for feed, message in value["messages"].items()}}).encode()
+    return json.dumps(
+        {**value, "messages": {feed: base64.b64encode(message).decode() for feed, message in value["messages"].items()}}
+    ).encode()
 
 
 def decode(data):
@@ -327,10 +342,8 @@ def write_snapshot(path, value):
 
 def discard_snapshot(path):
     """A new release renumbers trip ids, so the previous release's delays could land on other trips."""
-    try:
+    with contextlib.suppress(FileNotFoundError):
         os.remove(path)
-    except FileNotFoundError:
-        pass
 
 
 class Snapshot:
@@ -367,10 +380,16 @@ class Snapshot:
                 error = file.read(300).decode(errors="replace")
         except OSError:
             error = None
-        return {"fresh": self.fresh() is not None, "feedTimestamp": last and last["timestamp"],
-                "tripUpdates": last and last["tripUpdates"], "unmatchedTripUpdates": last and last["unmatchedTripUpdates"],
-                "cancelledTrips": last and last.get("cancelledTrips"), "implausibleTrips": last and last.get("implausibleTrips"),
-                "lastError": error, **({"siri": last["siri"]} if last and "siri" in last else {})}
+        return {
+            "fresh": self.fresh() is not None,
+            "feedTimestamp": last and last["timestamp"],
+            "tripUpdates": last and last["tripUpdates"],
+            "unmatchedTripUpdates": last and last["unmatchedTripUpdates"],
+            "cancelledTrips": last and last.get("cancelledTrips"),
+            "implausibleTrips": last and last.get("implausibleTrips"),
+            "lastError": error,
+            **({"siri": last["siri"]} if last and "siri" in last else {}),
+        }
 
 
 def source_url(source):
@@ -412,7 +431,13 @@ class Supplement:
     is written, so that one is not held up by it. A failing delivery keeps the last one's updates until SIRI_STALE_AFTER and says why in the status."""
 
     def __init__(self, timetable_path, timetable, url, certificate, authority, clock=time.time):
-        self.timetable_path, self.timetable, self.url, self.certificate, self.authority = timetable_path, timetable, url, certificate, authority
+        self.timetable_path, self.timetable, self.url, self.certificate, self.authority = (
+            timetable_path,
+            timetable,
+            url,
+            certificate,
+            authority,
+        )
         self.clock, self.lines, self.found, self.counts = clock, None, {}, None
         self.attempted = self.fetched = self.error = None
 
@@ -460,10 +485,8 @@ def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=No
         except Exception as error:
             # Stays on the last snapshot; once that is stale, the router is told to plan by timetable.
             etag = None
-            try:
+            with contextlib.suppress(OSError):
                 write_atomically(f"{path}.error", f"{type(error).__name__}: {error}"[:300].encode())
-            except OSError:
-                pass
         stopped.wait(INTERVAL)
 
 
@@ -477,13 +500,23 @@ def fetch_all(folder, directory, stopped):
     trips = release_trips(folder)
     used = {source: {feed: trips[feed] for feed in feeds} for source, feeds in SOURCES.items() if any(trips[feed] for feed in feeds)}
     write_atomically(os.path.join(directory, "sources.json"), json.dumps(sorted(used)).encode())
-    threads = [threading.Thread(target=keep_fetching, daemon=True,
-                                args=(snapshot_path(directory, source), feeds, stopped, source_url(source)),
-                                kwargs={} if source != "delfi" else {
-                                    "certificate": CLIENT_CERTIFICATE, "authority": MOBILITHEK_AUTHORITY,
-                                    "supplement": Supplement(os.path.join(folder, "delfi.gtfs.zip"), trips["delfi"], DELFI_SIRI_URL,
-                                                             CLIENT_CERTIFICATE, MOBILITHEK_AUTHORITY)})
-               for source, feeds in used.items()]
+    threads = [
+        threading.Thread(
+            target=keep_fetching,
+            daemon=True,
+            args=(snapshot_path(directory, source), feeds, stopped, source_url(source)),
+            kwargs={}
+            if source != "delfi"
+            else {
+                "certificate": CLIENT_CERTIFICATE,
+                "authority": MOBILITHEK_AUTHORITY,
+                "supplement": Supplement(
+                    os.path.join(folder, "delfi.gtfs.zip"), trips["delfi"], DELFI_SIRI_URL, CLIENT_CERTIFICATE, MOBILITHEK_AUTHORITY
+                ),
+            },
+        )
+        for source, feeds in used.items()
+    ]
     for thread in threads:
         thread.start()
     return threads
@@ -491,7 +524,7 @@ def fetch_all(folder, directory, stopped):
 
 class Snapshots:
     """The server's view of all sources: each feed's message comes from its source's snapshot, and realtime counts as fresh
-    only when every source the release uses is. Without sources.json (a fetcher from before #361, or one still loading the
+    only when every source the release uses is. Without sources.json (a fetcher from before the DELFI sources, or one still loading the
     timetables) only gtfs.de's snapshot is looked at."""
 
     def __init__(self, directory, clock=time.time):
@@ -513,14 +546,25 @@ class Snapshots:
 
     def status(self):
         sources = {source: self.snapshots[source].status() for source in self.used()}
-        merged = lambda key: {feed: count for value in sources.values() if isinstance(value[key], dict) for feed, count in value[key].items()} \
-            if any(isinstance(value[key], dict) for value in sources.values()) else None
+
+        def merged(key):
+            return (
+                {feed: count for value in sources.values() if isinstance(value[key], dict) for feed, count in value[key].items()}
+                if any(isinstance(value[key], dict) for value in sources.values())
+                else None
+            )
+
         timestamps = [value["feedTimestamp"] for value in sources.values() if value["feedTimestamp"] is not None]
         unmatched = [value["unmatchedTripUpdates"] for value in sources.values() if value["unmatchedTripUpdates"] is not None]
-        return {"fresh": bool(sources) and all(value["fresh"] for value in sources.values()),
-                "feedTimestamp": min(timestamps) if len(timestamps) == len(sources) else None,
-                "tripUpdates": merged("tripUpdates"), "unmatchedTripUpdates": sum(unmatched) if unmatched else None,
-                "cancelledTrips": merged("cancelledTrips"), "implausibleTrips": merged("implausibleTrips"), "sources": sources}
+        return {
+            "fresh": bool(sources) and all(value["fresh"] for value in sources.values()),
+            "feedTimestamp": min(timestamps) if len(timestamps) == len(sources) else None,
+            "tripUpdates": merged("tripUpdates"),
+            "unmatchedTripUpdates": sum(unmatched) if unmatched else None,
+            "cancelledTrips": merged("cancelledTrips"),
+            "implausibleTrips": merged("implausibleTrips"),
+            "sources": sources,
+        }
 
 
 def write_atomically(path, data):

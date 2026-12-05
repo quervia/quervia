@@ -12,12 +12,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlin.math.pow
 
 /**
- * The colours a ride is drawn in (#208), as 0xRRGGBB: [background] for its line number, its rail in the timeline and its course on
+ * The colours a ride is drawn in, as 0xRRGGBB: [background] for its line number, its rail in the timeline and its course on
  * the map, [content] for the line number on it. Rides only; walking stays dotted grey and cycling stays ink.
  */
 data class LineColors(val background: Int, val content: Int) {
@@ -71,17 +70,19 @@ private fun luminance(rgb: Int): Double {
 }
 
 /** "#rrggbb" as the gateway sends it; anything else is no colour. */
-fun parseLineColor(value: String?): Int? =
-    value?.trim()?.takeIf { LINE_COLOR.matches(it) }?.substring(1)?.toInt(16)
+fun parseLineColor(value: String?): Int? = value?.trim()?.takeIf { LINE_COLOR.matches(it) }?.substring(1)?.toInt(16)
 
 private val LINE_COLOR = Regex("#[0-9a-fA-F]{6}")
 private const val WHITE = 0xFFFFFF
 private const val BLACK = 0x000000
+
 /** The ink of the light design, also on line colours in the dark one. */
 private const val INK = 0x111418
 private const val TEXT_CONTRAST = 4.5
+
 /** Below this a line colour is hard to tell from white ground (WCAG's 3:1 for shapes). */
 private const val EDGE_BELOW = 3.0
+
 /** The surface of the dark design (Theme.kt); its vehicle type colours lie at 2.0 to 3.0:1 to it and need no edge. */
 private const val DARK_SURFACE = 0x20252B
 private const val DARK_EDGE_BELOW = 1.5
@@ -93,8 +94,13 @@ fun Int.asColor() = Color(0xff000000.toInt() or this)
 internal fun LineBadge(label: String, background: Color, content: Color, edge: Color? = null) {
     val shape = RoundedCornerShape(6.dp)
     // The tag comes first so that its bounds are the whole badge with its edge, not only the padded number.
-    Box(Modifier.testTag("lineBadge").heightIn(min = 24.dp).background(background, shape).then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier)
-        .padding(horizontal = 7.dp, vertical = 3.dp), contentAlignment = Alignment.Center) {
+    Box(
+        Modifier.testTag(
+            "lineBadge"
+        ).heightIn(min = 24.dp).background(background, shape).then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier)
+            .padding(horizontal = 7.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center
+    ) {
         Text(label, color = content, style = OpenMaps.type.lineBadge)
     }
 }

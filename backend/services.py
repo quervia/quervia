@@ -1,7 +1,8 @@
-"""The own services behind the gateway (#327), one adapter each, all with the same rule: they give an answer, or raise
+"""The own services behind the gateway, one adapter each, all with the same rule: they give an answer, or raise
 transit.Unavailable (GraphHopper also transit.NotPlannable for a route it understood but cannot find). Server gets them as one
 Services bundle instead of global URLs, so tests hand in their own and a request can never reach the wrong service.
 """
+
 import json
 import math
 import os
@@ -20,7 +21,9 @@ UNREADABLE = (RuntimeError, ValueError, TypeError, KeyError, AttributeError, Ind
 
 
 def coordinate(lon, lat):
-    if not all(type(value) in (int, float) and math.isfinite(value) for value in (lat, lon)) or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+    if not all(type(value) in (int, float) and math.isfinite(value) for value in (lat, lon)) or not (
+        -90 <= lat <= 90 and -180 <= lon <= 180
+    ):
         raise ValueError("coordinate")
     return [lon, lat]
 
@@ -44,8 +47,21 @@ class Photon:
 
 
 # GraphHopper's instruction signs; leaving a roundabout is part of its USE_ROUNDABOUT instruction, arrival and via points are no turn.
-GRAPHHOPPER_TURNS = {-98: "UTURN", -8: "UTURN", -7: "SLIGHT_LEFT", -3: "SHARP_LEFT", -2: "LEFT", -1: "SLIGHT_LEFT", 0: "CONTINUE",
-                     1: "SLIGHT_RIGHT", 2: "RIGHT", 3: "SHARP_RIGHT", 6: "ROUNDABOUT", 7: "SLIGHT_RIGHT", 8: "UTURN"}
+GRAPHHOPPER_TURNS = {
+    -98: "UTURN",
+    -8: "UTURN",
+    -7: "SLIGHT_LEFT",
+    -3: "SHARP_LEFT",
+    -2: "LEFT",
+    -1: "SLIGHT_LEFT",
+    0: "CONTINUE",
+    1: "SLIGHT_RIGHT",
+    2: "RIGHT",
+    3: "SHARP_RIGHT",
+    6: "ROUNDABOUT",
+    7: "SLIGHT_RIGHT",
+    8: "UTURN",
+}
 GRAPHHOPPER_POINTS = {0: "start", 1: "destination"}
 # By car "keep left/right" at forks and motorway exits is its own manoeuvre; for bicycles it stays a slight turn.
 CAR_TURNS = {**GRAPHHOPPER_TURNS, -7: "KEEP_LEFT", 7: "KEEP_RIGHT"}
@@ -61,7 +77,9 @@ def graphhopper_not_plannable(answer, locations, release, kind="bicycle"):
         if not isinstance(hint, dict) or hint.get("point_index") not in GRAPHHOPPER_POINTS:
             continue
         name, details = GRAPHHOPPER_POINTS[hint["point_index"]], str(hint.get("details", ""))
-        if details.endswith("PointOutOfBoundsException") or (details.endswith("PointNotFoundException") and release.beyond(kind, locations[name])):
+        if details.endswith("PointOutOfBoundsException") or (
+            details.endswith("PointNotFoundException") and release.beyond(kind, locations[name])
+        ):
             outside.add(name)
     return release.outside(kind, outside) if outside else {"error": "no_route"}
 
@@ -72,16 +90,26 @@ def named(value):
 
 def graphhopper_step(instruction, coordinates, first, car=False):
     sign, interval, meters = instruction.get("sign"), instruction.get("interval"), instruction.get("distance")
-    if sign not in GRAPHHOPPER_TURNS or not isinstance(interval, list) or not interval or type(interval[0]) is not int or not 0 <= interval[0] < len(coordinates):
+    if (
+        sign not in GRAPHHOPPER_TURNS
+        or not isinstance(interval, list)
+        or not interval
+        or type(interval[0]) is not int
+        or not 0 <= interval[0] < len(coordinates)
+    ):
         return None
     if type(meters) not in (int, float) or not math.isfinite(meters) or meters < 0:
         return None
     exit_number = instruction.get("exit_number")
     signs = {key: named(instruction.get(field)) for field, key in CAR_SIGNS.items()} if car else {}
-    return {"turn": "DEPART" if first else (CAR_TURNS if car else GRAPHHOPPER_TURNS)[sign], "street": named(instruction.get("street_name")),
-            "at": coordinates[interval[0]], "meters": meters,
-            **({"exit": str(exit_number)} if sign == 6 and type(exit_number) is int and exit_number > 0 else {}),
-            **{key: value for key, value in signs.items() if value}}
+    return {
+        "turn": "DEPART" if first else (CAR_TURNS if car else GRAPHHOPPER_TURNS)[sign],
+        "street": named(instruction.get("street_name")),
+        "at": coordinates[interval[0]],
+        "meters": meters,
+        **({"exit": str(exit_number)} if sign == 6 and type(exit_number) is int and exit_number > 0 else {}),
+        **{key: value for key, value in signs.items() if value},
+    }
 
 
 class GraphHopper:
@@ -93,8 +121,16 @@ class GraphHopper:
     def route(self, release, start, destination):
         """The route in the shape the app reads. release judges whether a point GraphHopper cannot place lies outside the graph."""
         car = self.kind == "car"
-        query = urllib.parse.urlencode([("point", f"{start['lat']},{start['lon']}"), ("point", f"{destination['lat']},{destination['lon']}"),
-                                        ("profile", "car" if car else "bike"), ("locale", "de"), ("instructions", "true"), ("points_encoded", "false")])
+        query = urllib.parse.urlencode(
+            [
+                ("point", f"{start['lat']},{start['lon']}"),
+                ("point", f"{destination['lat']},{destination['lon']}"),
+                ("profile", "car" if car else "bike"),
+                ("locale", "de"),
+                ("instructions", "true"),
+                ("points_encoded", "false"),
+            ]
+        )
         try:
             with urllib.request.urlopen(f"{self.url}/route?{query}", timeout=20) as response:
                 answer = json.load(response)
@@ -106,7 +142,9 @@ class GraphHopper:
                     answer = json.load(error)
                 except ValueError:
                     raise Unavailable(self.kind) from None
-            raise NotPlannable(graphhopper_not_plannable(answer, {"start": start, "destination": destination}, release, self.kind))
+            raise NotPlannable(
+                graphhopper_not_plannable(answer, {"start": start, "destination": destination}, release, self.kind)
+            ) from None
         except (OSError, ValueError) as error:
             raise Unavailable(self.kind) from error
         try:
@@ -123,7 +161,12 @@ def graphhopper_route(answer, car):
     coordinates = [coordinate(lon, lat) for lon, lat, *_ in path["points"]["coordinates"]]
     meters, seconds = path["distance"], path["time"] / 1000
     instructions = path.get("instructions") or []
-    steps = list(filter(None, (graphhopper_step(value, coordinates, index == 0, car) for index, value in enumerate(instructions) if isinstance(value, dict))))
+    steps = list(
+        filter(
+            None,
+            (graphhopper_step(value, coordinates, index == 0, car) for index, value in enumerate(instructions) if isinstance(value, dict)),
+        )
+    )
     if len(coordinates) < 2 or not all(type(x) in (int, float) and math.isfinite(x) and x >= 0 for x in [meters, seconds]):
         raise ValueError("route")
     return {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
@@ -183,7 +226,15 @@ class Services:
     @classmethod
     def of(cls, environment=os.environ):
         """The services of the Compose stack, each under its own name in the internal network unless the environment says else."""
-        url = lambda name, default: environment.get(name, default)
-        return cls(Photon(url("SEARCH_URL", "http://search:2322")), GraphHopper(url("BICYCLE_URL", "http://bicycle:8989"), "bicycle"),
-                   GraphHopper(url("CAR_URL", "http://car:8989"), "car"), MotisRouter(url("MOTIS_URL", "http://transit:8080")),
-                   Realtime(url("REALTIME_URL", "http://realtime:8080")), Tiles(url("TILES_URL", "http://tiles:3000/world")))
+
+        def url(name, default):
+            return environment.get(name, default)
+
+        return cls(
+            Photon(url("SEARCH_URL", "http://search:2322")),
+            GraphHopper(url("BICYCLE_URL", "http://bicycle:8989"), "bicycle"),
+            GraphHopper(url("CAR_URL", "http://car:8989"), "car"),
+            MotisRouter(url("MOTIS_URL", "http://transit:8080")),
+            Realtime(url("REALTIME_URL", "http://realtime:8080")),
+            Tiles(url("TILES_URL", "http://tiles:3000/world")),
+        )

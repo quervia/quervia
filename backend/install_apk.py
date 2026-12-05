@@ -46,7 +46,11 @@ def unpack(stream, into: Path) -> None:
             name = member.name.removeprefix("./")
             if member.isdir() and name in ("", "."):
                 continue
-            if not member.isfile() or "/" in name or not (NAME.match(name) or NAME.match(name.removesuffix(".sha256")) or name == "latest.json"):
+            if (
+                not member.isfile()
+                or "/" in name
+                or not (NAME.match(name) or NAME.match(name.removesuffix(".sha256")) or name == "latest.json")
+            ):
                 raise Refused(f"unerwarteter Eintrag im Archiv: {member.name!r}")
             if member.size > MAX_BYTES:
                 raise Refused(f"{name} ist mit {member.size} Bytes zu groß")
@@ -59,7 +63,7 @@ def check(folder: Path) -> dict:
     try:
         release = json.loads((folder / "latest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
-        raise Refused(f"latest.json fehlt oder ist kein JSON: {error}")
+        raise Refused(f"latest.json fehlt oder ist kein JSON: {error}") from error
     file = release.get("file")
     if not isinstance(file, str) or not NAME.match(file) or file != f"quervia-{release.get('version')}.apk":
         raise Refused(f"latest.json nennt keine passende APK: {file!r}")
@@ -70,7 +74,7 @@ def check(folder: Path) -> dict:
     try:
         listed = (folder / f"{file}.sha256").read_text(encoding="utf-8").split()
     except OSError:
-        raise Refused(f"{file}.sha256 fehlt im Archiv")
+        raise Refused(f"{file}.sha256 fehlt im Archiv") from None
     if listed != [actual, file]:
         raise Refused(f"{file} passt nicht zu {file}.sha256")
     if release.get("sha256") != actual:

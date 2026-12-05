@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.toArgb
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The edge of a control stands out from the surface it sits on by at least 3:1, by day and at night (#242, WCAG 1.4.11). */
+/** The edge of a control stands out from the surface it sits on by at least 3:1, by day and at night (WCAG 1.4.11). */
 class ThemeContrastTest {
     private fun rgb(colour: androidx.compose.ui.graphics.Color) = colour.toArgb() and 0xffffff
 

@@ -32,6 +32,7 @@ import de.quervia.app.PlanningZone
 import de.quervia.app.RouteStep
 import de.quervia.app.SavedDestinations
 import de.quervia.app.Turn
+import java.time.LocalDateTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
@@ -51,9 +52,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.LocalDateTime
 
-/** Stage 2 of #149: choosing a destination in the car, planning from the current position and starting there. */
+/** Android Auto, stage 2: choosing a destination in the car, planning from the current position and starting there. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -66,7 +66,9 @@ class CarPlanningTest {
     private val screens get() = carContext.getCarService(TestScreenManager::class.java)
 
     // Android Auto only shows screens while the car session runs; without that, popping a screen fails as it was never created.
-    @Before fun carSessionRuns() { carContext.lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED }
+    @Before fun carSessionRuns() {
+        carContext.lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
+    }
 
     private class Service(var carArea: String? = "Deutschland") : PlanningService {
         override val mapStyle = "{}"
@@ -88,7 +90,10 @@ class CarPlanningTest {
         override suspend fun dataStatus() = DataStatus(false, "test", null, null, null, null, carArea = carArea)
         var rough: MapPoint? = null
         var roughAsked = 0
-        override suspend fun roughLocation(): MapPoint? { roughAsked++; return rough }
+        override suspend fun roughLocation(): MapPoint? {
+            roughAsked++
+            return rough
+        }
     }
 
     private class Position(var outcome: LocationOutcome, val last: MapPoint? = null) : LocationSource {
@@ -104,7 +109,7 @@ class CarPlanningTest {
         override fun lastPosition(maxAgeMs: Long) = last
     }
 
-    // #186: public places only.
+    // Public places only.
     @Test fun theCarMapOpensAtTheLastPositionThenTheFixAndWithoutAGrantAtTheCityOfTheConnection() = runTest {
         val bonn = MapPoint(50.7323, 7.0982)
         val service = Service().apply { rough = bonn }
@@ -153,12 +158,18 @@ class CarPlanningTest {
             val service = Service()
             val session = NavigationSession(TestScope(dispatcher))
             val position = Position(LocationOutcome.Fix(here, 8f, false))
-            val planner = CarPlanner({ service }, { SavedDestinations(favorites = listOf(dom), recents = listOf(zoo, dom)) }, { position }, session)
-            val root = NavigationCarScreen(carContext, session, object : CarMapControls {
-                override val following = true
-                override fun recenter() = Unit
-                override fun zoomBy(steps: Double) = Unit
-            }, { noon }) { screens.push(DestinationsCarScreen(carContext, planner, null, screenScope, { noon })) }
+            val planner =
+                CarPlanner({ service }, { SavedDestinations(favorites = listOf(dom), recents = listOf(zoo, dom)) }, { position }, session)
+            val root = NavigationCarScreen(
+                carContext,
+                session,
+                object : CarMapControls {
+                    override val following = true
+                    override fun recenter() = Unit
+                    override fun zoomBy(steps: Double) = Unit
+                },
+                { noon }
+            ) { screens.push(DestinationsCarScreen(carContext, planner, null, screenScope, { noon })) }
             screens.push(root)
 
             click((root.onGetTemplate() as NavigationTemplate).actionStrip!!.actions.single { it.title.plain == "Ziel" })
@@ -168,7 +179,11 @@ class CarPlanningTest {
             val lists = (destinations.onGetTemplate() as ListTemplate).sectionedLists
             assertEquals(listOf("Favoriten", "Zuletzt"), lists.map { it.header.plain })
             assertEquals(listOf("Kölner Dom"), lists[0].itemList.items.map { (it as Row).title.plain })
-            assertEquals("a favourite is not repeated under recents", listOf("Kölner Zoo"), lists[1].itemList.items.map { (it as Row).title.plain })
+            assertEquals(
+                "a favourite is not repeated under recents",
+                listOf("Kölner Zoo"),
+                lists[1].itemList.items.map { (it as Row).title.plain }
+            )
 
             click(lists[0].itemList.items.single() as Row)
             val preview = screens.top as RoutePreviewCarScreen
@@ -193,7 +208,10 @@ class CarPlanningTest {
         runTest(dispatcher) {
             // Screens work in their own scope, which lives as long as the car session; the test only shares its clock.
             val screenScope = TestScope(dispatcher)
-            val planner = CarPlanner({ Service(carArea = null) }, { SavedDestinations() }, { Position(LocationOutcome.NoFix) }, NavigationSession(TestScope(dispatcher)))
+            val planner =
+                CarPlanner({
+                    Service(carArea = null)
+                }, { SavedDestinations() }, { Position(LocationOutcome.NoFix) }, NavigationSession(TestScope(dispatcher)))
             val screen = DestinationsCarScreen(carContext, planner, null, screenScope, { noon })
             advanceUntilIdle()
             val message = screen.onGetTemplate() as MessageTemplate
@@ -207,7 +225,13 @@ class CarPlanningTest {
         runTest(dispatcher) {
             // Screens work in their own scope, which lives as long as the car session; the test only shares its clock.
             val screenScope = TestScope(dispatcher)
-            val planner = CarPlanner({ Service() }, { SavedDestinations() }, { Position(LocationOutcome.NoFix) }, NavigationSession(TestScope(dispatcher)))
+            val planner =
+                CarPlanner(
+                    { Service() },
+                    { SavedDestinations() },
+                    { Position(LocationOutcome.NoFix) },
+                    NavigationSession(TestScope(dispatcher))
+                )
             val screen = DestinationsCarScreen(carContext, planner, null, screenScope, { noon })
             advanceUntilIdle()
             val template = screen.onGetTemplate() as ListTemplate
@@ -222,7 +246,10 @@ class CarPlanningTest {
             // Screens work in their own scope, which lives as long as the car session; the test only shares its clock.
             val screenScope = TestScope(dispatcher)
             val service = Service()
-            val planner = CarPlanner({ service }, { SavedDestinations() }, { Position(LocationOutcome.Fix(here, 8f, false)) }, NavigationSession(TestScope(dispatcher)))
+            val planner =
+                CarPlanner({
+                    service
+                }, { SavedDestinations() }, { Position(LocationOutcome.Fix(here, 8f, false)) }, NavigationSession(TestScope(dispatcher)))
             planner.locate()
             val search = SearchCarScreen(carContext, planner, null, screenScope, { noon })
             search.onSearchTextChanged("Do")
@@ -230,9 +257,11 @@ class CarPlanningTest {
             assertEquals("two characters wait for more", emptyList<Pair<String, MapPoint?>>(), service.searches)
 
             search.onSearchTextChanged("Dom")
-            advanceTimeBy(200); runCurrent()
+            advanceTimeBy(200)
+            runCurrent()
             assertEquals(emptyList<Pair<String, MapPoint?>>(), service.searches)
-            advanceTimeBy(200); runCurrent()
+            advanceTimeBy(200)
+            runCurrent()
             assertEquals(listOf("Dom" to here), service.searches)
             assertFalse("typing keeps the search screen with its keyboard", (search.onGetTemplate() as SearchTemplate).isLoading)
 
@@ -282,7 +311,10 @@ class CarPlanningTest {
         runTest(dispatcher) {
             val service = Service()
             val parked = MapPoint(50.9400, 6.9500)
-            val planner = CarPlanner({ service }, { SavedDestinations() }, { Position(LocationOutcome.NoFix, last = parked) }, NavigationSession(TestScope(dispatcher)))
+            val planner =
+                CarPlanner({
+                    service
+                }, { SavedDestinations() }, { Position(LocationOutcome.NoFix, last = parked) }, NavigationSession(TestScope(dispatcher)))
             val search = SearchCarScreen(carContext, planner, null, TestScope(dispatcher), { noon }, initial = "Dom")
             runCurrent()
             assertTrue("a search from another app shows that it is busy", (search.onGetTemplate() as SearchTemplate).isLoading)
@@ -295,7 +327,10 @@ class CarPlanningTest {
 
     @Test fun navigationRequestsFromOtherAppsBecomeDestinationsOrSearches() {
         assertEquals(CarTarget.Point(Endpoint(MapPoint(50.9413, 6.9583))), carTarget("geo:50.9413,6.9583"))
-        assertEquals(CarTarget.Point(Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")), carTarget("geo:0,0?q=50.9413,6.9583(K%C3%B6lner%20Dom)"))
+        assertEquals(
+            CarTarget.Point(Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")),
+            carTarget("geo:0,0?q=50.9413,6.9583(K%C3%B6lner%20Dom)")
+        )
         assertEquals(CarTarget.Search("Roncalliplatz 4, Köln"), carTarget("geo:0,0?q=Roncalliplatz+4%2C+K%C3%B6ln"))
         assertNull("no place in it", carTarget("geo:0,0"))
         assertNull(carTarget("geo:95,7"))

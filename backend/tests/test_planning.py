@@ -8,9 +8,9 @@ import sys
 import tempfile
 import threading
 import time
-import urllib.parse
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -33,8 +33,9 @@ class GatewayTestCase(unittest.TestCase):
         self.search_answer = {"features": []}
         self.realtime_status = {"fresh": False}
         self.bicycle_requests, self.bicycle_status = [], 200
-        self.bicycle_answer = {"paths": [{"distance": 2000, "time": 600000, "points": {"coordinates": [[6.958, 50.943], [6.974, 50.937]]},
-                                          "instructions": []}]}
+        self.bicycle_answer = {
+            "paths": [{"distance": 2000, "time": 600000, "points": {"coordinates": [[6.958, 50.943], [6.974, 50.937]]}, "instructions": []}]
+        }
         self.motis_requests, self.motis_answer = [], lambda path, params: (500, {"error": "unexpected"})
         # Requests a service got that belong to another one; the gateway must never mix them up (car and bicycle look alike).
         self.misrouted = []
@@ -42,20 +43,27 @@ class GatewayTestCase(unittest.TestCase):
 
         class Upstream(BaseHTTPRequestHandler):
             """One of the own services; kind says which, and it answers only what that service answers."""
+
             kind = None
 
-            def log_message(self, *_): pass
+            def log_message(self, *_):
+                pass
+
             def do_GET(self):
                 if self.path != "/status":
                     test.upstream_requests.append(self.path)
                 query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-                belongs = {"transit": self.path.startswith("/api/v6/"), "realtime": self.path == "/status",
-                           "bicycle": self.path.startswith("/route?") and query.get("profile") == ["bike"],
-                           "car": self.path.startswith("/route?") and query.get("profile") == ["car"],
-                           "search": self.path.startswith("/api?")}[self.kind]
+                belongs = {
+                    "transit": self.path.startswith("/api/v6/"),
+                    "realtime": self.path == "/status",
+                    "bicycle": self.path.startswith("/route?") and query.get("profile") == ["bike"],
+                    "car": self.path.startswith("/route?") and query.get("profile") == ["car"],
+                    "search": self.path.startswith("/api?"),
+                }[self.kind]
                 if not belongs:
                     test.misrouted.append((self.kind, self.path))
-                    self.send_response(500); self.end_headers()
+                    self.send_response(500)
+                    self.end_headers()
                     return
                 if self.kind == "transit":
                     path, _, query = self.path.partition("?")
@@ -63,32 +71,51 @@ class GatewayTestCase(unittest.TestCase):
                     test.motis_requests.append((path, params))
                     status, answer = test.motis_answer(path, params)
                     body = json.dumps(answer).encode()
-                    self.send_response(status); self.end_headers(); self.wfile.write(body)
+                    self.send_response(status)
+                    self.end_headers()
+                    self.wfile.write(body)
                     return
                 if self.kind in ("bicycle", "car"):
                     test.bicycle_requests.append(query)
                     body = json.dumps(test.bicycle_answer).encode()
-                    self.send_response(test.bicycle_status); self.end_headers(); self.wfile.write(body)
+                    self.send_response(test.bicycle_status)
+                    self.end_headers()
+                    self.wfile.write(body)
                     return
                 if self.kind == "realtime":
                     body = json.dumps(test.realtime_status).encode()
-                    self.send_response(200); self.end_headers(); self.wfile.write(body)
+                    self.send_response(200)
+                    self.end_headers()
+                    self.wfile.write(body)
                     return
                 test.search_requests.append(self.path)
                 answer = test.search_answer
-                body = json.dumps(answer(dict(urllib.parse.parse_qsl(self.path.split("?", 1)[1])), urllib.parse.parse_qs(self.path.split("?", 1)[1]))
-                                  if callable(answer) else answer).encode()
-                self.send_response(test.search_status); self.end_headers(); self.wfile.write(body)
+                body = json.dumps(
+                    answer(dict(urllib.parse.parse_qsl(self.path.split("?", 1)[1])), urllib.parse.parse_qs(self.path.split("?", 1)[1]))
+                    if callable(answer)
+                    else answer
+                ).encode()
+                self.send_response(test.search_status)
+                self.end_headers()
+                self.wfile.write(body)
 
-        self.upstreams = {kind: ThreadingHTTPServer(("127.0.0.1", 0), type(f"Upstream_{kind}", (Upstream,), {"kind": kind}))
-                          for kind in ("search", "bicycle", "car", "transit", "realtime")}
-        url = lambda kind: f"http://127.0.0.1:{self.upstreams[kind].server_port}"
+        self.upstreams = {
+            kind: ThreadingHTTPServer(("127.0.0.1", 0), type(f"Upstream_{kind}", (Upstream,), {"kind": kind}))
+            for kind in ("search", "bicycle", "car", "transit", "realtime")
+        }
+
+        def url(kind):
+            return f"http://127.0.0.1:{self.upstreams[kind].server_port}"
+
         # The active release's manifest as data_release.py builds it: MOTIS for transit, GraphHopper for bicycles; tests that need
         # another set their own. The gateway reads it anew for every request, as it reads the file in production.
         self.manifest = {
-            "transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+            "transitRouter": "motis",
+            "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+            "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
             "timetable": {"firstDay": "2026-11-01", "lastDay": "2026-12-31"},
-            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"}}
+            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"},
+        }
         self.release_loads = 0
 
         def release():
@@ -96,9 +123,19 @@ class GatewayTestCase(unittest.TestCase):
             return Release(json.loads(json.dumps(self.manifest)))
 
         # Realtime is asked anew for every request here; in production its answer is kept a few seconds.
-        self.gateway = server.Server(("127.0.0.1", 0), server.Handler, release=release, services=services.Services(
-            services.Photon(url("search")), services.GraphHopper(url("bicycle"), "bicycle"), services.GraphHopper(url("car"), "car"),
-            motis.MotisRouter(url("transit")), services.Realtime(url("realtime"), keep=0), services.Tiles("http://127.0.0.1:9/world")))
+        self.gateway = server.Server(
+            ("127.0.0.1", 0),
+            server.Handler,
+            release=release,
+            services=services.Services(
+                services.Photon(url("search")),
+                services.GraphHopper(url("bicycle"), "bicycle"),
+                services.GraphHopper(url("car"), "car"),
+                motis.MotisRouter(url("transit")),
+                services.Realtime(url("realtime"), keep=0),
+                services.Tiles("http://127.0.0.1:9/world"),
+            ),
+        )
         for http in [*self.upstreams.values(), self.gateway]:
             # shutdown() waits for the next poll; the default 0.5 s per server made this suite take a minute.
             threading.Thread(target=http.serve_forever, kwargs={"poll_interval": POLL}, daemon=True).start()
@@ -108,7 +145,8 @@ class GatewayTestCase(unittest.TestCase):
         server.STATE_DIR = "/state"
         server.LIMITER = server.RateLimiter()
         for http in [self.gateway, *self.upstreams.values()]:
-            http.shutdown(); http.server_close()
+            http.shutdown()
+            http.server_close()
         self.assertEqual([], self.misrouted)
 
     def post(self, body, path="/route", sender=None):
@@ -128,34 +166,59 @@ class GermanyBicycleTest(GatewayTestCase):
 
     def setUp(self):
         super().setUp()
-        self.manifest = {"planningArea": "Köln–Bonn", "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
-                         "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Köln–Bonn"}}
+        self.manifest = {
+            "planningArea": "Köln–Bonn",
+            "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Köln–Bonn"},
+        }
         self.body = {"start": {"lat": 50.9364, "lon": 6.9469}, "destination": {"lat": 48.1402, "lon": 11.56}}
 
     def test_route_and_turns_come_from_graphhopper_in_the_shape_the_app_knows(self):
-        self.bicycle_answer = {"paths": [{"distance": 576300.5, "time": 119160000, "points": {"type": "LineString", "coordinates": [
-            [6.9469, 50.9364], [6.95, 50.94], [6.96, 50.95], [11.56, 48.1402]]}, "instructions": [
-            {"sign": 0, "interval": [0, 1], "distance": 120.4, "street_name": "Neumarkt", "text": "Weiter auf Neumarkt"},
-            {"sign": -2, "interval": [1, 2], "distance": 300.0, "street_name": "", "text": "Links abbiegen"},
-            {"sign": 6, "interval": [2, 3], "distance": 40.0, "street_name": "Ring", "exit_number": 2, "text": "Im Kreisverkehr Ausfahrt 2 nehmen"},
-            {"sign": 99, "interval": [3, 3], "distance": 1.0, "street_name": "x"},
-            {"sign": 4, "interval": [3, 3], "distance": 0.0, "street_name": "", "text": "Ziel erreicht"}]}]}
+        self.bicycle_answer = {
+            "paths": [
+                {
+                    "distance": 576300.5,
+                    "time": 119160000,
+                    "points": {"type": "LineString", "coordinates": [[6.9469, 50.9364], [6.95, 50.94], [6.96, 50.95], [11.56, 48.1402]]},
+                    "instructions": [
+                        {"sign": 0, "interval": [0, 1], "distance": 120.4, "street_name": "Neumarkt", "text": "Weiter auf Neumarkt"},
+                        {"sign": -2, "interval": [1, 2], "distance": 300.0, "street_name": "", "text": "Links abbiegen"},
+                        {
+                            "sign": 6,
+                            "interval": [2, 3],
+                            "distance": 40.0,
+                            "street_name": "Ring",
+                            "exit_number": 2,
+                            "text": "Im Kreisverkehr Ausfahrt 2 nehmen",
+                        },
+                        {"sign": 99, "interval": [3, 3], "distance": 1.0, "street_name": "x"},
+                        {"sign": 4, "interval": [3, 3], "distance": 0.0, "street_name": "", "text": "Ziel erreicht"},
+                    ],
+                }
+            ]
+        }
         status, route = self.post(self.body)
         self.assertEqual(200, status)
         self.assertEqual((576300.5, 119160.0), (route["meters"], route["seconds"]))
         self.assertEqual([[6.9469, 50.9364], [6.95, 50.94], [6.96, 50.95], [11.56, 48.1402]], route["coordinates"])
-        self.assertEqual([
-            {"turn": "DEPART", "street": "Neumarkt", "at": [6.9469, 50.9364], "meters": 120.4},
-            {"turn": "LEFT", "street": None, "at": [6.95, 50.94], "meters": 300.0},
-            {"turn": "ROUNDABOUT", "street": "Ring", "at": [6.96, 50.95], "meters": 40.0, "exit": "2"},
-        ], route["steps"])
+        self.assertEqual(
+            [
+                {"turn": "DEPART", "street": "Neumarkt", "at": [6.9469, 50.9364], "meters": 120.4},
+                {"turn": "LEFT", "street": None, "at": [6.95, 50.94], "meters": 300.0},
+                {"turn": "ROUNDABOUT", "street": "Ring", "at": [6.96, 50.95], "meters": 40.0, "exit": "2"},
+            ],
+            route["steps"],
+        )
         request = self.bicycle_requests[0]
         self.assertEqual((["50.9364,6.9469", "48.1402,11.56"], ["bike"], ["de"]), (request["point"], request["profile"], request["locale"]))
 
     def test_points_outside_are_named_with_the_bicycle_area_and_everything_else_stays_no_route(self):
         def refused(details, index):
             self.bicycle_status = 400
-            self.bicycle_answer = {"message": "x", "hints": [{"message": "x", "details": f"com.graphhopper.util.exceptions.{details}", "point_index": index}]}
+            self.bicycle_answer = {
+                "message": "x",
+                "hints": [{"message": "x", "details": f"com.graphhopper.util.exceptions.{details}", "point_index": index}],
+            }
 
         refused("PointOutOfBoundsException", 1)
         self.assertEqual((422, {"error": "outside_area", "points": ["destination"], "area": "Deutschland"}), self.post(self.body))
@@ -170,7 +233,10 @@ class GermanyBicycleTest(GatewayTestCase):
         self.assertEqual((422, {"error": "no_route"}), self.post(self.body))
         self.bicycle_status, self.bicycle_answer = 500, {"message": "PRIVATE_SENTINEL"}
         self.assertEqual((502, {"error": "routing_unavailable"}), self.post(self.body))
-        self.bicycle_status, self.bicycle_answer = 200, {"paths": [{"distance": 5, "time": 1, "points": {"coordinates": [[6.9, 95.0], [6.9, 50.0]]}}]}
+        self.bicycle_status, self.bicycle_answer = (
+            200,
+            {"paths": [{"distance": 5, "time": 1, "points": {"coordinates": [[6.9, 95.0], [6.9, 50.0]]}}]},
+        )
         self.assertEqual((502, {"error": "routing_unavailable"}), self.post(self.body))
 
 
@@ -179,33 +245,100 @@ class GermanyCarTest(GatewayTestCase):
 
     def setUp(self):
         super().setUp()
-        self.manifest = {"planningArea": "Deutschland", "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "car": {"bounds": [5.8, 47.2, 15.1, 55.1]},
-                         "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "car": "Deutschland", "transit": "Deutschland"}}
+        self.manifest = {
+            "planningArea": "Deutschland",
+            "bicycle": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+            "car": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "car": "Deutschland", "transit": "Deutschland"},
+        }
         self.body = {"start": {"lat": 50.9413, "lon": 6.9583}, "destination": {"lat": 48.1374, "lon": 11.5755}, "mode": "car"}
 
     def test_car_route_carries_keep_turns_road_numbers_and_signposted_destinations(self):
-        self.bicycle_answer = {"paths": [{"distance": 553400.0, "time": 18834000, "points": {"type": "LineString", "coordinates": [
-            [6.9583, 50.9413], [7.0, 50.9], [7.2, 50.8], [11.5755, 48.1374]]}, "instructions": [
-            {"sign": 0, "interval": [0, 1], "distance": 148.0, "street_name": "Trankgasse", "text": "Dem Straßenverlauf von Trankgasse folgen"},
-            {"sign": 7, "interval": [1, 2], "distance": 9000.0, "street_name": "", "street_ref": "A 560", "street_destination": "Frankfurt am Main, Siegburg",
-             "street_destination_ref": "A 560", "motorway_junction": "Dreieck Sankt Augustin-West", "exit_number": 3, "text": "Rechts halten"},
-            {"sign": -7, "interval": [2, 3], "distance": 540000.0, "street_name": " ", "street_ref": "A 3", "street_destination": "  ", "text": "Links halten"},
-            {"sign": 4, "interval": [3, 3], "distance": 0.0, "street_name": "", "text": "Ziel erreicht"}]}]}
+        self.bicycle_answer = {
+            "paths": [
+                {
+                    "distance": 553400.0,
+                    "time": 18834000,
+                    "points": {"type": "LineString", "coordinates": [[6.9583, 50.9413], [7.0, 50.9], [7.2, 50.8], [11.5755, 48.1374]]},
+                    "instructions": [
+                        {
+                            "sign": 0,
+                            "interval": [0, 1],
+                            "distance": 148.0,
+                            "street_name": "Trankgasse",
+                            "text": "Dem Straßenverlauf von Trankgasse folgen",
+                        },
+                        {
+                            "sign": 7,
+                            "interval": [1, 2],
+                            "distance": 9000.0,
+                            "street_name": "",
+                            "street_ref": "A 560",
+                            "street_destination": "Frankfurt am Main, Siegburg",
+                            "street_destination_ref": "A 560",
+                            "motorway_junction": "Dreieck Sankt Augustin-West",
+                            "exit_number": 3,
+                            "text": "Rechts halten",
+                        },
+                        {
+                            "sign": -7,
+                            "interval": [2, 3],
+                            "distance": 540000.0,
+                            "street_name": " ",
+                            "street_ref": "A 3",
+                            "street_destination": "  ",
+                            "text": "Links halten",
+                        },
+                        {"sign": 4, "interval": [3, 3], "distance": 0.0, "street_name": "", "text": "Ziel erreicht"},
+                    ],
+                }
+            ]
+        }
         status, route = self.post(self.body)
         self.assertEqual(200, status)
         self.assertEqual((553400.0, 18834.0), (route["meters"], route["seconds"]))
-        self.assertEqual([
-            {"turn": "DEPART", "street": "Trankgasse", "at": [6.9583, 50.9413], "meters": 148.0},
-            {"turn": "KEEP_RIGHT", "street": None, "at": [7.0, 50.9], "meters": 9000.0, "ref": "A 560", "towards": "Frankfurt am Main, Siegburg",
-             "towardsRef": "A 560", "junction": "Dreieck Sankt Augustin-West"},
-            {"turn": "KEEP_LEFT", "street": None, "at": [7.2, 50.8], "meters": 540000.0, "ref": "A 3"},
-        ], route["steps"])
+        self.assertEqual(
+            [
+                {"turn": "DEPART", "street": "Trankgasse", "at": [6.9583, 50.9413], "meters": 148.0},
+                {
+                    "turn": "KEEP_RIGHT",
+                    "street": None,
+                    "at": [7.0, 50.9],
+                    "meters": 9000.0,
+                    "ref": "A 560",
+                    "towards": "Frankfurt am Main, Siegburg",
+                    "towardsRef": "A 560",
+                    "junction": "Dreieck Sankt Augustin-West",
+                },
+                {"turn": "KEEP_LEFT", "street": None, "at": [7.2, 50.8], "meters": 540000.0, "ref": "A 3"},
+            ],
+            route["steps"],
+        )
         request = self.bicycle_requests[0]
-        self.assertEqual((["50.9413,6.9583", "48.1374,11.5755"], ["car"], ["de"]), (request["point"], request["profile"], request["locale"]))
+        self.assertEqual(
+            (["50.9413,6.9583", "48.1374,11.5755"], ["car"], ["de"]), (request["point"], request["profile"], request["locale"])
+        )
 
     def test_bicycle_routes_stay_as_they_were_and_unknown_modes_are_refused(self):
-        self.bicycle_answer = {"paths": [{"distance": 10.0, "time": 2000, "points": {"coordinates": [[6.9, 50.9], [6.91, 50.91]]}, "instructions": [
-            {"sign": 7, "interval": [0, 1], "distance": 10.0, "street_name": "Ring", "street_ref": "B 9", "text": "Rechts halten"}]}]}
+        self.bicycle_answer = {
+            "paths": [
+                {
+                    "distance": 10.0,
+                    "time": 2000,
+                    "points": {"coordinates": [[6.9, 50.9], [6.91, 50.91]]},
+                    "instructions": [
+                        {
+                            "sign": 7,
+                            "interval": [0, 1],
+                            "distance": 10.0,
+                            "street_name": "Ring",
+                            "street_ref": "B 9",
+                            "text": "Rechts halten",
+                        }
+                    ],
+                }
+            ]
+        }
         status, route = self.post({**self.body, "mode": "bicycle"})
         self.assertEqual((200, [{"turn": "DEPART", "street": "Ring", "at": [6.9, 50.9], "meters": 10.0}]), (status, route["steps"]))
         self.assertEqual(["bike"], self.bicycle_requests[-1]["profile"])
@@ -217,7 +350,10 @@ class GermanyCarTest(GatewayTestCase):
 
     def test_points_outside_are_named_with_the_car_area_and_a_release_without_car_graph_has_no_car_routes(self):
         self.bicycle_status = 400
-        self.bicycle_answer = {"message": "x", "hints": [{"message": "x", "details": "com.graphhopper.util.exceptions.PointOutOfBoundsException", "point_index": 0}]}
+        self.bicycle_answer = {
+            "message": "x",
+            "hints": [{"message": "x", "details": "com.graphhopper.util.exceptions.PointOutOfBoundsException", "point_index": 0}],
+        }
         self.manifest["planningAreas"]["car"] = "Autoland"
         self.assertEqual((422, {"error": "outside_area", "points": ["start"], "area": "Autoland"}), self.post(self.body))
         del self.manifest["car"]
@@ -244,7 +380,7 @@ class PlanningEndpointTest(GatewayTestCase):
         self.assertEqual("", output.getvalue())
 
     def test_a_release_from_before_motis_plans_nothing_and_asks_no_router(self):
-        """OTP is gone (#325): such a release can no longer be switched in, and if one were active the gateway would not guess."""
+        """OTP is gone: such a release can no longer be switched in, and if one were active the gateway would not guess."""
         self.manifest = {"planningArea": "Köln–Bonn", "osm": {"bounds": [5.8, 50.3, 7.9, 51.4]}}
         route = {"start": {"lat": 50.943, "lon": 6.958}, "destination": {"lat": 50.937, "lon": 6.974}}
         trip = {"trip": "nv:w6cu", "serviceDate": "2026-11-24", "from": "nv:a", "to": "nv:b"}
@@ -258,9 +394,8 @@ class PlanningEndpointTest(GatewayTestCase):
         original = server.Handler.post_search
         server.Handler.post_search = lambda handler, body: (_ for _ in ()).throw(RuntimeError(body["query"]))
         try:
-            with contextlib.redirect_stderr(output):
-                with self.assertRaises(Exception):
-                    self.post({"query": "PRIVATE_SENTINEL"}, "/search")
+            with contextlib.redirect_stderr(output), self.assertRaises(Exception):
+                self.post({"query": "PRIVATE_SENTINEL"}, "/search")
         finally:
             server.Handler.post_search = original
         self.assertEqual("", output.getvalue())
@@ -269,17 +404,48 @@ class PlanningEndpointTest(GatewayTestCase):
         release, state = Path(tempfile.mkdtemp()), Path(tempfile.mkdtemp())
         # From the release folder as in production: without a manifest there is nothing to tell.
         self.gateway.release, server.STATE_DIR = lambda: Release.load(release), str(state)
-        status = lambda: json.load(urllib.request.urlopen(self.base + "/status"))
+
+        def status():
+            return json.load(urllib.request.urlopen(self.base + "/status"))
+
         self.assertEqual({"maintenance": False, "release": None, "realtime": False}, status())
-        (release / "manifest.json").write_text(json.dumps({"id": "20261117T120000Z", "searchVolume": "private-host-detail",
-            "timetable": {"firstDay": "2026-09-02", "lastDay": "2026-12-12", "feedVersion": "V1", "feedStart": "20260801", "attribution": "Fahrplandaten: gtfs.de"},
-            "osm": {"replicationTimestamp": "2026-11-16T21:21:00+00:00"}, "planningArea": "Köln–Bonn", "bicycle": {"graph": "private-build-detail"},
-            "tiles": {"osmDate": "2026-11-09", "sha256": "private-build-detail"}}))
+        (release / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "id": "20261117T120000Z",
+                    "searchVolume": "private-host-detail",
+                    "timetable": {
+                        "firstDay": "2026-09-02",
+                        "lastDay": "2026-12-12",
+                        "feedVersion": "V1",
+                        "feedStart": "20260801",
+                        "attribution": "Fahrplandaten: gtfs.de",
+                    },
+                    "osm": {"replicationTimestamp": "2026-11-16T21:21:00+00:00"},
+                    "planningArea": "Köln–Bonn",
+                    "bicycle": {"graph": "private-build-detail"},
+                    "tiles": {"osmDate": "2026-11-09", "sha256": "private-build-detail"},
+                }
+            )
+        )
         self.realtime_status = {"fresh": True, "tripUpdates": {"nv": 3}}
-        self.assertEqual({"maintenance": False, "realtime": True, "release": {"id": "20261117T120000Z", "osmTimestamp": "2026-11-16T21:21:00+00:00",
-                          "mapDate": "2026-11-09", "planningArea": "Köln–Bonn", "transitAttribution": "Fahrplandaten: gtfs.de",
-                          "planningAreas": {"search": "Köln–Bonn", "bicycle": "Köln–Bonn", "transit": "Köln–Bonn"},
-                          "timetable": {"firstDay": "2026-09-02", "lastDay": "2026-12-12", "feedVersion": "V1"}, "regionalOnly": False}}, status())
+        self.assertEqual(
+            {
+                "maintenance": False,
+                "realtime": True,
+                "release": {
+                    "id": "20261117T120000Z",
+                    "osmTimestamp": "2026-11-16T21:21:00+00:00",
+                    "mapDate": "2026-11-09",
+                    "planningArea": "Köln–Bonn",
+                    "transitAttribution": "Fahrplandaten: gtfs.de",
+                    "planningAreas": {"search": "Köln–Bonn", "bicycle": "Köln–Bonn", "transit": "Köln–Bonn"},
+                    "timetable": {"firstDay": "2026-09-02", "lastDay": "2026-12-12", "feedVersion": "V1"},
+                    "regionalOnly": False,
+                },
+            },
+            status(),
+        )
         (state / "maintenance").touch()
         self.assertTrue(status()["maintenance"])
         body = {"start": {"lat": 50.943, "lon": 6.958}, "destination": {"lat": 50.937, "lon": 6.974}}
@@ -288,8 +454,14 @@ class PlanningEndpointTest(GatewayTestCase):
         self.assertEqual([], self.upstream_requests)
         (state / "maintenance").write_text("a1b2c3")
         self.assertEqual(503, self.post(body)[0])
-        probe = lambda token: urllib.request.urlopen(urllib.request.Request(self.base + "/route", json.dumps(body).encode(),
-                                                     {"Content-Type": "application/json", "X-Maintenance-Probe": token}))
+
+        def probe(token):
+            return urllib.request.urlopen(
+                urllib.request.Request(
+                    self.base + "/route", json.dumps(body).encode(), {"Content-Type": "application/json", "X-Maintenance-Probe": token}
+                )
+            )
+
         with self.assertRaises(urllib.error.HTTPError) as wrong:
             probe("a1b2c4")
         wrong.exception.close()
@@ -301,27 +473,34 @@ class PlanningEndpointTest(GatewayTestCase):
         tile = b"\x1a\x05water" * 400
 
         class Tiles(BaseHTTPRequestHandler):
-            def log_message(self, *_): pass
+            def log_message(self, *_):
+                pass
+
             def do_GET(self):
                 packed = "gzip" in (self.headers.get("Accept-Encoding") or "")
                 body = gzip.compress(tile) if packed else tile
-                self.send_response(200); self.send_header("Content-Length", str(len(body)))
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
                 if packed:
                     self.send_header("Content-Encoding", "gzip")
-                self.end_headers(); self.wfile.write(body)
+                self.end_headers()
+                self.wfile.write(body)
 
         tiles = ThreadingHTTPServer(("127.0.0.1", 0), Tiles)
         threading.Thread(target=tiles.serve_forever, kwargs={"poll_interval": POLL}, daemon=True).start()
         self.gateway.services.tiles = services.Tiles(f"http://127.0.0.1:{tiles.server_port}/world")
         try:
-            with urllib.request.urlopen(urllib.request.Request(self.base + "/tiles/14/8508/5489", headers={"Accept-Encoding": "gzip"})) as response:
+            with urllib.request.urlopen(
+                urllib.request.Request(self.base + "/tiles/14/8508/5489", headers={"Accept-Encoding": "gzip"})
+            ) as response:
                 self.assertEqual("gzip", response.headers["Content-Encoding"])
                 self.assertEqual(tile, gzip.decompress(response.read()))
             with urllib.request.urlopen(self.base + "/tiles/14/8508/5489") as response:
                 self.assertIsNone(response.headers["Content-Encoding"])
                 self.assertEqual(tile, response.read())
         finally:
-            tiles.shutdown(); tiles.server_close()
+            tiles.shutdown()
+            tiles.server_close()
 
     def test_cannot_use_tile_endpoint_as_arbitrary_proxy(self):
         for path in ["/tiles/99/1/1", "/tiles/1/9/0", "/tiles/http://example.com", "/tiles/1/0/0?url=http://example.com"]:
@@ -335,66 +514,180 @@ class PlanningEndpointTest(GatewayTestCase):
         return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": properties}
 
     def test_search_translates_own_photon_hits_into_distinguishable_places(self):
-        self.search_answer = {"type": "FeatureCollection", "features": [
-            self.feature(7.0973, 50.7319, name="Bonn Hauptbahnhof", osm_key="railway", osm_value="station", locality="Bonn-Zentrum", district="Stadtbezirk Bonn", city="Bonn"),
-            self.feature(7.0969, 50.7317, name="Bonn Hauptbahnhof", osm_key="highway", osm_value="bus_stop", locality="Bonn-Zentrum", city="Bonn"),
-            self.feature(7.0999, 50.7349, osm_key="place", osm_value="house", street="Berliner Platz", housenumber="2", locality="Nordstadt", city="Bonn"),
-            self.feature(6.9583, 50.9413, name="Köln", osm_key="place", osm_value="city", city="Köln"),
-            self.feature(7.0, 50.0, name="Kaputt"),
-            {"type": "Feature", "properties": {"name": "Ohne Ort"}},
-        ]}
+        self.search_answer = {
+            "type": "FeatureCollection",
+            "features": [
+                self.feature(
+                    7.0973,
+                    50.7319,
+                    name="Bonn Hauptbahnhof",
+                    osm_key="railway",
+                    osm_value="station",
+                    locality="Bonn-Zentrum",
+                    district="Stadtbezirk Bonn",
+                    city="Bonn",
+                ),
+                self.feature(
+                    7.0969, 50.7317, name="Bonn Hauptbahnhof", osm_key="highway", osm_value="bus_stop", locality="Bonn-Zentrum", city="Bonn"
+                ),
+                self.feature(
+                    7.0999,
+                    50.7349,
+                    osm_key="place",
+                    osm_value="house",
+                    street="Berliner Platz",
+                    housenumber="2",
+                    locality="Nordstadt",
+                    city="Bonn",
+                ),
+                self.feature(6.9583, 50.9413, name="Köln", osm_key="place", osm_value="city", city="Köln"),
+                self.feature(7.0, 50.0, name="Kaputt"),
+                {"type": "Feature", "properties": {"name": "Ohne Ort"}},
+            ],
+        }
         status, body = self.post({"query": "  Bonn Hbf ", "near": {"lat": 50.93456, "lon": 6.95321}}, "/search")
         self.assertEqual(200, status)
-        self.assertEqual([
-            {"name": "Bonn Hauptbahnhof", "locality": "Bonn-Zentrum, Bonn", "category": "railway", "type": "station", "lat": 50.7319, "lon": 7.0973},
-            {"name": "Berliner Platz 2", "locality": "Nordstadt, Bonn", "category": "place", "type": "house", "lat": 50.7349, "lon": 7.0999},
-            {"name": "Köln", "locality": None, "category": "place", "type": "city", "lat": 50.9413, "lon": 6.9583},
-            {"name": "Kaputt", "locality": None, "category": None, "type": None, "lat": 50.0, "lon": 7.0},
-        ], body["places"])
+        self.assertEqual(
+            [
+                {
+                    "name": "Bonn Hauptbahnhof",
+                    "locality": "Bonn-Zentrum, Bonn",
+                    "category": "railway",
+                    "type": "station",
+                    "lat": 50.7319,
+                    "lon": 7.0973,
+                },
+                {
+                    "name": "Berliner Platz 2",
+                    "locality": "Nordstadt, Bonn",
+                    "category": "place",
+                    "type": "house",
+                    "lat": 50.7349,
+                    "lon": 7.0999,
+                },
+                {"name": "Köln", "locality": None, "category": "place", "type": "city", "lat": 50.9413, "lon": 6.9583},
+                {"name": "Kaputt", "locality": None, "category": None, "type": None, "lat": 50.0, "lon": 7.0},
+            ],
+            body["places"],
+        )
         path, query = self.search_requests[0].split("?", 1)
         self.assertEqual("/api", path)
         parameters = dict(urllib.parse.parse_qsl(query))
-        self.assertEqual({"q": "Bonn Hauptbahnhof", "lang": "de", "limit": "12", "lat": "50.93", "lon": "6.95", "zoom": "14", "location_bias_scale": "0.1"}, parameters)
+        self.assertEqual(
+            {
+                "q": "Bonn Hauptbahnhof",
+                "lang": "de",
+                "limit": "12",
+                "lat": "50.93",
+                "lon": "6.95",
+                "zoom": "14",
+                "location_bias_scale": "0.1",
+            },
+            parameters,
+        )
 
     def test_search_hits_carry_only_checked_opening_hours_phone_website_and_wheelchair_access(self):
-        bakery = {"opening_hours": "Mo-Fr 07:00-18:00; Sa 07:00-13:00", "contact:phone": "+49 221 123456; +49 221 654321",
-                  "website": "www.baeckerei-schmitz.de", "wheelchair": "designated", "check_date": "2026-01-01"}
-        self.search_answer = {"features": [
-            self.feature(6.95, 50.93, name="Bäckerei Schmitz", osm_key="shop", osm_value="bakery", city="Köln", extra=bakery),
-            self.feature(6.96, 50.94, name="Kiosk", osm_key="shop", osm_value="kiosk", city="Köln",
-                         extra={"phone": "ruf an!", "website": "javascript:alert(1)", "wheelchair": "maybe", "opening_hours": "x" * 300}),
-            self.feature(6.97, 50.95, name="Café", osm_key="amenity", osm_value="cafe", city="Köln", extra={"website": "http://cafe.example/menu"}),
-        ]}
+        bakery = {
+            "opening_hours": "Mo-Fr 07:00-18:00; Sa 07:00-13:00",
+            "contact:phone": "+49 221 123456; +49 221 654321",
+            "website": "www.baeckerei-schmitz.de",
+            "wheelchair": "designated",
+            "check_date": "2026-01-01",
+        }
+        self.search_answer = {
+            "features": [
+                self.feature(6.95, 50.93, name="Bäckerei Schmitz", osm_key="shop", osm_value="bakery", city="Köln", extra=bakery),
+                self.feature(
+                    6.96,
+                    50.94,
+                    name="Kiosk",
+                    osm_key="shop",
+                    osm_value="kiosk",
+                    city="Köln",
+                    extra={"phone": "ruf an!", "website": "javascript:alert(1)", "wheelchair": "maybe", "opening_hours": "x" * 300},
+                ),
+                self.feature(
+                    6.97,
+                    50.95,
+                    name="Café",
+                    osm_key="amenity",
+                    osm_value="cafe",
+                    city="Köln",
+                    extra={"website": "http://cafe.example/menu"},
+                ),
+            ]
+        }
         status, body = self.post({"query": "Schmitz"}, "/search")
         self.assertEqual(200, status)
-        self.assertEqual({"openingHours": "Mo-Fr 07:00-18:00; Sa 07:00-13:00", "phone": "+49 221 123456", "website": "https://www.baeckerei-schmitz.de",
-                          "wheelchair": "yes"}, body["places"][0]["details"])
+        self.assertEqual(
+            {
+                "openingHours": "Mo-Fr 07:00-18:00; Sa 07:00-13:00",
+                "phone": "+49 221 123456",
+                "website": "https://www.baeckerei-schmitz.de",
+                "wheelchair": "yes",
+            },
+            body["places"][0]["details"],
+        )
         # Nothing usable: no details at all, as for places without any.
         self.assertNotIn("details", body["places"][1])
         self.assertEqual({"website": "http://cafe.example/menu"}, body["places"][2]["details"])
 
     def test_a_shop_as_node_and_building_keeps_the_opening_hours_of_either(self):
-        self.search_answer = {"features": [
-            self.feature(6.9500, 50.9300, name="Bäckerei Schmitz", osm_key="building", osm_value="retail", city="Köln"),
-            self.feature(6.9501, 50.9301, name="Bäckerei Schmitz", osm_key="shop", osm_value="bakery", city="Köln", extra={"opening_hours": "Mo-Sa 07:00-18:00"}),
-        ]}
+        self.search_answer = {
+            "features": [
+                self.feature(6.9500, 50.9300, name="Bäckerei Schmitz", osm_key="building", osm_value="retail", city="Köln"),
+                self.feature(
+                    6.9501,
+                    50.9301,
+                    name="Bäckerei Schmitz",
+                    osm_key="shop",
+                    osm_value="bakery",
+                    city="Köln",
+                    extra={"opening_hours": "Mo-Sa 07:00-18:00"},
+                ),
+            ]
+        }
         status, body = self.post({"query": "Bäckerei Schmitz"}, "/search")
         self.assertEqual(200, status)
-        self.assertEqual([("Bäckerei Schmitz", {"openingHours": "Mo-Sa 07:00-18:00"})], [(place["name"], place.get("details")) for place in body["places"]])
+        self.assertEqual(
+            [("Bäckerei Schmitz", {"openingHours": "Mo-Sa 07:00-18:00"})],
+            [(place["name"], place.get("details")) for place in body["places"]],
+        )
 
     def test_a_place_tapped_on_the_map_is_looked_up_by_its_name_right_there(self):
         symbol = {"lat": 50.93812, "lon": 6.95934}
-        self.search_answer = {"features": [
-            self.feature(6.9594, 50.9382, name="Café Reichard", osm_key="building", osm_value="yes", city="Köln"),
-            self.feature(6.9593, 50.9381, name="Café Reichard", osm_key="amenity", osm_value="cafe", street="Unter Fettenhennen", housenumber="11",
-                         city="Köln", extra={"opening_hours": "Mo-Su 08:30-20:00", "website": "https://cafe-reichard.de"}),
-            self.feature(6.9590, 50.9380, name="Café Reichardt am Dom", osm_key="amenity", osm_value="cafe", city="Köln"),
-            self.feature(6.9800, 50.9500, name="Café Reichard", osm_key="amenity", osm_value="cafe", city="Köln"),
-        ]}
+        self.search_answer = {
+            "features": [
+                self.feature(6.9594, 50.9382, name="Café Reichard", osm_key="building", osm_value="yes", city="Köln"),
+                self.feature(
+                    6.9593,
+                    50.9381,
+                    name="Café Reichard",
+                    osm_key="amenity",
+                    osm_value="cafe",
+                    street="Unter Fettenhennen",
+                    housenumber="11",
+                    city="Köln",
+                    extra={"opening_hours": "Mo-Su 08:30-20:00", "website": "https://cafe-reichard.de"},
+                ),
+                self.feature(6.9590, 50.9380, name="Café Reichardt am Dom", osm_key="amenity", osm_value="cafe", city="Köln"),
+                self.feature(6.9800, 50.9500, name="Café Reichard", osm_key="amenity", osm_value="cafe", city="Köln"),
+            ]
+        }
         status, body = self.post({"name": "Café Reichard", "point": symbol}, "/place")
         self.assertEqual(200, status)
-        self.assertEqual({"name": "Café Reichard", "locality": "Köln", "category": "amenity", "type": "cafe", "lat": 50.9381, "lon": 6.9593,
-                          "details": {"openingHours": "Mo-Su 08:30-20:00", "website": "https://cafe-reichard.de"}}, body["place"])
+        self.assertEqual(
+            {
+                "name": "Café Reichard",
+                "locality": "Köln",
+                "category": "amenity",
+                "type": "cafe",
+                "lat": 50.9381,
+                "lon": 6.9593,
+                "details": {"openingHours": "Mo-Su 08:30-20:00", "website": "https://cafe-reichard.de"},
+            },
+            body["place"],
+        )
         parameters = self.search_parameters()
         self.assertEqual((["Café Reichard"], ["0"]), (parameters["q"], parameters["location_bias_scale"]))
         west, south, east, north = map(float, parameters["bbox"][0].split(","))
@@ -404,12 +697,19 @@ class PlanningEndpointTest(GatewayTestCase):
         self.search_answer = {"features": [self.feature(6.9800, 50.9500, name="Café Reichard", osm_key="amenity", osm_value="cafe")]}
         self.assertEqual((200, {"place": None}), self.post({"name": "Café Reichard", "point": {"lat": 50.9381, "lon": 6.9593}}, "/place"))
         self.search_requests.clear()
-        for body in [{"name": "C", "point": {"lat": 50.9, "lon": 6.9}}, {"name": "Café\u0007", "point": {"lat": 50.9, "lon": 6.9}},
-                     {"name": "Café"}, {"name": "Café", "point": {"lat": 91, "lon": 6.9}}, {"point": {"lat": 50.9, "lon": 6.9}}]:
+        for body in [
+            {"name": "C", "point": {"lat": 50.9, "lon": 6.9}},
+            {"name": "Café\u0007", "point": {"lat": 50.9, "lon": 6.9}},
+            {"name": "Café"},
+            {"name": "Café", "point": {"lat": 91, "lon": 6.9}},
+            {"point": {"lat": 50.9, "lon": 6.9}},
+        ]:
             self.assertEqual((400, {"error": "invalid_request"}), self.post(body, "/place"), body)
         self.assertEqual([], self.search_requests)
         self.search_status = 500
-        self.assertEqual((502, {"error": "search_unavailable"}), self.post({"name": "Café Reichard", "point": {"lat": 50.9381, "lon": 6.9593}}, "/place"))
+        self.assertEqual(
+            (502, {"error": "search_unavailable"}), self.post({"name": "Café Reichard", "point": {"lat": 50.9381, "lon": 6.9593}}, "/place")
+        )
 
     def test_search_without_a_position_asks_without_bias_and_a_broken_position_is_refused(self):
         self.search_answer = {"features": []}
@@ -420,20 +720,36 @@ class PlanningEndpointTest(GatewayTestCase):
         self.assertEqual(1, len(self.search_requests))
 
     def test_a_single_word_also_finds_the_towns_own_place_of_that_name_first(self):
-        # Measured on the live index (#180): in Köln, "Dom" brings kiosk "Dom", Domradio and Domplatte but not the Kölner Dom, even with
+        # Measured on the live index: in Köln, "Dom" brings kiosk "Dom", Domradio and Domplatte but not the Kölner Dom, even with
         # 40 hits; "Dom Köln" has it first.
         user = {"lat": 50.94301, "lon": 6.95832}
-        plain = [self.feature(6.9575, 50.9425, name="Dom", osm_key="shop", osm_value="kiosk", city="Köln"),
-                 self.feature(6.9560, 50.9405, name="Domradio", osm_key="amenity", osm_value="studio", city="Köln"),
-                 self.feature(6.9578, 50.9412, name="Domplatte", osm_key="place", osm_value="square", city="Köln")]
-        with_town = [self.feature(6.958138, 50.9413035, name="Kölner Dom", osm_key="amenity", osm_value="place_of_worship", street="Domkloster",
-                                  housenumber="4", locality="Andreasviertel", city="Köln", extra={"opening_hours": "06:00-20:00"}),
-                     self.feature(6.9580, 50.9405, name="Brauhaus Früh am Dom", osm_key="amenity", osm_value="restaurant", city="Köln")]
+        plain = [
+            self.feature(6.9575, 50.9425, name="Dom", osm_key="shop", osm_value="kiosk", city="Köln"),
+            self.feature(6.9560, 50.9405, name="Domradio", osm_key="amenity", osm_value="studio", city="Köln"),
+            self.feature(6.9578, 50.9412, name="Domplatte", osm_key="place", osm_value="square", city="Köln"),
+        ]
+        with_town = [
+            self.feature(
+                6.958138,
+                50.9413035,
+                name="Kölner Dom",
+                osm_key="amenity",
+                osm_value="place_of_worship",
+                street="Domkloster",
+                housenumber="4",
+                locality="Andreasviertel",
+                city="Köln",
+                extra={"opening_hours": "06:00-20:00"},
+            ),
+            self.feature(6.9580, 50.9405, name="Brauhaus Früh am Dom", osm_key="amenity", osm_value="restaurant", city="Köln"),
+        ]
         self.search_answer = lambda single, multiple: {"features": with_town if single["q"] == "Dom Köln" else plain}
         status, body = self.post({"query": "Dom", "near": user}, "/search")
         self.assertEqual(200, status)
-        self.assertEqual([("Kölner Dom", "Andreasviertel, Köln"), ("Dom", "Köln"), ("Domradio", "Köln"), ("Domplatte", "Köln")],
-                         [(place["name"], place["locality"]) for place in body["places"]])
+        self.assertEqual(
+            [("Kölner Dom", "Andreasviertel, Köln"), ("Dom", "Köln"), ("Domradio", "Köln"), ("Domplatte", "Köln")],
+            [(place["name"], place["locality"]) for place in body["places"]],
+        )
         self.assertEqual({"openingHours": "06:00-20:00"}, body["places"][0]["details"])
         first, second = self.search_parameters(0), self.search_parameters(1)
         self.assertEqual(["Dom"], first["q"])
@@ -444,16 +760,28 @@ class PlanningEndpointTest(GatewayTestCase):
 
     def test_the_towns_own_place_counts_only_when_photon_ranks_it_first_and_it_is_not_a_stop(self):
         user = {"lat": 50.94, "lon": 6.96}
-        hit = lambda name, key="amenity", value="theatre": self.feature(6.9500, 50.9370, name=name, osm_key=key, osm_value=value, city="Köln")
+
+        def hit(name, key="amenity", value="theatre"):
+            return self.feature(6.9500, 50.9370, name=name, osm_key=key, osm_value=value, city="Köln")
+
         cases = {
             # Measured answers for "<word> Köln": a stop of that name is skipped, the theatre after it is the opera.
-            "Oper": ([hit("Oper Köln", "highway", "bus_stop"), hit("Oper der Stadt Köln"), hit("Die Oper", "amenity", "pub")], "Oper der Stadt Köln"),
-            "Hbf": ([hit("Köln Hauptbahnhof", "railway", "station"), hit("A&O Köln Hauptbahnhof", "tourism", "hotel")], "Köln Hauptbahnhof"),
+            "Oper": (
+                [hit("Oper Köln", "highway", "bus_stop"), hit("Oper der Stadt Köln"), hit("Die Oper", "amenity", "pub")],
+                "Oper der Stadt Köln",
+            ),
+            "Hbf": (
+                [hit("Köln Hauptbahnhof", "railway", "station"), hit("A&O Köln Hauptbahnhof", "tourism", "hotel")],
+                "Köln Hauptbahnhof",
+            ),
             # The square comes first; a shop further down that carries both words is not what was meant.
             "Neumarkt": ([hit("Neumarkt", "place", "square"), hit("Motel One Köln-Neumarkt", "tourism", "hotel")], None),
             "Rewe": ([hit("REWE", "shop", "supermarket"), hit("REWE Köln-Nippes", "shop", "supermarket")], None),
             # The first answer lacks the town in its name, as "Dom-Pedro-Platz" for "Dom München".
-            "Kirche": ([hit("Kirche Johannes XXIII.", "amenity", "place_of_worship"), hit("Kölner Kirche", "amenity", "place_of_worship")], None),
+            "Kirche": (
+                [hit("Kirche Johannes XXIII.", "amenity", "place_of_worship"), hit("Kölner Kirche", "amenity", "place_of_worship")],
+                None,
+            ),
         }
         for query, (answer, expected) in cases.items():
             self.search_requests.clear()
@@ -469,8 +797,15 @@ class PlanningEndpointTest(GatewayTestCase):
         user = {"lat": 50.94, "lon": 6.96}
         near_hit = self.feature(6.9600, 50.9400, name="Treffer", osm_key="shop", osm_value="kiosk", city="Köln")
         far_hit = self.feature(13.4000, 52.5200, name="Treffer", osm_key="shop", osm_value="kiosk", city="Berlin")
-        for query, features in [("Kölner Dom", [near_hit]), ("Köln", [near_hit]), ("Domstraße 5", [near_hit]), ("Alter Markt", [near_hit]),
-                                ("Dom", []), ("Dom", [far_hit]), ("Dom", [self.feature(6.96, 50.94, name="Ohne Stadt")])]:
+        for query, features in [
+            ("Kölner Dom", [near_hit]),
+            ("Köln", [near_hit]),
+            ("Domstraße 5", [near_hit]),
+            ("Alter Markt", [near_hit]),
+            ("Dom", []),
+            ("Dom", [far_hit]),
+            ("Dom", [self.feature(6.96, 50.94, name="Ohne Stadt")]),
+        ]:
             self.search_requests.clear()
             self.search_answer = {"features": features}
             self.assertEqual(200, self.post({"query": query, "near": user}, "/search")[0], query)
@@ -491,9 +826,14 @@ class PlanningEndpointTest(GatewayTestCase):
                 return {"error": "broken"}
             test.search_status = 200
             return {"features": plain}
+
         self.search_answer = answer
-        self.assertEqual((200, ["Dom"]), (lambda status, body: (status, [place["name"] for place in body["places"]]))(
-            *self.post({"query": "Dom", "near": {"lat": 50.94, "lon": 6.96}}, "/search")))
+        self.assertEqual(
+            (200, ["Dom"]),
+            (lambda status, body: (status, [place["name"] for place in body["places"]]))(
+                *self.post({"query": "Dom", "near": {"lat": 50.94, "lon": 6.96}}, "/search")
+            ),
+        )
         self.assertEqual(2, len(self.search_requests))
 
     def test_invalid_search_text_never_reaches_upstream(self):
@@ -507,12 +847,18 @@ class PlanningEndpointTest(GatewayTestCase):
 
     def test_a_kind_of_place_alone_finds_the_closest_ones_around_the_user_not_places_named_like_it(self):
         user = {"lat": 50.93456, "lon": 6.95321}
-        self.search_answer = {"features": [
-            self.feature(6.9700, 50.9400, name="Dom-Apotheke", osm_key="amenity", osm_value="pharmacy", city="Köln"),
-            self.feature(6.9535, 50.9345, name="Linden-Apotheke", osm_key="amenity", osm_value="pharmacy", district="Lindenthal", city="Köln"),
-            self.feature(6.9536, 50.9346, name="Linden-Apotheke", osm_key="amenity", osm_value="pharmacy", district="Lindenthal", city="Köln"),
-            self.feature(6.9600, 50.9300, name="Apotheke am Rathaus", osm_key="amenity", osm_value="pharmacy", city="Köln"),
-        ]}
+        self.search_answer = {
+            "features": [
+                self.feature(6.9700, 50.9400, name="Dom-Apotheke", osm_key="amenity", osm_value="pharmacy", city="Köln"),
+                self.feature(
+                    6.9535, 50.9345, name="Linden-Apotheke", osm_key="amenity", osm_value="pharmacy", district="Lindenthal", city="Köln"
+                ),
+                self.feature(
+                    6.9536, 50.9346, name="Linden-Apotheke", osm_key="amenity", osm_value="pharmacy", district="Lindenthal", city="Köln"
+                ),
+                self.feature(6.9600, 50.9300, name="Apotheke am Rathaus", osm_key="amenity", osm_value="pharmacy", city="Köln"),
+            ]
+        }
         for query in ["Apotheke", " apotheken ", "Apotheke in der Nähe", "APOTHEKE   hier"]:
             self.search_requests.clear()
             status, body = self.post({"query": query, "near": user}, "/search")
@@ -522,8 +868,10 @@ class PlanningEndpointTest(GatewayTestCase):
             self.assertEqual(1, len(self.search_requests), query)
             parameters = self.search_parameters()
             self.assertNotIn("q", parameters)
-            self.assertEqual((["osm.amenity.pharmacy"], ["50.93"], ["6.95"], ["0"]),
-                             (parameters["include"], parameters["lat"], parameters["lon"], parameters["location_bias_scale"]))
+            self.assertEqual(
+                (["osm.amenity.pharmacy"], ["50.93"], ["6.95"], ["0"]),
+                (parameters["include"], parameters["lat"], parameters["lon"], parameters["location_bias_scale"]),
+            )
             # The search area is a box of a few kilometres around the rounded position, which is all Photon learns of it.
             west, south, east, north = map(float, parameters["bbox"][0].split(","))
             self.assertAlmostEqual(50.93, (south + north) / 2, places=4)
@@ -534,12 +882,18 @@ class PlanningEndpointTest(GatewayTestCase):
     def test_with_fewer_than_three_close_by_the_wider_area_answers_and_unnamed_places_are_called_by_their_kind(self):
         station = self.feature(6.9300, 50.9200, name="Köln Süd", osm_key="railway", osm_value="station", city="Köln")
         west = self.feature(6.9100, 50.9500, name="Köln West", osm_key="railway", osm_value="station", city="Köln")
-        halt = self.feature(6.9000, 50.8800, osm_key="railway", osm_value="halt", street="Bahnweg", housenumber="1", district="Efferen", city="Hürth")
-        self.search_answer = lambda single, multiple: {"features": [station] if float(single["bbox"].split(",")[3]) < 51 else [halt, west, station]}
+        halt = self.feature(
+            6.9000, 50.8800, osm_key="railway", osm_value="halt", street="Bahnweg", housenumber="1", district="Efferen", city="Hürth"
+        )
+        self.search_answer = lambda single, multiple: {
+            "features": [station] if float(single["bbox"].split(",")[3]) < 51 else [halt, west, station]
+        }
         status, body = self.post({"query": "Bahnhof", "near": {"lat": 50.9055, "lon": 6.943}}, "/search")
         self.assertEqual(200, status)
-        self.assertEqual([("Köln Süd", "Köln"), ("Bahnhof", "Bahnweg 1, Efferen, Hürth"), ("Köln West", "Köln")],
-                         [(place["name"], place["locality"]) for place in body["places"]])
+        self.assertEqual(
+            [("Köln Süd", "Köln"), ("Bahnhof", "Bahnweg 1, Efferen, Hürth"), ("Köln West", "Köln")],
+            [(place["name"], place["locality"]) for place in body["places"]],
+        )
         self.assertEqual(2, len(self.search_requests))
         self.assertEqual({"osm.railway.station", "osm.railway.halt"}, set(self.search_parameters(1)["include"][0].split(",")))
 
@@ -572,7 +926,9 @@ class PlanningEndpointTest(GatewayTestCase):
         self.assertEqual([["Apotheke"]], [self.search_parameters(index)["q"] for index in range(len(self.search_requests))])
         self.search_requests.clear()
         self.post({"query": "Café in Nirgendwo", "near": {"lat": 50.93, "lon": 6.95}}, "/search")
-        self.assertEqual([["nirgendwo"], ["Café in Nirgendwo"]], [self.search_parameters(index)["q"] for index in range(len(self.search_requests))])
+        self.assertEqual(
+            [["nirgendwo"], ["Café in Nirgendwo"]], [self.search_parameters(index)["q"] for index in range(len(self.search_requests))]
+        )
 
     def test_names_that_only_contain_a_kind_of_place_stay_name_searches(self):
         self.search_answer = {"features": []}
@@ -613,18 +969,27 @@ class PlanningEndpointTest(GatewayTestCase):
         self.assertEqual([200] * 10 + [429], statuses)
 
     def test_trip_status_takes_stop_ids_as_delfi_writes_them(self):
-        """#362: DELFI's stop ids hold spaces, "#" and umlauts; the rides from such a stop still get their live state."""
+        """DELFI's stop ids hold spaces, "#" and umlauts; the rides from such a stop still get their live state."""
         self.realtime_status = {"fresh": True}
         trip = "20261207_07:16_delfi_3500953608"
         for stop in ("delfi_de:09162:113:3:BMN 1", "delfi_de:05112:16032:1:#4", "delfi_de:05558:Brücke (Süd)/A>B+1"):
             with self.subTest(stop=stop):
-                ride = motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", {**BONN, "stopId": stop, "departure": "2026-12-02T07:14:00Z"},
-                                  {**KOELN, "stopId": "delfi_de:05315:11201", "arrival": "2026-12-02T07:45:00Z"}, "RE5", trip=trip, live={})
+                ride = motis_ride(
+                    "2026-12-02T07:12:00Z",
+                    "2026-12-02T07:42:00Z",
+                    {**BONN, "stopId": stop, "departure": "2026-12-02T07:14:00Z"},
+                    {**KOELN, "stopId": "delfi_de:05315:11201", "arrival": "2026-12-02T07:45:00Z"},
+                    "RE5",
+                    trip=trip,
+                    live={},
+                )
                 self.motis_answer = lambda path, params: (200, motis_itinerary("a", "b", [ride])) if path == "/api/v6/trip" else (404, {})
                 self.motis_requests.clear()
                 body = {"trips": [{"trip": trip, "serviceDate": "2026-12-07", "from": stop, "to": "delfi_de:05315:11201"}]}
-                self.assertEqual((200, [{"cancelled": False, "departureDelay": 120, "arrivalDelay": 180}]),
-                                 (lambda answer: (answer[0], answer[1].get("trips")))(self.post(body, "/trips")))
+                self.assertEqual(
+                    (200, [{"cancelled": False, "departureDelay": 120, "arrivalDelay": 180}]),
+                    (lambda answer: (answer[0], answer[1].get("trips")))(self.post(body, "/trips")),
+                )
                 self.assertEqual([("/api/v6/trip", {"tripId": trip})], self.motis_requests)
         for stop in ("a,b", "a\nb", "x" * 81, ""):
             with self.subTest(stop=stop):
@@ -633,22 +998,35 @@ class PlanningEndpointTest(GatewayTestCase):
 
     def test_trip_status_refuses_anything_but_a_few_well_formed_trips(self):
         good = {"trip": "nv:w6cu", "serviceDate": "2026-11-24", "from": "nv:a", "to": "nv:b"}
-        for invalid in [{}, {"trips": []}, {"trips": [good] * 7}, {"trips": [dict(good, trip="x y")]},
-                        {"trips": [dict(good, serviceDate="24.11.2026")]}, {"trips": [dict(good, to=5)]}, {"trips": ["nv:a"]}]:
+        for invalid in [
+            {},
+            {"trips": []},
+            {"trips": [good] * 7},
+            {"trips": [dict(good, trip="x y")]},
+            {"trips": [dict(good, serviceDate="24.11.2026")]},
+            {"trips": [dict(good, to=5)]},
+            {"trips": ["nv:a"]},
+        ]:
             self.assertEqual((400, {"error": "invalid_request"}), self.post(invalid, "/trips"))
         self.assertEqual([], self.upstream_requests)
 
     def test_transit_with_an_invalid_time_never_reaches_the_router(self):
         body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-11-18", "time": "08:00"}
-        for date, time in [("2026-02-30", "08:00"), ("18.11.2026", "08:00"), ("2026-11-18", "25:00"), ("2026-11-18", 800), (None, "08:00")]:
-            self.assertEqual((400, {"error": "invalid_request"}), self.post({**body, "date": date, "time": time}, "/transit"))
+        for date, clock in [
+            ("2026-02-30", "08:00"),
+            ("18.11.2026", "08:00"),
+            ("2026-11-18", "25:00"),
+            ("2026-11-18", 800),
+            (None, "08:00"),
+        ]:
+            self.assertEqual((400, {"error": "invalid_request"}), self.post({**body, "date": date, "time": clock}, "/transit"))
         for invalid in ["true", 1, 0, None, [], {}]:
             self.assertEqual((400, {"error": "invalid_request"}), self.post({**body, "arriveBy": invalid}, "/transit"))
         self.assertEqual([], self.upstream_requests)
 
 
 class StalledRequestTest(GatewayTestCase):
-    """A request that announces a body and never sends it must not hold a gateway thread for good (#321)."""
+    """A request that announces a body and never sends it must not hold a gateway thread for good."""
 
     def setUp(self):
         super().setUp()
@@ -725,7 +1103,7 @@ def encode_polyline(coordinates, precision):
     """[lon, lat] pairs in Google's polyline format, as MOTIS sends them."""
     out, last = [], (0, 0)
     for lon, lat in coordinates:
-        now = (round(lat * 10 ** precision), round(lon * 10 ** precision))
+        now = (round(lat * 10**precision), round(lon * 10**precision))
         for value in (now[0] - last[0], now[1] - last[1]):
             value = ~(value << 1) if value < 0 else value << 1
             while value >= 0x20:
@@ -745,29 +1123,81 @@ def motis_itinerary(start, end, legs, transfers=0):
 
 
 def motis_walk(start, end, frm, to, steps=()):
-    return {"mode": "WALK", "startTime": start, "endTime": end, "scheduledStartTime": start, "scheduledEndTime": end, "realTime": False,
-            "scheduled": True, "duration": 0, "distance": 250.0, "from": frm, "to": to,
-            "legGeometry": motis_line([[frm["lon"], frm["lat"]], [to["lon"], to["lat"]]]), "steps": list(steps)}
+    return {
+        "mode": "WALK",
+        "startTime": start,
+        "endTime": end,
+        "scheduledStartTime": start,
+        "scheduledEndTime": end,
+        "realTime": False,
+        "scheduled": True,
+        "duration": 0,
+        "distance": 250.0,
+        "from": frm,
+        "to": to,
+        "legGeometry": motis_line([[frm["lon"], frm["lat"]], [to["lon"], to["lat"]]]),
+        "steps": list(steps),
+    }
 
 
 def motis_ride(start, end, frm, to, line, mode="REGIONAL_RAIL", trip="20261202_07:12_rv_RB26", live=None, cancelled=False, stops=()):
-    leg = {"mode": mode, "startTime": (live or {}).get("start", start), "endTime": (live or {}).get("end", end), "scheduledStartTime": start,
-           "scheduledEndTime": end, "realTime": live is not None, "scheduled": True, "duration": 0, "from": frm, "to": to,
-           "routeShortName": line, "routeLongName": f"Linie {line}", "headsign": "Köln Hbf", "tripId": trip, "cancelled": cancelled,
-           "intermediateStops": list(stops), "legGeometry": motis_line([[frm["lon"], frm["lat"]], [6.98, 50.85], [to["lon"], to["lat"]]], 7)}
+    leg = {
+        "mode": mode,
+        "startTime": (live or {}).get("start", start),
+        "endTime": (live or {}).get("end", end),
+        "scheduledStartTime": start,
+        "scheduledEndTime": end,
+        "realTime": live is not None,
+        "scheduled": True,
+        "duration": 0,
+        "from": frm,
+        "to": to,
+        "routeShortName": line,
+        "routeLongName": f"Linie {line}",
+        "headsign": "Köln Hbf",
+        "tripId": trip,
+        "cancelled": cancelled,
+        "intermediateStops": list(stops),
+        "legGeometry": motis_line([[frm["lon"], frm["lat"]], [6.98, 50.85], [to["lon"], to["lat"]]], 7),
+    }
     if mode == "LONG_DISTANCE":
         leg["tripShortName"] = "ICE 512"
     return leg
 
 
 START = {"name": "START", "lat": 50.72, "lon": 7.115, "vertexType": "NORMAL"}
-BONN = {"name": "Bonn Hbf", "stopId": "rv_de:05314:61101:1:2", "lat": 50.7317, "lon": 7.0969, "track": "2", "scheduledTrack": "2",
-        "departure": "2026-12-02T07:12:00Z", "scheduledDeparture": "2026-12-02T07:12:00Z", "vertexType": "TRANSIT"}
-KOELN = {"name": "Köln Hbf", "stopId": "rv_de:05315:11201:3:7", "lat": 50.943, "lon": 6.9589, "track": "7", "arrival": "2026-12-02T07:42:00Z",
-         "scheduledArrival": "2026-12-02T07:42:00Z", "vertexType": "TRANSIT"}
+BONN = {
+    "name": "Bonn Hbf",
+    "stopId": "rv_de:05314:61101:1:2",
+    "lat": 50.7317,
+    "lon": 7.0969,
+    "track": "2",
+    "scheduledTrack": "2",
+    "departure": "2026-12-02T07:12:00Z",
+    "scheduledDeparture": "2026-12-02T07:12:00Z",
+    "vertexType": "TRANSIT",
+}
+KOELN = {
+    "name": "Köln Hbf",
+    "stopId": "rv_de:05315:11201:3:7",
+    "lat": 50.943,
+    "lon": 6.9589,
+    "track": "7",
+    "arrival": "2026-12-02T07:42:00Z",
+    "scheduledArrival": "2026-12-02T07:42:00Z",
+    "vertexType": "TRANSIT",
+}
 END = {"name": "END", "lat": 50.958, "lon": 6.973, "vertexType": "NORMAL"}
-BRUEHL = {"name": "Brühl", "stopId": "rv_de:05362:12345:1:1", "lat": 50.83, "lon": 6.9, "arrival": "2026-12-02T07:25:00Z",
-          "scheduledArrival": "2026-12-02T07:24:00Z", "departure": "2026-12-02T07:26:00Z", "scheduledDeparture": "2026-12-02T07:25:00Z"}
+BRUEHL = {
+    "name": "Brühl",
+    "stopId": "rv_de:05362:12345:1:1",
+    "lat": 50.83,
+    "lon": 6.9,
+    "arrival": "2026-12-02T07:25:00Z",
+    "scheduledArrival": "2026-12-02T07:24:00Z",
+    "departure": "2026-12-02T07:26:00Z",
+    "scheduledDeparture": "2026-12-02T07:25:00Z",
+}
 
 
 class MotisTransitTest(GatewayTestCase):
@@ -776,22 +1206,56 @@ class MotisTransitTest(GatewayTestCase):
     def setUp(self):
         super().setUp()
         self.manifest = {
-            "transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]},
+            "transitRouter": "motis",
+            "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]},
             "timetable": {"firstDay": "2026-11-21", "lastDay": "2026-12-21"},
-            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"}}
-        self.body = {"start": {"lat": 50.72, "lon": 7.115}, "destination": {"lat": 50.958, "lon": 6.973}, "date": "2026-12-02", "time": "08:00"}
-        walk_step = {"relativeDirection": "LEFT", "distance": 120.0, "streetName": "Platz der Vereinten Nationen", "exit": "", "stayOn": False,
-                     "area": False, "fromLevel": 0, "toLevel": 0, "polyline": motis_line([[7.112, 50.721], [7.11, 50.725]])}
-        self.direct = motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T08:27:00Z", [
-            motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:05:00Z", START, BONN),
-            motis_ride("2026-12-02T07:05:00Z", "2026-12-02T08:20:00Z", BONN, KOELN, "16", mode="TRAM", trip="20261202_07:05_nv_16"),
-            motis_walk("2026-12-02T08:20:00Z", "2026-12-02T08:27:00Z", KOELN, END)])
-        self.fast = motis_itinerary("2026-12-02T07:05:00Z", "2026-12-02T07:50:00Z", [
-            motis_walk("2026-12-02T07:05:00Z", "2026-12-02T07:12:00Z", START, BONN, [walk_step]),
-            motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26", stops=[BRUEHL]),
-            motis_walk("2026-12-02T07:42:00Z", "2026-12-02T07:50:00Z", KOELN, END)], transfers=0)
-        self.later = motis_itinerary("2026-12-02T07:35:00Z", "2026-12-02T08:20:00Z", [
-            motis_ride("2026-12-02T07:35:00Z", "2026-12-02T08:20:00Z", BONN, KOELN, "", mode="LONG_DISTANCE", trip="20261202_07:35_fv_512")])
+            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Deutschland"},
+        }
+        self.body = {
+            "start": {"lat": 50.72, "lon": 7.115},
+            "destination": {"lat": 50.958, "lon": 6.973},
+            "date": "2026-12-02",
+            "time": "08:00",
+        }
+        walk_step = {
+            "relativeDirection": "LEFT",
+            "distance": 120.0,
+            "streetName": "Platz der Vereinten Nationen",
+            "exit": "",
+            "stayOn": False,
+            "area": False,
+            "fromLevel": 0,
+            "toLevel": 0,
+            "polyline": motis_line([[7.112, 50.721], [7.11, 50.725]]),
+        }
+        self.direct = motis_itinerary(
+            "2026-12-02T07:00:00Z",
+            "2026-12-02T08:27:00Z",
+            [
+                motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:05:00Z", START, BONN),
+                motis_ride("2026-12-02T07:05:00Z", "2026-12-02T08:20:00Z", BONN, KOELN, "16", mode="TRAM", trip="20261202_07:05_nv_16"),
+                motis_walk("2026-12-02T08:20:00Z", "2026-12-02T08:27:00Z", KOELN, END),
+            ],
+        )
+        self.fast = motis_itinerary(
+            "2026-12-02T07:05:00Z",
+            "2026-12-02T07:50:00Z",
+            [
+                motis_walk("2026-12-02T07:05:00Z", "2026-12-02T07:12:00Z", START, BONN, [walk_step]),
+                motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26", stops=[BRUEHL]),
+                motis_walk("2026-12-02T07:42:00Z", "2026-12-02T07:50:00Z", KOELN, END),
+            ],
+            transfers=0,
+        )
+        self.later = motis_itinerary(
+            "2026-12-02T07:35:00Z",
+            "2026-12-02T08:20:00Z",
+            [
+                motis_ride(
+                    "2026-12-02T07:35:00Z", "2026-12-02T08:20:00Z", BONN, KOELN, "", mode="LONG_DISTANCE", trip="20261202_07:35_fv_512"
+                )
+            ],
+        )
         self.plans = {"OFF": [self.direct, self.fast, self.later]}
         self.motis_answer = lambda path, params: (200, {"itineraries": self.plans[params["realtimeMode"]], "direct": []})
 
@@ -800,30 +1264,65 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual(200, status)
         self.assertEqual("planned", answer["schedule"])
         # The slow direct tram leaves earlier but arrives later than the RB26, so it is not offered.
-        self.assertEqual([("RB26",), ("ICE 512",)], [tuple(leg["line"] or leg["tripName"] for leg in c["legs"] if leg["mode"] != "WALK")
-                                                     for c in answer["connections"]])
+        self.assertEqual(
+            [("RB26",), ("ICE 512",)],
+            [tuple(leg["line"] or leg["tripName"] for leg in c["legs"] if leg["mode"] != "WALK") for c in answer["connections"]],
+        )
         first = answer["connections"][0]
         self.assertEqual((1796195100000, 1796197800000, False), (first["departure"], first["arrival"], first["cancelled"]))
         walk, ride, _ = first["legs"]
-        self.assertEqual({"mode": "WALK", "from": None, "steps": [{"turn": "LEFT", "street": "Platz der Vereinten Nationen", "at": [7.112, 50.721],
-                                                                   "meters": 120.0}], "departureDelay": None, "meters": 250.0},
-                         {key: walk[key] for key in ("mode", "from", "steps", "departureDelay", "meters")})
+        self.assertEqual(
+            {
+                "mode": "WALK",
+                "from": None,
+                "steps": [{"turn": "LEFT", "street": "Platz der Vereinten Nationen", "at": [7.112, 50.721], "meters": 120.0}],
+                "departureDelay": None,
+                "meters": 250.0,
+            },
+            {key: walk[key] for key in ("mode", "from", "steps", "departureDelay", "meters")},
+        )
         self.assertNotIn("trip", walk)
-        self.assertEqual({"mode": "RAIL", "line": "RB26", "lineName": "Linie RB26", "headsign": "Köln Hbf",
-                          "from": {"name": "Bonn Hbf", "platform": "2", "id": "rv_de:05314:61101:1:2"},
-                          "to": {"name": "Köln Hbf", "platform": "7", "id": "rv_de:05315:11201:3:7"},
-                          "departureDelay": None, "arrivalDelay": None, "trip": "20261202_07:12_rv_RB26", "serviceDate": "2026-12-02",
-                          "stops": [{"name": "Brühl", "at": [6.9, 50.83], "arrival": 1796196240000, "live": False}]},
-                         {key: ride[key] for key in ("mode", "line", "lineName", "headsign", "from", "to", "departureDelay", "arrivalDelay",
-                                                     "trip", "serviceDate", "stops")})
+        self.assertEqual(
+            {
+                "mode": "RAIL",
+                "line": "RB26",
+                "lineName": "Linie RB26",
+                "headsign": "Köln Hbf",
+                "from": {"name": "Bonn Hbf", "platform": "2", "id": "rv_de:05314:61101:1:2"},
+                "to": {"name": "Köln Hbf", "platform": "7", "id": "rv_de:05315:11201:3:7"},
+                "departureDelay": None,
+                "arrivalDelay": None,
+                "trip": "20261202_07:12_rv_RB26",
+                "serviceDate": "2026-12-02",
+                "stops": [{"name": "Brühl", "at": [6.9, 50.83], "arrival": 1796196240000, "live": False}],
+            },
+            {
+                key: ride[key]
+                for key in (
+                    "mode",
+                    "line",
+                    "lineName",
+                    "headsign",
+                    "from",
+                    "to",
+                    "departureDelay",
+                    "arrivalDelay",
+                    "trip",
+                    "serviceDate",
+                    "stops",
+                )
+            },
+        )
         self.assertEqual([[7.0969, 50.7317], [6.98, 50.85], [6.9589, 50.943]], ride["coordinates"])
         self.assertGreater(ride["meters"], 20000)
         path, params = self.motis_requests[0]
-        self.assertEqual(("/api/v6/plan", "50.72,7.115", "50.958,6.973", "2026-12-02T07:00:00Z", "false", "OFF"),
-                         (path, params["fromPlace"], params["toPlace"], params["time"], params["arriveBy"], params["realtimeMode"]))
+        self.assertEqual(
+            ("/api/v6/plan", "50.72,7.115", "50.958,6.973", "2026-12-02T07:00:00Z", "false", "OFF"),
+            (path, params["fromPlace"], params["toPlace"], params["time"], params["arriveBy"], params["realtimeMode"]),
+        )
 
     def test_a_request_plans_with_the_release_it_started_with_while_activation_replaces_it(self):
-        """#326: the gateway reads the active release once per request. Activation switches the release under running requests;
+        """The gateway reads the active release once per request. Activation switches the release under running requests;
         whatever the release folder says meanwhile, a request keeps the area, timetable span and rental bicycles it started with."""
         self.manifest["rental"] = {"attribution": "Leihräder: nextbike, CC0 1.0"}
         self.post({**self.body, "bicycle": "rental"}, "/transit")
@@ -840,14 +1339,24 @@ class MotisTransitTest(GatewayTestCase):
         self.assertTrue(answer["connections"])
 
     def test_line_colours_from_the_timetable_reach_the_app_and_anything_else_is_left_out(self):
-        coloured = motis_ride("2026-12-02T07:05:00Z", "2026-12-02T07:50:00Z", BONN, KOELN, "RB48") | {"routeColor": "FF6418", "routeTextColor": "#000000"}
-        odd = motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:55:00Z", BONN, KOELN, "RE5") | {"routeColor": "rot", "routeTextColor": "12345"}
-        self.plans["OFF"] = [motis_itinerary("2026-12-02T07:05:00Z", "2026-12-02T07:50:00Z", [coloured]),
-                             motis_itinerary("2026-12-02T07:10:00Z", "2026-12-02T07:55:00Z", [odd])]
+        coloured = motis_ride("2026-12-02T07:05:00Z", "2026-12-02T07:50:00Z", BONN, KOELN, "RB48") | {
+            "routeColor": "FF6418",
+            "routeTextColor": "#000000",
+        }
+        odd = motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:55:00Z", BONN, KOELN, "RE5") | {
+            "routeColor": "rot",
+            "routeTextColor": "12345",
+        }
+        self.plans["OFF"] = [
+            motis_itinerary("2026-12-02T07:05:00Z", "2026-12-02T07:50:00Z", [coloured]),
+            motis_itinerary("2026-12-02T07:10:00Z", "2026-12-02T07:55:00Z", [odd]),
+        ]
         status, answer = self.post(self.body, "/transit")
         self.assertEqual(200, status)
-        self.assertEqual([("RB48", "#ff6418", "#000000"), ("RE5", None, None)],
-                         [(leg["line"], leg["color"], leg["textColor"]) for c in answer["connections"] for leg in c["legs"]])
+        self.assertEqual(
+            [("RB48", "#ff6418", "#000000"), ("RE5", None, None)],
+            [(leg["line"], leg["color"], leg["textColor"]) for c in answer["connections"] for leg in c["legs"]],
+        )
 
     def test_a_walk_has_no_line_colour(self):
         status, answer = self.post(self.body, "/transit")
@@ -855,15 +1364,44 @@ class MotisTransitTest(GatewayTestCase):
         self.assertNotIn("color", answer["connections"][0]["legs"][0])
 
     def test_a_transfer_walk_drawn_as_a_clear_detour_is_drawn_straight_between_the_stops(self):
-        """Measured at Bonn Hbf on 3.12.2026 (#313): gtfs.de puts the underground Stadtbahn on the DB station's point, MOTIS times the
+        """Measured at Bonn Hbf on 3.12.2026: gtfs.de puts the underground Stadtbahn on the DB station's point, MOTIS times the
         transfer to the ZOB with the station's 2 minutes but draws 526 m along the tracks to the Kaiserplatz and back."""
-        tram_stop = {"name": "Bonn Hbf", "stopId": "nv_1ku8", "parentId": "nv_babd", "lat": 50.73201, "lon": 7.097136, "level": 0.0,
-                     "vertexType": "TRANSIT"}
-        zob = {"name": "Bonn Hbf", "stopId": "nv_awz1", "parentId": "nv_babd", "lat": 50.73217, "lon": 7.099098, "level": 0.0,
-               "vertexType": "TRANSIT"}
+        tram_stop = {
+            "name": "Bonn Hbf",
+            "stopId": "nv_1ku8",
+            "parentId": "nv_babd",
+            "lat": 50.73201,
+            "lon": 7.097136,
+            "level": 0.0,
+            "vertexType": "TRANSIT",
+        }
+        zob = {
+            "name": "Bonn Hbf",
+            "stopId": "nv_awz1",
+            "parentId": "nv_babd",
+            "lat": 50.73217,
+            "lon": 7.099098,
+            "level": 0.0,
+            "vertexType": "TRANSIT",
+        }
         detour = [[7.09716, 50.73204], [7.100326, 50.731035], [7.100459, 50.731802], [7.099908, 50.73202], [7.099104, 50.732182]]
-        walk = motis_walk("2026-12-02T07:24:00Z", "2026-12-02T07:26:00Z", tram_stop, zob, [{"relativeDirection": "CONTINUE", "distance": 307.0,
-                          "fromLevel": 0, "toLevel": 0, "streetName": "", "area": False, "polyline": motis_line(detour[:2])}])
+        walk = motis_walk(
+            "2026-12-02T07:24:00Z",
+            "2026-12-02T07:26:00Z",
+            tram_stop,
+            zob,
+            [
+                {
+                    "relativeDirection": "CONTINUE",
+                    "distance": 307.0,
+                    "fromLevel": 0,
+                    "toLevel": 0,
+                    "streetName": "",
+                    "area": False,
+                    "polyline": motis_line(detour[:2]),
+                }
+            ],
+        )
         walk |= {"distance": 526.0, "legGeometry": motis_line(detour)}
         tram = motis_ride("2026-12-02T07:22:00Z", "2026-12-02T07:24:00Z", BONN, tram_stop, "18", mode="TRAM", trip="20261202_07:22_nv_18")
         bus = motis_ride("2026-12-02T07:26:00Z", "2026-12-02T07:43:00Z", zob, KOELN, "603", mode="BUS", trip="20261202_07:26_nv_603")
@@ -871,14 +1409,18 @@ class MotisTransitTest(GatewayTestCase):
         status, answer = self.post(self.body, "/transit")
         self.assertEqual(200, status)
         transfer = answer["connections"][0]["legs"][1]
-        self.assertEqual(("WALK", [[7.097136, 50.73201], [7.099098, 50.73217]], 139.0, []),
-                         (transfer["mode"], transfer["coordinates"], transfer["meters"], transfer["steps"]))
+        self.assertEqual(
+            ("WALK", [[7.097136, 50.73201], [7.099098, 50.73217]], 139.0, []),
+            (transfer["mode"], transfer["coordinates"], transfer["meters"], transfer["steps"]),
+        )
         self.assertEqual((1796196240000, 1796196360000), (transfer["departure"], transfer["arrival"]))
         # A way through the station that is longer than the straight line but no detour stays as MOTIS found it, and so do the walks
         # to the first and from the last stop, however long.
         walk |= {"distance": 330.0}
         status, answer = self.post(self.body, "/transit")
-        self.assertEqual((detour, 330.0), (answer["connections"][0]["legs"][1]["coordinates"], answer["connections"][0]["legs"][1]["meters"]))
+        self.assertEqual(
+            (detour, 330.0), (answer["connections"][0]["legs"][1]["coordinates"], answer["connections"][0]["legs"][1]["meters"])
+        )
         self.plans["OFF"] = [self.fast]
         self.fast["legs"][0] |= {"distance": 5000.0}
         status, answer = self.post(self.body, "/transit")
@@ -886,36 +1428,62 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual(1, len(answer["connections"][0]["legs"][0]["steps"]))
 
     def test_a_train_says_whether_it_is_long_distance_regional_or_s_bahn_and_other_rides_do_not(self):
-        named = [("", "LONG_DISTANCE"), ("ICE 42", "REGIONAL_RAIL"), ("IC 55", "REGIONAL_RAIL"), ("RE5", "REGIONAL_RAIL"), ("S12", "REGIONAL_RAIL"),
-                 ("S 8", "REGIONAL_RAIL"), ("RE5", "SUBURBAN"), ("SB25", "BUS"), ("SEV", "REGIONAL_RAIL")]
-        at = lambda minute: f"2026-12-02T07:{minute:02d}:00Z"
+        named = [
+            ("", "LONG_DISTANCE"),
+            ("ICE 42", "REGIONAL_RAIL"),
+            ("IC 55", "REGIONAL_RAIL"),
+            ("RE5", "REGIONAL_RAIL"),
+            ("S12", "REGIONAL_RAIL"),
+            ("S 8", "REGIONAL_RAIL"),
+            ("RE5", "SUBURBAN"),
+            ("SB25", "BUS"),
+            ("SEV", "REGIONAL_RAIL"),
+        ]
+
+        def at(minute):
+            return f"2026-12-02T07:{minute:02d}:00Z"
+
         rides = [motis_ride(at(5 * i), at(5 * i + 4), BONN, KOELN, line, mode=mode) for i, (line, mode) in enumerate(named)]
         self.plans["OFF"] = [motis_itinerary(at(0), at(44), rides, transfers=len(rides) - 1)]
         status, answer = self.post(self.body, "/transit")
         self.assertEqual(200, status)
         legs = answer["connections"][0]["legs"]
-        self.assertEqual(["LONG_DISTANCE", "LONG_DISTANCE", "LONG_DISTANCE", "REGIONAL", "SUBURBAN", "SUBURBAN", "SUBURBAN", None, "REGIONAL"],
-                         [leg.get("service") for leg in legs])
+        self.assertEqual(
+            ["LONG_DISTANCE", "LONG_DISTANCE", "LONG_DISTANCE", "REGIONAL", "SUBURBAN", "SUBURBAN", "SUBURBAN", None, "REGIONAL"],
+            [leg.get("service") for leg in legs],
+        )
         self.assertNotIn("service", legs[7])
 
     def test_latest_arrival_keeps_the_last_three_and_local_time_follows_summer_time(self):
         self.body |= {"arriveBy": True, "date": "2026-12-03"}
-        extra = [motis_itinerary(f"2026-12-03T0{h}:00:00Z", f"2026-12-03T0{h}:30:00Z", [
-            motis_ride(f"2026-12-03T0{h}:00:00Z", f"2026-12-03T0{h}:30:00Z", BONN, KOELN, f"RE{h}")]) for h in range(4, 8)]
+        extra = [
+            motis_itinerary(
+                f"2026-12-03T0{h}:00:00Z",
+                f"2026-12-03T0{h}:30:00Z",
+                [motis_ride(f"2026-12-03T0{h}:00:00Z", f"2026-12-03T0{h}:30:00Z", BONN, KOELN, f"RE{h}")],
+            )
+            for h in range(4, 8)
+        ]
         self.plans["OFF"] = extra
-        status, answer = self.post(self.body, "/transit")
+        _status, answer = self.post(self.body, "/transit")
         self.assertEqual(["RE5", "RE6", "RE7"], [c["legs"][0]["line"] for c in answer["connections"]])
         self.assertEqual("true", self.motis_requests[0][1]["arriveBy"])
         self.assertEqual("2026-12-03T07:00:00Z", self.motis_requests[0][1]["time"])
         self.assertEqual("2026-07-01T06:00:00Z", motis.motis_time("2026-07-01", "08:00"))
 
     def test_regional_only_leaves_long_distance_trains_out_of_motis_search_also_for_bike_and_ride(self):
-        status = lambda: json.load(urllib.request.urlopen(self.base + "/status"))["release"]["regionalOnly"]
+        def status():
+            return json.load(urllib.request.urlopen(self.base + "/status"))["release"]["regionalOnly"]
+
         # gtfs.de marks no train as long distance; a release whose build did not mark them cannot leave them out.
         self.assertFalse(status())
         self.assertEqual((422, {"error": "regional_unavailable"}), self.post({**self.body, "regionalOnly": True}, "/transit"))
         self.assertEqual([], self.motis_requests)
-        self.manifest["timetable"]["feeds"] = {"fv": {"longDistanceRoutes": 103}, "rv": {"longDistanceRoutes": 50}, "nv": {"longDistanceRoutes": 0}}
+        self.manifest["timetable"]["feeds"] = {
+            "fv": {"longDistanceRoutes": 103},
+            "rv": {"longDistanceRoutes": 50},
+            "nv": {"longDistanceRoutes": 0},
+        }
         self.assertTrue(status())
         self.assertEqual(200, self.post({**self.body, "regionalOnly": True}, "/transit")[0])
         self.post({**self.body, "regionalOnly": True, "bicycle": "park"}, "/transit")
@@ -925,15 +1493,19 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual("BIKE", self.motis_requests[1][1]["preTransitModes"])
         # Every transit mode the gateway itself knows from MOTIS but the long-distance ones, so no local ride drops out.
         long_distance = {"HIGHSPEED_RAIL", "LONG_DISTANCE", "NIGHT_RAIL", "COACH", "RAIL", "TRANSIT", "AIRPLANE"}
-        self.assertEqual(set(motis.MOTIS_MODES) - long_distance - {"WALK", "BIKE", "RENTAL"}, set(motis.REGIONAL_MODES.split(",")) - {"OTHER"})
+        self.assertEqual(
+            set(motis.MOTIS_MODES) - long_distance - {"WALK", "BIKE", "RENTAL"}, set(motis.REGIONAL_MODES.split(",")) - {"OTHER"}
+        )
         for wrong in ("true", 1, None):
             self.assertEqual((400, {"error": "invalid_request"}), self.post({**self.body, "regionalOnly": wrong}, "/transit"))
 
     def test_area_and_timetable_span_come_from_the_manifest_and_failures_stay_generic(self):
         vienna = {**self.body, "destination": {"lat": 48.2, "lon": 16.37}}
         self.assertEqual((422, {"error": "outside_area", "points": ["destination"], "area": "Deutschland"}), self.post(vienna, "/transit"))
-        self.assertEqual((422, {"error": "outside_schedule", "serviceDays": ["2026-11-21", "2026-12-21"]}),
-                         self.post({**self.body, "date": "2027-03-03"}, "/transit"))
+        self.assertEqual(
+            (422, {"error": "outside_schedule", "serviceDays": ["2026-11-21", "2026-12-21"]}),
+            self.post({**self.body, "date": "2027-03-03"}, "/transit"),
+        )
         self.assertEqual([], self.motis_requests)
         self.plans["OFF"] = []
         self.assertEqual((422, {"error": "no_connection"}), self.post(self.body, "/transit"))
@@ -944,17 +1516,28 @@ class MotisTransitTest(GatewayTestCase):
 
     def test_live_delays_and_cancelled_trips_shown_next_to_the_running_ones(self):
         self.realtime_status = {"fresh": True}
-        delayed = motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26",
-                             live={"start": "2026-12-02T07:15:00Z", "end": "2026-12-02T07:44:00Z"}, stops=[BRUEHL])
-        cancelled = motis_ride("2026-12-02T07:20:00Z", "2026-12-02T07:48:00Z", BONN, KOELN, "RE5", trip="20261202_07:20_rv_RE5",
-                               live={}, cancelled=True)
+        delayed = motis_ride(
+            "2026-12-02T07:12:00Z",
+            "2026-12-02T07:42:00Z",
+            BONN,
+            KOELN,
+            "RB26",
+            live={"start": "2026-12-02T07:15:00Z", "end": "2026-12-02T07:44:00Z"},
+            stops=[BRUEHL],
+        )
+        cancelled = motis_ride(
+            "2026-12-02T07:20:00Z", "2026-12-02T07:48:00Z", BONN, KOELN, "RE5", trip="20261202_07:20_rv_RE5", live={}, cancelled=True
+        )
         running = motis_itinerary("2026-12-02T07:15:00Z", "2026-12-02T07:44:00Z", [delayed])
-        self.plans = {"REALTIME_ANNOTATION_ONLY": [motis_itinerary("2026-12-02T07:20:00Z", "2026-12-02T07:48:00Z", [cancelled]), running,
-                                                   self.later],
-                      "REALTIME": [running, self.later]}
-        status, answer = self.post(self.body, "/transit")
+        self.plans = {
+            "REALTIME_ANNOTATION_ONLY": [motis_itinerary("2026-12-02T07:20:00Z", "2026-12-02T07:48:00Z", [cancelled]), running, self.later],
+            "REALTIME": [running, self.later],
+        }
+        _status, answer = self.post(self.body, "/transit")
         self.assertEqual("realtime", answer["schedule"])
-        self.assertEqual([("RB26", False), ("RE5", True), (None, False)], [(c["legs"][0]["line"], c["cancelled"]) for c in answer["connections"]])
+        self.assertEqual(
+            [("RB26", False), ("RE5", True), (None, False)], [(c["legs"][0]["line"], c["cancelled"]) for c in answer["connections"]]
+        )
         ride = answer["connections"][0]["legs"][0]
         self.assertEqual((180, 120), (ride["departureDelay"], ride["arrivalDelay"]))
         self.assertEqual([{"name": "Brühl", "at": [6.9, 50.83], "arrival": 1796196300000, "live": True}], ride["stops"])
@@ -964,30 +1547,59 @@ class MotisTransitTest(GatewayTestCase):
         """Annotated, MOTIS keeps the planned times on the connection while the ride is late; what the app shows comes from the running
         timetable. Planned, the IC arrives first; running 26 minutes late, the RB26 is faster and the IC is listed after it."""
         self.realtime_status = {"fresh": True}
-        ic = lambda live: motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:31:00Z", BONN, KOELN, "", mode="LONG_DISTANCE",
-                                     trip="20261202_07:10_fv_IC55", live=live)
+
+        def ic(live):
+            return motis_ride(
+                "2026-12-02T07:10:00Z",
+                "2026-12-02T07:31:00Z",
+                BONN,
+                KOELN,
+                "",
+                mode="LONG_DISTANCE",
+                trip="20261202_07:10_fv_IC55",
+                live=live,
+            )
+
         rb = motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26", live={})
         late = {"start": "2026-12-02T07:36:00Z", "end": "2026-12-02T07:56:00Z"}
-        self.plans = {"REALTIME_ANNOTATION_ONLY": [motis_itinerary("2026-12-02T07:10:00Z", "2026-12-02T07:31:00Z", [ic(late)]),
-                                                   motis_itinerary("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", [rb])],
-                      "REALTIME": [motis_itinerary("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", [rb]),
-                                   motis_itinerary("2026-12-02T07:36:00Z", "2026-12-02T07:56:00Z", [ic(late)])]}
+        self.plans = {
+            "REALTIME_ANNOTATION_ONLY": [
+                motis_itinerary("2026-12-02T07:10:00Z", "2026-12-02T07:31:00Z", [ic(late)]),
+                motis_itinerary("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", [rb]),
+            ],
+            "REALTIME": [
+                motis_itinerary("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", [rb]),
+                motis_itinerary("2026-12-02T07:36:00Z", "2026-12-02T07:56:00Z", [ic(late)]),
+            ],
+        }
         status, answer = self.post(self.body, "/transit")
         self.assertEqual(200, status)
-        shown = [(c["legs"][0]["line"] or c["legs"][0]["tripName"], c["departure"], c["arrival"], c["legs"][0]["departureDelay"])
-                 for c in answer["connections"]]
+        shown = [
+            (c["legs"][0]["line"] or c["legs"][0]["tripName"], c["departure"], c["arrival"], c["legs"][0]["departureDelay"])
+            for c in answer["connections"]
+        ]
         self.assertEqual([("RB26", 1796195520000, 1796197320000, 0), ("ICE 512", 1796196960000, 1796198160000, 1560)], shown)
         self.assertFalse(any(c["cancelled"] for c in answer["connections"]))
 
     def test_bike_and_ride_asks_motis_to_cycle_to_the_first_stop_and_keeps_the_limits(self):
         cycled = {**motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:12:00Z", START, BONN), "mode": "BIKE", "distance": 3200.0}
-        self.plans["OFF"] = [motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:50:00Z", [
-            cycled, motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26"),
-            motis_walk("2026-12-02T07:42:00Z", "2026-12-02T07:50:00Z", KOELN, END)])]
+        self.plans["OFF"] = [
+            motis_itinerary(
+                "2026-12-02T07:00:00Z",
+                "2026-12-02T07:50:00Z",
+                [
+                    cycled,
+                    motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26"),
+                    motis_walk("2026-12-02T07:42:00Z", "2026-12-02T07:50:00Z", KOELN, END),
+                ],
+            )
+        ]
         status, answer = self.post({**self.body, "bicycle": "park"}, "/transit")
         self.assertEqual(200, status)
         bicycle, ride, walk = answer["connections"][0]["legs"]
-        self.assertEqual(("BICYCLE", "Bonn Hbf", 3200.0, None), (bicycle["mode"], bicycle["to"]["name"], bicycle["meters"], bicycle["departureDelay"]))
+        self.assertEqual(
+            ("BICYCLE", "Bonn Hbf", 3200.0, None), (bicycle["mode"], bicycle["to"]["name"], bicycle["meters"], bicycle["departureDelay"])
+        )
         self.assertNotIn("trip", bicycle)
         self.assertEqual(("RAIL", "WALK"), (ride["mode"], walk["mode"]))
         params = self.motis_requests[-1][1]
@@ -999,25 +1611,47 @@ class MotisTransitTest(GatewayTestCase):
         asked = len(self.motis_requests)
         vienna = {**self.body, "bicycle": "park", "destination": {"lat": 48.2, "lon": 16.37}}
         self.assertEqual((422, {"error": "outside_area", "points": ["destination"], "area": "Deutschland"}), self.post(vienna, "/transit"))
-        self.assertEqual((422, {"error": "outside_schedule", "serviceDays": ["2026-11-21", "2026-12-21"]}),
-                         self.post({**self.body, "bicycle": "park", "date": "2027-03-03"}, "/transit"))
+        self.assertEqual(
+            (422, {"error": "outside_schedule", "serviceDays": ["2026-11-21", "2026-12-21"]}),
+            self.post({**self.body, "bicycle": "park", "date": "2027-03-03"}, "/transit"),
+        )
         self.assertEqual(asked, len(self.motis_requests))
         self.plans["OFF"] = []
         self.assertEqual((422, {"error": "no_connection"}), self.post({**self.body, "bicycle": "park"}, "/transit"))
 
     def test_bike_and_ride_leaves_out_connections_that_take_longer_than_cycling_the_whole_way(self):
-        """Köln Neustadt-Süd → Hbf (#137): 350 m by bicycle, the 12 north and the 16 back took longer than cycling there."""
+        """Köln Neustadt-Süd → Hbf: 350 m by bicycle, the 12 north and the 16 back took longer than cycling there."""
+
         def cycled(start, end, meters):
             return {**motis_walk(start, end, START, END), "mode": "BIKE", "distance": meters}
+
         def bike_and_ride(start, end):
-            return motis_itinerary(start, end, [{**motis_walk(start, "2026-12-02T07:05:00Z", START, BONN), "mode": "BIKE"},
-                                                motis_ride("2026-12-02T07:05:00Z", end, BONN, KOELN, "RB26")])
-        quick, slow, slower = (bike_and_ride("2026-12-02T07:00:00Z", "2026-12-02T07:29:00Z"),
-                               bike_and_ride("2026-12-02T07:00:00Z", "2026-12-02T07:30:00Z"),
-                               bike_and_ride("2026-12-02T07:00:00Z", "2026-12-02T07:45:00Z"))
-        whole_way = [motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:40:00Z", [cycled("2026-12-02T07:00:00Z", "2026-12-02T07:40:00Z", 9100.4)]),
-                     motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:30:00Z", [cycled("2026-12-02T07:00:00Z", "2026-12-02T07:30:00Z", 9800.0)]),
-                     {"legs": "kaputt"}, motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:20:00Z", [motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:20:00Z", START, END)])]
+            return motis_itinerary(
+                start,
+                end,
+                [
+                    {**motis_walk(start, "2026-12-02T07:05:00Z", START, BONN), "mode": "BIKE"},
+                    motis_ride("2026-12-02T07:05:00Z", end, BONN, KOELN, "RB26"),
+                ],
+            )
+
+        quick, slow, slower = (
+            bike_and_ride("2026-12-02T07:00:00Z", "2026-12-02T07:29:00Z"),
+            bike_and_ride("2026-12-02T07:00:00Z", "2026-12-02T07:30:00Z"),
+            bike_and_ride("2026-12-02T07:00:00Z", "2026-12-02T07:45:00Z"),
+        )
+        whole_way = [
+            motis_itinerary(
+                "2026-12-02T07:00:00Z", "2026-12-02T07:40:00Z", [cycled("2026-12-02T07:00:00Z", "2026-12-02T07:40:00Z", 9100.4)]
+            ),
+            motis_itinerary(
+                "2026-12-02T07:00:00Z", "2026-12-02T07:30:00Z", [cycled("2026-12-02T07:00:00Z", "2026-12-02T07:30:00Z", 9800.0)]
+            ),
+            {"legs": "kaputt"},
+            motis_itinerary(
+                "2026-12-02T07:00:00Z", "2026-12-02T07:20:00Z", [motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:20:00Z", START, END)]
+            ),
+        ]
         self.motis_answer = lambda path, params: (200, {"itineraries": self.plans[params["realtimeMode"]], "direct": whole_way})
         self.plans["OFF"] = [quick, slow, slower]
         status, answer = self.post({**self.body, "bicycle": "park"}, "/transit")
@@ -1027,11 +1661,16 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual("BIKE", self.motis_requests[-1][1]["directModes"])
         # Nothing quicker than the bicycle: the app can say so instead of "no connection".
         self.plans["OFF"] = [slow, slower]
-        self.assertEqual((422, {"error": "cycling_faster", "cycling": {"seconds": 1800, "meters": 9800}}),
-                         self.post({**self.body, "bicycle": "park"}, "/transit"))
+        self.assertEqual(
+            (422, {"error": "cycling_faster", "cycling": {"seconds": 1800, "meters": 9800}}),
+            self.post({**self.body, "bicycle": "park"}, "/transit"),
+        )
         # Live, the cancelled ones that take longer are not listed either.
         self.realtime_status = {"fresh": True}
-        self.plans |= {"REALTIME": [quick], "REALTIME_ANNOTATION_ONLY": [quick, {**slow, "legs": [slow["legs"][0], {**slow["legs"][1], "cancelled": True}]}]}
+        self.plans |= {
+            "REALTIME": [quick],
+            "REALTIME_ANNOTATION_ONLY": [quick, {**slow, "legs": [slow["legs"][0], {**slow["legs"][1], "cancelled": True}]}],
+        }
         status, answer = self.post({**self.body, "bicycle": "park"}, "/transit")
         self.assertEqual([(1796196540000, False)], [(c["arrival"], c["cancelled"]) for c in answer["connections"]])
         # Without the bicycle MOTIS plans no ride by bicycle and nothing is left out.
@@ -1045,41 +1684,81 @@ class MotisTransitTest(GatewayTestCase):
         self.manifest["rental"] = {"providers": ["nextbike"], "attribution": "Leihräder: nextbike, CC0 1.0"}
 
     def test_rental_bicycles_take_the_rider_to_the_first_stop_and_from_the_last_one(self):
-        """#78: MOTIS picks the rental bicycle up at a station and leaves it at another one; the app gets a bicycle leg with its rental."""
+        """MOTIS picks the rental bicycle up at a station and leaves it at another one; the app gets a bicycle leg with its rental."""
         self.rental_release()
         station = {"name": "KVB Hauptverwaltung", "lat": 50.9388, "lon": 6.9063, "vertexType": "BIKESHARE"}
-        rented = {**motis_walk("2026-12-02T07:03:00Z", "2026-12-02T07:10:00Z", station, BONN), "mode": "RENTAL", "distance": 1900.0,
-                  "rental": {"providerId": "nextbike:nextbike_kg", "providerGroupId": "nextbike:nextbike_kg", "systemId": "nextbike_kg",
-                             "systemName": "KVB Rad", "url": "https://www.kvb-rad.de/", "fromStationName": "KVB Hauptverwaltung",
-                             "toStationName": "Bonn Hbf Süd", "rentalUriAndroid": "https://app.nextbike.net/station?id=430479",
-                             "rentalUriWeb": "https://nxtb.it/p/430479", "formFactor": "BICYCLE", "propulsionType": "HUMAN",
-                             "returnConstraint": "ANY_STATION"}}
-        self.plans["OFF"] = [motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:50:00Z", [
-            motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:03:00Z", START, station), rented,
-            motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26"),
-            motis_walk("2026-12-02T07:42:00Z", "2026-12-02T07:50:00Z", KOELN, END)])]
+        rented = {
+            **motis_walk("2026-12-02T07:03:00Z", "2026-12-02T07:10:00Z", station, BONN),
+            "mode": "RENTAL",
+            "distance": 1900.0,
+            "rental": {
+                "providerId": "nextbike:nextbike_kg",
+                "providerGroupId": "nextbike:nextbike_kg",
+                "systemId": "nextbike_kg",
+                "systemName": "KVB Rad",
+                "url": "https://www.kvb-rad.de/",
+                "fromStationName": "KVB Hauptverwaltung",
+                "toStationName": "Bonn Hbf Süd",
+                "rentalUriAndroid": "https://app.nextbike.net/station?id=430479",
+                "rentalUriWeb": "https://nxtb.it/p/430479",
+                "formFactor": "BICYCLE",
+                "propulsionType": "HUMAN",
+                "returnConstraint": "ANY_STATION",
+            },
+        }
+        self.plans["OFF"] = [
+            motis_itinerary(
+                "2026-12-02T07:00:00Z",
+                "2026-12-02T07:50:00Z",
+                [
+                    motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:03:00Z", START, station),
+                    rented,
+                    motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26"),
+                    motis_walk("2026-12-02T07:42:00Z", "2026-12-02T07:50:00Z", KOELN, END),
+                ],
+            )
+        ]
         status, answer = self.post({**self.body, "bicycle": "rental"}, "/transit")
         self.assertEqual(200, status)
         walk, bicycle, ride, _ = answer["connections"][0]["legs"]
-        self.assertEqual(("WALK", None, "BICYCLE", 1900.0, "RAIL"), (walk["mode"], walk.get("rental"), bicycle["mode"], bicycle["meters"], ride["mode"]))
-        self.assertEqual({"system": "KVB Rad", "pickUp": "KVB Hauptverwaltung", "dropOff": "Bonn Hbf Süd", "electric": False, "returnTo": "station",
-                          "link": "https://nxtb.it/p/430479"}, bicycle["rental"])
+        self.assertEqual(
+            ("WALK", None, "BICYCLE", 1900.0, "RAIL"), (walk["mode"], walk.get("rental"), bicycle["mode"], bicycle["meters"], ride["mode"])
+        )
+        self.assertEqual(
+            {
+                "system": "KVB Rad",
+                "pickUp": "KVB Hauptverwaltung",
+                "dropOff": "Bonn Hbf Süd",
+                "electric": False,
+                "returnTo": "station",
+                "link": "https://nxtb.it/p/430479",
+            },
+            bicycle["rental"],
+        )
         self.assertNotIn("trip", bicycle)
         self.assertNotIn("rental", ride)
-        # Asked once with the rental bicycle at the start and once at the destination (#196); both answered the same here, and the
+        # Asked once with the rental bicycle at the start and once at the destination; both answered the same here, and the
         # connection is listed once.
         self.assertEqual(1, len(answer["connections"]))
         plans = [params for path, params in self.motis_requests if path == "/api/v6/plan"]
-        self.assertEqual([("WALK", "WALK,RENTAL"), ("WALK,RENTAL", "WALK")], sorted((p["preTransitModes"], p["postTransitModes"]) for p in plans))
+        self.assertEqual(
+            [("WALK", "WALK,RENTAL"), ("WALK,RENTAL", "WALK")], sorted((p["preTransitModes"], p["postTransitModes"]) for p in plans)
+        )
         for params in plans:
-            self.assertEqual(("BICYCLE", "BICYCLE", "1200", "1200"),
-                             (params["preTransitRentalFormFactors"], params["postTransitRentalFormFactors"], params["maxPreTransitTime"],
-                              params["maxPostTransitTime"]))
-        # Bonn to Köln is too far for the whole way by rental bicycle within MOTIS' 30 minutes, so it is not asked (#269).
+            self.assertEqual(
+                ("BICYCLE", "BICYCLE", "1200", "1200"),
+                (
+                    params["preTransitRentalFormFactors"],
+                    params["postTransitRentalFormFactors"],
+                    params["maxPreTransitTime"],
+                    params["maxPostTransitTime"],
+                ),
+            )
+        # Bonn to Köln is too far for the whole way by rental bicycle within MOTIS' 30 minutes, so it is not asked.
         self.assertFalse(any("directModes" in p for p in plans))
 
     def test_a_rental_bicycle_and_a_ride_no_quicker_than_the_rental_bicycle_alone_are_no_offer(self):
-        """#269 (Bonn, 2.12.2026): a 19-minute rental ride to a stop past the destination, a minute by bus and a walk back took 26
+        """Bonn, 2.12.2026: a 19-minute rental ride to a stop past the destination, a minute by bus and a walk back took 26
         minutes, while the rental bicycle alone took 19. Such connections are left out and the ride with the rental bicycle alone
         comes along; a connection with a rental bicycle that is quicker than it stays."""
         self.rental_release()
@@ -1088,42 +1767,98 @@ class MotisTransitTest(GatewayTestCase):
         ziegelei = {"name": "Bonn Lengsdorf An der Ziegelei", "lat": 50.709, "lon": 7.071, "stopId": "nv_2"}
 
         def rented(start, end, frm, to):
-            return {**motis_walk(start, end, frm, to), "mode": "RENTAL", "distance": 4400.0,
-                    "rental": {"systemName": "welo", "formFactor": "BICYCLE", "propulsionType": "HUMAN", "returnConstraint": "NONE"}}
-        detour = motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:26:00Z", [
-            motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:01:00Z", START, bike), rented("2026-12-02T07:01:00Z", "2026-12-02T07:19:00Z", bike, friedhof),
-            motis_ride("2026-12-02T07:20:00Z", "2026-12-02T07:21:00Z", friedhof, ziegelei, "630", mode="BUS", trip="20261202_630"),
-            motis_walk("2026-12-02T07:21:00Z", "2026-12-02T07:26:00Z", ziegelei, END)])
-        same = motis_itinerary("2026-12-02T07:05:00Z", "2026-12-02T07:24:00Z", [
-            motis_walk("2026-12-02T07:05:00Z", "2026-12-02T07:10:00Z", START, BONN),
-            motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:12:00Z", BONN, friedhof, "602", mode="BUS", trip="20261202_602"),
-            rented("2026-12-02T07:12:00Z", "2026-12-02T07:24:00Z", friedhof, END)])
-        quick = motis_itinerary("2026-12-02T07:10:00Z", "2026-12-02T07:24:00Z", [
-            motis_walk("2026-12-02T07:10:00Z", "2026-12-02T07:11:00Z", START, bike), rented("2026-12-02T07:11:00Z", "2026-12-02T07:15:00Z", bike, BONN),
-            motis_ride("2026-12-02T07:16:00Z", "2026-12-02T07:21:00Z", BONN, KOELN, "RB26"), motis_walk("2026-12-02T07:21:00Z", "2026-12-02T07:24:00Z", KOELN, END)])
-        alone = motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:19:00Z", [
-            motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:01:00Z", START, bike), rented("2026-12-02T07:01:00Z", "2026-12-02T07:18:00Z", bike, END),
-            motis_walk("2026-12-02T07:18:00Z", "2026-12-02T07:19:00Z", END, END)])
-        on_foot = motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:16:00Z", [motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:16:00Z", START, END)])
+            return {
+                **motis_walk(start, end, frm, to),
+                "mode": "RENTAL",
+                "distance": 4400.0,
+                "rental": {"systemName": "welo", "formFactor": "BICYCLE", "propulsionType": "HUMAN", "returnConstraint": "NONE"},
+            }
+
+        detour = motis_itinerary(
+            "2026-12-02T07:00:00Z",
+            "2026-12-02T07:26:00Z",
+            [
+                motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:01:00Z", START, bike),
+                rented("2026-12-02T07:01:00Z", "2026-12-02T07:19:00Z", bike, friedhof),
+                motis_ride("2026-12-02T07:20:00Z", "2026-12-02T07:21:00Z", friedhof, ziegelei, "630", mode="BUS", trip="20261202_630"),
+                motis_walk("2026-12-02T07:21:00Z", "2026-12-02T07:26:00Z", ziegelei, END),
+            ],
+        )
+        same = motis_itinerary(
+            "2026-12-02T07:05:00Z",
+            "2026-12-02T07:24:00Z",
+            [
+                motis_walk("2026-12-02T07:05:00Z", "2026-12-02T07:10:00Z", START, BONN),
+                motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:12:00Z", BONN, friedhof, "602", mode="BUS", trip="20261202_602"),
+                rented("2026-12-02T07:12:00Z", "2026-12-02T07:24:00Z", friedhof, END),
+            ],
+        )
+        quick = motis_itinerary(
+            "2026-12-02T07:10:00Z",
+            "2026-12-02T07:24:00Z",
+            [
+                motis_walk("2026-12-02T07:10:00Z", "2026-12-02T07:11:00Z", START, bike),
+                rented("2026-12-02T07:11:00Z", "2026-12-02T07:15:00Z", bike, BONN),
+                motis_ride("2026-12-02T07:16:00Z", "2026-12-02T07:21:00Z", BONN, KOELN, "RB26"),
+                motis_walk("2026-12-02T07:21:00Z", "2026-12-02T07:24:00Z", KOELN, END),
+            ],
+        )
+        alone = motis_itinerary(
+            "2026-12-02T07:00:00Z",
+            "2026-12-02T07:19:00Z",
+            [
+                motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:01:00Z", START, bike),
+                rented("2026-12-02T07:01:00Z", "2026-12-02T07:18:00Z", bike, END),
+                motis_walk("2026-12-02T07:18:00Z", "2026-12-02T07:19:00Z", END, END),
+            ],
+        )
+        on_foot = motis_itinerary(
+            "2026-12-02T07:00:00Z", "2026-12-02T07:16:00Z", [motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:16:00Z", START, END)]
+        )
         slower_alone = {**alone, "endTime": "2026-12-02T07:30:00Z"}
 
         def answer(path, params):
             if params.get("directModes") == "RENTAL":
                 # MOTIS also plans on foot to the stops there; those connections are already in the list on foot.
-                return 200, {"itineraries": [motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:30:00Z", [
-                    motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:10:00Z", START, BONN),
-                    motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:25:00Z", BONN, KOELN, "RE5"),
-                    motis_walk("2026-12-02T07:25:00Z", "2026-12-02T07:30:00Z", KOELN, END)])], "direct": [slower_alone, on_foot, alone]}
+                return 200, {
+                    "itineraries": [
+                        motis_itinerary(
+                            "2026-12-02T07:00:00Z",
+                            "2026-12-02T07:30:00Z",
+                            [
+                                motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:10:00Z", START, BONN),
+                                motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:25:00Z", BONN, KOELN, "RE5"),
+                                motis_walk("2026-12-02T07:25:00Z", "2026-12-02T07:30:00Z", KOELN, END),
+                            ],
+                        )
+                    ],
+                    "direct": [slower_alone, on_foot, alone],
+                }
             return 200, {"itineraries": [detour, quick] if params["preTransitModes"] == "WALK,RENTAL" else [same], "direct": []}
+
         self.motis_answer = answer
         # 4 km apart, as in Bonn.
         near = {**self.body, "destination": {"lat": 50.70, "lon": 7.07}, "bicycle": "rental"}
         status, answer = self.post(near, "/transit")
         self.assertEqual(200, status)
         plans = [params for path, params in self.motis_requests if path == "/api/v6/plan"]
-        self.assertEqual([("WALK", "WALK", "RENTAL", "BICYCLE", "1800"), ("WALK", "WALK,RENTAL", None, None, None), ("WALK,RENTAL", "WALK", None, None, None)],
-                         sorted((p["preTransitModes"], p["postTransitModes"], p.get("directModes"), p.get("directRentalFormFactors"), p.get("maxDirectTime"))
-                                for p in plans))
+        self.assertEqual(
+            [
+                ("WALK", "WALK", "RENTAL", "BICYCLE", "1800"),
+                ("WALK", "WALK,RENTAL", None, None, None),
+                ("WALK,RENTAL", "WALK", None, None, None),
+            ],
+            sorted(
+                (
+                    p["preTransitModes"],
+                    p["postTransitModes"],
+                    p.get("directModes"),
+                    p.get("directRentalFormFactors"),
+                    p.get("maxDirectTime"),
+                )
+                for p in plans
+            ),
+        )
         shown = [[(leg["mode"], leg["line"]) for leg in c["legs"] if leg["mode"] != "WALK"] for c in answer["connections"]]
         # The 26- and the 19-minute connections with a bus are no quicker than 19 minutes by rental bicycle; the way on foot is not
         # a rental offer; the quickest ride with the rental bicycle alone comes along beside the quicker connection with the RB26.
@@ -1132,32 +1867,53 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual((1796194800000, 1796195940000), (alone_shown["departure"], alone_shown["arrival"]))
         self.assertEqual("welo", alone_shown["legs"][1]["rental"]["system"])
         # Without a ride by rental bicycle alone nothing is left out.
-        self.motis_answer = lambda path, params: (200, {"itineraries": [detour] if params["preTransitModes"] == "WALK,RENTAL" else [], "direct": [on_foot]})
+        self.motis_answer = lambda path, params: (
+            200,
+            {"itineraries": [detour] if params["preTransitModes"] == "WALK,RENTAL" else [], "direct": [on_foot]},
+        )
         status, answer = self.post(near, "/transit")
-        self.assertEqual((200, [["BICYCLE", "BUS"]]), (status, [[leg["mode"] for leg in c["legs"] if leg["mode"] != "WALK"] for c in answer["connections"]]))
+        self.assertEqual(
+            (200, [["BICYCLE", "BUS"]]),
+            (status, [[leg["mode"] for leg in c["legs"] if leg["mode"] != "WALK"] for c in answer["connections"]]),
+        )
 
     def test_with_live_data_rental_bicycles_are_asked_for_once_as_the_timetable_runs(self):
-        """With rentals MOTIS takes seconds (#78: median 3.7 s); the suggestion needs no cancelled trips, the list on foot shows them."""
+        """With rentals MOTIS takes seconds (median 3.7 s); the suggestion needs no cancelled trips, the list on foot shows them."""
         self.rental_release()
         self.realtime_status = {"fresh": True}
-        self.plans["REALTIME"] = [motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:40:00Z", [
-            motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:05:00Z", START, BONN),
-            motis_ride("2026-12-02T07:05:00Z", "2026-12-02T07:35:00Z", BONN, KOELN, "RB26"),
-            motis_walk("2026-12-02T07:35:00Z", "2026-12-02T07:40:00Z", KOELN, END)])]
+        self.plans["REALTIME"] = [
+            motis_itinerary(
+                "2026-12-02T07:00:00Z",
+                "2026-12-02T07:40:00Z",
+                [
+                    motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:05:00Z", START, BONN),
+                    motis_ride("2026-12-02T07:05:00Z", "2026-12-02T07:35:00Z", BONN, KOELN, "RB26"),
+                    motis_walk("2026-12-02T07:35:00Z", "2026-12-02T07:40:00Z", KOELN, END),
+                ],
+            )
+        ]
         status, answer = self.post({**self.body, "bicycle": "rental"}, "/transit")
         self.assertEqual((200, "realtime"), (status, answer["schedule"]))
-        self.assertEqual(["REALTIME", "REALTIME"], [params["realtimeMode"] for path, params in self.motis_requests if path == "/api/v6/plan"])
+        self.assertEqual(
+            ["REALTIME", "REALTIME"], [params["realtimeMode"] for path, params in self.motis_requests if path == "/api/v6/plan"]
+        )
         self.motis_requests.clear()
         self.plans["REALTIME_ANNOTATION_ONLY"] = []
         self.assertEqual(200, self.post(self.body, "/transit")[0])
-        self.assertEqual({"REALTIME", "REALTIME_ANNOTATION_ONLY"}, {params["realtimeMode"] for path, params in self.motis_requests if path == "/api/v6/plan"})
+        self.assertEqual(
+            {"REALTIME", "REALTIME_ANNOTATION_ONLY"},
+            {params["realtimeMode"] for path, params in self.motis_requests if path == "/api/v6/plan"},
+        )
 
     def test_rental_bicycles_start_at_a_chosen_station_like_on_foot(self):
         """Unlike the own bicycle, nothing is brought along: from a chosen station the trains leave at once."""
         self.rental_release()
-        self.motis_answer = lambda path, params: (200, [{"stopId": "rv_x", "lat": 50.72, "lon": 7.115, "modes": ["REGIONAL_RAIL"]}]) if path == "/api/v6/map/stops" \
+        self.motis_answer = lambda path, params: (
+            (200, [{"stopId": "rv_x", "lat": 50.72, "lon": 7.115, "modes": ["REGIONAL_RAIL"]}])
+            if path == "/api/v6/map/stops"
             else (200, {"itineraries": [self.fast], "direct": []})
-        status, answer = self.post({**self.body, "bicycle": "rental", "start": {**self.body["start"], "station": True}}, "/transit")
+        )
+        status, _answer = self.post({**self.body, "bicycle": "rental", "start": {**self.body["start"], "station": True}}, "/transit")
         self.assertEqual(200, status)
         self.assertEqual("rv_x", self.motis_requests[-1][1]["fromPlace"])
         # MOTIS rents only from a point, so one plan with the rental bicycle at the destination does it.
@@ -1165,22 +1921,33 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual([("WALK,RENTAL", "WALK,RENTAL")], [(p["preTransitModes"], p["postTransitModes"]) for p in plans])
 
     def test_rental_bicycles_at_the_start_and_at_the_destination_are_asked_for_at_once(self):
-        """#196: MOTIS prepares both sides one after the other, seconds each in Berlin; asked apart and at once, the slower side counts."""
+        """MOTIS prepares both sides one after the other, seconds each in Berlin; asked apart and at once, the slower side counts."""
         self.rental_release()
-        at_start = motis_itinerary("2026-12-02T07:00:00Z", "2026-12-02T07:40:00Z", [
-            motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:05:00Z", START, BONN),
-            motis_ride("2026-12-02T07:05:00Z", "2026-12-02T07:35:00Z", BONN, KOELN, "RB26"),
-            motis_walk("2026-12-02T07:35:00Z", "2026-12-02T07:40:00Z", KOELN, END)])
-        at_destination = motis_itinerary("2026-12-02T07:10:00Z", "2026-12-02T07:45:00Z", [
-            motis_walk("2026-12-02T07:10:00Z", "2026-12-02T07:15:00Z", START, BONN),
-            motis_ride("2026-12-02T07:15:00Z", "2026-12-02T07:40:00Z", BONN, KOELN, "RE5"),
-            motis_walk("2026-12-02T07:40:00Z", "2026-12-02T07:45:00Z", KOELN, END)])
-        both_asked = threading.Barrier(2, timeout=10)  # Bonn to Köln: too far for the whole way by rental bicycle (#269)
+        at_start = motis_itinerary(
+            "2026-12-02T07:00:00Z",
+            "2026-12-02T07:40:00Z",
+            [
+                motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:05:00Z", START, BONN),
+                motis_ride("2026-12-02T07:05:00Z", "2026-12-02T07:35:00Z", BONN, KOELN, "RB26"),
+                motis_walk("2026-12-02T07:35:00Z", "2026-12-02T07:40:00Z", KOELN, END),
+            ],
+        )
+        at_destination = motis_itinerary(
+            "2026-12-02T07:10:00Z",
+            "2026-12-02T07:45:00Z",
+            [
+                motis_walk("2026-12-02T07:10:00Z", "2026-12-02T07:15:00Z", START, BONN),
+                motis_ride("2026-12-02T07:15:00Z", "2026-12-02T07:40:00Z", BONN, KOELN, "RE5"),
+                motis_walk("2026-12-02T07:40:00Z", "2026-12-02T07:45:00Z", KOELN, END),
+            ],
+        )
+        both_asked = threading.Barrier(2, timeout=10)  # Bonn to Köln: too far for the whole way by rental bicycle
 
         def answer(path, params):
             # Only answered once the other side has been asked too: one after the other, this would time out.
             both_asked.wait()
             return 200, {"itineraries": [at_start if params["postTransitModes"] == "WALK" else at_destination], "direct": []}
+
         self.motis_answer = answer
         status, answer = self.post({**self.body, "bicycle": "rental"}, "/transit")
         self.assertEqual(200, status)
@@ -1190,21 +1957,44 @@ class MotisTransitTest(GatewayTestCase):
         asked = len(self.motis_requests)
         self.assertEqual((422, {"error": "rental_unavailable"}), self.post({**self.body, "bicycle": "rental"}, "/transit"))
         self.assertEqual(asked, len(self.motis_requests))
-        status = lambda: json.load(urllib.request.urlopen(self.base + "/status"))["release"]
+
+        def status():
+            return json.load(urllib.request.urlopen(self.base + "/status"))["release"]
+
         self.assertNotIn("rental", status())
         self.rental_release()
         self.assertEqual({"attribution": "Leihräder: nextbike, CC0 1.0"}, status()["rental"])
         self.assertEqual(200, self.post({**self.body, "bicycle": "rental"}, "/transit")[0])
 
     def test_only_plain_https_links_of_a_rental_reach_the_app(self):
-        for link, kept in [("https://nxtb.it/p/430479", "https://nxtb.it/p/430479"), ("nextbike://station?id=1", None), ("http://nxtb.it/p/1", None),
-                           ("javascript:alert(1)", None), ("https://user:pw@nxtb.it/p/1", None), ("https://" + "x" * 600, None), (None, None), (7, None)]:
+        for link, kept in [
+            ("https://nxtb.it/p/430479", "https://nxtb.it/p/430479"),
+            ("nextbike://station?id=1", None),
+            ("http://nxtb.it/p/1", None),
+            ("javascript:alert(1)", None),
+            ("https://user:pw@nxtb.it/p/1", None),
+            ("https://" + "x" * 600, None),
+            (None, None),
+            (7, None),
+        ]:
             with self.subTest(link=link):
                 self.assertEqual(kept, motis.https_link(link))
-        self.assertEqual({"system": "KVB Rad", "pickUp": None, "dropOff": None, "electric": True, "returnTo": None, "link": "https://www.kvb-rad.de/"},
-                         motis.motis_rental({"systemName": "KVB Rad", "url": "https://www.kvb-rad.de/", "rentalUriWeb": "nextbike://x",
-                                              "propulsionType": "ELECTRIC_ASSIST", "returnConstraint": "NONE", "fromStationName": " "}))
-        self.assertEqual({"system": None, "pickUp": None, "dropOff": None, "electric": False, "returnTo": None, "link": None}, motis.motis_rental(None))
+        self.assertEqual(
+            {"system": "KVB Rad", "pickUp": None, "dropOff": None, "electric": True, "returnTo": None, "link": "https://www.kvb-rad.de/"},
+            motis.motis_rental(
+                {
+                    "systemName": "KVB Rad",
+                    "url": "https://www.kvb-rad.de/",
+                    "rentalUriWeb": "nextbike://x",
+                    "propulsionType": "ELECTRIC_ASSIST",
+                    "returnConstraint": "NONE",
+                    "fromStationName": " ",
+                }
+            ),
+        )
+        self.assertEqual(
+            {"system": None, "pickUp": None, "dropOff": None, "electric": False, "returnTo": None, "link": None}, motis.motis_rental(None)
+        )
 
     def test_bike_and_ride_without_a_ride_by_bicycle_alone_keeps_every_connection(self):
         """MOTIS plans the whole way by bicycle only up to its direct limit; beyond it every connection stays."""
@@ -1215,20 +2005,40 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual((422, {"error": "no_connection"}), self.post({**self.body, "bicycle": "park"}, "/transit"))
 
     def test_a_stop_named_like_its_town_is_named_once(self):
-        """gtfs.de joins town and stop, so the 16 to Wesseling read "Wesseling Wesseling" (#136); counts from the nv feed of 26.11."""
-        for raw, shown in [("Wesseling Wesseling", "Wesseling"), ("Erkrath Erkrath S", "Erkrath S"),
-                           ("Eschwege Eschwege Stadtbahnhof", "Eschwege Stadtbahnhof"), ("Cadenberge Cadenberge, Bahnhof", "Cadenberge, Bahnhof"),
-                           ("Ochsenfurt Ochsenfurt/Bahnhof", "Ochsenfurt/Bahnhof"), ("Köln Volkhoven/Weiler Weiler", "Köln Volkhoven/Weiler"),
-                           ("Alheim Erdpenhausen Erdpenhausen", "Alheim Erdpenhausen"), ("StadtBus L ü b b e c k e", "StadtBus L ü b b e c k e"),
-                           ("Baden-Baden Bf", "Baden-Baden Bf"), ("Köln Hbf", "Köln Hbf"), ("Wesselinger Wesseling", "Wesselinger Wesseling"),
-                           ("Bonn Bonn-Beuel", "Bonn Bonn-Beuel"), ("  ", None), (None, None)]:
+        """gtfs.de joins town and stop, so the 16 to Wesseling read "Wesseling Wesseling"; counts from the nv feed of 26.11."""
+        for raw, shown in [
+            ("Wesseling Wesseling", "Wesseling"),
+            ("Erkrath Erkrath S", "Erkrath S"),
+            ("Eschwege Eschwege Stadtbahnhof", "Eschwege Stadtbahnhof"),
+            ("Cadenberge Cadenberge, Bahnhof", "Cadenberge, Bahnhof"),
+            ("Ochsenfurt Ochsenfurt/Bahnhof", "Ochsenfurt/Bahnhof"),
+            ("Köln Volkhoven/Weiler Weiler", "Köln Volkhoven/Weiler"),
+            ("Alheim Erdpenhausen Erdpenhausen", "Alheim Erdpenhausen"),
+            ("StadtBus L ü b b e c k e", "StadtBus L ü b b e c k e"),
+            ("Baden-Baden Bf", "Baden-Baden Bf"),
+            ("Köln Hbf", "Köln Hbf"),
+            ("Wesselinger Wesseling", "Wesselinger Wesseling"),
+            ("Bonn Bonn-Beuel", "Bonn Bonn-Beuel"),
+            ("  ", None),
+            (None, None),
+        ]:
             with self.subTest(raw=raw):
                 self.assertEqual(shown, motis.stop_name(raw))
         wesseling = {**KOELN, "name": "Wesseling Wesseling"}
-        ride = {**motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, wesseling, "16", mode="TRAM",
-                             stops=[{**BRUEHL, "name": "Wesseling Wesseling"}]), "headsign": "Wesseling Wesseling"}
+        ride = {
+            **motis_ride(
+                "2026-12-02T07:12:00Z",
+                "2026-12-02T07:42:00Z",
+                BONN,
+                wesseling,
+                "16",
+                mode="TRAM",
+                stops=[{**BRUEHL, "name": "Wesseling Wesseling"}],
+            ),
+            "headsign": "Wesseling Wesseling",
+        }
         self.plans["OFF"] = [motis_itinerary("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", [ride])]
-        status, answer = self.post(self.body, "/transit")
+        _status, answer = self.post(self.body, "/transit")
         (leg,) = answer["connections"][0]["legs"]
         self.assertEqual(("Wesseling", "Wesseling", "Wesseling"), (leg["headsign"], leg["to"]["name"], leg["stops"][0]["name"]))
         self.assertEqual(KOELN["stopId"], leg["to"]["id"])
@@ -1242,28 +2052,41 @@ class MotisTransitTest(GatewayTestCase):
 
     def test_bike_and_ride_cycles_from_a_chosen_station_itself(self):
         """From a train stop MOTIS would start without the bicycle; the destination may still be a station."""
-        self.motis_answer = lambda path, params: (200, [{"stopId": "rv_x", "lat": 50.72, "lon": 7.115, "modes": ["REGIONAL_RAIL"]}]) if path == "/api/v6/map/stops" \
+        self.motis_answer = lambda path, params: (
+            (200, [{"stopId": "rv_x", "lat": 50.72, "lon": 7.115, "modes": ["REGIONAL_RAIL"]}])
+            if path == "/api/v6/map/stops"
             else (200, {"itineraries": [self.fast], "direct": []})
-        self.post({**self.body, "bicycle": "park", "start": {**self.body["start"], "station": True},
-                   "destination": {**self.body["destination"], "station": True}}, "/transit")
+        )
+        self.post(
+            {
+                **self.body,
+                "bicycle": "park",
+                "start": {**self.body["start"], "station": True},
+                "destination": {**self.body["destination"], "station": True},
+            },
+            "/transit",
+        )
         params = self.motis_requests[-1][1]
         self.assertEqual(("50.72,7.115", "BIKE"), (params["fromPlace"], params["preTransitModes"]))
         self.assertEqual(1, sum(path == "/api/v6/map/stops" for path, _ in self.motis_requests))
 
     def test_a_chosen_station_is_planned_from_its_nearest_train_stop(self):
-        """Bonn Hbf (#106): trams below and trains above share one stop, and from the station point MOTIS reaches only the trams."""
-        stops = [{"name": "Bonn Hbf", "stopId": "nv_63e0", "lat": 50.73332, "lon": 7.095235, "level": -2.0, "modes": ["TRAM"]},
-                 {"name": "Bonn Hbf", "stopId": "nv_7u6x", "lat": 50.73217, "lon": 7.0991, "level": 0.0, "modes": ["BUS"]},
-                 {"name": "Bonn Hbf", "stopId": "fv_63e0", "lat": 50.73332, "lon": 7.095235, "level": -2.0, "modes": ["LONG_DISTANCE"]},
-                 {"name": "Bonn Hbf", "stopId": "rv_63e1", "lat": 50.7334, "lon": 7.0953, "level": 0.0, "modes": ["REGIONAL_RAIL"]},
-                 {"name": "Weit weg", "stopId": "rv_far", "lat": 50.7345, "lon": 7.0967, "level": 0.0, "modes": ["REGIONAL_RAIL"]},
-                 {"name": "ohne Verkehrsmittel", "stopId": "rv_none", "lat": 50.73205, "lon": 7.09677},
-                 {"name": "seltsam", "stopId": "rv_odd", "lat": 50.73205, "lon": 7.09677, "modes": [["RAIL"], {"RAIL": 1}, 2]},
-                 {"name": "kaputt", "stopId": "rv_bad", "lat": "x", "lon": 7.0, "modes": ["RAIL"]}, "kaputt"]
+        """Bonn Hbf: trams below and trains above share one stop, and from the station point MOTIS reaches only the trams."""
+        stops = [
+            {"name": "Bonn Hbf", "stopId": "nv_63e0", "lat": 50.73332, "lon": 7.095235, "level": -2.0, "modes": ["TRAM"]},
+            {"name": "Bonn Hbf", "stopId": "nv_7u6x", "lat": 50.73217, "lon": 7.0991, "level": 0.0, "modes": ["BUS"]},
+            {"name": "Bonn Hbf", "stopId": "fv_63e0", "lat": 50.73332, "lon": 7.095235, "level": -2.0, "modes": ["LONG_DISTANCE"]},
+            {"name": "Bonn Hbf", "stopId": "rv_63e1", "lat": 50.7334, "lon": 7.0953, "level": 0.0, "modes": ["REGIONAL_RAIL"]},
+            {"name": "Weit weg", "stopId": "rv_far", "lat": 50.7345, "lon": 7.0967, "level": 0.0, "modes": ["REGIONAL_RAIL"]},
+            {"name": "ohne Verkehrsmittel", "stopId": "rv_none", "lat": 50.73205, "lon": 7.09677},
+            {"name": "seltsam", "stopId": "rv_odd", "lat": 50.73205, "lon": 7.09677, "modes": [["RAIL"], {"RAIL": 1}, 2]},
+            {"name": "kaputt", "stopId": "rv_bad", "lat": "x", "lon": 7.0, "modes": ["RAIL"]},
+            "kaputt",
+        ]
         plan = self.motis_answer
         self.motis_answer = lambda path, params: (200, stops) if path == "/api/v6/map/stops" else plan(path, params)
         station = {"lat": 50.7320436, "lon": 7.0967647, "station": True}
-        status, answer = self.post({**self.body, "start": station}, "/transit")
+        status, _answer = self.post({**self.body, "start": station}, "/transit")
         self.assertEqual(200, status)
         (stops_path, box), (plan_path, params) = self.motis_requests
         self.assertEqual("/api/v6/map/stops", stops_path)
@@ -1276,10 +2099,14 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual(("/api/v6/plan", "fv_63e0", "50.958,6.973"), (plan_path, params["fromPlace"], params["toPlace"]))
 
         self.motis_requests.clear()
-        status, _ = self.post({**self.body, "start": {"lat": 50.7320436, "lon": 7.0967647}, "destination": {**self.body["destination"], "station": False}},
-                              "/transit")
-        self.assertEqual((200, ["/api/v6/plan"], "50.7320436,7.0967647"),
-                         (status, [path for path, _ in self.motis_requests], self.motis_requests[0][1]["fromPlace"]))
+        status, _ = self.post(
+            {**self.body, "start": {"lat": 50.7320436, "lon": 7.0967647}, "destination": {**self.body["destination"], "station": False}},
+            "/transit",
+        )
+        self.assertEqual(
+            (200, ["/api/v6/plan"], "50.7320436,7.0967647"),
+            (status, [path for path, _ in self.motis_requests], self.motis_requests[0][1]["fromPlace"]),
+        )
 
         self.motis_requests.clear()
         stops[:] = [{"name": "Bus", "stopId": "nv_7u6x", "lat": 50.73217, "lon": 7.0991, "modes": ["BUS"]}]
@@ -1290,10 +2117,12 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual("50.7320436,7.0967647", self.motis_requests[-1][1]["fromPlace"])
 
         for flag in ("true", 1, None):
-            self.assertEqual((400, {"error": "invalid_request"}), self.post({**self.body, "start": {**station, "station": flag}}, "/transit"))
+            self.assertEqual(
+                (400, {"error": "invalid_request"}), self.post({**self.body, "start": {**station, "station": flag}}, "/transit")
+            )
 
     def test_a_guided_connection_searches_again_from_the_stop_it_gets_off_at(self):
-        """#163: in the train a new search starts at the stop the rider gets off at, by its id, not at a point near it."""
+        """In the train a new search starts at the stop the rider gets off at, by its id, not at a point near it."""
         plan = self.motis_answer
         exit_stop = {"lat": 50.9430, "lon": 6.9590, "stop": "rv_de:05315:11201:3:7"}
         status, _ = self.post({**self.body, "start": exit_stop}, "/transit")
@@ -1308,7 +2137,7 @@ class MotisTransitTest(GatewayTestCase):
         self.assertEqual("50.943,6.959", self.motis_requests[-1][1]["fromPlace"])
 
         # A stop MOTIS does not know (a newer timetable since planning) is searched from its point instead of failing. The live MOTIS
-        # answers an unknown id with 404 (#176), as measured against the server.
+        # answers an unknown id with 404, as measured against the server.
         unknown = {"error": 'Could not find timetable location "rv_de:05315:11201:3:7"'}
         for code in (404, 400):
             with self.subTest(code=code):
@@ -1318,7 +2147,7 @@ class MotisTransitTest(GatewayTestCase):
                 self.assertEqual(200, status)
                 self.assertTrue(answer["connections"])
                 self.assertEqual(["rv_de:05315:11201:3:7", "50.943,6.959"], [params["fromPlace"] for _, params in self.motis_requests])
-        # The app names only the start's stop; a destination stop sent by another client falls back to its point the same way (#327).
+        # The app names only the start's stop; a destination stop sent by another client falls back to its point the same way.
         self.motis_requests.clear()
         self.motis_answer = lambda path, params: (404, unknown) if params["toPlace"].startswith("rv_") else plan(path, params)
         status, _ = self.post({**self.body, "destination": exit_stop}, "/transit")
@@ -1335,20 +2164,46 @@ class MotisTransitTest(GatewayTestCase):
         self.motis_requests.clear()
         for stop in ("", "a\nb", "a\x7fb", "x" * 81, "rv_1,2", 7, True, [], {"id": "rv_1"}):
             with self.subTest(stop=stop):
-                self.assertEqual((400, {"error": "invalid_request"}), self.post({**self.body, "start": {**exit_stop, "stop": stop}}, "/transit"))
+                self.assertEqual(
+                    (400, {"error": "invalid_request"}), self.post({**self.body, "start": {**exit_stop, "stop": stop}}, "/transit")
+                )
         self.assertEqual([], self.motis_requests)
 
     def test_trip_status_reads_the_trip_from_motis(self):
         self.realtime_status = {"fresh": True}
-        trip = motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", {**BONN, "departure": "2026-12-02T07:14:00Z"},
-                          {**KOELN, "arrival": "2026-12-02T07:45:00Z"}, "RB26", live={}, stops=[BRUEHL])
-        self.motis_answer = lambda path, params: (200, motis_itinerary("a", "b", [trip])) if path == "/api/v6/trip" else (404, {"error": "x"})
-        status, answer = self.post({"trips": [{"trip": "20261202_07:12_rv_RB26", "serviceDate": "2026-12-02", "from": "rv_de:05314:61101:1:2",
-                                               "to": "rv_de:05315:11201:3:7"}]}, "/trips")
-        self.assertEqual((200, {"live": True, "trips": [{"cancelled": False, "departureDelay": 120, "arrivalDelay": 180}]}), (status, answer))
+        trip = motis_ride(
+            "2026-12-02T07:12:00Z",
+            "2026-12-02T07:42:00Z",
+            {**BONN, "departure": "2026-12-02T07:14:00Z"},
+            {**KOELN, "arrival": "2026-12-02T07:45:00Z"},
+            "RB26",
+            live={},
+            stops=[BRUEHL],
+        )
+        self.motis_answer = lambda path, params: (
+            (200, motis_itinerary("a", "b", [trip])) if path == "/api/v6/trip" else (404, {"error": "x"})
+        )
+        status, answer = self.post(
+            {
+                "trips": [
+                    {
+                        "trip": "20261202_07:12_rv_RB26",
+                        "serviceDate": "2026-12-02",
+                        "from": "rv_de:05314:61101:1:2",
+                        "to": "rv_de:05315:11201:3:7",
+                    }
+                ]
+            },
+            "/trips",
+        )
+        self.assertEqual(
+            (200, {"live": True, "trips": [{"cancelled": False, "departureDelay": 120, "arrivalDelay": 180}]}), (status, answer)
+        )
         self.assertEqual(("/api/v6/trip", {"tripId": "20261202_07:12_rv_RB26"}), self.motis_requests[0])
         self.motis_answer = lambda path, params: (404, {"error": "unknown trip"})
-        status, answer = self.post({"trips": [{"trip": "20261202_07:12_rv_RB26", "serviceDate": "2026-12-02", "from": "a", "to": "b"}]}, "/trips")
+        status, answer = self.post(
+            {"trips": [{"trip": "20261202_07:12_rv_RB26", "serviceDate": "2026-12-02", "from": "a", "to": "b"}]}, "/trips"
+        )
         self.assertEqual([{"cancelled": False, "departureDelay": None, "arrivalDelay": None}], answer["trips"])
 
 
@@ -1356,7 +2211,7 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "motis"
 
 
 def recorded(name):
-    """An answer MOTIS 2.11.4 gave for Köln–Bonn, recorded by tools/motis_fixtures.py (#90); error bodies were kept as text."""
+    """An answer MOTIS 2.11.4 gave for Köln–Bonn, recorded by tools/motis_fixtures.py; error bodies were kept as text."""
     recording = json.loads((FIXTURES / f"{name}.json").read_text())
     if isinstance(recording["body"], str):
         recording["body"] = json.loads(recording["body"])
@@ -1376,31 +2231,41 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         self.recording = recorded(name)
         lat, lon = map(float, self.recording["request"]["params"]["fromPlace"].split(","))
         to_lat, to_lon = map(float, self.recording["request"]["params"]["toPlace"].split(","))
-        return self.post({"start": {"lat": lat, "lon": lon}, "destination": {"lat": to_lat, "lon": to_lon}, "date": date, "time": time, **extra},
-                         "/transit")
+        return self.post(
+            {"start": {"lat": lat, "lon": lon}, "destination": {"lat": to_lat, "lon": to_lon}, "date": date, "time": time, **extra},
+            "/transit",
+        )
 
     def test_three_connections_worth_taking_with_named_stops_trips_and_turns(self):
         status, answer = self.plan("plan_depart_bonn_zoo")
         self.assertEqual(200, status)
         # MOTIS lists four slow direct trams by departure first; offered are the direct tram and the two arriving first.
-        self.assertEqual([("08:00", "09:27", ["16"]), ("08:14", "09:21", ["RB26", "18"]), ("08:30", "09:21", ["16", "IC 55", "18"])],
-                         [(local(c["departure"]), local(c["arrival"]), [leg["line"] for leg in c["legs"] if leg["mode"] != "WALK"])
-                          for c in answer["connections"]])
+        self.assertEqual(
+            [("08:00", "09:27", ["16"]), ("08:14", "09:21", ["RB26", "18"]), ("08:30", "09:21", ["16", "IC 55", "18"])],
+            [
+                (local(c["departure"]), local(c["arrival"]), [leg["line"] for leg in c["legs"] if leg["mode"] != "WALK"])
+                for c in answer["connections"]
+            ],
+        )
         walk, tram, last = answer["connections"][0]["legs"]
-        self.assertEqual(("TRAM", {"name": "Bonn Museum Koenig", "platform": None, "id": "nv_boxi"}, "2026-12-02"),
-                         (tram["mode"], tram["from"], tram["serviceDate"]))
+        self.assertEqual(
+            ("TRAM", {"name": "Bonn Museum Koenig", "platform": None, "id": "nv_boxi"}, "2026-12-02"),
+            (tram["mode"], tram["from"], tram["serviceDate"]),
+        )
         self.assertRegex(tram["trip"], r"^20261202_\d\d:\d\d_nv_\w+$")
         self.assertGreater(len(tram["stops"]), 30)
         self.assertTrue(all(5.8 < lon < 7.5 and 50.5 < lat < 51.2 for lon, lat in tram["coordinates"]))
         # MOTIS 2.11 calls every bend "CONTINUE"; the turns come from the geometry, and jogs of a few metres disappear.
-        self.assertEqual([("DEPART", None), ("RIGHT", "Simrockstraße"), ("LEFT", "Adenauerallee"), ("CONTINUE", "Museum Koenig")],
-                         [(step["turn"], step["street"]) for step in walk["steps"]])
+        self.assertEqual(
+            [("DEPART", None), ("RIGHT", "Simrockstraße"), ("LEFT", "Adenauerallee"), ("CONTINUE", "Museum Koenig")],
+            [(step["turn"], step["street"]) for step in walk["steps"]],
+        )
         self.assertEqual(387, round(sum(step["meters"] for step in walk["steps"])))
         self.assertEqual(walk["meters"], 387.0)
         self.assertIn(("LEFT", "Worringer Straße"), [(step["turn"], step["street"]) for step in last["steps"]])
 
     def test_recorded_transfer_walks_keep_the_way_motis_found(self):
-        """Over 40 transfers MOTIS really answered, through stairs, underpasses and bus stations: none is taken for a detour (#313)."""
+        """Over 40 transfers MOTIS really answered, through stairs, underpasses and bus stations: none is taken for a detour."""
         kept = 0
         for path in sorted(FIXTURES.glob("*.json")):
             body = recorded(path.stem)["body"]
@@ -1418,22 +2283,44 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         arrives 23 minutes after its connection 'ends'); the gateway shows the running timetable instead."""
         self.realtime_status = {"fresh": True}
         annotated, running = recorded("rt_bonn_koeln_annotation"), recorded("rt_bonn_koeln_realtime")
-        self.assertEqual(("14:40", "15:08", "15:31"), (local(motis.instant(annotated["body"]["itineraries"][5]["startTime"])),
-                                                       local(motis.instant(annotated["body"]["itineraries"][5]["endTime"])),
-                                                       local(motis.instant(annotated["body"]["itineraries"][5]["legs"][1]["endTime"]))))
-        self.motis_answer = lambda path, params: {"REALTIME": (200, running["body"]),
-                                                  "REALTIME_ANNOTATION_ONLY": (200, annotated["body"])}[params["realtimeMode"]]
+        self.assertEqual(
+            ("14:40", "15:08", "15:31"),
+            (
+                local(motis.instant(annotated["body"]["itineraries"][5]["startTime"])),
+                local(motis.instant(annotated["body"]["itineraries"][5]["endTime"])),
+                local(motis.instant(annotated["body"]["itineraries"][5]["legs"][1]["endTime"])),
+            ),
+        )
+        self.motis_answer = lambda path, params: {"REALTIME": (200, running["body"]), "REALTIME_ANNOTATION_ONLY": (200, annotated["body"])}[
+            params["realtimeMode"]
+        ]
         params = running["request"]["params"]
-        status, answer = self.post({"start": dict(zip(("lat", "lon"), map(float, params["fromPlace"].split(",")))),
-                                    "destination": dict(zip(("lat", "lon"), map(float, params["toPlace"].split(",")))),
-                                    "date": "2026-11-26", "time": "13:20"}, "/transit")
+        status, answer = self.post(
+            {
+                "start": dict(zip(("lat", "lon"), map(float, params["fromPlace"].split(",")))),
+                "destination": dict(zip(("lat", "lon"), map(float, params["toPlace"].split(",")))),
+                "date": "2026-11-26",
+                "time": "13:20",
+            },
+            "/transit",
+        )
         self.assertEqual(200, status)
         self.assertEqual("realtime", answer["schedule"])
-        shown = [(local(c["departure"]), local(c["arrival"]), [(leg["line"] or leg["tripName"], leg["departureDelay"]) for leg in c["legs"]
-                                                               if leg["mode"] != "WALK"]) for c in answer["connections"]]
-        self.assertEqual([("13:31", "14:05", [("RB26", 120)]), ("13:42", "14:08", [("ICE 91", 120)]), ("13:50", "14:24", [("RB48", 0)])], shown)
+        shown = [
+            (
+                local(c["departure"]),
+                local(c["arrival"]),
+                [(leg["line"] or leg["tripName"], leg["departureDelay"]) for leg in c["legs"] if leg["mode"] != "WALK"],
+            )
+            for c in answer["connections"]
+        ]
+        self.assertEqual(
+            [("13:31", "14:05", [("RB26", 120)]), ("13:42", "14:08", [("ICE 91", 120)]), ("13:50", "14:24", [("RB48", 0)])], shown
+        )
         for connection in answer["connections"]:
-            self.assertEqual((connection["departure"], connection["arrival"]), (connection["legs"][0]["departure"], connection["legs"][-1]["arrival"]))
+            self.assertEqual(
+                (connection["departure"], connection["arrival"]), (connection["legs"][0]["departure"], connection["legs"][-1]["arrival"])
+            )
             for before, after in zip(connection["legs"], connection["legs"][1:]):
                 self.assertLessEqual(before["arrival"], after["departure"])
 
@@ -1442,24 +2329,48 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         self.realtime_status = {"fresh": True}
         annotated, running = recorded("rt_leipzig_dresden_annotation"), recorded("rt_leipzig_dresden_realtime")
         self.assertTrue(any(leg.get("cancelled") for leg in annotated["body"]["itineraries"][0]["legs"]))
-        self.motis_answer = lambda path, params: {"REALTIME": (200, running["body"]),
-                                                  "REALTIME_ANNOTATION_ONLY": (200, annotated["body"])}[params["realtimeMode"]]
+        self.motis_answer = lambda path, params: {"REALTIME": (200, running["body"]), "REALTIME_ANNOTATION_ONLY": (200, annotated["body"])}[
+            params["realtimeMode"]
+        ]
         params = running["request"]["params"]
-        status, answer = self.post({"start": dict(zip(("lat", "lon"), map(float, params["fromPlace"].split(",")))),
-                                    "destination": dict(zip(("lat", "lon"), map(float, params["toPlace"].split(",")))),
-                                    "date": "2026-11-26", "time": "13:20"}, "/transit")
+        status, answer = self.post(
+            {
+                "start": dict(zip(("lat", "lon"), map(float, params["fromPlace"].split(",")))),
+                "destination": dict(zip(("lat", "lon"), map(float, params["toPlace"].split(",")))),
+                "date": "2026-11-26",
+                "time": "13:20",
+            },
+            "/transit",
+        )
         self.assertEqual(200, status)
-        shown = [(local(c["departure"]), local(c["arrival"]), c["cancelled"],
-                  [(leg["line"] or leg["tripName"], leg["departureDelay"]) for leg in c["legs"] if leg["mode"] != "WALK"])
-                 for c in answer["connections"]]
+        shown = [
+            (
+                local(c["departure"]),
+                local(c["arrival"]),
+                c["cancelled"],
+                [(leg["line"] or leg["tripName"], leg["departureDelay"]) for leg in c["legs"] if leg["mode"] != "WALK"],
+            )
+            for c in answer["connections"]
+        ]
         # The ICE 50 runs 36 minutes late and its connection moves with it; the S3 to it has no live data. The cancelled IC 55 (13:39)
         # leaves before the first running connection, so it is not listed.
-        self.assertEqual([("13:43", "15:35", False, [("RE50", 0)]), ("13:50", "15:35", False, [("S1", 0), ("RE50", 0)]),
-                          ("15:05", "16:20", False, [("S3", None), ("ICE 50", 2160)])], shown)
+        self.assertEqual(
+            [
+                ("13:43", "15:35", False, [("RE50", 0)]),
+                ("13:50", "15:35", False, [("S1", 0), ("RE50", 0)]),
+                ("15:05", "16:20", False, [("S3", None), ("ICE 50", 2160)]),
+            ],
+            shown,
+        )
 
     def test_every_recorded_plan_reads_without_error(self):
-        for name, arrive_by in [("plan_arrive_by_bonn_koeln", True), ("plan_rhine_beuel", False), ("plan_rural_gummersbach", False),
-                                ("plan_night_waldbroel", False), ("leverkusen_7", False)]:
+        for name, arrive_by in [
+            ("plan_arrive_by_bonn_koeln", True),
+            ("plan_rhine_beuel", False),
+            ("plan_rural_gummersbach", False),
+            ("plan_night_waldbroel", False),
+            ("leverkusen_7", False),
+        ]:
             with self.subTest(name):
                 status, answer = self.plan(name, arriveBy=arrive_by)
                 self.assertEqual(200, status)
@@ -1474,7 +2385,7 @@ class MotisRecordedAnswersTest(GatewayTestCase):
                         self.assertTrue(all(server.STOP_ID.fullmatch(leg[end]["id"]) for end in ("from", "to")))
 
     def test_bike_and_ride_cycles_to_the_stop_and_leaves_the_bicycle_there(self):
-        """Recorded with preTransitModes=BIKE (#90): MOTIS ends the bicycle leg at the stop of the first ride; it knows no parkings."""
+        """Recorded with preTransitModes=BIKE: MOTIS ends the bicycle leg at the stop of the first ride; it knows no parkings."""
         status, answer = self.plan("bike_pre_transit_lindenthal_bonn", bicycle="park")
         self.assertEqual(200, status)
         params = self.motis_requests[-1][1]
@@ -1482,11 +2393,19 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         self.assertNotIn("requireBikeTransport", params)
         self.assertNotIn("postTransitModes", params)
         shown = [(local(c["departure"]), local(c["arrival"]), [leg["mode"] for leg in c["legs"]]) for c in answer["connections"]]
-        self.assertEqual([("08:27", "09:00", ["BICYCLE", "RAIL", "WALK"]), ("08:33", "09:11", ["BICYCLE", "RAIL", "WALK"]),
-                          ("08:34", "09:19", ["BICYCLE", "TRAM", "WALK", "RAIL", "WALK"])], shown)
+        self.assertEqual(
+            [
+                ("08:27", "09:00", ["BICYCLE", "RAIL", "WALK"]),
+                ("08:33", "09:11", ["BICYCLE", "RAIL", "WALK"]),
+                ("08:34", "09:19", ["BICYCLE", "TRAM", "WALK", "RAIL", "WALK"]),
+            ],
+            shown,
+        )
         cycled, ride, _ = answer["connections"][0]["legs"]
-        self.assertEqual((None, {"name": "Köln Süd Bf", "platform": None, "id": "rv_2hyd"}, 2580.0, None, [], None),
-                         (cycled["from"], cycled["to"], cycled["meters"], cycled["departureDelay"], cycled["stops"], cycled.get("trip")))
+        self.assertEqual(
+            (None, {"name": "Köln Süd Bf", "platform": None, "id": "rv_2hyd"}, 2580.0, None, [], None),
+            (cycled["from"], cycled["to"], cycled["meters"], cycled["departureDelay"], cycled["stops"], cycled.get("trip")),
+        )
         self.assertEqual(cycled["to"], ride["from"])
         self.assertEqual("DEPART", cycled["steps"][0]["turn"])
         self.assertTrue(1 < len(cycled["steps"]) < 53)
@@ -1495,17 +2414,22 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         self.assertTrue(all("parking" not in leg for c in answer["connections"] for leg in c["legs"]))
 
     def plan_rental(self, name):
-        """Recorded with nextbike's feeds on 28.11.2026 just after midnight (tools/measure_rental.py, #78)."""
+        """Recorded with nextbike's feeds on 28.11.2026 just after midnight (tools/measure_rental.py)."""
         self.manifest["rental"] = {"attribution": "Leihräder: nextbike, CC0 1.0"}
         self.motis_requests.clear()
         status, answer = self.plan(f"rental_{name}_rental", date="2026-11-28", time="00:03", bicycle="rental")
         self.assertEqual(200, status)
-        # Since #196 the start's side and the destination's are asked apart; the recording answers both alike. Within 10 km the whole
-        # way by rental bicycle is asked in a third plan (#269); the recording has none, it was made without.
+        # The start's side and the destination's are asked apart; the recording answers both alike. Within 10 km the whole
+        # way by rental bicycle is asked in a third plan; the recording has none, it was made without.
         plans = [params for path, params in self.motis_requests if path == "/api/v6/plan"]
-        self.assertEqual([("WALK", "WALK,RENTAL", "BICYCLE", "BICYCLE"), ("WALK,RENTAL", "WALK", "BICYCLE", "BICYCLE")],
-                         sorted((p["preTransitModes"], p["postTransitModes"], p["preTransitRentalFormFactors"], p["postTransitRentalFormFactors"])
-                                for p in plans if "directModes" not in p))
+        self.assertEqual(
+            [("WALK", "WALK,RENTAL", "BICYCLE", "BICYCLE"), ("WALK,RENTAL", "WALK", "BICYCLE", "BICYCLE")],
+            sorted(
+                (p["preTransitModes"], p["postTransitModes"], p["preTransitRentalFormFactors"], p["postTransitRentalFormFactors"])
+                for p in plans
+                if "directModes" not in p
+            ),
+        )
         request = self.recording["request"]["params"]
         start, end = ({"lat": float(lat), "lon": float(lon)} for lat, lon in (request[key].split(",") for key in ("fromPlace", "toPlace")))
         self.assertEqual(1 if server.distance(start, end) <= 10_000 else 0, sum(p.get("directModes") == "RENTAL" for p in plans))
@@ -1516,8 +2440,17 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         shown, answer = self.plan_rental("koeln_lindenthal_bonn")
         self.assertEqual(("00:05", "01:14", ["WALK", "BICYCLE", "WALK", "TRAM", "WALK"]), shown[0])
         walk, rented, to_stop, tram, _ = answer["connections"][0]["legs"]
-        self.assertEqual({"system": "KVB Rad", "pickUp": None, "dropOff": None, "electric": False, "returnTo": None, "link": "https://nxtb.it/p/662216598"},
-                         rented["rental"])
+        self.assertEqual(
+            {
+                "system": "KVB Rad",
+                "pickUp": None,
+                "dropOff": None,
+                "electric": False,
+                "returnTo": None,
+                "link": "https://nxtb.it/p/662216598",
+            },
+            rented["rental"],
+        )
         self.assertEqual((None, None, None, None), (walk["to"], rented["from"], rented["to"], rented.get("trip")))
         self.assertEqual(3103.0, rented["meters"])
         self.assertEqual("DEPART", rented["steps"][0]["turn"])
@@ -1529,16 +2462,27 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         """nextbike Berlin names both stations; nextbike Düsseldorf names where to pick up and only that it must go back to a station."""
         shown, answer = self.plan_rental("berlin_mitte_potsdam")
         self.assertEqual(("00:12", "01:09", ["WALK", "BICYCLE", "WALK", "RAIL", "WALK"]), shown[0])
-        self.assertEqual({"system": "nextbike Berlin", "pickUp": "Linienstraße (Mobilitätsstation)", "dropOff": "Jelbi S Hackescher Markt (MIT/HM)",
-                          "electric": False, "returnTo": "station", "link": "https://nxtb.it/p/613762027"}, answer["connections"][0]["legs"][1]["rental"])
+        self.assertEqual(
+            {
+                "system": "nextbike Berlin",
+                "pickUp": "Linienstraße (Mobilitätsstation)",
+                "dropOff": "Jelbi S Hackescher Markt (MIT/HM)",
+                "electric": False,
+                "returnTo": "station",
+                "link": "https://nxtb.it/p/613762027",
+            },
+            answer["connections"][0]["legs"][1]["rental"],
+        )
         shown, answer = self.plan_rental("duesseldorf_bilk_koeln")
-        self.assertEqual(("Suitbertusstraße - Merowingerstraße", None, "station"),
-                         tuple(answer["connections"][0]["legs"][1]["rental"][key] for key in ("pickUp", "dropOff", "returnTo")))
+        self.assertEqual(
+            ("Suitbertusstraße - Merowingerstraße", None, "station"),
+            tuple(answer["connections"][0]["legs"][1]["rental"][key] for key in ("pickUp", "dropOff", "returnTo")),
+        )
         # MOTIS gives some of the same rides no return constraint; the gateway passes on what it says.
         self.assertIn(None, [c["legs"][1]["rental"]["returnTo"] for c in answer["connections"]])
 
     def test_rental_bicycles_to_the_first_stop_and_from_the_last_one(self):
-        """Recorded while MOTIS was asked for both ends at once; since #196 it is not, but such a connection still reads like this."""
+        """Recorded while MOTIS was asked for both ends at once; now it is not, but such a connection still reads like this."""
         shown, answer = self.plan_rental("koeln_suelz_messe")
         self.assertEqual(("00:04", "00:34", ["WALK", "BICYCLE", "WALK", "TRAM", "WALK", "BICYCLE", "WALK"]), shown[0])
         before, after = (leg["rental"] for leg in answer["connections"][0]["legs"] if leg["mode"] == "BICYCLE")
@@ -1554,7 +2498,9 @@ class MotisRecordedAnswersTest(GatewayTestCase):
 
     def test_recorded_failures(self):
         # Outside the loaded timetable MOTIS answers 400 with its window; without days in the manifest it names them.
-        self.assertEqual((422, {"error": "outside_schedule", "serviceDays": ["2026-11-25", "2027-01-04"]}), self.plan("error_outside_schedule"))
+        self.assertEqual(
+            (422, {"error": "outside_schedule", "serviceDays": ["2026-11-25", "2027-01-04"]}), self.plan("error_outside_schedule")
+        )
         # Start and destination at the same place: only a walk, no connection.
         self.assertEqual((422, {"error": "no_connection"}), self.plan("plan_same_place"))
         # A point MOTIS has no streets for gives an empty 200, so the area check comes from the release, before MOTIS is asked.
@@ -1564,46 +2510,84 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         self.assertEqual(asked, len(self.motis_requests))
 
     def test_recorded_delfi_station_start_and_connections(self):
-        """#362: on a DELFI release (probe 20261205T105304Z, 5.12.2026) a chosen Bonn Hbf starts at the stop DELFI's trains serve at
+        """On a DELFI release (probe 20261205T105304Z, 5.12.2026) a chosen Bonn Hbf starts at the stop DELFI's trains serve at
         street level; gtfs.de's long-distance stop lies 85 m off on the Stadtbahn's level -2, and the trams' stops are DELFI's too."""
         stops, plan = recorded("delfi_stops_bonn_hbf"), recorded("delfi_plan_bonn_hbf_koeln")
-        self.motis_answer = lambda path, params: (stops["status"], stops["body"]) if path == "/api/v6/map/stops" else (plan["status"], plan["body"])
-        status, answer = self.post({"start": {"lat": 50.7320436, "lon": 7.0967647, "station": True}, "destination": {"lat": 50.958, "lon": 6.973},
-                                    "date": "2026-12-07", "time": "08:00"}, "/transit")
+        self.motis_answer = lambda path, params: (
+            (stops["status"], stops["body"]) if path == "/api/v6/map/stops" else (plan["status"], plan["body"])
+        )
+        status, answer = self.post(
+            {
+                "start": {"lat": 50.7320436, "lon": 7.0967647, "station": True},
+                "destination": {"lat": 50.958, "lon": 6.973},
+                "date": "2026-12-07",
+                "time": "08:00",
+            },
+            "/transit",
+        )
         self.assertEqual(200, status)
         self.assertEqual("delfi_de:05314:61101", self.motis_requests[-1][1]["fromPlace"])
-        self.assertEqual([("08:01", "09:16", ["16"]), ("08:04", "08:51", ["RE5", "18"]), ("08:11", "09:26", ["16"])],
-                         [(local(c["departure"]), local(c["arrival"]), [leg["line"] for leg in c["legs"] if leg["mode"] != "WALK"])
-                          for c in answer["connections"]])
+        self.assertEqual(
+            [("08:01", "09:16", ["16"]), ("08:04", "08:51", ["RE5", "18"]), ("08:11", "09:26", ["16"])],
+            [
+                (local(c["departure"]), local(c["arrival"]), [leg["line"] for leg in c["legs"] if leg["mode"] != "WALK"])
+                for c in answer["connections"]
+            ],
+        )
         train, tram = (leg for leg in answer["connections"][1]["legs"] if leg["mode"] != "WALK")
-        self.assertEqual(("RAIL", "REGIONAL", {"name": "Bonn Hbf", "platform": None, "id": "delfi_de:05314:61101"}, "2026-12-07"),
-                         (train["mode"], train["service"], train["from"], train["serviceDate"]))
+        self.assertEqual(
+            ("RAIL", "REGIONAL", {"name": "Bonn Hbf", "platform": None, "id": "delfi_de:05314:61101"}, "2026-12-07"),
+            (train["mode"], train["service"], train["from"], train["serviceDate"]),
+        )
         self.assertEqual("20261207_07:16_delfi_3500953608", train["trip"])
         self.assertEqual({"name": "Köln Breslauer Platz/Hbf", "platform": "2", "id": "delfi_de:05315:11212:1:11"}, tram["from"])
 
         trip = recorded("delfi_trip")
         self.motis_answer = lambda path, params: (trip["status"], trip["body"])
-        status, answer = self.post({"trips": [{"trip": trip["request"]["params"]["tripId"], "serviceDate": "2026-12-07",
-                                               "from": "delfi_de:05314:61101:2:94", "to": "delfi_de:05315:11809:1:11"}]}, "/trips")
+        status, answer = self.post(
+            {
+                "trips": [
+                    {
+                        "trip": trip["request"]["params"]["tripId"],
+                        "serviceDate": "2026-12-07",
+                        "from": "delfi_de:05314:61101:2:94",
+                        "to": "delfi_de:05315:11809:1:11",
+                    }
+                ]
+            },
+            "/trips",
+        )
         self.assertEqual((200, [{"cancelled": False, "departureDelay": None, "arrivalDelay": None}]), (status, answer["trips"]))
         self.assertEqual(("/api/v6/trip", {"tripId": "20261207_07:45_delfi_3501345462"}), self.motis_requests[-1])
 
     def test_recorded_delfi_search_again_from_a_stop_whose_id_holds_a_space(self):
-        """#362: 930 of DELFI's stop ids hold spaces and the like; MOTIS takes them as they are (DELFI probe, 5.12.2026)."""
+        """930 of DELFI's stop ids hold spaces and the like; MOTIS takes them as they are (DELFI probe, 5.12.2026)."""
         self.recording = recorded("delfi_plan_from_spaced_stop")
-        status, answer = self.post({"start": {"lat": 48.133115, "lon": 11.573858, "stop": "delfi_de:09162:113:3:BMN 1"},
-                                    "destination": {"lat": 48.1402, "lon": 11.56}, "date": "2026-12-07", "time": "08:00"}, "/transit")
+        status, answer = self.post(
+            {
+                "start": {"lat": 48.133115, "lon": 11.573858, "stop": "delfi_de:09162:113:3:BMN 1"},
+                "destination": {"lat": 48.1402, "lon": 11.56},
+                "date": "2026-12-07",
+                "time": "08:00",
+            },
+            "/transit",
+        )
         self.assertEqual(200, status)
-        self.assertEqual([("/api/v6/plan", "delfi_de:09162:113:3:BMN 1")], [(path, params["fromPlace"]) for path, params in self.motis_requests])
+        self.assertEqual(
+            [("/api/v6/plan", "delfi_de:09162:113:3:BMN 1")], [(path, params["fromPlace"]) for path, params in self.motis_requests]
+        )
         self.assertEqual(self.recording["request"]["params"]["fromPlace"], self.motis_requests[0][1]["fromPlace"])
         self.assertEqual(3, len(answer["connections"]))
-        self.assertIn({"name": "Blumenstraße", "platform": "2", "id": "delfi_de:09162:113:3:BMN 2"},
-                      [leg["from"] for c in answer["connections"] for leg in c["legs"] if leg["mode"] == "BUS"])
+        self.assertIn(
+            {"name": "Blumenstraße", "platform": "2", "id": "delfi_de:09162:113:3:BMN 2"},
+            [leg["from"] for c in answer["connections"] for leg in c["legs"] if leg["mode"] == "BUS"],
+        )
 
     def test_recorded_trip(self):
         self.recording = recorded("trip")
-        status, answer = self.post({"trips": [{"trip": "20261202_07:55_nv_joib", "serviceDate": "2026-12-02", "from": "nv_6i5t",
-                                               "to": "nv_6vlu"}]}, "/trips")
+        status, answer = self.post(
+            {"trips": [{"trip": "20261202_07:55_nv_joib", "serviceDate": "2026-12-02", "from": "nv_6i5t", "to": "nv_6vlu"}]}, "/trips"
+        )
         self.assertEqual((200, [{"cancelled": False, "departureDelay": None, "arrivalDelay": None}]), (status, answer["trips"]))
         self.assertEqual(("/api/v6/trip", {"tripId": "20261202_07:55_nv_joib"}), self.motis_requests[-1])
         self.recording = recorded("error_bad_trip")
@@ -1613,8 +2597,8 @@ class MotisRecordedAnswersTest(GatewayTestCase):
 
 class GatewayImageTest(unittest.TestCase):
     def test_the_image_carries_every_own_module_its_services_import(self):
-        """The gateway and the fetchers run from one image that copies single files; a new module missing there (release.py,
-        #326) passes every test here and fails only when the container starts."""
+        """The gateway and the fetchers run from one image that copies single files; a new module missing there (as once release.py)
+        passes every test here and fails only when the container starts."""
         backend = Path(__file__).resolve().parents[1]
         copied = set(next(line for line in (backend / "Dockerfile").read_text().splitlines() if line.startswith("COPY ")).split()[1:-1])
         own = {path.stem for path in backend.glob("*.py")}

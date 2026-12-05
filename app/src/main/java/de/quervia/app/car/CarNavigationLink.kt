@@ -17,7 +17,7 @@ class CarNavigationLink(
     private val manager: NavigationManager,
     private val onStop: () -> Unit,
     private val clock: () -> ZonedDateTime,
-    private val icon: (Turn) -> CarIcon?,
+    private val icon: (Turn) -> CarIcon?
 ) {
     private var navigating = false
 

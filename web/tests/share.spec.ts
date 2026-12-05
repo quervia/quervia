@@ -1,7 +1,7 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import jsQR from "jsqr";
 
-// Phase 5 (#126): a planned route goes to Quervia for Android as https://…/route#…, as a link, a QR code or, on Android,
+// Phase 5: a planned route goes to Quervia for Android as https://…/route#…, as a link, a QR code or, on Android,
 // an intent link; without the app the same link opens the route on the website.
 
 const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
@@ -24,7 +24,15 @@ async function setUp(page: Page, path = "/") {
   });
   await page.route("**/api/route", (route) => {
     bicycle.push(route.request().postDataJSON());
-    return json(route, { coordinates: [[ZOO.lon, ZOO.lat], [DOM.lon, DOM.lat]], meters: 3000, seconds: 700, steps: [] });
+    return json(route, {
+      coordinates: [
+        [ZOO.lon, ZOO.lat],
+        [DOM.lon, DOM.lat],
+      ],
+      meters: 3000,
+      seconds: 700,
+      steps: [],
+    });
   });
   await page.route("**/api/transit", (route) => {
     transit.push(route.request().postDataJSON());
@@ -36,7 +44,7 @@ async function setUp(page: Page, path = "/") {
 }
 
 async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  // With both points chosen the header stands in for the fields; it opens them again (#232).
+  // With both points chosen the header stands in for the fields; it opens them again.
   const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
   if (await header.isVisible()) await header.click();
   await page.getByRole("searchbox", { name: field }).fill(text);
@@ -103,21 +111,29 @@ test.describe("route to the app", () => {
   });
 
   test("the link opens the route on the website as if chosen here, and leaves the address", async ({ page }) => {
-    const sent = await setUp(page,
-      "/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit");
+    const sent = await setUp(
+      page,
+      "/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit",
+    );
     await expect(page.locator("#route-from")).toHaveText("von Köln Hbf");
     await expect(page.locator("#route-title")).toHaveText("Kölner Dom");
     await expect(page.getByRole("tab", { name: /^Bahn/ })).toHaveAttribute("aria-selected", "true");
     await expect.poll(() => sent.transit.length).toBeGreaterThan(0);
     // The station mark travels along, so transit starts at the trains.
-    expect(sent.transit[0]).toMatchObject({ start: { lat: 50.9429, lon: 6.9589, station: true }, destination: { lat: 50.9413, lon: 6.9583 } });
-    // Every mode is asked at once (#232); the bicycle's answer waits for the switch.
+    expect(sent.transit[0]).toMatchObject({
+      start: { lat: 50.9429, lon: 6.9589, station: true },
+      destination: { lat: 50.9413, lon: 6.9583 },
+    });
+    // Every mode is asked at once; the bicycle's answer waits for the switch.
     await expect.poll(() => sent.bicycle.length).toBe(1);
     expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe("/");
   });
 
   test("a car route travels as such and opens on the car tab", async ({ page }) => {
-    const sent = await setUp(page, "/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=car");
+    const sent = await setUp(
+      page,
+      "/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=car",
+    );
     await expect(page.getByRole("tab", { name: /^Auto/ })).toHaveAttribute("aria-selected", "true");
     await expect.poll(() => sent.bicycle.length).toBeGreaterThan(0);
     expect(sent.bicycle[0]).toMatchObject({ mode: "car" });
@@ -152,7 +168,9 @@ test.describe("route to the app from the own position", () => {
 });
 
 test.describe("route to the app on Android", () => {
-  test.use({ userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36" });
+  test.use({
+    userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36",
+  });
 
   test("hands the route to the app, with this website as the fallback", async ({ page, baseURL }) => {
     await setUp(page);
@@ -163,9 +181,11 @@ test.describe("route to the app on Android", () => {
     await expect(open).toBeVisible();
     const fragment = "from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle";
     const host = new URL(baseURL!).host;
-    await expect(open).toHaveAttribute("href",
+    await expect(open).toHaveAttribute(
+      "href",
       `intent://${host}/route#Intent;scheme=https;package=de.quervia.app;S.route=${encodeURIComponent(fragment)};` +
-      `S.browser_fallback_url=${encodeURIComponent(`${baseURL}/route#${fragment}`)};end`);
+        `S.browser_fallback_url=${encodeURIComponent(`${baseURL}/route#${fragment}`)};end`,
+    );
     await expect(card(page)).toContainText("Öffnet die Route in Quervia für Android");
   });
 });

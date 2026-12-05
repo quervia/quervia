@@ -1,0 +1,29 @@
+# ruff lints and formats the Python code (backend/, tools/, app/prepare_glyphs.py).
+line-length = 140
+# The gateway image runs Python 3.13; the scripts on the server host may still meet Debian 12's 3.11.
+target-version = "py311"
+
+[lint]
+select = [
+  "E", "W",   # pycodestyle
+  "F",        # pyflakes: unused names, undefined names
+  "I",        # import order
+  "B",        # bugbear: likely bugs
+  "UP",       # pyupgrade: current syntax for the target version
+  "SIM",      # simplifications
+  "C4",       # comprehensions
+  "PIE",      # unnecessary code
+  "RUF",      # ruff's own rules
+]
+ignore = [
+  "RUF001", "RUF002", "RUF003",  # German text uses „“, – and · on purpose
+  "B905",                        # zip() without strict=: the lengths are checked where it matters
+  "E501",                        # the formatter wraps code at line-length; long strings and comments stay as written
+]
+
+[lint.per-file-ignores]
+"backend/tests/*" = [
+  "B017",    # assertRaises(Exception) where any failure is the expected outcome
+  "B023",    # test doubles read the loop's current case; each is called within its round
+  "RUF012",  # fixed test data as class attributes, never changed
+]

@@ -14,7 +14,7 @@ export interface PoiKind {
 
 export const ATTRIBUTION: string = shared.attribution;
 export const POI_KINDS: PoiKind[] = shared.poiKinds;
-/** The stop sign's H (#207), drawn like the app's stopSymbol. */
+/** The stop sign's H, drawn like the app's stopSymbol. */
 export const STOP_IMAGE: string = shared.stop.image;
 
 export function worldStyle(origin: string, dark: boolean): StyleSpecification {

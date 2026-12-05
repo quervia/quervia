@@ -14,7 +14,9 @@ only then activated. A failing step never replaces the last good release. No use
     python3 backend/data_release.py update       # on new timetables or a weekly due OSM and search refresh: build, validate, activate;
                                                  # also renews the GeoIP table (geoip.py) once DB-IP publishes a new month
 """
+
 import argparse
+import contextlib
 import csv
 import gzip
 import hashlib
@@ -36,7 +38,7 @@ import urllib.parse
 import urllib.request
 import zipfile
 import zlib
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -44,7 +46,8 @@ from zoneinfo import ZoneInfo
 import geoip
 import rental
 from protobuf import fields as protobuf_fields
-from release import LONG_DISTANCE_TRAIN, Release, write as write_manifest
+from release import LONG_DISTANCE_TRAIN, Release
+from release import write as write_manifest
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
@@ -66,8 +69,8 @@ MOTIS_IMAGE = "open-maps-motis:2.11.4"
 # gtfs.de publishes long-distance, regional and local transit as separate feeds whose agency, route, service and stop ids
 # collide, so each stays its own MOTIS dataset; the realtime stream matches all three by trip id.
 TRANSIT_FEEDS = ("fv", "rv", "nv")
-# Timetables a release can be built from (#359), as the MOTIS datasets each imports. "gtfs.de": its three feeds. "delfi": DELFI's
-# nationwide timetable, whose stops carry IFOPT ids, platforms and levels that MOTIS matches to OSM's platforms exactly (#313),
+# Timetables a release can be built from, as the MOTIS datasets each imports. "gtfs.de": its three feeds. "delfi": DELFI's
+# nationwide timetable, whose stops carry IFOPT ids, platforms and levels that MOTIS matches to OSM's platforms exactly,
 # for everything but DB Fernverkehr, which stays with gtfs.de's long-distance feed: DELFI's realtime leaves its trains out (0 of 23
 # running ones on 4.12.2026), gtfs.de's has nearly all of them. A release names its timetable in the manifest, and the update
 # builds the next one from the same.
@@ -77,13 +80,19 @@ DELFI_SOURCE = "delfi.zip"
 # DELFI's trips of these operators are the ones gtfs.de's long-distance feed carries; left in, every ICE would run twice.
 DELFI_LEFT_OUT_AGENCIES = {"DB Fernverkehr AG", "DB Fernverkehr (Codesharing)"}
 # Columns by which a GTFS table refers to a route or a trip; a row that refers to one left out goes with it.
-GTFS_REFERENCES = {"route_id": "routes", "from_route_id": "routes", "to_route_id": "routes",
-                   "trip_id": "trips", "from_trip_id": "trips", "to_trip_id": "trips"}
+GTFS_REFERENCES = {
+    "route_id": "routes",
+    "from_route_id": "routes",
+    "to_route_id": "routes",
+    "trip_id": "trips",
+    "from_trip_id": "trips",
+    "to_trip_id": "trips",
+}
 # MOTIS plans on Germany's streets; timetable-only releases take the extract over.
 GERMANY_OSM_SOURCE = "germany.osm.pbf"
 SEARCH_SOURCE = "search.jsonl.zst"
 DELFI_URL = "https://www.opendata-oepnv.de/ht/de/datensaetze/sharing?tx_vrrkit_view%5Bsharing%5D=eyJkYXRhc2V0IjoiZGV1dHNjaGxhbmR3ZWl0ZS1zb2xsZmFocnBsYW5kYXRlbi1ndGZzIn0"
-# OSM tags of the search dump that Photon keeps for the place view (#170); the gateway reads them in server.place_details.
+# OSM tags of the search dump that Photon keeps for the place view; the gateway reads them in server.place_details.
 PLACE_DETAIL_TAGS = ("opening_hours", "phone", "contact:phone", "website", "contact:website", "wheelchair")
 SOURCES = {
     # GraphHopper's weekly Photon export of Germany; the search takes all of it.
@@ -91,10 +100,13 @@ SOURCES = {
         "url": "https://download1.graphhopper.com/public/europe/germany/photon-dump-germany-1.0-latest.jsonl.zst",
         "license": "ODbL 1.0, © OpenStreetMap contributors, Photon-Export von GraphHopper",
     },
-    **{f"gtfs-de-{feed}.zip": {
-        "url": f"https://download.gtfs.de/germany/{feed}_free/latest.zip",
-        "license": "CC BY 4.0, gtfs.de, Daten bereitgestellt von DELFI e.V.",
-    } for feed in TRANSIT_FEEDS},
+    **{
+        f"gtfs-de-{feed}.zip": {
+            "url": f"https://download.gtfs.de/germany/{feed}_free/latest.zip",
+            "license": "CC BY 4.0, gtfs.de, Daten bereitgestellt von DELFI e.V.",
+        }
+        for feed in TRANSIT_FEEDS
+    },
     # opendata-oepnv.de's sharing link answers 303 with the newest weekly file (<YYYYMMDD>_fahrplaene_gesamtdeutschland_gtfs.zip).
     DELFI_SOURCE: {
         "url": DELFI_URL,
@@ -102,7 +114,9 @@ SOURCES = {
     },
 }
 # What a build of each timetable downloads; the other timetables' files are left alone.
-TIMETABLE_SOURCES = {timetable: {DELFI_SOURCE if feed == "delfi" else f"gtfs-de-{feed}.zip" for feed in feeds} for timetable, feeds in TIMETABLES.items()}
+TIMETABLE_SOURCES = {
+    timetable: {DELFI_SOURCE if feed == "delfi" else f"gtfs-de-{feed}.zip" for feed in feeds} for timetable, feeds in TIMETABLES.items()
+}
 # The sources whose new publication renews a release of each timetable: realtime only matches the newest timetables of its
 # feed, gtfs.de's trip ids change with every publication, and gtfs.de publishes its three feeds together.
 PUBLICATIONS = {"gtfs.de": ("gtfs-de-nv.zip",), "delfi": ("gtfs-de-fv.zip", DELFI_SOURCE)}
@@ -124,25 +138,30 @@ STOP_CORRECTIONS = {
     "nv": {
         # Bonn Hbf: the Stadtbahn 16, 18, 63 and 66 sit on the DB station's point at street level (the regional feed gives its trains
         # the same id). MOTIS matched them to DB platform 4 and routed the transfer to the ZOB 526 m along the tracks to the
-        # Kaiserplatz and back (#313). On the underground platform U1 (OSM way 219171305, level -2) MOTIS matches them there and
+        # Kaiserplatz and back. On the underground platform U1 (OSM way 219171305, level -2) MOTIS matches them there and
         # walks through the Maximilianpassage. Only these four lines stop at 1ku8 in the local feed (counted 3.12.2026).
         "1ku8": {"name": "Bonn Hbf", "found": (50.73201, 7.097136), "position": (50.733112, 7.095805)},
     },
 }
 STOP_MOVED_METERS = 30
 REALTIME = {"url": "https://realtime.gtfs.de/realtime-free.pb", "license": "CC BY-SA 4.0, gtfs.de"}
-# DELFI's own realtime (#361) for the delfi feed: the Mobilithek's offer, pulled through the project's subscription (realtime.py).
+# DELFI's own realtime for the delfi feed: the Mobilithek's offer, pulled through the project's subscription (realtime.py).
 DELFI_REALTIME = {"url": "https://mobilithek.info/offers/858688352316981248", "license": "CC BY-SA, DELFI e.V."}
 # Shown in the app as is; gtfs.de publishes both without any guarantee of correctness or availability.
 TRANSIT_ATTRIBUTION = "Fahrplan- und Echtzeitdaten: gtfs.de, bereitgestellt von DELFI e.V. u. a., CC BY 4.0 und CC BY-SA 4.0, ohne Gewähr"
 # DELFI's realtime comes from the Mobilithek offer "DELFI-Realtime GTFS-RT Trip Updates", which names CC BY-SA without a version.
-DELFI_ATTRIBUTION = "Fahrplan- und Echtzeitdaten: DELFI e.V., CC BY 4.0 und CC BY-SA; Fernverkehr: gtfs.de, CC BY 4.0 und CC BY-SA 4.0; ohne Gewähr"
-# Rental bicycles (#78): MOTIS releases plan with nextbike's systems in Germany and with Call a Bike, which rental-fetch
+DELFI_ATTRIBUTION = (
+    "Fahrplan- und Echtzeitdaten: DELFI e.V., CC BY 4.0 und CC BY-SA; Fernverkehr: gtfs.de, CC BY 4.0 und CC BY-SA 4.0; ohne Gewähr"
+)
+# Rental bicycles: MOTIS releases plan with nextbike's systems in Germany and with Call a Bike, which rental-fetch
 # (backend/rental.py) writes into the rental volume once a minute. MOTIS reads each provider as one aggregated GBFS feed from
 # its folder there, so the import needs none. Call a Bike comes through MobiData BW, whose terms ask to name the NVBW.
-RENTAL = {"providers": ["nextbike", "callabike"], "folder": "/rental",
-          "attribution": "Leihräder: nextbike (CC0 1.0); Call a Bike: Daten und Informationen werden durch die Nahverkehrsgesellschaft "
-                         "Baden-Württemberg mbH (NVBW) zur Verfügung gestellt, MobiData BW, dl-de/by-2-0. Alle Angaben ohne Gewähr"}
+RENTAL = {
+    "providers": ["nextbike", "callabike"],
+    "folder": "/rental",
+    "attribution": "Leihräder: nextbike (CC0 1.0); Call a Bike: Daten und Informationen werden durch die Nahverkehrsgesellschaft "
+    "Baden-Württemberg mbH (NVBW) zur Verfügung gestellt, MobiData BW, dl-de/by-2-0. Alle Angaben ohne Gewähr",
+}
 BICYCLE = DATA / "bicycle"
 CAR = DATA / "car"
 BICYCLE_SOURCE = {"url": "https://download.geofabrik.de/europe/germany-latest.osm.pbf", "license": "ODbL 1.0, © OpenStreetMap contributors"}
@@ -151,12 +170,12 @@ SOURCES[GERMANY_OSM_SOURCE] = BICYCLE_SOURCE
 PLANNING_AREAS = {"search": "Deutschland", "transit": "Deutschland"}
 # Downloads whose publisher puts an MD5 sum next to them.
 CHECKSUMMED = (SEARCH_SOURCE, GERMANY_OSM_SOURCE)
-# Germany: measured 7.5 minutes and a 13.2 GiB peak for the import (#37). With the routes' courses (#190) 2 h 33 min on 4
+# Germany: measured 7.5 minutes and a 13.2 GiB peak for the import. With the routes' courses 2 h 33 min on 4
 # threads, within the 16g (the cgroup's peak counts the page cache of the written files, it was never killed). DELFI's timetable
-# (#359) peaked at 15.2 GiB in the probe of 3.12.2026, too close to 16g.
+# peaked at 15.2 GiB in the probe of 3.12.2026, too close to 16g.
 MOTIS_IMPORT_MEMORY = "20g"
 MOTIS_IMPORT_CPUS = 8
-# gtfs.de's feeds have no shapes.txt, so without route_shapes every ride is a straight line from stop to stop (#190). MOTIS
+# gtfs.de's feeds have no shapes.txt, so without route_shapes every ride is a straight line from stop to stop. MOTIS
 # computes each route's course along OSM's tracks and roads and keeps it in these files, which also serve as its cache: an
 # import that finds them next to the same OSM extract only computes the routes it does not know yet.
 ROUTED_SHAPES = "routed_shapes_*"
@@ -165,7 +184,7 @@ ROUTED_SHAPES = "routed_shapes_*"
 # when the timetable did not change and leave the new release without the courses' other files.
 ROUTED_SHAPES_META = ("routed_shapes_ver", "osm", "cache_reuse_old_osm_data")
 # MOTIS keeps the street data of at most this many rental systems (2.11.4: 50 unless set). With nextbike's 49 systems in Germany and
-# Call a Bike there are exactly 50 (#196); one more and MOTIS would compute a system's data again on a request and stop keeping
+# Call a Bike there are exactly 50; one more and MOTIS would compute a system's data again on a request and stop keeping
 # its minutely updates.
 GBFS_CACHE_SIZE = 200
 BICYCLE_AREA = "Deutschland"
@@ -190,23 +209,43 @@ USER_AGENT = "open-maps-data-release"
 # The export of 21.11.2026 held 27.6 million places (Köln–Bonn alone 1.5 million); far fewer means it is cut off or changed.
 MIN_SEARCH_PLACES = 20_000_000
 # Public places and an address across several states, so a cut-down or shifted dump is noticed.
-SEARCH_PROBES = {"Bonn Hauptbahnhof": "Bonn", "Berlin Hauptbahnhof": "Berlin", "Hamburg Hauptbahnhof": "Hamburg", "München Marienplatz": "München",
-                 "Dresden Frauenkirche": "Dresden", "Freiburg Münster": "Freiburg", "Unter den Linden 1, Berlin": "Berlin"}
+SEARCH_PROBES = {
+    "Bonn Hauptbahnhof": "Bonn",
+    "Berlin Hauptbahnhof": "Berlin",
+    "Hamburg Hauptbahnhof": "Hamburg",
+    "München Marienplatz": "München",
+    "Dresden Frauenkirche": "Dresden",
+    "Freiburg Münster": "Freiburg",
+    "Unter den Linden 1, Berlin": "Berlin",
+}
 BICYCLE_PROBES = [((50.9413, 6.9583), (50.7317, 7.0969)), ((50.7745, 6.0839), (50.7766, 6.0915))]
 # With a Germany-wide graph also other states, across a state border (Mainz in Rhineland-Palatinate, Wiesbaden in Hesse) and a long route.
-GERMANY_BICYCLE_PROBES = [((52.5219, 13.4132), (52.5163, 13.3777)), ((53.5526, 10.0067), (53.5457, 9.9701)), ((48.1402, 11.5600), (48.1374, 11.5755)),
-                          ((50.0013, 8.2589), (50.0706, 8.2436)), ((50.9364, 6.9469), (48.1402, 11.5600))]
+GERMANY_BICYCLE_PROBES = [
+    ((52.5219, 13.4132), (52.5163, 13.3777)),
+    ((53.5526, 10.0067), (53.5457, 9.9701)),
+    ((48.1402, 11.5600), (48.1374, 11.5755)),
+    ((50.0013, 8.2589), (50.0706, 8.2436)),
+    ((50.9364, 6.9469), (48.1402, 11.5600)),
+]
 TRANSIT_PROBES = [((50.7200, 7.1150), (50.9580, 6.9730)), ((50.6600, 6.7880), (50.9430, 6.9590))]
 # Within Köln, Köln–Bonn on the A 555, across Germany on motorways, and the longest one, Flensburg to Garmisch.
-CAR_PROBES = [((50.9497, 6.9183), (50.9385, 6.9750)), ((50.9413, 6.9583), (50.7320, 7.0966)), ((50.9413, 6.9583), (48.1374, 11.5755)),
-              ((54.7836, 9.4321), (47.4917, 11.0955))]
+CAR_PROBES = [
+    ((50.9497, 6.9183), (50.9385, 6.9750)),
+    ((50.9413, 6.9583), (50.7320, 7.0966)),
+    ((50.9413, 6.9583), (48.1374, 11.5755)),
+    ((54.7836, 9.4321), (47.4917, 11.0955)),
+]
 # With MOTIS also long distance with a change and regional trains across several associations and states.
-GERMANY_TRANSIT_PROBES = [((50.9413, 6.9583), (48.1402, 11.5600)), ((50.7678, 6.0911), (50.3510, 7.5880)), ((50.0013, 8.2589), (50.1071, 8.6638)),
-                          ((52.5219, 13.4132), (51.0405, 13.7320))]
-# Bike & Ride (#78) on MOTIS releases: by bicycle from Köln-Lindenthal to a stop, then by train to Bonn Hbf. It needs MOTIS'
+GERMANY_TRANSIT_PROBES = [
+    ((50.9413, 6.9583), (48.1402, 11.5600)),
+    ((50.7678, 6.0911), (50.3510, 7.5880)),
+    ((50.0013, 8.2589), (50.1071, 8.6638)),
+    ((52.5219, 13.4132), (51.0405, 13.7320)),
+]
+# Bike & Ride on MOTIS releases: by bicycle from Köln-Lindenthal to a stop, then by train to Bonn Hbf. It needs MOTIS'
 # bicycle streets, which the walking probes above do not touch.
 BIKE_AND_RIDE_PROBES = [((50.9300, 6.9100), (50.7317, 7.0969))]
-# Rental bicycles (#354): short trips across cities with many nextbike and Call a Bike bicycles, where a rental bicycle is
+# Rental bicycles: short trips across cities with many nextbike and Call a Bike bicycles, where a rental bicycle is
 # quicker than the trams; a rental leg in any one of them proves that MOTIS plans with what rental-fetch offers. Asked for now,
 # because MOTIS only knows where the bicycles stand now. Köln-Sülz to the Messe (KVB Rad, Call a Bike), Frankfurt-Bornheim to
 # Bockenheim (Call a Bike) and Leipzig-Südvorstadt to Reudnitz (nextbike): each took one in three runs on 4.12.2026 at 20:08 to 20:14.
@@ -221,7 +260,7 @@ WORLD_TILE_PROBES = [(35.68, 139.69, 8), (40.71, -74.0, 8), (-33.87, 151.21, 8),
 # gtfs.de publishes on Saturday, mostly around 09:30-10:00 UTC (likely an hour earlier in summer), but on 28.11.2026 already at
 # 02:38. The timer polls every 15 minutes in the night hours and every 5 minutes in the morning hours (UTC); update() only asks
 # gtfs.de that often until this Saturday's publication is in.
-NIGHT_PUBLICATION_HOURS = range(0, 8)
+NIGHT_PUBLICATION_HOURS = range(8)
 PUBLICATION_HOURS = range(8, 13)
 # A timetable-only release keeps the active OSM extract and search index; this renews them at night, at least weekly.
 BASE_MAX_AGE = timedelta(days=6)
@@ -260,7 +299,7 @@ def inspect_pbf(path):
     timestamp = header_block.get(32)
     box = {number: zigzag(value) / 1e9 for number, value in protobuf_fields(header_block[1])} if 1 in header_block else {}
     return {
-        "replicationTimestamp": datetime.fromtimestamp(timestamp, timezone.utc).isoformat() if timestamp else None,
+        "replicationTimestamp": datetime.fromtimestamp(timestamp, UTC).isoformat() if timestamp else None,
         "writingProgram": header_block.get(16, b"").decode(errors="replace") or None,
         "bounds": [box[1], box[4], box[2], box[3]] if len(box) == 4 else None,
     }
@@ -300,14 +339,16 @@ def inspect_gtfs(path, today):
     if last < today:
         raise Rejected(f"timetable expired on {last.isoformat()}; the active release stays")
     return {
-        "firstDay": first.isoformat(), "lastDay": last.isoformat(),
+        "firstDay": first.isoformat(),
+        "lastDay": last.isoformat(),
         "feedVersion": (info.get("feed_version") or "").strip() or None,
-        "feedStart": (info.get("feed_start_date") or "").strip() or None, "feedEnd": (info.get("feed_end_date") or "").strip() or None,
+        "feedStart": (info.get("feed_start_date") or "").strip() or None,
+        "feedEnd": (info.get("feed_end_date") or "").strip() or None,
     }
 
 
 def tile_of(lat, lon, zoom):
-    scale = 2 ** zoom
+    scale = 2**zoom
     x = int((lon + 180) / 360 * scale)
     y = int((1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * scale)
     return x, y
@@ -330,7 +371,7 @@ def check_pmtiles(path, whole_world=True):
     if magic != b"PMTiles" or version != 3 or tile_type != 1:
         raise Rejected("tiles are not a PMTiles v3 vector archive")
     layers = {layer.get("id") for layer in metadata.get("vector_layers", [])}
-    if minzoom != 0 or maxzoom < 14 or not WORLD_LAYERS <= layers:
+    if minzoom != 0 or maxzoom < 14 or not layers >= WORLD_LAYERS:
         raise Rejected(f"tiles cover zoom {minzoom}-{maxzoom}, layers missing: {sorted(WORLD_LAYERS - layers)}")
     if whole_world and (bounds[0] > -179.9 or bounds[1] > -85 or bounds[2] < 179.9 or bounds[3] < 85 or addressed < 100_000_000):
         raise Rejected(f"tiles cover only {bounds} with {addressed} tiles")
@@ -370,15 +411,34 @@ def world_tiles(extract=None):
             print(f"Extracting world tiles {run_id} for {extract}", flush=True)
             temporary = target.with_name(target.name + ".download")
             try:
-                run(["docker", "run", "--rm", "--log-driver", "none", "-v", f"{WORLD}:/world", PMTILES_IMAGE,
-                     "extract", url, f"/world/{temporary.name}", f"--bbox={extract}", "--maxzoom=14"], capture_output=True)
+                run(
+                    [
+                        "docker",
+                        "run",
+                        "--rm",
+                        "--log-driver",
+                        "none",
+                        "-v",
+                        f"{WORLD}:/world",
+                        PMTILES_IMAGE,
+                        "extract",
+                        url,
+                        f"/world/{temporary.name}",
+                        f"--bbox={extract}",
+                        "--maxzoom=14",
+                    ],
+                    capture_output=True,
+                )
             except subprocess.CalledProcessError:
                 temporary.unlink(missing_ok=True)
                 raise Rejected("world tiles extract failed") from None
             temporary.replace(target)
         expected = sha256(target)
     else:
-        sums = {name: digest for digest, name in (line.split() for line in fetch(f"{WORLD_RUNS}/{run_id}/SHA256SUMS").decode().splitlines() if line.strip())}
+        sums = {
+            name: digest
+            for digest, name in (line.split() for line in fetch(f"{WORLD_RUNS}/{run_id}/SHA256SUMS").decode().splitlines() if line.strip())
+        }
         target, expected = WORLD / f"{run_id}.pmtiles", sums.get("tiles.pmtiles")
         if not expected:
             raise Rejected(f"world tiles run {run_id} has no checksum")
@@ -391,8 +451,17 @@ def world_tiles(extract=None):
                 raise Rejected(f"world tiles {run_id} do not match their checksum")
             temporary.replace(target)
     info = check_pmtiles(target, whole_world=not extract)
-    return target, {"file": "world.pmtiles", "source": "OpenFreeMap", "run": run_id, "url": url, "license": WORLD_LICENSE,
-                    "extract": extract, "sha256": expected, "bytes": target.stat().st_size, **info}
+    return target, {
+        "file": "world.pmtiles",
+        "source": "OpenFreeMap",
+        "run": run_id,
+        "url": url,
+        "license": WORLD_LICENSE,
+        "extract": extract,
+        "sha256": expected,
+        "bytes": target.stat().st_size,
+        **info,
+    }
 
 
 def request(port, path, body=None, timeout=60, token=None):
@@ -418,7 +487,12 @@ def probe(port, value, token=None, search=True, project=None):
         if not any(town in (place.get("locality") or "") + place.get("name", "") for place in places):
             failures.append(f"search {query}: {status}, {len(places)} hits")
     for start, destination in BICYCLE_PROBES + GERMANY_BICYCLE_PROBES:
-        status, _ = request(port, "/route", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]}}, token=token)
+        status, _ = request(
+            port,
+            "/route",
+            {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]}},
+            token=token,
+        )
         if status != 200:
             failures.append(f"bicycle {start} -> {destination}: {status}")
     planned = Release(value)
@@ -431,28 +505,67 @@ def probe(port, value, token=None, search=True, project=None):
     day = wednesday if wednesday <= last else middle - timedelta(days=(middle.weekday() - 2) % 7)
     courses = []
     for start, destination in TRANSIT_PROBES + GERMANY_TRANSIT_PROBES:
-        status, body = request(port, "/transit", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]},
-                                                  "date": day.isoformat(), "time": "08:00"}, token=token)
-        rides = [leg for connection in json.loads(body).get("connections", []) for leg in connection["legs"] if leg["mode"] != "WALK"] if status == 200 else []
+        status, body = request(
+            port,
+            "/transit",
+            {
+                "start": {"lat": start[0], "lon": start[1]},
+                "destination": {"lat": destination[0], "lon": destination[1]},
+                "date": day.isoformat(),
+                "time": "08:00",
+            },
+            token=token,
+        )
+        rides = (
+            [leg for connection in json.loads(body).get("connections", []) for leg in connection["legs"] if leg["mode"] != "WALK"]
+            if status == 200
+            else []
+        )
         if not rides:
             failures.append(f"transit {start} -> {destination} on {day}: {status}")
         # A ride drawn straight from stop to stop has one point per stop: start, the stops passed and the end.
         courses += [len(leg.get("coordinates") or []) > len(leg.get("stops") or []) + 2 for leg in rides]
-    # Releases built with the routes' courses (#190); an import that silently computed none would draw straight lines again.
+    # Releases built with the routes' courses; an import that silently computed none would draw straight lines again.
     if value.get("routeShapes") and courses and not any(courses):
         failures.append("transit: no ride follows its tracks or roads")
     for start, destination in BIKE_AND_RIDE_PROBES:
-        status, body = request(port, "/transit", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]},
-                                                  "date": day.isoformat(), "time": "08:00", "bicycle": "park"}, token=token)
+        status, body = request(
+            port,
+            "/transit",
+            {
+                "start": {"lat": start[0], "lon": start[1]},
+                "destination": {"lat": destination[0], "lon": destination[1]},
+                "date": day.isoformat(),
+                "time": "08:00",
+                "bicycle": "park",
+            },
+            token=token,
+        )
         connections = json.loads(body).get("connections", []) if status == 200 else []
-        if not any(c["legs"][0]["mode"] == "BICYCLE" and any(leg["mode"] not in ("WALK", "BICYCLE") for leg in c["legs"]) for c in connections):
+        if not any(
+            c["legs"][0]["mode"] == "BICYCLE" and any(leg["mode"] not in ("WALK", "BICYCLE") for leg in c["legs"]) for c in connections
+        ):
             failures.append(f"bike and ride {start} -> {destination} on {day}: {status}, none cycled to a ride")
     if planned.rental:
         failures += rental_failures(port, project, token)
     for start, destination in REGIONAL_PROBES:
-        status, body = request(port, "/transit", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]},
-                                                  "date": day.isoformat(), "time": "08:00", "regionalOnly": True}, token=token)
-        rides = [leg for connection in json.loads(body).get("connections", []) for leg in connection["legs"] if leg["mode"] != "WALK"] if status == 200 else []
+        status, body = request(
+            port,
+            "/transit",
+            {
+                "start": {"lat": start[0], "lon": start[1]},
+                "destination": {"lat": destination[0], "lon": destination[1]},
+                "date": day.isoformat(),
+                "time": "08:00",
+                "regionalOnly": True,
+            },
+            token=token,
+        )
+        rides = (
+            [leg for connection in json.loads(body).get("connections", []) for leg in connection["legs"] if leg["mode"] != "WALK"]
+            if status == 200
+            else []
+        )
         trains = [leg.get("line") or leg.get("tripName") or "" for leg in rides]
         if not rides or any(LONG_DISTANCE_TRAIN.fullmatch(train) for train in trains):
             failures.append(f"regional only {start} -> {destination} on {day}: {status}, {trains}")
@@ -479,12 +592,14 @@ def offered_rentals(project):
             listed = json.loads((Path(found.stdout.strip()) / group / "manifest.json").read_text())["systems"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        systems = (systems or []) + [system["id"] for system in listed if isinstance(system, dict) and system.get("id") not in (None, rental.EMPTY)]
+        systems = (systems or []) + [
+            system["id"] for system in listed if isinstance(system, dict) and system.get("id") not in (None, rental.EMPTY)
+        ]
     return systems
 
 
 def rental_failures(port, project, token=None):
-    """MOTIS kept planning without rental bicycles for 25 hours although rental-fetch offered them (#354). Probed only when it
+    """MOTIS kept planning without rental bicycles for 25 hours although rental-fetch offered them. Probed only when it
     offers some: with nextbike and Call a Bike both unreachable there is nothing to plan with, and no reason to keep out a release."""
     offered = offered_rentals(project or LIVE_PROJECT)
     if offered is None:
@@ -493,8 +608,19 @@ def rental_failures(port, project, token=None):
         return []
     now = datetime.now(BERLIN)
     for start, destination in RENTAL_PROBES:
-        status, body = request(port, "/transit", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]},
-                                                  "date": now.date().isoformat(), "time": now.strftime("%H:%M"), "bicycle": "rental"}, timeout=120, token=token)
+        status, body = request(
+            port,
+            "/transit",
+            {
+                "start": {"lat": start[0], "lon": start[1]},
+                "destination": {"lat": destination[0], "lon": destination[1]},
+                "date": now.date().isoformat(),
+                "time": now.strftime("%H:%M"),
+                "bicycle": "rental",
+            },
+            timeout=120,
+            token=token,
+        )
         if status == 200 and any("rental" in leg for connection in json.loads(body).get("connections", []) for leg in connection["legs"]):
             return []
     return [f"rental: {len(offered)} systems offered, no rental bicycle on {len(RENTAL_PROBES)} trips"]
@@ -503,8 +629,12 @@ def rental_failures(port, project, token=None):
 def car_failures(port, token=None):
     failures, signposted = [], False
     for start, destination in CAR_PROBES:
-        status, body = request(port, "/route", {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]},
-                                                "mode": "car"}, token=token)
+        status, body = request(
+            port,
+            "/route",
+            {"start": {"lat": start[0], "lon": start[1]}, "destination": {"lat": destination[0], "lon": destination[1]}, "mode": "car"},
+            token=token,
+        )
         if status != 200:
             failures.append(f"car {start} -> {destination}: {status}")
         else:
@@ -554,18 +684,26 @@ def compose_environment(release, port):
     # Releases from before the world map carry their own regional MBTiles; they still start, but the app's style no longer fits them.
     tiles = value.get("tiles", {}).get("file", "region.mbtiles")
     graph, car = value.get("bicycle", {}).get("graph"), value.get("car", {}).get("graph")
-    return {"OPEN_MAPS_DATA_DIR": str(RELEASES / release), "OPEN_MAPS_SEARCH_VOLUME": value["searchVolume"], "OPEN_MAPS_PORT": str(port),
-            "OPEN_MAPS_TILES_FILE": tiles, "OPEN_MAPS_TILES_SOURCE": tiles.rsplit(".", 1)[0],
-            **({"OPEN_MAPS_BICYCLE_DIR": str(BICYCLE / graph / "graph")} if graph else {}),
-            **({"OPEN_MAPS_CAR_DIR": str(CAR / car / "graph")} if car else {})}
+    return {
+        "OPEN_MAPS_DATA_DIR": str(RELEASES / release),
+        "OPEN_MAPS_SEARCH_VOLUME": value["searchVolume"],
+        "OPEN_MAPS_PORT": str(port),
+        "OPEN_MAPS_TILES_FILE": tiles,
+        "OPEN_MAPS_TILES_SOURCE": tiles.rsplit(".", 1)[0],
+        **({"OPEN_MAPS_BICYCLE_DIR": str(BICYCLE / graph / "graph")} if graph else {}),
+        **({"OPEN_MAPS_CAR_DIR": str(CAR / car / "graph")} if car else {}),
+    }
 
 
 def stack_services(value, search=True):
     """The services a release runs; one without a car graph plans no car routes, and rental bicycles are fetched only for
     releases whose MOTIS reads them."""
     planned = Release(value)
-    return tuple(name for name in SERVICES if (search or name != "search") and (planned.graph("car") or name != "car")
-                 and (planned.rental or name != "rental-fetch"))
+    return tuple(
+        name
+        for name in SERVICES
+        if (search or name != "search") and (planned.graph("car") or name != "car") and (planned.rental or name != "rental-fetch")
+    )
 
 
 def write_env(release):
@@ -596,18 +734,23 @@ class Peaks:
         while not self.stopped.wait(5):
             self.disk = max(self.disk, sum(f.stat().st_size for f in self.folder.rglob("*") if f.is_file()))
             for name in list(self.names):
-                result = subprocess.run(["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", name], capture_output=True, text=True)
+                result = subprocess.run(
+                    ["docker", "stats", "--no-stream", "--format", "{{.MemUsage}}", name], capture_output=True, text=True
+                )
                 used = result.stdout.split("/")[0].strip()
-                units = {"KiB": 2 ** 10, "MiB": 2 ** 20, "GiB": 2 ** 30, "B": 1}
+                units = {"KiB": 2**10, "MiB": 2**20, "GiB": 2**30, "B": 1}
                 for unit, factor in units.items():
                     if used.endswith(unit):
-                        self.memory[name] = max(self.memory.get(name, 0), int(float(used[:-len(unit)]) * factor))
+                        self.memory[name] = max(self.memory.get(name, 0), int(float(used[: -len(unit)]) * factor))
                         break
 
 
 def volume_bytes(volume):
-    result = subprocess.run(["docker", "run", "--rm", "--network", "none", "--entrypoint", "du", "-v", f"{volume}:/v:ro", PHOTON_IMAGE, "-sb", "/v"],
-                            capture_output=True, text=True)
+    result = subprocess.run(
+        ["docker", "run", "--rm", "--network", "none", "--entrypoint", "du", "-v", f"{volume}:/v:ro", PHOTON_IMAGE, "-sb", "/v"],
+        capture_output=True,
+        text=True,
+    )
     return int(result.stdout.split()[0]) if result.returncode == 0 and result.stdout else None
 
 
@@ -621,10 +764,37 @@ def counted_places(lines):
 
 
 def search_import_command(volume, name):
-    """Photon keeps none of the dump's other OSM tags unless asked; only those the place view shows (#170) are kept."""
-    return ["docker", "run", "-i", "--rm", "--name", name, "--network", "none", "--log-driver", "none", "--memory", "8g", "--cpus", "8",
-            "-e", "JAVA_TOOL_OPTIONS=-Xmx5g -XX:-HeapDumpOnOutOfMemoryError", "-v", f"{volume}:/photon", PHOTON_IMAGE,
-            "import", "-import-file", "-", "-languages", "de,en", "-extra-tags", ",".join(PLACE_DETAIL_TAGS), "-data-dir", "/photon"]
+    """Photon keeps none of the dump's other OSM tags unless asked; only those the place view shows are kept."""
+    return [
+        "docker",
+        "run",
+        "-i",
+        "--rm",
+        "--name",
+        name,
+        "--network",
+        "none",
+        "--log-driver",
+        "none",
+        "--memory",
+        "8g",
+        "--cpus",
+        "8",
+        "-e",
+        "JAVA_TOOL_OPTIONS=-Xmx5g -XX:-HeapDumpOnOutOfMemoryError",
+        "-v",
+        f"{volume}:/photon",
+        PHOTON_IMAGE,
+        "import",
+        "-import-file",
+        "-",
+        "-languages",
+        "de,en",
+        "-extra-tags",
+        ",".join(PLACE_DETAIL_TAGS),
+        "-data-dir",
+        "/photon",
+    ]
 
 
 def import_search(folder, volume, name, timeout=3 * 3600):
@@ -632,7 +802,9 @@ def import_search(folder, volume, name, timeout=3 * 3600):
     run(["docker", "build", "-q", "-t", PHOTON_IMAGE, "-f", str(ROOT / "photon.Dockerfile"), str(ROOT)], capture_output=True)
     run(["docker", "volume", "create", volume], capture_output=True)
     unpack = subprocess.Popen(["zstd", "-dc", str(folder / SEARCH_SOURCE)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    importer = subprocess.Popen(search_import_command(volume, name), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    importer = subprocess.Popen(
+        search_import_command(volume, name), stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
     timer = threading.Timer(timeout, lambda: subprocess.run(["docker", "rm", "-f", name], capture_output=True))
     timer.start()
     try:
@@ -646,10 +818,8 @@ def import_search(folder, volume, name, timeout=3 * 3600):
             raise Rejected("search import stopped") from None
         finally:
             unpack.stdout.close()
-            try:
+            with contextlib.suppress(BrokenPipeError):
                 importer.stdin.close()
-            except BrokenPipeError:
-                pass
         if unpack.wait() != 0:
             raise Rejected("search dump unreadable")
         if importer.wait() != 0:
@@ -673,9 +843,15 @@ def download(url, target, attempts=5):
         offset = temporary.stat().st_size if temporary.exists() else 0
         headers = {"User-Agent": USER_AGENT, **({"Range": f"bytes={offset}-"} if offset else {})}
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=600) as response, \
-                    temporary.open("ab" if response.status == 206 else "wb") as stream:
-                announced = response.headers.get("Content-Range", "").rpartition("/")[2] if response.status == 206 else response.headers.get("Content-Length")
+            with (
+                urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=600) as response,
+                temporary.open("ab" if response.status == 206 else "wb") as stream,
+            ):
+                announced = (
+                    response.headers.get("Content-Range", "").rpartition("/")[2]
+                    if response.status == 206
+                    else response.headers.get("Content-Length")
+                )
                 total = int(announced) if announced and announced.isdigit() else total
                 modified = response.headers.get("Last-Modified") or modified
                 shutil.copyfileobj(response, stream, 1 << 20)
@@ -709,7 +885,7 @@ def graph_folder(kind):
 
 def street_graph(kind, inputs=None):
     """A new Germany-wide bicycle or car graph from the Geofabrik extract, built without network and shared by every release that uses it."""
-    graph_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    graph_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     folder = graph_folder(kind) / f"{graph_id}.partial"
     source, graph, name = folder / f"{kind}.osm.pbf", folder / "graph", f"om-{kind}-{graph_id.lower()}"
     graph.mkdir(parents=True)
@@ -721,8 +897,13 @@ def street_graph(kind, inputs=None):
         else:
             print(f"Downloading public bulk data: Germany for the {kind} graph", flush=True)
             modified = download(BICYCLE_SOURCE["url"], source)
-        details = {**BICYCLE_SOURCE, "sha256": sha256(source), "bytes": source.stat().st_size,
-                   "retrievedAt": datetime.now(timezone.utc).isoformat(), "lastModified": modified}
+        details = {
+            **BICYCLE_SOURCE,
+            "sha256": sha256(source),
+            "bytes": source.stat().st_size,
+            "retrievedAt": datetime.now(UTC).isoformat(),
+            "lastModified": modified,
+        }
         osm = inspect_pbf(source)
         if not osm["bounds"]:
             raise Rejected(f"{kind} extract names no bounding box")
@@ -735,18 +916,52 @@ def street_graph(kind, inputs=None):
         with Peaks(folder) as peaks:
             peaks.names.add(name)
             try:
-                run(["docker", "run", "--rm", "--name", name, "--network", "none", "--log-driver", "none", "--memory", limits["memory"], "--cpus", "8",
-                     "-e", f"JAVA_TOOL_OPTIONS={limits['java']} -XX:-HeapDumpOnOutOfMemoryError", "-v", f"{source}:/source/{kind}.osm.pbf:ro",
-                     "-v", f"{graph}:/graph", GRAPHHOPPER_IMAGE, "import", f"/opt/{kind}.yml"], capture_output=True)
+                run(
+                    [
+                        "docker",
+                        "run",
+                        "--rm",
+                        "--name",
+                        name,
+                        "--network",
+                        "none",
+                        "--log-driver",
+                        "none",
+                        "--memory",
+                        limits["memory"],
+                        "--cpus",
+                        "8",
+                        "-e",
+                        f"JAVA_TOOL_OPTIONS={limits['java']} -XX:-HeapDumpOnOutOfMemoryError",
+                        "-v",
+                        f"{source}:/source/{kind}.osm.pbf:ro",
+                        "-v",
+                        f"{graph}:/graph",
+                        GRAPHHOPPER_IMAGE,
+                        "import",
+                        f"/opt/{kind}.yml",
+                    ],
+                    capture_output=True,
+                )
             except subprocess.CalledProcessError:
                 raise Rejected(f"{kind} graph build failed") from None
         if not (graph / "properties").exists():
             raise Rejected(f"{kind} graph missing")
         seconds["graph"] = round(time.monotonic() - started)
         source.unlink()
-        info = {"graph": graph_id, "area": {"bicycle": BICYCLE_AREA, "car": CAR_AREA}[kind], "source": details, "osm": osm, "bounds": osm["bounds"],
-                "image": GRAPHHOPPER_IMAGE,
-                "build": {"seconds": seconds, "peakMemoryBytes": peaks.memory, "graphBytes": sum(f.stat().st_size for f in graph.rglob("*") if f.is_file())}}
+        info = {
+            "graph": graph_id,
+            "area": {"bicycle": BICYCLE_AREA, "car": CAR_AREA}[kind],
+            "source": details,
+            "osm": osm,
+            "bounds": osm["bounds"],
+            "image": GRAPHHOPPER_IMAGE,
+            "build": {
+                "seconds": seconds,
+                "peakMemoryBytes": peaks.memory,
+                "graphBytes": sum(f.stat().st_size for f in graph.rglob("*") if f.is_file()),
+            },
+        }
         (folder / "info.json").write_text(json.dumps(info, indent=2, ensure_ascii=False))
         folder.rename(graph_folder(kind) / graph_id)
     except BaseException:
@@ -775,16 +990,25 @@ def long_distance_routes(feed, routes, agencies):
     rail (route_type 101, 102); those count too unless named like a regional train."""
     if feed == "fv":
         return {route["route_id"] for route in routes}
-    name = lambda route: route.get("route_short_name") or ""
+
+    def name(route):
+        return route.get("route_short_name") or ""
+
     operated = {route["route_id"] for route in routes if agencies.get(route.get("agency_id")) in LONG_DISTANCE_AGENCIES}
     numbers = {name(route) for route in routes if route["route_id"] in operated and name(route).isdigit()}
-    typed = lambda route: route.get("route_type") in LONG_DISTANCE_TYPES and not REGIONAL_TRAIN.fullmatch(name(route))
-    return operated | {route["route_id"] for route in routes if LONG_DISTANCE_TRAIN.fullmatch(name(route)) or name(route) in numbers or typed(route)}
+
+    def typed(route):
+        return route.get("route_type") in LONG_DISTANCE_TYPES and not REGIONAL_TRAIN.fullmatch(name(route))
+
+    return operated | {
+        route["route_id"] for route in routes if LONG_DISTANCE_TRAIN.fullmatch(name(route)) or name(route) in numbers or typed(route)
+    }
 
 
 def mark_long_distance(source, target, feed):
     """Copies a gtfs.de feed with LONG_DISTANCE_TYPE on its long-distance routes; returns how many it marked."""
     with zipfile.ZipFile(source) as original, zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as out:
+
         def table(name):
             reader = csv.DictReader(io.TextIOWrapper(original.open(name), "utf-8-sig", newline=""))
             return list(reader), list(reader.fieldnames or [])
@@ -814,6 +1038,7 @@ def delfi_feed(source, target):
     DELFI types as long distance. Returns what it left out and how many routes it marked. Rejected when it names none of those
     operators' trips: their trains would then run twice, once with gtfs.de's realtime and once without."""
     with zipfile.ZipFile(source) as original:
+
         def reader(name):
             return csv.reader(io.TextIOWrapper(original.open(name), "utf-8-sig", newline=""))
 
@@ -865,11 +1090,20 @@ def delfi_feed(source, target):
                     stream = io.TextIOWrapper(copy, "utf-8", newline="")
                     writer = csv.writer(stream, lineterminator="\n")
                     writer.writerow(header)
-                    writer.writerows(row for row in rows if not any(index < len(row) and row[index] in left_out[kind] for index, kind in columns))
+                    writer.writerows(
+                        row for row in rows if not any(index < len(row) and row[index] in left_out[kind] for index, kind in columns)
+                    )
                     stream.flush()
                     stream.detach()
-    return {"leftOut": {"agencies": sorted(set(agencies[key] for key in left_out_agencies)), "routes": len(left_out["routes"]),
-                        "trips": len(left_out["trips"])}, "longDistanceRoutes": len(marked), "regionalTrainRoutes": regional}
+    return {
+        "leftOut": {
+            "agencies": sorted({agencies[key] for key in left_out_agencies}),
+            "routes": len(left_out["routes"]),
+            "trips": len(left_out["trips"]),
+        },
+        "longDistanceRoutes": len(marked),
+        "regionalTrainRoutes": regional,
+    }
 
 
 def correct_stops(path, corrections):
@@ -948,13 +1182,18 @@ def timetable_summary(feeds, sources, timetable=DEFAULT_TIMETABLE):
     modified = sources.get(DELFI_SOURCE if delfi else "gtfs-de-nv.zip", {}).get("lastModified")
     version = f"{'DELFI' if delfi else 'gtfs.de'} {parsedate_to_datetime(modified).date().isoformat()}" if modified else None
     # The narrowest common span: a day only counts as loaded when all feeds cover it.
-    return {"source": timetable, "firstDay": max(value["firstDay"] for value in feeds.values()),
-            "lastDay": min(value["lastDay"] for value in feeds.values()), "feedVersion": version, "feeds": feeds,
-            "attribution": DELFI_ATTRIBUTION if delfi else TRANSIT_ATTRIBUTION}
+    return {
+        "source": timetable,
+        "firstDay": max(value["firstDay"] for value in feeds.values()),
+        "lastDay": min(value["lastDay"] for value in feeds.values()),
+        "feedVersion": version,
+        "feeds": feeds,
+        "attribution": DELFI_ATTRIBUTION if delfi else TRANSIT_ATTRIBUTION,
+    }
 
 
 def timetable_of(value):
-    """The timetable a release was built from; releases from before DELFI (#359) name none and were built from gtfs.de."""
+    """The timetable a release was built from; releases from before DELFI name none and were built from gtfs.de."""
     source = value.get("timetable", {}).get("source") if isinstance(value.get("timetable"), dict) else None
     return source if source in TIMETABLES else DEFAULT_TIMETABLE
 
@@ -966,14 +1205,23 @@ def motis_config(timetable, rental=None):
     reads rental bicycles from the folder rental-fetch writes; MOTIS copies the config into its data at import, and the server
     reads it from there."""
     first, last = date.fromisoformat(timetable["firstDay"]), date.fromisoformat(timetable["lastDay"])
-    datasets = "".join(f"    {feed}:\n      path: /release/{feed}.gtfs.zip\n      rt:\n        - url: http://realtime:8080/trip-updates/{feed}\n"
-                       for feed in TIMETABLES[timetable_of({"timetable": timetable})])
-    return (f"server:\n  port: 8080\n  web_folder: /opt/motis/ui\nosm: /release/{GERMANY_OSM_SOURCE}\ntimetable:\n"
-            f"  first_day: {first.isoformat()}\n  num_days: {(last - first).days + 1}\n  with_shapes: true\n  extend_missing_footpaths: true\n"
-            f"  route_shapes:\n    mode: missing\n    n_threads: {MOTIS_IMPORT_CPUS}\n"
-            f"  datasets:\n{datasets}street_routing: true\nosr_footpath: true\ngeocoding: false\nreverse_geocoding: false\n"
-            + ("gbfs:\n  feeds:\n" + "".join(f"    {provider}:\n      url: {rental['folder']}/{provider}\n" for provider in rental["providers"])
-               + f"  update_interval: 60\n  cache_size: {GBFS_CACHE_SIZE}\n" if rental else ""))
+    datasets = "".join(
+        f"    {feed}:\n      path: /release/{feed}.gtfs.zip\n      rt:\n        - url: http://realtime:8080/trip-updates/{feed}\n"
+        for feed in TIMETABLES[timetable_of({"timetable": timetable})]
+    )
+    return (
+        f"server:\n  port: 8080\n  web_folder: /opt/motis/ui\nosm: /release/{GERMANY_OSM_SOURCE}\ntimetable:\n"
+        f"  first_day: {first.isoformat()}\n  num_days: {(last - first).days + 1}\n  with_shapes: true\n  extend_missing_footpaths: true\n"
+        f"  route_shapes:\n    mode: missing\n    n_threads: {MOTIS_IMPORT_CPUS}\n"
+        f"  datasets:\n{datasets}street_routing: true\nosr_footpath: true\ngeocoding: false\nreverse_geocoding: false\n"
+        + (
+            "gbfs:\n  feeds:\n"
+            + "".join(f"    {provider}:\n      url: {rental['folder']}/{provider}\n" for provider in rental["providers"])
+            + f"  update_interval: 60\n  cache_size: {GBFS_CACHE_SIZE}\n"
+            if rental
+            else ""
+        )
+    )
 
 
 def motis_import(folder, release, peaks, timetable, rental=None, shapes=None):
@@ -996,8 +1244,32 @@ def motis_import(folder, release, peaks, timetable, rental=None, shapes=None):
     name = f"om-transit-{release.lower()}"
     peaks.names.add(name)
     try:
-        run(["docker", "run", "--rm", "--name", name, "--network", "none", "--log-driver", "none", "--memory", MOTIS_IMPORT_MEMORY, "--cpus", str(MOTIS_IMPORT_CPUS),
-             "-v", f"{folder}:/release:ro", "-v", f"{work}:/release/motis", "-w", "/release/motis", MOTIS_IMAGE, "import"], capture_output=True)
+        run(
+            [
+                "docker",
+                "run",
+                "--rm",
+                "--name",
+                name,
+                "--network",
+                "none",
+                "--log-driver",
+                "none",
+                "--memory",
+                MOTIS_IMPORT_MEMORY,
+                "--cpus",
+                str(MOTIS_IMPORT_CPUS),
+                "-v",
+                f"{folder}:/release:ro",
+                "-v",
+                f"{work}:/release/motis",
+                "-w",
+                "/release/motis",
+                MOTIS_IMAGE,
+                "import",
+            ],
+            capture_output=True,
+        )
     except subprocess.CalledProcessError:
         raise Rejected("transit import failed") from None
     if not (work / "data" / "tt.bin").exists():
@@ -1021,14 +1293,14 @@ def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=
     bicycle is the info of the Germany-wide bicycle graph the release uses; car the info of its car graph, or None for a release
     without car routes."""
     if not bicycle:
-        # The gateway routes bicycles only with GraphHopper (#325).
+        # The gateway routes bicycles only with GraphHopper.
         raise Rejected("a release needs the Germany-wide bicycle graph")
     # Before the downloads, so a broken image costs no 5 GB download.
     try:
         run(["docker", "build", "-q", "-t", MOTIS_IMAGE, "-f", str(ROOT / "motis.Dockerfile"), str(ROOT)], capture_output=True)
     except subprocess.CalledProcessError:
         raise Rejected("transit image build failed") from None
-    release = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+    release = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     folder = RELEASES / f"{release}.partial"
     reused = manifest(base) if base else None
     volume = reused["searchVolume"] if reused else f"open-maps-search-{release.lower()}"
@@ -1058,8 +1330,13 @@ def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=
                         expected = fetch(source["url"] + ".md5").split()[0].decode()
                         if md5(folder / name) != expected:
                             raise Rejected(f"{name} does not match its checksum")
-                sources[name] = {**source, "sha256": sha256(folder / name), "bytes": (folder / name).stat().st_size,
-                                 "retrievedAt": datetime.now(timezone.utc).isoformat(), "lastModified": modified}
+                sources[name] = {
+                    **source,
+                    "sha256": sha256(folder / name),
+                    "bytes": (folder / name).stat().st_size,
+                    "retrievedAt": datetime.now(UTC).isoformat(),
+                    "lastModified": modified,
+                }
             timings["download"] = round(time.monotonic() - started)
             osm = inspect_pbf(folder / GERMANY_OSM_SOURCE)
             if not osm["bounds"]:
@@ -1088,14 +1365,35 @@ def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=
         if reused:
             areas["search"] = Release(reused).areas.get("search")
         write_manifest(
-            folder, release, datetime.now(timezone.utc).isoformat(), sources=sources, osm=osm, timetable=timetable, areas=areas,
-            realtime={**REALTIME, **({"delfi": DELFI_REALTIME} if timetable["source"] == "delfi" else {})}, rental=RENTAL, tiles=tiles, search_volume=volume, bicycle=bicycle, car=car,
-            images={"motis": MOTIS_IMAGE, "photon": PHOTON_IMAGE, **({"pmtiles": PMTILES_IMAGE} if extract else {}), "graphhopper": bicycle["image"]},
-            build={"seconds": timings, "peakMemoryBytes": peaks.memory, "peakFolderBytes": peaks.disk,
-                   "releaseBytes": sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()),
-                   "searchVolumeBytes": reused["build"].get("searchVolumeBytes") if reused else volume_bytes(volume),
-                   "searchPlaces": reused["build"].get("searchPlaces") if reused else search_places},
-            reused_from=base)
+            folder,
+            release,
+            datetime.now(UTC).isoformat(),
+            sources=sources,
+            osm=osm,
+            timetable=timetable,
+            areas=areas,
+            realtime={**REALTIME, **({"delfi": DELFI_REALTIME} if timetable["source"] == "delfi" else {})},
+            rental=RENTAL,
+            tiles=tiles,
+            search_volume=volume,
+            bicycle=bicycle,
+            car=car,
+            images={
+                "motis": MOTIS_IMAGE,
+                "photon": PHOTON_IMAGE,
+                **({"pmtiles": PMTILES_IMAGE} if extract else {}),
+                "graphhopper": bicycle["image"],
+            },
+            build={
+                "seconds": timings,
+                "peakMemoryBytes": peaks.memory,
+                "peakFolderBytes": peaks.disk,
+                "releaseBytes": sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()),
+                "searchVolumeBytes": reused["build"].get("searchVolumeBytes") if reused else volume_bytes(volume),
+                "searchPlaces": reused["build"].get("searchPlaces") if reused else search_places,
+            },
+            reused_from=base,
+        )
         # A hard link, so releases sharing a world tiles run store it once; prune removes runs no release links any more.
         os.link(world_file, folder / "world.pmtiles")
         folder.rename(RELEASES / release)
@@ -1125,8 +1423,13 @@ def validate(release, timeout=900):
         failures = wait_until_answering(VALIDATION_PORT, value, timeout, search=search, project=VALIDATION_PROJECT)
     finally:
         compose(VALIDATION_PROJECT, environment, "down")
-    value["validation"] = {"at": datetime.now(timezone.utc).isoformat(), "passed": not failures, "failures": failures,
-                           "seconds": round(time.monotonic() - started), "searchProbed": search}
+    value["validation"] = {
+        "at": datetime.now(UTC).isoformat(),
+        "passed": not failures,
+        "failures": failures,
+        "seconds": round(time.monotonic() - started),
+        "searchProbed": search,
+    }
     save_manifest(release, value)
     if failures:
         raise Rejected("validation failed: " + "; ".join(failures))
@@ -1141,7 +1444,7 @@ def switch(release, timeout, token):
     compose(LIVE_PROJECT, compose_environment(release, LIVE_PORT), "up", "-d", "--build", "--quiet-pull", *services)
     # Services the previous release ran and this one does not: the car graph or rental bicycles.
     unused = [name for name in ("car", "rental-fetch") if name not in services]
-    # compose rm without service names removes the whole stack (#357).
+    # compose rm without service names removes the whole stack.
     if unused:
         compose(LIVE_PROJECT, compose_environment(release, LIVE_PORT), "rm", "--stop", "--force", *unused)
     return wait_until_answering(LIVE_PORT, manifest(release), timeout, token, project=LIVE_PROJECT), round(time.monotonic() - started)
@@ -1151,7 +1454,7 @@ def activate(release, timeout=900, require_validation=True):
     """Maintenance is announced while services restart; failing probes bring the previous release back."""
     value = manifest(release)
     if not Release(value).plannable:
-        # Also refuses a rollback to an OTP release: the gateway could neither route bicycles nor plan transit with it (#325).
+        # Also refuses a rollback to an OTP release: the gateway could neither route bicycles nor plan transit with it.
         raise Rejected(f"release {release} was not built for MOTIS with a Germany-wide bicycle graph")
     if require_validation and not value.get("validation", {}).get("passed"):
         raise Rejected(f"release {release} is not validated")
@@ -1168,12 +1471,15 @@ def activate(release, timeout=900, require_validation=True):
         if failures:
             if previous and previous != release:
                 rollback_failures, rollback_seconds = switch(previous, timeout, token)
-                print(f"Rolled back to {previous} in {rollback_seconds} s" + (f", still failing: {rollback_failures}" if rollback_failures else ""))
+                print(
+                    f"Rolled back to {previous} in {rollback_seconds} s"
+                    + (f", still failing: {rollback_failures}" if rollback_failures else "")
+                )
             save_registry(state)
             raise Rejected("activation failed: " + "; ".join(failures))
     finally:
         MAINTENANCE.unlink(missing_ok=True)
-    value.setdefault("activations", []).append({"at": datetime.now(timezone.utc).isoformat(), "maintenanceSeconds": seconds})
+    value.setdefault("activations", []).append({"at": datetime.now(UTC).isoformat(), "maintenanceSeconds": seconds})
     save_manifest(release, value)
     save_registry({"active": release, "previous": previous if previous != release else state.get("previous")})
     print(f"Release {release} active; maintenance took {seconds} s")
@@ -1215,7 +1521,7 @@ def publication_check_due(now, last_publication):
 
 
 def base_refresh_due(now, current, last_attempt):
-    # Not in Saturday's night: a new OSM extract computes all routes' courses afresh (about 1.5 hours, #190), and the update
+    # Not in Saturday's night: a new OSM extract computes all routes' courses afresh (about 1.5 hours), and the update
     # would wait that long to take over gtfs.de's new timetables, whose realtime does not match the old ones. Sunday instead.
     if now.hour not in BASE_REFRESH_HOURS or now.weekday() == SATURDAY or last_attempt == now.date().isoformat():
         return False
@@ -1246,7 +1552,7 @@ def renewed_graph(kind, current, full, now=None):
     if not graph or not full:
         return graph
     retrieved = graph.get("source", {}).get("retrievedAt")
-    if retrieved and (now or datetime.now(timezone.utc)) - datetime.fromisoformat(retrieved) < BICYCLE_MAX_AGE:
+    if retrieved and (now or datetime.now(UTC)) - datetime.fromisoformat(retrieved) < BICYCLE_MAX_AGE:
         return graph
     try:
         return street_graph(kind)
@@ -1281,7 +1587,7 @@ def update(timeout=900, now=None):
     trip ids change with every publication. A new publication only renews timetables and graph; OSM and search follow at night
     once they are BASE_MAX_AGE old. Each publication and each night is attempted once, so a release that fails validation is not
     rebuilt every run."""
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     state = registry()
     active = state.get("active")
     current = manifest(active) if active else {}
@@ -1320,7 +1626,11 @@ def prune():
         if tiles.stat().st_nlink == 1:
             tiles.unlink()
             print(f"Removed world tiles {tiles.name}")
-    manifests = [json.loads((folder / "manifest.json").read_text()) for folder in RELEASES.iterdir() if (folder / "manifest.json").exists()] if RELEASES.exists() else []
+    manifests = (
+        [json.loads((folder / "manifest.json").read_text()) for folder in RELEASES.iterdir() if (folder / "manifest.json").exists()]
+        if RELEASES.exists()
+        else []
+    )
     for kind in ("bicycle", "car"):
         graphs = {value.get(kind, {}).get("graph") for value in manifests}
         for graph in graph_folder(kind).iterdir() if graph_folder(kind).exists() else []:
@@ -1338,22 +1648,37 @@ def status():
     for folder in sorted(RELEASES.iterdir()) if RELEASES.exists() else []:
         if (folder / "manifest.json").exists():
             value = json.loads((folder / "manifest.json").read_text())
-            print(f"{folder.name}: timetable {timetable_of(value)} {value['timetable']['firstDay']}..{value['timetable']['lastDay']}, OSM {value['osm']['replicationTimestamp']},"
-                  f" validated {value.get('validation', {}).get('passed')}")
+            print(
+                f"{folder.name}: timetable {timetable_of(value)} {value['timetable']['firstDay']}..{value['timetable']['lastDay']}, OSM {value['osm']['replicationTimestamp']},"
+                f" validated {value.get('validation', {}).get('passed')}"
+            )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     build_parser = commands.add_parser("build")
-    build_parser.add_argument("--inputs", help="folder with the files named in SOURCES (and bicycle.osm.pbf or car.osm.pbf for a new graph) instead of downloading")
-    build_parser.add_argument("--world-extract", metavar="W,S,E,N", help="cut this bounding box from the world tiles instead of downloading the planet")
-    build_parser.add_argument("--new-bicycle-graph", action="store_true", help="build a new Germany-wide bicycle graph instead of taking over the active one")
-    build_parser.add_argument("--new-car-graph", action="store_true", help="build a new Germany-wide car graph instead of taking over the active one")
-    build_parser.add_argument("--keep-active-base", action="store_true",
-                              help="take over the active release's world tiles, search index and Germany's streets")
-    build_parser.add_argument("--timetable", choices=sorted(TIMETABLES),
-                              help="build from this timetable instead of the active release's (gtfs.de without an active release)")
+    build_parser.add_argument(
+        "--inputs",
+        help="folder with the files named in SOURCES (and bicycle.osm.pbf or car.osm.pbf for a new graph) instead of downloading",
+    )
+    build_parser.add_argument(
+        "--world-extract", metavar="W,S,E,N", help="cut this bounding box from the world tiles instead of downloading the planet"
+    )
+    build_parser.add_argument(
+        "--new-bicycle-graph", action="store_true", help="build a new Germany-wide bicycle graph instead of taking over the active one"
+    )
+    build_parser.add_argument(
+        "--new-car-graph", action="store_true", help="build a new Germany-wide car graph instead of taking over the active one"
+    )
+    build_parser.add_argument(
+        "--keep-active-base", action="store_true", help="take over the active release's world tiles, search index and Germany's streets"
+    )
+    build_parser.add_argument(
+        "--timetable",
+        choices=sorted(TIMETABLES),
+        help="build from this timetable instead of the active release's (gtfs.de without an active release)",
+    )
     for name in ("validate", "activate"):
         commands.add_parser(name).add_argument("release")
     commands.add_parser("rollback")
@@ -1371,14 +1696,20 @@ def main():
             bicycle = bicycle_graph(arguments.inputs) if arguments.new_bicycle_graph else current.get("bicycle")
             car = car_graph(arguments.inputs) if arguments.new_car_graph else current.get("car")
             keep = arguments.keep_active_base
-            build(arguments.inputs, extract=arguments.world_extract, bicycle=bicycle, car=car,
-                  world=active_world(active, current) if keep else None, base=active if keep else None,
-                  timetable=arguments.timetable or timetable_of(current))
+            build(
+                arguments.inputs,
+                extract=arguments.world_extract,
+                bicycle=bicycle,
+                car=car,
+                world=active_world(active, current) if keep else None,
+                base=active if keep else None,
+                timetable=arguments.timetable or timetable_of(current),
+            )
         elif arguments.command in ("validate", "activate"):
             {"validate": validate, "activate": activate}[arguments.command](arguments.release)
         else:
             if arguments.command == "update":
-                # Rides on the update timer instead of a timer of its own (#186): at most one attempt a day, never failing the update.
+                # Rides on the update timer instead of a timer of its own: at most one attempt a day, never failing the update.
                 geoip.refresh(DATA / "geoip" / "de.bin")
             {"rollback": rollback, "status": status, "prune": prune, "update": update}[arguments.command]()
     except Rejected as reason:

@@ -1,6 +1,6 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
-// Phase 4 (#125): favourites and recent destinations, only in this browser, as the app's SavedDestinations.kt.
+// Phase 4: favourites and recent destinations, only in this browser, as the app's SavedDestinations.kt.
 
 const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
 const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
@@ -20,7 +20,15 @@ async function setUp(page: Page) {
     return json(route, { places: [/zoo/i.test(query) ? ZOO : /haupt/i.test(query) ? HBF : DOM] });
   });
   await page.route("**/api/route", (route) =>
-    json(route, { coordinates: [[ZOO.lon, ZOO.lat], [DOM.lon, DOM.lat]], meters: 3000, seconds: 700, steps: [] }),
+    json(route, {
+      coordinates: [
+        [ZOO.lon, ZOO.lat],
+        [DOM.lon, DOM.lat],
+      ],
+      meters: 3000,
+      seconds: 700,
+      steps: [],
+    }),
   );
   await open(page);
   return sent;
@@ -32,7 +40,7 @@ async function open(page: Page) {
 }
 
 async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  // With both points chosen the header stands in for the fields; it opens them again (#232).
+  // With both points chosen the header stands in for the fields; it opens them again.
   const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
   if (await header.isVisible()) await header.click();
   await page.getByRole("searchbox", { name: field }).fill(text);
@@ -41,7 +49,7 @@ async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: 
 
 const stored = (page: Page) => page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) ?? "null"), KEY);
 const star = (page: Page) => page.getByRole("button", { name: "Ziel merken" });
-/** Favourites and recent destinations stand right on the start (#232), no button opens them any more. */
+/** Favourites and recent destinations stand right on the start, no button opens them any more. */
 const savedList = (page: Page) => page.getByRole("region", { name: "Gespeicherte Ziele" });
 
 test.describe("favourites and recent destinations", () => {
@@ -52,8 +60,11 @@ test.describe("favourites and recent destinations", () => {
     // While planning the lists give way to the route.
     await expect(savedList(page)).toBeHidden();
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
-    // With kind and place, as the app keeps them, so "Ort ansehen" also works for a saved destination (#244).
-    expect(await stored(page)).toEqual({ favorites: [], recents: [{ lat: DOM.lat, lon: DOM.lon, label: DOM.name, detail: "Sehenswürdigkeit · Altstadt-Nord, Köln" }] });
+    // With kind and place, as the app keeps them, so "Ort ansehen" also works for a saved destination.
+    expect(await stored(page)).toEqual({
+      favorites: [],
+      recents: [{ lat: DOM.lat, lon: DOM.lon, label: DOM.name, detail: "Sehenswürdigkeit · Altstadt-Nord, Köln" }],
+    });
 
     await open(page);
     const recent = savedList(page).getByRole("list", { name: "Letzte Ziele" }).getByRole("button", { name: "Kölner Dom", exact: true });
@@ -75,14 +86,20 @@ test.describe("favourites and recent destinations", () => {
     await star(page).click();
     await expect(star(page)).toHaveAttribute("aria-pressed", "true");
     // The station mark is kept, so transit later starts at the trains as from a search hit.
-    expect((await stored(page)).favorites).toEqual([{ lat: HBF.lat, lon: HBF.lon, label: HBF.name, station: true, detail: "Bahnhof · Köln" }]);
+    expect((await stored(page)).favorites).toEqual([
+      { lat: HBF.lat, lon: HBF.lon, label: HBF.name, station: true, detail: "Bahnhof · Köln" },
+    ]);
 
     await page.getByRole("button", { name: "Route schließen" }).click();
     const list = savedList(page);
     await expect(list).toBeVisible();
     await expect(list.getByText("Nur in diesem Browser gespeichert, nicht auf dem Server.")).toBeVisible();
-    await expect(list.getByRole("list", { name: "Favoriten" }).getByRole("button", { name: "Köln Hauptbahnhof", exact: true })).toBeVisible();
-    await expect(list.getByRole("list", { name: "Letzte Ziele" }).getByRole("button", { name: "Köln Hauptbahnhof", exact: true })).toBeVisible();
+    await expect(
+      list.getByRole("list", { name: "Favoriten" }).getByRole("button", { name: "Köln Hauptbahnhof", exact: true }),
+    ).toBeVisible();
+    await expect(
+      list.getByRole("list", { name: "Letzte Ziele" }).getByRole("button", { name: "Köln Hauptbahnhof", exact: true }),
+    ).toBeVisible();
 
     // Nothing of the lists ever reaches the service; only searches and routes went out.
     expect(sent.every((body) => !body.includes("favorites") && !body.includes("recents"))).toBe(true);
@@ -95,8 +112,10 @@ test.describe("favourites and recent destinations", () => {
   });
 
   test("a favourite chosen from the list is planned like a search hit; the star shows it is one", async ({ page }) => {
-    await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value),
-      [KEY, JSON.stringify({ favorites: [{ lat: ZOO.lat, lon: ZOO.lon, label: "Zoo" }], recents: [] })] as const);
+    await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [
+      KEY,
+      JSON.stringify({ favorites: [{ lat: ZOO.lat, lon: ZOO.lon, label: "Zoo" }], recents: [] }),
+    ] as const);
     await setUp(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await page.getByRole("button", { name: "Route schließen" }).click();
@@ -111,10 +130,22 @@ test.describe("favourites and recent destinations", () => {
   });
 
   test("broken stored entries are left out, the rest stays usable", async ({ page }) => {
-    await page.addInitScript((key) => window.localStorage.setItem(key, JSON.stringify({
-      favorites: [{ lat: "x", lon: 1, label: "Kaputt" }, { lat: 50.9584, lon: 6.9739, label: "Zoo" }, null, { lat: 95, lon: 7, label: "Zu weit" }],
-      recents: "kein Array",
-    })), KEY);
+    await page.addInitScript(
+      (key) =>
+        window.localStorage.setItem(
+          key,
+          JSON.stringify({
+            favorites: [
+              { lat: "x", lon: 1, label: "Kaputt" },
+              { lat: 50.9584, lon: 6.9739, label: "Zoo" },
+              null,
+              { lat: 95, lon: 7, label: "Zu weit" },
+            ],
+            recents: "kein Array",
+          }),
+        ),
+      KEY,
+    );
     await setUp(page);
     await expect(savedList(page).getByRole("list", { name: "Favoriten" }).getByRole("listitem")).toHaveCount(1);
     await expect(savedList(page).getByText("Keine letzten Ziele.")).toBeVisible();
@@ -122,7 +153,9 @@ test.describe("favourites and recent destinations", () => {
 
   test("says so when the browser keeps nothing, and the page works on", async ({ page }) => {
     await page.addInitScript(() => {
-      Storage.prototype.setItem = () => { throw new DOMException("blocked", "SecurityError"); };
+      Storage.prototype.setItem = () => {
+        throw new DOMException("blocked", "SecurityError");
+      };
     });
     await setUp(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
@@ -134,7 +167,10 @@ test.describe("favourites and recent destinations", () => {
   });
 
   test("works with the keyboard: the list follows the search, a chosen entry moves on to the start", async ({ page }) => {
-    await page.addInitScript((key) => window.localStorage.setItem(key, JSON.stringify({ favorites: [{ lat: 50.9413, lon: 6.9583, label: "Dom" }], recents: [] })), KEY);
+    await page.addInitScript(
+      (key) => window.localStorage.setItem(key, JSON.stringify({ favorites: [{ lat: 50.9413, lon: 6.9583, label: "Dom" }], recents: [] })),
+      KEY,
+    );
     await setUp(page);
     await page.keyboard.press("Tab");
     await expect(page.getByRole("searchbox", { name: "Wohin?" })).toBeFocused();

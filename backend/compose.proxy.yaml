@@ -6,7 +6,7 @@ services:
     restart: unless-stopped
     environment:
       OPEN_MAPS_HOST: ${OPEN_MAPS_HOST:?OPEN_MAPS_HOST must name the server}
-      # The website (#117), e.g. quervia.de; www.<name> redirects there. Public; the tester page /app and its APKs need the login.
+      # The website, e.g. quervia.de; www.<name> redirects there. Public; the tester page /app and its APKs need the login.
       OPEN_MAPS_WEB_HOST: ${OPEN_MAPS_WEB_HOST:?OPEN_MAPS_WEB_HOST must name the website}
       OPEN_MAPS_WEB_USER: ${OPEN_MAPS_WEB_USER:?OPEN_MAPS_WEB_USER must name the test login}
       OPEN_MAPS_WEB_PASSWORD_HASH: ${OPEN_MAPS_WEB_PASSWORD_HASH:?OPEN_MAPS_WEB_PASSWORD_HASH must hold a bcrypt hash (caddy hash-password)}

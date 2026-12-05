@@ -1,7 +1,11 @@
 /** Small helpers to build the page's elements without HTML strings, so nothing from a service is ever read as markup. */
 
 /** An element with a class and children; text children become text nodes. */
-export function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string | null, ...children: (Node | string | null)[]): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string | null,
+  ...children: (Node | string | null)[]
+): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   if (className) node.className = className;
   node.append(...children.filter((child): child is Node | string => child !== null));

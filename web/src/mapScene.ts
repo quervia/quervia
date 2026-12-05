@@ -1,10 +1,22 @@
-import { LngLatBounds, type ExpressionSpecification, type GeoJSONSource, type Map as MapLibreMap } from "maplibre-gl";
-import { framed, sceneSources, type Scene, type SceneSource } from "./scene";
+import { type ExpressionSpecification, type GeoJSONSource, LngLatBounds, type Map as MapLibreMap } from "maplibre-gl";
+import { framed, type Scene, type SceneSource, sceneSources } from "./scene";
 
 /** The part of MapLibre's map the scene uses; a stand-in in the tests. */
-export type SceneMap = Pick<MapLibreMap,
-  "getSource" | "addSource" | "getLayer" | "addLayer" | "getStyle" | "isStyleLoaded" | "hasImage" | "addImage" | "on" | "fitBounds" | "resize" |
-  "getContainer">;
+export type SceneMap = Pick<
+  MapLibreMap,
+  | "getSource"
+  | "addSource"
+  | "getLayer"
+  | "addLayer"
+  | "getStyle"
+  | "isStyleLoaded"
+  | "hasImage"
+  | "addImage"
+  | "on"
+  | "fitBounds"
+  | "resize"
+  | "getContainer"
+>;
 
 /** The page's colours from theme.css, read when the layers are made (light or dark). */
 export interface SceneColours {
@@ -34,19 +46,22 @@ export interface Credit {
 
 /** MapLibre shows a source's attribution as HTML; the parts are escaped, so a name can never become markup. */
 function attribution({ text, link, licence }: Credit): string {
-  const escape = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-  return `<a href="${escape(link)}">${escape(text)}</a> (${escape(licence)})`;
+  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+  return `<a href="${escapeHtml(link)}">${escapeHtml(text)}</a> (${escapeHtml(licence)})`;
 }
 
 /**
- * The map's own layers for the scene (#332): it owns their sources and layers, makes them again whenever the map's style is
+ * The map's own layers for the scene: it owns their sources and layers, makes them again whenever the map's style is
  * replaced (a change to the dark scheme), and shows the scene it was given last.
  */
 export class MapScene {
   #scene = EMPTY_SCENE;
   #credits = new Map<string, Credit>();
 
-  constructor(private readonly map: SceneMap, private readonly colours: () => SceneColours) {
+  constructor(
+    private readonly map: SceneMap,
+    private readonly colours: () => SceneColours,
+  ) {
     map.on("style.load", () => this.#build());
   }
 
@@ -58,7 +73,7 @@ export class MapScene {
 
   /**
    * Names a source of data the map uses in its attribution, with the map's own. The licence of DB-IP (CC BY 4.0) asks for that
-   * where its data is used: once the map opened on the city it found (#186).
+   * where its data is used: once the map opened on the city it found.
    */
   credit(id: string, credit: Credit) {
     this.#credits.set(id, credit);
@@ -77,7 +92,12 @@ export class MapScene {
     this.map.resize();
     const { clientWidth: width, clientHeight: height } = this.map.getContainer();
     const room = (size: number, wanted: number) => Math.max(FRAME_ROOM_LEAST, Math.min(wanted, size * FRAME_ROOM_SHARE));
-    const padding = { top: room(height, FRAME_ROOM.top), bottom: room(height, FRAME_ROOM.bottom), left: room(width, FRAME_ROOM.left), right: room(width, FRAME_ROOM.right) };
+    const padding = {
+      top: room(height, FRAME_ROOM.top),
+      bottom: room(height, FRAME_ROOM.bottom),
+      left: room(width, FRAME_ROOM.left),
+      right: room(width, FRAME_ROOM.right),
+    };
     this.map.fitBounds(bounds, { padding, maxZoom: CLOSE_ZOOM });
   }
 
@@ -102,32 +122,70 @@ export class MapScene {
     }
     if (!this.map.getLayer("accuracy")) {
       const map = this.map;
-      map.addLayer({ id: "accuracy", type: "fill", source: "accuracy", paint: { "fill-color": accent, "fill-opacity": 0.12, "fill-outline-color": accent } });
-      // As in the app's RouteMap: rides in their line colours (#233) and the bicycle route in ink, solid with a light casing; walks
-      // dotted in ink. Each line carries its colour. The route with its stops lies below the map's names (#284), so a name keeps
+      map.addLayer({
+        id: "accuracy",
+        type: "fill",
+        source: "accuracy",
+        paint: { "fill-color": accent, "fill-opacity": 0.12, "fill-outline-color": accent },
+      });
+      // As in the app's RouteMap: rides in their line colours and the bicycle route in ink, solid with a light casing; walks
+      // dotted in ink. Each line carries its colour. The route with its stops lies below the map's names, so a name keeps
       // its letters over it; start, destination, place and own position stay on top.
       const names = map.getStyle().layers.find((layer) => layer.type === "symbol")?.id;
       const line = { "line-cap": "round", "line-join": "round" } as const;
       const ridden: ExpressionSpecification = ["==", ["get", "walk"], false];
       const own: ExpressionSpecification = ["coalesce", ["get", "color"], accent];
-      map.addLayer({ id: "route-casing", type: "line", source: "route", filter: ridden, layout: line, paint: { "line-color": surface, "line-width": 10 } }, names);
-      map.addLayer({ id: "route", type: "line", source: "route", filter: ridden, layout: line, paint: { "line-color": own, "line-width": 6 } }, names);
-      map.addLayer({
-        id: "route-walk", type: "line", source: "route", filter: ["==", ["get", "walk"], true], layout: { "line-cap": "round" },
-        paint: { "line-color": ink, "line-width": 4, "line-dasharray": [0, 2] },
-      }, names);
+      map.addLayer(
+        {
+          id: "route-casing",
+          type: "line",
+          source: "route",
+          filter: ridden,
+          layout: line,
+          paint: { "line-color": surface, "line-width": 10 },
+        },
+        names,
+      );
+      map.addLayer(
+        { id: "route", type: "line", source: "route", filter: ridden, layout: line, paint: { "line-color": own, "line-width": 6 } },
+        names,
+      );
+      map.addLayer(
+        {
+          id: "route-walk",
+          type: "line",
+          source: "route",
+          filter: ["==", ["get", "walk"], true],
+          layout: { "line-cap": "round" },
+          paint: { "line-color": ink, "line-width": 4, "line-dasharray": [0, 2] },
+        },
+        names,
+      );
       // A transfer as the app draws it: a white capsule with an ink edge around the stop of arrival and the one of departure.
-      map.addLayer({ id: "transfer-edge", type: "line", source: "transfers", layout: line, paint: { "line-color": ink, "line-width": 18 } }, names);
-      map.addLayer({ id: "transfer", type: "line", source: "transfers", layout: line, paint: { "line-color": surface, "line-width": 14 } }, names);
+      map.addLayer(
+        { id: "transfer-edge", type: "line", source: "transfers", layout: line, paint: { "line-color": ink, "line-width": 18 } },
+        names,
+      );
+      map.addLayer(
+        { id: "transfer", type: "line", source: "transfers", layout: line, paint: { "line-color": surface, "line-width": 14 } },
+        names,
+      );
       // Getting on and off: white points with a ring in the line's colour.
-      map.addLayer({
-        id: "stops-ridden", type: "circle", source: "stops",
-        paint: { "circle-radius": 5, "circle-color": surface, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 3 },
-      }, names);
+      map.addLayer(
+        {
+          id: "stops-ridden",
+          type: "circle",
+          source: "stops",
+          paint: { "circle-radius": 5, "circle-color": surface, "circle-stroke-color": ["get", "color"], "circle-stroke-width": 3 },
+        },
+        names,
+      );
       // Same symbols as the app: the start a hollow ring, the destination a filled dot.
       const start: ExpressionSpecification = ["==", ["get", "kind"], "start"];
       map.addLayer({
-        id: "endpoints", type: "circle", source: "endpoints",
+        id: "endpoints",
+        type: "circle",
+        source: "endpoints",
         paint: {
           "circle-radius": 7,
           "circle-color": ["case", start, surface, accent],
@@ -135,18 +193,32 @@ export class MapScene {
           "circle-stroke-width": ["case", start, 3, 2],
         },
       });
-      // The open place (#244, as the app's #227): a point in ink with a halo.
-      map.addLayer({ id: "place-halo", type: "circle", source: "place", paint: { "circle-radius": 15, "circle-color": ink, "circle-opacity": 0.16 } });
+      // The open place (as in the app): a point in ink with a halo.
       map.addLayer({
-        id: "place-point", type: "circle", source: "place",
+        id: "place-halo",
+        type: "circle",
+        source: "place",
+        paint: { "circle-radius": 15, "circle-color": ink, "circle-opacity": 0.16 },
+      });
+      map.addLayer({
+        id: "place-point",
+        type: "circle",
+        source: "place",
         paint: { "circle-radius": 7, "circle-color": ink, "circle-stroke-color": surface, "circle-stroke-width": 2 },
       });
-      map.addLayer({ id: "position-halo", type: "circle", source: "position", paint: { "circle-radius": 14, "circle-color": accent, "circle-opacity": 0.2 } });
       map.addLayer({
-        id: "position", type: "circle", source: "position",
+        id: "position-halo",
+        type: "circle",
+        source: "position",
+        paint: { "circle-radius": 14, "circle-color": accent, "circle-opacity": 0.2 },
+      });
+      map.addLayer({
+        id: "position",
+        type: "circle",
+        source: "position",
         paint: { "circle-radius": 7, "circle-color": accent, "circle-stroke-color": surface, "circle-stroke-width": 2 },
       });
-      // Room for start, destination and the own position among the names (#280, as in the app): an empty symbol of the dot's size,
+      // Room for start, destination and the own position among the names (as in the app): an empty symbol of the dot's size,
       // placed before the names below it, so a town's name moves beside the dot or yields instead of being cut by it.
       if (!map.hasImage("dot-room")) map.addImage("dot-room", { width: 24, height: 24, data: new Uint8Array(24 * 24 * 4) });
       for (const source of ["endpoints", "position"]) {

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 import type { Access, Connection, Endpoint, Leg, TripRef, TripStatus } from "../src/api";
 import { ServiceError } from "../src/failures";
-import { LIVE_REFRESH_MS, TransitSearch, withLiveStates, type TransitChange, type TransitQuery } from "../src/transitSearch";
 import type { Wall } from "../src/transit";
+import { LIVE_REFRESH_MS, type TransitChange, type TransitQuery, TransitSearch, withLiveStates } from "../src/transitSearch";
 
-// Transit on the website without a browser (#330): which requests reach the gateway, which answers count, and what the
+// Transit on the website without a browser: which requests reach the gateway, which answers count, and what the
 // search then shows. The gateway and the clock are stand-ins that answer when the test says so.
 
 // 14:00 in Köln.
@@ -13,7 +13,14 @@ const at = (minutes: number) => NOW + minutes * 60_000;
 
 const ZOO: Endpoint = { lat: 50.9584, lon: 6.9739, label: "Kölner Zoo" };
 const DOM: Endpoint = { lat: 50.9413, lon: 6.9583, label: "Kölner Dom" };
-const QUERY: TransitQuery = { start: ZOO, destination: DOM, wall: { date: "2026-11-26", time: "14:00" }, arriveBy: false, regionalOnly: false, at: NOW };
+const QUERY: TransitQuery = {
+  start: ZOO,
+  destination: DOM,
+  wall: { date: "2026-11-26", time: "14:00" },
+  arriveBy: false,
+  regionalOnly: false,
+  at: NOW,
+};
 
 const stop = (name: string, id: string) => ({ name, platform: null, id });
 const FLORA = stop("Köln Zoo/Flora", "de:05315:11111");
@@ -22,9 +29,32 @@ const BONN = stop("Bonn Hbf", "de:05314:61000");
 
 function leg(mode: string, from: number, to: number, extra: Partial<Leg> = {}): Leg {
   return {
-    mode, line: null, lineName: null, tripName: null, headsign: null, from: null, to: null, departure: at(from), arrival: at(to),
-    departureDelay: null, arrivalDelay: null, cancelled: false, meters: 1000, coordinates: [[6.97, 50.95], [6.96, 50.94]], steps: [],
-    trip: null, serviceDate: null, rental: null, color: null, textColor: null, service: null, stops: [], ...extra,
+    mode,
+    line: null,
+    lineName: null,
+    tripName: null,
+    headsign: null,
+    from: null,
+    to: null,
+    departure: at(from),
+    arrival: at(to),
+    departureDelay: null,
+    arrivalDelay: null,
+    cancelled: false,
+    meters: 1000,
+    coordinates: [
+      [6.97, 50.95],
+      [6.96, 50.94],
+    ],
+    steps: [],
+    trip: null,
+    serviceDate: null,
+    rental: null,
+    color: null,
+    textColor: null,
+    service: null,
+    stops: [],
+    ...extra,
   };
 }
 
@@ -48,8 +78,13 @@ const THIRD = connection([leg("WALK", 24, 28), ride("S 23", FLORA, BONN, 28, 70)
 const LATER = connection([leg("WALK", 40, 44), ride("RB 26", FLORA, BONN, 44, 85)]);
 /** By bicycle to Köln Hbf, then RE 5: 14:10 – 14:57, six minutes quicker than FIRST. */
 const QUICK = connection([leg("BICYCLE", 10, 26, { to: HBF }), ...FIRST.legs.slice(3)]);
-const RENTAL = connection([leg("BICYCLE", 12, 26, { to: HBF, rental: { system: "KVB Rad", pickUp: null, dropOff: null, electric: false, link: null, returnTo: null } }),
-  ...FIRST.legs.slice(3)]);
+const RENTAL = connection([
+  leg("BICYCLE", 12, 26, {
+    to: HBF,
+    rental: { system: "KVB Rad", pickUp: null, dropOff: null, electric: false, link: null, returnTo: null },
+  }),
+  ...FIRST.legs.slice(3),
+]);
 
 interface Asked {
   start: Endpoint;
@@ -69,23 +104,59 @@ function setUp(visible = true) {
   const tripsAsked: { refs: TripRef[]; answer(states: TripStatus[]): Promise<void>; refuse(): Promise<void> }[] = [];
   const timers: { ms: number; run: () => void; stopped: boolean }[] = [];
   const changes: TransitChange[] = [];
-  const clock = { now: () => NOW, visible: () => visible, every: (ms: number, run: () => void) => {
-    const timer = { ms, run, stopped: false };
-    timers.push(timer);
-    return () => { timer.stopped = true; };
-  } };
+  const clock = {
+    now: () => NOW,
+    visible: () => visible,
+    every: (ms: number, run: () => void) => {
+      const timer = { ms, run, stopped: false };
+      timers.push(timer);
+      return () => {
+        timer.stopped = true;
+      };
+    },
+  };
   // An answer is settled, then the search's own reaction to it has run.
   const settled = () => new Promise<void>((done) => setTimeout(done, 0));
-  const search = new TransitSearch({
-    transit: (start, destination, at, arriveBy, access, regionalOnly, signal) => new Promise((resolve, reject) => {
-      asked.push({ start, destination, at, arriveBy, access, regionalOnly, signal,
-        answer: (connections) => { resolve(connections); return settled(); },
-        refuse: (error) => { reject(error); return settled(); } });
-    }),
-    trips: (refs) => new Promise((resolve, reject) => {
-      tripsAsked.push({ refs, answer: (states) => { resolve(states); return settled(); }, refuse: () => { reject(new ServiceError({ kind: "unavailable", service: "transit" })); return settled(); } });
-    }),
-  }, clock, (change) => changes.push(change));
+  const search = new TransitSearch(
+    {
+      transit: (start, destination, at, arriveBy, access, regionalOnly, signal) =>
+        new Promise((resolve, reject) => {
+          asked.push({
+            start,
+            destination,
+            at,
+            arriveBy,
+            access,
+            regionalOnly,
+            signal,
+            answer: (connections) => {
+              resolve(connections);
+              return settled();
+            },
+            refuse: (error) => {
+              reject(error);
+              return settled();
+            },
+          });
+        }),
+      trips: (refs) =>
+        new Promise((resolve, reject) => {
+          tripsAsked.push({
+            refs,
+            answer: (states) => {
+              resolve(states);
+              return settled();
+            },
+            refuse: () => {
+              reject(new ServiceError({ kind: "unavailable", service: "transit" }));
+              return settled();
+            },
+          });
+        }),
+    },
+    clock,
+    (change) => changes.push(change),
+  );
   const onFoot = () => asked.filter((request) => request.access === "walk");
   const by = (access: Access) => asked.filter((request) => request.access === access);
   return { search, asked, onFoot, by, tripsAsked, timers, changes };
@@ -174,7 +245,10 @@ describe("Bike & Ride and the rental bicycle", () => {
     expect(search.state).toMatchObject({ askingBikeAndRide: false, askingRental: true, bikeAndRide: QUICK });
     await by("rental")[0].answer([RENTAL]);
     expect(search.state).toMatchObject({ askingRental: false, rental: RENTAL });
-    expect(changes.slice(1)).toEqual([{ kind: "suggestions", retired: false }, { kind: "suggestions", retired: false }]);
+    expect(changes.slice(1)).toEqual([
+      { kind: "suggestions", retired: false },
+      { kind: "suggestions", retired: false },
+    ]);
   });
 
   test("the rental bicycle only where the service plans with it", async () => {
@@ -231,7 +305,10 @@ describe("earlier and later connections", () => {
     search.more("later");
     expect(search.state.pageNotice).toBeNull();
     await onFoot()[2].refuse(new ServiceError({ kind: "unreachable", service: "transit" }));
-    expect(search.state.pageNotice).toEqual({ direction: "later", text: "Keine Verbindung zum eigenen ÖPNV-Dienst. Prüfe die Internetverbindung und versuche es erneut." });
+    expect(search.state.pageNotice).toEqual({
+      direction: "later",
+      text: "Keine Verbindung zum eigenen ÖPNV-Dienst. Prüfe die Internetverbindung und versuche es erneut.",
+    });
     expect(search.state.connections).toEqual([FIRST]);
   });
 
@@ -295,7 +372,13 @@ describe("live state of the open trip", () => {
     ]);
     const updated = search.state.open!;
     // Tram: 14:08 + 1 Min., 14:20 − 2 + 5 Min.; the walk after it moves along, RE 5 and the walk after it by 4 Min.
-    expect(updated.legs.map((it) => [(it.departure - NOW) / 60_000, (it.arrival - NOW) / 60_000])).toEqual([[4, 8], [9, 23], [25, 28], [32, 56], [56, 61]]);
+    expect(updated.legs.map((it) => [(it.departure - NOW) / 60_000, (it.arrival - NOW) / 60_000])).toEqual([
+      [4, 8],
+      [9, 23],
+      [25, 28],
+      [32, 56],
+      [56, 61],
+    ]);
     expect(updated.legs[1]).toMatchObject({ departureDelay: 60, arrivalDelay: 300 });
     expect([updated.departure, updated.arrival]).toEqual([at(4), at(61)]);
     // The list shows the same connection with its new times.
@@ -339,7 +422,10 @@ describe("live state of the open trip", () => {
     expect(search.state.open).toBe(FIRST);
     void search.tick();
     search.close();
-    await tripsAsked[1].answer([{ cancelled: true, departureDelay: null, arrivalDelay: null }, { cancelled: false, departureDelay: null, arrivalDelay: null }]);
+    await tripsAsked[1].answer([
+      { cancelled: true, departureDelay: null, arrivalDelay: null },
+      { cancelled: false, departureDelay: null, arrivalDelay: null },
+    ]);
     expect(search.state.connections).toEqual([FIRST]);
   });
 });
@@ -348,7 +434,10 @@ describe("withLiveStates", () => {
   test("a ride without delays before keeps its planned times plus the new delay", () => {
     const plain = connection([ride("S 23", FLORA, BONN, 28, 70), leg("WALK", 70, 75)]);
     const moved = withLiveStates(plain, [{ index: 0, state: { cancelled: false, departureDelay: -60, arrivalDelay: 120 } }]);
-    expect(moved.legs.map((it) => [(it.departure - NOW) / 60_000, (it.arrival - NOW) / 60_000])).toEqual([[27, 72], [72, 77]]);
+    expect(moved.legs.map((it) => [(it.departure - NOW) / 60_000, (it.arrival - NOW) / 60_000])).toEqual([
+      [27, 72],
+      [72, 77],
+    ]);
     expect(moved.arrival).toBe(at(77));
     expect(plain.legs[1].arrival).toBe(at(75));
   });

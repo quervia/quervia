@@ -8,27 +8,27 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * What the guidance says now (#336), in one place for the phone, its notification and Android Auto: they only draw it. Made from
+ * What the guidance says now, in one place for the phone, its notification and Android Auto: they only draw it. Made from
  * the [Navigation], whether the announcements are muted, whether notifications are off, and one clock.
  */
 data class GuidanceView(
     val head: GuidanceTop,
     /** On a street route the manoeuvre after the next one, when it follows closely. */
     val then: ThenStep?,
-    /** What went wrong with the connection and the new search, or that it arrives later (#163, #230); upright a row, across fixed below the head. */
+    /** What went wrong with the connection and the new search, or that it arrives later; upright a row, across fixed below the head. */
     val message: GuidanceMessage?,
     /** What keeps the guidance from working as it should: replanning the route, no position, no voice. */
     val warnings: List<String>,
     /** Notifications are off: the guidance still runs with the screen off, but does not show in the status bar. */
     val notificationsOff: Boolean,
     val foot: GuidanceFoot,
-    /** The running notification's title and text, readable on the lock screen (#165). */
+    /** The running notification's title and text, readable on the lock screen. */
     val notification: Pair<String, String>,
-    /** The short text of the status bar chip of a Live Update (Android 16, #165). */
-    val chip: String?,
+    /** The short text of the status bar chip of a Live Update (Android 16). */
+    val chip: String?
 )
 
-/** The head fixed at the top (#229, #230): one of these, each drawn in its own way. */
+/** The head fixed at the top: one of these, each drawn in its own way. */
 sealed interface GuidanceTop {
     /** No position yet. */
     data object Waiting : GuidanceTop
@@ -41,12 +41,12 @@ sealed interface GuidanceTop {
 
     /**
      * A stage of a connection: [large] what counts now, [line] below it. With a [ride] the head takes its line's colour and pill,
-     * without it shows [symbol]. [spoken] is what TalkBack says for [large] where it needs [line] to make a sentence (#268).
+     * without it shows [symbol]. [spoken] is what TalkBack says for [large] where it needs [line] to make a sentence.
      */
     data class Stage(val large: String, val line: String, val ride: TransitLeg?, val symbol: StageSymbol?, val spoken: String?) : GuidanceTop
 }
 
-/** The symbol before a stage without a vehicle: on foot (#282), by bicycle, or arrived. */
+/** The symbol before a stage without a vehicle: on foot, by bicycle, or arrived. */
 enum class StageSymbol { WALK, BICYCLE, ARRIVE }
 
 data class ThenStep(val turn: Turn, val instruction: String, val afterMeters: Double) {
@@ -58,8 +58,8 @@ sealed interface GuidanceMessage {
     data class Delay(val seconds: Long) : GuidanceMessage
 
     /**
-     * A connection that no longer works, or the new search for the rest of the way (#163): [headline] what went wrong or what was
-     * found, [certain] for a ride gone or missed, the heaviest message (#282), [alarm] in the colour of a warning. [offerReplan]
+     * A connection that no longer works, or the new search for the rest of the way: [headline] what went wrong or what was
+     * found, [certain] for a ride gone or missed, the heaviest message, [alarm] in the colour of a warning. [offerReplan]
      * while nothing was searched yet; then [searching], a [failure] with its two ways on, or the [options] found.
      */
     data class Replan(
@@ -73,9 +73,9 @@ sealed interface GuidanceMessage {
         /** "Andere Verbindungen:" above the options, once one was taken by itself. */
         val othersLabel: Boolean,
         /** The way to close the message below the options: "Alte behalten" or "Schließen"; null while searching or failed. */
-        val dismiss: String?,
+        val dismiss: String?
     ) : GuidanceMessage {
-        /** Nothing found: a cross closes the message at its top right (#268). */
+        /** Nothing found: a cross closes the message at its top right. */
         val closable get() = failure != null && !searching
     }
 }
@@ -84,27 +84,27 @@ sealed interface GuidanceMessage {
 data class ReplanChoice(val connection: TransitConnection, val ride: String, val detail: String, val spoken: String)
 
 /**
- * The bar fixed at the bottom (#229): the time of arrival, or none while a ride is gone for sure (#281), what remains, and which
+ * The bar fixed at the bottom: the time of arrival, or none while a ride is gone for sure, what remains, and which
  * buttons it offers.
  */
 data class GuidanceFoot(
     /** Null: "Ankunft offen", until a new connection is taken. */
     val arrival: ZonedDateTime?,
     val remaining: String?,
-    /** "Verlauf" for a connection (#162). */
+    /** "Verlauf" for a connection. */
     val timeline: Boolean,
     /** "Neu berechnen" for a connection on its way; the screen leaves it out while a message offers its own. */
     val replan: Boolean,
     val replanEnabled: Boolean,
     /** "Fertig" at the destination, else "Beenden". */
-    val finish: String,
+    val finish: String
 ) {
     val arrivalText get() = arrival?.let { String.format(Locale.GERMANY, "%02d:%02d", it.hour, it.minute) }
     val arrivalSpoken get() = arrival?.let { "Ankunft ca. ${it.hour}:${"%02d".format(it.minute)}" } ?: "Ankunft offen"
 }
 
 /**
- * The view of [navigation] at [now], the one clock of the guidance (#336). On a connection the stage's own time counts, so minutes
+ * The view of [navigation] at [now], the one clock of the guidance. On a connection the stage's own time counts, so minutes
  * to a departure agree with the stage shown.
  */
 fun guidanceView(navigation: Navigation, muted: Boolean, notificationsOff: Boolean, now: Instant): GuidanceView {
@@ -132,10 +132,10 @@ fun guidanceView(navigation: Navigation, muted: Boolean, notificationsOff: Boole
             timeline = connection != null,
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,
-            finish = if (arrived) "Fertig" else "Beenden",
+            finish = if (arrived) "Fertig" else "Beenden"
         ),
         notification = notification(navigation, at),
-        chip = statusChip(navigation, now),
+        chip = statusChip(navigation, now)
     )
 }
 
@@ -182,7 +182,7 @@ private fun message(navigation: Navigation): GuidanceMessage? {
         failure = search?.failure?.takeIf { !search.searching },
         options = if (settled) search!!.options.map { choice(it, arrival) } else emptyList(),
         othersLabel = settled && search!!.switched && search.options.isNotEmpty(),
-        dismiss = if (settled) (if (search!!.switched || search.manual) "Schließen" else "Alte behalten") else null,
+        dismiss = if (settled) (if (search!!.switched || search.manual) "Schließen" else "Alte behalten") else null
     )
 }
 
@@ -190,11 +190,15 @@ private fun choice(option: TransitConnection, followed: Instant?): ReplanChoice 
     val later = followed?.let { Duration.between(it, option.arrival).seconds }
     val compared = later?.let { delayLabel(it)?.let { label -> " ($label)" } ?: " (gleich)" }.orEmpty()
     val ride = option.firstRideText() ?: "Zu Fuß"
-    return ReplanChoice(option, ride, "an ${clock(option.arrival)}$compared${if (option.transfers > 0) " · ${option.transfers}× umsteigen" else ""}",
-        "Übernehmen: $ride, Ankunft ${clock(option.arrival)}")
+    return ReplanChoice(
+        option,
+        ride,
+        "an ${clock(option.arrival)}$compared${if (option.transfers > 0) " · ${option.transfers}× umsteigen" else ""}",
+        "Übernehmen: $ride, Ankunft ${clock(option.arrival)}"
+    )
 }
 
-/** When the guidance gets there: the connection's arrival, else the rest of the route from [at]; none with a ride gone for sure (#281). */
+/** When the guidance gets there: the connection's arrival, else the rest of the route from [at]; none with a ride gone for sure. */
 private fun arrival(navigation: Navigation, at: Instant): ZonedDateTime? {
     val transit = navigation.transit
     if (transit != null) return if (transit.goneRide() != null) null else transit.arrival.atZone(PlanningZone)
@@ -210,21 +214,38 @@ private fun notification(navigation: Navigation, at: Instant): Pair<String, Stri
     val arrival = arrival(navigation, at)!!
     val to = navigation.destination?.let { " bis $it" }.orEmpty()
     return "${distanceLabel(progress.metersToNext)} · ${progress.next.instruction()}" to
-        String.format(Locale.GERMANY, "Ankunft ca. %02d:%02d · %s%s", arrival.hour, arrival.minute, distanceLabel(progress.remainingMeters), to)
+        String.format(
+            Locale.GERMANY,
+            "Ankunft ca. %02d:%02d · %s%s",
+            arrival.hour,
+            arrival.minute,
+            distanceLabel(progress.remainingMeters),
+            to
+        )
 }
 
 private fun transitNotification(transit: TransitProgress, destination: String?, at: Instant): Pair<String, String> {
     val ending = "Ankunft ca. ${clock(transit.arrival)}${destination?.let { " · $it" }.orEmpty()}"
     transit.problem?.let { return it.text to ending }
     val title = when (val stage = transit.stage) {
-        is TransitStage.Walk -> stage.progress?.takeIf { !it.arrived }?.let { "${distanceLabel(it.metersToNext)} · ${it.next.instruction()}" }
+        is TransitStage.Walk -> stage.progress?.takeIf { !it.arrived }?.let {
+            "${distanceLabel(
+                it.metersToNext
+            )} · ${it.next.instruction()}"
+        }
             ?: stage.goal()
         // As in the head on the phone: "in 4 Min.", "jetzt" in the last minute.
-        is TransitStage.Wait -> "${lineOf(stage.ride)} um ${clock(stage.departure)}${stage.ride.from?.platform?.let { " · Gleis $it" }.orEmpty()} · " +
+        is TransitStage.Wait -> "${lineOf(
+            stage.ride
+        )} um ${clock(stage.departure)}${stage.ride.from?.platform?.let { " · Gleis $it" }.orEmpty()} · " +
             untilDeparture(at, stage.departure).replace(NBSP, ' ')
-        is TransitStage.Ride -> if (stage.exitSoon) "Gleich aussteigen: ${stage.ride.to?.name ?: ""}".trim()
-            else if (stage.getOffNext) "Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: ""}".trim()
-            else "Noch ${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}"
+        is TransitStage.Ride -> if (stage.exitSoon) {
+            "Gleich aussteigen: ${stage.ride.to?.name ?: ""}".trim()
+        } else if (stage.getOffNext) {
+            "Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: ""}".trim()
+        } else {
+            "Noch ${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}"
+        }
         TransitStage.Arrived -> "Ziel erreicht"
     }
     return title to ending

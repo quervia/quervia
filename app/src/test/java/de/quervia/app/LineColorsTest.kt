@@ -1,19 +1,20 @@
 package de.quervia.app
 
 import androidx.compose.ui.graphics.toArgb
+import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.Instant
 
 class LineColorsTest {
     private val start = Instant.parse("2026-12-02T07:00:00Z")
 
-    private fun ride(mode: String, color: Int? = null, textColor: Int? = null, service: String? = null) =
-        TransitLeg(mode, "1", null, null, null, null, null, start, start.plusSeconds(600), 1_000.0, emptyList(),
-            color = color, textColor = textColor, service = service)
+    private fun ride(mode: String, color: Int? = null, textColor: Int? = null, service: String? = null) = TransitLeg(
+        mode, "1", null, null, null, null, null, start, start.plusSeconds(600), 1_000.0, emptyList(),
+        color = color, textColor = textColor, service = service
+    )
 
     @Test fun `a line without its own colour takes the colour of its vehicle type`() {
         assertEquals(0xA3122A, ride("RAIL", service = "LONG_DISTANCE").lineColors().background)
@@ -30,8 +31,16 @@ class LineColorsTest {
     }
 
     @Test fun `every colour of a vehicle type carries white text at 4,5 to 1 or more`() {
-        val modes = listOf("RAIL" to "LONG_DISTANCE", "RAIL" to "REGIONAL", "RAIL" to "SUBURBAN", "SUBWAY" to null, "TRAM" to null,
-            "BUS" to null, "FERRY" to null, "FUNICULAR" to null)
+        val modes = listOf(
+            "RAIL" to "LONG_DISTANCE",
+            "RAIL" to "REGIONAL",
+            "RAIL" to "SUBURBAN",
+            "SUBWAY" to null,
+            "TRAM" to null,
+            "BUS" to null,
+            "FERRY" to null,
+            "FUNICULAR" to null
+        )
         modes.forEach { (mode, service) ->
             val colors = ride(mode, service = service).lineColors()
             assertTrue("$mode $service", contrast(modeColor(mode, service), 0xFFFFFF) >= 4.5)
@@ -77,8 +86,16 @@ class LineColorsTest {
     }
 
     @Test fun `no colour of a vehicle type gets an edge, light or dark`() {
-        listOf("RAIL" to "LONG_DISTANCE", "RAIL" to "REGIONAL", "RAIL" to "SUBURBAN", "SUBWAY" to null, "TRAM" to null, "BUS" to null,
-            "FERRY" to null, "FUNICULAR" to null).forEach { (mode, service) ->
+        listOf(
+            "RAIL" to "LONG_DISTANCE",
+            "RAIL" to "REGIONAL",
+            "RAIL" to "SUBURBAN",
+            "SUBWAY" to null,
+            "TRAM" to null,
+            "BUS" to null,
+            "FERRY" to null,
+            "FUNICULAR" to null
+        ).forEach { (mode, service) ->
             val colors = ride(mode, service = service).lineColors()
             assertFalse("$mode $service hell", colors.edged(dark = false))
             assertFalse("$mode $service dunkel", colors.edged(dark = true))

@@ -8,15 +8,29 @@ export const CAFE = { name: "Testcafé", lat: 50.9413, lon: 6.9583 };
 const layers: Record<string, FeatureCollection> = {
   poi: {
     type: "FeatureCollection",
-    features: [{ type: "Feature", properties: { name: CAFE.name, class: "cafe", subclass: "cafe", rank: 1 }, geometry: { type: "Point", coordinates: [CAFE.lon, CAFE.lat] } }],
+    features: [
+      {
+        type: "Feature",
+        properties: { name: CAFE.name, class: "cafe", subclass: "cafe", rank: 1 },
+        geometry: { type: "Point", coordinates: [CAFE.lon, CAFE.lat] },
+      },
+    ],
   },
   place: {
     type: "FeatureCollection",
-    features: [{ type: "Feature", properties: { name: "Teststadt", "name:de": "Teststadt", class: "city", rank: 1 }, geometry: { type: "Point", coordinates: [6.95, 50.93] } }],
+    features: [
+      {
+        type: "Feature",
+        properties: { name: "Teststadt", "name:de": "Teststadt", class: "city", rank: 1 },
+        geometry: { type: "Point", coordinates: [6.95, 50.93] },
+      },
+    ],
   },
 };
 
-const indexes = Object.fromEntries(Object.entries(layers).map(([name, data]) => [name, new GeoJSONVT(data, { maxZoom: 14, indexMaxZoom: 14 })]));
+const indexes = Object.fromEntries(
+  Object.entries(layers).map(([name, data]) => [name, new GeoJSONVT(data, { maxZoom: 14, indexMaxZoom: 14 })]),
+);
 
 export function tile(z: number, x: number, y: number): Buffer {
   const found = Object.fromEntries(

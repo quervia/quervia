@@ -1,0 +1,3 @@
+# Python tools for the checks, not needed at runtime (the backend uses only the standard library).
+# .claude/verify.sh and CI install them into a virtual environment.
+ruff==0.17.6

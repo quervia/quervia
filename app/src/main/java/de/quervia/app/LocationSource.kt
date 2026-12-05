@@ -13,15 +13,15 @@ import android.location.LocationManager
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.Looper
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.Locale
-import kotlin.coroutines.resume
-import kotlin.math.roundToInt
 
 /** What the user granted. Android 12+ lets them pick approximate instead of precise location. */
 enum class LocationAccess { NONE, APPROXIMATE, PRECISE }
@@ -42,9 +42,11 @@ interface LocationSource {
     fun access(): LocationAccess
     suspend fun currentFix(): LocationOutcome
     fun fixes(): Flow<LocationOutcome> = flow { emit(currentFix()) }
+
     /** The device's last position from the last [LAST_KNOWN_MS], without asking for a new one; only a hint, e.g. for nearby search results. */
     fun lastKnown(): MapPoint? = lastPosition(LAST_KNOWN_MS)
-    /** Like [lastKnown], from the last [maxAgeMs]; e.g. where the map starts until the first fix comes (#186). */
+
+    /** Like [lastKnown], from the last [maxAgeMs]; e.g. where the map starts until the first fix comes. */
     fun lastPosition(maxAgeMs: Long): MapPoint? = null
 }
 
@@ -72,8 +74,11 @@ private const val ROUGH_POSITION = "Ungefährer Standort"
 fun LocationOutcome.Fix.label(): String {
     val name = if (approximate) ROUGH_POSITION else OWN_POSITION
     val radius = accuracyMeters?.takeIf { it.isFinite() && it > 0f } ?: return name
-    val distance = if (radius < 1000f) "± ${maxOf(10, (radius / 10f).roundToInt() * 10)} m"
-    else String.format(Locale.GERMANY, "± %.1f km", radius / 1000f)
+    val distance = if (radius < 1000f) {
+        "± ${maxOf(10, (radius / 10f).roundToInt() * 10)} m"
+    } else {
+        String.format(Locale.GERMANY, "± %.1f km", radius / 1000f)
+    }
     return "$name · $distance"
 }
 
@@ -84,7 +89,7 @@ class AndroidLocationSource(context: Context) : LocationSource {
 
     override fun access() = locationAccess(
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
-        context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+        context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
     )
 
     override suspend fun currentFix(): LocationOutcome {
@@ -126,7 +131,7 @@ class AndroidLocationSource(context: Context) : LocationSource {
     }
 
     /**
-     * Stays open while the location is off (#238): it says [LocationOutcome.Disabled] and follows again as soon as the
+     * Stays open while the location is off: it says [LocationOutcome.Disabled] and follows again as soon as the
      * location or a better provider is switched on, so a navigation started without location picks it up by itself.
      */
     @SuppressLint("MissingPermission") // Checked by access() right before; a revoked permission ends the flow with Denied.
@@ -135,7 +140,8 @@ class AndroidLocationSource(context: Context) : LocationSource {
         val manager = manager
         if (access == LocationAccess.NONE || manager == null) {
             trySend(if (access == LocationAccess.NONE) LocationOutcome.Denied else LocationOutcome.Disabled)
-            close(); return@callbackFlow
+            close()
+            return@callbackFlow
         }
         val lock = Any()
         // The provider followed now; [NOT_YET] until the first look, so the first answer is always sent.
@@ -148,21 +154,32 @@ class AndroidLocationSource(context: Context) : LocationSource {
             if (provider == following) return@synchronized
             if (following != NOT_YET && following != null) manager.removeUpdates(listener)
             following = provider
-            if (provider == null) { trySend(LocationOutcome.Disabled); return@synchronized }
+            if (provider == null) {
+                trySend(LocationOutcome.Disabled)
+                return@synchronized
+            }
             try {
                 manager.requestLocationUpdates(provider, UPDATE_MS, 0f, listener, Looper.getMainLooper())
             } catch (revoked: SecurityException) {
                 following = null
                 ended = true
-                trySend(LocationOutcome.Denied); close()
+                trySend(LocationOutcome.Denied)
+                close()
             }
         }
         listener = object : LocationListener {
             override fun onLocationChanged(location: Location) {
                 runCatching { MapPoint(location.latitude, location.longitude) }.getOrNull()?.let { point ->
-                    trySend(LocationOutcome.Fix(point, if (location.hasAccuracy()) location.accuracy else null, access == LocationAccess.APPROXIMATE))
+                    trySend(
+                        LocationOutcome.Fix(
+                            point,
+                            if (location.hasAccuracy()) location.accuracy else null,
+                            access == LocationAccess.APPROXIMATE
+                        )
+                    )
                 }
             }
+
             @Deprecated("Deprecated in Java")
             override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
             override fun onProviderEnabled(provider: String) = follow()
@@ -177,8 +194,11 @@ class AndroidLocationSource(context: Context) : LocationSource {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) addAction(LocationManager.MODE_CHANGED_ACTION)
         }
         // Only the system sends these; it reaches a receiver that is not exported.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) context.registerReceiver(switched, filter, Context.RECEIVER_NOT_EXPORTED)
-        else context.registerReceiver(switched, filter)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.registerReceiver(switched, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            context.registerReceiver(switched, filter)
+        }
         follow()
         awaitClose {
             context.unregisterReceiver(switched)
@@ -201,22 +221,31 @@ class AndroidLocationSource(context: Context) : LocationSource {
         }
     }
 
-    private fun enabled(manager: LocationManager) =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) manager.isLocationEnabled
-        else listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).any { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+    private fun enabled(manager: LocationManager) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        manager.isLocationEnabled
+    } else {
+        listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).any {
+            runCatching { manager.isProviderEnabled(it) }.getOrDefault(false)
+        }
+    }
 
     @SuppressLint("MissingPermission") // Checked by access() immediately before; SecurityException is mapped to Denied.
     private suspend fun singleFix(manager: LocationManager, provider: String): Location? = suspendCancellableCoroutine { continuation ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val cancel = CancellationSignal()
             continuation.invokeOnCancellation { cancel.cancel() }
-            manager.getCurrentLocation(provider, cancel, context.mainExecutor) { location -> if (continuation.isActive) continuation.resume(location) }
+            manager.getCurrentLocation(
+                provider,
+                cancel,
+                context.mainExecutor
+            ) { location -> if (continuation.isActive) continuation.resume(location) }
         } else {
             val listener = object : LocationListener {
                 override fun onLocationChanged(location: Location) {
                     manager.removeUpdates(this)
                     if (continuation.isActive) continuation.resume(location)
                 }
+
                 // Abstract on API < 30 devices, so all callbacks are implemented explicitly.
                 @Deprecated("Deprecated in Java")
                 override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit

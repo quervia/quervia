@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The website (web/src/theme.css, #231) wears the app's colours. Its custom properties are written by hand, so this test keeps
+ * The website (web/src/theme.css) wears the app's colours. Its custom properties are written by hand, so this test keeps
  * them equal to [paletteFor] by day and at night: a colour changed in Theme.kt fails here until theme.css follows.
  */
 class WebThemeTest {
@@ -19,12 +19,11 @@ class WebThemeTest {
     private fun expected(p: Palette) = mapOf(
         "ground" to p.ground, "surface" to p.surface, "text" to p.text, "muted" to p.muted, "accent" to p.accent, "on-accent" to p.onAccent,
         "line" to p.line, "edge" to p.edge, "control" to p.control, "track" to p.track, "live" to p.live, "warn" to p.warn, "warn-surface" to p.warnSurface,
-        "transfer" to p.transfer, "transfer-surface" to p.transferSurface, "walk" to p.walk, "banner" to p.banner,
+        "transfer" to p.transfer, "transfer-surface" to p.transferSurface, "walk" to p.walk, "banner" to p.banner
     ).mapValues { hex(it.value) }
 
     /** The colour properties of one block: the light one is everything before the dark media query, the dark one is inside it. */
-    private fun properties(block: String) =
-        Regex("""--([a-z-]+):\s*(#[0-9a-f]{6});""").findAll(block).associate { it.groupValues[1] to it.groupValues[2] }
+    private fun properties(block: String) = Regex("""--([a-z-]+):\s*(#[0-9a-f]{6});""").findAll(block).associate { it.groupValues[1] to it.groupValues[2] }
 
     @Test fun theWebsiteUsesTheAppsDayColours() {
         val light = css.substringBefore("@media (prefers-color-scheme: dark)")

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Website checks against the real proxy configuration (backend/Caddyfile, backend/compose.proxy.yaml) in Docker,
 # with a stub gateway. Needs Docker and a built web/dist. Usage: web/tests/e2e.sh [playwright args]
-# Several runs may share one Docker (verify.sh in parallel checkouts, #141): each run gets its own compose project,
+# Several runs may share one Docker (verify.sh in parallel checkouts): each run gets its own compose project,
 # network and free host ports, and removes only those. E2E_HTTP_PORT/E2E_HTTPS_PORT pin the ports instead.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -27,7 +27,7 @@ export OPEN_MAPS_WEB_PASSWORD_HASH
 export E2E_DOWNLOADS=$ROOT/web/.e2e-downloads-$RUN
 export OPEN_MAPS_DOWNLOADS=$E2E_DOWNLOADS
 
-# Absolute paths: the EXIT trap runs after the cd into web/ below (#141, it used to remove nothing from there).
+# Absolute paths: the EXIT trap runs after the cd into web/ below (it used to remove nothing from there).
 compose() { docker compose -p "$PROJECT" -f "$ROOT/backend/compose.proxy.yaml" -f "$ROOT/web/tests/compose.e2e.yaml" "$@"; }
 cleanup() {
   compose down -v --remove-orphans >/dev/null 2>&1 || true
@@ -48,7 +48,7 @@ printf '{"version": "9.8.7", "versionCode": 42, "date": "2026-11-28", "file": "q
   "$APK_BYTES" "$APK_SHA" > "$E2E_DOWNLOADS/latest.json"
 chmod -R a+rX "$E2E_DOWNLOADS"
 # compose.proxy.yaml bind-mounts backend/data/state. If it is missing, the Docker daemon creates it as root, and a CI
-# runner that is not root can then not remove it on its next checkout (#303). Create it as the calling user first.
+# runner that is not root can then not remove it on its next checkout. Create it as the calling user first.
 mkdir -p "$ROOT/backend/data/state"
 docker network create "$E2E_NETWORK" >/dev/null
 compose up -d --wait 2>&1 | tail -n 5

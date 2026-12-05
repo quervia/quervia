@@ -13,31 +13,42 @@ sealed interface TransitStage {
      * destination. The own bicycle is left at the stop of [ride]; a rental one ([rental]) where its system takes it back.
      * [pickUp]: this walk leads to a rental bicycle. [transfer]: a ride came before.
      */
-    data class Walk(val leg: Int, val progress: NavigationProgress?, val ride: TransitLeg?, val departure: Instant?,
-                    val cycling: Boolean = false, val transfer: Boolean = leg > 0, val rental: Rental? = null, val pickUp: Rental? = null) : TransitStage
+    data class Walk(
+        val leg: Int,
+        val progress: NavigationProgress?,
+        val ride: TransitLeg?,
+        val departure: Instant?,
+        val cycling: Boolean = false,
+        val transfer: Boolean = leg > 0,
+        val rental: Rental? = null,
+        val pickUp: Rental? = null
+    ) : TransitStage
+
     /** At the stop, before [ride] leaves at [departure]. */
     data class Wait(val leg: Int, val ride: TransitLeg, val departure: Instant) : TransitStage
+
     /**
      * On board; [stopsLeft] counts the stops still to come including the one to get off at. [exitSoon]: the stop to get off at
      * is next and close, about half a kilometre or a minute ahead, so it is time to get ready.
      */
     data class Ride(val leg: Int, val ride: TransitLeg, val stopsLeft: Int, val arrival: Instant, val exitSoon: Boolean = false) : TransitStage {
         val getOffNext get() = stopsLeft <= 1
-        /** Index in [TransitLeg.stops] of the next stop to pass; the size of the list when the stop to get off at is next (#162). */
+
+        /** Index in [TransitLeg.stops] of the next stop to pass; the size of the list when the stop to get off at is next. */
         val nextStop get() = ride.stops.size + 1 - stopsLeft
     }
     data object Arrived : TransitStage
 }
 
 /**
- * Why the guided connection may no longer work (#163), about the ride of leg [leg]. [certain]: it is gone for sure, cancelled or
+ * Why the guided connection may no longer work, about the ride of leg [leg]. [certain]: it is gone for sure, cancelled or
  * left without the rider, so the guidance switches to a new connection by itself. Else it is only foreseen, from live data or the
  * walking pace, and a new connection is offered while the old one stays until its departure is really over.
  */
 data class TransitProblem(val text: String, val certain: Boolean, val leg: Int)
 
 /**
- * Where a new search for the rest of the way starts (#163): on foot or waiting from [point] at once; in a vehicle from the stop
+ * Where a new search for the rest of the way starts: on foot or waiting from [point] at once; in a vehicle from the stop
  * [stop] where the ride of leg [ride] arrives, at [time]. That ride then stays ahead of the connection found.
  */
 data class ReplanStart(val point: MapPoint, val stop: TransitStop?, val time: Instant, val ride: Int? = null)
@@ -46,7 +57,13 @@ data class ReplanStart(val point: MapPoint, val stop: TransitStop?, val time: In
  * When a leg leaves and arrives with the latest live data and the delay seen on the line, and when its ride is at each passed
  * stop. The delays are seconds behind the timetable, null where nothing live is known, and always null on foot or by bicycle.
  */
-data class LegTimes(val departure: Instant, val departureDelay: Long?, val arrival: Instant, val arrivalDelay: Long?, val stops: List<Instant> = emptyList())
+data class LegTimes(
+    val departure: Instant,
+    val departureDelay: Long?,
+    val arrival: Instant,
+    val arrivalDelay: Long?,
+    val stops: List<Instant> = emptyList()
+)
 
 data class TransitProgress(
     val stage: TransitStage,
@@ -54,17 +71,17 @@ data class TransitProgress(
     val arrival: Instant,
     /** A ride ahead that no longer runs or was missed, or a transfer that can no longer be made; each calls for a new search. */
     val problem: TransitProblem? = null,
-    /** Every leg's times as now known, in the order of the legs, for the connection's timeline during guidance (#162). */
+    /** Every leg's times as now known, in the order of the legs, for the connection's timeline during guidance. */
     val times: List<LegTimes> = emptyList(),
-    /** The moment this progress holds for, the guidance's own clock; minutes to a departure are counted from it (#230). */
-    val at: Instant? = null,
+    /** The moment this progress holds for, the guidance's own clock; minutes to a departure are counted from it. */
+    val at: Instant? = null
 ) {
     val arrived get() = stage == TransitStage.Arrived
 }
 
 /**
  * Follows a rider through one connection: walking and cycling legs turn by turn. On a ride, precise fixes on its line decide
- * which stops lie behind and when the rider is at the stop to get off at (#164); without them the clock counts on, with the
+ * which stops lie behind and when the rider is at the stop to get off at; without them the clock counts on, with the
  * delay observed on the line or, before any, the one from the live data, so stops are counted even underground. Live states
  * from the own service move departures, arrivals and passed stops.
  */
@@ -73,22 +90,32 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
 
     private val legs = connection.legs
     private val walkers = legs.associate { leg -> leg to walkRoute(leg)?.let(::Navigator) }
+
     // A ride whose line is a single point says nothing about the way along it; such a ride is counted by the clock alone.
     private val tracks = legs.mapIndexed { i, leg ->
-        if (i == 0 && firstTrack != null) firstTrack else if (!leg.onStreet && leg.points.distinct().size >= 2) RideTrack(leg) else null
+        if (i == 0 && firstTrack != null) {
+            firstTrack
+        } else if (!leg.onStreet && leg.points.distinct().size >= 2) {
+            RideTrack(leg)
+        } else {
+            null
+        }
     }
     private val live = mutableMapOf<Int, TripStatus>().apply { firstLive?.let { put(0, it) } }
     private var index = 0
     private var position: MapPoint? = null
     private var walkProgress: NavigationProgress? = null
     private var problem: TransitProblem? = null
+
     /** Rides whose stop or line a precise fix has reached since the walk to them ended. */
     private val seenAt = mutableSetOf<Int>()
 
     /** The rides that can be asked about, with the index of their leg. */
     val trips: List<Pair<Int, TripRef>> get() = legs.mapIndexedNotNull { i, leg -> leg.tripRef?.let { i to it } }
 
-    fun live(statuses: Map<Int, TripStatus>) { live.putAll(statuses) }
+    fun live(statuses: Map<Int, TripStatus>) {
+        live.putAll(statuses)
+    }
 
     fun update(fix: LocationOutcome.Fix?, now: Instant): TransitProgress {
         if (fix != null && (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH) position = fix.point
@@ -100,34 +127,64 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
         }
         val leg = legs.getOrNull(index)
         if (leg?.onStreet == true && fix != null) walkProgress = walkers[leg]?.update(fix) ?: walkProgress
-        if (leg != null && !leg.onStreet && fix != null && (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH &&
-            (distance(fix.point, leg.points.first()) <= AT_STOP_METERS || tracks[index]?.awaySince == null)) seenAt += index
+        if (leg != null &&
+            !leg.onStreet &&
+            fix != null &&
+            (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH &&
+            (distance(fix.point, leg.points.first()) <= AT_STOP_METERS || tracks[index]?.awaySince == null)
+        ) {
+            seenAt += index
+        }
         val stage = when {
             leg == null -> TransitStage.Arrived
             leg.onStreet -> nextRide(index).let { ride ->
-                TransitStage.Walk(index, walkProgress, ride?.second, ride?.let { departure(it.first) }, leg.cycling,
-                    transfer = (0 until index).any { !legs[it].onStreet }, rental = leg.rental?.takeIf { leg.cycling },
-                    pickUp = legs.getOrNull(index + 1)?.takeIf { leg.walking && it.rented }?.rental)
+                TransitStage.Walk(
+                    index,
+                    walkProgress,
+                    ride?.second,
+                    ride?.let { departure(it.first) },
+                    leg.cycling,
+                    transfer = (0 until index).any { !legs[it].onStreet },
+                    rental = leg.rental?.takeIf { leg.cycling },
+                    pickUp = legs.getOrNull(index + 1)?.takeIf { leg.walking && it.rented }?.rental
+                )
             }
             now.isBefore(departure(index)) -> TransitStage.Wait(index, leg, departure(index))
-            else -> stopsLeft(index, now).let { left -> TransitStage.Ride(index, leg, left, arrival(index), exitSoon = left <= 1 && exitSoon(index, now)) }
+            else -> stopsLeft(
+                index,
+                now
+            ).let { left -> TransitStage.Ride(index, leg, left, arrival(index), exitSoon = left <= 1 && exitSoon(index, now)) }
         }
         problem = if (leg == null) null else problem(now)
-        return TransitProgress(stage, if (leg?.onStreet == true) walkProgress?.position ?: position else position, arrival(legs.lastIndex), problem, times(), now)
+        return TransitProgress(
+            stage,
+            if (leg?.onStreet == true) walkProgress?.position ?: position else position,
+            arrival(legs.lastIndex),
+            problem,
+            times(),
+            now
+        )
     }
 
     private fun times() = legs.indices.map { i ->
         val leg = legs[i]
         val shift = arrivalShift(i)
-        if (leg.onStreet) LegTimes(departure(i), null, arrival(i), null)
-        else LegTimes(departure(i), live[i]?.departureDelay ?: leg.departureDelay, arrival(i),
-            // arrival(i) is the timetable plus the planned delay plus the shift since; known once any of them is.
-            if (leg.arrivalDelay == null && live[i]?.arrivalDelay == null && tracks[i]?.delay == null) null else (leg.arrivalDelay ?: 0L) + shift,
-            leg.stops.map { it.arrival.plusSeconds(shift) })
+        if (leg.onStreet) {
+            LegTimes(departure(i), null, arrival(i), null)
+        } else {
+            LegTimes(
+                departure(i),
+                live[i]?.departureDelay ?: leg.departureDelay,
+                arrival(i),
+                // arrival(i) is the timetable plus the planned delay plus the shift since; known once any of them is.
+                if (leg.arrivalDelay == null && live[i]?.arrivalDelay == null && tracks[i]?.delay == null) null else (leg.arrivalDelay ?: 0L) + shift,
+                leg.stops.map { it.arrival.plusSeconds(shift) }
+            )
+        }
     }
 
     /**
-     * Where to search again from (#163). In a vehicle the rider can only change at the stop it arrives at, so the search starts
+     * Where to search again from. In a vehicle the rider can only change at the stop it arrives at, so the search starts
      * there when the ride arrives, unless this very ride is the problem. Otherwise from [here], the newest known position, at [now].
      */
     fun replanFrom(now: Instant, here: MapPoint?): ReplanStart {
@@ -137,7 +194,13 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
             return ReplanStart(leg.points.last(), leg.to, maxOf(now, arrival(i)), ride = i)
         }
         // Without any position the rider is taken to be where the current leg starts: at the stop of a ride, or where the walk began.
-        return (here ?: position ?: walkProgress?.position)?.let { ReplanStart(it, null, now) } ?: ReplanStart(leg.points.first(), leg.from, now)
+        return (here ?: position ?: walkProgress?.position)?.let {
+            ReplanStart(
+                it,
+                null,
+                now
+            )
+        } ?: ReplanStart(leg.points.first(), leg.from, now)
     }
 
     /**
@@ -153,15 +216,23 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
     private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean {
         val leg = legs[i]
         if (leg.onStreet) {
-            val near = fix != null && (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH && leg.points.lastOrNull()?.let { distance(fix.point, it) <= NEAR_STOP } == true
+            val near = fix != null &&
+                (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH &&
+                leg.points.lastOrNull()?.let {
+                    distance(fix.point, it) <= NEAR_STOP
+                } == true
             val ride = nextRide(i)
             // The last walk ends at the destination; one towards a ride ends at the stop or when the ride is about to leave.
             return if (ride == null) near else near || !now.isBefore(departure(ride.first).minusSeconds(30))
         }
         // On the line the position alone says whether the rider is there yet: a vehicle later than known must not end the ride
-        // a stop early (#164, Köln Süd before Köln West).
+        // a stop early (Köln Süd before Köln West).
         tracks[i]?.takeIf { it.onLine(now) }?.let { return it.atExit }
-        val atStop = fix != null && (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH && leg.points.lastOrNull()?.let { distance(fix.point, it) <= NEAR_STOP * 2 } == true
+        val atStop = fix != null &&
+            (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH &&
+            leg.points.lastOrNull()?.let {
+                distance(fix.point, it) <= NEAR_STOP * 2
+            } == true
         return !now.isBefore(arrival(i)) || (atStop && !now.isBefore(arrival(i).minusSeconds(60)))
     }
 
@@ -186,8 +257,11 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
         if (track != null && track.onLine(now)) return legs[i].stops.indices.count { !track.passed(it) } + 1
         // By the clock, with the larger of the delays known: the one at the departure, at the arrival, or seen on the line. A stop
         // counts as passed a little after its arrival, when the vehicle leaves it, and never before the position says so.
-        val shiftSeconds = listOfNotNull(shift(i, legs[i].departureDelay, live[i]?.departureDelay),
-            shift(i, legs[i].arrivalDelay, live[i]?.arrivalDelay), track?.delay).max() + LEAVE_SECONDS
+        val shiftSeconds = listOfNotNull(
+            shift(i, legs[i].departureDelay, live[i]?.departureDelay),
+            shift(i, legs[i].arrivalDelay, live[i]?.arrivalDelay),
+            track?.delay
+        ).max() + LEAVE_SECONDS
         return legs[i].stops.indices.count { k ->
             track?.passed(k) != true && now.isBefore(legs[i].stops[k].arrival.plusSeconds(shiftSeconds))
         } + 1
@@ -204,22 +278,43 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
         ahead.firstOrNull { live[it]?.cancelled == true || (legs[it].cancelled && it > index) }?.let {
             return TransitProblem("${lineOf(legs[it])} fällt aus.", certain = true, leg = it)
         }
-        if (!legs[index].onStreet && missed(index, now)) return TransitProblem("${lineOf(legs[index])} verpasst.", certain = true, leg = index)
+        if (!legs[index].onStreet &&
+            missed(
+                index,
+                now
+            )
+        ) {
+            return TransitProblem("${lineOf(legs[index])} verpasst.", certain = true, leg = index)
+        }
         // Each transfer still ahead, also the one from a ride already left: its connecting ride may be the current one.
         for ((a, b) in legs.indices.filter { !legs[it].onStreet }.zipWithNext()) {
             if (b < index) continue
             val walk = (a + 1 until b).sumOf { ChronoUnit.SECONDS.between(legs[it].departure, legs[it].arrival) }
             if (!arrival(a).plusSeconds(walk).isAfter(departure(b)) || boarded(b)) continue
             // Only once the departure is really over is the transfer gone; until then the connecting ride may still wait.
-            return if (!now.isBefore(departure(b).plusSeconds(GONE_SECONDS))) TransitProblem("Anschluss an ${lineOf(legs[b])} verpasst.", certain = true, leg = b)
-                else TransitProblem("Anschluss an ${lineOf(legs[b])} ist laut Live-Daten nicht zu schaffen.", certain = false, leg = b)
+            return if (!now.isBefore(departure(b).plusSeconds(GONE_SECONDS))) {
+                TransitProblem("Anschluss an ${lineOf(legs[b])} verpasst.", certain = true, leg = b)
+            } else {
+                TransitProblem("Anschluss an ${lineOf(legs[b])} ist laut Live-Daten nicht zu schaffen.", certain = false, leg = b)
+            }
         }
         // Even at a brisk pace on foot, or at the planned one by bicycle, the rest of the way ends after the ride has left.
         val walking = walkProgress?.takeIf { legs[index].onStreet && !it.arrived } ?: return null
         val (ride, leg) = nextRide(index) ?: return null
-        val seconds = if (legs[index].cycling) walking.remainingSeconds else minOf(walking.remainingSeconds, walking.remainingMeters / BRISK_WALK)
+        val seconds = if (legs[index].cycling) {
+            walking.remainingSeconds
+        } else {
+            minOf(
+                walking.remainingSeconds,
+                walking.remainingMeters / BRISK_WALK
+            )
+        }
         if (now.plusSeconds(seconds.toLong()).isAfter(departure(ride).plusSeconds(LATE_WALK_SECONDS))) {
-            return TransitProblem("${lineOf(leg)} um ${Clock.format(departure(ride).atZone(PlanningZone))} ist zu Fuß kaum noch zu schaffen.", certain = false, leg = ride)
+            return TransitProblem(
+                "${lineOf(leg)} um ${Clock.format(departure(ride).atZone(PlanningZone))} ist zu Fuß kaum noch zu schaffen.",
+                certain = false,
+                leg = ride
+            )
         }
         return null
     }
@@ -240,7 +335,12 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
         if (boarded(i) || Duration.between(seen, now).seconds > FRESH_SECONDS) return false
         val fromStop = distance(point, legs[i].points.first())
         if (fromStop <= AT_STOP_METERS) return !now.isBefore(departure(i).plusSeconds(MISSED_AT_STOP_SECONDS))
-        return i !in seenAt && track.awaySince != null && fromStop > FAR_METERS && !now.isBefore(departure(i).plusSeconds(MISSED_AWAY_SECONDS))
+        return i !in seenAt &&
+            track.awaySince != null &&
+            fromStop > FAR_METERS &&
+            !now.isBefore(
+                departure(i).plusSeconds(MISSED_AWAY_SECONDS)
+            )
     }
 
     private fun walkRoute(leg: TransitLeg): BicycleRoute? {
@@ -248,8 +348,7 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
         return BicycleRoute(leg.points, leg.meters, Duration.between(leg.departure, leg.arrival).seconds.toDouble(), leg.steps)
     }
 
-    private fun distance(a: MapPoint, b: MapPoint) =
-        hypot((a.latitude - b.latitude) * 110_574.0, (a.longitude - b.longitude) * 111_320.0 * cos(Math.toRadians(a.latitude)))
+    private fun distance(a: MapPoint, b: MapPoint) = hypot((a.latitude - b.latitude) * 110_574.0, (a.longitude - b.longitude) * 111_320.0 * cos(Math.toRadians(a.latitude)))
 
     companion object {
         /** Coarser fixes neither move the rider nor end a leg; in a train they are common. */
@@ -258,6 +357,7 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
         const val LEAVE_SECONDS = 30L
         const val SOON_METERS = 500.0
         const val SOON_SECONDS = 60L
+
         /** Seen this far along a ride's line, the rider is on board. */
         const val BOARDED_METERS = 300.0
         const val AT_STOP_METERS = 300.0
@@ -267,6 +367,7 @@ class TransitGuide private constructor(val connection: TransitConnection, firstT
         const val MISSED_AWAY_SECONDS = 120L
         const val MISSED_AT_STOP_SECONDS = 300L
         const val LATE_WALK_SECONDS = 60L
+
         /** Metres a second on foot in a hurry, about 5 km/h; planned walks may be slower. */
         const val BRISK_WALK = 1.4
     }
@@ -305,7 +406,7 @@ fun TransitConnection.firstRideText(): String? = rides.firstOrNull()?.let { it.d
 
 /**
  * Says each change of stage once: walking to a stop, waiting, the stops to ride, getting off, problems ahead. [opening] goes
- * before the first of them, so a new connection is said in one go with what to do now (#163).
+ * before the first of them, so a new connection is said in one go with what to do now.
  */
 class TransitAnnouncer(private var opening: String? = null, private val clock: () -> Long = System::currentTimeMillis) {
     private var said: String? = null
@@ -313,18 +414,30 @@ class TransitAnnouncer(private var opening: String? = null, private val clock: (
     private val walks = mutableMapOf<Int, Announcer>()
 
     fun next(progress: TransitProgress): Announcement? {
-        progress.problem?.text?.takeIf { it != problem }?.let { problem = it; return Announcement(it, Haptic.ARRIVE) }
+        progress.problem?.text?.takeIf { it != problem }?.let {
+            problem = it
+            return Announcement(it, Haptic.ARRIVE)
+        }
         val stage = progress.stage
         val key = when (stage) {
             is TransitStage.Walk -> "walk${stage.leg}"
             is TransitStage.Wait -> "wait${stage.leg}"
-            is TransitStage.Ride -> if (stage.exitSoon) "soon${stage.leg}" else if (stage.getOffNext) "off${stage.leg}" else "ride${stage.leg}"
+            is TransitStage.Ride -> if (stage.exitSoon) {
+                "soon${stage.leg}"
+            } else if (stage.getOffNext) {
+                "off${stage.leg}"
+            } else {
+                "ride${stage.leg}"
+            }
             TransitStage.Arrived -> "arrived"
         }
         if (key != said) {
             said = key
             return stageAnnouncement(stage).let { announcement ->
-                opening?.let { opening = null; announcement.copy(text = "$it ${announcement.text}") } ?: announcement
+                opening?.let {
+                    opening = null
+                    announcement.copy(text = "$it ${announcement.text}")
+                } ?: announcement
             }
         }
         if (stage is TransitStage.Walk && stage.progress != null) {
@@ -336,26 +449,37 @@ class TransitAnnouncer(private var opening: String? = null, private val clock: (
     }
 
     private fun stageAnnouncement(stage: TransitStage): Announcement = when (stage) {
-        is TransitStage.Walk -> Announcement(when {
-            stage.pickUp != null -> "Zu Fuß ${stage.pickUp.pickUp?.let { "zur Leihradstation $it" } ?: "zum Leihrad"}. " +
-                "Dort ${stage.pickUp.system?.let { "ein Rad von $it" } ?: "ein Leihrad"} ausleihen."
-            stage.rental != null -> (stage.rental.dropOff?.let { "Mit dem Leihrad zur Station $it. Rad dort zurückgeben" }
-                ?: "Mit dem Leihrad weiter. Rad ${stage.rental.giveBack}") + (stage.ride?.let { ride ->
-                ", dann ${ride.departingText(stage.departure ?: ride.departure)}."
-            } ?: ", dann zu Fuß zum Ziel.")
-            stage.cycling -> stage.ride?.let { ride ->
-                "Mit dem Rad zur Haltestelle ${ride.from?.name ?: "der nächsten Fahrt"}. Rad dort abstellen, dann " +
-                    "${ride.departingText(stage.departure ?: ride.departure)}."
-            } ?: "Mit dem Rad zum Ziel."
-            else -> stage.ride?.let { ride ->
-                (if (stage.transfer) "Umsteigen. " else "") + "Zu Fuß zur Haltestelle ${ride.from?.name ?: "der nächsten Fahrt"}. " +
-                    "${ride.departingText(stage.departure ?: ride.departure)}."
-            } ?: "Zu Fuß zum Ziel."
-        }, null)
+        is TransitStage.Walk -> Announcement(
+            when {
+                stage.pickUp != null -> "Zu Fuß ${stage.pickUp.pickUp?.let { "zur Leihradstation $it" } ?: "zum Leihrad"}. " +
+                    "Dort ${stage.pickUp.system?.let { "ein Rad von $it" } ?: "ein Leihrad"} ausleihen."
+                stage.rental != null -> (
+                    stage.rental.dropOff?.let { "Mit dem Leihrad zur Station $it. Rad dort zurückgeben" }
+                        ?: "Mit dem Leihrad weiter. Rad ${stage.rental.giveBack}"
+                    ) + (
+                    stage.ride?.let { ride ->
+                        ", dann ${ride.departingText(stage.departure ?: ride.departure)}."
+                    } ?: ", dann zu Fuß zum Ziel."
+                    )
+                stage.cycling -> stage.ride?.let { ride ->
+                    "Mit dem Rad zur Haltestelle ${ride.from?.name ?: "der nächsten Fahrt"}. Rad dort abstellen, dann " +
+                        "${ride.departingText(stage.departure ?: ride.departure)}."
+                } ?: "Mit dem Rad zum Ziel."
+                else -> stage.ride?.let { ride ->
+                    (if (stage.transfer) "Umsteigen. " else "") + "Zu Fuß zur Haltestelle ${ride.from?.name ?: "der nächsten Fahrt"}. " +
+                        "${ride.departingText(stage.departure ?: ride.departure)}."
+                } ?: "Zu Fuß zum Ziel."
+            },
+            null
+        )
         is TransitStage.Wait -> Announcement("${stage.ride.departingText(stage.departure)}.", null)
-        is TransitStage.Ride -> if (stage.exitSoon) Announcement("Gleich aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
-            else if (stage.getOffNext) Announcement("Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
-            else Announcement("${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}.", null)
+        is TransitStage.Ride -> if (stage.exitSoon) {
+            Announcement("Gleich aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
+        } else if (stage.getOffNext) {
+            Announcement("Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
+        } else {
+            Announcement("${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}.", null)
+        }
         TransitStage.Arrived -> Announcement("Ziel erreicht.", Haptic.ARRIVE)
     }
 }

@@ -1,8 +1,8 @@
 import { createRequire } from "node:module";
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 import { CAFE, tile } from "./tiles";
 
-// The place view on the website (#244, as the app's #227 and #228): a click on a place in the map opens it, search hits and saved
+// The place view on the website (as in the app): a click on a place in the map opens it, search hits and saved
 // destinations go straight into the planning, and the planning's line leads to the destination's place.
 
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -10,18 +10,34 @@ const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
 const NOW = Date.parse("2026-11-26T13:00:00Z");
 const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
 const BAKERY = {
-  name: "Backstube", locality: "Altstadt-Süd, Köln", category: "shop", type: "bakery", lat: 50.9359, lon: 6.9464,
+  name: "Backstube",
+  locality: "Altstadt-Süd, Köln",
+  category: "shop",
+  type: "bakery",
+  lat: 50.9359,
+  lon: 6.9464,
   details: { openingHours: "Mo-Fr 06:00-10:00; Sa 07:00-12:00" },
 };
 const ADDRESS = { name: "Domstraße 10", locality: "Köln", category: "place", type: "house", lat: 50.944, lon: 6.957 };
 const KIOSK = { name: "Büdchen", locality: "Ehrenfeld, Köln", category: "shop", type: "kiosk", lat: 50.95, lon: 6.92 };
 /** What the search knows about the café of the test tiles. */
 const CAFE_PLACE = {
-  name: CAFE.name, locality: "Altstadt-Nord, Köln", category: "amenity", type: "cafe", lat: CAFE.lat, lon: CAFE.lon,
-  details: { openingHours: "Mo-Sa 08:00-18:00; Su 10:00-16:00", phone: "+49 221 123456", website: "https://www.testcafe.de/", wheelchair: "limited" },
+  name: CAFE.name,
+  locality: "Altstadt-Nord, Köln",
+  category: "amenity",
+  type: "cafe",
+  lat: CAFE.lat,
+  lon: CAFE.lon,
+  details: {
+    openingHours: "Mo-Sa 08:00-18:00; Su 10:00-16:00",
+    phone: "+49 221 123456",
+    website: "https://www.testcafe.de/",
+    wheelchair: "limited",
+  },
 };
 
-const json = (route: Route, body: unknown, status = 200) => route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+const json = (route: Route, body: unknown, status = 200) =>
+  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 type Map = import("maplibre-gl").Map;
 const quervia = "quervia";
 
@@ -45,7 +61,17 @@ async function setUp(page: Page, place: (body: PlaceBody) => { status?: number; 
     const hit = [ZOO, BAKERY, ADDRESS, KIOSK].find((it) => it.name.toLowerCase().includes(query.toLowerCase().slice(0, 4))) ?? ZOO;
     return json(route, { places: [hit] });
   });
-  await page.route("**/api/route", (route) => json(route, { coordinates: [[ZOO.lon, ZOO.lat], [CAFE.lon, CAFE.lat]], meters: 3000, seconds: 700, steps: [] }));
+  await page.route("**/api/route", (route) =>
+    json(route, {
+      coordinates: [
+        [ZOO.lon, ZOO.lat],
+        [CAFE.lon, CAFE.lat],
+      ],
+      meters: 3000,
+      seconds: 700,
+      steps: [],
+    }),
+  );
   await page.route("**/api/transit", (route) => json(route, { error: "no_connection" }, 422));
   const asked: PlaceBody[] = [];
   let release: () => void = () => {};
@@ -64,37 +90,68 @@ async function setUp(page: Page, place: (body: PlaceBody) => { status?: number; 
 
 /** The map at street level around the café, its symbol drawn. */
 async function showCafe(page: Page) {
-  await page.evaluate(([key, lon, lat]) => (window as unknown as Record<string, { map: Map }>)[key].map.jumpTo({ center: [lon, lat], zoom: 17 }),
-    [quervia, CAFE.lon, CAFE.lat] as const);
-  await expect.poll(() => page.evaluate((key) =>
-    (window as unknown as Record<string, { map: Map }>)[key].map.queryRenderedFeatures({ layers: ["poi"] }).map((feature) => feature.properties.name), quervia))
+  await page.evaluate(
+    ([key, lon, lat]) => (window as unknown as Record<string, { map: Map }>)[key].map.jumpTo({ center: [lon, lat], zoom: 17 }),
+    [quervia, CAFE.lon, CAFE.lat] as const,
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (key) =>
+          (window as unknown as Record<string, { map: Map }>)[key].map
+            .queryRenderedFeatures({ layers: ["poi"] })
+            .map((feature) => feature.properties.name),
+        quervia,
+      ),
+    )
     .toContain(CAFE.name);
 }
 
 /** Where a point lies on the page, and whether the map shows it (not under the column, the bars or the sheet). */
 const onPage = (page: Page, lon: number, lat: number) =>
-  page.evaluate(([key, lon, lat]) => {
-    const map = (window as unknown as Record<string, { map: Map }>)[key as string].map;
-    const box = map.getContainer().getBoundingClientRect();
-    const at = map.project([lon as number, lat as number]);
-    return { x: box.left + at.x, y: box.top + at.y, inMap: at.x >= 0 && at.y >= 0 && at.x <= box.width && at.y <= box.height };
-  }, [quervia, lon, lat] as const);
+  page.evaluate(
+    ([key, lon, lat]) => {
+      const map = (window as unknown as Record<string, { map: Map }>)[key as string].map;
+      const box = map.getContainer().getBoundingClientRect();
+      const at = map.project([lon as number, lat as number]);
+      return { x: box.left + at.x, y: box.top + at.y, inMap: at.x >= 0 && at.y >= 0 && at.x <= box.width && at.y <= box.height };
+    },
+    [quervia, lon, lat] as const,
+  );
 
 async function clickCafe(page: Page) {
   // Symbols are placed a moment after the map moved; the click waits until the café's is drawn where it is.
-  await expect.poll(() => page.evaluate(([key, lon, lat]) => {
-    const map = (window as unknown as Record<string, { map: Map }>)[key as string].map;
-    const at = map.project([lon as number, lat as number]);
-    return map.queryRenderedFeatures([[at.x - 4, at.y - 4], [at.x + 4, at.y + 4]], { layers: ["poi"] }).map((feature) => feature.properties.name);
-  }, [quervia, CAFE.lon, CAFE.lat] as const)).toContain(CAFE.name);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        ([key, lon, lat]) => {
+          const map = (window as unknown as Record<string, { map: Map }>)[key as string].map;
+          const at = map.project([lon as number, lat as number]);
+          return map
+            .queryRenderedFeatures(
+              [
+                [at.x - 4, at.y - 4],
+                [at.x + 4, at.y + 4],
+              ],
+              { layers: ["poi"] },
+            )
+            .map((feature) => feature.properties.name);
+        },
+        [quervia, CAFE.lon, CAFE.lat] as const,
+      ),
+    )
+    .toContain(CAFE.name);
   const { x, y } = await onPage(page, CAFE.lon, CAFE.lat);
   await page.mouse.click(x, y);
 }
 
 const placeView = (page: Page) => page.getByRole("region", { name: CAFE.name });
 const placeLine = (page: Page) => page.getByRole("button", { name: /Ort ansehen$/ });
-const renderedPlace = (page: Page) => page.evaluate((key) =>
-  (window as unknown as Record<string, { map: Map }>)[key].map.queryRenderedFeatures({ layers: ["place-point"] }).length, quervia);
+const renderedPlace = (page: Page) =>
+  page.evaluate(
+    (key) => (window as unknown as Record<string, { map: Map }>)[key].map.queryRenderedFeatures({ layers: ["place-point"] }).length,
+    quervia,
+  );
 const stored = (page: Page) => page.evaluate(() => JSON.parse(window.localStorage.getItem("quervia.destinations") ?? "null"));
 
 async function chooseFromSearch(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
@@ -150,10 +207,14 @@ test.describe("place view", () => {
     await expect.poll(() => renderedPlace(page)).toBe(0);
     // Kept with its kind and hours, as the app keeps them.
     expect((await stored(page)).recents[0]).toEqual({
-      lat: CAFE.lat, lon: CAFE.lon, label: CAFE.name, detail: "Café · Altstadt-Nord, Köln", hours: CAFE_PLACE.details.openingHours,
+      lat: CAFE.lat,
+      lon: CAFE.lon,
+      label: CAFE.name,
+      detail: "Café · Altstadt-Nord, Köln",
+      hours: CAFE_PLACE.details.openingHours,
     });
 
-    // With a start the header shows, and above the answer the line to the place: open now, and the way to its view (#228).
+    // With a start the header shows, and above the answer the line to the place: open now, and the way to its view.
     await chooseFromSearch(page, "Start", "Zoo", /Kölner Zoo/);
     await expect(page.getByRole("button", { name: /Start und Ziel ändern/ })).toBeVisible();
     await expect(placeLine(page)).toHaveText("Geöffnet bis 18:00 Ort ansehen");
@@ -211,15 +272,21 @@ test.describe("place view", () => {
     await expect(star).toHaveAttribute("aria-pressed", "false");
     await star.click();
     await expect(star).toHaveAttribute("aria-pressed", "true");
-    expect((await stored(page)).favorites).toEqual([{ lat: expect.closeTo(CAFE.lat, 4), lon: expect.closeTo(CAFE.lon, 4), label: CAFE.name }]);
+    expect((await stored(page)).favorites).toEqual([
+      { lat: expect.closeTo(CAFE.lat, 4), lon: expect.closeTo(CAFE.lon, 4), label: CAFE.name },
+    ]);
     await page.getByRole("button", { name: "Ortsansicht schließen" }).click();
     await expect(view).toBeHidden();
-    await expect(page.getByRole("region", { name: "Gespeicherte Ziele" }).getByRole("button", { name: CAFE.name, exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Gespeicherte Ziele" }).getByRole("button", { name: CAFE.name, exact: true }),
+    ).toBeVisible();
   });
 });
 
 test.describe("the planning's line to the destination's place", () => {
-  test("says closed in warning colour with the next opening; an address gets no line, a kiosk without hours only the way", async ({ page }) => {
+  test("says closed in warning colour with the next opening; an address gets no line, a kiosk without hours only the way", async ({
+    page,
+  }) => {
     await setUp(page);
     await chooseFromSearch(page, "Wohin?", "Backstube", /Backstube/);
     await chooseFromSearch(page, "Start", "Kölner Zoo", /Kölner Zoo/);
@@ -233,10 +300,23 @@ test.describe("the planning's line to the destination's place", () => {
   });
 
   test("a saved destination shows what was saved at once and asks the search for the rest", async ({ page }) => {
-    await page.addInitScript(() => window.localStorage.setItem("quervia.destinations", JSON.stringify({
-      favorites: [{ lat: 50.9413, lon: 6.9583, label: "Testcafé", detail: "Café · Altstadt-Nord, Köln", hours: "Mo-Sa 08:00-18:00; Su 10:00-16:00" }],
-      recents: [],
-    })));
+    await page.addInitScript(() =>
+      window.localStorage.setItem(
+        "quervia.destinations",
+        JSON.stringify({
+          favorites: [
+            {
+              lat: 50.9413,
+              lon: 6.9583,
+              label: "Testcafé",
+              detail: "Café · Altstadt-Nord, Köln",
+              hours: "Mo-Sa 08:00-18:00; Su 10:00-16:00",
+            },
+          ],
+          recents: [],
+        }),
+      ),
+    );
     const { asked, release } = await setUp(page);
     await page.getByRole("region", { name: "Gespeicherte Ziele" }).getByRole("button", { name: "Testcafé", exact: true }).click();
     await chooseFromSearch(page, "Start", "Kölner Zoo", /Kölner Zoo/);
@@ -260,12 +340,15 @@ test.describe("on a phone", () => {
     release();
     await showCafe(page);
     // Low in the map, where the sheet will lie.
-    await page.evaluate(([key, lon, lat]) => {
-      const map = (window as unknown as Record<string, { map: Map }>)[key as string].map;
-      const height = map.getContainer().clientHeight;
-      const at = map.project([lon as number, lat as number]);
-      map.panBy([0, at.y - (height - 30)], { animate: false });
-    }, [quervia, CAFE.lon, CAFE.lat] as const);
+    await page.evaluate(
+      ([key, lon, lat]) => {
+        const map = (window as unknown as Record<string, { map: Map }>)[key as string].map;
+        const height = map.getContainer().clientHeight;
+        const at = map.project([lon as number, lat as number]);
+        map.panBy([0, at.y - (height - 30)], { animate: false });
+      },
+      [quervia, CAFE.lon, CAFE.lat] as const,
+    );
     const before = await onPage(page, CAFE.lon, CAFE.lat);
     expect(before.inMap).toBe(true);
     expect(before.y).toBeGreaterThan(844 * 0.4 + 10);
@@ -278,10 +361,12 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("button", { name: "Ortsansicht schließen" })).toBeInViewport();
     await expect(view.getByRole("button", { name: "Route hierhin" })).toBeInViewport();
     // The map moved the place into its free part above the sheet.
-    await expect.poll(async () => {
-      const at = await onPage(page, CAFE.lon, CAFE.lat);
-      return at.inMap && at.y < sheet.y;
-    }).toBe(true);
+    await expect
+      .poll(async () => {
+        const at = await onPage(page, CAFE.lon, CAFE.lat);
+        return at.inMap && at.y < sheet.y;
+      })
+      .toBe(true);
   });
 });
 
@@ -307,8 +392,15 @@ for (const scheme of ["light", "dark"] as const) {
 async function violations(page: Page) {
   await page.addScriptTag({ path: AXE });
   return page.evaluate(async () => {
-    const axe = (window as unknown as { axe: { run: (context: unknown, options: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } }).axe;
-    const result = await axe.run({ exclude: [[".maplibregl-canvas"]] }, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } });
+    const axe = (
+      window as unknown as {
+        axe: { run: (context: unknown, options: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> };
+      }
+    ).axe;
+    const result = await axe.run(
+      { exclude: [[".maplibregl-canvas"]] },
+      { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } },
+    );
     return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
   });
 }

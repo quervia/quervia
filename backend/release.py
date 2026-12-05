@@ -1,10 +1,11 @@
-"""A data release as the gateway plans with it (#326): the manifest that data_release.py writes and server.py reads.
+"""A data release as the gateway plans with it: the manifest that data_release.py writes and server.py reads.
 
 This module is the only place that knows how planning facts sit in manifest.json. data_release.py build writes a manifest with
 write(); the gateway loads the active one once per request with Release.load() and asks that Release what it can plan, so a
 request never mixes two releases however often the file changes meanwhile. What data_release.py keeps only for itself (sources,
 build figures, validation, activations, search volume) is written here too but read there.
 """
+
 import json
 import os
 import re
@@ -18,17 +19,47 @@ TRANSIT_ROUTER = "motis"
 LONG_DISTANCE_TRAIN = re.compile(r"(ICE|ECE?|ECM|EN|NJ|RJX?|TGV|TGD|THA|FLX)( ?\d+)?|\d+N")
 
 
-def write(folder, release, created_at, *, sources, osm, timetable, areas, realtime, rental, tiles, search_volume, bicycle, car, images,
-          build, reused_from=None):
+def write(
+    folder,
+    release,
+    created_at,
+    *,
+    sources,
+    osm,
+    timetable,
+    areas,
+    realtime,
+    rental,
+    tiles,
+    search_volume,
+    bicycle,
+    car,
+    images,
+    build,
+    reused_from=None,
+):
     """Writes the manifest of a release built for MOTIS into its folder; areas names what search, bicycle, transit and (with
     car) the car cover. The folder is not live yet, so the file needs no atomic replace."""
     value = {
-        "id": release, "createdAt": created_at, "sources": sources, "osm": osm, "timetable": timetable,
+        "id": release,
+        "createdAt": created_at,
+        "sources": sources,
+        "osm": osm,
+        "timetable": timetable,
         # The single area of releases from before the split; app versions up to 0.3 still read it.
-        "planningArea": areas["transit"], "planningAreas": areas,
-        "realtime": realtime, "transitRouter": TRANSIT_ROUTER, "rental": rental, "routeShapes": True,
-        "tiles": tiles, "searchVolume": search_volume, "bicycle": bicycle, **({"car": car} if car else {}),
-        "images": images, "build": build, **({"reusedFrom": reused_from} if reused_from else {}),
+        "planningArea": areas["transit"],
+        "planningAreas": areas,
+        "realtime": realtime,
+        "transitRouter": TRANSIT_ROUTER,
+        "rental": rental,
+        "routeShapes": True,
+        "tiles": tiles,
+        "searchVolume": search_volume,
+        "bicycle": bicycle,
+        **({"car": car} if car else {}),
+        "images": images,
+        "build": build,
+        **({"reusedFrom": reused_from} if reused_from else {}),
     }
     with open(os.path.join(folder, MANIFEST), "w", encoding="utf-8") as stream:
         json.dump(value, stream, indent=2, ensure_ascii=False)
@@ -65,7 +96,7 @@ class Release:
 
     @property
     def transit(self):
-        """Whether transit can be planned: only releases built for MOTIS (OTP is gone, #325)."""
+        """Whether transit can be planned: only releases built for MOTIS (OTP is gone)."""
         return self._value.get("transitRouter") == TRANSIT_ROUTER
 
     def graph(self, kind):
@@ -75,7 +106,7 @@ class Release:
 
     @property
     def plannable(self):
-        """Whether the gateway can plan with the release at all: MOTIS for transit and a Germany-wide bicycle graph (#325)."""
+        """Whether the gateway can plan with the release at all: MOTIS for transit and a Germany-wide bicycle graph."""
         return self.transit and self.graph("bicycle") is not None
 
     @property
@@ -104,7 +135,7 @@ class Release:
         if isinstance(areas, dict):
             return {kind: areas[kind] for kind in KINDS if isinstance(areas.get(kind), str)}
         area = self._value.get("planningArea")
-        return {kind: area for kind in ("search", "bicycle", "transit")} if isinstance(area, str) else {}
+        return dict.fromkeys(("search", "bicycle", "transit"), area) if isinstance(area, str) else {}
 
     def beyond(self, kind, location):
         """Whether a point lies outside the box the kind is planned in: transit in the OSM extract MOTIS was built from, bicycle

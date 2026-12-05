@@ -2,4 +2,7 @@
    without the website password. */
 @import "./download.css";
 
-.legal address { font-style: normal; margin-bottom: 0.75em; }
+.legal address {
+  font-style: normal;
+  margin-bottom: 0.75em;
+}

@@ -30,6 +30,9 @@ import de.quervia.app.Pace
 import de.quervia.app.PlanningZone
 import de.quervia.app.RouteStep
 import de.quervia.app.Turn
+import java.time.LocalDateTime
+import kotlin.math.ceil
+import kotlin.math.roundToLong
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -45,11 +48,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.LocalDateTime
-import kotlin.math.ceil
-import kotlin.math.roundToLong
 
-/** The car display (#149): what Android Auto shows of the phone's navigation, and what the driver can do there. */
+/** The car display: what Android Auto shows of the phone's navigation, and what the driver can do there. */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -57,19 +57,29 @@ class CarNavigationTest {
     private val start = MapPoint(50.9300, 6.9300)
     private val corner = MapPoint(50.9345, 6.9300)
     private val end = MapPoint(50.9345, 6.9400)
+
     // About 500 m north, then right onto the B 55 for about 700 m.
-    private val route = BicycleRoute(listOf(start, corner, end), 1200.0, 120.0, listOf(
-        RouteStep(Turn.DEPART, "Gottesweg", start, 500.0),
-        RouteStep(Turn.RIGHT, null, corner, 700.0, ref = "B 55", towards = "Zentrum"),
-    ))
+    private val route = BicycleRoute(
+        listOf(start, corner, end),
+        1200.0,
+        120.0,
+        listOf(
+            RouteStep(Turn.DEPART, "Gottesweg", start, 500.0),
+            RouteStep(Turn.RIGHT, null, corner, 700.0, ref = "B 55", towards = "Zentrum")
+        )
+    )
     private val noon = LocalDateTime.of(2026, 11, 27, 12, 0).atZone(PlanningZone)
     private val carContext = TestCarContext.createCarContext(ApplicationProvider.getApplicationContext())
 
     private class FakeMap : CarMapControls {
         override var following = true
         var zoomed = 0.0
-        override fun recenter() { following = true }
-        override fun zoomBy(steps: Double) { zoomed += steps }
+        override fun recenter() {
+            following = true
+        }
+        override fun zoomBy(steps: Double) {
+            zoomed += steps
+        }
     }
 
     private class Fixes : LocationSource {
@@ -105,7 +115,8 @@ class CarNavigationTest {
             advanceUntilIdle()
             assertTrue("waits for the first position", (screen.template().navigationInfo as RoutingInfo).isLoading)
 
-            fixes.flow.emit(fix(50.9310, 6.9300)); advanceUntilIdle()
+            fixes.flow.emit(fix(50.9310, 6.9300))
+            advanceUntilIdle()
             val driving = screen.template()
             val routing = driving.navigationInfo as RoutingInfo
             assertEquals("Rechts abbiegen auf die B 55", routing.currentStep!!.cue.plain)
@@ -117,7 +128,10 @@ class CarNavigationTest {
             assertEquals(1.1, estimate.remainingDistance!!.displayDistance, 0.0)
             assertEquals(Distance.UNIT_KILOMETERS_P1, estimate.remainingDistance!!.displayUnit)
             val remaining = session.state.value!!.progress!!.remainingSeconds
-            assertEquals(noon.plusSeconds(remaining.roundToLong()).toEpochSecond(), estimate.arrivalTimeAtDestination!!.timeSinceEpochMillis / 1000)
+            assertEquals(
+                noon.plusSeconds(remaining.roundToLong()).toEpochSecond(),
+                estimate.arrivalTimeAtDestination!!.timeSinceEpochMillis / 1000
+            )
             assertEquals("whole minutes as on the phone", ceil(remaining / 60).toLong() * 60, estimate.remainingTimeSeconds)
 
             click(driving.action("Beenden"))
@@ -134,13 +148,16 @@ class CarNavigationTest {
             val screen = NavigationCarScreen(carContext, session, FakeMap(), clock = { noon })
             session.start(route, "Kölner Dom", fixes, Pace.CAR)
             advanceUntilIdle()
-            fixes.flow.emit(fix(50.9310, 6.9300)); advanceUntilIdle()
-            fixes.flow.emit(fix(50.9312, 6.9310)); advanceUntilIdle()
+            fixes.flow.emit(fix(50.9310, 6.9300))
+            advanceUntilIdle()
+            fixes.flow.emit(fix(50.9312, 6.9310))
+            advanceUntilIdle()
             val away = screen.template().navigationInfo as MessageInfo
             assertEquals("Abseits der Route.", away.title.plain)
             assertEquals("Ziel: Kölner Dom", away.text.plain)
 
-            fixes.flow.emit(fix(50.9345, 6.9399)); advanceUntilIdle()
+            fixes.flow.emit(fix(50.9345, 6.9399))
+            advanceUntilIdle()
             val arrived = screen.template()
             assertEquals("Ziel erreicht", (arrived.navigationInfo as MessageInfo).title.plain)
             click(arrived.action("Fertig"))
@@ -148,7 +165,7 @@ class CarNavigationTest {
         }
     }
 
-    /** #234: the car is an arrow in the direction of travel by the phone's rule (#229) while on the route, else a dot. */
+    /** the car is an arrow in the direction of travel by the phone's rule while on the route, else a dot. */
     @Test fun theCarIsAnArrowInItsDirectionOfTravelOnlyOnTheRoute() {
         val dispatcher = StandardTestDispatcher()
         runTest(dispatcher) {
@@ -161,16 +178,21 @@ class CarNavigationTest {
             advanceUntilIdle()
             assertTrue("no car before the first fix", mark().isEmpty())
 
-            fixes.flow.emit(fix(50.9310, 6.9300)); advanceUntilIdle()
+            fixes.flow.emit(fix(50.9310, 6.9300))
+            advanceUntilIdle()
             assertEquals(0.0, heading()!!, 1.0)
-            fixes.flow.emit(fix(50.9345, 6.9320)); advanceUntilIdle()
+            fixes.flow.emit(fix(50.9345, 6.9320))
+            advanceUntilIdle()
             assertEquals(90.0, heading()!!, 1.0)
 
-            fixes.flow.emit(LocationOutcome.Fix(MapPoint(50.9346, 6.9330), 150f, false)); advanceUntilIdle()
+            fixes.flow.emit(LocationOutcome.Fix(MapPoint(50.9346, 6.9330), 150f, false))
+            advanceUntilIdle()
             assertNull("a fix too coarse to guide by has no direction", heading())
-            fixes.flow.emit(fix(50.9352, 6.9340)); advanceUntilIdle()
+            fixes.flow.emit(fix(50.9352, 6.9340))
+            advanceUntilIdle()
             assertNull("away from the route the stretch's direction is not the car's", heading())
-            fixes.flow.emit(fix(50.9345, 6.9399)); advanceUntilIdle()
+            fixes.flow.emit(fix(50.9345, 6.9399))
+            advanceUntilIdle()
             assertNull("at the destination the car stands", heading())
         }
     }
@@ -183,7 +205,8 @@ class CarNavigationTest {
             val screen = NavigationCarScreen(carContext, session, FakeMap(), clock = { noon })
             session.start(route, "Kölner Dom", fixes, Pace.BICYCLE)
             advanceUntilIdle()
-            fixes.flow.emit(fix(50.9310, 6.9300)); advanceUntilIdle()
+            fixes.flow.emit(fix(50.9310, 6.9300))
+            advanceUntilIdle()
             val template = screen.template()
             assertEquals(NavigationCarScreen.OTHER_TITLE, (template.navigationInfo as MessageInfo).title.plain)
             assertTrue("the car cannot end a ride it does not show", template.actionStrip!!.actions.none { it.title.plain == "Beenden" })
@@ -202,7 +225,8 @@ class CarNavigationTest {
         assertEquals(Action.PAN, mapActions.first())
         assertEquals("no recenter button while the map follows the car", 3, mapActions.size)
         click(mapActions[1])
-        click(mapActions[2]); click(mapActions[2])
+        click(mapActions[2])
+        click(mapActions[2])
         assertEquals(-1.0, map.zoomed, 0.0)
 
         map.following = false
@@ -215,7 +239,13 @@ class CarNavigationTest {
     @Test fun androidAutoHearsWhenTheCarNavigationStartsMovesOnAndEnds() {
         val manager = carContext.getCarService(TestNavigationManager::class.java)
         var stopped = 0
-        val link = CarNavigationLink(carContext.getCarService(NavigationManager::class.java), onStop = { stopped++ }, clock = { noon }, icon = { null })
+        val link =
+            CarNavigationLink(
+                carContext.getCarService(NavigationManager::class.java),
+                onStop = { stopped++ },
+                clock = { noon },
+                icon = { null }
+            )
         val navigator = Navigator(route, closeFollow = Pace.CAR.thenWithin)
         val first = navigator.update(fix(50.9310, 6.9300))
         val navigation = Navigation(route, "Kölner Dom", progress = first, pace = Pace.CAR)
@@ -257,7 +287,7 @@ class CarNavigationTest {
             Turn.SLIGHT_LEFT to Maneuver.TYPE_TURN_SLIGHT_LEFT, Turn.LEFT to Maneuver.TYPE_TURN_NORMAL_LEFT, Turn.SHARP_LEFT to Maneuver.TYPE_TURN_SHARP_LEFT,
             Turn.SLIGHT_RIGHT to Maneuver.TYPE_TURN_SLIGHT_RIGHT, Turn.RIGHT to Maneuver.TYPE_TURN_NORMAL_RIGHT, Turn.SHARP_RIGHT to Maneuver.TYPE_TURN_SHARP_RIGHT,
             Turn.UTURN to Maneuver.TYPE_U_TURN_LEFT, Turn.ROUNDABOUT to Maneuver.TYPE_ROUNDABOUT_ENTER_CCW,
-            Turn.KEEP_LEFT to Maneuver.TYPE_KEEP_LEFT, Turn.KEEP_RIGHT to Maneuver.TYPE_KEEP_RIGHT, Turn.ARRIVE to Maneuver.TYPE_DESTINATION,
+            Turn.KEEP_LEFT to Maneuver.TYPE_KEEP_LEFT, Turn.KEEP_RIGHT to Maneuver.TYPE_KEEP_RIGHT, Turn.ARRIVE to Maneuver.TYPE_DESTINATION
         )
         assertEquals(Turn.entries.toSet(), expected.keys)
         expected.forEach { (turn, type) -> assertEquals(turn.name, type, maneuverType(step(turn))) }
@@ -275,12 +305,29 @@ class CarNavigationTest {
     @Test fun theCarShowsTheSameMinutesAsThePhone() {
         // Android Auto formats durations itself and rounds down; the phone rounds up (108.6 s are "2 Min." there).
         val start = MapPoint(50.9357, 6.9472)
-        val progress = NavigationProgress(start, 0.0, 0.0, RouteStep(Turn.DEPART, "Neumarkt", start, 1_446.0), 1_446.0, null, null, 1_446.0, 108.6, false)
+        val progress =
+            NavigationProgress(
+                start, 0.0, 0.0,
+                RouteStep(
+                    Turn.DEPART,
+                    "Neumarkt",
+                    start,
+                    1_446.0
+                ),
+                1_446.0, null, null, 1_446.0, 108.6, false
+            )
         val estimate = destinationEstimate(progress, noon)
         assertEquals(120L, estimate.remainingTimeSeconds)
-        assertEquals("the arrival stays the phone's", noon.plusSeconds(109).toEpochSecond(), estimate.arrivalTimeAtDestination!!.timeSinceEpochMillis / 1000)
+        assertEquals(
+            "the arrival stays the phone's",
+            noon.plusSeconds(109).toEpochSecond(),
+            estimate.arrivalTimeAtDestination!!.timeSinceEpochMillis / 1000
+        )
 
-        val row = RoutePreviewCarScreen.routeRow(CarPlan.Ready(Endpoint(start, "Dom"), BicycleRoute(listOf(start, start), 1_446.0, 108.6, emptyList())), noon)
+        val row = RoutePreviewCarScreen.routeRow(
+            CarPlan.Ready(Endpoint(start, "Dom"), BicycleRoute(listOf(start, start), 1_446.0, 108.6, emptyList())),
+            noon
+        )
         val title = row.title!!.toCharSequence() as Spanned
         assertEquals("2 Min. · Ankunft ca. 12:01", title.toString())
         assertEquals(120L, title.getSpans(0, title.length, DurationSpan::class.java).single().durationSeconds)

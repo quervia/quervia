@@ -1,11 +1,11 @@
 package de.quervia.app
 
+import java.time.LocalDate
+import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
-import java.time.LocalDateTime
 
 class OpeningHoursTest {
     // Monday, 30 November 2026.
@@ -31,7 +31,12 @@ class OpeningHoursTest {
         assertEquals(("Geschlossen" to "· öffnet morgen um 06:00") to false, short(at(0, 19)))
         assertEquals(("Geschlossen" to "· öffnet um 06:00") to false, short(at(1, 5)))
         assertEquals(("Schließt bald" to "um 16:00") to false, short(at(5, 15, 40)))
-        assertEquals(("Geöffnet" to null) to true, hours("24/7").stateAt(at(0, 10))!!.let { openStateShort(it, at(0, 10)) to it.openWithoutWarning(at(0, 10)) })
+        assertEquals(
+            ("Geöffnet" to null) to true,
+            hours("24/7").stateAt(at(0, 10))!!.let {
+                openStateShort(it, at(0, 10)) to it.openWithoutWarning(at(0, 10))
+            }
+        )
         assertEquals("Geöffnet" to "bis 02:00", openStateShort(hours("Mo-Su 18:00-02:00").stateAt(at(0, 22))!!, at(0, 22)))
     }
 
@@ -76,12 +81,20 @@ class OpeningHoursTest {
         assertEquals(OpenState.Closed(LocalDateTime.of(2026, 12, 28, 8, 0)), pharmacy.stateAt(LocalDateTime.of(2026, 12, 25, 10, 0)))
         assertTrue(pharmacy.mentionsHolidays)
         // Easter 2027 is on 28 March: Good Friday, Easter Monday, Ascension Day and Whit Monday.
-        listOf(LocalDate.of(2027, 3, 26), LocalDate.of(2027, 3, 29), LocalDate.of(2027, 5, 6), LocalDate.of(2027, 5, 17), LocalDate.of(2027, 10, 3))
+        listOf(
+            LocalDate.of(2027, 3, 26),
+            LocalDate.of(2027, 3, 29),
+            LocalDate.of(2027, 5, 6),
+            LocalDate.of(2027, 5, 17),
+            LocalDate.of(2027, 10, 3)
+        )
             .forEach { assertTrue(it.toString(), OpeningHours.isPublicHoliday(it)) }
-        listOf(LocalDate.of(2027, 3, 28).plusDays(60), LocalDate.of(2027, 11, 1)).forEach { assertTrue(it.toString(), !OpeningHours.isPublicHoliday(it)) }
+        listOf(LocalDate.of(2027, 3, 28).plusDays(60), LocalDate.of(2027, 11, 1)).forEach {
+            assertTrue(it.toString(), !OpeningHours.isPublicHoliday(it))
+        }
     }
 
-    @Test fun `public holidays and single dates without a year, as the Domschatzkammer Köln has them (#181)`() {
+    @Test fun `public holidays and single dates without a year, as the Domschatzkammer Köln has them`() {
         val treasury = hours("Mo-Su,PH 10:00-18:00; Jan 01 off; Nov 11 off; Dec 24-25 off; Dec 31 off")
         assertTrue(treasury.mentionsHolidays)
         // 24 and 25 December 2026 are Thursday and Friday; the 26th is a holiday, which "PH" keeps open.
@@ -91,16 +104,30 @@ class OpeningHoursTest {
         assertEquals(OpenState.Closed(LocalDateTime.of(2027, 1, 2, 10, 0)), treasury.stateAt(LocalDateTime.of(2026, 12, 31, 9, 0)))
         assertEquals(OpenState.Closed(LocalDateTime.of(2027, 11, 12, 10, 0)), treasury.stateAt(LocalDateTime.of(2027, 11, 11, 12, 0)))
         assertEquals(OpenState.Open(at(0, 18)), treasury.stateAt(at(0, 12)))
-        assertEquals(listOf(
-            OpeningDay("Mo–Mi", "10:00–18:00", false),
-            OpeningDay("Do, Fr", "geschlossen", true),
-            OpeningDay("Sa, So", "10:00–18:00", false),
-        ), treasury.week(LocalDate.of(2026, 12, 24)))
+        assertEquals(
+            listOf(
+                OpeningDay("Mo–Mi", "10:00–18:00", false),
+                OpeningDay("Do, Fr", "geschlossen", true),
+                OpeningDay("Sa, So", "10:00–18:00", false)
+            ),
+            treasury.week(LocalDate.of(2026, 12, 24))
+        )
     }
 
     @Test fun `a day range inside one month, a list of days and a range over the turn of the year`() {
         val christmas = hours("Mo-Su 09:00-17:00; Dec 24-26,31 off")
-        listOf(24, 25, 26, 31).forEach { day -> assertEquals("$day", OpenState.Closed::class, christmas.stateAt(LocalDateTime.of(2026, 12, day, 12, 0))!!::class) }
+        listOf(
+            24,
+            25,
+            26,
+            31
+        ).forEach { day ->
+            assertEquals(
+                "$day",
+                OpenState.Closed::class,
+                christmas.stateAt(LocalDateTime.of(2026, 12, day, 12, 0))!!::class
+            )
+        }
         assertEquals(OpenState.Open(LocalDateTime.of(2026, 12, 27, 17, 0)), christmas.stateAt(LocalDateTime.of(2026, 12, 27, 12, 0)))
         val firstWeek = hours("Mo-Fr 08:00-16:00; Jan 01-06 off")
         assertEquals(OpenState.Closed(LocalDateTime.of(2027, 1, 7, 8, 0)), firstWeek.stateAt(LocalDateTime.of(2027, 1, 5, 12, 0)))
@@ -128,25 +155,34 @@ class OpeningHoursTest {
         assertEquals(OpenState.Closed(at(1, 8)), hours("Mo-Fr 08:00-12:00; We 13:00-15:00 unknown").stateAt(at(0, 14)))
         assertNull(hours("Mo-Fr 17:00+").stateAt(at(0, 20)))
         assertNull(hours("\"nach Vereinbarung\"").stateAt(at(0, 10)))
-        for (text in listOf("sunrise-sunset", "Mo-Fr 08:00-18:00; SH off", "Mo-Fr 10:00-16:00/30", "kaputt::", ""))
+        for (text in listOf("sunrise-sunset", "Mo-Fr 08:00-18:00; SH off", "Mo-Fr 10:00-16:00/30", "kaputt::", "")) {
             assertNull(text, OpeningHours.parse(text))
+        }
     }
 
     @Test fun `the week joins days with the same hours and marks today`() {
         val week = hours("Mo-Fr 06:00-18:00; Sa 06:00-16:00; Su 08:00-16:00").week(at(2, 10).toLocalDate())
-        assertEquals(listOf(
-            OpeningDay("Mo–Fr", "06:00–18:00", true),
-            OpeningDay("Sa", "06:00–16:00", false),
-            OpeningDay("So", "08:00–16:00", false),
-        ), week)
+        assertEquals(
+            listOf(
+                OpeningDay("Mo–Fr", "06:00–18:00", true),
+                OpeningDay("Sa", "06:00–16:00", false),
+                OpeningDay("So", "08:00–16:00", false)
+            ),
+            week
+        )
         assertEquals(listOf(OpeningDay("Mo–So", "24 Stunden", true)), hours("24/7").week(at(0, 0).toLocalDate()))
-        assertEquals(listOf(
-            OpeningDay("Mo", "geschlossen", true),
-            OpeningDay("Di–Sa", "18:00–02:00", false),
-            OpeningDay("So", "geschlossen", false),
-        ), hours("Tu-Sa 18:00-02:00").week(at(0, 0).toLocalDate()))
-        assertEquals(listOf(OpeningDay("Mo–Fr", "08:00–12:00, 14:00–18:00", false), OpeningDay("Sa, So", "geschlossen", true)),
-            hours("Mo-Fr 08:00-12:00,14:00-18:00").week(at(6, 0).toLocalDate()))
+        assertEquals(
+            listOf(
+                OpeningDay("Mo", "geschlossen", true),
+                OpeningDay("Di–Sa", "18:00–02:00", false),
+                OpeningDay("So", "geschlossen", false)
+            ),
+            hours("Tu-Sa 18:00-02:00").week(at(0, 0).toLocalDate())
+        )
+        assertEquals(
+            listOf(OpeningDay("Mo–Fr", "08:00–12:00, 14:00–18:00", false), OpeningDay("Sa, So", "geschlossen", true)),
+            hours("Mo-Fr 08:00-12:00,14:00-18:00").week(at(6, 0).toLocalDate())
+        )
     }
 
     @Test fun `the arrival note warns only when closed at arrival or closing right after it`() {
@@ -156,7 +192,7 @@ class OpeningHoursTest {
         assertEquals("Schließt laut OpenStreetMap um 18:00, kurz nach der Ankunft.", arrivalNote(bakery, at(0, 17, 45)))
         assertNull(arrivalNote(bakery, at(0, 12)))
         assertNull(arrivalNote(null, at(0, 12)))
-        // Short for the planning's line (#253): the same cases, the source is named in the place view and to TalkBack.
+        // Short for the planning's line: the same cases, the source is named in the place view and to TalkBack.
         assertEquals("Bei Ankunft 18:40 geschlossen · öffnet morgen um 06:00", arrivalLine(bakery, at(0, 18, 40)))
         assertEquals("Bei Ankunft 05:30 geschlossen · öffnet um 06:00", arrivalLine(bakery, at(1, 5, 30)))
         assertEquals("Schließt um 18:00, kurz nach der Ankunft", arrivalLine(bakery, at(0, 17, 45)))

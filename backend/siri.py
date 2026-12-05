@@ -1,4 +1,4 @@
-"""DELFI's SIRI ET Bahndaten (#361) as GTFS-Realtime trip updates for the release's DELFI trips.
+"""DELFI's SIRI ET Bahndaten as GTFS-Realtime trip updates for the release's DELFI trips.
 
 The Mobilithek's GTFS-RT stream leaves out many trains that DELFI's SIRI ET Bahndaten report: on 5.12.2026 about 1,500 of
 5,000 SIRI journeys had no trip update there, 430 of them late and 60 with cancellations. SIRI names neither DELFI's trip ids
@@ -12,6 +12,7 @@ numbers either sit in DELFI's IFOPT id (de:16073:8012222) or are learned from th
 each call lands on). Trips
 that still tie on every planned minute and station are the same train listed twice, and all of them get the update. The stops
 are then found by their planned minutes along the trip, in order."""
+
 import collections
 import csv
 import gzip
@@ -20,7 +21,7 @@ import re
 import sys
 import xml.etree.ElementTree as ElementTree
 import zipfile
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from protobuf import field
@@ -103,8 +104,17 @@ def journeys(data):
         calls, domestic = [], False
         for holder in ("RecordedCalls", "EstimatedCalls"):
             for call in child(element, holder) if child(element, holder) is not None else ():
-                times = {name: moment(text(call, name)) for name in ("AimedArrivalTime", "ExpectedArrivalTime", "ActualArrivalTime",
-                                                                      "AimedDepartureTime", "ExpectedDepartureTime", "ActualDepartureTime")}
+                times = {
+                    name: moment(text(call, name))
+                    for name in (
+                        "AimedArrivalTime",
+                        "ExpectedArrivalTime",
+                        "ActualArrivalTime",
+                        "AimedDepartureTime",
+                        "ExpectedDepartureTime",
+                        "ActualDepartureTime",
+                    )
+                }
                 stop = text(call, "StopPointRef")
                 calls.append((times, text(call, "Cancellation") == "true", stop))
                 domestic = domestic or german(stop)
@@ -113,11 +123,18 @@ def journeys(data):
             day = date.fromisoformat(service_day or "")
         except ValueError:
             continue
-        timed = [Call(times["AimedArrivalTime"] and minute_of(times["AimedArrivalTime"], day),
-                      times["AimedDepartureTime"] and minute_of(times["AimedDepartureTime"], day),
-                      delay(times["AimedArrivalTime"], times["ActualArrivalTime"], times["ExpectedArrivalTime"]),
-                      delay(times["AimedDepartureTime"], times["ActualDepartureTime"], times["ExpectedDepartureTime"]), cancelled, stop)
-                 for times, cancelled, stop in calls if times["AimedArrivalTime"] or times["AimedDepartureTime"]]
+        timed = [
+            Call(
+                times["AimedArrivalTime"] and minute_of(times["AimedArrivalTime"], day),
+                times["AimedDepartureTime"] and minute_of(times["AimedDepartureTime"], day),
+                delay(times["AimedArrivalTime"], times["ActualArrivalTime"], times["ExpectedArrivalTime"]),
+                delay(times["AimedDepartureTime"], times["ActualDepartureTime"], times["ExpectedDepartureTime"]),
+                cancelled,
+                stop,
+            )
+            for times, cancelled, stop in calls
+            if times["AimedArrivalTime"] or times["AimedDepartureTime"]
+        ]
         if line and timed:
             found.append(Journey(day, line, cancelled_journey, timed, domestic))
     return found
@@ -178,9 +195,15 @@ def read_lines(path):
     lines = Lines()
     try:
         with zipfile.ZipFile(path) as timetable:
-            rows = lambda name: csv.DictReader(io.TextIOWrapper(timetable.open(name), "utf-8-sig", newline=""))
-            names = {route["route_id"]: sys.intern(line_name(route.get("route_short_name"))) for route in rows("routes.txt")
-                     if RAIL.fullmatch(route.get("route_type") or "") and line_name(route.get("route_short_name"))}
+
+            def rows(name):
+                return csv.DictReader(io.TextIOWrapper(timetable.open(name), "utf-8-sig", newline=""))
+
+            names = {
+                route["route_id"]: sys.intern(line_name(route.get("route_short_name")))
+                for route in rows("routes.txt")
+                if RAIL.fullmatch(route.get("route_type") or "") and line_name(route.get("route_short_name"))
+            }
             services = set()
             for trip in rows("trips.txt"):
                 if trip["route_id"] in names:
@@ -189,13 +212,17 @@ def read_lines(path):
             if "calendar.txt" in timetable.namelist():
                 for rule in rows("calendar.txt"):
                     if rule["service_id"] in services:
-                        lines.calendar[rule["service_id"]] = (datetime.strptime(rule["start_date"], "%Y%m%d").date(),
-                                                              datetime.strptime(rule["end_date"], "%Y%m%d").date(),
-                                                              "".join(rule[weekday] for weekday in WEEKDAYS))
+                        lines.calendar[rule["service_id"]] = (
+                            datetime.strptime(rule["start_date"], "%Y%m%d").date(),
+                            datetime.strptime(rule["end_date"], "%Y%m%d").date(),
+                            "".join(rule[weekday] for weekday in WEEKDAYS),
+                        )
             if "calendar_dates.txt" in timetable.namelist():
                 for exception in rows("calendar_dates.txt"):
                     if exception["service_id"] in services:
-                        lines.exceptions[(exception["service_id"], datetime.strptime(exception["date"], "%Y%m%d").date())] = exception["exception_type"] == "1"
+                        lines.exceptions[(exception["service_id"], datetime.strptime(exception["date"], "%Y%m%d").date())] = (
+                            exception["exception_type"] == "1"
+                        )
             read_stations(lines, timetable)
     except (OSError, KeyError, ValueError, zipfile.BadZipFile):
         return Lines()
@@ -252,7 +279,10 @@ def match(journey, lines, planned, minutes=None):
     best = sorted(trip for trip in fitting if score[trip] == top)
     if len(best) == 1:
         return best, None
-    alike = lambda trip: (planned(trip), lines.stations.get(trip))
+
+    def alike(trip):
+        return (planned(trip), lines.stations.get(trip))
+
     if all(alike(trip) == alike(best[0]) for trip in best[1:]):
         return best, None
     return None, "ambiguous"
@@ -262,9 +292,18 @@ def placed(journey, times):
     """Per call the trip's stop sequence it is at, found by planned minutes in order; None for a call that fits no stop."""
     at, sequence = [], 0
     for call in journey.calls:
-        found = next((index for index in range(sequence, len(times or ())) if times[index] and (
-            (call.arrival is not None and times[index][0] // 60 == call.arrival)
-            or (call.departure is not None and times[index][1] // 60 == call.departure))), None)
+        found = next(
+            (
+                index
+                for index in range(sequence, len(times or ()))
+                if times[index]
+                and (
+                    (call.arrival is not None and times[index][0] // 60 == call.arrival)
+                    or (call.departure is not None and times[index][1] // 60 == call.departure)
+                )
+            ),
+            None,
+        )
         at.append(found)
         if found is not None:
             sequence = found + 1
@@ -286,8 +325,11 @@ def trip_update(trip, journey, times):
         if call.cancelled:
             stops.append(field(1, at) + field(5, SKIPPED))
         elif (call.arrival_delay, call.departure_delay) != (None, None):
-            stops.append(field(1, at) + (field(2, field(1, call.arrival_delay)) if call.arrival_delay is not None else b"")
-                         + (field(3, field(1, call.departure_delay)) if call.departure_delay is not None else b""))
+            stops.append(
+                field(1, at)
+                + (field(2, field(1, call.arrival_delay)) if call.arrival_delay is not None else b"")
+                + (field(3, field(1, call.departure_delay)) if call.departure_delay is not None else b"")
+            )
     if not stops:
         return None
     return entity_id + field(3, field(1, descriptor + field(4, 0)) + b"".join(field(2, stop) for stop in stops))
@@ -325,6 +367,12 @@ def trip_updates(data, lines, planned):
             counts[missing] += 1
         else:
             matched(journey, trips)
-    return found, {"journeys": counts["journeys"], "matched": counts["matched"], "unknownLine": counts["line"],
-                   "timesDoNotFit": counts["times"], "ambiguous": counts["ambiguous"],
-                   "domesticJourneys": counts["domestic"], "matchedDomestic": counts["matchedDomestic"]}
+    return found, {
+        "journeys": counts["journeys"],
+        "matched": counts["matched"],
+        "unknownLine": counts["line"],
+        "timesDoNotFit": counts["times"],
+        "ambiguous": counts["ambiguous"],
+        "domesticJourneys": counts["domestic"],
+        "matchedDomestic": counts["matchedDomestic"],
+    }

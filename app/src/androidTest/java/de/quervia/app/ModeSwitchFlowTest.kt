@@ -1,36 +1,36 @@
 package de.quervia.app
 
-import androidx.compose.ui.test.*
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.geometry.LatLng
-import org.junit.Assert.fail
-import androidx.test.espresso.Espresso
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.ViewCompat
-import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.geometry.Rect
 import android.content.pm.ActivityInfo
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.CompletableDeferred
-import org.junit.After
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
-import org.junit.runner.RunWith
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CompletableDeferred
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
 
 /**
- * The header and the switch at the bottom (#209): every mode is asked at once, each field shows its own duration, "…" while it loads
+ * The header and the switch at the bottom: every mode is asked at once, each field shows its own duration, "…" while it loads
  * and "–" without a route, and switching asks nothing again. Only the planning boundary is fixed; each mode answers when the test lets it.
  */
 @RunWith(AndroidJUnit4::class)
@@ -40,23 +40,43 @@ class ModeSwitchFlowTest {
     private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
-    // A place with opening hours (#283): the header of the column says whether it is open.
+
+    // A place with opening hours: the header of the column says whether it is open.
     private val cafe = Place("Café Flora", "Riehl, Köln", "Café", MapPoint(50.9585, 6.9720), details = PlaceDetails(openingHours = "24/7"))
+
     @Volatile private var regionalOffered = false
     private fun at(hour: Int, minute: Int): Instant = LocalDateTime.of(2026, 11, 18, hour, minute).atZone(PlanningZone).toInstant()
+
     // 45 minutes by tram.
-    private val connection = TransitConnection(at(8, 20), at(9, 5), listOf(
-        TransitLeg("TRAM", "16", null, null, null, null, null, at(8, 20), at(9, 5), 27_000.0, listOf(bonn.point, zoo.point)),
-    ))
+    private val connection = TransitConnection(
+        at(8, 20),
+        at(9, 5),
+        listOf(
+            TransitLeg("TRAM", "16", null, null, null, null, null, at(8, 20), at(9, 5), 27_000.0, listOf(bonn.point, zoo.point))
+        )
+    )
+
     @Volatile private var transitAnswer = listOf(connection)
+
     // Ten trams every ten minutes from 08:00, north to south, three at a time and more with "Später"; each tells itself apart by its times.
     private val manyConnections = (0 until 10).map { i ->
         val departure = at(8, 0).plusSeconds(600L * i)
         val arrival = departure.plusSeconds(45 * 60)
-        TransitConnection(departure, arrival, listOf(
-            TransitLeg("TRAM", "16", null, null, "Köln Sebastianstr.", TransitStop("Bonn UN Campus", null), TransitStop("Köln Zoo/Flora", null),
-                departure, arrival, 27_000.0, listOf(bonn.point, MapPoint(50.8300, 7.0400), zoo.point)),
-        ))
+        TransitConnection(
+            departure,
+            arrival,
+            listOf(
+                TransitLeg(
+                    "TRAM", "16", null, null, "Köln Sebastianstr.",
+                    TransitStop(
+                        "Bonn UN Campus",
+                        null
+                    ),
+                    TransitStop("Köln Zoo/Flora", null),
+                    departure, arrival, 27_000.0, listOf(bonn.point, MapPoint(50.8300, 7.0400), zoo.point)
+                )
+            )
+        )
     }
 
     private val bicycleGate = CompletableDeferred<Unit>()
@@ -71,24 +91,41 @@ class ModeSwitchFlowTest {
         application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
-            override suspend fun dataStatus() = DataStatus(false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland",
-                regionalOnly = regionalOffered)
-            override suspend fun search(query: String) = listOf(when {
-                query.startsWith("Bonn") -> bonn
-                query.startsWith("Café") -> cafe
-                else -> zoo
-            })
+            override suspend fun dataStatus() = DataStatus(
+                false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland",
+                regionalOnly = regionalOffered
+            )
+            override suspend fun search(query: String) = listOf(
+                when {
+                    query.startsWith("Bonn") -> bonn
+                    query.startsWith("Café") -> cafe
+                    else -> zoo
+                }
+            )
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 bicycles += start to destination
                 bicycleGate.await()
                 // 20 minutes.
                 return BicycleRoute(listOf(start, destination), 4_800.0, 1_200.0)
             }
-            override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean): List<TransitConnection> {
+            override suspend fun transitConnections(
+                start: MapPoint,
+                destination: MapPoint,
+                time: ZonedDateTime,
+                arriveBy: Boolean
+            ): List<TransitConnection> {
                 transits.incrementAndGet()
                 transitGate.await()
                 // The many trams answer like a timetable: from the asked time on, so "Später" pages through them.
-                return if (transitAnswer === manyConnections) transitAnswer.filter { !it.departure.isBefore(time.toInstant()) } else transitAnswer
+                return if (transitAnswer === manyConnections) {
+                    transitAnswer.filter {
+                        !it.departure.isBefore(
+                            time.toInstant()
+                        )
+                    }
+                } else {
+                    transitAnswer
+                }
             }
             override suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 cars.incrementAndGet()
@@ -192,13 +229,13 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("startField").assertIsDisplayed().assertTextContains("Köln Zoo/Flora")
             compose.onNodeWithTag("destinationField").assertTextContains("Bonn UN Campus")
             compose.onNodeWithTag("routeBar").assertDoesNotExist()
-            // The route stays below the fields (#344); the start is not the own position, so that is offered.
+            // The route stays below the fields; the start is not the own position, so that is offered.
             compose.onNodeWithTag("routeDuration").assertIsDisplayed().assertTextEquals("20 Min.")
             compose.onNodeWithTag("selectionHint").assertDoesNotExist()
             compose.onNodeWithTag("useLocation").assertIsDisplayed()
-            // The saved destinations come with the search, once a field is tapped (#226).
+            // The saved destinations come with the search, once a field is tapped.
             compose.onNodeWithTag("searchList").assertDoesNotExist()
-            // Back from the fields, by the arrow or the system, is PlannerViewModelTest's (#334).
+            // Back from the fields, by the arrow or the system, is PlannerViewModelTest's.
             compose.onNodeWithTag("closeEditing").performClick()
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Bonn UN Campus")
             compose.onNodeWithTag("startField").assertDoesNotExist()
@@ -232,7 +269,9 @@ class ModeSwitchFlowTest {
             val height = java.util.concurrent.atomic.AtomicReference<Float>()
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
-                val ends = listOf(bonn.point, zoo.point).map { map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(it.latitude, it.longitude)) }
+                val ends = listOf(bonn.point, zoo.point).map {
+                    map.projection.toScreenLocation(org.maplibre.android.geometry.LatLng(it.latitude, it.longitude))
+                }
                 span.set(kotlin.math.abs(ends[0].y - ends[1].y))
                 height.set(view.height.toFloat())
             }
@@ -256,15 +295,15 @@ class ModeSwitchFlowTest {
                 window.get()[0] > window.get()[1]
             }
             compose.waitForIdle()
-            // Header, panel and switch stand in the column beside the map, which keeps the full height of the low screen (#264), for the
+            // Header, panel and switch stand in the column beside the map, which keeps the full height of the low screen, for the
             // bicycle and for bus and train.
             for (mode in listOf("modeBicycle", "modeTransit")) {
                 compose.onNodeWithTag(mode).performClick()
                 compose.assertColumnBesideTheMap(scenario)
             }
             compose.onNodeWithTag("connection").performScrollTo().assertIsDisplayed()
-            // The way to the destination's place view (#228) is no band that takes the map's height: in the column it is the "i" in
-            // the header (#283), which stands fixed above the list and the panel.
+            // The way to the destination's place view is no band that takes the map's height: in the column it is the "i" in
+            // the header, which stands fixed above the list and the panel.
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertContentDescriptionEquals("Ort ansehen")
             assertWithinVertically("routeBar", "destinationPlace")
             compose.onNodeWithTag("modeBicycle").performClick()
@@ -285,7 +324,9 @@ class ModeSwitchFlowTest {
     }
 
     private fun turn(scenario: ActivityScenario<MainActivity>, across: Boolean) {
-        scenario.onActivity { it.requestedOrientation = if (across) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+        scenario.onActivity {
+            it.requestedOrientation = if (across) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
         compose.waitUntil(10_000) {
             val size = AtomicReference<IntArray>()
             scenario.onActivity { size.set(intArrayOf(it.window.decorView.width, it.window.decorView.height)) }
@@ -305,7 +346,7 @@ class ModeSwitchFlowTest {
     private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
 
     /**
-     * The phone across (#264): from 600 dp width the app stands as a column of 360 dp at the left, the map beside it in the full
+     * The phone across: from 600 dp width the app stands as a column of 360 dp at the left, the map beside it in the full
      * height. Start, planning, the chosen trip and the place view live in the column; the search widens to the whole width; the map
      * frames the route in its own area, not under the column.
      */
@@ -329,15 +370,28 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("destinationField").assertIsFocused()
             choose("destinationField", "Köln Zoo")
             choose("startField", "Bonn UN Campus")
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeBicycleDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodesWithTag("modeBicycleDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
             // Bicycle: header, place line, duration, "Begleiten" and the switch at the foot, all in the column.
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertColumnBesideTheMap(scenario)
             for (tag in listOf("routeBar", "destinationPlace", "routeDuration", "startNavigation", "modeSwitch")) {
-                // Header (with the way to the place, #283) and switch stand fixed; what lies between scrolls in the panel.
-                (if (tag in listOf("routeBar", "destinationPlace", "modeSwitch")) compose.onNodeWithTag(tag) else compose.onNodeWithTag(tag).performScrollTo())
+                // Header (with the way to the place) and switch stand fixed; what lies between scrolls in the panel.
+                (
+                    if (tag in listOf(
+                            "routeBar",
+                            "destinationPlace",
+                            "modeSwitch"
+                        )
+                    ) {
+                        compose.onNodeWithTag(tag)
+                    } else {
+                        compose.onNodeWithTag(tag).performScrollTo()
+                    }
+                    )
                     .assertIsDisplayed()
                 assertWithin("planColumn", tag)
             }
@@ -361,7 +415,16 @@ class ModeSwitchFlowTest {
             compose.assertColumnBesideTheMap(scenario)
             assertWithin("planColumn", "tripView")
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
-            assertEquals("„Begleiten“ am Fuß der Spalte", navigationBarTop(scenario), bounds("guideConnection").bottom + with(density(scenario)) { 12f * this }, 2f)
+            assertEquals(
+                "„Begleiten“ am Fuß der Spalte",
+                navigationBarTop(
+                    scenario
+                ),
+                bounds("guideConnection").bottom + with(density(scenario)) {
+                    12f * this
+                },
+                2f
+            )
             compose.onNodeWithTag("modeSwitch").assertDoesNotExist()
             compose.assertEndpointsClearOfTheControls(scenario, map, listOf(bonn.point, zoo.point))
             assertFills(scenario, map)
@@ -372,7 +435,14 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("placeView").assertIsDisplayed()
             compose.assertColumnBesideTheMap(scenario)
             assertWithin("planColumn", "placeView")
-            assertEquals("Knopf am Fuß der Spalte", navigationBarTop(scenario), bounds("placeRoute").bottom + with(density(scenario)) { 12f * this }, 2f)
+            assertEquals(
+                "Knopf am Fuß der Spalte",
+                navigationBarTop(scenario),
+                bounds("placeRoute").bottom + with(density(scenario)) {
+                    12f * this
+                },
+                2f
+            )
             compose.onNodeWithTag("placeRoute").assertTextEquals("Zurück zur Route").performClick()
             compose.onNodeWithTag("connectionList").assertIsDisplayed()
         } finally {
@@ -381,14 +451,17 @@ class ModeSwitchFlowTest {
         }
     }
 
-    private fun shell(command: String) = String(android.os.ParcelFileDescriptor.AutoCloseInputStream(
-        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)).use { it.readBytes() }).trim()
+    private fun shell(command: String) = String(
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ).use { it.readBytes() }
+    ).trim()
 
     /** Top and bottom of a node in the window, not cut by the scrolling list it stands in. */
     private fun span(node: androidx.compose.ui.semantics.SemanticsNode) = node.positionInWindow.y to node.positionInWindow.y + node.size.height
 
     /**
-     * #283: across the list leads again. In the column the destination's place has no line of its own: the header says whether it
+     * Across the list leads again. In the column the destination's place has no line of its own: the header says whether it
      * is open and its "i" opens the place view, back returns to the planning. The line with the time, "Nur Nahverkehr" and "Früher"
      * stays one line, also at 1.3 times the font size, "Früher" at its right end. Below it stand two whole connections and the start
      * of a third, at 1.3 times the font size at least one whole.
@@ -410,13 +483,21 @@ class ModeSwitchFlowTest {
                     compose.waitUntil(5_000) { compose.onAllNodesWithTag("earlierConnections").fetchSemanticsNodes().isNotEmpty() }
                     compose.waitForIdle()
 
-                    // The header: the start and whether the place is open (#300), and the "i" to the place view; no line in the list.
+                    // The header: the start and whether the place is open, and the "i" to the place view; no line in the list.
                     compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertTextEquals("Geöffnet")
-                    compose.onNodeWithTag("routeHeader", useUnmergedTree = true).assert(hasAnyDescendant(hasTestTag("destinationOpenState")))
+                    compose.onNodeWithTag(
+                        "routeHeader",
+                        useUnmergedTree = true
+                    ).assert(hasAnyDescendant(hasTestTag("destinationOpenState")))
                     // Where the line is short the start is cut with "…" (the state stays whole); TalkBack then hears the whole start.
                     val shownFrom = textOf("routeFrom")
-                    assertTrue("Start: $shownFrom", shownFrom == "von Bonn UN Campus" ||
-                        shownFrom.endsWith("…") && "von Bonn UN Campus".startsWith(shownFrom.dropLast(1)) && shownFrom.length > "von …".length)
+                    assertTrue(
+                        "Start: $shownFrom",
+                        shownFrom == "von Bonn UN Campus" ||
+                            shownFrom.endsWith("…") &&
+                            "von Bonn UN Campus".startsWith(shownFrom.dropLast(1)) &&
+                            shownFrom.length > "von …".length
+                    )
                     if (shownFrom != "von Bonn UN Campus") {
                         compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertContentDescriptionEquals("von Bonn UN Campus")
                     }
@@ -426,17 +507,28 @@ class ModeSwitchFlowTest {
 
                     // One line: the time, "Nur Nahverkehr" and "Früher" side by side, "Früher" at the right end.
                     val line = compose.onNodeWithTag("transitHeaderLine").fetchSemanticsNode().boundsInWindow
-                    val parts = listOf("transitTime", "regionalOnly", "earlierConnections").map { compose.onNodeWithTag(it).fetchSemanticsNode() }
+                    val parts = listOf(
+                        "transitTime",
+                        "regionalOnly",
+                        "earlierConnections"
+                    ).map { compose.onNodeWithTag(it).fetchSemanticsNode() }
                     // The buttons keep a touch target of 48 dp around their semantic bounds, so the line is a little higher than its
                     // tallest part; a second line would at least double it. All three stand centred on the one line.
                     val tallest = parts.maxOf { it.size.height }
-                    assertTrue("Zeile mit der Zeitwahl ${line.height} px hoch, höchster Teil $tallest px (Schrift $scale)", line.height < tallest * 1.5f)
+                    assertTrue(
+                        "Zeile mit der Zeitwahl ${line.height} px hoch, höchster Teil $tallest px (Schrift $scale)",
+                        line.height < tallest * 1.5f
+                    )
                     val centres = parts.map { span(it).let { (t, b) -> (t + b) / 2 } }
                     assertTrue("Teile nicht auf einer Höhe: $centres (Schrift $scale)", centres.max() - centres.min() <= 2f)
                     parts.forEach { part ->
                         val (top, bottom) = span(part)
-                        assertTrue("${part.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null }} nicht in der einen Zeile $line (Schrift $scale)",
-                            top >= line.top - 1f && bottom <= line.bottom + 1f)
+                        assertTrue(
+                            "${part.config.getOrElseNullable(
+                                androidx.compose.ui.semantics.SemanticsProperties.TestTag
+                            ) { null }} nicht in der einen Zeile $line (Schrift $scale)",
+                            top >= line.top - 1f && bottom <= line.bottom + 1f
+                        )
                     }
                     assertEquals("„Früher“ am rechten Ende (Schrift $scale)", line.right, bounds("earlierConnections").right, 2f)
                     compose.onNodeWithTag("earlierConnections").assertIsDisplayed()
@@ -448,9 +540,12 @@ class ModeSwitchFlowTest {
                     val whole = rows.count { (t, b) -> t >= top - 1f && b <= bottom + 1f }
                     if (scale == "1.0") {
                         assertTrue("Nur $whole ganze Verbindungen bei Schrift 1,0: $rows zwischen $top und $bottom", whole >= 2)
-                        // Of the third, more than its padding: the start of its times (#283).
+                        // Of the third, more than its padding: the start of its times.
                         val cut = 20 * density(scenario)
-                        assertTrue("Von der dritten Verbindung weniger als 20 dp zu sehen: ${rows[2]} bis $bottom", rows[2].first < bottom - cut)
+                        assertTrue(
+                            "Von der dritten Verbindung weniger als 20 dp zu sehen: ${rows[2]} bis $bottom",
+                            rows[2].first < bottom - cut
+                        )
                     } else {
                         assertTrue("Keine ganze Verbindung bei Schrift 1,3: $rows zwischen $top und $bottom", whole >= 1)
                     }
@@ -486,7 +581,7 @@ class ModeSwitchFlowTest {
         .config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString()
 
     /**
-     * #300: in the column the header keeps two lines at every font size: the destination on one, cut with "…" where needed, and
+     * In the column the header keeps two lines at every font size: the destination on one, cut with "…" where needed, and
      * below it "von Mein Standort" with whether the place is open, on one line. The state stays whole; where the line is short the
      * start drops its accuracy before it is cut. Swapping swaps what the header shows.
      */
@@ -511,7 +606,9 @@ class ModeSwitchFlowTest {
                     turn(scenario, across = true)
                     choose("destinationField", "Café Flora")
                     // With location allowed the app takes the own position as the start by itself; no chip to tap.
-                    compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+                    compose.waitUntil(
+                        5_000
+                    ) { compose.onAllNodesWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
                     compose.onNodeWithTag("modeTransit").performClick()
                     compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
                     compose.waitForIdle()
@@ -529,23 +626,46 @@ class ModeSwitchFlowTest {
                     assertTrue("Zustand gekürzt (Schrift $scale)", !state.isLineEllipsized(0) && !state.hasVisualOverflow)
                     val fromNode = compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
                     val stateNode = compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).fetchSemanticsNode()
-                    assertEquals("Start und Zustand auf einer Höhe (Schrift $scale)", fromNode.boundsInWindow.center.y, stateNode.boundsInWindow.center.y, 2f)
-                    assertTrue("Zustand rechts vom Start (Schrift $scale)", stateNode.boundsInWindow.left >= fromNode.boundsInWindow.right - 1f)
+                    assertEquals(
+                        "Start und Zustand auf einer Höhe (Schrift $scale)",
+                        fromNode.boundsInWindow.center.y,
+                        stateNode.boundsInWindow.center.y,
+                        2f
+                    )
+                    assertTrue(
+                        "Zustand rechts vom Start (Schrift $scale)",
+                        stateNode.boundsInWindow.left >= fromNode.boundsInWindow.right - 1f
+                    )
                     // The accuracy goes before the start is cut, and a cut start ends in "…" right before " · ", with no gap (photo at 1.3).
                     val fromText = textOf("routeFrom")
-                    val cut = fromText.endsWith("…") && "von Mein Standort".startsWith(fromText.dropLast(1)) && fromText.length > "von …".length
-                    assertTrue("Start: $fromText (Schrift $scale)", fromText == "von Mein Standort · ± 10 m" || fromText == "von Mein Standort" || cut)
-                    assertTrue("Start mit Lücke vor „·“: ${from.size.width - from.getLineRight(0)} px (Schrift $scale)",
-                        !from.isLineEllipsized(0) && from.size.width - from.getLineRight(0) <= 2f)
+                    val cut = fromText.endsWith(
+                        "…"
+                    ) &&
+                        "von Mein Standort".startsWith(fromText.dropLast(1)) &&
+                        fromText.length > "von …".length
+                    assertTrue(
+                        "Start: $fromText (Schrift $scale)",
+                        fromText == "von Mein Standort · ± 10 m" || fromText == "von Mein Standort" || cut
+                    )
+                    assertTrue(
+                        "Start mit Lücke vor „·“: ${from.size.width - from.getLineRight(0)} px (Schrift $scale)",
+                        !from.isLineEllipsized(0) && from.size.width - from.getLineRight(0) <= 2f
+                    )
                     if (fromText != "von Mein Standort · ± 10 m") {
                         // TalkBack still hears the whole start.
-                        compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assert(hasContentDescription("von Mein Standort · ± 10 m"))
+                        compose.onNodeWithTag(
+                            "routeFrom",
+                            useUnmergedTree = true
+                        ).assert(hasContentDescription("von Mein Standort · ± 10 m"))
                     }
                     // Two lines of text plus the header's padding, no more.
                     val header = compose.onNodeWithTag("routeHeader", useUnmergedTree = true).fetchSemanticsNode().size.height
                     val twoLines = compose.onNodeWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNode().size.height +
                         maxOf(fromNode.size.height, stateNode.size.height)
-                    assertTrue("Kopfleiste $header px, zwei Zeilen $twoLines px (Schrift $scale)", header <= twoLines + 16 * density(scenario) + 2f)
+                    assertTrue(
+                        "Kopfleiste $header px, zwei Zeilen $twoLines px (Schrift $scale)",
+                        header <= twoLines + 16 * density(scenario) + 2f
+                    )
 
                     // Swapping swaps what the header shows; the own position has no place to show.
                     compose.onNodeWithTag("swapEndpoints").performClick()
@@ -563,7 +683,7 @@ class ModeSwitchFlowTest {
         }
     }
 
-    /** Turning the phone keeps destination, chosen connection and scroll position, across and upright again (#264). */
+    /** Turning the phone keeps destination, chosen connection and scroll position, across and upright again. */
     @Test fun turningThePhoneKeepsTheDestinationTheChosenConnectionAndTheScrollPosition() {
         acrossFixture()
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -623,7 +743,10 @@ class ModeSwitchFlowTest {
     private fun assertWithinVertically(outer: String, inner: String) {
         val o = bounds(outer)
         val i = compose.onNodeWithTag(inner).fetchSemanticsNode().boundsInWindow
-        assertTrue("$inner $i liegt nicht in $outer $o", i.top >= o.top - 1f && i.bottom <= o.bottom + 1f && i.left >= o.left - 1f && i.right <= o.right + 1f)
+        assertTrue(
+            "$inner $i liegt nicht in $outer $o",
+            i.top >= o.top - 1f && i.bottom <= o.bottom + 1f && i.left >= o.left - 1f && i.right <= o.right + 1f
+        )
     }
 
     private fun assertWithin(outer: String, inner: String) {
@@ -669,7 +792,7 @@ class ModeSwitchFlowTest {
 }
 
 /**
- * Across (#264) the column stands at the left edge, 360 dp wide plus a cut-out or the navigation buttons at that side, with the
+ * Across the column stands at the left edge, 360 dp wide plus a cut-out or the navigation buttons at that side, with the
  * map beside it from the top to the bottom edge of the window, not under it.
  */
 fun ComposeTestRule.assertColumnBesideTheMap(scenario: ActivityScenario<MainActivity>) {
@@ -692,20 +815,24 @@ fun ComposeTestRule.assertColumnBesideTheMap(scenario: ActivityScenario<MainActi
         "Spalte ${column.width} px breit statt 360 dp (${360 * density.get() + start.get()} px)"
             .takeIf { kotlin.math.abs(column.width - (360 * density.get() + start.get())) > 2f },
         "Karte beginnt bei ${map.left}, Spalte endet bei ${column.right}".takeIf { map.left < column.right - 1f },
-        "Karte reicht von ${map.top} bis ${map.bottom}, Fenster ${window.get()[1]} px hoch".takeIf { map.top > 1f || map.bottom < window.get()[1] - 1f },
-        "Karte endet bei ${map.right}, Fenster ${window.get()[0]} px breit".takeIf { map.right < window.get()[0] - 1f },
+        "Karte reicht von ${map.top} bis ${map.bottom}, Fenster ${window.get()[1]} px hoch".takeIf {
+            map.top > 1f || map.bottom < window.get()[1] - 1f
+        },
+        "Karte endet bei ${map.right}, Fenster ${window.get()[0]} px breit".takeIf { map.right < window.get()[0] - 1f }
     )
     if (problems.isNotEmpty()) fail("Spalte und Karte stehen nicht nebeneinander: " + problems.joinToString("; "))
 }
 
-/** The column beside the map, when the window is wide enough for it (#264); null upright. */
+/** The column beside the map, when the window is wide enough for it; null upright. */
 fun ComposeTestRule.besideColumn(): Rect? = onAllNodesWithTag("planColumn").fetchSemanticsNodes().firstOrNull()?.boundsInWindow
 
-/** Where the status bar ends in the window: across (#264) the map beside the column runs up to the top edge under it. */
+/** Where the status bar ends in the window: across the map beside the column runs up to the top edge under it. */
 fun statusBarBottom(scenario: ActivityScenario<MainActivity>): Float {
     val bottom = AtomicReference<Float>()
     scenario.onActivity { activity ->
-        bottom.set(ViewCompat.getRootWindowInsets(activity.window.decorView)!!.getInsets(WindowInsetsCompat.Type.statusBars()).top.toFloat())
+        bottom.set(
+            ViewCompat.getRootWindowInsets(activity.window.decorView)!!.getInsets(WindowInsetsCompat.Type.statusBars()).top.toFloat()
+        )
     }
     return bottom.get()
 }

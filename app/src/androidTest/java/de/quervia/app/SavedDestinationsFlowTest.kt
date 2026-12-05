@@ -6,29 +6,33 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.util.Collections
 
 /** Real on-device store; each launch builds a new ViewModel that reads it again, like after a restart. */
 @RunWith(AndroidJUnit4::class)
 class SavedDestinationsFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation }
-    @After fun locationBack() { ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null }
+    @Before fun withoutLocation() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+    }
+
+    @After fun locationBack() {
+        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+    }
 
     private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
 
-    private fun clearStore() =
-        application.getSharedPreferences("destinations", Context.MODE_PRIVATE).edit().clear().commit()
+    private fun clearStore() = application.getSharedPreferences("destinations", Context.MODE_PRIVATE).edit().clear().commit()
 
     @Before fun setUp() {
         clearStore()
@@ -56,7 +60,7 @@ class SavedDestinationsFlowTest {
         compose.onNodeWithTag(field).performImeAction()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
         compose.onAllNodesWithTag("searchResult")[0].performClick()
-        // A destination hit opens the place view first (#170).
+        // A destination hit opens the place view first.
     }
 
     private fun planBonnToZoo() {
@@ -79,7 +83,7 @@ class SavedDestinationsFlowTest {
         try {
             compose.onNodeWithTag("destinationField").assert(!hasText("Köln Zoo", substring = true))
             compose.onNodeWithTag("startField").assertDoesNotExist()
-            // The field opens the search with the saved destinations (#226); kind and place survive the restart.
+            // The field opens the search with the saved destinations; kind and place survive the restart.
             compose.onNodeWithTag("destinationField").performClick()
             compose.onNodeWithText("Nur auf diesem Gerät gespeichert.").assertIsDisplayed()
             compose.onNodeWithTag("recentDestination").assertTextContains("Köln Zoo/Flora").assertTextContains("Haltestelle · Riehl, Köln")
@@ -109,7 +113,7 @@ class SavedDestinationsFlowTest {
         try {
             planBonnToZoo()
             compose.onNodeWithTag("toggleFavorite").performClick()
-            // The saved destinations come with the fields, opened from the header (#209).
+            // The saved destinations come with the fields, opened from the header.
             compose.onNodeWithTag("routeHeader").performClick()
             compose.onNodeWithTag("destinationField").performClick()
             compose.onNodeWithTag("favorite").assertIsDisplayed()
@@ -127,7 +131,7 @@ class SavedDestinationsFlowTest {
 
         scenario = launch()
         try {
-            // Nothing saved: the start screen has no row of saved destinations (#225); a new destination comes back as the only recent one.
+            // Nothing saved: the start screen has no row of saved destinations; a new destination comes back as the only recent one.
             compose.onNodeWithTag("savedRow").assertDoesNotExist()
             compose.onNodeWithTag("quickDestination").assertDoesNotExist()
             choose("destinationField", "Köln Zoo")

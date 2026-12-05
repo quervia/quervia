@@ -12,12 +12,12 @@ import androidx.car.app.navigation.model.MessageInfo
 import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.core.graphics.drawable.IconCompat
-import de.quervia.app.guidanceView
 import de.quervia.app.Navigation
 import de.quervia.app.NavigationSession
 import de.quervia.app.Pace
 import de.quervia.app.R
 import de.quervia.app.Turn
+import de.quervia.app.guidanceView
 import java.time.ZonedDateTime
 
 /** What the car screen asks of the map behind it; [CarMap] on the car, a recorder in tests. */
@@ -38,7 +38,7 @@ class NavigationCarScreen(
     private val map: CarMapControls,
     private val clock: () -> ZonedDateTime,
     /** Opens the destination choice in the car; offered only while nothing is navigating. */
-    private val chooseDestination: (() -> Unit)? = null,
+    private val chooseDestination: (() -> Unit)? = null
 ) : Screen(carContext) {
     private val icons = mutableMapOf<Int, CarIcon>()
 
@@ -61,11 +61,18 @@ class NavigationCarScreen(
         when {
             navigation == null -> builder.setNavigationInfo(message(IDLE_TITLE, IDLE_TEXT))
             car == null -> builder.setNavigationInfo(message(OTHER_TITLE, OTHER_TEXT))
-            // Arrived or replanning, the car says what the phone's notification says (#336).
-            car.arrived || car.routeNotice != null -> guidanceView(car, muted = false, notificationsOff = false, clock().toInstant()).notification
+            // Arrived or replanning, the car says what the phone's notification says.
+            car.arrived || car.routeNotice != null -> guidanceView(
+                car,
+                muted = false,
+                notificationsOff = false,
+                clock().toInstant()
+            ).notification
                 .let { (title, text) -> builder.setNavigationInfo(message(title, text)) }
             progress == null -> builder.setNavigationInfo(RoutingInfo.Builder().setLoading(true).build())
-            else -> builder.setNavigationInfo(routingInfo(progress, arrow)).setDestinationTravelEstimate(destinationEstimate(progress, clock()))
+            else -> builder.setNavigationInfo(
+                routingInfo(progress, arrow)
+            ).setDestinationTravelEstimate(destinationEstimate(progress, clock()))
         }
         return builder.build()
     }
@@ -77,20 +84,42 @@ class NavigationCarScreen(
         return ActionStrip.Builder()
             .apply {
                 val choose = chooseDestination
-                if (navigation == null && choose != null) addAction(Action.Builder().setTitle("Ziel").setOnClickListener { choose() }.build())
-                if (car != null) addAction(Action.Builder().setTitle(if (car.arrived) "Fertig" else "Beenden").setOnClickListener { session.stop() }.build())
+                if (navigation == null && choose != null) {
+                    addAction(
+                        Action.Builder().setTitle("Ziel").setOnClickListener { choose() }.build()
+                    )
+                }
+                if (car != null) {
+                    addAction(
+                        Action.Builder().setTitle(if (car.arrived) "Fertig" else "Beenden").setOnClickListener {
+                            session.stop()
+                        }.build()
+                    )
+                }
             }
-            .addAction(Action.Builder()
-                .setIcon(icon(if (muted) R.drawable.ic_car_sound_off else R.drawable.ic_car_sound_on))
-                .setOnClickListener { session.toggleMute(); invalidate() }
-                .build())
+            .addAction(
+                Action.Builder()
+                    .setIcon(icon(if (muted) R.drawable.ic_car_sound_off else R.drawable.ic_car_sound_on))
+                    .setOnClickListener {
+                        session.toggleMute()
+                        invalidate()
+                    }
+                    .build()
+            )
             .build()
     }
 
     private fun mapActions(): ActionStrip = ActionStrip.Builder()
         .addAction(Action.PAN)
         .apply {
-            if (!map.following) addAction(Action.Builder().setIcon(icon(R.drawable.ic_car_recenter)).setOnClickListener { map.recenter(); invalidate() }.build())
+            if (!map.following) {
+                addAction(
+                    Action.Builder().setIcon(icon(R.drawable.ic_car_recenter)).setOnClickListener {
+                        map.recenter()
+                        invalidate()
+                    }.build()
+                )
+            }
         }
         .addAction(Action.Builder().setIcon(icon(R.drawable.ic_car_zoom_in)).setOnClickListener { map.zoomBy(1.0) }.build())
         .addAction(Action.Builder().setIcon(icon(R.drawable.ic_car_zoom_out)).setOnClickListener { map.zoomBy(-1.0) }.build())
@@ -98,6 +127,7 @@ class NavigationCarScreen(
 
     companion object {
         const val IDLE_TITLE = "Keine Autonavigation"
+
         // Short: the smallest car displays show only about forty characters here.
         const val IDLE_TEXT = "„Ziel“ antippen oder am Handy starten."
         const val OTHER_TITLE = "Navigation läuft am Handy"

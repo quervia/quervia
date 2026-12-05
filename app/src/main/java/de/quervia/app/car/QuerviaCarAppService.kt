@@ -23,14 +23,16 @@ import kotlinx.coroutines.launch
 
 /**
  * Entry point for Android Auto. The car display only shows what the phone app does: the one [de.quervia.app.NavigationSession]
- * of the process. At start it asks once where the driver is, for the first view of the map (#186); beyond that nothing here starts
+ * of the process. At start it asks once where the driver is, for the first view of the map; beyond that nothing here starts
  * location, asks a server or keeps data of its own.
  */
 class QuerviaCarAppService : CarAppService() {
     /** Only Google's Android Auto hosts may bind, except in a development build, where the Desktop Head Unit must too. */
-    override fun createHostValidator(): HostValidator =
-        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
-        else HostValidator.Builder(applicationContext).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+    override fun createHostValidator(): HostValidator = if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+        HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
+    } else {
+        HostValidator.Builder(applicationContext).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+    }
 
     override fun onCreateSession(): Session = QuerviaCarSession()
 }
@@ -45,7 +47,13 @@ class QuerviaCarSession : Session() {
         val app = carContext.applicationContext as OpenMapsApplication
         val session = app.navigation
         val clock = app.clock().also { this.clock = it }
-        val planner = CarPlanner({ app.planningService(app.currentEndpoint()) }, { PreferencesDestinationStore(app).load() }, app::locationSource, session)
+        val planner =
+            CarPlanner(
+                { app.planningService(app.currentEndpoint()) },
+                { PreferencesDestinationStore(app).load() },
+                app::locationSource,
+                session
+            )
         this.planner = planner
         lateinit var screen: NavigationCarScreen
         val carMap = CarMap(carContext, { app.planningService(app.currentEndpoint()).mapStyle }) { screen.invalidate() }
@@ -54,11 +62,14 @@ class QuerviaCarSession : Session() {
             screens.push(DestinationsCarScreen(carContext, planner, carMap, lifecycleScope, clock))
         }
         val turnIcons = mutableMapOf<Int, CarIcon>()
-        val link = CarNavigationLink(carContext.getCarService(NavigationManager::class.java), onStop = session::stop, clock = clock) { turn ->
-            turnIcon(turn).let { id -> turnIcons.getOrPut(id) { CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build() } }
-        }
+        val link =
+            CarNavigationLink(carContext.getCarService(NavigationManager::class.java), onStop = session::stop, clock = clock) { turn ->
+                turnIcon(
+                    turn
+                ).let { id -> turnIcons.getOrPut(id) { CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build() } }
+            }
         carContext.getCarService(AppManager::class.java).setSurfaceCallback(carMap)
-        // The map opens where the driver is (#186): the last position, a new fix or the city of the IP address.
+        // The map opens where the driver is: the last position, a new fix or the city of the IP address.
         lifecycleScope.launch { planner.startView(carMap::startAt) }
         lifecycleScope.launch {
             var shown: Any? = null

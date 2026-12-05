@@ -1,10 +1,10 @@
-import type { FeatureCollection, Feature, Geometry } from "geojson";
+import type { Feature, FeatureCollection, Geometry } from "geojson";
 import type { BicycleRoute, Connection, Point } from "./api";
 import { lineColors } from "./lines";
 import { onStreet, rides, transferAfter } from "./transit";
 
 /**
- * What the map draws above its own layers (#332): start and destination, the open place, the route or the shown connection with
+ * What the map draws above its own layers: start and destination, the open place, the route or the shown connection with
  * the stops where its rides begin and end and its transfers, and the own position with its accuracy. Built from the state by
  * [sceneOf], a pure function; the map adapter (mapScene.ts) only shows it.
  */
@@ -53,9 +53,13 @@ export function sceneOf(shown: Shown): Scene {
 }
 
 function connectionLines(connection: Connection | null): Scene["lines"] {
-  return (connection?.legs ?? []).filter((leg) => leg.coordinates.length >= 2).map((leg) => ({
-    coordinates: leg.coordinates, walk: leg.mode === "WALK", color: onStreet(leg) ? null : lineColors(leg).background,
-  }));
+  return (connection?.legs ?? [])
+    .filter((leg) => leg.coordinates.length >= 2)
+    .map((leg) => ({
+      coordinates: leg.coordinates,
+      walk: leg.mode === "WALK",
+      color: onStreet(leg) ? null : lineColors(leg).background,
+    }));
 }
 
 /** Where the connection's rides start and end, in their colours, and its transfers as capsules from one stop to the next. */
@@ -64,7 +68,10 @@ function rideStops(connection: Connection | null): Pick<Scene, "stops" | "transf
   const ridden = rides(connection).filter((leg) => leg.coordinates.length >= 2);
   const first = (leg: (typeof ridden)[number]) => leg.coordinates[0];
   const last = (leg: (typeof ridden)[number]) => leg.coordinates[leg.coordinates.length - 1];
-  const stops = ridden.flatMap((leg) => [{ at: first(leg), color: lineColors(leg).background }, { at: last(leg), color: lineColors(leg).background }]);
+  const stops = ridden.flatMap((leg) => [
+    { at: first(leg), color: lineColors(leg).background },
+    { at: last(leg), color: lineColors(leg).background },
+  ]);
   const transfers = ridden.flatMap((leg, index): [Position, Position][] => {
     const next = ridden[index + 1];
     if (!next || !transferAfter(connection, leg)) return [];
@@ -112,6 +119,8 @@ export function sceneSources(scene: Scene): Record<SceneSource, FeatureCollectio
     stops: collection(scene.stops.map(({ at, color }) => point(at, { color }))),
     transfers: collection(scene.transfers.map((line) => feature({ type: "LineString", coordinates: line }))),
     position: collection(scene.position ? [point(scene.position.at)] : []),
-    accuracy: collection(scene.position ? [feature({ type: "Polygon", coordinates: [accuracyCircle(scene.position.at, scene.position.accuracy)] })] : []),
+    accuracy: collection(
+      scene.position ? [feature({ type: "Polygon", coordinates: [accuracyCircle(scene.position.at, scene.position.accuracy)] })] : [],
+    ),
   };
 }

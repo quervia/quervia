@@ -17,7 +17,7 @@ import java.time.temporal.ChronoUnit
 import java.time.temporal.IsoFields
 import java.util.Locale
 
-/** Open or closed at a moment, by a place's OSM `opening_hours` (#170). */
+/** Open or closed at a moment, by a place's OSM `opening_hours`. */
 sealed interface OpenState {
     /** [until]: the next closing within about a week, or null when it does not close within that time. */
     data class Open(val until: LocalDateTime?) : OpenState
@@ -68,8 +68,11 @@ class OpeningHours private constructor(val text: String, private val rules: List
             val last = index == days.lastIndex || days[index + 1].second != days[index].second
             if (!last) continue
             val (start, end) = days[first].first to days[index].first
-            val label = if (start == end) DAY_NAMES[start.dayOfWeek.value - 1]
-                else "${DAY_NAMES[start.dayOfWeek.value - 1]}${if (index - first == 1) ", " else "–"}${DAY_NAMES[end.dayOfWeek.value - 1]}"
+            val label = if (start == end) {
+                DAY_NAMES[start.dayOfWeek.value - 1]
+            } else {
+                "${DAY_NAMES[start.dayOfWeek.value - 1]}${if (index - first == 1) ", " else "–"}${DAY_NAMES[end.dayOfWeek.value - 1]}"
+            }
             result += OpeningDay(label, days[index].second, !today.isBefore(start) && !today.isAfter(end))
             first = index + 1
         }
@@ -90,8 +93,10 @@ class OpeningHours private constructor(val text: String, private val rules: List
             val modifier = rule.modifier?.modifier
             // A day without times but with a remark ("nach Vereinbarung") says nothing certain; the parser keeps the remark on the
             // rule or on its modifier.
-            val commentOnly = rule.times.isNullOrEmpty() && !rule.isTwentyfourseven &&
-                modifier != RuleModifier.Modifier.OFF && modifier != RuleModifier.Modifier.CLOSED &&
+            val commentOnly = rule.times.isNullOrEmpty() &&
+                !rule.isTwentyfourseven &&
+                modifier != RuleModifier.Modifier.OFF &&
+                modifier != RuleModifier.Modifier.CLOSED &&
                 (rule.comment != null || rule.modifier?.comment != null)
             val kind = when {
                 commentOnly || modifier == RuleModifier.Modifier.UNKNOWN -> Kind.UNKNOWN
@@ -102,15 +107,34 @@ class OpeningHours private constructor(val text: String, private val rules: List
             if (!rule.isAdditive || !matched) {
                 // A rule for this day replaces what earlier rules said about it; "off" with times only closes those times.
                 when (kind) {
-                    Kind.OPEN -> { open = times; unknown = openEnded }
-                    Kind.UNKNOWN -> { open = emptyList(); unknown = times }
-                    Kind.CLOSED -> if (rule.times.isNullOrEmpty()) { open = emptyList(); unknown = emptyList() }
-                        else { open = minus(open, times); unknown = minus(unknown, times) }
+                    Kind.OPEN -> {
+                        open = times
+                        unknown = openEnded
+                    }
+                    Kind.UNKNOWN -> {
+                        open = emptyList()
+                        unknown = times
+                    }
+                    Kind.CLOSED -> if (rule.times.isNullOrEmpty()) {
+                        open = emptyList()
+                        unknown = emptyList()
+                    } else {
+                        open = minus(open, times)
+                        unknown = minus(unknown, times)
+                    }
                 }
-            } else when (kind) {
-                Kind.OPEN -> { open = open + times; unknown = unknown + openEnded }
-                Kind.UNKNOWN -> unknown = unknown + times
-                Kind.CLOSED -> { open = minus(open, times); unknown = minus(unknown, times) }
+            } else {
+                when (kind) {
+                    Kind.OPEN -> {
+                        open = open + times
+                        unknown = unknown + openEnded
+                    }
+                    Kind.UNKNOWN -> unknown = unknown + times
+                    Kind.CLOSED -> {
+                        open = minus(open, times)
+                        unknown = minus(unknown, times)
+                    }
+                }
             }
             matched = true
         }
@@ -130,7 +154,9 @@ class OpeningHours private constructor(val text: String, private val rules: List
 
     private fun applies(rule: Rule, date: LocalDate): Boolean {
         rule.years?.takeIf { it.isNotEmpty() }?.let { years -> if (years.none { it.contains(date.year) }) return false }
-        rule.weeks?.takeIf { it.isNotEmpty() }?.let { weeks -> if (weeks.none { it.contains(date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)) }) return false }
+        rule.weeks?.takeIf {
+            it.isNotEmpty()
+        }?.let { weeks -> if (weeks.none { it.contains(date.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)) }) return false }
         rule.dates?.takeIf { it.isNotEmpty() }?.let { dates -> if (dates.none { it.contains(date) }) return false }
         val days = rule.days.orEmpty()
         val holidays = rule.holidays.orEmpty()
@@ -148,6 +174,7 @@ class OpeningHours private constructor(val text: String, private val rules: List
 
     companion object {
         private const val MINUTES_PER_DAY = 1440
+
         /** How far ahead the next opening or closing is looked for; a day before is included for hours past midnight. */
         private const val HORIZON_DAYS = 8L
         private val DAY_NAMES = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
@@ -168,20 +195,34 @@ class OpeningHours private constructor(val text: String, private val rules: List
 
         private fun supported(rule: Rule): Boolean {
             val times = rule.times.orEmpty().all { span ->
-                span.startEvent == null && span.endEvent == null && span.interval == 0 && span.start in 0..MINUTES_PER_DAY &&
+                span.startEvent == null &&
+                    span.endEvent == null &&
+                    span.interval == 0 &&
+                    span.start in 0..MINUTES_PER_DAY &&
                     (span.isOpenEnded || span.end != TimeSpan.UNDEFINED_TIME)
             }
             val days = rule.days.orEmpty().all { range -> range.offset == 0 && range.nths.orEmpty().all { it.startNth != 0 } }
             val holidays = rule.holidays.orEmpty().all { it.type == Holiday.Type.PH }
-            val dates = rule.dates.orEmpty().all { range -> range.interval == 0 && plain(range.startDate) && (range.endDate?.let { plain(it, end = true) } ?: true) }
+            val dates = rule.dates.orEmpty().all { range ->
+                range.interval == 0 &&
+                    plain(range.startDate) &&
+                    (
+                        range.endDate?.let {
+                            plain(it, end = true)
+                        } ?: true
+                        )
+            }
             val years = rule.years.orEmpty().all { it.startYear != YearRange.UNDEFINED_YEAR }
             val weeks = rule.weeks.orEmpty().all { it.startWeek != WeekRange.UNDEFINED_WEEK }
             return times && days && holidays && dates && years && weeks
         }
 
-        /** A fixed month and day; an [end] may leave out the month when it is the start's ("Dec 24-26", #181). */
-        private fun plain(date: DateWithOffset, end: Boolean = false) = date.varDate == null && date.nthWeekDay == null &&
-            date.weekDayOffset == null && date.dayOffset == 0 && !date.isOpenEnded &&
+        /** A fixed month and day; an [end] may leave out the month when it is the start's ("Dec 24-26"). */
+        private fun plain(date: DateWithOffset, end: Boolean = false) = date.varDate == null &&
+            date.nthWeekDay == null &&
+            date.weekDayOffset == null &&
+            date.dayOffset == 0 &&
+            !date.isOpenEnded &&
             (date.month != null || (end && !date.undefinedDay()))
 
         private fun YearRange.contains(year: Int): Boolean {
@@ -224,8 +265,13 @@ class OpeningHours private constructor(val text: String, private val rules: List
             val startMonth = start.month.ordinal + 1
             val (endMonth, endDay, endYear) = if (end == null) {
                 Triple(startMonth, if (start.undefinedDay()) 31 else start.day, year)
-            } else Triple(end.month?.let { it.ordinal + 1 } ?: startMonth, if (end.undefinedDay()) 31 else end.day,
-                if (end.year != YearRange.UNDEFINED_YEAR) end.year else year)
+            } else {
+                Triple(
+                    end.month?.let { it.ordinal + 1 } ?: startMonth,
+                    if (end.undefinedDay()) 31 else end.day,
+                    if (end.year != YearRange.UNDEFINED_YEAR) end.year else year
+                )
+            }
             if (year != null) {
                 val today = key(date.year, date.monthValue, date.dayOfMonth)
                 return today >= key(year, startMonth, startDay) && today <= key(endYear ?: year, endMonth, endDay)
@@ -277,8 +323,11 @@ class OpeningHours private constructor(val text: String, private val rules: List
             val result = mutableListOf<Pair<T, T>>()
             for ((start, end) in ranges.filter { it.first < it.second }.sortedBy { it.first }) {
                 val last = result.lastOrNull()
-                if (last != null && start <= last.second) result[result.lastIndex] = last.first to maxOf(last.second, end)
-                else result += start to end
+                if (last != null && start <= last.second) {
+                    result[result.lastIndex] = last.first to maxOf(last.second, end)
+                } else {
+                    result += start to end
+                }
             }
             return result
         }
@@ -287,8 +336,14 @@ class OpeningHours private constructor(val text: String, private val rules: List
         private fun minus(ranges: List<IntRange>, removed: List<IntRange>): List<IntRange> = ranges.flatMap { range ->
             removed.fold(listOf(range)) { pieces, cut ->
                 pieces.flatMap { piece ->
-                    if (cut.last < piece.first || cut.first > piece.last) listOf(piece)
-                    else listOfNotNull((piece.first until cut.first).takeIf { !it.isEmpty() }, (cut.last + 1..piece.last).takeIf { !it.isEmpty() })
+                    if (cut.last < piece.first || cut.first > piece.last) {
+                        listOf(piece)
+                    } else {
+                        listOfNotNull(
+                            (piece.first until cut.first).takeIf { !it.isEmpty() },
+                            (cut.last + 1..piece.last).takeIf { !it.isEmpty() }
+                        )
+                    }
                 }
             }
         }
@@ -311,12 +366,19 @@ fun openStateText(state: OpenState, now: LocalDateTime): String = when (state) {
     }
     is OpenState.Closed -> when (val opens = state.opens) {
         null -> "Geschlossen"
-        else -> "Geschlossen · öffnet ${if (opens.toLocalDate() == now.toLocalDate()) "" else dayWord(opens.toLocalDate(), now.toLocalDate()) + " "}um ${clock(opens)}"
+        else -> "Geschlossen · öffnet ${if (opens.toLocalDate() == now.toLocalDate()) {
+            ""
+        } else {
+            dayWord(
+                opens.toLocalDate(),
+                now.toLocalDate()
+            ) + " "
+        }}um ${clock(opens)}"
     }
 }
 
 /**
- * The planning's line to its destination (#228), short: "Geöffnet" with "bis 20:00", "Schließt bald" with "um 20:00", "Geschlossen"
+ * The planning's line to its destination, short: "Geöffnet" with "bis 20:00", "Schließt bald" with "um 20:00", "Geschlossen"
  * with "· öffnet um 08:00" or "· öffnet morgen um 08:00". The first part carries the colour, open in `live`, closed or closing soon in `warn`.
  */
 fun openStateShort(state: OpenState, now: LocalDateTime): Pair<String, String?> = when (state) {
@@ -327,18 +389,33 @@ fun openStateShort(state: OpenState, now: LocalDateTime): Pair<String, String?> 
     }
     // "öffnet", not "ab": "Geschlossen ab 06:00" would read as closing at six.
     is OpenState.Closed -> "Geschlossen" to state.opens?.let { opens ->
-        "· öffnet ${if (opens.toLocalDate() == now.toLocalDate()) "" else dayWord(opens.toLocalDate(), now.toLocalDate()) + " "}um ${clock(opens)}"
+        "· öffnet ${if (opens.toLocalDate() == now.toLocalDate()) {
+            ""
+        } else {
+            dayWord(
+                opens.toLocalDate(),
+                now.toLocalDate()
+            ) + " "
+        }}um ${clock(opens)}"
     }
 }
 
 /** Open or closed in the sense of the colour: closing soon counts as a warning like closed. */
-fun OpenState.openWithoutWarning(now: LocalDateTime) =
-    this is OpenState.Open && (until == null || ChronoUnit.MINUTES.between(now, until) > CLOSING_SOON_MINUTES)
+fun OpenState.openWithoutWarning(now: LocalDateTime) = this is OpenState.Open && (until == null || ChronoUnit.MINUTES.between(now, until) > CLOSING_SOON_MINUTES)
 
 /** "18:00", "02:00" past midnight for the evening's opening, else with the day: "morgen 18:00", "Mo 18:00". */
-private fun closingText(until: LocalDateTime, now: LocalDateTime) =
-    if (until.toLocalDate() == now.toLocalDate() || (until.toLocalDate() == now.toLocalDate().plusDays(1) && until.toLocalTime() <= LocalTime.of(6, 0))) clock(until)
-    else "${dayWord(until.toLocalDate(), now.toLocalDate())} ${clock(until)}"
+private fun closingText(until: LocalDateTime, now: LocalDateTime) = if (until.toLocalDate() == now.toLocalDate() ||
+    (
+        until.toLocalDate() == now.toLocalDate().plusDays(
+            1
+        ) &&
+            until.toLocalTime() <= LocalTime.of(6, 0)
+        )
+) {
+    clock(until)
+} else {
+    "${dayWord(until.toLocalDate(), now.toLocalDate())} ${clock(until)}"
+}
 
 private fun dayWord(day: LocalDate, today: LocalDate) = when (day) {
     today.plusDays(1) -> "morgen"
@@ -346,13 +423,22 @@ private fun dayWord(day: LocalDate, today: LocalDate) = when (day) {
 }
 
 /**
- * The same note, short, for the planning's line to the destination (#253), which then says it instead of the state now:
+ * The same note, short, for the planning's line to the destination, which then says it instead of the state now:
  * "Bei Ankunft 00:27 geschlossen · öffnet um 06:00" or "Schließt um 20:00, kurz nach der Ankunft"; null where [arrivalNote] is.
  */
 fun arrivalLine(hours: OpeningHours?, arrival: LocalDateTime): String? = when (val state = hours?.stateAt(arrival)) {
-    is OpenState.Closed -> "Bei Ankunft ${clock(arrival)} geschlossen" + (state.opens?.let { opens ->
-        " · öffnet ${if (opens.toLocalDate() == arrival.toLocalDate()) "" else dayWord(opens.toLocalDate(), arrival.toLocalDate()) + " "}um ${clock(opens)}"
-    } ?: "")
+    is OpenState.Closed -> "Bei Ankunft ${clock(arrival)} geschlossen" + (
+        state.opens?.let { opens ->
+            " · öffnet ${if (opens.toLocalDate() == arrival.toLocalDate()) {
+                ""
+            } else {
+                dayWord(
+                    opens.toLocalDate(),
+                    arrival.toLocalDate()
+                ) + " "
+            }}um ${clock(opens)}"
+        } ?: ""
+        )
     is OpenState.Open -> state.until?.takeIf { ChronoUnit.MINUTES.between(arrival, it) in 0..CLOSING_SOON_MINUTES }
         ?.let { "Schließt um ${clock(it)}, kurz nach der Ankunft" }
     null -> null

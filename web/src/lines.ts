@@ -2,7 +2,7 @@ import type { Leg } from "./api";
 import shared from "./generated/line-colors.json";
 
 /**
- * The colours a ride is drawn in, as the app's LineColors.kt (#208, #233): [background] for its line number, its piece of the line
+ * The colours a ride is drawn in, as the app's LineColors.kt: [background] for its line number, its piece of the line
  * band and its course on the map, [content] for the line number on it. The colour of each vehicle type comes from the app through
  * line-colors.json (its WebLineColorsTest); the rules below are the app's, and the e2e tests check them against the cases there.
  */

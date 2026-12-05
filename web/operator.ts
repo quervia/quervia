@@ -28,13 +28,14 @@ export function loadOperator(): Operator & { example: boolean } {
   return { ...(value as Operator), example };
 }
 
-function escape(text: string): string {
+function escapeHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 /** Replaces <!--operator:name--> and <!--operator:address--> in a page. */
 export function fillOperator(html: string, operator: Operator): string {
-  const address = [operator.name, operator.street, operator.city].map(escape).join("<br />") +
-    `<br />E-Mail: <a href="mailto:${escape(operator.email)}">${escape(operator.email)}</a>`;
-  return html.replace(/<!--operator:name-->/g, escape(operator.name)).replace(/<!--operator:address-->/g, address);
+  const address =
+    [operator.name, operator.street, operator.city].map(escapeHtml).join("<br />") +
+    `<br />E-Mail: <a href="mailto:${escapeHtml(operator.email)}">${escapeHtml(operator.email)}</a>`;
+  return html.replace(/<!--operator:name-->/g, escapeHtml(operator.name)).replace(/<!--operator:address-->/g, address);
 }

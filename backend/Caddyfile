@@ -27,9 +27,9 @@
 	import maintenance
 }
 
-# The website (#117): static files from web/dist, the same gateway on the own origin under /api.
+# The website: static files from web/dist, the same gateway on the own origin under /api.
 {$OPEN_MAPS_WEB_HOST} {
-	# Public since #127, except the tester download page and its APKs: they keep the password and stay out of search
+	# Public, except the tester download page and its APKs: they keep the password and stay out of search
 	# engines until the app is meant for everyone (Niels, 04.12.2026).
 	@tester path /app /app/* /app.html /downloads /downloads/*
 	basic_auth @tester {
@@ -81,14 +81,14 @@
 
 	handle {
 		root * /srv/web
-		# A route link (#126) that no app took opens the page, which reads the route from the part after "#".
+		# A route link that no app took opens the page, which reads the route from the part after "#".
 		rewrite /route /index.html
 		# The Android download page.
 		rewrite /app /app.html
 		redir /app/ /app
-		# The privacy page (#85).
+		# The privacy page.
 		rewrite /datenschutz /datenschutz.html
-		# The imprint (#127).
+		# The imprint.
 		rewrite /impressum /impressum.html
 		@hashed path /assets/*
 		header @hashed Cache-Control "public, max-age=31536000, immutable"

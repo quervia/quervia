@@ -1,6 +1,6 @@
 import qrcode from "qrcode-generator";
 
-/** A link as a QR code, drawn here as SVG: no image service sees what it holds (a route, #126). */
+/** A link as a QR code, drawn here as SVG: no image service sees what it holds (a route). */
 export function qrSvg(text: string): SVGSVGElement {
   const code = qrcode(0, "M");
   code.addData(text);

@@ -131,6 +131,8 @@ STOP_CORRECTIONS = {
 }
 STOP_MOVED_METERS = 30
 REALTIME = {"url": "https://realtime.gtfs.de/realtime-free.pb", "license": "CC BY-SA 4.0, gtfs.de"}
+# DELFI's own realtime (#361) for the delfi feed: the Mobilithek's offer, pulled through the project's subscription (realtime.py).
+DELFI_REALTIME = {"url": "https://mobilithek.info/offers/858688352316981248", "license": "CC BY-SA, DELFI e.V."}
 # Shown in the app as is; gtfs.de publishes both without any guarantee of correctness or availability.
 TRANSIT_ATTRIBUTION = "Fahrplan- und Echtzeitdaten: gtfs.de, bereitgestellt von DELFI e.V. u. a., CC BY 4.0 und CC BY-SA 4.0, ohne Gewähr"
 # DELFI's realtime comes from the Mobilithek offer "DELFI-Realtime GTFS-RT Trip Updates", which names CC BY-SA without a version.
@@ -964,9 +966,7 @@ def motis_config(timetable, rental=None):
     reads rental bicycles from the folder rental-fetch writes; MOTIS copies the config into its data at import, and the server
     reads it from there."""
     first, last = date.fromisoformat(timetable["firstDay"]), date.fromisoformat(timetable["lastDay"])
-    # realtime serves gtfs.de's feeds; DELFI's realtime comes with #361.
-    datasets = "".join(f"    {feed}:\n      path: /release/{feed}.gtfs.zip\n"
-                       + (f"      rt:\n        - url: http://realtime:8080/trip-updates/{feed}\n" if feed in TRANSIT_FEEDS else "")
+    datasets = "".join(f"    {feed}:\n      path: /release/{feed}.gtfs.zip\n      rt:\n        - url: http://realtime:8080/trip-updates/{feed}\n"
                        for feed in TIMETABLES[timetable_of({"timetable": timetable})])
     return (f"server:\n  port: 8080\n  web_folder: /opt/motis/ui\nosm: /release/{GERMANY_OSM_SOURCE}\ntimetable:\n"
             f"  first_day: {first.isoformat()}\n  num_days: {(last - first).days + 1}\n  with_shapes: true\n  extend_missing_footpaths: true\n"
@@ -1089,7 +1089,7 @@ def build(inputs=None, today=None, world=None, extract=None, base=None, bicycle=
             areas["search"] = Release(reused).areas.get("search")
         write_manifest(
             folder, release, datetime.now(timezone.utc).isoformat(), sources=sources, osm=osm, timetable=timetable, areas=areas,
-            realtime=REALTIME, rental=RENTAL, tiles=tiles, search_volume=volume, bicycle=bicycle, car=car,
+            realtime={**REALTIME, **({"delfi": DELFI_REALTIME} if timetable["source"] == "delfi" else {})}, rental=RENTAL, tiles=tiles, search_volume=volume, bicycle=bicycle, car=car,
             images={"motis": MOTIS_IMAGE, "photon": PHOTON_IMAGE, **({"pmtiles": PMTILES_IMAGE} if extract else {}), "graphhopper": bicycle["image"]},
             build={"seconds": timings, "peakMemoryBytes": peaks.memory, "peakFolderBytes": peaks.disk,
                    "releaseBytes": sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()),

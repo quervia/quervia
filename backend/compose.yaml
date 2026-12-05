@@ -32,8 +32,9 @@ services:
     mem_limit: 256m
     logging:
       driver: none
-  # The only runtime service besides the TLS proxy that reaches the internet: it fetches one fixed public realtime file
-  # on a timer and writes the matching part to a volume. It has no route into the internal network and takes no requests.
+  # The only runtime service besides the TLS proxy that reaches the internet: it fetches fixed realtime files on a timer
+  # (gtfs.de's public one; for DELFI releases also DELFI's from the Mobilithek, #361) and writes the matching part to a volume.
+  # It has no route into the internal network and takes no requests.
   realtime-fetch:
     restart: unless-stopped
     build: .
@@ -42,11 +43,15 @@ services:
     volumes:
       - ${OPEN_MAPS_DATA_DIR:-./data}:/release:ro
       - realtime-snapshot:/snapshot
+      # The Mobilithek subscription's machine certificate (mobilithek.pem, readable only by this service's user); only this
+      # service sees it. Without it DELFI's realtime is missing and the transit plans DELFI's trips by timetable.
+      - ./data/secrets:/secrets:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    # Holds the trip ids of the release's timetables; MOTIS releases keep all of Germany's (#93), cut ones fit in far less.
-    mem_limit: 1g
+    # Holds the trip ids and planned times of the release's timetables; MOTIS releases keep all of Germany's (#93). DELFI's
+    # 3.3 million trips with 138 million times took 734 MiB to load (5.12.2026, 196 s), gtfs.de's about 400 MiB.
+    mem_limit: 1536m
     logging:
       driver: none
   # Rental bicycles (#78): fetches the public GBFS files of nextbike's systems in Germany once a minute and writes them to a

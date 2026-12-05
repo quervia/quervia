@@ -1,6 +1,11 @@
 import gzip
+import hashlib
 import io
+import json
+import os
 import re
+import ssl
+import subprocess
 import sys
 import tempfile
 import threading
@@ -8,6 +13,7 @@ import unittest
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import realtime
@@ -244,7 +250,7 @@ class SnapshotTest(unittest.TestCase):
         self.store("bus-7")
         self.assertEqual(1, len(entities(self.snapshot.message("nv"))))
         self.assertEqual({"fresh": True, "feedTimestamp": 1_795_200_000, "tripUpdates": {"nv": 1}, "unmatchedTripUpdates": 0,
-                          "cancelledTrips": {"nv": 0}, "implausibleTrips": {"nv": 0}}, self.snapshot.status())
+                          "cancelledTrips": {"nv": 0}, "implausibleTrips": {"nv": 0}, "lastError": None}, self.snapshot.status())
         self.now[0] += realtime.STALE_AFTER
         empty = self.snapshot.message("nv")
         self.assertEqual([], entities(empty))
@@ -317,12 +323,179 @@ class FetchTest(unittest.TestCase):
     def test_nothing_is_fetched_for_a_release_without_gtfs_de_timetables(self):
         folder = Path(tempfile.mkdtemp())
         trips = realtime.release_trips(folder)
-        self.assertEqual({"fv": {}, "rv": {}, "nv": {}}, trips)
+        self.assertEqual({"fv": {}, "rv": {}, "nv": {}, "delfi": {}}, trips)
         realtime.keep_fetching(str(folder / "current.json"), trips, threading.Event())
         self.assertEqual([], self.requests)
         with zipfile.ZipFile(folder / "nv.gtfs.zip", "w") as timetable:
             timetable.writestr("stop_times.txt", "trip_id,stop_sequence\nbus-7,1\nbus-7,2\nbus-8,1\n")
         self.assertEqual({"bus-7": 2, "bus-8": 1}, realtime.release_trips(folder)["nv"])
+
+
+def certificates(folder):
+    """A throwaway CA, a server certificate for 127.0.0.1 and a client certificate with its key in one PEM, like the
+    Mobilithek's machine certificate; made with openssl for each test run, so no key is kept in the repository."""
+    def openssl(*arguments):
+        subprocess.run(["openssl", *arguments], cwd=folder, check=True, capture_output=True)
+
+    # Python 3.13 checks certificates strictly: the CA needs its key usage, every certificate its key identifiers.
+    openssl("req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", "ca.key", "-out", "ca.pem", "-days", "2", "-subj", "/CN=test-ca",
+            "-addext", "basicConstraints=critical,CA:TRUE", "-addext", "keyUsage=critical,keyCertSign,cRLSign")
+    identifiers = "\nsubjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid"
+    for name, extension in (("server", "subjectAltName=IP:127.0.0.1" + identifiers), ("client", "extendedKeyUsage=clientAuth" + identifiers)):
+        openssl("req", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-keyout", f"{name}.key", "-out", f"{name}.csr", "-subj", f"/CN={name}.machine.test")
+        Path(folder, f"{name}.ext").write_text(extension + "\n")
+        openssl("x509", "-req", "-in", f"{name}.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-CAcreateserial", "-out", f"{name}.pem", "-days", "2",
+                "-extfile", f"{name}.ext")
+    Path(folder, "client-with-key.pem").write_text(Path(folder, "client.pem").read_text() + Path(folder, "client.key").read_text())
+    return {name: str(Path(folder, f"{name}.pem")) for name in ("ca", "server", "client-with-key")} | {"server-key": str(Path(folder, "server.key"))}
+
+
+class Sources:
+    """Local stand-ins for gtfs.de's public stream (plain HTTP) and the Mobilithek (HTTPS that demands a client certificate)."""
+
+    def __init__(self, folder, gtfs_de, delfi, siri=None):
+        self.paths, self.requests = certificates(folder), []
+        sources = self
+
+        def serving(payload, secure):
+            class Source(BaseHTTPRequestHandler):
+                def log_message(self, *_): pass
+                def do_GET(self):
+                    peer = self.connection.getpeercert() if secure else None
+                    sources.requests.append((secure, dict(self.headers), peer and dict(item[0] for item in peer["subject"])))
+                    body = siri if self.path.endswith("subscriptionID=2") else payload
+                    self.send_response(200 if body is not None else 404)
+                    self.send_header("Content-Length", str(len(body or b"")))
+                    self.end_headers()
+                    self.wfile.write(body or b"")
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Source)
+            if secure:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(self.paths["server"], self.paths["server-key"])
+                context.load_verify_locations(self.paths["ca"])
+                context.verify_mode = ssl.CERT_REQUIRED
+                server.socket = context.wrap_socket(server.socket, server_side=True)
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            return server
+
+        self.servers = [serving(gtfs_de, False), serving(delfi, True)]
+        self.patches = [mock.patch.object(realtime, "FEED_URL", f"http://127.0.0.1:{self.servers[0].server_port}/realtime-free.pb"),
+                        mock.patch.object(realtime, "DELFI_FEED_URL", f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID=1"),
+                        mock.patch.object(realtime, "DELFI_SIRI_URL", f"https://127.0.0.1:{self.servers[1].server_port}/subscription?subscriptionID=2"),
+                        mock.patch.object(realtime, "CLIENT_CERTIFICATE", self.paths["client-with-key"]),
+                        # Stands in for the Telekom root the Mobilithek's chain ends in.
+                        mock.patch.object(realtime, "MOBILITHEK_AUTHORITY", self.paths["ca"])]
+        for patch in self.patches:
+            patch.start()
+
+    def close(self):
+        for patch in self.patches:
+            patch.stop()
+        for server in self.servers:
+            server.shutdown(); server.server_close()
+
+
+class DelfiSourceTest(unittest.TestCase):
+    """#361: a release built from DELFI gets its regional and local trips' realtime from DELFI's stream on the Mobilithek, which
+    answers only the subscriber's client certificate, and DB Fernverkehr's from gtfs.de as before."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.release, self.snapshots = self.folder / "release", self.folder / "snapshot"
+        self.release.mkdir(); self.snapshots.mkdir()
+        for name, trips in (("fv", ("ice-1",)), ("delfi", ("3485119078", "3485091998"))):
+            with zipfile.ZipFile(self.release / f"{name}.gtfs.zip", "w") as timetable:
+                timetable.writestr("stop_times.txt", "trip_id,stop_sequence\n" + "".join(f"{trip},{n}\n" for trip in trips for n in (0, 1)))
+        self.sources = Sources(self.folder, feed(1_795_200_000, trip_update("ice-1"), trip_update("3485119078")),
+                               feed(1_795_200_030, trip_update("3485119078"), trip_update("3485091998"), trip_update("unknown")))
+
+    def tearDown(self):
+        self.sources.close()
+
+    def fetch_once(self):
+        for thread in realtime.fetch_all(str(self.release), str(self.snapshots), Once()):
+            thread.join(10)
+
+    def test_only_the_client_certificate_opens_the_mobilithek_and_nothing_else_is_sent(self):
+        with self.assertRaises(Exception):
+            realtime.fetch(None, realtime.DELFI_FEED_URL, authority=realtime.MOBILITHEK_AUTHORITY)
+        # The system's CAs do not vouch for the server; the pinned root does.
+        with self.assertRaisesRegex(Exception, "CERTIFICATE_VERIFY_FAILED"):
+            realtime.fetch(None, realtime.DELFI_FEED_URL, realtime.CLIENT_CERTIFICATE)
+        body, _ = realtime.fetch(None, realtime.DELFI_FEED_URL, realtime.CLIENT_CERTIFICATE, realtime.MOBILITHEK_AUTHORITY)
+        self.assertEqual(3, len(entities(body)))
+        secure, headers, subject = self.sources.requests[-1]
+        self.assertEqual((True, "client.machine.test"), (secure, subject["commonName"]))
+        self.assertEqual({"accept-encoding", "user-agent", "host", "connection"}, {key.lower() for key in headers})
+
+    def test_each_feed_gets_its_sources_trips_and_the_server_reads_them_from_the_sources_snapshot(self):
+        # The previous release's snapshots are gone before anything new is written.
+        (self.snapshots / "delfi.json").write_text("old")
+        self.fetch_once()
+        self.assertEqual(["delfi", "gtfs.de"], json.loads((self.snapshots / "sources.json").read_text()))
+        self.assertEqual([False, True], sorted(secure for secure, _, _ in self.sources.requests))
+        server = realtime.Snapshots(str(self.snapshots), clock=lambda: 1_795_200_060)
+        self.assertEqual(["ice-1"], [realtime.trip_id(entity) for entity in entities(server.message("fv"))])
+        self.assertEqual(["3485119078", "3485091998"], [realtime.trip_id(entity) for entity in entities(server.message("delfi"))])
+        self.assertEqual([], entities(server.message("nv")))
+        status = server.status()
+        self.assertEqual((True, 1_795_200_000, {"fv": 1, "rv": 0, "nv": 0, "delfi": 2}, 2),
+                         (status["fresh"], status["feedTimestamp"], status["tripUpdates"], status["unmatchedTripUpdates"]))
+        # gtfs.de's stream also carries DELFI's trip, but in a DELFI release only the DELFI stream fills that feed.
+        self.assertEqual((1, 1), (status["sources"]["gtfs.de"]["unmatchedTripUpdates"], status["sources"]["delfi"]["unmatchedTripUpdates"]))
+
+    def test_a_failing_source_says_why_in_the_status_and_forgets_it_once_it_answers_again(self):
+        with mock.patch.object(realtime, "CLIENT_CERTIFICATE", str(self.folder / "absent.pem")):
+            self.fetch_once()
+        server = realtime.Snapshots(str(self.snapshots), clock=lambda: 1_795_200_060)
+        delfi = server.status()["sources"]["delfi"]
+        self.assertEqual((False, None), (delfi["fresh"], delfi["tripUpdates"]))
+        self.assertRegex(delfi["lastError"], r"^FileNotFoundError: ")
+        self.assertIsNone(server.status()["sources"]["gtfs.de"]["lastError"])
+        self.fetch_once()
+        self.assertEqual((True, None), (server.status()["sources"]["delfi"]["fresh"], server.status()["sources"]["delfi"]["lastError"]))
+
+    def test_realtime_is_fresh_only_while_every_source_the_release_uses_is(self):
+        self.fetch_once()
+        now = [1_795_200_000 + realtime.STALE_AFTER]
+        server = realtime.Snapshots(str(self.snapshots), clock=lambda: now[0])
+        # gtfs.de's snapshot is 300 s old and still fresh, DELFI's 270 s; ten seconds later gtfs.de's is stale.
+        self.assertTrue(server.status()["fresh"])
+        now[0] += 10
+        self.assertEqual((False, False, True), (server.status()["fresh"], server.status()["sources"]["gtfs.de"]["fresh"],
+                                                server.status()["sources"]["delfi"]["fresh"]))
+        self.assertEqual(2, len(entities(server.message("delfi"))))
+        self.assertEqual([], entities(server.message("fv")))
+
+    def test_a_release_without_delfi_never_contacts_the_mobilithek_and_needs_no_certificate(self):
+        (self.release / "delfi.gtfs.zip").unlink()
+        with mock.patch.object(realtime, "CLIENT_CERTIFICATE", str(self.folder / "absent.pem")):
+            self.fetch_once()
+        self.assertEqual([False], [secure for secure, _, _ in self.sources.requests])
+        self.assertEqual(["gtfs.de"], json.loads((self.snapshots / "sources.json").read_text()))
+        self.assertFalse((self.snapshots / "delfi.json").exists())
+        status = realtime.Snapshots(str(self.snapshots), clock=lambda: 1_795_200_060).status()
+        self.assertEqual((True, ["gtfs.de"]), (status["fresh"], list(status["sources"])))
+
+    def test_a_server_without_sources_json_looks_only_at_gtfs_des_snapshot_as_before(self):
+        server = realtime.Snapshots(str(self.snapshots), clock=lambda: 1_795_200_060)
+        self.assertFalse(server.status()["fresh"])
+        realtime.write_snapshot(str(self.snapshots / "current.json"), realtime.split(feed(1_795_200_000, trip_update("bus-7")), {"nv": {"bus-7": 12}}))
+        self.assertEqual((True, ["gtfs.de"]), (server.status()["fresh"], list(server.status()["sources"])))
+
+
+class PinnedRootTest(unittest.TestCase):
+    def test_the_pinned_root_is_the_telekom_root_the_mobilithek_chains_to(self):
+        """Measured 5.12.2026 with openssl s_client on mobilithek.info:8443: *.mobilithek.info, Telekom Security OV RSA CA 26A,
+        Telekom Security TLS RSA Root 2023; the image's CA bundle lacks that root."""
+        pem = Path(realtime.MOBILITHEK_AUTHORITY)
+        self.assertEqual(Path(realtime.__file__).resolve().parent / "certificates" / "telekom-security-tls-rsa-root-2023.pem", pem.resolve())
+        self.assertEqual(1, pem.read_text().count("BEGIN CERTIFICATE"))
+        fingerprint = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem.read_text())).hexdigest().upper()
+        self.assertEqual("EFC65CADBB59ADB6EFE84DA22311B35624B71B3B1EA0DA8B6655174EC8978646", fingerprint)
+        # It loads as a trust anchor on its own.
+        self.assertEqual(1, ssl.create_default_context(cafile=str(pem)).cert_store_stats()["x509_ca"])
 
 
 if __name__ == "__main__":

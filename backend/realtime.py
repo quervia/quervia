@@ -1,7 +1,11 @@
-"""Fetches the public GTFS-Realtime stream on a fixed timer (`realtime.py fetch`) and serves only the trips of the active
-release inside the internal network (`realtime.py`). The two run as separate services that share only a snapshot file: the
-fetcher is the only one with internet and takes no requests, and the server judges the snapshot's age itself, so a dead or
-hung fetcher still makes the router fall back to the timetable."""
+"""Fetches GTFS-Realtime streams on a fixed timer (`realtime.py fetch`) and serves only the trips of the active release inside
+the internal network (`realtime.py`). The two run as separate services that share only snapshot files, one per source: the
+fetcher is the only one with internet and takes no requests, and the server judges each snapshot's age itself, so a dead or
+hung fetcher still makes the router fall back to the timetable.
+
+Sources (#361): gtfs.de's public stream for its feeds, and for releases built from DELFI (#359) DELFI's own stream, which the
+Mobilithek hands only to a subscriber's client certificate, filled up with DELFI's SIRI ET Bahndaten for the trains that stream
+leaves out (siri.py)."""
 import array
 import base64
 import collections
@@ -10,6 +14,7 @@ import gzip
 import io
 import json
 import os
+import ssl
 import sys
 import threading
 import time
@@ -18,13 +23,34 @@ import urllib.request
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import siri
 from protobuf import field, fields
 
 FEED_URL = os.environ.get("REALTIME_FEED_URL", "https://realtime.gtfs.de/realtime-free.pb")
+# DELFI-Realtime GTFS-RT Trip Updates (Mobilithek offer 858688352316981248, CC BY-SA 4.0), pulled once a minute through the
+# project's subscription. The Mobilithek answers only with the subscriber's machine certificate, which the server keeps outside
+# the repository and mounts read-only for this service alone (docs/hosting.md).
+DELFI_FEED_URL = os.environ.get("DELFI_REALTIME_URL",
+                                "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID=1065963649532411904")
+# DELFI-Realtime SIRI ET Bahndaten (Mobilithek offer 832259263033151488, CC BY-SA 4.0): regional and suburban trains, a full
+# delivery every five minutes, on the same subscription certificate.
+DELFI_SIRI_URL = os.environ.get("DELFI_SIRI_URL",
+                                "https://mobilithek.info:8443/mobilithek/api/v1.0/container/subscription?subscriptionID=1065993452260302848")
+CLIENT_CERTIFICATE = os.environ.get("REALTIME_CLIENT_CERTIFICATE", "/secrets/mobilithek.pem")
+# The Mobilithek's server certificate chains up to this root, which the image's CA bundle (Debian bookworm, 2025) lacks; the
+# DELFI fetch trusts it alone. Valid until 27.3.2048.
+MOBILITHEK_AUTHORITY = os.environ.get("REALTIME_SERVER_AUTHORITY",
+                                      os.path.join(os.path.dirname(os.path.abspath(__file__)), "certificates", "telekom-security-tls-rsa-root-2023.pem"))
 RELEASE_DIR = os.environ.get("RELEASE_DIR", "/release")
 SNAPSHOT_FILE = os.environ.get("REALTIME_SNAPSHOT", "/snapshot/current.json")
-FEEDS = ("fv", "rv", "nv")
+# Each source fills the release's feeds it names; a release without any of them leaves the source unfetched. gtfs.de's stream
+# keeps its snapshot file from before DELFI, so a server and a fetcher of different versions still find each other.
+SOURCES = {"gtfs.de": ("fv", "rv", "nv"), "delfi": ("delfi",)}
+FEEDS = tuple(feed for feeds in SOURCES.values() for feed in feeds)
 INTERVAL = 60
+SIRI_INTERVAL = 300
+# SIRI's delays are dropped when no delivery came for this long, like a stale snapshot.
+SIRI_STALE_AFTER = 900
 # Older delays mislead more than the timetable does; the router then gets an empty dataset and plans by timetable again.
 STALE_AFTER = 300
 MAX_BYTES = 256 << 20
@@ -116,8 +142,8 @@ def read_timetable(lines):
 
 
 def release_trips(folder):
-    """The timetable of each feed of the active release; a release without gtfs.de timetables has none, and nothing is
-    fetched."""
+    """The timetable of each feed of the active release; a feed the release does not have is empty, and a source without any
+    of its feeds is not fetched."""
     trips = {}
     for feed in FEEDS:
         try:
@@ -233,6 +259,12 @@ def cancelled(entity):
     return field(1, entity_id) + field(3, field(1, kept + field(4, CANCELED)))
 
 
+def schedule_relationship(entity):
+    update = next((value for number, value in fields(entity) if number == 3), b"")
+    descriptor = next((value for number, value in fields(update) if number == 1), b"")
+    return next((value for number, value in fields(descriptor) if number == 4 and type(value) is int), 0)
+
+
 def feed_message(header, entities):
     return field(1, header) + b"".join(field(2, entity) for entity in entities)
 
@@ -262,6 +294,9 @@ def split(data, trips):
             elif skipped_everywhere(value, trips[feed][trip]):
                 kept[feed].append(cancelled(value))
                 cancellations[feed] += 1
+            elif schedule_relationship(value) == CANCELED:
+                kept[feed].append(value)
+                cancellations[feed] += 1
             else:
                 kept[feed].append(value)
     if header is None:
@@ -287,10 +322,7 @@ def decode(data):
 
 def write_snapshot(path, value):
     """Replaced in one step, so the server never reads half a file."""
-    partial = f"{path}.partial"
-    with open(partial, "wb") as file:
-        file.write(encode(value))
-    os.replace(partial, path)
+    write_atomically(path, encode(value))
 
 
 def discard_snapshot(path):
@@ -330,16 +362,37 @@ class Snapshot:
 
     def status(self):
         last = self.last()
+        try:
+            with open(f"{self.path}.error", "rb") as file:
+                error = file.read(300).decode(errors="replace")
+        except OSError:
+            error = None
         return {"fresh": self.fresh() is not None, "feedTimestamp": last and last["timestamp"],
                 "tripUpdates": last and last["tripUpdates"], "unmatchedTripUpdates": last and last["unmatchedTripUpdates"],
-                "cancelledTrips": last and last.get("cancelledTrips"), "implausibleTrips": last and last.get("implausibleTrips")}
+                "cancelledTrips": last and last.get("cancelledTrips"), "implausibleTrips": last and last.get("implausibleTrips"),
+                "lastError": error, **({"siri": last["siri"]} if last and "siri" in last else {})}
 
 
-def fetch(etag):
-    """The whole public file, or None when it has not changed since the given ETag."""
+def source_url(source):
+    return {"gtfs.de": FEED_URL, "delfi": DELFI_FEED_URL}[source]
+
+
+def snapshot_path(directory, source):
+    return os.path.join(directory, "current.json" if source == "gtfs.de" else f"{source}.json")
+
+
+def fetch(etag, url=None, certificate=None, authority=None):
+    """The whole file, or None when it has not changed since the given ETag. With certificate, the request shows that client
+    certificate (a PEM file with its key); nothing else about the server or its users is sent. With authority, the server must
+    prove itself with a chain to that root alone."""
     headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "gzip", **({"If-None-Match": etag} if etag else {})}
+    context = None
+    if certificate or authority:
+        context = ssl.create_default_context(cafile=authority)
+        if certificate:
+            context.load_cert_chain(certificate)
     try:
-        with urllib.request.urlopen(urllib.request.Request(FEED_URL, headers=headers), timeout=30) as response:
+        with urllib.request.urlopen(urllib.request.Request(url or FEED_URL, headers=headers), timeout=30, context=context) as response:
             body = response.read(MAX_BYTES + 1)
             if len(body) > MAX_BYTES:
                 raise ValueError("too large")
@@ -353,17 +406,128 @@ def fetch(etag):
         raise
 
 
-def keep_fetching(path, trips, stopped):
-    etag = None
+class Supplement:
+    """DELFI's SIRI ET Bahndaten as trip updates for the trips the GTFS-RT stream leaves out; the stream wins wherever both have
+    a trip. The rail trips' lines and stations are read from the release on the first round, after the stream's first snapshot
+    is written, so that one is not held up by it. A failing delivery keeps the last one's updates until SIRI_STALE_AFTER and says why in the status."""
+
+    def __init__(self, timetable_path, timetable, url, certificate, authority, clock=time.time):
+        self.timetable_path, self.timetable, self.url, self.certificate, self.authority = timetable_path, timetable, url, certificate, authority
+        self.clock, self.lines, self.found, self.counts = clock, None, {}, None
+        self.attempted = self.fetched = self.error = None
+
+    def rail_lines(self):
+        if self.lines is None:
+            self.lines = siri.read_lines(self.timetable_path)
+        return self.lines
+
+    def due(self):
+        return bool(self.rail_lines()) and (self.attempted is None or self.clock() - self.attempted >= SIRI_INTERVAL)
+
+    def refresh(self):
+        self.attempted = self.clock()
+        try:
+            body, _ = fetch(None, self.url, self.certificate, self.authority)
+            self.found, self.counts = siri.trip_updates(body, self.rail_lines(), self.timetable.planned)
+            self.fetched, self.error = self.attempted, None
+        except Exception as error:
+            self.error = f"{type(error).__name__}: {error}"[:300]
+
+    def merged(self, body, trips):
+        """The stream's file with SIRI's updates for the trips it lacks appended, split like a plain stream."""
+        current = self.fetched is not None and self.clock() - self.fetched <= SIRI_STALE_AFTER
+        taken = {trip_id(value) for number, value in fields(body) if number == 2}
+        added = [entity for trip, entity in self.found.items() if trip not in taken] if current else []
+        value = split(body + b"".join(field(2, entity) for entity in added), trips)
+        return {**value, "siri": {**(self.counts or {}), "added": len(added), "fetched": self.fetched, "lastError": self.error}}
+
+
+def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=None, supplement=None):
+    """The services keep no logs, so the last failure's kind is left next to the snapshot for /status; it never holds more than
+    the exception's own text (no response body, no certificate)."""
+    etag, body = None, None
     while any(trips.values()) and not stopped.is_set():
         try:
-            body, etag = fetch(etag)
-            if body is not None:
-                write_snapshot(path, split(body, trips))
-        except Exception:
+            fetched, etag = fetch(etag, url, certificate, authority)
+            if fetched is not None:
+                body = fetched
+                write_snapshot(path, supplement.merged(body, trips) if supplement else split(body, trips))
+            # After the stream's snapshot: reading the rail trips' stations takes minutes on the first round.
+            if supplement and body is not None and supplement.due():
+                supplement.refresh()
+                write_snapshot(path, supplement.merged(body, trips))
+            discard_snapshot(f"{path}.error")
+        except Exception as error:
             # Stays on the last snapshot; once that is stale, the router is told to plan by timetable.
             etag = None
+            try:
+                write_atomically(f"{path}.error", f"{type(error).__name__}: {error}"[:300].encode())
+            except OSError:
+                pass
         stopped.wait(INTERVAL)
+
+
+def fetch_all(folder, directory, stopped):
+    """What the fetcher does for a release: the previous release's snapshots go, each source with feeds in this release is
+    fetched in its own thread, and sources.json tells the server which sources the release uses."""
+    for source in SOURCES:
+        discard_snapshot(snapshot_path(directory, source))
+        discard_snapshot(f"{snapshot_path(directory, source)}.error")
+    discard_snapshot(os.path.join(directory, "sources.json"))
+    trips = release_trips(folder)
+    used = {source: {feed: trips[feed] for feed in feeds} for source, feeds in SOURCES.items() if any(trips[feed] for feed in feeds)}
+    write_atomically(os.path.join(directory, "sources.json"), json.dumps(sorted(used)).encode())
+    threads = [threading.Thread(target=keep_fetching, daemon=True,
+                                args=(snapshot_path(directory, source), feeds, stopped, source_url(source)),
+                                kwargs={} if source != "delfi" else {
+                                    "certificate": CLIENT_CERTIFICATE, "authority": MOBILITHEK_AUTHORITY,
+                                    "supplement": Supplement(os.path.join(folder, "delfi.gtfs.zip"), trips["delfi"], DELFI_SIRI_URL,
+                                                             CLIENT_CERTIFICATE, MOBILITHEK_AUTHORITY)})
+               for source, feeds in used.items()]
+    for thread in threads:
+        thread.start()
+    return threads
+
+
+class Snapshots:
+    """The server's view of all sources: each feed's message comes from its source's snapshot, and realtime counts as fresh
+    only when every source the release uses is. Without sources.json (a fetcher from before #361, or one still loading the
+    timetables) only gtfs.de's snapshot is looked at."""
+
+    def __init__(self, directory, clock=time.time):
+        self.directory = directory
+        self.snapshots = {source: Snapshot(snapshot_path(directory, source), clock) for source in SOURCES}
+        self.clock = clock
+
+    def used(self):
+        try:
+            with open(os.path.join(self.directory, "sources.json"), "rb") as file:
+                value = json.loads(file.read())
+            return [source for source in value if source in SOURCES] if isinstance(value, list) else ["gtfs.de"]
+        except (OSError, ValueError):
+            return ["gtfs.de"]
+
+    def message(self, feed):
+        source = next(name for name, feeds in SOURCES.items() if feed in feeds)
+        return self.snapshots[source].message(feed)
+
+    def status(self):
+        sources = {source: self.snapshots[source].status() for source in self.used()}
+        merged = lambda key: {feed: count for value in sources.values() if isinstance(value[key], dict) for feed, count in value[key].items()} \
+            if any(isinstance(value[key], dict) for value in sources.values()) else None
+        timestamps = [value["feedTimestamp"] for value in sources.values() if value["feedTimestamp"] is not None]
+        unmatched = [value["unmatchedTripUpdates"] for value in sources.values() if value["unmatchedTripUpdates"] is not None]
+        return {"fresh": bool(sources) and all(value["fresh"] for value in sources.values()),
+                "feedTimestamp": min(timestamps) if len(timestamps) == len(sources) else None,
+                "tripUpdates": merged("tripUpdates"), "unmatchedTripUpdates": sum(unmatched) if unmatched else None,
+                "cancelledTrips": merged("cancelledTrips"), "implausibleTrips": merged("implausibleTrips"), "sources": sources}
+
+
+def write_atomically(path, data):
+    partial = f"{path}.partial"
+    with open(partial, "wb") as file:
+        file.write(data)
+    os.replace(partial, path)
 
 
 def handler(snapshot):
@@ -397,9 +561,8 @@ class Server(ThreadingHTTPServer):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["fetch"]:
-        discard_snapshot(SNAPSHOT_FILE)
-        keep_fetching(SNAPSHOT_FILE, release_trips(RELEASE_DIR), threading.Event())
-        # Exiting would make Docker restart it in a loop for a release without gtfs.de timetables.
+        fetch_all(RELEASE_DIR, os.path.dirname(SNAPSHOT_FILE), threading.Event())
+        # Exiting would make Docker restart it in a loop for a release without realtime feeds.
         threading.Event().wait()
     else:
-        Server(("0.0.0.0", 8080), handler(Snapshot(SNAPSHOT_FILE))).serve_forever()
+        Server(("0.0.0.0", 8080), handler(Snapshots(os.path.dirname(SNAPSHOT_FILE)))).serve_forever()

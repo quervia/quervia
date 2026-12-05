@@ -376,6 +376,7 @@ class MotisBuildTest(unittest.TestCase):
         self.assertEqual([5.86, 47.27, 15.04, 55.06], value["osm"]["bounds"])
         self.assertEqual({"germany.osm.pbf", "search.jsonl.zst", "gtfs-de-fv.zip", "gtfs-de-rv.zip", "gtfs-de-nv.zip"}, set(value["sources"]))
         self.assertEqual(("gtfs.de", releases.TRANSIT_ATTRIBUTION), (value["timetable"]["source"], value["timetable"]["attribution"]))
+        self.assertEqual(releases.REALTIME, value["realtime"])
         # Not cut: the feeds are the downloads, renamed; in the train feeds the long-distance routes are marked.
         self.assertEqual(gtfs(AREA_FEED), (folder / "nv.gtfs.zip").read_bytes())
         self.assertEqual({"fv": 1, "rv": 0, "nv": 0}, {feed: info["longDistanceRoutes"] for feed, info in value["timetable"]["feeds"].items()})
@@ -421,9 +422,11 @@ class MotisBuildTest(unittest.TestCase):
         self.assertFalse(any("stopCorrections" in info for info in timetable["feeds"].values()))
         self.assertEqual(["delfi.gtfs.zip", "fv.gtfs.zip"], sorted(path.name for path in folder.glob("*.gtfs.zip")))
         self.assertFalse(any((folder / name).exists() for name in ("delfi.zip", "gtfs-de-fv.zip")))
-        # Realtime for gtfs.de's long-distance feed as before; DELFI's own comes with #361.
+        # Realtime for gtfs.de's long-distance feed as before, DELFI's from its own stream (#361); both through the own service.
         self.assertIn("  datasets:\n    fv:\n      path: /release/fv.gtfs.zip\n      rt:\n        - url: http://realtime:8080/trip-updates/fv\n"
-                      "    delfi:\n      path: /release/delfi.gtfs.zip\nstreet_routing: true\n", self.config)
+                      "    delfi:\n      path: /release/delfi.gtfs.zip\n      rt:\n        - url: http://realtime:8080/trip-updates/delfi\n"
+                      "street_routing: true\n", self.config)
+        self.assertEqual({**releases.REALTIME, "delfi": releases.DELFI_REALTIME}, value["realtime"])
         importer = self.commands[-1]
         self.assertEqual(["--memory", "20g"], importer[importer.index("--memory"):importer.index("--memory") + 2])
         planned = Release.load(folder)

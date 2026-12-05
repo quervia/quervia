@@ -67,9 +67,29 @@ if hits=$(grep -rIlE -- "$SECRETS" "$TREE" | sed "s|^$TREE/||"); then
   problems=1
 fi
 # Keys and key stores never belong in the public repository, whatever their content.
-if hits=$(cd "$TREE" && find . -type f \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' -o -name '*.pem' -o -name '*.key' \
+if hits=$(cd "$TREE" && find . -type f \( -name '*.jks' -o -name '*.keystore' -o -name '*.p12' -o -name '*.key' \
     -o -name 'keystore.properties' -o -name '.env' -o -name 'proxy.env' -o -name 'operator.json' \) | sed 's|^\./||'); [ -n "$hits" ]; then
   echo "export-public: Schlüssel- oder Einstellungsdatei im Export:" >&2
+  printf '%s\n' "$hits" | sed 's/^/  /' >&2
+  problems=1
+fi
+# A .pem may leave only when it holds public certificates and nothing else (the Mobilithek's root in
+# backend/certificates/): every PEM block a CERTIFICATE, at least one, and no line outside the blocks but blank ones.
+pem_is_certificates_only() {
+  awk '
+    /^-----BEGIN CERTIFICATE-----$/ { if (inside) bad = 1; inside = 1; blocks++; next }
+    /^-----END CERTIFICATE-----$/   { if (!inside) bad = 1; inside = 0; next }
+    /-----(BEGIN|END) /             { bad = 1; next }
+    inside && /^[A-Za-z0-9+\/=]+$/  { next }
+    !inside && /^[[:space:]]*$/     { next }
+    { bad = 1 }
+    END { exit (bad || inside || blocks == 0) ? 1 : 0 }
+  ' "$1"
+}
+if hits=$(cd "$TREE" && find . -type f -name '*.pem' | sed 's|^\./||' | while IFS= read -r pem; do
+    pem_is_certificates_only "$pem" || printf '%s\n' "$pem"
+  done); [ -n "$hits" ]; then
+  echo "export-public: .pem-Datei im Export, die nicht nur aus Zertifikaten besteht:" >&2
   printf '%s\n' "$hits" | sed 's/^/  /' >&2
   problems=1
 fi

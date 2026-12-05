@@ -66,8 +66,9 @@ class SearchFlowTest {
         val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
-            override suspend fun search(query: String) = if (query == "Am Hof 1") listOf(amHofNorth, amHofPorz) else listOf(station, platform, building)
+            override val mapStyle = PLAIN_MAP_STYLE
+            override suspend fun search(query: String) =
+                if (query == "Am Hof 1") listOf(amHofNorth, amHofPorz) else listOf(station, platform, building)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination
                 return BicycleRoute(listOf(start, destination), 27_400.0, 5_700.0)
@@ -134,7 +135,7 @@ class SearchFlowTest {
         val asked = Collections.synchronizedList(mutableListOf<Pair<String, MapPoint?>>())
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = search(query, null)
             override suspend fun search(query: String, near: MapPoint?): List<Place> {
                 asked += query to near
@@ -147,7 +148,8 @@ class SearchFlowTest {
                     emptyList()
                 }
             }
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -192,7 +194,7 @@ class SearchFlowTest {
         val asked = Collections.synchronizedList(mutableListOf<String>())
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = if (query == "Am Hof 1") listOf(address) else listOf(bakery, closed)
             override suspend fun place(name: String, point: MapPoint): Place? {
                 asked += name
@@ -392,7 +394,8 @@ class SearchFlowTest {
                 {"id":"poi","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#c25e14"}}]}"""
             override suspend fun search(query: String) = if (query == "Dom") listOf(dom, pharmacy) else emptyList()
             override suspend fun place(name: String, point: MapPoint) = dom.takeIf { name == dom.name }
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         fun field() = compose.onNodeWithTag("destinationField").fetchSemanticsNode()
             .config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
@@ -455,9 +458,10 @@ class SearchFlowTest {
         val bonn = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973), station = true)
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(dom, bonn)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         val neumarkt = LocationOutcome.Fix(MapPoint(50.9359, 6.9476), 5f, approximate = false)
         fun searchDom() {
@@ -516,9 +520,10 @@ class SearchFlowTest {
         val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.9413, 6.9583))
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(dom)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         val store = PreferencesDestinationStore(application)
         store.save(SavedDestinations(favorites = listOf(Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hbf", station = true))))
@@ -572,9 +577,10 @@ class SearchFlowTest {
             Place("Bäckerei Kraus", "Zentrum, Bonn", "Bäckerei", MapPoint(50.7340, 7.0990), details = PlaceDetails(openingHours = "24/7"))
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(bakery)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -626,9 +632,10 @@ class SearchFlowTest {
         val bakery = Place("Bäckerei Kraus", "Zentrum, Bonn", "Bäckerei", MapPoint(50.7340, 7.0990))
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(bakery)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {

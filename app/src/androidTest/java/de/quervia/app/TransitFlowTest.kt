@@ -187,9 +187,10 @@ class TransitFlowTest {
                 rentalRequests += time
                 return rental ?: throw PlanningException(NO_RENTAL_SERVICE)
             }
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = if (query.startsWith("Bonn")) listOf(bonn) else listOf(zoo)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
             override suspend fun transitConnections(
                 start: MapPoint,
                 destination: MapPoint,
@@ -507,9 +508,10 @@ class TransitFlowTest {
         )
         application.testClock = { now }
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = if (query.startsWith("Bonn")) listOf(bonn) else listOf(zoo)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
             override suspend fun dataStatus() = DataStatus(false, "r1", null, null, null, null, regionalOnly = true)
             override suspend fun transitConnections(
                 start: Endpoint,

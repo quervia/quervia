@@ -21,7 +21,8 @@ import org.junit.Test
 
 /** The head, the row below it and the rider's dot on the line band while a connection is accompanied. */
 class TransitGuidanceHeadTest {
-    private fun at(hour: Int, minute: Int, second: Int = 0): Instant = LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
+    private fun at(hour: Int, minute: Int, second: Int = 0): Instant =
+        LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
     private val home = MapPoint(50.9060, 6.9440)
     private val a = MapPoint(50.9050, 6.9440)
     private val b = MapPoint(50.9510, 6.9594)

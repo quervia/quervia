@@ -12,7 +12,8 @@ class CorridorTest {
     // About 7 km north in 30 m steps, like a real route with many points.
     private val route = (0..233).map { MapPoint(50.9300 + it * 30 / 110_574.0, 6.9300) }
 
-    private fun inside(point: MapPoint, box: List<MapPoint>) = point.latitude in box[0].latitude..box[2].latitude && point.longitude in box[0].longitude..box[2].longitude
+    private fun inside(point: MapPoint, box: List<MapPoint>) =
+        point.latitude in box[0].latitude..box[2].latitude && point.longitude in box[0].longitude..box[2].longitude
 
     @Test fun everyPointOfTheRouteAndItsSurroundingsLieInABox() {
         val boxes = corridor(route)

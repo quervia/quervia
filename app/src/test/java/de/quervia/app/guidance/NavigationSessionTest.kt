@@ -345,7 +345,8 @@ class NavigationSessionTest {
     }
 
     // A connection with a transfer at Ebertplatz, from the tram 12 to the Stadtbahn 18.
-    private fun at(hour: Int, minute: Int, second: Int = 0) = LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
+    private fun at(hour: Int, minute: Int, second: Int = 0) =
+        LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
     private val home = MapPoint(50.9060, 6.9440)
     private val a = MapPoint(50.9050, 6.9440)
     private val b = MapPoint(50.9510, 6.9594)

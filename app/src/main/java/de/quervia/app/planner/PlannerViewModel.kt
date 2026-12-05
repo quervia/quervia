@@ -258,7 +258,8 @@ internal data class PlannerState(
     fun error(mode: TravelMode) = if (mode == TravelMode.TRANSIT) transitError else routeAnswer(mode)?.error
 
     /** What the field for [mode] in the switch shows: the duration once its answer is there. */
-    fun seconds(mode: TravelMode): Double? = routeAnswer(mode)?.route?.seconds ?: transitSeconds?.takeIf { mode == TravelMode.TRANSIT }?.toDouble()
+    fun seconds(mode: TravelMode): Double? =
+        routeAnswer(mode)?.route?.seconds ?: transitSeconds?.takeIf { mode == TravelMode.TRANSIT }?.toDouble()
 
     /** Start and destination are both chosen: the planning shows its header and the answers. */
     val complete get() = start != null && destination != null
@@ -348,7 +349,8 @@ internal data class PlannerState(
     val openConnection get() = expanded?.let(::connectionAt)
 
     /** The connection the map strip above the list draws: the opened one, else the one last tapped, else the first that runs. */
-    val shownConnection get() = openConnection ?: picked?.takeIf { it in connections.orEmpty() || it == suggestion || it == rentalSuggestion }
+    val shownConnection get() = openConnection
+        ?: picked?.takeIf { it in connections.orEmpty() || it == suggestion || it == rentalSuggestion }
         ?: connections?.firstOrNull { !it.cancelled }
 
     /**
@@ -373,7 +375,8 @@ internal data class PlannerState(
     }
 
     /** Where the drawn connection's rides are boarded and left, and its transfers; none for bicycle and car. */
-    val mapStops: List<MapStop> get() = if (mode != TravelMode.TRANSIT) emptyList() else (navigation?.connection ?: shownConnection)?.mapStops().orEmpty()
+    val mapStops: List<MapStop> get() =
+        if (mode != TravelMode.TRANSIT) emptyList() else (navigation?.connection ?: shownConnection)?.mapStops().orEmpty()
 
     fun noConnectionProblem() = PlanningProblem(noConnection, Recovery.CHANGE_TIME)
 
@@ -384,7 +387,8 @@ internal data class PlannerState(
     /** Only the transit answer goes, e.g. for a new time: the bicycle and car routes still fit. */
     fun clearedTransit() = copy(
         connections = null, transitSeconds = null, transitLoading = false, transitError = null, bikeAndRide = null, rental = null,
-        bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, picked = null, paging = null, pageNotice = null
+        bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, picked = null, paging = null,
+        pageNotice = null
     )
 
     fun withRoute(mode: TravelMode, answer: RouteAnswer) = if (mode == TravelMode.CAR) copy(car = answer) else copy(bicycle = answer)
@@ -775,9 +779,14 @@ internal class PlannerViewModel(
     private fun locationUnavailable(outcome: LocationOutcome) {
         locationRequest.cancel()
         val notice = when (outcome) {
-            LocationOutcome.Disabled -> "Standort ist auf dem Gerät ausgeschaltet. Einschalten und erneut versuchen – oder Start suchen bzw. auf der Karte antippen."
-            LocationOutcome.NoFix -> "Aktueller Standort gerade nicht ermittelbar. Erneut versuchen – oder Start suchen bzw. auf der Karte antippen."
-            else -> "Standort nicht freigegeben. Start suchen oder auf der Karte antippen – die Planung funktioniert auch ohne Standort. Freigabe ist jederzeit in den Android-Einstellungen der App änderbar."
+            LocationOutcome.Disabled ->
+                "Standort ist auf dem Gerät ausgeschaltet. Einschalten und erneut versuchen – " +
+                    "oder Start suchen bzw. auf der Karte antippen."
+            LocationOutcome.NoFix ->
+                "Aktueller Standort gerade nicht ermittelbar. Erneut versuchen – oder Start suchen bzw. auf der Karte antippen."
+            else ->
+                "Standort nicht freigegeben. Start suchen oder auf der Karte antippen – die Planung funktioniert auch ohne Standort. " +
+                    "Freigabe ist jederzeit in den Android-Einstellungen der App änderbar."
         }
         val current = state.value
         // Point the next map tap at the start only when there is no start yet; never redirect a pending destination choice.
@@ -849,8 +858,8 @@ internal class PlannerViewModel(
         locationRequest.cancel()
         placeRequest.cancel()
         mutableState.value = state.value.clearedResults().copy(
-            start = null, destination = null, search = null, placeView = null,
-            selection = PointSelection.DESTINATION, locating = false, locationNotice = null, bicycleAtHand = true, searchOpen = false, editing = false
+            start = null, destination = null, search = null, placeView = null, selection = PointSelection.DESTINATION, locating = false,
+            locationNotice = null, bicycleAtHand = true, searchOpen = false, editing = false
         )
     }
 
@@ -891,7 +900,9 @@ internal class PlannerViewModel(
         val notice = when (outcome) {
             LocationOutcome.Disabled -> "Standort ist auf dem Gerät ausgeschaltet. Nach dem Einschalten zeigt die Karte ihn als Punkt."
             LocationOutcome.NoFix -> "Aktueller Standort gerade nicht ermittelbar. Bitte gleich erneut versuchen."
-            else -> "Standort nicht freigegeben. Die Karte zeigt ihn erst nach einer Freigabe, die in den Android-Einstellungen der App jederzeit änderbar ist."
+            else ->
+                "Standort nicht freigegeben. Die Karte zeigt ihn erst nach einer Freigabe, " +
+                    "die in den Android-Einstellungen der App jederzeit änderbar ist."
         }
         mutableState.value = state.value.copy(position = null, locationNotice = notice)
     }
@@ -1157,7 +1168,8 @@ internal class PlannerViewModel(
                 mutableState.value = now.copy(paging = null)
                 return@launch
             }
-            val none = if (direction == PageDirection.EARLIER) "Keine früheren Verbindungen gefunden." else "Keine späteren Verbindungen gefunden."
+            val none =
+                if (direction == PageDirection.EARLIER) "Keine früheren Verbindungen gefunden." else "Keine späteren Verbindungen gefunden."
             result.fold(
                 { page ->
                     val merged = listed.withPage(page.atMostThreeRunning())
@@ -1254,7 +1266,8 @@ internal class PlannerViewModel(
         // never opens the permission dialog by itself. After plan(): a fix known at once sets the start and plans right away, and
         // the planning must not be asked a second time behind it.
         val chosen = state.value
-        if (target == PointSelection.DESTINATION && chosen.start == null && !chosen.locating && location.access() != LocationAccess.NONE) useLocation()
+        val destinationWithoutStart = target == PointSelection.DESTINATION && chosen.start == null && !chosen.locating
+        if (destinationWithoutStart && location.access() != LocationAccess.NONE) useLocation()
     }
 }
 

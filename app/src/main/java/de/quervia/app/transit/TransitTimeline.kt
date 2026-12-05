@@ -101,11 +101,15 @@ internal fun TransitProgress.here(): TimelineHere? = when (val current = stage) 
     is TransitStage.Ride -> {
         val exit = current.ride.to?.name
         val left = if (current.getOffNext) "nächste aussteigen" else "noch ${current.stopsLeft} Halte"
+        val next = if (current.getOffNext) {
+            "nächste Haltestelle aussteigen: ${exit ?: "Ausstieg"}"
+        } else {
+            "noch ${current.stopsLeft} Halte bis ${exit ?: "zum Ausstieg"}"
+        }
         TimelineHere(
             current.leg,
             "Du bist hier · $left",
-            "Aktuell: Fahrt mit ${lineOf(current.ride)}, " +
-                if (current.getOffNext) "nächste Haltestelle aussteigen: ${exit ?: "Ausstieg"}" else "noch ${current.stopsLeft} Halte bis ${exit ?: "zum Ausstieg"}",
+            "Aktuell: Fahrt mit ${lineOf(current.ride)}, $next",
             beforeStop = current.nextStop
         )
     }

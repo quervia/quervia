@@ -10,8 +10,6 @@
     <ID>ComplexCondition:NavigationSession.kt$NavigationSession$replan != null &amp;&amp; !replan.manual &amp;&amp; !replan.switched &amp;&amp; !replan.searching</ID>
     <ID>ComplexCondition:PlannerScreen.kt$!idle &amp;&amp; !searching &amp;&amp; placeView == null &amp;&amp; trip == null</ID>
     <ID>ComplexCondition:PlannerViewModel.kt$PlannerViewModel$current.search?.let { it.target == target &amp;&amp; it.query == text &amp;&amp; !it.loading &amp;&amp; it.error == null } == true</ID>
-    <ID>ComplexCondition:PlannerViewModel.kt$PlannerViewModel$target == PointSelection.DESTINATION &amp;&amp; chosen.start == null &amp;&amp; !chosen.locating &amp;&amp; location.access() != LocationAccess.NONE</ID>
-    <ID>ComplexCondition:PlanningService.kt$HttpPlanningService$route == null || route.points.size &lt; 2 || !route.meters.isFinite() || !route.seconds.isFinite() || route.meters &lt; 0 || route.seconds &lt; 0</ID>
     <ID>ComplexCondition:RouteLink.kt$RouteLink$!address.scheme.equals("https", ignoreCase = true) || !address.host.equals(HOST, ignoreCase = true) || address.port != -1 || address.rawUserInfo != null || address.rawQuery != null || address.rawPath != PATH</ID>
     <ID>ComplexCondition:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$node.isVisibleToUser &amp;&amp; (node.contentDescription?.toString() == label || node.text?.toString() == label) &amp;&amp; (!selected || node.isSelected || node.parent?.isSelected == true)</ID>
     <ID>ComplexCondition:RouteMap.kt$cover == null || turned || width &lt;= 0f || cover.top + cover.bottom &gt;= height</ID>
@@ -40,7 +38,6 @@
     <ID>CyclomaticComplexMethod:PlannerScreen.kt$@Composable internal fun PlannerScreen( state: PlannerState, style: String, model: PlannerViewModel, useLocation: () -&gt; Unit, centerOnPosition: () -&gt; Unit, navigate: (Int?) -&gt; Unit, settings: () -&gt; Unit )</ID>
     <ID>CyclomaticComplexMethod:PlannerViewModel.kt$PlannerViewModel$fun loadMore(direction: PageDirection)</ID>
     <ID>CyclomaticComplexMethod:PlanningService.kt$HttpPlanningService$private suspend fun connections( start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access, regionalOnly: Boolean ): List&lt;TransitConnection&gt;</ID>
-    <ID>CyclomaticComplexMethod:PlanningService.kt$HttpPlanningService$private suspend fun route(start: MapPoint, destination: MapPoint, car: Boolean): BicycleRoute</ID>
     <ID>CyclomaticComplexMethod:PlanningService.kt$internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException</ID>
     <ID>CyclomaticComplexMethod:ReplanPanel.kt$@Composable internal fun ReplanPanel( shown: GuidanceMessage.Replan, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismiss: () -&gt; Unit, searchAgain: () -&gt; Unit, compact: Boolean = false )</ID>
     <ID>CyclomaticComplexMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
@@ -99,7 +96,7 @@
     <ID>LongMethod:OwnPositionFlowTest.kt$OwnPositionFlowTest$@Test fun theOwnPositionAsStartLiesWholeOnTheMapWithItsHaloAndItsAccuracy()</ID>
     <ID>LongMethod:PlaceSheet.kt$@Composable internal fun PlaceSheet( view: PlaceView, now: ZonedDateTime, here: MapPoint?, favorite: Boolean, use: () -&gt; Unit, toggleFavorite: () -&gt; Unit, column: Boolean = false, modifier: Modifier = Modifier )</ID>
     <ID>LongMethod:PlannerScreen.kt$@Composable internal fun PlannerScreen( state: PlannerState, style: String, model: PlannerViewModel, useLocation: () -&gt; Unit, centerOnPosition: () -&gt; Unit, navigate: (Int?) -&gt; Unit, settings: () -&gt; Unit )</ID>
-    <ID>LongMethod:PlannerViewModelTest.kt$PlannerViewModelTest$@Test fun `back closes the hits, the saved destinations, the place and the route in turn and leaves the app only from the start screen`()</ID>
+    <ID>LongMethod:PlannerViewModelTest.kt$PlannerViewModelTest$@Test fun `back closes hits, saved destinations, place and route in turn and leaves the app only from the start screen`()</ID>
     <ID>LongMethod:ReplanPanel.kt$@Composable internal fun ReplanPanel( shown: GuidanceMessage.Replan, replan: () -&gt; Unit, adopt: (TransitConnection) -&gt; Unit, dismiss: () -&gt; Unit, searchAgain: () -&gt; Unit, compact: Boolean = false )</ID>
     <ID>LongMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
     <ID>LongMethod:RoutePanel.kt$@Composable internal fun RoutePanel( state: PlannerState, choosing: Boolean, model: PlannerViewModel, navigate: (Int?) -&gt; Unit, changeTime: () -&gt; Unit, edit: () -&gt; Unit, settings: () -&gt; Unit, top: (@Composable () -&gt; Unit)? = null, arrivalInLine: Boolean = false, scroll: ScrollState = rememberScrollState(), column: Boolean = false, modifier: Modifier = Modifier )</ID>
@@ -327,27 +324,8 @@
     <ID>MagicNumber:WorldStyle.kt$14</ID>
     <ID>MagicNumber:WorldStyle.kt$8</ID>
     <ID>MatchingDeclarationName:PoiSymbols.kt$PoiKind</ID>
-    <ID>MaxLineLength:AccessibilityFlowTest.kt$AccessibilityFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:AccessibilityFlowTest.kt$AccessibilityFlowTest.&lt;no name provided&gt;$override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean)</ID>
-    <ID>MaxLineLength:AccessibilityFlowTest.kt$AccessibilityFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:Announcer.kt$Announcer$val then = progress.then?.takeIf { (progress.thenAfterMeters ?: Double.MAX_VALUE) &lt;= pace.thenWithin &amp;&amp; it.turn != Turn.CONTINUE }</ID>
     <ID>MaxLineLength:AnnouncerTest.kt$AnnouncerTest$"Navigation gestartet. In 8 Kilometern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg."</ID>
-    <ID>MaxLineLength:BicycleFlowTest.kt$"Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}".takeIf { switch.bottom &gt; barTop.get() + 1f }</ID>
     <ID>MaxLineLength:BicycleFlowTest.kt$// For a failure message: where the middle was read and what lies 4 dp around it, to tell a misplaced read from a wrong colour.</ID>
-    <ID>MaxLineLength:BicycleFlowTest.kt$BicycleFlowTest$it.requestedOrientation = if (side) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT</ID>
-    <ID>MaxLineLength:BicycleFlowTest.kt$BicycleFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:BicycleFlowTest.kt$BicycleFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:BicycleFlowTest.kt$fun at(dx: Int, dy: Int)</ID>
-    <ID>MaxLineLength:BicycleFlowTest.kt$val</ID>
-    <ID>MaxLineLength:CarNavigationTest.kt$CarNavigationTest$Turn.SLIGHT_LEFT to Maneuver.TYPE_TURN_SLIGHT_LEFT</ID>
-    <ID>MaxLineLength:CarNavigationTest.kt$CarNavigationTest$Turn.SLIGHT_RIGHT to Maneuver.TYPE_TURN_SLIGHT_RIGHT</ID>
-    <ID>MaxLineLength:CarScreens.kt$SearchCarScreen$message</ID>
-    <ID>MaxLineLength:CorridorTest.kt$CorridorTest$private fun inside(point: MapPoint, box: List&lt;MapPoint&gt;)</ID>
-    <ID>MaxLineLength:CoverageTextTest.kt$CoverageTextTest$)</ID>
-    <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest$private fun mapReady()</ID>
-    <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest$private fun waitFor(tag: String, timeout: Long = 5_000)</ID>
-    <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest.&lt;no name provided&gt;$override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean)</ID>
-    <ID>MaxLineLength:FailureFlowTest.kt$FailureFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
     <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$ {</ID>
     <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"""{"maintenance": false, "realtime": true, "release": {"id": "r", "transitAttribution": "Fahrplandaten: gtfs.de", "timetable": {}}}"""</ID>
     <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"Das Ziel liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher Rad + ÖPNV planen kann. Ziel im Planungsgebiet suchen oder auf der Karte antippen."</ID>
@@ -355,124 +333,23 @@
     <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"Mit dem Rad direkt bist du schneller am Ziel (7 Min., 2,1 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen."</ID>
     <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$planningAreas</ID>
     <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$steps</ID>
-    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$val body = """{"schedule": "%s", "connections": [{"departure": 1795209600000, "arrival": 1795210200000, "legs": [${legs.joinToString()}]}]}"""</ID>
-    <ID>MaxLineLength:Glyphs.kt$Glyphs$private fun fill(name: String, path: String)</ID>
-    <ID>MaxLineLength:GuidanceView.kt$GuidanceTop.Stage$data</ID>
-    <ID>MaxLineLength:GuidanceViewTest.kt$GuidanceViewTest$private fun at(hour: Int, minute: Int, second: Int = 0): Instant</ID>
-    <ID>MaxLineLength:GuidanceViewTest.kt$GuidanceViewTest$private fun view(navigation: Navigation, now: Instant, muted: Boolean = false, notificationsOff: Boolean = false)</ID>
-    <ID>MaxLineLength:LiveCardTest.kt$LiveCardTest$private fun at(hour: Int, minute: Int, second: Int = 0): Instant</ID>
-    <ID>MaxLineLength:LocationFlowTest.kt$LocationFlowTest$private fun waitForMap()</ID>
-    <ID>MaxLineLength:LocationFlowTest.kt$LocationFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
     <ID>MaxLineLength:LocationSource.kt$LocationSource$/** The device's last position from the last [LAST_KNOWN_MS], without asking for a new one; only a hint, e.g. for nearby search results. */</ID>
     <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$// The accuracy goes before the start is cut, and a cut start ends in "…" right before " · ", with no gap (photo at 1.3).</ID>
-    <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$private</ID>
-    <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:Navigation.kt$Navigator$private fun unproject(q: Pair&lt;Double, Double&gt;)</ID>
-    <ID>MaxLineLength:Navigation.kt$Turn</ID>
-    <ID>MaxLineLength:Navigation.kt$internal</ID>
     <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest$"Navigation gestartet. In 400 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg."</ID>
-    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest$automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }</ID>
-    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest$private fun ongoing(): Notification?</ID>
-    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest.&lt;no name provided&gt;$override suspend fun dataStatus()</ID>
-    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:NavigationFlowTest.kt$it.requestedOrientation = if (across) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT</ID>
-    <ID>MaxLineLength:NavigationService.kt$NavigationService.Companion$private</ID>
     <ID>MaxLineLength:NavigationSession.kt$NavigationSession$*</ID>
-    <ID>MaxLineLength:NavigationSession.kt$NavigationSession$notice = "Standort nicht freigegeben – ohne Standort kann die App nicht führen. Freigabe in den Android-Einstellungen der App."</ID>
-    <ID>MaxLineLength:NavigationSession.kt$private const val APPROXIMATE_NAVIGATION = "Nur ungefährer Standort freigegeben – die Hinweise können springen. Für genaue Führung in den Android-Einstellungen „Genauer Standort“ erlauben."</ID>
-    <ID>MaxLineLength:NavigationSessionTest.kt$NavigationSessionTest$private</ID>
     <ID>MaxLineLength:OpeningHours.kt$*</ID>
-    <ID>MaxLineLength:OpeningHoursTest.kt$OpeningHoursTest$private</ID>
-    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest$fun</ID>
-    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest$private</ID>
-    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest$tight.isNotEmpty() -&gt; "Rand zu knapp: ${tight.mapValues { (it.value / dp).toInt() }} dp, Radius ${(radiusY / dp).toInt()} dp"</ID>
-    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest.&lt;no name provided&gt;$override fun fixes(): Flow&lt;LocationOutcome&gt;</ID>
-    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:OwnPositionFlowTest.kt$OwnPositionFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:OwnServicesOnlyTest.kt$OwnServicesOnlyTest$private fun shell(command: String)</ID>
-    <ID>MaxLineLength:PlaceKinds.kt$"bakery" to "Bäckerei"</ID>
-    <ID>MaxLineLength:PlaceKinds.kt$"books" to "Buchhandlung"</ID>
-    <ID>MaxLineLength:PlaceKinds.kt$"chemist" to "Drogerie"</ID>
-    <ID>MaxLineLength:PlaceKinds.kt$"fast_food" to "Imbiss"</ID>
-    <ID>MaxLineLength:PlaceKinds.kt$"man_made" to "Bauwerk"</ID>
-    <ID>MaxLineLength:PlaceKinds.kt$"university" to "Universität"</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerState$bikeAndRideLoading = false</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerState$fun</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerState$val</ID>
     <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$/** A new time keeps start and destination and asks only transit again; old connections disappear at once and a late answer is dropped. */</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$LocationOutcome.Disabled -&gt; "Standort ist auf dem Gerät ausgeschaltet. Einschalten und erneut versuchen – oder Start suchen bzw. auf der Karte antippen."</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$LocationOutcome.NoFix -&gt; "Aktueller Standort gerade nicht ermittelbar. Erneut versuchen – oder Start suchen bzw. auf der Karte antippen."</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$else -&gt; "Standort nicht freigegeben. Die Karte zeigt ihn erst nach einer Freigabe, die in den Android-Einstellungen der App jederzeit änderbar ist."</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$else -&gt; "Standort nicht freigegeben. Start suchen oder auf der Karte antippen – die Planung funktioniert auch ohne Standort. Freigabe ist jederzeit in den Android-Einstellungen der App änderbar."</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$if (target == PointSelection.DESTINATION &amp;&amp; chosen.start == null &amp;&amp; !chosen.locating &amp;&amp; location.access() != LocationAccess.NONE) useLocation()</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$selection = PointSelection.DESTINATION</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$val none = if (direction == PageDirection.EARLIER) "Keine früheren Verbindungen gefunden." else "Keine späteren Verbindungen gefunden."</ID>
     <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest$"Mit dem Rad direkt bist du schneller am Ziel (7 Min., 2,1 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen."</ID>
-    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest$@Test</ID>
-    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest$private fun at(hour: Int, minute: Int, plusDays: Long = 0): Instant</ID>
-    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest.FakeLocation$private</ID>
-    <ID>MaxLineLength:PlanningService.kt$HttpPlanningService$if</ID>
     <ID>MaxLineLength:PlanningService.kt$PlanningService$/** As above; a service that knows stations is told which endpoint is one. [regionalOnly] leaves out what a Deutschlandticket does not cover. */</ID>
-    <ID>MaxLineLength:PlanningService.kt$fun text(key: String, limit: Int)</ID>
-    <ID>MaxLineLength:PlanningService.kt$internal</ID>
-    <ID>MaxLineLength:PlanningService.kt$private</ID>
-    <ID>MaxLineLength:PlanningService.kt$return "Zu viele Anfragen in kurzer Zeit – der eigene Dienst bremst kurz, damit er für alle erreichbar bleibt. Eingaben bleiben erhalten, bitte $wait erneut versuchen."</ID>
-    <ID>MaxLineLength:RouteFramingTest.kt$RouteFramingTest$private fun framing(vararg points: Pair&lt;Float, Float&gt;, zoomedIn: Boolean = false)</ID>
     <ID>MaxLineLength:RouteLink.kt$RouteLink$/** The route of an opened [link], or null when it is no route link or names no valid destination; a broken start only drops the start. */</ID>
-    <ID>MaxLineLength:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&amp;fromName=K%C3%B6ln+Hbf&amp;fromStation=1&amp;to=50.9413%2C6.9583&amp;toName=K%C3%B6lner+Dom&amp;mode=transit"</ID>
-    <ID>MaxLineLength:RouteLinkColdStartTest.kt$RouteLinkColdStartTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:RouteLinkColdStartTest.kt$RouteLinkColdStartTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:RouteLinkFlowTest.kt$RouteLinkFlowTest$private</ID>
-    <ID>MaxLineLength:RouteLinkFlowTest.kt$RouteLinkFlowTest$private fun waitForMap()</ID>
-    <ID>MaxLineLength:RouteLinkFlowTest.kt$RouteLinkFlowTest$private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&amp;fromName=K%C3%B6ln+Hbf&amp;fromStation=1&amp;to=50.9413%2C6.9583&amp;toName=K%C3%B6lner+Dom&amp;mode=transit"</ID>
-    <ID>MaxLineLength:RouteLinkFlowTest.kt$RouteLinkFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:RouteLinkTest.kt$RouteLinkTest$for</ID>
-    <ID>MaxLineLength:RouteMap.kt$fun underNames(layer: org.maplibre.android.style.layers.Layer)</ID>
-    <ID>MaxLineLength:RouteMap.kt$internal</ID>
-    <ID>MaxLineLength:RouteMap.kt$loaded.addOnCameraMoveStartedListener { reason -&gt; if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gesture() }</ID>
-    <ID>MaxLineLength:SavedDestinations.kt$SavedDestinations$fun withRecent(endpoint: Endpoint)</ID>
-    <ID>MaxLineLength:SavedDestinationsFlowTest.kt$SavedDestinationsFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:SearchFlowTest.kt$SearchFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:SearchFlowTest.kt$SearchFlowTest.&lt;no name provided&gt;$override suspend fun search(query: String)</ID>
-    <ID>MaxLineLength:SearchFlowTest.kt$SearchFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
     <ID>MaxLineLength:SharedMapDataTest.kt$"\"stop\":{\"image\":\"$STOP_IMAGE\",\"disc\":\"$STOP_DISC\",\"glyph\":\"$STOP_GLYPH\",\"path\":\"$STOP_PATH\",\"size\":${STOP_SIZE_DP.toInt()}}\n}\n"</ID>
-    <ID>MaxLineLength:StartScreenTest.kt$StartScreenTest$fun texts(node: androidx.compose.ui.semantics.SemanticsNode)</ID>
-    <ID>MaxLineLength:StartScreenTest.kt$StartScreenTest$private fun waitForMap()</ID>
-    <ID>MaxLineLength:StartScreenTest.kt$StartScreenTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:StartScreenTest.kt$StartScreenTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
     <ID>MaxLineLength:Stops.kt$"""\s+(?:(?:Steig|Bussteig|Bstg\.?|Gleis|Bahnsteig|Platform)\s+\S+|[A-Z](?:\d{1,2}[a-z]?)?|\d{1,2}[a-z]?)(?:\s+(?:Ausstieg|Einstieg))?$"""</ID>
     <ID>MaxLineLength:Stops.kt$*</ID>
-    <ID>MaxLineLength:Theme.kt$background = p.ground</ID>
     <ID>MaxLineLength:Transit.kt$"Am $day gibt es $window Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist."</ID>
     <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest$*</ID>
-    <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:TransitGuidance.kt$fun columnHeight(rows: List&lt;Row&gt;, compact: Boolean)</ID>
-    <ID>MaxLineLength:TransitGuidance.kt$internal</ID>
-    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$"„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, ${layout.lineCount} Zeilen, gekürzt in $ellipsized, "</ID>
-    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$SemanticsActions.ScrollBy !in message.config || message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f</ID>
-    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$private fun stop(tag: String, name: String)</ID>
-    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest.&lt;no name provided&gt;$override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""</ID>
-    <ID>MaxLineLength:TransitGuidanceHeadTest.kt$TransitGuidanceHeadTest$private fun at(hour: Int, minute: Int, second: Int = 0): Instant</ID>
     <ID>MaxLineLength:TransitGuide.kt$/** Where the current walk or bicycle ride leads: a rental bicycle, the station to leave it at, the stop of the next ride, or the destination. */</ID>
-    <ID>MaxLineLength:TransitGuide.kt$TransitGuide$if (leg.arrivalDelay == null &amp;&amp; live[i]?.arrivalDelay == null &amp;&amp; tracks[i]?.delay == null) null else (leg.arrivalDelay ?: 0L) + shift</ID>
-    <ID>MaxLineLength:TransitGuide.kt$TransitGuide$private fun distance(a: MapPoint, b: MapPoint)</ID>
-    <ID>MaxLineLength:TransitGuide.kt$TransitStage.Ride$data</ID>
     <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$"Mit dem Leihrad zur Station Zollstockgürtel/Höninger Weg. Rad dort zurückgeben, dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03."</ID>
     <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$"Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48. Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03."</ID>
-    <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$private</ID>
-    <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$private fun at(hour: Int, minute: Int, second: Int = 0): Instant</ID>
-    <ID>MaxLineLength:TransitTimeline.kt$if (current.getOffNext) "nächste Haltestelle aussteigen: ${exit ?: "Ausstieg"}" else "noch ${current.stopsLeft} Halte bis ${exit ?: "zum Ausstieg"}"</ID>
-    <ID>MaxLineLength:TripView.kt$val headScrolls = headScrolls ?: (config.screenWidthDp &gt; config.screenHeightDp || androidx.compose.ui.platform.LocalDensity.current.fontScale &gt; 1.15f)</ID>
-    <ID>MaxLineLength:WebThemeTest.kt$WebThemeTest$"line" to p.line</ID>
-    <ID>MaxLineLength:WebThemeTest.kt$WebThemeTest$private</ID>
-    <ID>MaxLineLength:WorldMapTest.kt$WorldMapTest$private fun latinName(feature: Feature)</ID>
-    <ID>MaxLineLength:WorldMapTest.kt$WorldMapTest$val firstName = map.style!!.layers.indexOfFirst { it is org.maplibre.android.style.layers.SymbolLayer &amp;&amp; it.id in worldNames }</ID>
-    <ID>MaxLineLength:WorldMapTest.kt$WorldMapTest.&lt;no name provided&gt;$override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint)</ID>
-    <ID>MaxLineLength:WorldStyle.kt$fun anyWord(words: List&lt;String&gt;)</ID>
     <ID>MaxLineLength:WorldStyle.kt$text-size</ID>
     <ID>NestedBlockDepth:Announcer.kt$internal fun spokenDistance(meters: Double): String</ID>
     <ID>NestedBlockDepth:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>

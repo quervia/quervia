@@ -59,7 +59,7 @@ class BicycleFlowTest {
     @Test fun chooseTwoMapPointsAndReadBicycleRoute() {
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = emptyList<Place>()
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination
@@ -118,9 +118,10 @@ class BicycleFlowTest {
         val zoo = Place("Kölner Zoo", "Riehl, Köln", "Zoo", MapPoint(50.9588, 6.9773))
         val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = if (query.startsWith("Bonn")) listOf(bonn) else listOf(zoo)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -145,7 +146,8 @@ class BicycleFlowTest {
             scenario.onActivity { across.set(it.window.decorView.width > it.window.decorView.height) }
             for (side in listOf(!across.get(), across.get())) {
                 scenario.onActivity {
-                    it.requestedOrientation = if (side) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    it.requestedOrientation =
+                        if (side) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
                 compose.waitUntil(10_000) {
                     val size = AtomicReference<IntArray>()
@@ -164,6 +166,10 @@ class BicycleFlowTest {
         }
     }
 }
+
+/** Map style for test services: background only, so no tile server is needed. */
+internal const val PLAIN_MAP_STYLE =
+    """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
 
 // Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
@@ -219,8 +225,10 @@ internal fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLi
                     val y = screen.y.toInt().coerceIn(0, bitmap.height - 1)
                     // For a failure message: where the middle was read and what lies 4 dp around it, to tell a misplaced read from a wrong colour.
                     val step = (4 * activity.resources.displayMetrics.density).toInt()
-                    fun at(dx: Int, dy: Int) = hex(bitmap.getPixel((x + dx).coerceIn(0, bitmap.width - 1), (y + dy).coerceIn(0, bitmap.height - 1)))
-                    val where = "bei (${screen.x}, ${screen.y}) in Karte ${view.width}x${view.height}, Bild ${bitmap.width}x${bitmap.height}, " +
+                    fun at(dx: Int, dy: Int) =
+                        hex(bitmap.getPixel((x + dx).coerceIn(0, bitmap.width - 1), (y + dy).coerceIn(0, bitmap.height - 1)))
+                    val where = "bei (${screen.x}, ${screen.y}) in Karte ${view.width}x${view.height}, " +
+                        "Bild ${bitmap.width}x${bitmap.height}, " +
                         "4 dp oben ${at(0, -step)} unten ${at(0, step)} links ${at(-step, 0)} rechts ${at(step, 0)}"
                     DrawnEndpoint(
                         feature.getStringProperty("kind"),
@@ -362,7 +370,8 @@ internal fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScena
             "Tafel $panel nicht in der Spalte $column".takeIf { panel.left < column.left - 1f || panel.right > column.right + 1f },
             "Umschalter $switch nicht in der Spalte $column".takeIf { switch.left < column.left - 1f || switch.right > column.right + 1f },
             "Tafel endet bei ${panel.bottom}, Umschalter beginnt bei ${switch.top}".takeIf { panel.bottom > switch.top + 1f },
-            "Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}".takeIf { switch.bottom > barTop.get() + 1f }
+            "Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}"
+                .takeIf { switch.bottom > barTop.get() + 1f }
         ) + controls.mapNotNull { (name, area) ->
             "$name $area nicht ganz auf der Karte $map über der Leiste ${barTop.get()}"
                 .takeIf { area.left < map.left - 1f || area.right > map.right + 1f || area.bottom > minOf(map.bottom, barTop.get()) + 1f }
@@ -373,7 +382,8 @@ internal fun ComposeTestRule.assertPanelRestsOnTheSwitch(scenario: ActivityScena
     val problems = listOfNotNull(
         "Karte endet bei ${map.bottom}, Tafel beginnt bei ${panel.top}".takeIf { map.bottom > panel.top + 1f },
         "Tafel endet bei ${panel.bottom}, Umschalter beginnt bei ${switch.top}".takeIf { panel.bottom > switch.top + 1f },
-        "Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}".takeIf { switch.bottom > barTop.get() + 1f }
+        "Umschalter endet bei ${switch.bottom}, die Navigationsleiste beginnt bei ${barTop.get()}"
+            .takeIf { switch.bottom > barTop.get() + 1f }
     ) + controls.mapNotNull { (name, area) ->
         "$name reicht bis ${area.bottom}, unter den Kartenrand ${map.bottom}".takeIf {
             area.bottom > map.bottom + 1f

@@ -9,7 +9,10 @@ class CoverageTextTest {
         search: String? = planningArea,
         bicycle: String? = planningArea,
         transit: String? = planningArea
-    ) = DataStatus(false, "r", null, null, null, null, planningArea = planningArea, searchArea = search, bicycleArea = bicycle, transitArea = transit)
+    ) = DataStatus(
+        false, "r", null, null, null, null,
+        planningArea = planningArea, searchArea = search, bicycleArea = bicycle, transitArea = transit
+    )
 
     @Test fun eachKindOfPlanningIsNamedOnlyAsFarAsTheServiceStatesIt() {
         assertEquals("Karte: ganze Welt. Suche und Routing bisher nur im Planungsgebiet des eigenen Dienstes.", coverageText(null))

@@ -37,8 +37,10 @@ class RouteLinkFlowTest {
     private val transit = Collections.synchronizedList(mutableListOf<Pair<Endpoint, Endpoint>>())
 
     // As written by the website (web/tests/share.spec.ts).
-    private val zooToDom = "https://quervia.de/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle"
-    private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit"
+    private val zooToDom = "https://quervia.de/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo" +
+        "&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle"
+    private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1" +
+        "&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit"
 
     private fun clearStore() = application.getSharedPreferences("destinations", Context.MODE_PRIVATE).edit().clear().commit()
 
@@ -46,7 +48,7 @@ class RouteLinkFlowTest {
         clearStore()
         application.testLocation = NoLocation
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = emptyList<Place>()
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination
@@ -74,9 +76,12 @@ class RouteLinkFlowTest {
     private fun link(address: String) = Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)
 
     /** As a browser or the camera opens a link: from outside, in a new task. */
-    private fun open(address: String) = application.startActivity(link(address).setClass(application, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    private fun open(address: String) =
+        application.startActivity(link(address).setClass(application, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
-    private fun waitForMap() = compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForMap() = compose.waitUntil(15_000) {
+        compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
+    }
 
     @Test fun theSystemHandsRouteLinksToThisApp() {
         // The manifest's filter, which App Links verification (quervia.de/.well-known/assetlinks.json) then makes the default.

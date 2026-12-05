@@ -42,7 +42,8 @@ internal sealed interface TransitStage {
      * On board; [stopsLeft] counts the stops still to come including the one to get off at. [exitSoon]: the stop to get off at
      * is next and close, about half a kilometre or a minute ahead, so it is time to get ready.
      */
-    data class Ride(val leg: Int, val ride: TransitLeg, val stopsLeft: Int, val arrival: Instant, val exitSoon: Boolean = false) : TransitStage {
+    data class Ride(val leg: Int, val ride: TransitLeg, val stopsLeft: Int, val arrival: Instant, val exitSoon: Boolean = false) :
+        TransitStage {
         val getOffNext get() = stopsLeft <= 1
 
         /** Index in [TransitLeg.stops] of the next stop to pass; the size of the list when the stop to get off at is next. */
@@ -180,6 +181,9 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
     private fun times() = legs.indices.map { i ->
         val leg = legs[i]
         val shift = arrivalShift(i)
+        // arrival(i) is the timetable plus the planned delay plus the shift since; known once any of them is.
+        val delayKnown = leg.arrivalDelay != null || live[i]?.arrivalDelay != null || tracks[i]?.delay != null
+        val arrivalDelay = if (delayKnown) (leg.arrivalDelay ?: 0L) + shift else null
         if (leg.onStreet) {
             LegTimes(departure(i), null, arrival(i), null)
         } else {
@@ -187,8 +191,7 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
                 departure(i),
                 live[i]?.departureDelay ?: leg.departureDelay,
                 arrival(i),
-                // arrival(i) is the timetable plus the planned delay plus the shift since; known once any of them is.
-                if (leg.arrivalDelay == null && live[i]?.arrivalDelay == null && tracks[i]?.delay == null) null else (leg.arrivalDelay ?: 0L) + shift,
+                arrivalDelay,
                 leg.stops.map { it.arrival.plusSeconds(shift) }
             )
         }
@@ -359,7 +362,8 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
         return BicycleRoute(leg.points, leg.meters, Duration.between(leg.departure, leg.arrival).seconds.toDouble(), leg.steps)
     }
 
-    private fun distance(a: MapPoint, b: MapPoint) = hypot((a.latitude - b.latitude) * 110_574.0, (a.longitude - b.longitude) * 111_320.0 * cos(Math.toRadians(a.latitude)))
+    private fun distance(a: MapPoint, b: MapPoint) =
+        hypot((a.latitude - b.latitude) * 110_574.0, (a.longitude - b.longitude) * 111_320.0 * cos(Math.toRadians(a.latitude)))
 
     companion object {
         /** Coarser fixes neither move the rider nor end a leg; in a train they are common. */

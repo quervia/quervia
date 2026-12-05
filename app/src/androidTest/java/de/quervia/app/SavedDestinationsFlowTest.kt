@@ -44,7 +44,7 @@ class SavedDestinationsFlowTest {
     @Before fun setUp() {
         clearStore()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(if (query.startsWith("Bonn")) bonn else zoo)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination

@@ -55,7 +55,8 @@ class OwnServicesOnlyTest {
     private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
-    private fun shell(command: String) = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
+    private fun shell(command: String) =
+        ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes() }
 
     /** Without this, tiles cached by an earlier run would be drawn without any request. */
     private fun clearMapCache() {

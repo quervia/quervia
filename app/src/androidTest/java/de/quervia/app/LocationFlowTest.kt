@@ -49,7 +49,7 @@ class LocationFlowTest {
 
     private fun deterministicPlanning() {
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = if (query.startsWith("Am Hof")) listOf(amHof) else listOf(bonnStation)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination
@@ -81,7 +81,9 @@ class LocationFlowTest {
         compose.onNodeWithText("Bahnhof · Zentrum, Bonn").performClick()
     }
 
-    private fun waitForMap() = compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForMap() = compose.waitUntil(15_000) {
+        compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
+    }
 
     @Test fun grantedApproximateLocationStartsTheRouteAndCanBeReplaced() {
         deterministicPlanning()

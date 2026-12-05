@@ -95,7 +95,8 @@ private val WATER_WORDS = listOf("weiher", "see", "teich")
 
 /** Whether a `water_name` feature is a fountain ([FOUNTAIN_WORDS]). */
 internal val FOUNTAIN_FILTER = run {
-    fun anyWord(words: List<String>) = """["any",${words.joinToString(",") { """["in","$it",["downcase",["coalesce",["get","name"],""]]]""" }}]"""
+    fun anyWord(words: List<String>) =
+        """["any",${words.joinToString(",") { """["in","$it",["downcase",["coalesce",["get","name"],""]]]""" }}]"""
     """["all",${anyWord(FOUNTAIN_WORDS)},["!",${anyWord(WATER_WORDS)}]]"""
 }
 

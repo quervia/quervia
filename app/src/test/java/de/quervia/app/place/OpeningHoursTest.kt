@@ -9,7 +9,8 @@ import org.junit.Test
 
 class OpeningHoursTest {
     // Monday, 30 November 2026.
-    private fun at(day: Int, hour: Int, minute: Int = 0) = LocalDateTime.of(2026, 11, 30, 0, 0).plusDays(day.toLong()).withHour(hour).withMinute(minute)
+    private fun at(day: Int, hour: Int, minute: Int = 0) =
+        LocalDateTime.of(2026, 11, 30, 0, 0).plusDays(day.toLong()).withHour(hour).withMinute(minute)
 
     private fun hours(text: String) = OpeningHours.parse(text) ?: throw AssertionError("not readable: $text")
 

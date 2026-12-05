@@ -80,7 +80,9 @@ internal data class TransitReplan(
     val from: ReplanStart? = null
 )
 
-private const val APPROXIMATE_NAVIGATION = "Nur ungefährer Standort freigegeben – die Hinweise können springen. Für genaue Führung in den Android-Einstellungen „Genauer Standort“ erlauben."
+private const val APPROXIMATE_NAVIGATION =
+    "Nur ungefährer Standort freigegeben – die Hinweise können springen. " +
+        "Für genaue Führung in den Android-Einstellungen „Genauer Standort“ erlauben."
 
 /**
  * The one navigation of the process. It lives outside any screen, so it keeps running with the screen off, behind another
@@ -193,7 +195,8 @@ internal class NavigationSession(
                         notice = "Standort ist auf dem Gerät ausgeschaltet. Zum Navigieren einschalten."
                     )
                     LocationOutcome.Denied -> current.copy(
-                        notice = "Standort nicht freigegeben – ohne Standort kann die App nicht führen. Freigabe in den Android-Einstellungen der App."
+                        notice = "Standort nicht freigegeben – ohne Standort kann die App nicht führen. " +
+                            "Freigabe in den Android-Einstellungen der App."
                     )
                     LocationOutcome.NoFix -> current.copy(notice = "Gerade kein Standort. Die Route bleibt sichtbar.")
                 }

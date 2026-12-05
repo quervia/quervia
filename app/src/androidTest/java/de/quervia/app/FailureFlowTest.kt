@@ -95,13 +95,14 @@ class FailureFlowTest {
         bicycle: suspend (MapPoint, MapPoint) -> BicycleRoute
     ) {
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = places(query)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination
                 return bicycle(start, destination)
             }
-            override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean) = connections(time)
+            override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: ZonedDateTime, arriveBy: Boolean) =
+                connections(time)
             override suspend fun dataStatus() = status
         }
     }
@@ -111,7 +112,9 @@ class FailureFlowTest {
         application.testClock = null
     }
 
-    private fun mapReady() = compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    private fun mapReady() = compose.waitUntil(15_000) {
+        compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
+    }
 
     private fun choose(field: String, query: String) {
         compose.onNodeWithTag(field).performTextClearance()
@@ -122,7 +125,9 @@ class FailureFlowTest {
         // A destination hit opens the place view first.
     }
 
-    private fun waitFor(tag: String, timeout: Long = 5_000) = compose.waitUntil(timeout) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(tag: String, timeout: Long = 5_000) = compose.waitUntil(timeout) {
+        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
+    }
 
     @Test fun serverFailureKeepsTheInputsAndARetryPlansTheRoute() {
         val calls = AtomicInteger()

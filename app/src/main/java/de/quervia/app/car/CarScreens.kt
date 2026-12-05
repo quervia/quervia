@@ -182,7 +182,8 @@ internal class SearchCarScreen(
             }
             loading = false
             places = answer.getOrDefault(emptyList())
-            message = answer.exceptionOrNull()?.let { (it as? PlanningException)?.userMessage ?: "Suche gerade nicht möglich. Erneut versuchen." }
+            message = answer.exceptionOrNull()
+                ?.let { (it as? PlanningException)?.userMessage ?: "Suche gerade nicht möglich. Erneut versuchen." }
                 ?: if (places.isEmpty()) "Nichts gefunden für „$query“." else null
             invalidate()
         }

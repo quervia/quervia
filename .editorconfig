@@ -14,8 +14,9 @@ ktlint_function_naming_ignore_when_annotated_with = Composable
 # Kept off: they break short lambdas and conditions over several lines without making them easier to read.
 ktlint_standard_function-literal = disabled
 ktlint_standard_binary-expression-wrapping = disabled
-# Line length is checked by detekt (config/detekt.yml), which has a baseline for long strings and comments of the
-# past; the formatter still wraps code at max_line_length.
-ktlint_standard_max-line-length = disabled
+# Kept on although detekt checks line length too: with this rule off, ktlint's wrapping rules see no line limit and join
+# lines past max_line_length. ktlint skips lines that hold only a comment or a single-line string; detekt checks those, with a
+# baseline. Neither checks lines inside multi-line raw strings.
+ktlint_standard_max-line-length = enabled
 # Wildcard imports only for these DSL-like packages (also in config/detekt.yml, WildcardImport).
 ij_kotlin_packages_to_use_import_on_demand = androidx.compose.foundation.layout.*,androidx.compose.material3.*,androidx.compose.runtime.*,androidx.compose.ui.test.*,kotlinx.coroutines.*,kotlinx.coroutines.test.*,org.junit.Assert.*,org.maplibre.android.style.layers.PropertyFactory.*

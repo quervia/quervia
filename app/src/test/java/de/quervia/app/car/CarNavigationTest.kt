@@ -284,8 +284,9 @@ class CarNavigationTest {
         fun step(turn: Turn, exit: String? = null) = RouteStep(turn, null, start, 0.0, exit = exit)
         val expected = mapOf(
             Turn.DEPART to Maneuver.TYPE_DEPART, Turn.CONTINUE to Maneuver.TYPE_STRAIGHT,
-            Turn.SLIGHT_LEFT to Maneuver.TYPE_TURN_SLIGHT_LEFT, Turn.LEFT to Maneuver.TYPE_TURN_NORMAL_LEFT, Turn.SHARP_LEFT to Maneuver.TYPE_TURN_SHARP_LEFT,
-            Turn.SLIGHT_RIGHT to Maneuver.TYPE_TURN_SLIGHT_RIGHT, Turn.RIGHT to Maneuver.TYPE_TURN_NORMAL_RIGHT, Turn.SHARP_RIGHT to Maneuver.TYPE_TURN_SHARP_RIGHT,
+            Turn.SLIGHT_LEFT to Maneuver.TYPE_TURN_SLIGHT_LEFT, Turn.LEFT to Maneuver.TYPE_TURN_NORMAL_LEFT,
+            Turn.SHARP_LEFT to Maneuver.TYPE_TURN_SHARP_LEFT, Turn.SLIGHT_RIGHT to Maneuver.TYPE_TURN_SLIGHT_RIGHT,
+            Turn.RIGHT to Maneuver.TYPE_TURN_NORMAL_RIGHT, Turn.SHARP_RIGHT to Maneuver.TYPE_TURN_SHARP_RIGHT,
             Turn.UTURN to Maneuver.TYPE_U_TURN_LEFT, Turn.ROUNDABOUT to Maneuver.TYPE_ROUNDABOUT_ENTER_CCW,
             Turn.KEEP_LEFT to Maneuver.TYPE_KEEP_LEFT, Turn.KEEP_RIGHT to Maneuver.TYPE_KEEP_RIGHT, Turn.ARRIVE to Maneuver.TYPE_DESTINATION
         )

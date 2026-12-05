@@ -14,7 +14,8 @@ import org.junit.Test
 
 /** The Live Update card of the navigation notification: chip text and the trip as a bar. */
 class LiveCardTest {
-    private fun at(hour: Int, minute: Int, second: Int = 0): Instant = LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
+    private fun at(hour: Int, minute: Int, second: Int = 0): Instant =
+        LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
     private fun zoned(instant: Instant) = instant.atZone(PlanningZone)
     private val a = MapPoint(50.9050, 6.9440)
     private val b = MapPoint(50.9510, 6.9594)

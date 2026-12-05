@@ -31,7 +31,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RouteLinkColdStartTest {
     private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
-    private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit"
+    private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1" +
+        "&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit"
 
     private fun clearStore() = application.getSharedPreferences("destinations", Context.MODE_PRIVATE).edit().clear().commit()
 
@@ -39,9 +40,10 @@ class RouteLinkColdStartTest {
         clearStore()
         application.testLocation = NoLocation
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = emptyList<Place>()
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
 
             // A found connection: a failure expands the sheet, which brought it back on screen and hid the bug.
             override suspend fun transitConnections(

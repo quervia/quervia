@@ -229,7 +229,9 @@ internal fun RouteMap(
                         override fun onShoveEnd(detector: ShoveGestureDetector) = Unit
                     })
                     // Double tap and quick zoom have no listener of their own.
-                    loaded.addOnCameraMoveStartedListener { reason -> if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gesture() }
+                    loaded.addOnCameraMoveStartedListener { reason ->
+                        if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gesture()
+                    }
                     map = loaded
                 }
             }
@@ -310,7 +312,8 @@ internal fun RouteMap(
             // The route with its stops and transfers lies below the map's names: a name keeps its letters over the route, while
             // start, destination and the own position stay on top of everything and the names move aside for them.
             val names = style.layers.firstOrNull { it is SymbolLayer }?.id
-            fun underNames(layer: org.maplibre.android.style.layers.Layer) = if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
+            fun underNames(layer: org.maplibre.android.style.layers.Layer) =
+                if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
             style.addSource(GeoJsonSource("route", FeatureCollection.fromFeatures(emptyArray<Feature>())))
             // Same source for both modes: rides solid, walking legs of the opened connection dashed. A ride is drawn in its line
             // colour, a light one with a fine edge as its casing; the bicycle and car route in ink.
@@ -740,7 +743,8 @@ internal fun ringZoom(zoom: Double, pixelsPerMeter: Double, freeWidth: Float, fr
 }
 
 /** How many screen pixels a metre takes at [zoom] and [latitude]: MapLibre's tiles are 512 dp at zoom 0, around the equator. */
-internal fun pixelsPerMeter(zoom: Double, latitude: Double, density: Float): Double = density * 512.0 * 2.0.pow(zoom) / (40_075_016.686 * kotlin.math.cos(Math.toRadians(latitude)))
+internal fun pixelsPerMeter(zoom: Double, latitude: Double, density: Float): Double =
+    density * 512.0 * 2.0.pow(zoom) / (40_075_016.686 * kotlin.math.cos(Math.toRadians(latitude)))
 
 /** Room between the ring of five minutes on foot and the edge of the free map. */
 private const val RING_MARGIN_DP = 16f

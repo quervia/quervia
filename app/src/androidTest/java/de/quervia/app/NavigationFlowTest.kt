@@ -5,6 +5,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.pm.ActivityInfo
 import android.graphics.RectF
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -96,9 +97,10 @@ class NavigationFlowTest {
         automation.grantRuntimePermission(application.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
         if (Build.VERSION.SDK_INT >= 33) automation.grantRuntimePermission(application.packageName, Manifest.permission.POST_NOTIFICATIONS)
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(if (query.startsWith("Gottes")) start else end)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = if (planned.getAndIncrement() == 0) route else detour(start, destination)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                if (planned.getAndIncrement() == 0) route else detour(start, destination)
         }
         application.testGuidance = object : Guidance {
             override fun announce(announcement: Announcement, speak: Boolean) {
@@ -198,7 +200,8 @@ class NavigationFlowTest {
         val cars = java.util.concurrent.atomic.AtomicInteger()
         val bicycles = application.testService!!
         application.testService = object : PlanningService by bicycles {
-            override suspend fun dataStatus() = DataStatus(false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland")
+            override suspend fun dataStatus() =
+                DataStatus(false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland")
             override suspend fun carRoute(start: MapPoint, destination: MapPoint) = drive.also { cars.incrementAndGet() }
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -276,7 +279,8 @@ class NavigationFlowTest {
         }
     }
 
-    private fun ongoing(): Notification? = application.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull()?.notification
+    private fun ongoing(): Notification? =
+        application.getSystemService(NotificationManager::class.java).activeNotifications.firstOrNull()?.notification
 
     private fun waitForNotification(title: String) = compose.waitUntil(5_000) {
         ongoing()?.extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.contains(title) == true
@@ -352,7 +356,8 @@ class NavigationFlowTest {
     private fun onLockScreen(text: String): Boolean {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         // Without this flag the instrumentation sees no window but its own, not the lock screen of System UI.
-        automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        automation.serviceInfo =
+            automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
         val end = SystemClock.uptimeMillis() + 10_000
         while (SystemClock.uptimeMillis() < end) {
             val roots = automation.windows.mapNotNull { it.root } + listOfNotNull(automation.rootInActiveWindow)
@@ -718,7 +723,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("stopNavigation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty() }
         } finally {
-            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
             scenario.close()
         }
     }
@@ -731,7 +736,7 @@ class NavigationFlowTest {
 /** Turns the activity across or upright and waits for the recreated map. */
 internal fun androidx.compose.ui.test.junit4.ComposeTestRule.turnTo(scenario: ActivityScenario<MainActivity>, across: Boolean) {
     scenario.onActivity {
-        it.requestedOrientation = if (across) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        it.requestedOrientation = if (across) ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }
     waitUntil(10_000) {
         val size = AtomicReference<IntArray>()

@@ -168,9 +168,10 @@ class TransitGuidanceFlowTest {
             }
         }
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(if (query.startsWith("Bonn")) bonn else zoo)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 6_000.0, 1_200.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 6_000.0, 1_200.0)
             override suspend fun transitConnections(
                 start: MapPoint,
                 destination: MapPoint,
@@ -290,7 +291,8 @@ class TransitGuidanceFlowTest {
             useUnmergedTree = true
         ).fetchSemanticsNodes().isNotEmpty()
     }
-    private fun stop(tag: String, name: String) = compose.onNode(hasTestTag(tag) and hasText(name, substring = true), useUnmergedTree = true)
+    private fun stop(tag: String, name: String) =
+        compose.onNode(hasTestTag(tag) and hasText(name, substring = true), useUnmergedTree = true)
 
     /**
      * The course of the connection opens during guidance above the bar, stays open while the stage changes, and marks
@@ -378,7 +380,8 @@ class TransitGuidanceFlowTest {
     }.single().let { layout ->
         val ellipsized = (0 until layout.lineCount).filter { layout.isLineEllipsized(it) }
         (
-            "„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, ${layout.lineCount} Zeilen, gekürzt in $ellipsized, " +
+            "„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, " +
+                "${layout.lineCount} Zeilen, gekürzt in $ellipsized, " +
                 "zu hoch ${layout.didOverflowHeight}, Zeilenbreiten ${(0 until layout.lineCount).map {
                     layout.getLineRight(
                         it
@@ -736,7 +739,8 @@ class TransitGuidanceFlowTest {
                     val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode()
                     assertTrue(
                         "$scale: Meldung scrollt",
-                        SemanticsActions.ScrollBy !in message.config || message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f
+                        SemanticsActions.ScrollBy !in message.config ||
+                            message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f
                     )
                     // What the rows still show starts below the message, never under the head.
                     compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().forEach { row ->

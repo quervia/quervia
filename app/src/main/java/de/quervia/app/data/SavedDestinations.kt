@@ -25,7 +25,8 @@ internal data class SavedDestinations(val favorites: List<Endpoint> = emptyList(
 
     fun withoutFavorite(endpoint: Endpoint) = copy(favorites = favorites.filterNot { it.point == endpoint.point })
 
-    fun withRecent(endpoint: Endpoint) = copy(recents = (listOf(endpoint) + recents.filterNot { it.point == endpoint.point }).take(MAX_RECENTS))
+    fun withRecent(endpoint: Endpoint) =
+        copy(recents = (listOf(endpoint) + recents.filterNot { it.point == endpoint.point }).take(MAX_RECENTS))
 
     fun withoutRecents() = copy(recents = emptyList())
 }

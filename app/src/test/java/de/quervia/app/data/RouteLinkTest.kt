@@ -54,7 +54,10 @@ class RouteLinkTest {
             SharedRoute(null, dom, TravelMode.BICYCLE),
             RouteLink.parse("https://quervia.de/route#from=95%2C7&fromName=Zu+weit&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom")
         )
-        for (to in listOf("", "to=", "to=50.9413", "to=91%2C7", "to=50%2C181", "to=50.12345678%2C7", "to=1e1%2C7", "to=%E0%A4%A%2C7", "to=50%2C7%2C8")) {
+        val broken = listOf(
+            "", "to=", "to=50.9413", "to=91%2C7", "to=50%2C181", "to=50.12345678%2C7", "to=1e1%2C7", "to=%E0%A4%A%2C7", "to=50%2C7%2C8"
+        )
+        for (to in broken) {
             assertNull(to, RouteLink.parse("https://quervia.de/route#$to"))
         }
     }

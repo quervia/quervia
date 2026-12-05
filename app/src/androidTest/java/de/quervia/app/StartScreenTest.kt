@@ -45,9 +45,10 @@ class StartScreenTest {
     @Before fun setUp() {
         application.getSharedPreferences("destinations", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(zoo)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
         }
     }
 
@@ -79,7 +80,9 @@ class StartScreenTest {
         ) and hasText(name) and hasAnyAncestor(hasTestTag(if (kind == "Favorit") "savedFavorites" else "savedRecents"))
     }
 
-    private fun waitForMap() = compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForMap() = compose.waitUntil(15_000) {
+        compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
+    }
 
     private fun chooseZoo() {
         compose.onNodeWithTag("destinationField").performTextInput("Zoo")
@@ -140,7 +143,8 @@ class StartScreenTest {
             waitForMap()
             assertSearchOnly(saved = true)
             val fields = compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes()
-            fun texts(node: androidx.compose.ui.semantics.SemanticsNode) = node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].map { it.text }
+            fun texts(node: androidx.compose.ui.semantics.SemanticsNode) =
+                node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].map { it.text }
             val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
             val row = compose.onNodeWithTag("savedRow").fetchSemanticsNode().boundsInWindow
             if (compose.besideColumn() == null) {

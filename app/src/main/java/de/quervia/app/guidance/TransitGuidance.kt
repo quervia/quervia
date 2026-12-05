@@ -120,7 +120,8 @@ internal fun TransitProgress.head(walk: NavigationProgress?, now: Instant, desti
 }
 
 /** "in 4 Min." until a departure, "jetzt" in its last minute; never broken within. */
-internal fun untilDeparture(now: Instant, departure: Instant) = Duration.between(now, departure).toMinutes().let { if (it < 1) "jetzt" else "in$NBSP$it${NBSP}Min." }
+internal fun untilDeparture(now: Instant, departure: Instant) =
+    Duration.between(now, departure).toMinutes().let { if (it < 1) "jetzt" else "in$NBSP$it${NBSP}Min." }
 
 /** A no-break space: in the guidance "Gleis 1", "in 6 Min." and "+1 Min." never break within. */
 internal const val NBSP = '\u00A0'
@@ -600,7 +601,8 @@ private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -> Uni
             val name = measurer.measure(row.name, style, constraints = Constraints(maxWidth = nameWidth.coerceAtLeast(1))).size.height
             return maxOf(40.dp.roundToPx(), name + 12.dp.roundToPx(), time?.height ?: 0)
         }
-        fun columnHeight(rows: List<Row>, compact: Boolean) = if (rows.isEmpty()) 0 else rows.sumOf(::rowHeight) + (if (compact) 0 else 16.dp.roundToPx()) + 1.dp.roundToPx()
+        fun columnHeight(rows: List<Row>, compact: Boolean) =
+            if (rows.isEmpty()) 0 else rows.sumOf(::rowHeight) + (if (compact) 0 else 16.dp.roundToPx()) + 1.dp.roundToPx()
         var fit = most
         var chosen = StopFold(false, 0, ahead.size, row = false, exit = false) to false
         search@ while (true) {

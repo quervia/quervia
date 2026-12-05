@@ -198,7 +198,8 @@ class WorldMapTest {
             // The real map from the own endpoint; only the answers to search and planning are fixed.
             override val mapStyle = world.mapStyle
             override suspend fun search(query: String) = listOf(bonn)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
             override suspend fun transitConnections(
                 start: MapPoint,
                 destination: MapPoint,
@@ -253,7 +254,8 @@ class WorldMapTest {
                         // The route lies below every name of the map, so it cuts no letters out of them; start, destination and the own
                         // position with the room they keep lie above all of them.
                         val order = map.style!!.layers.map { it.id }
-                        val firstName = map.style!!.layers.indexOfFirst { it is org.maplibre.android.style.layers.SymbolLayer && it.id in worldNames }
+                        val firstName =
+                            map.style!!.layers.indexOfFirst { it is org.maplibre.android.style.layers.SymbolLayer && it.id in worldNames }
                         for (id in listOf(
                             "route-casing",
                             "bicycle-route",
@@ -433,7 +435,9 @@ class WorldMapTest {
         instrumentation.waitForIdleSync()
     }
 
-    private fun latinName(feature: Feature) = listOf("name:de", "name:latin").firstNotNullOfOrNull { key -> feature.getStringProperty(key)?.takeIf { it.isNotBlank() } }
+    private fun latinName(feature: Feature) = listOf("name:de", "name:latin").firstNotNullOfOrNull { key ->
+        feature.getStringProperty(key)?.takeIf { it.isNotBlank() }
+    }
 
     /** The world source has 512 px vector tiles, so MapLibre covers a camera zoom with tiles of its floor. */
     private fun tileAt(center: LatLng, zoom: Double): Triple<Int, Int, Int> {

@@ -20,7 +20,8 @@ import org.junit.Test
  * notification and Android Auto alike.
  */
 class GuidanceViewTest {
-    private fun at(hour: Int, minute: Int, second: Int = 0): Instant = LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
+    private fun at(hour: Int, minute: Int, second: Int = 0): Instant =
+        LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
     private val a = MapPoint(50.9050, 6.9440)
     private val b = MapPoint(50.9510, 6.9594)
     private val stopA = TransitStop("Zollstockgürtel", "1", "nv:a")
@@ -83,7 +84,8 @@ class GuidanceViewTest {
         metersToNext, then, thenAfter, remaining, remaining / 4, arrived
     )
 
-    private fun view(navigation: Navigation, now: Instant, muted: Boolean = false, notificationsOff: Boolean = false) = guidanceView(navigation, muted, notificationsOff, now)
+    private fun view(navigation: Navigation, now: Instant, muted: Boolean = false, notificationsOff: Boolean = false) =
+        guidanceView(navigation, muted, notificationsOff, now)
 
     @Test fun `a bicycle route says the next turn, what follows and when it arrives by the guidance's clock`() {
         val waiting = view(Navigation(route, "Venloer Straße"), at(12, 0))

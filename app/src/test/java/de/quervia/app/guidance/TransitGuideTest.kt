@@ -18,7 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TransitGuideTest {
-    private fun at(hour: Int, minute: Int, second: Int = 0): Instant = LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
+    private fun at(hour: Int, minute: Int, second: Int = 0): Instant =
+        LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
     private val home = MapPoint(50.9060, 6.9440)
     private val a = MapPoint(50.9050, 6.9440)
     private val b = MapPoint(50.9510, 6.9594)
@@ -385,7 +386,8 @@ class TransitGuideTest {
 
     // Niels' ride on 28.11.2026: RB from Bonn Hbf, off at Köln West, then on foot to the Stadtbahn. Köln Süd is the stop
     // before Köln West. The line runs straight from stop to stop; the train stands a minute at each one.
-    private fun on28(hour: Int, minute: Int, second: Int = 0): Instant = LocalDateTime.of(2026, 11, 28, hour, minute, second).atZone(PlanningZone).toInstant()
+    private fun on28(hour: Int, minute: Int, second: Int = 0): Instant =
+        LocalDateTime.of(2026, 11, 28, hour, minute, second).atZone(PlanningZone).toInstant()
     private val rbLine = listOf(
         MapPoint(50.7320, 7.0973),
         MapPoint(50.7553, 7.0384),

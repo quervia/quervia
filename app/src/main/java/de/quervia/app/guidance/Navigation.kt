@@ -15,7 +15,21 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-internal enum class Turn { DEPART, CONTINUE, SLIGHT_LEFT, LEFT, SHARP_LEFT, SLIGHT_RIGHT, RIGHT, SHARP_RIGHT, UTURN, ROUNDABOUT, KEEP_LEFT, KEEP_RIGHT, ARRIVE }
+internal enum class Turn {
+    DEPART,
+    CONTINUE,
+    SLIGHT_LEFT,
+    LEFT,
+    SHARP_LEFT,
+    SLIGHT_RIGHT,
+    RIGHT,
+    SHARP_RIGHT,
+    UTURN,
+    ROUNDABOUT,
+    KEEP_LEFT,
+    KEEP_RIGHT,
+    ARRIVE
+}
 
 /**
  * One manoeuvre of a route: what to do at [point], then follow [street] for [meters]. By car the step may also name the road
@@ -37,7 +51,8 @@ internal data class RouteStep(
 internal fun RouteStep.onto(): String = street?.let { " auf $it" } ?: (towardsRef ?: ref)?.let { " auf die $it" }.orEmpty()
 
 /** Signs list destinations separated by commas or semicolons; a few are enough to recognise the sign. */
-internal fun RouteStep.destinations(limit: Int): List<String> = towards?.split(',', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(limit).orEmpty()
+internal fun RouteStep.destinations(limit: Int): List<String> =
+    towards?.split(',', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(limit).orEmpty()
 
 /** Motorway interchanges are named as such ("Kreuz Köln-Ost"), every other junction is an exit. */
 internal fun RouteStep.junctionLabel(): String? = junction?.let {
@@ -197,7 +212,8 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
     }
 
     private fun project(p: MapPoint) = (p.longitude - origin.longitude) * metersPerLon to (p.latitude - origin.latitude) * 110_574.0
-    private fun unproject(q: Pair<Double, Double>) = MapPoint(origin.latitude + q.second / 110_574.0, origin.longitude + q.first / metersPerLon)
+    private fun unproject(q: Pair<Double, Double>) =
+        MapPoint(origin.latitude + q.second / 110_574.0, origin.longitude + q.first / metersPerLon)
     private fun dist(a: Pair<Double, Double>, b: Pair<Double, Double>) = hypot(a.first - b.first, a.second - b.second)
 
     private fun meters(a: MapPoint, b: MapPoint): Double {

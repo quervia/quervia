@@ -58,9 +58,10 @@ class OwnPositionFlowTest {
         // by an earlier test must not move the start map's edge.
         application.getSharedPreferences("destinations", android.content.Context.MODE_PRIVATE).edit().clear().commit()
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = emptyList<Place>()
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
     }
 
@@ -118,7 +119,7 @@ class OwnPositionFlowTest {
     private val roughAsked = AtomicInteger()
 
     private fun roughly(place: MapPoint?, answer: kotlinx.coroutines.CompletableDeferred<Unit>? = null) = object : PlanningService {
-        override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+        override val mapStyle = PLAIN_MAP_STYLE
         override suspend fun search(query: String) = emptyList<Place>()
         override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         override suspend fun roughLocation(): MapPoint? {
@@ -148,12 +149,13 @@ class OwnPositionFlowTest {
         compose.waitForIdle()
     }
 
-    private fun cameraAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint, zoom: Double) = camera(scenario, map).let {
-        it.target!!.distanceTo(
-            org.maplibre.android.geometry.LatLng(point.latitude, point.longitude)
-        ) < 20 &&
-            Math.abs(it.zoom - zoom) < .01
-    }
+    private fun cameraAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint, zoom: Double) =
+        camera(scenario, map).let {
+            it.target!!.distanceTo(
+                org.maplibre.android.geometry.LatLng(point.latitude, point.longitude)
+            ) < 20 &&
+                Math.abs(it.zoom - zoom) < .01
+        }
 
     // The map opens where the user is, without a dialog; public places only, no personal position.
     @Test fun withoutAGrantTheMapOpensOnTheCityOfTheConnection() {
@@ -192,7 +194,8 @@ class OwnPositionFlowTest {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = LocationOutcome.NoFix
             override fun lastPosition(maxAgeMs: Long) = dom
-            override fun fixes(): Flow<LocationOutcome> = this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
+            override fun fixes(): Flow<LocationOutcome> =
+                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -272,15 +275,17 @@ class OwnPositionFlowTest {
         // Public square, no personal position.
         val rudolfplatz = Place("Rudolfplatz", "Innenstadt, Köln", "Platz", MapPoint(50.9364, 6.9397))
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(rudolfplatz)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         val fix = LocationOutcome.Fix(neumarkt, 8f, false)
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> = this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
+            override fun fixes(): Flow<LocationOutcome> =
+                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -307,19 +312,22 @@ class OwnPositionFlowTest {
         // Public places, no personal position.
         val bonn = Place("Bonn Hauptbahnhof", "Bonn", "Bahnhof", MapPoint(50.7320, 7.0972))
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(bonn)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
         }
         val fix = LocationOutcome.Fix(neumarkt, 8f, false)
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> = this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
+            override fun fixes(): Flow<LocationOutcome> =
+                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
         }
         val instrumentation = InstrumentationRegistry.getInstrumentation()
-        fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
-            .bufferedReader().use { it.readText() }
+        fun shell(command: String): String =
+            ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
+                .bufferedReader().use { it.readText() }
         // "Night mode: no|yes|auto|custom", restored afterwards whatever the test did in between.
         val designBefore = shell("cmd uimode night").substringAfter(":").trim()
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -402,9 +410,10 @@ class OwnPositionFlowTest {
         val fix = LocationOutcome.Fix(neumarkt, 10f, false)
         application.testClock = { java.time.LocalDateTime.of(2026, 11, 18, 8, 0).atZone(zone) }
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(bonn)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
             override suspend fun transitConnections(
                 start: MapPoint,
                 destination: MapPoint,
@@ -415,7 +424,8 @@ class OwnPositionFlowTest {
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> = this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
+            override fun fixes(): Flow<LocationOutcome> =
+                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -461,15 +471,17 @@ class OwnPositionFlowTest {
         // Public square, no personal position: about 600 m west of the own position.
         val rudolfplatz = Place("Rudolfplatz", "Innenstadt, Köln", "Platz", MapPoint(50.9364, 6.9397))
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(rudolfplatz)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 600.0, 150.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 600.0, 150.0)
         }
         val fix = LocationOutcome.Fix(neumarkt, 60f, false)
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> = this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
+            override fun fixes(): Flow<LocationOutcome> =
+                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -508,14 +520,16 @@ class OwnPositionFlowTest {
                 "Kölner CityTour Haltestelle 4" to MapPoint(neumarkt.latitude - .0012, neumarkt.longitude + .001)
             )
             override suspend fun search(query: String) = listOf(rudolfplatz)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
         }
         val fix = LocationOutcome.Fix(neumarkt, 10f, false)
         // The route to the destination asks for a current fix of its own.
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> = this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
+            override fun fixes(): Flow<LocationOutcome> =
+                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -690,7 +704,8 @@ class OwnPositionFlowTest {
                     } else {
                         "Zoom 14, obwohl der Ring näher passen würde: Rand ${room.mapValues { (it.value / dp).toInt() }} dp"
                     }
-                    tight.isNotEmpty() -> "Rand zu knapp: ${tight.mapValues { (it.value / dp).toInt() }} dp, Radius ${(radiusY / dp).toInt()} dp"
+                    tight.isNotEmpty() ->
+                        "Rand zu knapp: ${tight.mapValues { (it.value / dp).toInt() }} dp, Radius ${(radiusY / dp).toInt()} dp"
                     zoom < 15.0 - .01 && radiusY < shorter / 2 - 48 * dp ->
                         "Ring zu klein: Radius ${(radiusY / dp).toInt()} dp bei kürzerer Seite ${(shorter / dp).toInt()} dp"
                     else -> null

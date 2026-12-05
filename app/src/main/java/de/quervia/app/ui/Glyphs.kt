@@ -110,5 +110,6 @@ internal object Glyphs {
         strokeLineJoin = StrokeJoin.Round
     ).build()
 
-    private fun fill(name: String, path: String) = builder(name).addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black)).build()
+    private fun fill(name: String, path: String) =
+        builder(name).addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black)).build()
 }

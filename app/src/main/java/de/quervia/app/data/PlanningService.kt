@@ -77,7 +77,8 @@ internal data class PlaceDetails(
 
 internal fun placeDetails(json: JSONObject?): PlaceDetails? {
     json ?: return null
-    fun text(key: String, limit: Int) = json.optString(key).trim().takeIf { it.isNotEmpty() && it.length <= limit && it.none(Char::isISOControl) }
+    fun text(key: String, limit: Int) =
+        json.optString(key).trim().takeIf { it.isNotEmpty() && it.length <= limit && it.none(Char::isISOControl) }
     val website = text("website", 255)?.takeIf { url ->
         runCatching {
             URI(url)
@@ -246,52 +247,54 @@ internal fun rateLimited(retryAfter: String?): String {
         seconds < 120 -> "in $seconds Sekunden"
         else -> "in ${(seconds + 59) / 60} Minuten"
     }
-    return "Zu viele Anfragen in kurzer Zeit – der eigene Dienst bremst kurz, damit er für alle erreichbar bleibt. Eingaben bleiben erhalten, bitte $wait erneut versuchen."
+    return "Zu viele Anfragen in kurzer Zeit – der eigene Dienst bremst kurz, damit er für alle erreichbar bleibt. " +
+        "Eingaben bleiben erhalten, bitte $wait erneut versuchen."
 }
 
 /**
  * Reasons the own gateway proves in a 422 answer. Anything it does not state stays [nothing], so a generic failure is
  * never presented as missing coverage or as an outdated timetable.
  */
-internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException = when (answer?.optString("error")) {
-    "outside_area" -> {
-        val points = answer.optJSONArray(
-            "points"
-        )?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
-        val name = answer.optString("area").trim().takeIf { !answer.isNull("area") && it.isNotEmpty() && it.length <= 60 }
-        val area = "außerhalb des Gebiets${name?.let { " $it" }.orEmpty()}, in dem der eigene Dienst bisher $planning kann"
-        when {
-            "start" in points && "destination" in points -> PlanningException(
-                "Start und Ziel liegen $area. Beide im Planungsgebiet suchen oder auf der Karte antippen.",
-                Recovery.CHANGE_START
-            )
-            "start" in points -> PlanningException(
-                "Der Start liegt $area. Start im Planungsgebiet suchen oder auf der Karte antippen.",
-                Recovery.CHANGE_START
-            )
-            "destination" in points -> PlanningException(
-                "Das Ziel liegt $area. Ziel im Planungsgebiet suchen oder auf der Karte antippen.",
-                Recovery.CHANGE_DESTINATION
-            )
-            else -> nothing
+internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException =
+    when (answer?.optString("error")) {
+        "outside_area" -> {
+            val points = answer.optJSONArray(
+                "points"
+            )?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
+            val name = answer.optString("area").trim().takeIf { !answer.isNull("area") && it.isNotEmpty() && it.length <= 60 }
+            val area = "außerhalb des Gebiets${name?.let { " $it" }.orEmpty()}, in dem der eigene Dienst bisher $planning kann"
+            when {
+                "start" in points && "destination" in points -> PlanningException(
+                    "Start und Ziel liegen $area. Beide im Planungsgebiet suchen oder auf der Karte antippen.",
+                    Recovery.CHANGE_START
+                )
+                "start" in points -> PlanningException(
+                    "Der Start liegt $area. Start im Planungsgebiet suchen oder auf der Karte antippen.",
+                    Recovery.CHANGE_START
+                )
+                "destination" in points -> PlanningException(
+                    "Das Ziel liegt $area. Ziel im Planungsgebiet suchen oder auf der Karte antippen.",
+                    Recovery.CHANGE_DESTINATION
+                )
+                else -> nothing
+            }
         }
-    }
-    "outside_schedule" -> {
-        val days = runCatching {
-            val array = answer.getJSONArray("serviceDays")
-            java.time.LocalDate.parse(array.getString(0)) to java.time.LocalDate.parse(array.getString(1))
-        }.getOrNull()?.takeIf { (first, last) -> !last.isBefore(first) }
-        val loaded = days?.let { (first, last) ->
-            " Geladen ist der Fahrplan von ${dayLabel(
-                first,
-                year = true
-            )} bis ${dayLabel(last, year = true)} – bitte eine Zeit in diesem Zeitraum wählen."
+        "outside_schedule" -> {
+            val days = runCatching {
+                val array = answer.getJSONArray("serviceDays")
+                java.time.LocalDate.parse(array.getString(0)) to java.time.LocalDate.parse(array.getString(1))
+            }.getOrNull()?.takeIf { (first, last) -> !last.isBefore(first) }
+            val loaded = days?.let { (first, last) ->
+                " Geladen ist der Fahrplan von ${dayLabel(
+                    first,
+                    year = true
+                )} bis ${dayLabel(last, year = true)} – bitte eine Zeit in diesem Zeitraum wählen."
+            }
+                ?: " Bitte eine andere Zeit wählen."
+            PlanningException("Für diese Zeit liegt kein Sollfahrplan vor.$loaded", Recovery.CHANGE_TIME)
         }
-            ?: " Bitte eine andere Zeit wählen."
-        PlanningException("Für diese Zeit liegt kein Sollfahrplan vor.$loaded", Recovery.CHANGE_TIME)
+        else -> nothing
     }
-    else -> nothing
-}
 
 /** Every connection with the bicycle took longer than cycling the whole way; gateways before it never send this. */
 internal fun cyclingFaster(answer: JSONObject?): PlanningException? {
@@ -388,10 +391,9 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 )?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty()
             )
         }.getOrNull()
-        if (route == null || route.points.size < 2 || !route.meters.isFinite() || !route.seconds.isFinite() || route.meters < 0 || route.seconds < 0) {
-            throw PlanningException("Der Routendienst hat keine gültige Route geliefert. Bitte erneut versuchen.", Recovery.RETRY)
-        }
-        return route
+        return route?.takeIf {
+            it.points.size >= 2 && it.meters.isFinite() && it.seconds.isFinite() && it.meters >= 0 && it.seconds >= 0
+        } ?: throw PlanningException("Der Routendienst hat keine gültige Route geliefert. Bitte erneut versuchen.", Recovery.RETRY)
     }
 
     override suspend fun transitConnections(
@@ -727,4 +729,5 @@ internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
 }.getOrNull()
 
 /** A road number or sign text; long or odd values are left out rather than read aloud. */
-private fun JSONObject.sign(key: String) = if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= 120 }
+private fun JSONObject.sign(key: String) =
+    if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= 120 }

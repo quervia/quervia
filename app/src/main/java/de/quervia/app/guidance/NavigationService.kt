@@ -167,6 +167,7 @@ class NavigationService : Service() {
         private const val LAST_WORDS_MS = 8_000L
 
         /** The bar moves in whole percent, so a repost follows the trip and not every fix. */
-        private fun shownOf(text: Pair<String, String>, card: LiveCard) = Triple(text, card.chip, card.progress * 100 / card.max.coerceAtLeast(1))
+        private fun shownOf(text: Pair<String, String>, card: LiveCard) =
+            Triple(text, card.chip, card.progress * 100 / card.max.coerceAtLeast(1))
     }
 }

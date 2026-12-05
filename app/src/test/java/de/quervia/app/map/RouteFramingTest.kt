@@ -8,7 +8,8 @@ import org.junit.Test
 
 /** When the map moves to a route: free map is 1000 x 600 px between the search card and the sheet. */
 class RouteFramingTest {
-    private fun framing(vararg points: Pair<Float, Float>, zoomedIn: Boolean = false) = needsFraming(points.toList(), left = 40f, top = 300f, right = 1040f, bottom = 900f, zoomedIn = zoomedIn)
+    private fun framing(vararg points: Pair<Float, Float>, zoomedIn: Boolean = false) =
+        needsFraming(points.toList(), left = 40f, top = 300f, right = 1040f, bottom = 900f, zoomedIn = zoomedIn)
 
     @Test fun aRouteSqueezedIntoAFewPixelsOfAMapOfTheWholeCountryIsZoomedInTo() {
         // Köln–Bonn on the start view of Germany: all points on free map, but only about 10 px apart.

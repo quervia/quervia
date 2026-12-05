@@ -106,7 +106,7 @@ class ModeSwitchFlowTest {
         application.testLocation = NoLocation
         application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
         application.testService = object : PlanningService {
-            override val mapStyle = """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+            override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun dataStatus() = DataStatus(
                 false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland",
                 regionalOnly = regionalOffered
@@ -474,7 +474,8 @@ class ModeSwitchFlowTest {
     ).trim()
 
     /** Top and bottom of a node in the window, not cut by the scrolling list it stands in. */
-    private fun span(node: androidx.compose.ui.semantics.SemanticsNode) = node.positionInWindow.y to node.positionInWindow.y + node.size.height
+    private fun span(node: androidx.compose.ui.semantics.SemanticsNode) =
+        node.positionInWindow.y to node.positionInWindow.y + node.size.height
 
     /**
      * Across the list leads again. In the column the destination's place has no line of its own: the header says whether it

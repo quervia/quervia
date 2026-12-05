@@ -48,7 +48,8 @@ internal sealed interface GuidanceTop {
      * A stage of a connection: [large] what counts now, [line] below it. With a [ride] the head takes its line's colour and pill,
      * without it shows [symbol]. [spoken] is what TalkBack says for [large] where it needs [line] to make a sentence.
      */
-    data class Stage(val large: String, val line: String, val ride: TransitLeg?, val symbol: StageSymbol?, val spoken: String?) : GuidanceTop
+    data class Stage(val large: String, val line: String, val ride: TransitLeg?, val symbol: StageSymbol?, val spoken: String?) :
+        GuidanceTop
 }
 
 /** The symbol before a stage without a vehicle: on foot, by bicycle, or arrived. */

@@ -85,7 +85,8 @@ internal class Announcer(
         if (progress.metersToNext <= now && done.add(step to Stage.NOW)) {
             done += step to Stage.EARLY
             done += step to Stage.FAR
-            val then = progress.then?.takeIf { (progress.thenAfterMeters ?: Double.MAX_VALUE) <= pace.thenWithin && it.turn != Turn.CONTINUE }
+            val then = progress.then
+                ?.takeIf { (progress.thenAfterMeters ?: Double.MAX_VALUE) <= pace.thenWithin && it.turn != Turn.CONTINUE }
             // Named as "dann …", the following turn needs no heads-up of its own.
             then?.let {
                 done += it to Stage.EARLY

@@ -192,7 +192,8 @@ class GatewayAnswersTest {
         answer("200 OK", """{"maintenance": false, "release": {"id": "r", "timetable": {}}}""")
         assertEquals(true to "Leihräder: nextbike, CC0 1.0", service.dataStatus()!!.let { it.rental to it.rentalAttribution })
         assertEquals(false to null, service.dataStatus()!!.let { it.rental to it.rentalAttribution })
-        fun bicycle(rental: String) = """{"mode": "BICYCLE", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
+        fun bicycle(rental: String) =
+            """{"mode": "BICYCLE", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
              "departure": 1795209120000, "arrival": 1795209480000, "departureDelay": null, "arrivalDelay": null, "cancelled": false,
              "meters": 1900.0, "coordinates": [[6.906, 50.939], [6.958, 50.943]],
              "steps": [{"turn": "DEPART", "street": "Aachener Straße", "at": [6.906, 50.939], "meters": 1900.0}], "stops": [], "rental": $rental}"""
@@ -446,7 +447,8 @@ class GatewayAnswersTest {
 
     @Test fun liveDelaysAndTheLiveStateComeFromTheGatewayAndAreNeverInvented() = runBlocking {
         val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
-        fun leg(mode: String, delays: String) = """{"mode": "$mode", "line": "18", "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
+        fun leg(mode: String, delays: String) =
+            """{"mode": "$mode", "line": "18", "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
             "departure": 1795209600000, "arrival": 1795210200000, "meters": 900.0, "coordinates": [[6.95, 50.94], [6.96, 50.95]]$delays}"""
         val legs =
             listOf(
@@ -454,7 +456,8 @@ class GatewayAnswersTest {
                 leg("TRAM", """, "departureDelay": 240, "arrivalDelay": -30, "cancelled": false"""),
                 leg("BUS", """, "departureDelay": null, "arrivalDelay": null, "cancelled": true""")
             )
-        val body = """{"schedule": "%s", "connections": [{"departure": 1795209600000, "arrival": 1795210200000, "legs": [${legs.joinToString()}]}]}"""
+        val body = """{"schedule": "%s", "connections": [""" +
+            """{"departure": 1795209600000, "arrival": 1795210200000, "legs": [${legs.joinToString()}]}]}"""
         answer("200 OK", body.format("realtime"))
         answer("200 OK", body.format("planned"))
         answer(
@@ -474,7 +477,8 @@ class GatewayAnswersTest {
 
     @Test fun lineColoursAndTheKindOfTrainArriveAsSentAndAnythingThatIsNoColourIsLeftOut() = runBlocking {
         val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
-        fun leg(mode: String, extra: String) = """{"mode": "$mode", "line": "RB48", "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
+        fun leg(mode: String, extra: String) =
+            """{"mode": "$mode", "line": "RB48", "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
             "departure": 1795209600000, "arrival": 1795210200000, "meters": 900.0, "coordinates": [[6.95, 50.94], [6.96, 50.95]]$extra}"""
         val legs = listOf(
             leg("WALK", ""),

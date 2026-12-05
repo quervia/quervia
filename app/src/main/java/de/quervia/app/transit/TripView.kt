@@ -102,7 +102,8 @@ internal fun TripSheet(
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     // In the column the head keeps the direction to two lines; the band below names it in full beside the line.
     val directionLines = if (headScrolls == true) 2 else 3
-    val headScrolls = headScrolls ?: (config.screenWidthDp > config.screenHeightDp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f)
+    val headScrolls = headScrolls
+        ?: (config.screenWidthDp > config.screenHeightDp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f)
     Surface(modifier.fillMaxWidth().testTag("tripView"), color = colors.surface, contentColor = colors.text) {
         Column {
             if (!headScrolls) TripHead(connection, day, directionLines)

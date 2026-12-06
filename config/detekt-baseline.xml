@@ -5,7 +5,6 @@
     <ID>ComplexCondition:Announcer.kt$Announcer$far != null &amp;&amp; progress.metersToNext in early..far &amp;&amp; progress.metersToNext &gt;= far - FAR_WINDOW &amp;&amp; done.add( step to Stage.FAR )</ID>
     <ID>ComplexCondition:NavigationSession.kt$NavigationSession$guide == null || replanner == null || search?.isActive == true || mutable.value?.arrived != false</ID>
     <ID>ComplexCondition:NavigationSession.kt$NavigationSession$replan != null &amp;&amp; !replan.manual &amp;&amp; !replan.switched &amp;&amp; !replan.searching</ID>
-    <ID>ComplexCondition:PlannerViewModel.kt$PlannerViewModel$current.search?.let { it.target == target &amp;&amp; it.query == text &amp;&amp; !it.loading &amp;&amp; it.error == null } == true</ID>
     <ID>ComplexCondition:RouteLink.kt$RouteLink$!address.scheme.equals("https", ignoreCase = true) || !address.host.equals(HOST, ignoreCase = true) || address.port != -1 || address.rawUserInfo != null || address.rawQuery != null || address.rawPath != PATH</ID>
     <ID>ComplexCondition:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$node.isVisibleToUser &amp;&amp; (node.contentDescription?.toString() == label || node.text?.toString() == label) &amp;&amp; (!selected || node.isSelected || node.parent?.isSelected == true)</ID>
     <ID>ComplexCondition:RouteMap.kt$cover == null || turned || width &lt;= 0f || cover.top + cover.bottom &gt;= height</ID>
@@ -27,7 +26,6 @@
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun DateRange.contains(date: LocalDate): Boolean</ID>
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun supported(rule: Rule): Boolean</ID>
-    <ID>CyclomaticComplexMethod:PlannerViewModel.kt$PlannerViewModel$fun loadMore(direction: PageDirection)</ID>
     <ID>CyclomaticComplexMethod:PlanningService.kt$HttpPlanningService$private suspend fun connections( start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access, regionalOnly: Boolean ): List&lt;TransitConnection&gt;</ID>
     <ID>CyclomaticComplexMethod:PlanningService.kt$internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException</ID>
     <ID>CyclomaticComplexMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
@@ -51,9 +49,6 @@
     <ID>ExplicitItLambdaParameter:BicycleFlowTest.kt${ kept, it -&gt; if (kept.any { other -&gt; other.kind == it.kind &amp;&amp; near(other.point, it.point) }) kept else kept + it }</ID>
     <ID>ExplicitItLambdaParameter:ConnectionRows.kt${ index, it -&gt; if (pieces[index].leg == null) { WALK_MIN.roundToPx() } else { it.maxIntrinsicWidth( height ) } }</ID>
     <ID>ExplicitItLambdaParameter:ConnectionRows.kt${ index, it -&gt; it.measure(Constraints.fixed(widths[index], height)) }</ID>
-    <ID>ExplicitItLambdaParameter:PlannerViewModel.kt$PlannerState${ i, it -&gt; MapLeg( it.points, street = it.onStreet, line = if (it.onStreet) null else it.lineColors(), cycled = it.cycling, gone = gone != null &amp;&amp; i &gt;= gone ) }</ID>
-    <ID>LargeClass:PlannerViewModel.kt$PlannerViewModel : ViewModel</ID>
-    <ID>LargeClass:PlannerViewModelTest.kt$PlannerViewModelTest</ID>
     <ID>LargeClass:TransitFlowTest.kt$TransitFlowTest</ID>
     <ID>LargeClass:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest</ID>
     <ID>LongMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsClearOfTheControls( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, points: List&lt;MapPoint&gt;, own: LocationOutcome.Fix? = null )</ID>
@@ -67,7 +62,6 @@
     <ID>LongMethod:NavigationSession.kt$NavigationSession$fun start( route: BicycleRoute, destination: String?, source: LocationSource, pace: Pace = Pace.BICYCLE, replan: (suspend (MapPoint) -&gt; BicycleRoute)? = null )</ID>
     <ID>LongMethod:NavigationSession.kt$NavigationSession$private fun find(problem: TransitProblem?, manual: Boolean)</ID>
     <ID>LongMethod:OwnPositionFlowTest.kt$OwnPositionFlowTest$@Test fun theOwnPositionAsStartLiesWholeOnTheMapWithItsHaloAndItsAccuracy()</ID>
-    <ID>LongMethod:PlannerViewModelTest.kt$PlannerViewModelTest$@Test fun `back closes hits, saved destinations, place and route in turn and leaves the app only from the start screen`()</ID>
     <ID>LongMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aHitIsPlannedAtOnceAndItsPlaceStaysAtHandInThePlanning()</ID>
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aPlaceTappedOnTheMapOpensThePlaceViewWithWhatTheSearchKnows()</ID>
@@ -84,8 +78,6 @@
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>LongParameterList:Announcer.kt$Pace$( val defaultSpeed: Double, val maxSpeed: Double, val early: ClosedFloatingPointRange&lt;Double&gt;, val now: ClosedFloatingPointRange&lt;Double&gt;, val nowSeconds: Double, val thenWithin: Double, /** From this speed on a first heads-up comes at [farMeters]; null never. */ val farFrom: Double?, val farMeters: Double = 2000.0 )</ID>
     <ID>LongParameterList:NavigationSession.kt$NavigationSession$( private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), private val onStart: () -&gt; Unit = {}, private val guidance: () -&gt; Guidance = { SilentGuidance }, muted: Boolean = false, private val saveMuted: (Boolean) -&gt; Unit = {}, private val clock: () -&gt; Long = System::currentTimeMillis, /** Each route the navigation follows, the first and every replanned one; [onEnd] when it is over. */ private val onRoute: (BicycleRoute) -&gt; Unit = {}, private val onEnd: () -&gt; Unit = {} )</ID>
-    <ID>LongParameterList:PlannerViewModel.kt$PlannerViewModel$( private var service: PlanningService, private val destinations: DestinationStore = MemoryDestinationStore(), private val navigation: NavigationSession = NavigationSession(), private val transitPreferences: TransitPreferences = MemoryTransitPreferences(), /** The one source of the own position; it never leaves the device. */ private val location: LocationSource = UnknownLocation, /** Whether the app may show notifications, which a guidance needs for its running notification (Android 13 on). */ private val notificationsAllowed: () -&gt; Boolean = { true }, /** Keeps the request waiting for the permission dialog across the process's death. */ private val saved: SavedStateHandle = SavedStateHandle(), val now: () -&gt; java.time.ZonedDateTime = ::departureNow )</ID>
-    <ID>LongParameterList:PlannerViewModelTest.kt$PlannerViewModelTest$( mode: String, from: TransitStop?, to: TransitStop?, departure: Instant, arrival: Instant, line: String? = null, lineName: String? = null, tripName: String? = null )</ID>
     <ID>LongParameterList:PlanningService.kt$HttpPlanningService$( start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access, regionalOnly: Boolean )</ID>
     <ID>LongParameterList:RouteMap.kt$( map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover?, ring: Boolean, zoomFor: (fit: Double?) -&gt; Double )</ID>
     <ID>LongParameterList:RouteMap.kt$( map: MapLibreMap, width: Float, height: Float, density: Float, points: List&lt;MapPoint&gt;, cover: MapCover?, fillWhenSmall: Boolean = false )</ID>
@@ -114,7 +106,6 @@
     <ID>MaxLineLength:NavigationSession.kt$NavigationSession$*</ID>
     <ID>MaxLineLength:OpeningHours.kt$*</ID>
     <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$/** A new time keeps start and destination and asks only transit again; old connections disappear at once and a late answer is dropped. */</ID>
-    <ID>MaxLineLength:PlannerViewModelTest.kt$PlannerViewModelTest$"Mit dem Rad direkt bist du schneller am Ziel (7 Min., 2,1 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen."</ID>
     <ID>MaxLineLength:PlanningService.kt$PlanningService$/** As above; a service that knows stations is told which endpoint is one. [regionalOnly] leaves out what a Deutschlandticket does not cover. */</ID>
     <ID>MaxLineLength:RouteLink.kt$RouteLink$/** The route of an opened [link], or null when it is no route link or names no valid destination; a broken start only drops the start. */</ID>
     <ID>MaxLineLength:SharedMapDataTest.kt$"\"stop\":{\"image\":\"$STOP_IMAGE\",\"disc\":\"$STOP_DISC\",\"glyph\":\"$STOP_GLYPH\",\"path\":\"$STOP_PATH\",\"size\":${STOP_SIZE_DP.toInt()}}\n}\n"</ID>
@@ -161,9 +152,6 @@
     <ID>ReturnCount:OpeningHours.kt$OpeningHours.Companion$private fun WeekDayRange.contains(date: LocalDate): Boolean</ID>
     <ID>ReturnCount:OwnPositionFlowTest.kt$OwnPositionFlowTest$private fun findMapView(view: View): MapView?</ID>
     <ID>ReturnCount:OwnServicesOnlyTest.kt$OwnServicesOnlyTest$private fun findMapView(view: View): MapView?</ID>
-    <ID>ReturnCount:PlannerViewModel.kt$PlannerViewModel$fun loadMore(direction: PageDirection)</ID>
-    <ID>ReturnCount:PlannerViewModel.kt$PlannerViewModel$fun showDestinationPlace()</ID>
-    <ID>ReturnCount:PlannerViewModel.kt$PlannerViewModel$private fun suggestAlternatives()</ID>
     <ID>ReturnCount:QuerviaCarAppService.kt$QuerviaCarSession$private fun target(intent: Intent): Screen?</ID>
     <ID>ReturnCount:RouteLink.kt$RouteLink$fun parse(link: String?, extra: String? = null): SharedRoute?</ID>
     <ID>ReturnCount:RouteLink.kt$RouteLink$private fun point(parts: Map&lt;String, String&gt;, prefix: String): Endpoint?</ID>
@@ -196,13 +184,11 @@
     <ID>TooGenericExceptionCaught:CarPlanner.kt$CarPlanner$other: Exception</ID>
     <ID>TooGenericExceptionCaught:CarScreens.kt$SearchCarScreen$other: Exception</ID>
     <ID>TooGenericExceptionCaught:NavigationSession.kt$NavigationSession$error: Exception</ID>
-    <ID>TooGenericExceptionCaught:PlannerViewModel.kt$LatestRequest$error: Exception</ID>
     <ID>TooManyFunctions:CarMap.kt$CarMap : SurfaceCallbackCarMapControls</ID>
     <ID>TooManyFunctions:CarTrip.kt$de.quervia.app.car.CarTrip.kt</ID>
     <ID>TooManyFunctions:ConnectionRows.kt$de.quervia.app.transit.ConnectionRows.kt</ID>
     <ID>TooManyFunctions:NavigationSession.kt$NavigationSession</ID>
     <ID>TooManyFunctions:OpeningHours.kt$OpeningHours$Companion</ID>
-    <ID>TooManyFunctions:PlannerViewModel.kt$PlannerState</ID>
     <ID>TooManyFunctions:PlannerViewModel.kt$PlannerViewModel : ViewModel</ID>
     <ID>TooManyFunctions:PlanningService.kt$HttpPlanningService : PlanningService</ID>
     <ID>TooManyFunctions:PlanningService.kt$PlanningService</ID>

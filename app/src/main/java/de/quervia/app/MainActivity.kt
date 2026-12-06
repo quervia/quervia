@@ -40,7 +40,9 @@ import de.quervia.app.map.OfflineRoute
 import de.quervia.app.planner.EndpointDialog
 import de.quervia.app.planner.Grant
 import de.quervia.app.planner.LocationAction
+import de.quervia.app.planner.Permissions
 import de.quervia.app.planner.PlannerScreen
+import de.quervia.app.planner.PlannerStores
 import de.quervia.app.planner.PlannerViewModel
 import de.quervia.app.transit.departureNow
 import de.quervia.app.ui.Quervia
@@ -126,12 +128,10 @@ class MainActivity : ComponentActivity() {
                     @Suppress("UNCHECKED_CAST")
                     override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T = PlannerViewModel(
                         service,
-                        PreferencesDestinationStore(app),
+                        PlannerStores(PreferencesDestinationStore(app), SharedTransitPreferences(app)),
                         app.navigation,
-                        SharedTransitPreferences(app),
                         app.locationSource(),
-                        { notificationsAllowed(app) },
-                        extras.createSavedStateHandle(),
+                        Permissions({ notificationsAllowed(app) }, extras.createSavedStateHandle()),
                         app.clock()
                     ) as T
                 }

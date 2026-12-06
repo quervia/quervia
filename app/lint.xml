@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- The app logs only a few rare events with android.util.Log; a logging library would be a dependency for nothing. -->
+    <issue id="LogNotTimber" severity="ignore" />
+    <!-- These look up the latest versions online: an upstream release would fail an unchanged build. Updates are planned and checked on devices on their own. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+</lint>

@@ -82,6 +82,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+    // app/lint.xml switches off, with the reason, what the app does on purpose.
+    lint { warningsAsErrors = true }
     // Robolectric reads the app's resources for the car screen's icons.
     testOptions { unitTests.isIncludeAndroidResources = true }
 }

@@ -2,8 +2,6 @@ package de.quervia.app
 
 import android.graphics.Bitmap
 import android.graphics.RectF
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -45,11 +43,9 @@ import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.tan
 import okhttp3.OkHttpClient
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,13 +64,7 @@ import org.maplibre.geojson.Feature
 class WorldMapTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
-    }
-
-    @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
-    }
+    @get:Rule val withoutLocation = WithoutLocation()
 
     private val labelLayers =
         arrayOf(
@@ -450,14 +440,4 @@ class WorldMapTest {
     }
 
     private fun hasGlyph(char: Char) = char.code < 0x300 || char.code in 0x1E00..0x1EFF || char.code in 0x2000..0x20FF
-
-    private fun findMapView(view: View): MapView? {
-        if (view is MapView) return view
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                findMapView(view.getChildAt(i))?.let { return it }
-            }
-        }
-        return null
-    }
 }

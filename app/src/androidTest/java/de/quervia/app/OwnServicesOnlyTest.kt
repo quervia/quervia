@@ -3,8 +3,6 @@ package de.quervia.app
 import android.graphics.RectF
 import android.net.ConnectivityManager
 import android.os.ParcelFileDescriptor
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -18,13 +16,11 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import okhttp3.OkHttpClient
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +28,6 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
 import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.offline.OfflineManager
 
@@ -44,13 +39,7 @@ import org.maplibre.android.offline.OfflineManager
 class OwnServicesOnlyTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
-    }
-
-    @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
-    }
+    @get:Rule val withoutLocation = WithoutLocation()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -75,13 +64,8 @@ class OwnServicesOnlyTest {
         assertNull(error.get())
     }
 
-    private fun choose(field: String, query: String) {
-        compose.onNodeWithTag(field).performTextInput(query)
-        compose.onNodeWithTag(field).performImeAction()
-        compose.waitUntil(20_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("searchResult")[0].performClick()
-        // A destination hit opens the place view first.
-    }
+    // The own endpoint answers over the network, which can take longer than the fixed answers elsewhere.
+    private fun choose(field: String, query: String) = compose.searchAndPick(field, query, timeoutMillis = 20_000)
 
     @Test fun labelledMapSearchAndRouteUseOnlyTheOwnEndpoint() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("realBackend") == "true")
@@ -173,15 +157,5 @@ class OwnServicesOnlyTest {
         shell("svc data enable")
         HttpRequestUtil.setOkHttpClient(null)
         instrumentation.runOnMainSync { MapLibre.setConnected(null) }
-    }
-
-    private fun findMapView(view: View): MapView? {
-        if (view is MapView) return view
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                findMapView(view.getChildAt(i))?.let { return it }
-            }
-        }
-        return null
     }
 }

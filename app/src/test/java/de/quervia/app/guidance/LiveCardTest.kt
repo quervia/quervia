@@ -1,53 +1,22 @@
 package de.quervia.app.guidance
 
 import de.quervia.app.data.BicycleRoute
-import de.quervia.app.data.MapPoint
-import de.quervia.app.transit.PassedStop
+import de.quervia.app.guidance.EbertplatzTransfer.a
+import de.quervia.app.guidance.EbertplatzTransfer.at
+import de.quervia.app.guidance.EbertplatzTransfer.b
+import de.quervia.app.guidance.EbertplatzTransfer.connection
+import de.quervia.app.guidance.EbertplatzTransfer.tram12
+import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.PlanningZone
-import de.quervia.app.transit.TransitConnection
-import de.quervia.app.transit.TransitLeg
-import de.quervia.app.transit.TransitStop
 import java.time.Instant
-import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /** The Live Update card of the navigation notification: chip text and the trip as a bar. */
 class LiveCardTest {
-    private fun at(hour: Int, minute: Int, second: Int = 0): Instant =
-        LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
     private fun zoned(instant: Instant) = instant.atZone(PlanningZone)
-    private val a = MapPoint(50.9050, 6.9440)
-    private val b = MapPoint(50.9510, 6.9594)
-    private val stopA = TransitStop("Zollstockgürtel", "1", "nv:a")
-    private val stopB = TransitStop("Ebertplatz", null, "nv:b")
-    private val stopC = TransitStop("Ebertplatz", "2", "nv:c")
-    private val stopD = TransitStop("Slabystr.", null, "nv:d")
-    private val tram12 = TransitLeg(
-        "TRAM", "12", null, null, "Merkenich", stopA, stopB, at(17, 3), at(17, 22), 6_000.0, listOf(a, b),
-        stops = listOf(
-            PassedStop("Gottesweg", a, at(17, 6)),
-            PassedStop("Rudolfplatz", a, at(17, 10)),
-            PassedStop("Friesenplatz", b, at(17, 15))
-        )
-    )
-    private val tram18 = TransitLeg(
-        "TRAM", "18", null, null, "Thielenbruch", stopC, stopD, at(17, 34), at(17, 41), 2_500.0, listOf(b, a),
-        stops = listOf(PassedStop("Zoo/Flora", b, at(17, 37)))
-    )
 
     // Walk 5 min, tram 19 min, walk across 1 min, (wait 11 min), tram 7 min, walk 8 min: 40 minutes on the bar.
-    private val connection = TransitConnection(
-        at(16, 58),
-        at(17, 49),
-        listOf(
-            TransitLeg("WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 3), 111.0, listOf(b, a)),
-            tram12,
-            TransitLeg("WALK", null, null, null, null, stopB, stopC, at(17, 22), at(17, 23), 30.0, listOf(b, a)),
-            tram18,
-            TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 41), at(17, 49), 450.0, listOf(a, b))
-        )
-    )
     private val bar =
         listOf(LiveSegment(300, false), LiveSegment(1140, true), LiveSegment(60, false), LiveSegment(420, true), LiveSegment(480, false))
 

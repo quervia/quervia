@@ -1,14 +1,10 @@
-import { createRequire } from "node:module";
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { choose, json, NOW, openPage, violations, ZOO } from "./fixtures";
 import { CAFE, tile } from "./tiles";
 
 // The place view on the website (as in the app): a click on a place in the map opens it, search hits and saved
 // destinations go straight into the planning, and the planning's line leads to the destination's place.
 
-const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
-// Thursday, 26 November 2026, 14:00 in Köln.
-const NOW = Date.parse("2026-11-26T13:00:00Z");
-const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
 const BAKERY = {
   name: "Backstube",
   locality: "Altstadt-Süd, Köln",
@@ -36,8 +32,6 @@ const CAFE_PLACE = {
   },
 };
 
-const json = (route: Route, body: unknown, status = 200) =>
-  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 type Map = import("maplibre-gl").Map;
 const quervia = "quervia";
 
@@ -83,8 +77,7 @@ async function setUp(page: Page, place: (body: PlaceBody) => { status?: number; 
     const answer = place(body);
     return json(route, answer.body, answer.status ?? 200);
   });
-  await page.goto("/");
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+  await openPage(page);
   return { asked, release };
 }
 
@@ -154,13 +147,6 @@ const renderedPlace = (page: Page) =>
   );
 const stored = (page: Page) => page.evaluate(() => JSON.parse(window.localStorage.getItem("quervia.destinations") ?? "null"));
 
-async function chooseFromSearch(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
-  if (await header.isVisible()) await header.click();
-  await page.getByRole("searchbox", { name: field }).fill(text);
-  await page.getByRole("list", { name: "Suchergebnisse" }).getByRole("button", { name: hit }).click();
-}
-
 test.describe("place view", () => {
   test("a click on a place opens its view with name first, then what the search knows; Route hierhin plans to it", async ({ page }) => {
     const { asked, release } = await setUp(page);
@@ -215,7 +201,7 @@ test.describe("place view", () => {
     });
 
     // With a start the header shows, and above the answer the line to the place: open now, and the way to its view.
-    await chooseFromSearch(page, "Start", "Zoo", /Kölner Zoo/);
+    await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect(page.getByRole("button", { name: /Start und Ziel ändern/ })).toBeVisible();
     await expect(placeLine(page)).toHaveText("Geöffnet bis 18:00 Ort ansehen");
     await expect(placeLine(page).locator("strong")).toHaveClass(/state-live/);
@@ -248,7 +234,7 @@ test.describe("place view", () => {
   test("without an answer the view keeps the name; with a destination chosen the place becomes the start", async ({ page }) => {
     const { asked, release } = await setUp(page, () => ({ status: 502, body: { error: "search_unavailable" } }));
     release();
-    await chooseFromSearch(page, "Wohin?", "Kölner Zoo", /Kölner Zoo/);
+    await choose(page, "Wohin?", "Kölner Zoo", /Kölner Zoo/);
     await showCafe(page);
     await clickCafe(page);
     const view = placeView(page);
@@ -288,14 +274,14 @@ test.describe("the planning's line to the destination's place", () => {
     page,
   }) => {
     await setUp(page);
-    await chooseFromSearch(page, "Wohin?", "Backstube", /Backstube/);
-    await chooseFromSearch(page, "Start", "Kölner Zoo", /Kölner Zoo/);
+    await choose(page, "Wohin?", "Backstube", /Backstube/);
+    await choose(page, "Start", "Kölner Zoo", /Kölner Zoo/);
     await expect(placeLine(page)).toHaveText("Geschlossen · öffnet morgen um 06:00 Ort ansehen");
     await expect(placeLine(page).locator("strong")).toHaveClass(/state-warn/);
-    await chooseFromSearch(page, "Wohin?", "Domstraße", /Domstraße 10/);
+    await choose(page, "Wohin?", "Domstraße", /Domstraße 10/);
     await expect(page.getByRole("button", { name: /Start und Ziel ändern/ })).toBeVisible();
     await expect(placeLine(page)).toBeHidden();
-    await chooseFromSearch(page, "Wohin?", "Büdchen", /Büdchen/);
+    await choose(page, "Wohin?", "Büdchen", /Büdchen/);
     await expect(placeLine(page)).toHaveText("Ort ansehen");
   });
 
@@ -319,7 +305,7 @@ test.describe("the planning's line to the destination's place", () => {
     );
     const { asked, release } = await setUp(page);
     await page.getByRole("region", { name: "Gespeicherte Ziele" }).getByRole("button", { name: "Testcafé", exact: true }).click();
-    await chooseFromSearch(page, "Start", "Kölner Zoo", /Kölner Zoo/);
+    await choose(page, "Start", "Kölner Zoo", /Kölner Zoo/);
     await expect(placeLine(page)).toHaveText("Geöffnet bis 18:00 Ort ansehen");
     await placeLine(page).click();
     const view = placeView(page);
@@ -382,25 +368,9 @@ for (const scheme of ["light", "dark"] as const) {
       await expect(placeView(page).getByText("Eingeschränkt rollstuhlgerecht")).toBeVisible();
       expect(await violations(page)).toEqual([]);
       await placeView(page).getByRole("button", { name: "Route hierhin" }).click();
-      await chooseFromSearch(page, "Start", "Kölner Zoo", /Kölner Zoo/);
+      await choose(page, "Start", "Kölner Zoo", /Kölner Zoo/);
       await expect(placeLine(page)).toBeVisible();
       expect(await violations(page)).toEqual([]);
     });
-  });
-}
-
-async function violations(page: Page) {
-  await page.addScriptTag({ path: AXE });
-  return page.evaluate(async () => {
-    const axe = (
-      window as unknown as {
-        axe: { run: (context: unknown, options: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> };
-      }
-    ).axe;
-    const result = await axe.run(
-      { exclude: [[".maplibregl-canvas"]] },
-      { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } },
-    );
-    return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
   });
 }

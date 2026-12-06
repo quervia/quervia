@@ -1,5 +1,6 @@
 import { expect, type Page, type Request, type Route, test } from "@playwright/test";
 import { loadOperator } from "../operator";
+import { choose, DOM, openPage, ZOO } from "./fixtures";
 import { CAFE, tile } from "./tiles";
 
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -11,9 +12,6 @@ async function serveTiles(page: Page) {
     return route.fulfill({ status: 200, contentType: "application/x-protobuf", body: tile(z, x, y) });
   });
 }
-
-const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
-const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
 
 /** Answers with [list], held back until [until] settles: a late answer comes when the test says so, not after a real wait. */
 async function places(route: Route, list: unknown[], until?: Promise<unknown>) {
@@ -38,11 +36,6 @@ async function letLateAnswerIn(page: Page, request: Request, open: () => void) {
   if (!response) return;
   await response.finished();
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-}
-
-async function openMap(page: Page) {
-  await page.goto("/");
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
 }
 
 const mapState = (page: Page) =>
@@ -84,7 +77,7 @@ test("the map draws the app's style from the own origin only", async ({ page, ba
     if (/Content.Security.Policy|Refused to/i.test(message.text())) violations.push(message.text());
   });
   await serveTiles(page);
-  await openMap(page);
+  await openPage(page);
   await page.evaluate(() =>
     (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.jumpTo({ center: [6.9583, 50.9413], zoom: 16 }),
   );
@@ -118,7 +111,7 @@ for (const viewport of [
   test(`at ${viewport.width} px every map button stays visible and usable`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     const buttons = ["Mein Standort", "Zoom in", "Zoom out"].map((name) => page.getByRole("button", { name, exact: true }));
     const boxes = await Promise.all(buttons.map(async (button) => (await button.boundingBox())!));
     for (const [i, a] of boxes.entries()) {
@@ -179,7 +172,7 @@ async function look(page: Page) {
 }
 
 test("imprint and privacy page are one click away from the start view and the download page", async ({ page }) => {
-  await openMap(page);
+  await openPage(page);
   const start = page.locator("#legal-links");
   await expect(start.getByRole("link", { name: "Impressum" })).toBeVisible();
   await start.getByRole("link", { name: "Impressum" }).click();
@@ -193,7 +186,7 @@ test("imprint and privacy page are one click away from the start view and the do
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Datenschutzerklärung");
   await expect(page.getByRole("link", { name: "Impressum" })).toHaveAttribute("href", "/impressum");
 
-  await openMap(page);
+  await openPage(page);
   await start.getByRole("link", { name: "Datenschutz" }).click();
   await expect(page).toHaveURL(/\/datenschutz$/);
 
@@ -204,7 +197,7 @@ test("imprint and privacy page are one click away from the start view and the do
 
 test("the page wears the app's colours, Barlow from the own origin and edges instead of shadows", async ({ page }) => {
   await serveTiles(page);
-  await openMap(page);
+  await openPage(page);
   await page.keyboard.press("Tab");
   const seen = await look(page);
   expect(seen).toMatchObject({
@@ -226,7 +219,7 @@ test.describe("in dark mode", () => {
   test.use({ colorScheme: "dark" });
   test("the page wears the app's night colours, still without shadows", async ({ page }) => {
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     await page.keyboard.press("Tab");
     expect(await look(page)).toMatchObject({
       ground: "rgb(16, 19, 22)",
@@ -242,7 +235,7 @@ test.describe("in dark mode", () => {
 
   test("the map uses the app's night colours", async ({ page }) => {
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     const background = await page.evaluate(() =>
       (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map.getPaintProperty("background", "background-color"),
     );
@@ -260,7 +253,7 @@ test.describe("search", () => {
     await serveTiles(page);
     // The page's own clock: the pause after typing passes at once, not by waiting.
     await page.clock.install();
-    await openMap(page);
+    await openPage(page);
     const search = page.getByRole("searchbox", { name: "Wohin?" });
 
     await search.fill("Kö");
@@ -300,7 +293,7 @@ test.describe("search", () => {
 
   test("Enter searches two letters at once and keyboard reaches the hits", async ({ page }) => {
     await page.route("**/api/search", (route) => places(route, [DOM]));
-    await openMap(page);
+    await openPage(page);
     const search = page.getByRole("searchbox", { name: "Wohin?" });
     await search.fill("Do");
     await search.press("Enter");
@@ -320,7 +313,7 @@ test.describe("search", () => {
       older = route.request();
       return places(route, [DOM], late.opened);
     });
-    await openMap(page);
+    await openPage(page);
     const search = page.getByRole("searchbox", { name: "Wohin?" });
     await search.fill("Kölner D");
     await expect(page.getByText("Suche …")).toBeVisible();
@@ -333,7 +326,7 @@ test.describe("search", () => {
 
   test("says when nothing was found", async ({ page }) => {
     await page.route("**/api/search", (route) => places(route, []));
-    await openMap(page);
+    await openPage(page);
     await page.getByRole("searchbox", { name: "Wohin?" }).fill("Xyzzy");
     await expect(page.getByText("Nichts gefunden zu „Xyzzy“.", { exact: false })).toBeVisible();
   });
@@ -351,7 +344,7 @@ test.describe("search", () => {
         });
       return places(route, [DOM]);
     });
-    await openMap(page);
+    await openPage(page);
     const search = page.getByRole("searchbox", { name: "Wohin?" });
     await search.fill("Kölner Dom");
     await expect(page.getByText(/bitte in 7 Sekunden erneut versuchen/)).toBeVisible();
@@ -364,7 +357,7 @@ test.describe("search", () => {
     await page.route("**/api/search", (route) =>
       route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"maintenance"}' }),
     );
-    await openMap(page);
+    await openPage(page);
     const search = page.getByRole("searchbox", { name: "Wohin?" });
     await search.fill("Kölner Dom");
     await expect(page.getByText(/auf neue Karten- und Fahrplandaten umgestellt/)).toBeVisible();
@@ -377,7 +370,7 @@ test.describe("search", () => {
   });
 
   test("goes through the proxy to the gateway", async ({ page }) => {
-    await openMap(page);
+    await openPage(page);
     // The stub gateway (tests/edge.Caddyfile) answers /search with one place.
     await page.getByRole("searchbox", { name: "Wohin?" }).fill("Stub");
     await expect(page.getByRole("button", { name: /Stub-Ort/ })).toBeVisible();
@@ -401,7 +394,7 @@ test.describe("own position", () => {
       bodies.push(route.request().postDataJSON());
       return places(route, [DOM]);
     });
-    await openMap(page);
+    await openPage(page);
     expect(await page.evaluate(() => (window as unknown as { watches: number }).watches)).toBe(0);
 
     await page.getByRole("button", { name: "Mein Standort" }).click();
@@ -432,7 +425,7 @@ test.describe("first view without the own position", () => {
     await page.route("**/api/locate", (route) =>
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: { lat: 52.52, lon: 13.4 } }) }),
     );
-    await openMap(page);
+    await openPage(page);
     await expect
       .poll(async () => {
         const view = await mapState(page);
@@ -451,7 +444,7 @@ test.describe("first view without the own position", () => {
           void route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: { lat: 52.52, lon: 13.4 } }) });
       });
     });
-    await openMap(page);
+    await openPage(page);
     await asked;
     const before = await settled(page);
     await page.mouse.move(900, 400);
@@ -475,7 +468,7 @@ test.describe("first view without the own position", () => {
       route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ place: null }) }),
     );
     const answered = page.waitForResponse("**/api/locate");
-    await openMap(page);
+    await openPage(page);
     await answered;
     const view = await settled(page);
     expect(near(view, 50.94, 6.96) && Math.abs(view.zoom - 12.4) < 0.01).toBe(true);
@@ -490,7 +483,7 @@ test.describe("first view with the own position allowed before", () => {
     page.on("request", (request) => {
       if (request.url().endsWith("/api/locate")) locates.push(request.url());
     });
-    await openMap(page);
+    await openPage(page);
     await expect
       .poll(async () => {
         const view = await mapState(page);
@@ -505,7 +498,7 @@ test.describe("own position refused", () => {
   test.use({ permissions: [] });
 
   test("explains how to continue without it", async ({ page }) => {
-    await openMap(page);
+    await openPage(page);
     await page.getByRole("button", { name: "Mein Standort" }).click();
     await expect(page.getByRole("alert")).toContainText("nicht freigegeben");
   });
@@ -566,14 +559,6 @@ async function searchPlaces(page: Page) {
   });
 }
 
-async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  // With both points chosen the header stands in for the fields; it opens them again.
-  const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
-  if (await header.isVisible()) await header.click();
-  await page.getByRole("searchbox", { name: field }).fill(text);
-  await page.getByRole("list", { name: "Suchergebnisse" }).getByRole("button", { name: hit }).click();
-}
-
 /** The map's layers from bottom to top, with their type and source. */
 const layerOrder = (page: Page) =>
   page.evaluate(() => {
@@ -630,7 +615,7 @@ test.describe("bicycle route", () => {
     await searchPlaces(page);
     const bodies = await routes(page, () => ({ body: ROUTE }));
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
 
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     expect(bodies).toEqual([]);
@@ -687,7 +672,7 @@ test.describe("bicycle route", () => {
     await searchPlaces(page);
     await routes(page, () => ({ body: ROUTE }));
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     const card = page.getByRole("region", { name: "Fahrradroute" });
@@ -743,7 +728,7 @@ test.describe("bicycle route", () => {
           : ROUTE,
     }));
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect(page.getByRole("region", { name: "Fahrradroute" })).toContainText("13 Min.");
@@ -775,7 +760,7 @@ test.describe("bicycle route", () => {
     await searchPlaces(page);
     await routes(page, () => ({ body: ROUTE }));
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect(page.getByRole("region", { name: "Fahrradroute" })).toContainText("13 Min.");
@@ -786,7 +771,7 @@ test.describe("bicycle route", () => {
     await searchPlaces(page);
     const bodies = await routes(page, () => ({ body: ROUTE }));
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await settled(page);
 
@@ -832,7 +817,7 @@ test.describe("bicycle route", () => {
     await searchPlaces(page);
     await routes(page, () => ({ body: beside }));
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect.poll(() => routeDrawn(page)).toBe(true);
@@ -855,7 +840,7 @@ test.describe("bicycle route", () => {
       older = request;
       return { body: { ...ROUTE, seconds: 60 }, until: late.opened };
     });
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await page.mouse.click(900, 300);
     await expect(page.getByText("Route wird berechnet …")).toBeVisible();
@@ -871,7 +856,7 @@ test.describe("bicycle route", () => {
     await searchPlaces(page);
     await routes(page, () => ({ body: ROUTE }));
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect.poll(() => routeDrawn(page)).toBe(true);
@@ -887,7 +872,7 @@ test.describe("bicycle route", () => {
   test("after closing the route the modes show no durations of the old one", async ({ page }) => {
     await searchPlaces(page);
     await routes(page, () => ({ body: ROUTE }));
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     const bicycle = page.getByRole("tab", { name: /^Rad/ });
@@ -906,7 +891,7 @@ test.describe("bicycle route", () => {
     const bodies = await routes(page, (_, call) =>
       call === 1 ? { status: 422, body: { error: "outside_area", points: ["destination"], area: "Deutschland" } } : { body: ROUTE },
     );
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect(
@@ -930,7 +915,7 @@ test.describe("bicycle route", () => {
     await routes(page, (_, call) =>
       call === 1 ? { status: 422, body: { error: "no_route" } } : { status: 422, body: { error: "outside_area", points: ["start"] } },
     );
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect(
@@ -954,7 +939,7 @@ test.describe("bicycle route", () => {
             ? { status: 502, body: { error: "upstream" } }
             : { body: ROUTE },
     );
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     const retry = page.getByRole("button", { name: "Erneut versuchen" });
@@ -969,7 +954,7 @@ test.describe("bicycle route", () => {
   });
 
   test("goes through the proxy to the gateway", async ({ page }) => {
-    await openMap(page);
+    await openPage(page);
     // The stub gateway (tests/edge.Caddyfile) answers /search with one place and /route with a short route.
     await choose(page, "Wohin?", "Stub", /Stub-Ort/);
     await settled(page);
@@ -985,7 +970,7 @@ test.describe("bicycle route", () => {
     await searchPlaces(page);
     await routes(page, () => ({ body: ROUTE }));
     await serveTiles(page);
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect.poll(() => routeDrawn(page)).toBe(true);
@@ -1012,7 +997,7 @@ test.describe("bicycle route from the own position", () => {
   test("starts at the own position once it is allowed", async ({ page }) => {
     await searchPlaces(page);
     const bodies = await routes(page, () => ({ body: ROUTE }));
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await expect(page.locator("#route-from")).toHaveText("von Mein Standort · ± 30 m");
     await expect(page.getByRole("region", { name: "Fahrradroute" })).toContainText("13 Min.");
@@ -1026,7 +1011,7 @@ test.describe("bicycle route without the own position", () => {
   test("explains a refused position and the map click still sets the start", async ({ page }) => {
     await searchPlaces(page);
     const bodies = await routes(page, () => ({ body: ROUTE }));
-    await openMap(page);
+    await openPage(page);
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     expect(bodies).toEqual([]);
     await page.getByRole("button", { name: "Mein Standort als Start" }).click();
@@ -1047,7 +1032,7 @@ test.describe("map data", () => {
       const [, z, x, y] = new URL(route.request().url()).pathname.match(/(\d+)\/(\d+)\/(\d+)$/)!.map(Number);
       return route.fulfill({ status: 200, contentType: "application/x-protobuf", body: tile(z, x, y) });
     });
-    await openMap(page);
+    await openPage(page);
     const notice = page.getByText("Teile der Karte konnten nicht geladen werden.", { exact: false });
     await expect(notice).toBeVisible();
     // Search stays usable meanwhile.

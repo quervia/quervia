@@ -1,0 +1,85 @@
+import { createRequire } from "node:module";
+import { expect, type Page, type Route } from "@playwright/test";
+
+export { at, leg, NOW, walk } from "./legs";
+
+// What the browser tests share: places in the gateway's shape (backend/server.py), answers to the page's
+// requests, and the steps a person takes on the page.
+
+export const DOM = {
+  name: "Kölner Dom",
+  locality: "Altstadt-Nord, Köln",
+  category: "tourism",
+  type: "attraction",
+  lat: 50.9413,
+  lon: 6.9583,
+};
+export const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
+export const HBF = { name: "Köln Hauptbahnhof", locality: "Köln", category: "railway", type: "station", lat: 50.9429, lon: 6.9589 };
+
+export function json(route: Route, body: unknown, status = 200, headers: Record<string, string> = {}) {
+  return route.fulfill({ status, headers, contentType: "application/json", body: JSON.stringify(body) });
+}
+
+/**
+ * Search finds the zoo, the main station or else the cathedral by the query's words; every bicycle route runs from the zoo
+ * to the cathedral.
+ */
+export async function answerSearchAndRoute(page: Page, steps: unknown[] = []) {
+  await page.route("**/api/search", (route) => {
+    const { query } = route.request().postDataJSON();
+    return json(route, { places: [/zoo/i.test(query) ? ZOO : /hbf|haupt/i.test(query) ? HBF : DOM] });
+  });
+  await page.route("**/api/route", (route) =>
+    json(route, {
+      coordinates: [
+        [ZOO.lon, ZOO.lat],
+        [DOM.lon, DOM.lat],
+      ],
+      meters: 3000,
+      seconds: 700,
+      steps,
+    }),
+  );
+}
+
+export async function openPage(page: Page) {
+  await page.goto("/");
+  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+}
+
+export async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
+  // With both points chosen the header stands in for the fields; it opens them again.
+  const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
+  if (await header.isVisible()) await header.click();
+  await page.getByRole("searchbox", { name: field }).fill(text);
+  await page.getByRole("list", { name: "Suchergebnisse" }).getByRole("button", { name: hit }).click();
+}
+
+/** Plans from the zoo to the cathedral: the destination first, then the start. */
+export async function zooToDom(page: Page) {
+  await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
+  await choose(page, "Start", "Zoo", /Kölner Zoo/);
+}
+
+const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
+
+/**
+ * axe-core's WCAG 2.1 A/AA rules on the page as it is; the map's own canvas is left to MapLibre. The page's
+ * Content-Security-Policy forbids inline scripts and axe-core is injected as one: the test needs `bypassCSP`.
+ */
+export async function violations(page: Page) {
+  await page.addScriptTag({ path: AXE });
+  return page.evaluate(async () => {
+    const axe = (
+      window as unknown as {
+        axe: { run: (context: unknown, options: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> };
+      }
+    ).axe;
+    const result = await axe.run(
+      { exclude: [[".maplibregl-canvas"]] },
+      { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } },
+    );
+    return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
+  });
+}

@@ -198,26 +198,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
 
     @Test fun `a row says how punctual it runs, how it is travelled and which connection the live times endanger`() {
         assertNull(withTransfer.punctuality())
-        val delayed = withTransfer.copy(
-            legs = withTransfer.legs.map {
-                if (it.walking) it else it.copy(departureDelay = 0, arrivalDelay = 120)
-            },
-            live = true
-        )
         assertEquals(Punctuality("+2 Min.", late = true), delayed.punctuality())
-        val onTime = withTransfer.copy(
-            legs = withTransfer.legs.mapIndexed { index, leg ->
-                if (index == 1) {
-                    leg.copy(
-                        departureDelay = 10,
-                        arrivalDelay = -20
-                    )
-                } else {
-                    leg
-                }
-            },
-            live = true
-        )
         assertEquals(Punctuality("pünktlich", late = false), onTime.punctuality())
         val cancelled = onTime.copy(legs = onTime.legs.mapIndexed { index, leg -> if (index == 3) leg.copy(cancelled = true) else leg })
         assertNull(cancelled.punctuality())
@@ -322,26 +303,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals("−1 Min.", delayLabel(-60))
         assertNull(delayLabel(29))
         assertNull(withTransfer.liveSummary())
-        val delayed = withTransfer.copy(
-            legs = withTransfer.legs.map {
-                if (it.walking) it else it.copy(departureDelay = 0, arrivalDelay = 120)
-            },
-            live = true
-        )
         assertEquals("Live: bis +2 Min.", delayed.liveSummary())
-        val onTime = withTransfer.copy(
-            legs = withTransfer.legs.mapIndexed { index, leg ->
-                if (index == 1) {
-                    leg.copy(
-                        departureDelay = 10,
-                        arrivalDelay = -20
-                    )
-                } else {
-                    leg
-                }
-            },
-            live = true
-        )
         assertEquals("Live: pünktlich (nicht für alle Fahrten)", onTime.liveSummary())
         assertTrue(onTime.legs[1].live)
         assertFalse(onTime.legs[3].live)
@@ -401,4 +363,16 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertFalse("127.0.0.1" in endpointHint(debug = false))
         assertTrue("HTTPS" in endpointHint(debug = false))
     }
+
+    /** Every ride two minutes late. */
+    private val delayed = withTransfer.copy(
+        legs = withTransfer.legs.map { if (it.walking) it else it.copy(departureDelay = 0, arrivalDelay = 120) },
+        live = true
+    )
+
+    /** Only the first ride has live data, and it is on time. */
+    private val onTime = withTransfer.copy(
+        legs = withTransfer.legs.mapIndexed { index, leg -> if (index == 1) leg.copy(departureDelay = 10, arrivalDelay = -20) else leg },
+        live = true
+    )
 }

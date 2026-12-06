@@ -1,9 +1,7 @@
 package de.quervia.app.planner
 
 import de.quervia.app.data.DataStatus
-import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
-import de.quervia.app.data.LocationSource
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.MemoryTransitPreferences
 import de.quervia.app.data.NO_CONNECTION
@@ -13,6 +11,7 @@ import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningProblem
 import de.quervia.app.data.Recovery
 import de.quervia.app.data.cyclingFaster
+import de.quervia.app.data.preciseSource
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.TimeKind
@@ -422,11 +421,7 @@ internal class PlannerSuggestionsTest : PlannerTestBase() {
             }
             var time = at(8, 30).toEpochMilli()
             val navigation = NavigationSession(CoroutineScope(dispatcher), clock = { time })
-            val source = object : LocationSource {
-                override fun access() = LocationAccess.PRECISE
-                override suspend fun currentFix() = LocationOutcome.NoFix
-                override fun fixes() = kotlinx.coroutines.flow.emptyFlow<LocationOutcome>()
-            }
+            val source = preciseSource(kotlinx.coroutines.flow.emptyFlow<LocationOutcome>())
             val model = PlannerViewModel(service, navigation = navigation, location = source) { morning }
             model.selectMode(TravelMode.TRANSIT)
             model.setRegionalOnly(true)

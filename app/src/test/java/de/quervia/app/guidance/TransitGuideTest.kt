@@ -2,6 +2,16 @@ package de.quervia.app.guidance
 
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
+import de.quervia.app.guidance.EbertplatzTransfer.a
+import de.quervia.app.guidance.EbertplatzTransfer.at
+import de.quervia.app.guidance.EbertplatzTransfer.b
+import de.quervia.app.guidance.EbertplatzTransfer.c
+import de.quervia.app.guidance.EbertplatzTransfer.connection
+import de.quervia.app.guidance.EbertplatzTransfer.d
+import de.quervia.app.guidance.EbertplatzTransfer.goal
+import de.quervia.app.guidance.EbertplatzTransfer.home
+import de.quervia.app.guidance.EbertplatzTransfer.stopA
+import de.quervia.app.guidance.EbertplatzTransfer.stopB
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
@@ -18,43 +28,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TransitGuideTest {
-    private fun at(hour: Int, minute: Int, second: Int = 0): Instant =
-        LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
-    private val home = MapPoint(50.9060, 6.9440)
-    private val a = MapPoint(50.9050, 6.9440)
-    private val b = MapPoint(50.9510, 6.9594)
-    private val c = MapPoint(50.9517, 6.9604)
-    private val d = MapPoint(50.9661, 6.9878)
-    private val goal = MapPoint(50.9620, 6.9900)
-    private val stopA = TransitStop("Zollstockgürtel", "1", "nv:a")
-    private val stopB = TransitStop("Ebertplatz", null, "nv:b")
-    private val stopC = TransitStop("Ebertplatz", "2", "nv:c")
-    private val stopD = TransitStop("Slabystr.", null, "nv:d")
-    private val connection = TransitConnection(
-        at(16, 58),
-        at(17, 49),
-        listOf(
-            TransitLeg(
-                "WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 3), 111.0, listOf(home, a),
-                steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))
-            ),
-            TransitLeg(
-                "TRAM", "12", null, null, "Merkenich", stopA, stopB, at(17, 3), at(17, 22), 6_000.0, listOf(a, b),
-                stops = listOf(
-                    PassedStop("Gottesweg", a, at(17, 6)),
-                    PassedStop("Rudolfplatz", a, at(17, 10)),
-                    PassedStop("Friesenplatz", b, at(17, 15))
-                ),
-                trip = "nv:t1", serviceDate = "2026-11-24"
-            ),
-            TransitLeg("WALK", null, null, null, null, stopB, stopC, at(17, 22), at(17, 23), 30.0, listOf(b, c)),
-            TransitLeg(
-                "TRAM", "18", null, null, "Thielenbruch", stopC, stopD, at(17, 34), at(17, 41), 2_500.0, listOf(c, d),
-                stops = listOf(PassedStop("Zoo/Flora", c, at(17, 37))), trip = "nv:t2", serviceDate = "2026-11-24"
-            ),
-            TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 41), at(17, 49), 450.0, listOf(d, goal))
-        )
-    )
 
     private fun fix(point: MapPoint) = LocationOutcome.Fix(point, 8f, false)
 

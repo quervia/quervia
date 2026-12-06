@@ -216,10 +216,7 @@ class TransitGuidanceFlowTest {
         }
     ): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also {
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithTag("destinationField").performTextInput("Köln Zoo")
-        compose.onNodeWithTag("destinationField").performImeAction()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("searchResult")[0].performClick()
+        compose.searchAndPick("destinationField", "Köln Zoo")
         // Location is granted, so the start comes from the own position by itself.
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("modeTransit").performClick()

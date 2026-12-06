@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { devices, expect, type Page, test } from "@playwright/test";
 import jsQR from "jsqr";
+import { openPage } from "./fixtures";
 import { get } from "./http";
 
 // The Android download page (quervia.de/app): the tester APK that scripts/publish-apk.sh uploaded into the proxy's
@@ -117,8 +118,7 @@ test.describe("download page on a phone", () => {
   });
 
   test("the public map does not point here while the page is private; this page leads back to the map", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+    await openPage(page);
     await expect(page.locator('a[href="/app"]')).toBeHidden();
     await open(page);
     await expect(page.getByRole("link", { name: /APK herunterladen/ })).toBeVisible();

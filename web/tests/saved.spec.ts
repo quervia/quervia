@@ -1,13 +1,9 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { answerSearchAndRoute, choose, DOM, HBF, openPage, ZOO } from "./fixtures";
 
 // Phase 4: favourites and recent destinations, only in this browser, as the app's SavedDestinations.kt.
 
-const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
-const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
-const HBF = { name: "Köln Hauptbahnhof", locality: "Köln", category: "railway", type: "station", lat: 50.9429, lon: 6.9589 };
 const KEY = "quervia.destinations";
-
-const json = (route: Route, body: unknown) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
 
 /** Search answers by query and a short bicycle route; every body that reaches /api is kept. */
 async function setUp(page: Page) {
@@ -15,36 +11,9 @@ async function setUp(page: Page) {
   page.on("request", (request) => {
     if (request.url().includes("/api/") && request.postData()) sent.push(request.postData()!);
   });
-  await page.route("**/api/search", (route) => {
-    const { query } = route.request().postDataJSON();
-    return json(route, { places: [/zoo/i.test(query) ? ZOO : /haupt/i.test(query) ? HBF : DOM] });
-  });
-  await page.route("**/api/route", (route) =>
-    json(route, {
-      coordinates: [
-        [ZOO.lon, ZOO.lat],
-        [DOM.lon, DOM.lat],
-      ],
-      meters: 3000,
-      seconds: 700,
-      steps: [],
-    }),
-  );
-  await open(page);
+  await answerSearchAndRoute(page);
+  await openPage(page);
   return sent;
-}
-
-async function open(page: Page) {
-  await page.goto("/");
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
-}
-
-async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  // With both points chosen the header stands in for the fields; it opens them again.
-  const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
-  if (await header.isVisible()) await header.click();
-  await page.getByRole("searchbox", { name: field }).fill(text);
-  await page.getByRole("list", { name: "Suchergebnisse" }).getByRole("button", { name: hit }).click();
 }
 
 const stored = (page: Page) => page.evaluate((key) => JSON.parse(window.localStorage.getItem(key) ?? "null"), KEY);
@@ -66,7 +35,7 @@ test.describe("favourites and recent destinations", () => {
       recents: [{ lat: DOM.lat, lon: DOM.lon, label: DOM.name, detail: "Sehenswürdigkeit · Altstadt-Nord, Köln" }],
     });
 
-    await open(page);
+    await openPage(page);
     const recent = savedList(page).getByRole("list", { name: "Letzte Ziele" }).getByRole("button", { name: "Kölner Dom", exact: true });
     await expect(recent).toBeVisible();
     await recent.click();

@@ -162,10 +162,7 @@ class ModeSwitchFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
-            compose.onNodeWithTag(field).performTextInput(query)
-            compose.onNodeWithTag(field).performImeAction()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.searchAndPick(field, query)
         }
         return scenario
     }
@@ -336,7 +333,7 @@ class ModeSwitchFlowTest {
     private fun acrossFixture() {
         listOf(bicycleGate, transitGate, carGate).forEach { it.complete(Unit) }
         transitAnswer = manyConnections
-        application.getSharedPreferences("destinations", android.content.Context.MODE_PRIVATE).edit().clear().commit()
+        application.clearSavedDestinations()
     }
 
     private fun turn(scenario: ActivityScenario<MainActivity>, across: Boolean) {
@@ -352,12 +349,7 @@ class ModeSwitchFlowTest {
         compose.waitForIdle()
     }
 
-    private fun choose(field: String, query: String) {
-        compose.onNodeWithTag(field).performTextInput(query)
-        compose.onNodeWithTag(field).performImeAction()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("searchResult")[0].performClick()
-    }
+    private fun choose(field: String, query: String) = compose.searchAndPick(field, query)
 
     private fun bounds(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInWindow
 

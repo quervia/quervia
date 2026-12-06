@@ -1,41 +1,11 @@
-import { createRequire } from "node:module";
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { answerSearchAndRoute, at, DOM, json, NOW, openPage, violations, walk, zooToDom } from "./fixtures";
 
 // Phase 4: keyboard, screen reader and a doubled text size, on a phone and a desktop.
-
-const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
-const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
-const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
-const NOW = Date.parse("2026-11-26T13:00:00Z");
-const at = (minutes: number) => NOW + minutes * 60_000;
 
 // The page's own Content-Security-Policy forbids inline scripts; axe-core is injected as one (CSP itself: page.spec.ts).
 test.use({ bypassCSP: true });
 
-const json = (route: Route, body: unknown, status = 200) =>
-  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
-
-const walk = (from: number, to: number, toStop: unknown = null) => ({
-  mode: "WALK",
-  line: null,
-  lineName: null,
-  tripName: null,
-  headsign: null,
-  from: null,
-  to: toStop,
-  departure: at(from),
-  arrival: at(to),
-  departureDelay: null,
-  arrivalDelay: null,
-  cancelled: false,
-  meters: 300,
-  coordinates: [
-    [6.97, 50.955],
-    [6.968, 50.953],
-  ],
-  steps: [],
-  stops: [],
-});
 const FLORA = { name: "Köln Zoo/Flora", platform: null, id: "a" };
 const HBF = { name: "Köln Hbf", platform: "2", id: "b" };
 const CONNECTION = {
@@ -43,9 +13,9 @@ const CONNECTION = {
   arrival: at(30),
   cancelled: false,
   legs: [
-    walk(4, 8, FLORA),
+    walk(4, 8, { to: FLORA }),
     {
-      ...walk(8, 20, HBF),
+      ...walk(8, 20, { to: HBF }),
       mode: "TRAM",
       line: "18",
       headsign: "Bonn Hbf",
@@ -65,54 +35,9 @@ const CONNECTION = {
 
 async function setUp(page: Page) {
   await page.clock.setFixedTime(NOW);
-  await page.route("**/api/search", (route) => {
-    const { query } = route.request().postDataJSON();
-    return json(route, { places: [/zoo/i.test(query) ? ZOO : DOM] });
-  });
-  await page.route("**/api/route", (route) =>
-    json(route, {
-      coordinates: [
-        [ZOO.lon, ZOO.lat],
-        [DOM.lon, DOM.lat],
-      ],
-      meters: 3000,
-      seconds: 700,
-      steps: [{ turn: "LEFT", street: "Domstraße", at: [DOM.lon, DOM.lat], meters: 200 }],
-    }),
-  );
+  await answerSearchAndRoute(page, [{ turn: "LEFT", street: "Domstraße", at: [DOM.lon, DOM.lat], meters: 200 }]);
   await page.route("**/api/transit", (route) => json(route, { schedule: "realtime", connections: [CONNECTION] }));
-  await page.goto("/");
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
-}
-
-async function zooToDom(page: Page) {
-  await page.getByRole("searchbox", { name: "Wohin?" }).fill("Kölner Dom");
-  await page
-    .getByRole("list", { name: "Suchergebnisse" })
-    .getByRole("button", { name: /Kölner Dom/ })
-    .click();
-  await page.getByRole("searchbox", { name: "Start" }).fill("Zoo");
-  await page
-    .getByRole("list", { name: "Suchergebnisse" })
-    .getByRole("button", { name: /Kölner Zoo/ })
-    .click();
-}
-
-/** axe-core's WCAG 2.1 A/AA rules on the page as it is; the map's own canvas is left to MapLibre. */
-async function violations(page: Page) {
-  await page.addScriptTag({ path: AXE });
-  return page.evaluate(async () => {
-    const axe = (
-      window as unknown as {
-        axe: { run: (context: unknown, options: unknown) => Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> };
-      }
-    ).axe;
-    const result = await axe.run(
-      { exclude: [[".maplibregl-canvas"]] },
-      { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] } },
-    );
-    return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
-  });
+  await openPage(page);
 }
 
 for (const scheme of ["light", "dark"] as const) {

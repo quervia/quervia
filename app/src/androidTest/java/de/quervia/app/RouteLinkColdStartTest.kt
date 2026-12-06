@@ -1,6 +1,5 @@
 package de.quervia.app
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
@@ -20,6 +19,7 @@ import java.time.ZonedDateTime
 import org.junit.After
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -30,15 +30,12 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class RouteLinkColdStartTest {
-    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
-    private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1" +
-        "&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit"
+    @get:Rule val withoutLocation = WithoutLocation()
 
-    private fun clearStore() = application.getSharedPreferences("destinations", Context.MODE_PRIVATE).edit().clear().commit()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
 
     @Before fun setUp() {
-        clearStore()
-        application.testLocation = NoLocation
+        application.clearSavedDestinations()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = emptyList<Place>()
@@ -72,8 +69,7 @@ class RouteLinkColdStartTest {
 
     @After fun tearDown() {
         application.testService = null
-        application.testLocation = null
-        clearStore()
+        application.clearSavedDestinations()
     }
 
     private fun visible(node: AccessibilityNodeInfo?, label: String, selected: Boolean): Boolean {
@@ -100,7 +96,7 @@ class RouteLinkColdStartTest {
     @Test fun aColdLinkShowsTheResultSheetOnScreen() {
         val link = Intent(
             Intent.ACTION_VIEW,
-            Uri.parse(hbfToDom)
+            Uri.parse(HBF_TO_DOM_LINK)
         ).addCategory(Intent.CATEGORY_BROWSABLE).setClass(application, MainActivity::class.java)
         ActivityScenario.launch<MainActivity>(link).use {
             // The header names start and destination, and the connections sit in a list under the map strip.

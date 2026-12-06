@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,10 +31,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.fail
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,15 +46,9 @@ import org.maplibre.geojson.Point
 @RunWith(AndroidJUnit4::class)
 class BicycleFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @get:Rule val withoutLocation = WithoutLocation()
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
-
-    @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
-    }
-
-    @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
-    }
 
     @Test fun chooseTwoMapPointsAndReadBicycleRoute() {
         val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
@@ -128,10 +121,7 @@ class BicycleFlowTest {
         try {
             val map = compose.loadedMap(scenario)
             for ((field, query) in listOf("destinationField" to "Kölner Zoo", "startField" to "Bonn Hauptbahnhof")) {
-                compose.onNodeWithTag(field).performTextInput(query)
-                compose.onNodeWithTag(field).performImeAction()
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-                compose.onAllNodesWithTag("searchResult")[0].performClick()
+                compose.searchAndPick(field, query)
             }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertEndpointsLikeTheFields(scenario, map, bonn.point, zoo.point)
@@ -172,14 +162,25 @@ class BicycleFlowTest {
 internal const val PLAIN_MAP_STYLE =
     """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
 
+/** A planning service on the plain map that finds [hits] for every query and rides straight there by bicycle. */
+internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds: Double = 300.0) = object : PlanningService {
+    override val mapStyle = PLAIN_MAP_STYLE
+    override suspend fun search(query: String) = hits
+    override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), meters, seconds)
+}
+
 // Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
 internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
 
-internal fun findMapView(view: View): MapView? {
-    if (view is MapView) return view
-    if (view is ViewGroup) for (i in 0 until view.childCount) findMapView(view.getChildAt(i))?.let { return it }
-    return null
+internal fun findMapView(view: View): MapView? = view as? MapView ?: (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::findMapView)
+
+/** Types [query] into the [field] (its test tag), sends it and picks the first hit. */
+internal fun ComposeTestRule.searchAndPick(field: String, query: String, timeoutMillis: Long = 5_000) {
+    onNodeWithTag(field).performTextInput(query)
+    onNodeWithTag(field).performImeAction()
+    waitUntil(timeoutMillis) { onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
+    onAllNodesWithTag("searchResult")[0].performClick()
 }
 
 internal fun ComposeTestRule.loadedMap(scenario: ActivityScenario<MainActivity>): MapLibreMap {

@@ -1,13 +1,22 @@
 package de.quervia.app.guidance
 
 import de.quervia.app.data.BicycleRoute
-import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
-import de.quervia.app.data.LocationSource
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.NO_CONNECTION
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.Recovery
+import de.quervia.app.data.preciseSource
+import de.quervia.app.guidance.EbertplatzTransfer.at
+import de.quervia.app.guidance.EbertplatzTransfer.b
+import de.quervia.app.guidance.EbertplatzTransfer.c
+import de.quervia.app.guidance.EbertplatzTransfer.connection
+import de.quervia.app.guidance.EbertplatzTransfer.d
+import de.quervia.app.guidance.EbertplatzTransfer.goal
+import de.quervia.app.guidance.EbertplatzTransfer.home
+import de.quervia.app.guidance.EbertplatzTransfer.stopB
+import de.quervia.app.guidance.EbertplatzTransfer.stopC
+import de.quervia.app.guidance.EbertplatzTransfer.stopD
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -50,11 +59,7 @@ class NavigationSessionTest {
             val fixes = MutableSharedFlow<LocationOutcome>()
             var listening = 0
             var started = 0
-            val source = object : LocationSource {
-                override fun access() = LocationAccess.PRECISE
-                override suspend fun currentFix() = LocationOutcome.NoFix
-                override fun fixes() = fixes.onSubscription { listening++ }.onCompletion { listening-- }
-            }
+            val source = preciseSource(fixes.onSubscription { listening++ }.onCompletion { listening-- })
             val said = mutableListOf<Pair<String, Boolean>>()
             var saved: Boolean? = null
             val recorder = object : Guidance {
@@ -114,15 +119,15 @@ class NavigationSessionTest {
         )
     }
 
+    // Without passed stops, so the rides are also checked when the planner names none.
+    private val planned = connection.copy(legs = connection.legs.map { it.copy(stops = emptyList()) })
+    private val tram12 = planned.legs[1]
+
     @Test fun leavingTheRouteForAWhileReplansFromHereAndAFailureIsRetriedLater() {
         val dispatcher = StandardTestDispatcher()
         runTest(dispatcher) {
             val fixes = MutableSharedFlow<LocationOutcome>()
-            val source = object : LocationSource {
-                override fun access() = LocationAccess.PRECISE
-                override suspend fun currentFix() = LocationOutcome.NoFix
-                override fun fixes() = fixes
-            }
+            val source = preciseSource(fixes)
             var now = 0L
             val asked = mutableListOf<MapPoint>()
             var fail = true
@@ -184,11 +189,7 @@ class NavigationSessionTest {
         val dispatcher = StandardTestDispatcher()
         runTest(dispatcher) {
             val fixes = MutableSharedFlow<LocationOutcome>()
-            val source = object : LocationSource {
-                override fun access() = LocationAccess.PRECISE
-                override suspend fun currentFix() = LocationOutcome.NoFix
-                override fun fixes() = fixes
-            }
+            val source = preciseSource(fixes)
             val session = NavigationSession(TestScope(dispatcher))
             session.start(route, null, source)
             advanceUntilIdle()
@@ -229,11 +230,7 @@ class NavigationSessionTest {
                 )
             )
             val fixes = MutableSharedFlow<LocationOutcome>()
-            val source = object : LocationSource {
-                override fun access() = LocationAccess.PRECISE
-                override suspend fun currentFix() = LocationOutcome.NoFix
-                override fun fixes() = fixes
-            }
+            val source = preciseSource(fixes)
             var now = at(17, 0)
             val session = NavigationSession(TestScope(dispatcher), clock = { now.toEpochMilli() })
             session.startTransit(connection, "Ebertplatz", source) { emptyList() }
@@ -278,11 +275,7 @@ class NavigationSessionTest {
                 )
             )
             val fixes = MutableSharedFlow<LocationOutcome>()
-            val source = object : LocationSource {
-                override fun access() = LocationAccess.PRECISE
-                override suspend fun currentFix() = LocationOutcome.NoFix
-                override fun fixes() = fixes
-            }
+            val source = preciseSource(fixes)
             val now = at(12, 40)
             val session = NavigationSession(TestScope(dispatcher), clock = { now.toEpochMilli() })
             session.startTransit(connection, "Köln Hbf", source) { emptyList() }
@@ -320,11 +313,7 @@ class NavigationSessionTest {
         val dispatcher = StandardTestDispatcher()
         runTest(dispatcher) {
             val fixes = MutableSharedFlow<LocationOutcome>()
-            val source = object : LocationSource {
-                override fun access() = LocationAccess.PRECISE
-                override suspend fun currentFix() = LocationOutcome.NoFix
-                override fun fixes() = fixes
-            }
+            val source = preciseSource(fixes)
             val session = NavigationSession(TestScope(dispatcher))
             session.start(route, "Venloer Straße", source)
             runCurrent()
@@ -344,40 +333,6 @@ class NavigationSessionTest {
         }
     }
 
-    // A connection with a transfer at Ebertplatz, from the tram 12 to the Stadtbahn 18.
-    private fun at(hour: Int, minute: Int, second: Int = 0) =
-        LocalDateTime.of(2026, 11, 24, hour, minute, second).atZone(PlanningZone).toInstant()
-    private val home = MapPoint(50.9060, 6.9440)
-    private val a = MapPoint(50.9050, 6.9440)
-    private val b = MapPoint(50.9510, 6.9594)
-    private val c = MapPoint(50.9517, 6.9604)
-    private val d = MapPoint(50.9661, 6.9878)
-    private val goal = MapPoint(50.9620, 6.9900)
-    private val stopA = TransitStop("Zollstockgürtel", "1", "nv:a")
-    private val stopB = TransitStop("Ebertplatz", null, "nv:b")
-    private val stopC = TransitStop("Ebertplatz", "2", "nv:c")
-    private val stopD = TransitStop("Slabystr.", null, "nv:d")
-    private val tram12 = TransitLeg(
-        "TRAM", "12", null, null, "Merkenich", stopA, stopB, at(17, 3), at(17, 22), 6_000.0, listOf(a, b),
-        trip = "nv:t1", serviceDate = "2026-11-24"
-    )
-    private val planned = TransitConnection(
-        at(16, 58),
-        at(17, 49),
-        listOf(
-            TransitLeg(
-                "WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 3), 111.0, listOf(home, a),
-                steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 111.0))
-            ),
-            tram12,
-            TransitLeg("WALK", null, null, null, null, stopB, stopC, at(17, 22), at(17, 23), 30.0, listOf(b, c)),
-            TransitLeg(
-                "TRAM", "18", null, null, "Thielenbruch", stopC, stopD, at(17, 34), at(17, 41), 2_500.0, listOf(c, d),
-                trip = "nv:t2", serviceDate = "2026-11-24"
-            ),
-            TransitLeg("WALK", null, null, null, null, stopD, null, at(17, 41), at(17, 49), 450.0, listOf(d, goal))
-        )
-    )
     private val bus = TransitLeg(
         "BUS", "140", null, null, "Ostheim", TransitStop("Ebertplatz", "B", "nv:e"), stopD,
         at(17, 36), at(17, 44), 2_000.0, listOf(c, d), trip = "nv:t3", serviceDate = "2026-11-24"
@@ -406,11 +361,7 @@ class NavigationSessionTest {
         replan: suspend (ReplanStart) -> List<TransitConnection>
     ): Rider {
         val fixes = MutableSharedFlow<LocationOutcome>()
-        val source = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = LocationOutcome.NoFix
-            override fun fixes() = fixes
-        }
+        val source = preciseSource(fixes)
         val said = mutableListOf<String>()
         val asked = mutableListOf<ReplanStart>()
         val trips = mutableListOf<List<TripRef>>()

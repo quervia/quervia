@@ -3,13 +3,10 @@ import type { Access, Connection, Endpoint, Leg, TripRef, TripStatus } from "../
 import { ServiceError } from "../src/failures";
 import type { Wall } from "../src/transit";
 import { LIVE_REFRESH_MS, type TransitChange, type TransitQuery, TransitSearch, withLiveStates } from "../src/transitSearch";
+import { at, leg as legAt, NOW } from "./legs";
 
 // Transit on the website without a browser: which requests reach the gateway, which answers count, and what the
 // search then shows. The gateway and the clock are stand-ins that answer when the test says so.
-
-// 14:00 in Köln.
-const NOW = Date.parse("2026-11-26T13:00:00Z");
-const at = (minutes: number) => NOW + minutes * 60_000;
 
 const ZOO: Endpoint = { lat: 50.9584, lon: 6.9739, label: "Kölner Zoo" };
 const DOM: Endpoint = { lat: 50.9413, lon: 6.9583, label: "Kölner Dom" };
@@ -27,36 +24,15 @@ const FLORA = stop("Köln Zoo/Flora", "de:05315:11111");
 const HBF = stop("Köln Hbf", "de:05315:11000");
 const BONN = stop("Bonn Hbf", "de:05314:61000");
 
-function leg(mode: string, from: number, to: number, extra: Partial<Leg> = {}): Leg {
-  return {
-    mode,
-    line: null,
-    lineName: null,
-    tripName: null,
-    headsign: null,
-    from: null,
-    to: null,
-    departure: at(from),
-    arrival: at(to),
-    departureDelay: null,
-    arrivalDelay: null,
-    cancelled: false,
+const leg = (mode: string, from: number, to: number, extra: Partial<Leg> = {}) =>
+  legAt(mode, from, to, {
     meters: 1000,
     coordinates: [
       [6.97, 50.95],
       [6.96, 50.94],
     ],
-    steps: [],
-    trip: null,
-    serviceDate: null,
-    rental: null,
-    color: null,
-    textColor: null,
-    service: null,
-    stops: [],
     ...extra,
-  };
-}
+  });
 
 function ride(line: string, from: typeof FLORA, to: typeof FLORA, dep: number, arr: number, extra: Partial<Leg> = {}): Leg {
   return leg("RAIL", dep, arr, { line, from, to, trip: `trip-${line.replace(/\W/g, "")}-${dep}`, serviceDate: "2026-11-26", ...extra });

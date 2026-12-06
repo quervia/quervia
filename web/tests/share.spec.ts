@@ -1,15 +1,9 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 import jsQR from "jsqr";
+import { choose, DOM, json, NOW, ZOO } from "./fixtures";
 
 // Phase 5: a planned route goes to Quervia for Android as https://…/route#…, as a link, a QR code or, on Android,
 // an intent link; without the app the same link opens the route on the website.
-
-const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
-const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
-const NOW = Date.parse("2026-11-26T13:00:00Z");
-
-const json = (route: Route, body: unknown, status = 200) =>
-  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 type Body = Record<string, unknown>;
 
@@ -41,14 +35,6 @@ async function setUp(page: Page, path = "/") {
   await page.goto(path);
   await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
   return { bicycle, transit };
-}
-
-async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  // With both points chosen the header stands in for the fields; it opens them again.
-  const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
-  if (await header.isVisible()) await header.click();
-  await page.getByRole("searchbox", { name: field }).fill(text);
-  await page.getByRole("list", { name: "Suchergebnisse" }).getByRole("button", { name: hit }).click();
 }
 
 const shareButton = (page: Page) => page.getByRole("button", { name: "An die App senden" });

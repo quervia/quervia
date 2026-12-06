@@ -46,13 +46,7 @@ import org.junit.runner.RunWith
 class FailureFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
-    }
-
-    @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
-    }
+    @get:Rule val withoutLocation = WithoutLocation()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
@@ -118,12 +112,17 @@ class FailureFlowTest {
 
     private fun choose(field: String, query: String) {
         compose.onNodeWithTag(field).performTextClearance()
-        compose.onNodeWithTag(field).performTextInput(query)
-        compose.onNodeWithTag(field).performImeAction()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("searchResult")[0].performClick()
+        compose.searchAndPick(field, query)
         // A destination hit opens the place view first.
     }
+
+    private fun planBonnToZoo() {
+        mapReady()
+        choose("destinationField", "Köln Zoo")
+        choose("startField", "Bonn UN Campus")
+    }
+
+    private fun bonnToZoo(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
 
     private fun waitFor(tag: String, timeout: Long = 5_000) = compose.waitUntil(timeout) {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
@@ -139,13 +138,11 @@ class FailureFlowTest {
                 )
             }
             delay(1_500)
-            BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
+            bonnToZoo(start, destination)
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            mapReady()
-            choose("destinationField", "Köln Zoo")
-            choose("startField", "Bonn UN Campus")
+            planBonnToZoo()
             waitFor("routeError")
             compose.onNodeWithTag("routeError").assertTextContains("Routendienst ist gerade nicht verfügbar", substring = true)
             compose.onNodeWithTag("routeError").assert(!hasText("Gebiet", substring = true))
@@ -179,7 +176,7 @@ class FailureFlowTest {
                 throw notPlannable(outside, PlanningException(NO_CONNECTION, Recovery.CHANGE_TIME))
             }
             listOf(connection)
-        }) { start, destination -> BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0) }
+        }) { start, destination -> bonnToZoo(start, destination) }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             mapReady()
@@ -292,13 +289,11 @@ class FailureFlowTest {
             }
             listOf(connection)
         }) { start, destination ->
-            BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
+            bonnToZoo(start, destination)
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            mapReady()
-            choose("destinationField", "Köln Zoo")
-            choose("startField", "Bonn UN Campus")
+            planBonnToZoo()
             waitFor("routeDuration")
             compose.onNodeWithTag("modeTransit").performClick()
             compose.onNodeWithTag("routeLoading").assertTextContains("Verbindungen werden gesucht", substring = true)
@@ -324,13 +319,11 @@ class FailureFlowTest {
         val calls = AtomicInteger()
         serve { start, destination ->
             if (calls.incrementAndGet() == 1) throw PlanningException(MAINTENANCE, Recovery.RETRY)
-            BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
+            bonnToZoo(start, destination)
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            mapReady()
-            choose("destinationField", "Köln Zoo")
-            choose("startField", "Bonn UN Campus")
+            planBonnToZoo()
             waitFor("routeError")
             compose.onNodeWithTag(
                 "routeError"
@@ -347,13 +340,11 @@ class FailureFlowTest {
         val calls = AtomicInteger()
         serve { start, destination ->
             if (calls.incrementAndGet() == 1) throw PlanningException(rateLimited("5"), Recovery.RETRY)
-            BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
+            bonnToZoo(start, destination)
         }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            mapReady()
-            choose("destinationField", "Köln Zoo")
-            choose("startField", "Bonn UN Campus")
+            planBonnToZoo()
             waitFor("routeError")
             compose.onNodeWithTag("routeError").assertIsDisplayed().assertTextContains("in 5 Sekunden erneut versuchen", substring = true)
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Bonn UN Campus", substring = true)
@@ -376,7 +367,7 @@ class FailureFlowTest {
                 "VERSION_1",
                 java.time.Instant.parse("2026-11-15T21:22:28Z")
             )
-        serve(status = expired) { start, destination -> BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0) }
+        serve(status = expired) { start, destination -> bonnToZoo(start, destination) }
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             mapReady()

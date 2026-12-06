@@ -2,8 +2,6 @@ package de.quervia.app
 
 import android.graphics.RectF
 import android.view.KeyEvent
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -29,12 +27,10 @@ import de.quervia.app.planner.Endpoint
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,19 +38,12 @@ import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
 
 @RunWith(AndroidJUnit4::class)
 class SearchFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
-    }
-
-    @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
-    }
+    @get:Rule val withoutLocation = WithoutLocation()
 
     private val station = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973))
     private val platform = Place("Bonn Hauptbahnhof, Gleis 1", "Zentrum, Bonn", "Bahnsteig", MapPoint(50.7317, 7.0969))
@@ -457,12 +446,7 @@ class SearchFlowTest {
         val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.9413, 6.9583))
         val bonn = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973), station = true)
         val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(dom, bonn)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
-        }
+        application.testService = searchAndCycle(listOf(dom, bonn))
         val neumarkt = LocationOutcome.Fix(MapPoint(50.9359, 6.9476), 5f, approximate = false)
         fun searchDom() {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
@@ -519,12 +503,7 @@ class SearchFlowTest {
     @Test fun backClosesTheSearchOffTouchModeToo() {
         val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.9413, 6.9583))
         val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(dom)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
-        }
+        application.testService = searchAndCycle(listOf(dom))
         val store = PreferencesDestinationStore(application)
         store.save(SavedDestinations(favorites = listOf(Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hbf", station = true))))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -576,12 +555,7 @@ class SearchFlowTest {
         val bakery =
             Place("Bäckerei Kraus", "Zentrum, Bonn", "Bäckerei", MapPoint(50.7340, 7.0990), details = PlaceDetails(openingHours = "24/7"))
         val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(bakery)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
-        }
+        application.testService = searchAndCycle(listOf(bakery))
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = compose.loadedMap(scenario)
@@ -631,12 +605,7 @@ class SearchFlowTest {
     @Test fun aHitFromTheSearchOnAMapOfTheWholeCountryZoomsInToTheDestination() {
         val bakery = Place("Bäckerei Kraus", "Zentrum, Bonn", "Bäckerei", MapPoint(50.7340, 7.0990))
         val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(bakery)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
-        }
+        application.testService = searchAndCycle(listOf(bakery))
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = compose.loadedMap(scenario)
@@ -779,15 +748,5 @@ class SearchFlowTest {
         )
         if (problems.isNotEmpty()) fail("Ort nicht frei sichtbar: " + problems.joinToString("; "))
         return screen.get()
-    }
-
-    private fun findMapView(view: View): MapView? {
-        if (view is MapView) return view
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                findMapView(view.getChildAt(i))?.let { return it }
-            }
-        }
-        return null
     }
 }

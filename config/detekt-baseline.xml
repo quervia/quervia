@@ -61,7 +61,6 @@
     <ID>LongMethod:NavigationFlowTest.kt$NavigationFlowTest$@Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns()</ID>
     <ID>LongMethod:NavigationSession.kt$NavigationSession$fun start( route: BicycleRoute, destination: String?, source: LocationSource, pace: Pace = Pace.BICYCLE, replan: (suspend (MapPoint) -&gt; BicycleRoute)? = null )</ID>
     <ID>LongMethod:NavigationSession.kt$NavigationSession$private fun find(problem: TransitProblem?, manual: Boolean)</ID>
-    <ID>LongMethod:OwnPositionFlowTest.kt$OwnPositionFlowTest$@Test fun theOwnPositionAsStartLiesWholeOnTheMapWithItsHaloAndItsAccuracy()</ID>
     <ID>LongMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aHitIsPlannedAtOnceAndItsPlaceStaysAtHandInThePlanning()</ID>
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aPlaceTappedOnTheMapOpensThePlaceViewWithWhatTheSearchKnows()</ID>
@@ -127,7 +126,6 @@
     <ID>NestedBlockDepth:TransitGuidanceHeadTest.kt$TransitGuidanceHeadTest$@Test fun theStopColumnFoldsStopsBeforeTheExitWhereTheyDoNotFit()</ID>
     <ID>NestedBlockDepth:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>ReturnCount:Announcer.kt$Announcer$fun next(progress: NavigationProgress): Announcement?</ID>
-    <ID>ReturnCount:BicycleFlowTest.kt$internal fun findMapView(view: View): MapView?</ID>
     <ID>ReturnCount:CarMap.kt$CarMap$fun preview(route: BicycleRoute?)</ID>
     <ID>ReturnCount:CarMap.kt$CarMap$private fun follow(animate: Boolean)</ID>
     <ID>ReturnCount:CarPlanner.kt$CarPlanner$suspend fun plan(destination: Endpoint): CarPlan</ID>
@@ -140,7 +138,6 @@
     <ID>ReturnCount:GuidanceView.kt$private fun notification(navigation: Navigation, at: Instant): Pair&lt;String, String&gt;</ID>
     <ID>ReturnCount:LocationSource.kt$AndroidLocationSource$@SuppressLint("MissingPermission") // Checked by access() right before; a revoked permission gives no hint. override fun lastPosition(maxAgeMs: Long): MapPoint?</ID>
     <ID>ReturnCount:LocationSource.kt$AndroidLocationSource$override suspend fun currentFix(): LocationOutcome</ID>
-    <ID>ReturnCount:NavigationFlowTest.kt$NavigationFlowTest$private fun findMapView(view: View): MapView?</ID>
     <ID>ReturnCount:NavigationFlowTest.kt$NavigationFlowTest$private fun shows(node: AccessibilityNodeInfo?, text: String): Boolean</ID>
     <ID>ReturnCount:NavigationSession.kt$NavigationSession$fun adopt(option: TransitConnection)</ID>
     <ID>ReturnCount:NavigationSession.kt$NavigationSession$fun dismissReplan()</ID>
@@ -150,8 +147,6 @@
     <ID>ReturnCount:OpeningHours.kt$OpeningHours$fun stateAt(time: LocalDateTime): OpenState?</ID>
     <ID>ReturnCount:OpeningHours.kt$OpeningHours$private fun applies(rule: Rule, date: LocalDate): Boolean</ID>
     <ID>ReturnCount:OpeningHours.kt$OpeningHours.Companion$private fun WeekDayRange.contains(date: LocalDate): Boolean</ID>
-    <ID>ReturnCount:OwnPositionFlowTest.kt$OwnPositionFlowTest$private fun findMapView(view: View): MapView?</ID>
-    <ID>ReturnCount:OwnServicesOnlyTest.kt$OwnServicesOnlyTest$private fun findMapView(view: View): MapView?</ID>
     <ID>ReturnCount:QuerviaCarAppService.kt$QuerviaCarSession$private fun target(intent: Intent): Screen?</ID>
     <ID>ReturnCount:RouteLink.kt$RouteLink$fun parse(link: String?, extra: String? = null): SharedRoute?</ID>
     <ID>ReturnCount:RouteLink.kt$RouteLink$private fun point(parts: Map&lt;String, String&gt;, prefix: String): Endpoint?</ID>
@@ -160,7 +155,6 @@
     <ID>ReturnCount:RouteMap.kt$private fun aroundPoint( map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover?, ring: Boolean, zoomFor: (fit: Double?) -&gt; Double ): Pair&lt;CameraUpdate, Boolean&gt;</ID>
     <ID>ReturnCount:RouteMap.kt$private fun keepVisibleBetweenOverlays( map: MapLibreMap, width: Float, height: Float, density: Float, points: List&lt;MapPoint&gt;, cover: MapCover?, fillWhenSmall: Boolean = false )</ID>
     <ID>ReturnCount:SavedDestinations.kt$PreferencesDestinationStore$private fun read(key: String): List&lt;Endpoint&gt;</ID>
-    <ID>ReturnCount:SearchFlowTest.kt$SearchFlowTest$private fun findMapView(view: View): MapView?</ID>
     <ID>ReturnCount:Transit.kt$internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
     <ID>ReturnCount:Transit.kt$internal fun TransitConnection.liveSummary(): String?</ID>
     <ID>ReturnCount:Transit.kt$internal fun TransitConnection.punctuality(): Punctuality?</ID>
@@ -168,7 +162,6 @@
     <ID>ReturnCount:Transit.kt$internal fun TransitStop.label(mode: String): String</ID>
     <ID>ReturnCount:Transit.kt$internal fun bandWidths(seconds: List&lt;Long&gt;, minimums: List&lt;Int&gt;, total: Int): List&lt;Int&gt;</ID>
     <ID>ReturnCount:Transit.kt$internal fun timetableNotice(status: DataStatus?, today: LocalDate): TimetableNotice?</ID>
-    <ID>ReturnCount:TransitFlowTest.kt$TransitFlowTest$private fun findMapView(view: View): MapView?</ID>
     <ID>ReturnCount:TransitGuidance.kt$internal fun TransitProgress.goneRide(): Int?</ID>
     <ID>ReturnCount:TransitGuidance.kt$internal fun bandColumns(stops: List&lt;BandStop&gt;, total: Float, least: Float): List&lt;Pair&lt;BandStop, Float&gt;&gt;</ID>
     <ID>ReturnCount:TransitGuidance.kt$internal fun foldStops(ahead: Int, passed: Boolean, fit: Int): StopFold</ID>
@@ -177,7 +170,6 @@
     <ID>ReturnCount:TransitGuide.kt$TransitGuide$private fun missed(i: Int, now: Instant): Boolean</ID>
     <ID>ReturnCount:TransitGuide.kt$TransitGuide$private fun problem(now: Instant): TransitProblem?</ID>
     <ID>ReturnCount:TransitGuideTest.kt$TransitGuideTest$private fun train(time: Instant, late: Long): MapPoint</ID>
-    <ID>ReturnCount:WorldMapTest.kt$WorldMapTest$private fun findMapView(view: View): MapView?</ID>
     <ID>SpreadOperator:RouteMap.kt$( RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach), *layers.toTypedArray() )</ID>
     <ID>SwallowedException:CarPlanner.kt$CarPlanner$other: Exception</ID>
     <ID>SwallowedException:LocationSource.kt$AndroidLocationSource$revoked: SecurityException</ID>

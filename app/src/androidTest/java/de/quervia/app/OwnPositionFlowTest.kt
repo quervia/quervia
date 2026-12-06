@@ -3,8 +3,6 @@ package de.quervia.app
 import android.graphics.PointF
 import android.graphics.RectF
 import android.os.ParcelFileDescriptor
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -41,7 +39,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
 
 /** The own position as a dot with its accuracy while the app is in front, and the button that centers the map on it. */
 @RunWith(AndroidJUnit4::class)
@@ -56,13 +53,8 @@ class OwnPositionFlowTest {
     @Before fun setUp() {
         // Saved destinations add the row at the thumb to the start screen, which makes the map shorter; a route planned
         // by an earlier test must not move the start map's edge.
-        application.getSharedPreferences("destinations", android.content.Context.MODE_PRIVATE).edit().clear().commit()
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = emptyList<Place>()
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
-        }
+        application.clearSavedDestinations()
+        application.testService = searchAndCycle(emptyList())
     }
 
     @After fun reset() {
@@ -71,9 +63,10 @@ class OwnPositionFlowTest {
         application.testPermissionDialog = null
     }
 
-    private fun granted(access: LocationAccess) = object : LocationSource {
+    /** Answers [fix] when asked once, then passes on what the test sends through [fixes]. */
+    private fun granted(access: LocationAccess, fix: LocationOutcome = LocationOutcome.NoFix) = object : LocationSource {
         override fun access() = access
-        override suspend fun currentFix() = LocationOutcome.NoFix
+        override suspend fun currentFix() = fix
         override fun fixes(): Flow<LocationOutcome> = this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
     }
 
@@ -274,28 +267,15 @@ class OwnPositionFlowTest {
     @Test fun theOwnPositionAsStartStaysApartFromTheDestination() {
         // Public square, no personal position.
         val rudolfplatz = Place("Rudolfplatz", "Innenstadt, Köln", "Platz", MapPoint(50.9364, 6.9397))
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(rudolfplatz)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 1_000.0, 300.0)
-        }
+        application.testService = searchAndCycle(listOf(rudolfplatz))
         val fix = LocationOutcome.Fix(neumarkt, 8f, false)
-        application.testLocation = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> =
-                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
-        }
+        application.testLocation = granted(LocationAccess.PRECISE, fix)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = map(scenario)
             compose.waitUntil(5_000) { listening.get() > 0 }
             fixes.trySend(fix)
-            compose.onNodeWithTag("destinationField").performTextInput("Rudolfplatz")
-            compose.onNodeWithTag("destinationField").performImeAction()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.searchAndPick("destinationField", "Rudolfplatz")
             // With location granted the route starts at the own position by itself.
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Mein Standort", substring = true)
@@ -311,19 +291,9 @@ class OwnPositionFlowTest {
     @Test fun aDesignChangeKeepsTheFramedRouteInsteadOfJumpingToThePosition() {
         // Public places, no personal position.
         val bonn = Place("Bonn Hauptbahnhof", "Bonn", "Bahnhof", MapPoint(50.7320, 7.0972))
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(bonn)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
-        }
+        application.testService = searchAndCycle(listOf(bonn), 31_000.0, 6_900.0)
         val fix = LocationOutcome.Fix(neumarkt, 8f, false)
-        application.testLocation = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> =
-                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
-        }
+        application.testLocation = granted(LocationAccess.PRECISE, fix)
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         fun shell(command: String): String =
             ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command))
@@ -339,10 +309,7 @@ class OwnPositionFlowTest {
             compose.waitUntil(5_000) { drawn(scenario, map, "rider") }
             compose.onNodeWithTag("centerOnPosition").performClick()
             assertRingOnFreeMap(scenario, map, neumarkt)
-            compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
-            compose.onNodeWithTag("destinationField").performImeAction()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.searchAndPick("destinationField", "Bonn Hauptbahnhof")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertEndpointsLikeTheFields(scenario, map, neumarkt, bonn.point, checkStartMiddle = false)
             compose.waitForStillCamera(scenario, map)
@@ -387,56 +354,17 @@ class OwnPositionFlowTest {
         // Public places, no personal position.
         val bonn = Place("Bonn Hauptbahnhof", "Bonn", "Bahnhof", MapPoint(50.7320, 7.0972))
         val zone = java.time.ZoneId.of("Europe/Berlin")
-        fun at(hour: Int, minute: Int) = java.time.LocalDateTime.of(2026, 11, 18, hour, minute).atZone(zone).toInstant()
-        val hbf = MapPoint(50.9430, 6.9585)
-        val ride = TransitConnection(
-            at(8, 10),
-            at(8, 48),
-            listOf(
-                TransitLeg(
-                    "WALK", null, null, null, null, null,
-                    TransitStop(
-                        "Köln Hbf",
-                        null
-                    ),
-                    at(8, 10), at(8, 20), 1_200.0, listOf(neumarkt, hbf)
-                ),
-                TransitLeg(
-                    "RAIL", "RE5", null, null, "Koblenz Hbf", TransitStop("Köln Hbf", null), TransitStop("Bonn Hbf", null),
-                    at(8, 20), at(8, 48), 30_000.0, listOf(hbf, MapPoint(50.8300, 7.0400), bonn.point)
-                )
-            )
-        )
         val fix = LocationOutcome.Fix(neumarkt, 10f, false)
         application.testClock = { java.time.LocalDateTime.of(2026, 11, 18, 8, 0).atZone(zone) }
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(bonn)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
-            override suspend fun transitConnections(
-                start: MapPoint,
-                destination: MapPoint,
-                time: java.time.ZonedDateTime,
-                arriveBy: Boolean
-            ) = listOf(ride)
-        }
-        application.testLocation = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> =
-                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
-        }
+        application.testService = searchCycleAndRide(listOf(bonn), listOf(walkAndRideTo(bonn.point, zone)))
+        application.testLocation = granted(LocationAccess.PRECISE, fix)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             var map = map(scenario)
             compose.waitUntil(5_000) { listening.get() > 0 }
             fixes.trySend(fix)
             compose.waitUntil(5_000) { drawn(scenario, map, "rider") }
-            compose.onNodeWithTag("destinationField").performTextInput("Bonn Hauptbahnhof")
-            compose.onNodeWithTag("destinationField").performImeAction()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.searchAndPick("destinationField", "Bonn Hauptbahnhof")
             compose.waitUntil(
                 5_000
             ) { compose.onAllNodesWithTag("modeTransitDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
@@ -466,32 +394,50 @@ class OwnPositionFlowTest {
         }
     }
 
+    /** Like [searchAndCycle] with a 31 km ride to Bonn, and every transit search finds [rides]. */
+    private fun searchCycleAndRide(hits: List<Place>, rides: List<TransitConnection>) = object : PlanningService {
+        override val mapStyle = PLAIN_MAP_STYLE
+        override suspend fun search(query: String) = hits
+        override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+            BicycleRoute(listOf(start, destination), 31_000.0, 6_900.0)
+        override suspend fun transitConnections(start: MapPoint, destination: MapPoint, time: java.time.ZonedDateTime, arriveBy: Boolean) =
+            rides
+    }
+
+    /** On 18 November 2026 from the Neumarkt on foot to Köln Hbf, then by RE 5 to [bonn]. */
+    private fun walkAndRideTo(bonn: MapPoint, zone: java.time.ZoneId): TransitConnection {
+        fun at(hour: Int, minute: Int) = java.time.LocalDateTime.of(2026, 11, 18, hour, minute).atZone(zone).toInstant()
+        val hbf = MapPoint(50.9430, 6.9585)
+        return TransitConnection(
+            at(8, 10),
+            at(8, 48),
+            listOf(
+                TransitLeg(
+                    "WALK", null, null, null, null, null,
+                    TransitStop("Köln Hbf", null),
+                    at(8, 10), at(8, 20), 1_200.0, listOf(neumarkt, hbf)
+                ),
+                TransitLeg(
+                    "RAIL", "RE5", null, null, "Koblenz Hbf", TransitStop("Köln Hbf", null), TransitStop("Bonn Hbf", null),
+                    at(8, 20), at(8, 48), 30_000.0, listOf(hbf, MapPoint(50.8300, 7.0400), bonn)
+                )
+            )
+        )
+    }
+
     /** On a short way the circle of a rough fix reaches further than the room at the side of the route; it is framed whole too. */
     @Test fun onAShortWayTheCircleOfARoughFixIsFramedWhole() {
         // Public square, no personal position: about 600 m west of the own position.
         val rudolfplatz = Place("Rudolfplatz", "Innenstadt, Köln", "Platz", MapPoint(50.9364, 6.9397))
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(rudolfplatz)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 600.0, 150.0)
-        }
+        application.testService = searchAndCycle(listOf(rudolfplatz), 600.0, 150.0)
         val fix = LocationOutcome.Fix(neumarkt, 60f, false)
-        application.testLocation = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> =
-                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
-        }
+        application.testLocation = granted(LocationAccess.PRECISE, fix)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = map(scenario)
             compose.waitUntil(5_000) { listening.get() > 0 }
             fixes.trySend(fix)
-            compose.onNodeWithTag("destinationField").performTextInput("Rudolfplatz")
-            compose.onNodeWithTag("destinationField").performImeAction()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("± 60 m", substring = true)
             compose.waitUntil(5_000) { drawnAt(scenario, map, neumarkt, "accuracy") }
@@ -525,12 +471,7 @@ class OwnPositionFlowTest {
         }
         val fix = LocationOutcome.Fix(neumarkt, 10f, false)
         // The route to the destination asks for a current fix of its own.
-        application.testLocation = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = fix
-            override fun fixes(): Flow<LocationOutcome> =
-                this@OwnPositionFlowTest.fixes.receiveAsFlow().also { listening.incrementAndGet() }
-        }
+        application.testLocation = granted(LocationAccess.PRECISE, fix)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = map(scenario)
@@ -549,10 +490,7 @@ class OwnPositionFlowTest {
             // "5 Min." stands on the free map, below the ring or, where the ring is cut off, beside it.
             assertTrue("„5 Min.“ auf der freien Karte", drawnOnFreeMap(scenario, map, "walk-ring-label"))
 
-            compose.onNodeWithTag("destinationField").performTextInput("Rudolfplatz")
-            compose.onNodeWithTag("destinationField").performImeAction()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.waitForStillCamera(scenario, map)
             compose.waitUntil(5_000) { !drawn(scenario, map, "walk-ring") && names(scenario, map, "stops-near").isEmpty() }
@@ -722,11 +660,5 @@ class OwnPositionFlowTest {
             found = map.queryRenderedFeatures(screen, *layers).isNotEmpty()
         }
         return found
-    }
-
-    private fun findMapView(view: View): MapView? {
-        if (view is MapView) return view
-        if (view is ViewGroup) for (i in 0 until view.childCount) findMapView(view.getChildAt(i))?.let { return it }
-        return null
     }
 }

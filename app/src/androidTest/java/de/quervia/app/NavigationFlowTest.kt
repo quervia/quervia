@@ -10,8 +10,6 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
@@ -56,7 +54,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
 
 /** Start, follow and finish a bicycle or car navigation; only the planning boundary and the device location are fixed. */
 @RunWith(AndroidJUnit4::class)
@@ -124,13 +121,7 @@ class NavigationFlowTest {
         application.testClock = null
     }
 
-    private fun choose(field: String, query: String) {
-        compose.onNodeWithTag(field).performTextInput(query)
-        compose.onNodeWithTag(field).performImeAction()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("searchResult")[0].performClick()
-        // A destination hit opens the place view first.
-    }
+    private fun choose(field: String, query: String) = compose.searchAndPick(field, query)
 
     private fun waitForText(tag: String, text: String) = compose.waitUntil(5_000) {
         compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -474,12 +465,6 @@ class NavigationFlowTest {
         scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
         compose.waitUntil(5_000) { map.get() != null }
         return map.get()
-    }
-
-    private fun findMapView(view: View): MapView? {
-        if (view is MapView) return view
-        if (view is ViewGroup) for (i in 0 until view.childCount) findMapView(view.getChildAt(i))?.let { return it }
-        return null
     }
 
     /** The navigation camera keeps the rider in the middle of its padded area, so its target is the rider. */

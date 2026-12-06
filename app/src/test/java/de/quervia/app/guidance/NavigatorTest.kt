@@ -3,6 +3,8 @@ package de.quervia.app.guidance
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
+import de.quervia.app.guidance.CornerRide.route
+import de.quervia.app.guidance.CornerRide.start
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,21 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NavigatorTest {
-    // About 500 m north, then 300 m east, with a short jog 60 m after the corner.
-    private val start = MapPoint(50.9300, 6.9300)
-    private val corner = MapPoint(50.9345, 6.9300)
-    private val jog = MapPoint(50.9345, 6.93085)
-    private val end = MapPoint(50.9345, 6.9343)
-    private val route = BicycleRoute(
-        listOf(start, corner, jog, end),
-        800.0,
-        200.0,
-        listOf(
-            RouteStep(Turn.DEPART, "Gottesweg", start, 500.0),
-            RouteStep(Turn.RIGHT, "Venloer Straße", corner, 60.0),
-            RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0)
-        )
-    )
 
     private fun fix(lat: Double, lon: Double, accuracy: Float? = 8f) = LocationOutcome.Fix(MapPoint(lat, lon), accuracy, false)
 

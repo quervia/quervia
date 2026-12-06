@@ -1,38 +1,14 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import { at, DOM, json, leg, NOW, openPage, ZOO, zooToDom } from "./fixtures";
 
 // A fixed column on a computer, built like the app on a phone; the header with destination, star and swap; three modes
 // asked at once, each with its duration.
 
-const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
-const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
-const NOW = Date.parse("2026-11-26T13:00:00Z");
-const at = (minutes: number) => NOW + minutes * 60_000;
 const STATUS = {
   maintenance: false,
   realtime: false,
   release: { id: "r", planningAreas: { search: "Deutschland", bicycle: "Deutschland", car: "Deutschland", transit: "Deutschland" } },
 };
-const walk = (from: number, to: number) => ({
-  mode: "WALK",
-  line: null,
-  lineName: null,
-  tripName: null,
-  headsign: null,
-  from: null,
-  to: null,
-  departure: at(from),
-  arrival: at(to),
-  departureDelay: null,
-  arrivalDelay: null,
-  cancelled: false,
-  meters: 300,
-  coordinates: [
-    [6.97, 50.955],
-    [6.968, 50.953],
-  ],
-  steps: [],
-  stops: [],
-});
 const STOP = { name: "Köln Zoo/Flora", platform: null, id: "a" };
 /** 14:04 – 14:38 and 14:10 – 14:31: the quicker one (21 minutes) is what the Bahn field shows. */
 const CONNECTIONS = [
@@ -40,18 +16,15 @@ const CONNECTIONS = [
     departure: at(4),
     arrival: at(38),
     cancelled: false,
-    legs: [{ ...walk(4, 38), mode: "TRAM", line: "18", headsign: "Bonn", from: STOP, to: STOP, trip: "t1", serviceDate: "2026-11-26" }],
+    legs: [leg("TRAM", 4, 38, { line: "18", headsign: "Bonn", from: STOP, to: STOP, trip: "t1", serviceDate: "2026-11-26" })],
   },
   {
     departure: at(10),
     arrival: at(31),
     cancelled: false,
-    legs: [{ ...walk(10, 31), mode: "TRAM", line: "16", headsign: "Bonn", from: STOP, to: STOP, trip: "t2", serviceDate: "2026-11-26" }],
+    legs: [leg("TRAM", 10, 31, { line: "16", headsign: "Bonn", from: STOP, to: STOP, trip: "t2", serviceDate: "2026-11-26" })],
   },
 ];
-
-const json = (route: Route, body: unknown, status = 200) =>
-  route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
 
 interface Asked {
   bicycle: unknown[];
@@ -106,19 +79,8 @@ async function setUp(page: Page, options: { hold?: boolean; car?: null } = {}) {
     asked.transit.push(body);
     return gates.transit.then(() => json(route, { schedule: "static", connections: CONNECTIONS }));
   });
-  await page.goto("/");
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+  await openPage(page);
   return { asked, release: (mode: Mode) => opened[mode]() };
-}
-
-async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  await page.getByRole("searchbox", { name: field }).fill(text);
-  await page.getByRole("list", { name: "Suchergebnisse" }).getByRole("button", { name: hit }).click();
-}
-
-async function zooToDom(page: Page) {
-  await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
-  await choose(page, "Start", "Zoo", /Kölner Zoo/);
 }
 
 const field = (page: Page, name: "Bahn" | "Rad" | "Auto") => page.getByRole("tab", { name: new RegExp(`^${name}`) });

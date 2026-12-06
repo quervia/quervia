@@ -6,10 +6,8 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
-import de.quervia.app.data.PlanningService
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.endpointHint
@@ -31,25 +29,14 @@ import org.junit.runner.RunWith
 class StartScreenTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
-    }
-
-    @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
-    }
+    @get:Rule val withoutLocation = WithoutLocation()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
 
     @Before fun setUp() {
-        application.getSharedPreferences("destinations", android.content.Context.MODE_PRIVATE).edit().clear().commit()
-        application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = listOf(zoo)
-            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
-                BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
-        }
+        application.clearSavedDestinations()
+        application.testService = searchAndCycle(listOf(zoo), 3_000.0, 700.0)
     }
 
     @After fun reset() {
@@ -85,10 +72,7 @@ class StartScreenTest {
     }
 
     private fun chooseZoo() {
-        compose.onNodeWithTag("destinationField").performTextInput("Zoo")
-        compose.onNodeWithTag("destinationField").performImeAction()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("searchResult")[0].performClick()
+        compose.searchAndPick("destinationField", "Zoo")
     }
 
     @Test fun onlyTheSearchShowsUntilADestinationIsChosenAndClosingOrBackReturnsToIt() {

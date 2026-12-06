@@ -1,8 +1,6 @@
 package de.quervia.app
 
 import android.graphics.RectF
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -50,16 +48,13 @@ import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
 
 /** Only the planning boundary answers deterministically; the visible flow is the real app. */
 @RunWith(AndroidJUnit4::class)
 class TransitFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
-    }
+    @get:Rule val withoutLocation = WithoutLocation()
 
     @Before @After
     fun allConnections() {
@@ -236,10 +231,7 @@ class TransitFlowTest {
     private fun chooseEndpointsAndSwitchToTransit(waitForConnections: Boolean = true) {
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
-            compose.onNodeWithTag(field).performTextInput(query)
-            compose.onNodeWithTag(field).performImeAction()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-            compose.onAllNodesWithTag("searchResult")[0].performClick()
+            compose.searchAndPick(field, query)
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("modeTransit").performClick()
@@ -944,10 +936,7 @@ class TransitFlowTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
-                compose.onNodeWithTag(field).performTextInput(query)
-                compose.onNodeWithTag(field).performImeAction()
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-                compose.onAllNodesWithTag("searchResult")[0].performClick()
+                compose.searchAndPick(field, query)
                 if (field == "destinationField") compose.onNodeWithTag("modeTransit").performClick()
             }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeError").fetchSemanticsNodes().isNotEmpty() }
@@ -1167,16 +1156,6 @@ class TransitFlowTest {
             }
             shown.get()
         }
-    }
-
-    private fun findMapView(view: View): MapView? {
-        if (view is MapView) return view
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                findMapView(view.getChildAt(i))?.let { return it }
-            }
-        }
-        return null
     }
 }
 

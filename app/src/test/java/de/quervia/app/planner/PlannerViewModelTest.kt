@@ -2,9 +2,7 @@ package de.quervia.app.planner
 
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.DataStatus
-import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
-import de.quervia.app.data.LocationSource
 import de.quervia.app.data.MAINTENANCE
 import de.quervia.app.data.MAX_RECENTS
 import de.quervia.app.data.MapPoint
@@ -16,6 +14,7 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.SharedRoute
 import de.quervia.app.data.label
+import de.quervia.app.data.preciseSource
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
@@ -117,11 +116,7 @@ internal class PlannerViewModelTest : PlannerTestBase() {
         var time = 0L
         val navigation = NavigationSession(CoroutineScope(dispatcher), clock = { time })
         val fixes = kotlinx.coroutines.flow.MutableSharedFlow<LocationOutcome>()
-        val source = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = LocationOutcome.NoFix
-            override fun fixes() = fixes
-        }
+        val source = preciseSource(fixes)
         val model = PlannerViewModel(service, navigation = navigation, location = source)
         model.selectMode(TravelMode.CAR)
         model.select(PointSelection.START)
@@ -321,11 +316,7 @@ internal class PlannerViewModelTest : PlannerTestBase() {
         }
         val fixes = kotlinx.coroutines.flow.MutableSharedFlow<LocationOutcome>()
         var listening = 0
-        val source = object : LocationSource {
-            override fun access() = LocationAccess.PRECISE
-            override suspend fun currentFix() = LocationOutcome.NoFix
-            override fun fixes() = fixes.onSubscription { listening++ }.onCompletion { listening-- }
-        }
+        val source = preciseSource(fixes.onSubscription { listening++ }.onCompletion { listening-- })
         val model = PlannerViewModel(service, location = source)
         model.select(PointSelection.START)
         model.place(guided.points.first())

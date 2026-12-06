@@ -1,6 +1,5 @@
 package de.quervia.app
 
-import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.test.*
@@ -32,6 +31,8 @@ import org.junit.runner.RunWith
 class RouteLinkFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val withoutLocation = WithoutLocation()
+
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
     private val transit = Collections.synchronizedList(mutableListOf<Pair<Endpoint, Endpoint>>())
@@ -39,14 +40,9 @@ class RouteLinkFlowTest {
     // As written by the website (web/tests/share.spec.ts).
     private val zooToDom = "https://quervia.de/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo" +
         "&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle"
-    private val hbfToDom = "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1" +
-        "&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit"
-
-    private fun clearStore() = application.getSharedPreferences("destinations", Context.MODE_PRIVATE).edit().clear().commit()
 
     @Before fun setUp() {
-        clearStore()
-        application.testLocation = NoLocation
+        application.clearSavedDestinations()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = emptyList<Place>()
@@ -69,8 +65,7 @@ class RouteLinkFlowTest {
 
     @After fun tearDown() {
         application.testService = null
-        application.testLocation = null
-        clearStore()
+        application.clearSavedDestinations()
     }
 
     private fun link(address: String) = Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)
@@ -123,7 +118,7 @@ class RouteLinkFlowTest {
             compose.onNodeWithTag("startField").assertDoesNotExist()
             var running: android.app.Activity? = null
             scenario.onActivity { running = it }
-            open(hbfToDom)
+            open(HBF_TO_DOM_LINK)
             compose.waitUntil(10_000) { transit.isNotEmpty() }
             compose.onNodeWithTag("modeTransit").assertIsSelected()
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Köln Hbf")
@@ -154,3 +149,7 @@ class RouteLinkFlowTest {
         }
     }
 }
+
+/** A transit route from Köln Hbf, marked as a station, to the cathedral, as the website writes it. */
+internal const val HBF_TO_DOM_LINK = "https://quervia.de/route#from=50.9429%2C6.9589&fromName=K%C3%B6ln+Hbf&fromStation=1" +
+    "&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=transit"

@@ -26,23 +26,15 @@ import org.junit.runner.RunWith
 class SavedDestinationsFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
-    }
-
-    @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
-    }
+    @get:Rule val withoutLocation = WithoutLocation()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
 
-    private fun clearStore() = application.getSharedPreferences("destinations", Context.MODE_PRIVATE).edit().clear().commit()
-
     @Before fun setUp() {
-        clearStore()
+        application.clearSavedDestinations()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(if (query.startsWith("Bonn")) bonn else zoo)
@@ -55,20 +47,14 @@ class SavedDestinationsFlowTest {
 
     @After fun reset() {
         application.testService = null
-        clearStore()
+        application.clearSavedDestinations()
     }
 
     private fun launch(): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also {
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    private fun choose(field: String, query: String) {
-        compose.onNodeWithTag(field).performTextInput(query)
-        compose.onNodeWithTag(field).performImeAction()
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-        compose.onAllNodesWithTag("searchResult")[0].performClick()
-        // A destination hit opens the place view first.
-    }
+    private fun choose(field: String, query: String) = compose.searchAndPick(field, query)
 
     private fun planBonnToZoo() {
         choose("destinationField", "Köln Zoo")
@@ -107,7 +93,7 @@ class SavedDestinationsFlowTest {
     }
 
     @Test fun aStationStaysAStationAfterARestartAndAMapPointStaysAPoint() {
-        clearStore()
+        application.clearSavedDestinations()
         val context = ApplicationProvider.getApplicationContext<Context>()
         val station = Endpoint(MapPoint(50.7320436, 7.0967647), "Bonn Hauptbahnhof", station = true)
         val point = Endpoint(MapPoint(50.94, 6.96), null)

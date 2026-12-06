@@ -1,67 +1,27 @@
 import { readFileSync } from "node:fs";
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
+import type { Leg, Rental, Stop } from "../src/api";
+import { answerSearchAndRoute, at, choose, DOM, HBF, json, leg, NOW, openPage, walk, ZOO } from "./fixtures";
 
 // Phase 3: transit and Bike & Ride on the website, answered by fixtures in the gateway's shape (backend/server.py).
 
-const DOM = { name: "Kölner Dom", locality: "Altstadt-Nord, Köln", category: "tourism", type: "attraction", lat: 50.9413, lon: 6.9583 };
-const ZOO = { name: "Kölner Zoo", locality: "Riehl, Köln", category: "tourism", type: "zoo", lat: 50.9584, lon: 6.9739 };
-const HBF = { name: "Köln Hauptbahnhof", locality: "Köln", category: "railway", type: "station", lat: 50.9429, lon: 6.9589 };
-
-// 14:00 in Köln.
-const NOW = Date.parse("2026-11-26T13:00:00Z");
-const at = (minutes: number) => NOW + minutes * 60_000;
-
 type Json = Record<string, unknown>;
 
-function walk(from: number, to: number, meters: number, toStop: Json | null = null): Json {
-  return {
-    mode: "WALK",
-    line: null,
-    lineName: null,
-    tripName: null,
-    headsign: null,
-    from: null,
-    to: toStop,
-    departure: at(from),
-    arrival: at(to),
-    departureDelay: null,
-    arrivalDelay: null,
-    cancelled: false,
-    meters,
-    coordinates: [
-      [6.97, 50.955],
-      [6.968, 50.953],
-    ],
-    steps: [],
-    stops: [],
-  };
-}
-
-function ride(mode: string, line: string, headsign: string, from: Json, to: Json, dep: number, arr: number, extra: Json = {}): Json {
-  return {
-    mode,
+function ride(mode: string, line: string, headsign: string, from: Stop, to: Stop, dep: number, arr: number, extra: Partial<Leg> = {}) {
+  return leg(mode, dep, arr, {
     line,
-    lineName: null,
-    tripName: null,
     headsign,
     from,
     to,
-    departure: at(dep),
-    arrival: at(arr),
-    departureDelay: null,
-    arrivalDelay: null,
-    cancelled: false,
     meters: 5000,
     coordinates: [
       [6.968, 50.953],
       [6.959, 50.943],
     ],
-    steps: [],
-    stops: [],
     trip: `trip-${line.replace(/\W/g, "")}-${dep}`,
     serviceDate: "2026-11-26",
     ...extra,
-  };
+  });
 }
 
 const FLORA = { name: "Köln Zoo/Flora", platform: null, id: "de:05315:11111" };
@@ -75,30 +35,30 @@ const FIRST = {
   arrival: at(57),
   cancelled: false,
   legs: [
-    walk(4, 8, 300, FLORA),
+    walk(4, 8, { meters: 300, to: FLORA }),
     ride("TRAM", "18", "Bonn Hbf", FLORA, HBF_TRAM, 8, 20, { arrivalDelay: 120, departureDelay: 0 }),
-    walk(22, 25, 200, HBF_RAIL),
+    walk(22, 25, { meters: 200, to: HBF_RAIL }),
     ride("RAIL", "RE 5", "Koblenz Hbf", HBF_RAIL, BONN, 28, 52, { departureDelay: 0, arrivalDelay: 0 }),
-    walk(52, 57, 400),
+    walk(52, 57, { meters: 400 }),
   ],
 };
 const CANCELLED = {
   departure: at(14),
   arrival: at(60),
   cancelled: true,
-  legs: [walk(14, 18, 300, FLORA), ride("TRAM", "16", "Bonn-Bad Godesberg", FLORA, BONN, 18, 60, { cancelled: true })],
+  legs: [walk(14, 18, { meters: 300, to: FLORA }), ride("TRAM", "16", "Bonn-Bad Godesberg", FLORA, BONN, 18, 60, { cancelled: true })],
 };
 const THIRD = {
   departure: at(24),
   arrival: at(70),
   cancelled: false,
-  legs: [walk(24, 28, 300, FLORA), ride("RAIL", "S 23", "Euskirchen", FLORA, BONN, 28, 70)],
+  legs: [walk(24, 28, { meters: 300, to: FLORA }), ride("RAIL", "S 23", "Euskirchen", FLORA, BONN, 28, 70)],
 };
 const LATER = {
   departure: at(40),
   arrival: at(85),
   cancelled: false,
-  legs: [walk(40, 44, 300, FLORA), ride("RAIL", "RB 26", "Koblenz Hbf", FLORA, BONN, 44, 85)],
+  legs: [walk(40, 44, { meters: 300, to: FLORA }), ride("RAIL", "RB 26", "Koblenz Hbf", FLORA, BONN, 44, 85)],
 };
 
 const answer = (connections: unknown[], schedule = "realtime") => ({ schedule, connections });
@@ -124,10 +84,6 @@ interface TransitBody {
   regionalOnly?: boolean;
 }
 
-function json(route: Route, body: unknown, status = 200, headers: Record<string, string> = {}) {
-  return route.fulfill({ status, headers, contentType: "application/json", body: JSON.stringify(body) });
-}
-
 type Reply = { status?: number; body: unknown; headers?: Record<string, string> };
 let bicycleBodies: TransitBody[] = [];
 
@@ -140,21 +96,7 @@ async function setUp(
 ) {
   await page.clock.setFixedTime(NOW);
   await page.route("**/api/status", (route) => json(route, status));
-  await page.route("**/api/search", (route) => {
-    const { query } = route.request().postDataJSON();
-    return json(route, { places: [/zoo/i.test(query) ? ZOO : /hbf|haupt/i.test(query) ? HBF : DOM] });
-  });
-  await page.route("**/api/route", (route) =>
-    json(route, {
-      coordinates: [
-        [ZOO.lon, ZOO.lat],
-        [DOM.lon, DOM.lat],
-      ],
-      meters: 3000,
-      seconds: 700,
-      steps: [],
-    }),
-  );
+  await answerSearchAndRoute(page);
   const bodies: TransitBody[] = [];
   bicycleBodies = [];
   await page.route("**/api/transit", (route) => {
@@ -164,17 +106,8 @@ async function setUp(
     const result = cycled ? bicycle(body) : reply(body, bodies.length);
     return json(route, result.body, result.status ?? 200, result.headers);
   });
-  await page.goto("/");
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+  await openPage(page);
   return bodies;
-}
-
-async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {
-  // With both points chosen the header stands in for the fields; it opens them again.
-  const header = page.getByRole("button", { name: /Start und Ziel ändern/ });
-  if (await header.isVisible()) await header.click();
-  await page.getByRole("searchbox", { name: field }).fill(text);
-  await page.getByRole("list", { name: "Suchergebnisse" }).getByRole("button", { name: hit }).click();
 }
 
 async function zooToDom(page: Page) {
@@ -487,7 +420,7 @@ test.describe("Nur Nahverkehr", () => {
     departure: at(6),
     arrival: at(30),
     cancelled: false,
-    legs: [walk(6, 12, 300, HBF_RAIL), ride("RAIL", "ICE 512", "Frankfurt(Main)Hbf", HBF_RAIL, BONN, 14, 30)],
+    legs: [walk(6, 12, { meters: 300, to: HBF_RAIL }), ride("RAIL", "ICE 512", "Frankfurt(Main)Hbf", HBF_RAIL, BONN, 14, 30)],
   };
   const regional = { ...STATUS, release: { ...STATUS.release, regionalOnly: true } };
   const option = (page: Page) => page.getByRole("button", { name: "Nur Nahverkehr" });
@@ -549,7 +482,7 @@ test.describe("Bike & Ride", () => {
     departure: at(10),
     arrival: at(57),
     cancelled: false,
-    legs: [{ ...walk(10, 26, 4200, HBF_RAIL), mode: "BICYCLE" }, ...FIRST.legs.slice(3)],
+    legs: [leg("BICYCLE", 10, 26, { meters: 4200, to: HBF_RAIL }), ...FIRST.legs.slice(3)],
   };
 
   test("a faster connection with the bicycle to the first stop is a row at the end of the list, asked for after it", async ({ page }) => {
@@ -656,19 +589,19 @@ test.describe("rental bicycles", () => {
     electric: false,
     returnTo: "station",
     link: "https://www.kvb.koeln/fahrtinfo/kvb-rad.html",
-  };
+  } satisfies Rental;
   // On foot to a KVB-Rad station, by rental bicycle to Breslauer Platz, on foot to Köln Hbf, RE 5: 14:09 – 14:51, eleven minutes
   // quicker than FIRST.
-  const rented = (rental: Json): Json => ({
+  const rented = (rental: Rental): Json => ({
     departure: at(9),
     arrival: at(51),
     cancelled: false,
     legs: [
-      walk(9, 11, 150),
-      { ...walk(11, 19, 3200), mode: "BICYCLE", rental },
-      walk(19, 22, 250, HBF_RAIL),
+      walk(9, 11, { meters: 150 }),
+      leg("BICYCLE", 11, 19, { meters: 3200, rental }),
+      walk(19, 22, { meters: 250, to: HBF_RAIL }),
       ride("RAIL", "RE 5", "Koblenz Hbf", HBF_RAIL, BONN, 24, 48),
-      walk(48, 51, 300),
+      walk(48, 51, { meters: 300 }),
     ],
   });
   const asked = (access: string) => bicycleBodies.filter((body) => body.bicycle === access);
@@ -755,7 +688,7 @@ test.describe("rental bicycles", () => {
       departure: at(4),
       arrival: at(23),
       cancelled: false,
-      legs: [walk(4, 5, 57), { ...walk(5, 22, 4400), mode: "BICYCLE", rental: welo }, walk(22, 23, 21)],
+      legs: [walk(4, 5, { meters: 57 }), leg("BICYCLE", 5, 22, { meters: 4400, rental: welo }), walk(22, 23, { meters: 21 })],
     };
     await setUp(
       page,

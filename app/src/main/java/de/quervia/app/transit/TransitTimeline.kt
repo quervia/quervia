@@ -132,6 +132,10 @@ internal enum class RailNode { NONE, STOP, PASSED_STOP, CAPSULE_TOP, CAPSULE_MID
 
 internal data class Rail(val above: RailStretch, val below: RailStretch = above, val node: RailNode = RailNode.NONE)
 
+private const val HALF_TURN_DEGREES = 180f
+
+/** Dots of a walk are spaced 2.2 times their size, centre to centre. */
+private const val DOT_SPACING = 2.2f
 private val RAIL_WIDTH = 28.dp
 private val BAR = 6.dp
 private val STOP_RADIUS = 6.dp
@@ -435,7 +439,15 @@ private fun DrawScope.drawRail(rail: Rail, nodeAt: Float, colors: Palette) {
     fun capsuleEnd(top: Boolean) {
         drawCircle(colors.surface, capsule, Offset(x, y))
         val r = capsule - edge / 2
-        drawArc(colors.text, if (top) 180f else 0f, 180f, false, Offset(x - r, y - r), Size(r * 2, r * 2), style = Stroke(edge))
+        drawArc(
+            colors.text,
+            if (top) HALF_TURN_DEGREES else 0f,
+            HALF_TURN_DEGREES,
+            false,
+            Offset(x - r, y - r),
+            Size(r * 2, r * 2),
+            style = Stroke(edge)
+        )
     }
     when (rail.node) {
         RailNode.NONE -> drawStretch(rail.above, 0f, size.height, colors)
@@ -494,7 +506,7 @@ private fun DrawScope.drawStretch(stretch: RailStretch, from: Float, to: Float, 
                 Offset(x, to - dot / 2),
                 strokeWidth = dot,
                 cap = StrokeCap.Round,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(0f, dot * 2.2f))
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(0f, dot * DOT_SPACING))
             )
         }
     }

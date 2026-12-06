@@ -1,14 +1,20 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.data.MILLIS_PER_SECOND
 import java.util.Locale
-import kotlin.math.roundToInt
+
+// Pause and vibration in turn, in milliseconds, as VibrationEffect.createWaveform takes them.
+private val ONE_LONG = longArrayOf(0, 450)
+private val TWO_SHORT = longArrayOf(0, 150, 120, 150)
+private val ONE_SHORT = longArrayOf(0, 120)
+private val THREE_SHORT = longArrayOf(0, 120, 100, 120, 100, 120)
 
 /** How a turn is felt without looking: left one long pulse, right two short ones, arrival three. */
 internal enum class Haptic(val pattern: LongArray) {
-    LEFT(longArrayOf(0, 450)),
-    RIGHT(longArrayOf(0, 150, 120, 150)),
-    AHEAD(longArrayOf(0, 120)),
-    ARRIVE(longArrayOf(0, 120, 100, 120, 100, 120))
+    LEFT(ONE_LONG),
+    RIGHT(TWO_SHORT),
+    AHEAD(ONE_SHORT),
+    ARRIVE(THREE_SHORT)
 }
 
 internal data class Announcement(val text: String, val haptic: Haptic?)
@@ -28,7 +34,8 @@ internal object SilentGuidance : Guidance {
 
 /**
  * How early to announce, by vehicle. By car a heads-up comes about 30 seconds ahead, on fast roads also a first one at about
- * two kilometres, so a driver can change lanes in time; "Jetzt …" leaves a few seconds to act.
+ * two kilometres, so a driver can change lanes in time; "Jetzt …" leaves a few seconds to act. Speeds are in metres per second,
+ * distances in metres.
  */
 internal enum class Pace(
     val defaultSpeed: Double,
@@ -41,8 +48,24 @@ internal enum class Pace(
     val farFrom: Double?,
     val farMeters: Double = 2000.0
 ) {
-    BICYCLE(4.5, 15.0, 100.0..300.0, 15.0..40.0, 5.0, 100.0, null),
-    CAR(13.9, 60.0, 150.0..1000.0, 30.0..200.0, 6.0, 200.0, 20.0)
+    BICYCLE(
+        defaultSpeed = 4.5,
+        maxSpeed = 15.0,
+        early = 100.0..300.0,
+        now = 15.0..40.0,
+        nowSeconds = 5.0,
+        thenWithin = 100.0,
+        farFrom = null
+    ),
+    CAR(
+        defaultSpeed = 13.9,
+        maxSpeed = 60.0,
+        early = 150.0..1000.0,
+        now = 30.0..200.0,
+        nowSeconds = 6.0,
+        thenWithin = 200.0,
+        farFrom = 20.0
+    )
 }
 
 /**
@@ -118,8 +141,11 @@ internal class Announcer(
     private fun measureSpeed(remaining: Double) {
         val time = clock()
         last?.let { (then, before) ->
-            val seconds = (time - then) / 1000.0
-            if (seconds >= 1) speed = (speed * .7 + ((before - remaining) / seconds).coerceIn(0.0, pace.maxSpeed) * .3).coerceAtLeast(2.0)
+            val seconds = (time - then) / MILLIS_PER_SECOND.toDouble()
+            if (seconds >= 1) {
+                val measured = ((before - remaining) / seconds).coerceIn(0.0, pace.maxSpeed)
+                speed = (speed * SPEED_KEPT + measured * SPEED_MEASURED).coerceAtLeast(2.0)
+            }
         }
         last = time to remaining
     }
@@ -129,6 +155,10 @@ internal class Announcer(
 
         /** The far heads-up only right at its distance: a turn first seen 1.2 km ahead gets the 30-second one, not a late "far" one. */
         const val FAR_WINDOW = 500.0
+
+        /** Each new measurement moves the speed only part of the way, so one jumpy fix does not move the announcements. */
+        const val SPEED_KEPT = .7
+        const val SPEED_MEASURED = .3
     }
 }
 
@@ -151,13 +181,15 @@ internal fun spoken(step: RouteStep): String {
 }
 
 internal fun spokenDistance(meters: Double): String = when {
-    meters < 95 -> "${maxOf(10, (meters / 10).roundToInt() * 10)} Metern"
-    meters < 975 -> "${(meters / 50).roundToInt() * 50} Metern"
-    else -> (meters / 100).roundToInt().let { tenths ->
-        if (tenths == 10) {
-            "einem Kilometer"
-        } else {
-            "${tenths / 10}${if (tenths % 10 == 0) "" else ",${tenths % 10}"} Kilometern"
+    meters < DistanceSteps.FINE_BELOW_METERS -> "${maxOf(DistanceSteps.FINE_METERS, DistanceSteps.fine(meters))} Metern"
+    meters < DistanceSteps.COARSE_BELOW_METERS -> "${DistanceSteps.coarse(meters)} Metern"
+    else -> DistanceSteps.tenthsOfKilometer(meters).let { tenths ->
+        val kilometers = tenths / DistanceSteps.TENTHS_PER_KILOMETER
+        val tenth = tenths % DistanceSteps.TENTHS_PER_KILOMETER
+        when {
+            tenths == DistanceSteps.TENTHS_PER_KILOMETER -> "einem Kilometer"
+            tenth == 0 -> "$kilometers Kilometern"
+            else -> "$kilometers,$tenth Kilometern"
         }
     }
 }

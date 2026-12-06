@@ -26,7 +26,8 @@ import org.json.JSONObject
 
 internal data class MapPoint(val latitude: Double, val longitude: Double) {
     init {
-        require(latitude.isFinite() && latitude in -90.0..90.0 && longitude.isFinite() && longitude in -180.0..180.0)
+        require(latitude.isFinite() && latitude in -MAX_LATITUDE..MAX_LATITUDE)
+        require(longitude.isFinite() && longitude in -MAX_LONGITUDE..MAX_LONGITUDE)
     }
 }
 
@@ -79,14 +80,14 @@ internal fun placeDetails(json: JSONObject?): PlaceDetails? {
     json ?: return null
     fun text(key: String, limit: Int) =
         json.optString(key).trim().takeIf { it.isNotEmpty() && it.length <= limit && it.none(Char::isISOControl) }
-    val website = text("website", 255)?.takeIf { url ->
+    val website = text("website", OSM_TAG_MAX_LENGTH)?.takeIf { url ->
         runCatching {
             URI(url)
         }.getOrNull()?.let { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() && it.userInfo == null } == true
     }
-    val phone = text("phone", 40)?.takeIf { Regex("""\+?[0-9][0-9 ()/.\-]{2,30}""").matches(it) }
-    val wheelchair = text("wheelchair", 10)?.takeIf { it in setOf("yes", "limited", "no") }
-    return PlaceDetails(text("openingHours", 255), phone, website, wheelchair).takeUnless { it.empty }
+    val phone = text("phone", limit = 40)?.takeIf { Regex("""\+?[0-9][0-9 ()/.\-]{2,30}""").matches(it) }
+    val wheelchair = text("wheelchair", limit = 10)?.takeIf { it in setOf("yes", "limited", "no") }
+    return PlaceDetails(text("openingHours", OSM_TAG_MAX_LENGTH), phone, website, wheelchair).takeUnless { it.empty }
 }
 
 /** The same planning interface is used by the app, deterministic UI tests and real integration. */
@@ -215,6 +216,21 @@ internal class PlanningException(val userMessage: String, val recovery: Recovery
     val problem get() = PlanningProblem(userMessage, recovery)
 }
 
+/** The longest value OpenStreetMap stores in a tag; anything longer did not come from there. */
+internal const val OSM_TAG_MAX_LENGTH = 255
+private const val AREA_NAME_MAX_LENGTH = 60
+private const val SIGN_MAX_LENGTH = 120
+
+/** Shorter waits are said in seconds, longer ones in started minutes. */
+private const val SECONDS_SAID_BELOW = 120
+private const val CONNECT_TIMEOUT_MS = 10_000
+private const val STATUS_TIMEOUT_MS = 10_000
+
+/** The start view does not wait long for a rough position; it starts without one. */
+private const val LOCATE_TIMEOUT_MS = 5_000
+private const val HTTP_UNPROCESSABLE = 422
+private const val HTTP_TOO_MANY_REQUESTS = 429
+
 internal const val NO_CONNECTION =
     "Keine ÖPNV-Verbindung für diese Punkte zur gewählten Zeit gefunden. Andere Zeit wählen oder Start bzw. Ziel ändern."
 internal const val NO_REGIONAL_CONNECTION =
@@ -240,12 +256,12 @@ internal const val NO_CAR_SERVICE = "Der eigene Dienst plant gerade keine Autoro
 
 /** The own gateway slows down one sender that asks too much in a short time; Retry-After says when the next attempt passes. */
 internal fun rateLimited(retryAfter: String?): String {
-    val seconds = retryAfter?.trim()?.toLongOrNull()?.takeIf { it in 1..3600 }
+    val seconds = retryAfter?.trim()?.toLongOrNull()?.takeIf { it in 1..SECONDS_PER_HOUR }
     val wait = when {
         seconds == null -> "gleich"
         seconds == 1L -> "in einer Sekunde"
-        seconds < 120 -> "in $seconds Sekunden"
-        else -> "in ${(seconds + 59) / 60} Minuten"
+        seconds < SECONDS_SAID_BELOW -> "in $seconds Sekunden"
+        else -> "in ${(seconds + SECONDS_PER_MINUTE - 1) / SECONDS_PER_MINUTE} Minuten"
     }
     return "Zu viele Anfragen in kurzer Zeit – der eigene Dienst bremst kurz, damit er für alle erreichbar bleibt. " +
         "Eingaben bleiben erhalten, bitte $wait erneut versuchen."
@@ -261,7 +277,9 @@ internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, plann
             val points = answer.optJSONArray(
                 "points"
             )?.let { array -> (0 until array.length()).map { array.optString(it) }.toSet() }.orEmpty()
-            val name = answer.optString("area").trim().takeIf { !answer.isNull("area") && it.isNotEmpty() && it.length <= 60 }
+            val name = answer.optString(
+                "area"
+            ).trim().takeIf { !answer.isNull("area") && it.isNotEmpty() && it.length <= AREA_NAME_MAX_LENGTH }
             val area = "außerhalb des Gebiets${name?.let { " $it" }.orEmpty()}, in dem der eigene Dienst bisher $planning kann"
             when {
                 "start" in points && "destination" in points -> PlanningException(
@@ -305,7 +323,8 @@ internal fun cyclingFaster(answer: JSONObject?): PlanningException? {
 
 /** The same in words; without a sensible way by bicycle only the comparison is said. */
 internal fun cyclingFaster(seconds: Long, meters: Double): PlanningException {
-    val way = if (seconds in 1..86_400 && meters.isFinite() && meters > 0) " (${minutes(seconds)}, ${distanceLabel(meters)})" else ""
+    val sensible = seconds in 1..SECONDS_PER_DAY && meters.isFinite() && meters > 0
+    val way = if (sensible) " (${minutes(seconds)}, ${distanceLabel(meters)})" else ""
     return PlanningException("$CYCLING_FASTER$way als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.", Recovery.NONE)
 }
 
@@ -333,7 +352,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
     override suspend fun search(query: String, near: MapPoint?): List<Place> {
         val body = JSONObject().put("query", query).apply { near?.let { put("near", it.json()) } }
         val json = post("/search", body, readTimeout = 15_000, "Suchdienst") { status, _ ->
-            if (status == 400) {
+            if (status == HttpURLConnection.HTTP_BAD_REQUEST) {
                 PlanningException(
                     "Diesen Suchtext kann die Suche nicht verarbeiten. Bitte kürzer und ohne Sonderzeichen eingeben."
                 )
@@ -348,7 +367,13 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
     override suspend fun place(name: String, point: MapPoint): Place? {
         val body = JSONObject().put("name", name).put("point", point.json())
         val json = post("/place", body, readTimeout = 15_000, "Suchdienst") { status, _ ->
-            if (status == 400) PlanningException("Zu diesem Ort kann die Suche nichts nachschlagen.") else null
+            if (status == HttpURLConnection.HTTP_BAD_REQUEST) {
+                PlanningException(
+                    "Zu diesem Ort kann die Suche nichts nachschlagen."
+                )
+            } else {
+                null
+            }
         }
         return json.optJSONObject("place")?.let(::placeFrom)
     }
@@ -372,7 +397,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         val body = JSONObject().put("start", start.json()).put("destination", destination.json()).apply { if (car) put("mode", "car") }
         val json = post("/route", body, readTimeout = 25_000, "Routendienst") { status, answer ->
             when {
-                status != 422 -> null
+                status != HTTP_UNPROCESSABLE -> null
                 !car -> notPlannable(answer, PlanningException(NO_ROUTE), "Fahrradrouten planen")
                 answer?.optString("error") == "no_car" -> PlanningException(NO_CAR_SERVICE)
                 else -> notPlannable(answer, PlanningException(NO_CAR_ROUTE), "Autorouten planen")
@@ -454,7 +479,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             .apply { access.bicycle?.let { put("bicycle", it) } }
             .apply { if (regionalOnly) put("regionalOnly", true) }
         val json = post("/transit", body, readTimeout = 25_000, "ÖPNV-Dienst") { status, answer ->
-            if (status != 422) {
+            if (status != HTTP_UNPROCESSABLE) {
                 null
             } else if (answer?.optString("error") == "regional_unavailable") {
                 PlanningException(NO_REGIONAL_SERVICE, Recovery.NONE)
@@ -513,10 +538,10 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         runCatching {
             val connection = URI("$base/status").toURL().openConnection() as HttpURLConnection
             try {
-                connection.connectTimeout = 10_000
-                connection.readTimeout = 10_000
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = STATUS_TIMEOUT_MS
                 connection.instanceFollowRedirects = false
-                check(connection.responseCode == 200)
+                check(connection.responseCode == HttpURLConnection.HTTP_OK)
                 parseDataStatus(JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
             } finally {
                 connection.disconnect()
@@ -528,10 +553,10 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         runCatching {
             val connection = URI("$base/locate").toURL().openConnection() as HttpURLConnection
             try {
-                connection.connectTimeout = 5_000
-                connection.readTimeout = 5_000
+                connection.connectTimeout = LOCATE_TIMEOUT_MS
+                connection.readTimeout = LOCATE_TIMEOUT_MS
                 connection.instanceFollowRedirects = false
-                check(connection.responseCode == 200)
+                check(connection.responseCode == HttpURLConnection.HTTP_OK)
                 roughPlace(JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
             } finally {
                 connection.disconnect()
@@ -550,17 +575,28 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         val connection = URI("$base$path").toURL().openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
-            connection.connectTimeout = 10_000
+            connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = readTimeout
             connection.instanceFollowRedirects = false
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
-            if (status != 200) {
+            if (status != HttpURLConnection.HTTP_OK) {
                 val answer = runCatching { JSONObject(connection.errorStream.bufferedReader().use { it.readText() }) }.getOrNull()
-                if (status == 503 && answer?.optString("error") == "maintenance") throw PlanningException(MAINTENANCE, Recovery.RETRY)
-                if (status == 429) throw PlanningException(rateLimited(connection.getHeaderField("Retry-After")), Recovery.RETRY)
+                val error = answer?.optString("error")
+                if (status == HttpURLConnection.HTTP_UNAVAILABLE && error == "maintenance") {
+                    throw PlanningException(
+                        MAINTENANCE,
+                        Recovery.RETRY
+                    )
+                }
+                if (status == HTTP_TOO_MANY_REQUESTS) {
+                    throw PlanningException(
+                        rateLimited(connection.getHeaderField("Retry-After")),
+                        Recovery.RETRY
+                    )
+                }
                 throw refused(
                     status,
                     answer
@@ -591,7 +627,8 @@ private fun Endpoint.transitJson() = point.json().apply {
 
 private fun JSONObject.text(key: String) = if (isNull(key)) null else getString(key).trim().takeIf { it.isNotEmpty() }
 
-private fun JSONObject.delay(key: String) = if (!has(key) || isNull(key)) null else getLong(key).also { require(it in -86_400..86_400) }
+private fun JSONObject.delay(key: String) =
+    if (!has(key) || isNull(key)) null else getLong(key).also { require(it in -SECONDS_PER_DAY..SECONDS_PER_DAY) }
 
 private fun JSONObject.stop(key: String) = if (isNull(key)) {
     null
@@ -730,4 +767,4 @@ internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
 
 /** A road number or sign text; long or odd values are left out rather than read aloud. */
 private fun JSONObject.sign(key: String) =
-    if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= 120 }
+    if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= SIGN_MAX_LENGTH }

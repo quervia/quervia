@@ -1,7 +1,10 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.data.EARTH_RADIUS_METERS
 import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
+import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.transit.TransitLeg
 import java.time.Duration
 import java.time.Instant
@@ -24,7 +27,7 @@ import kotlin.math.sqrt
  */
 internal class RideTrack(private val leg: TransitLeg) {
     private val origin = leg.points.first()
-    private val metersPerLon = 111_320.0 * cos(Math.toRadians(origin.latitude))
+    private val metersPerLon = metersPerDegreeLongitude(origin.latitude)
     private val xy = leg.points.map(::project)
 
     // Lengths on the sphere, as in Navigator: a flat projection is off by several percent on a long train ride.
@@ -154,13 +157,14 @@ internal class RideTrack(private val leg: TransitLeg) {
         return along[i] + t * (along[i + 1] - along[i]) to hypot(p.first - (ax + t * dx), p.second - (ay + t * dy))
     }
 
-    private fun project(p: MapPoint) = (p.longitude - origin.longitude) * metersPerLon to (p.latitude - origin.latitude) * 110_574.0
+    private fun project(p: MapPoint) =
+        (p.longitude - origin.longitude) * metersPerLon to (p.latitude - origin.latitude) * METERS_PER_DEGREE_LATITUDE
 
     private fun meters(a: MapPoint, b: MapPoint): Double {
         val dLat = Math.toRadians(b.latitude - a.latitude)
         val dLon = Math.toRadians(b.longitude - a.longitude)
         val h = sin(dLat / 2).pow(2) + cos(Math.toRadians(a.latitude)) * cos(Math.toRadians(b.latitude)) * sin(dLon / 2).pow(2)
-        return 2 * 6_371_000.0 * asin(sqrt(min(1.0, h)))
+        return 2 * EARTH_RADIUS_METERS * asin(sqrt(min(1.0, h)))
     }
 
     private companion object {

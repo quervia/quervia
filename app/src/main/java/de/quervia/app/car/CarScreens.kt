@@ -25,6 +25,7 @@ import de.quervia.app.data.label
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.SUGGEST_FROM
 import de.quervia.app.planner.label
 import de.quervia.app.transit.label
 import java.time.ZonedDateTime
@@ -47,10 +48,13 @@ private fun Screen.work(parent: CoroutineScope): CoroutineScope {
     return scope
 }
 
-/** How many rows the car allows in a list while driving; Android Auto asks for at least six. */
+/** Android Auto asks for at least six rows; this many when the car does not say. */
+private const val FALLBACK_LIST_ROWS = 6
+
+/** How many rows the car allows in a list while driving. */
 private fun CarContext.listLimit(): Int = runCatching {
     getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
-}.getOrDefault(6).coerceAtLeast(1)
+}.getOrDefault(FALLBACK_LIST_ROWS).coerceAtLeast(1)
 
 internal fun Endpoint.title(): String = label ?: "Punkt auf der Karte"
 
@@ -146,7 +150,7 @@ internal class SearchCarScreen(
 
     override fun onSearchTextChanged(searchText: String) {
         text = searchText
-        query(searchText, PAUSE_MS, 3)
+        query(searchText, PAUSE_MS, SUGGEST_FROM)
     }
 
     override fun onSearchSubmitted(searchText: String) {
@@ -158,7 +162,7 @@ internal class SearchCarScreen(
         request?.cancel()
         val query = searchText.trim()
         if (query.length < minimum) {
-            if (pauseMillis > 0 && query.length < 3) {
+            if (pauseMillis > 0 && query.length < SUGGEST_FROM) {
                 places = emptyList()
                 message = null
                 loading = false

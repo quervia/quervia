@@ -66,7 +66,7 @@ internal class DeviceGuidance(context: Context) : Guidance {
             voice.locale.language == Locale.GERMAN.language &&
                 !voice.isNetworkConnectionRequired &&
                 TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED !in voice.features
-        }.maxByOrNull { (if (it.locale.country == "DE") 1000 else 0) + it.quality }
+        }.maxByOrNull { (if (it.locale.country == "DE") GERMANY_FIRST else 0) + it.quality }
     }.getOrNull()
 
     override fun announce(announcement: Announcement, speak: Boolean) {
@@ -105,6 +105,9 @@ internal class DeviceGuidance(context: Context) : Guidance {
 
     private companion object {
         const val TAG = "DeviceGuidance"
+
+        /** Larger than any voice quality, so a voice from Germany wins over a better one from Austria or Switzerland. */
+        const val GERMANY_FIRST = 1000
 
         // Google's engine switches a "local" voice to its server voice when the voice data is missing, unless told not to.
         @Suppress("DEPRECATION")

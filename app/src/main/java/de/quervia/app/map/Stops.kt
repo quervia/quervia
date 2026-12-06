@@ -1,5 +1,7 @@
 package de.quervia.app.map
 
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
+import de.quervia.app.data.METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR
 import de.quervia.app.data.MapPoint
 
 /** One stop feature of the tiles: in OSM often one of several masts or platforms of the same stop. */
@@ -10,6 +12,9 @@ internal data class ShownStop(val name: String?, val label: String?, val point: 
 
 /** Masts with the same name this close belong to one stop (Neumarkt in Köln spreads over about 200 m). */
 internal const val STOP_GROUP_METERS = 250.0
+
+/** Five decimals of a degree, about a metre: masts closer than that are one. */
+private const val SAME_SPOT = 1e5
 
 /**
  * Masts of the same name within [STOP_GROUP_METERS] of each other become one stop, shown at the mast nearest to their middle,
@@ -23,7 +28,7 @@ internal fun groupStops(
     area: MapArea? = null
 ): List<ShownStop> {
     val groups = mutableListOf<MutableList<StopMast>>()
-    masts.distinctBy { Triple(it.label, Math.round(it.point.latitude * 1e5), Math.round(it.point.longitude * 1e5)) }
+    masts.distinctBy { Triple(it.label, Math.round(it.point.latitude * SAME_SPOT), Math.round(it.point.longitude * SAME_SPOT)) }
         .sortedWith(compareBy<StopMast>({ it.label ?: "" }, { it.point.latitude }, { it.point.longitude }))
         .forEach { mast ->
             val group = mast.label?.let { label ->
@@ -69,7 +74,7 @@ internal data class MapArea(val south: Double, val west: Double, val north: Doub
 }
 
 internal fun metersBetween(a: MapPoint, b: MapPoint): Double {
-    val north = (b.latitude - a.latitude) * 110_574.0
-    val east = (b.longitude - a.longitude) * 111_320.0 * kotlin.math.cos(Math.toRadians(a.latitude))
+    val north = (b.latitude - a.latitude) * METERS_PER_DEGREE_LATITUDE
+    val east = (b.longitude - a.longitude) * METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR * kotlin.math.cos(Math.toRadians(a.latitude))
     return kotlin.math.hypot(north, east)
 }

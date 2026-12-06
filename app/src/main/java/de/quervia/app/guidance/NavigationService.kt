@@ -165,9 +165,10 @@ class NavigationService : Service() {
         private val FOOT_NIGHT = 0xff7d867f.toInt()
         private const val ID = 1
         private const val LAST_WORDS_MS = 8_000L
+        private const val PERCENT = 100
 
         /** The bar moves in whole percent, so a repost follows the trip and not every fix. */
         private fun shownOf(text: Pair<String, String>, card: LiveCard) =
-            Triple(text, card.chip, card.progress * 100 / card.max.coerceAtLeast(1))
+            Triple(text, card.chip, card.progress * PERCENT / card.max.coerceAtLeast(1))
     }
 }

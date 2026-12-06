@@ -27,6 +27,7 @@ import de.quervia.app.transit.Rental
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
+import de.quervia.app.transit.cssHex
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.Palette
 import java.time.Instant
@@ -865,7 +866,7 @@ class TransitFlowTest {
                         .map { it.getStringProperty("color") to it.getStringProperty("casing") }.toSet()
                 )
             }
-            val casing = { colour: androidx.compose.ui.graphics.Color -> String.format("#%06x", colour.toArgb() and 0xffffff) }
+            val casing = { colour: androidx.compose.ui.graphics.Color -> colour.toArgb().cssHex() }
             assertEquals(
                 setOf("#ffc82e" to casing(if (palette.dark) palette.surface else palette.edge), "#d4007a" to casing(palette.surface)),
                 drawn.get()

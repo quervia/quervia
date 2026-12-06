@@ -21,6 +21,7 @@ import de.quervia.app.map.STOP_LAYERS
 import de.quervia.app.map.darkMapStyle
 import de.quervia.app.map.poiSymbol
 import de.quervia.app.map.riderArrow
+import de.quervia.app.transit.cssHex
 import de.quervia.app.ui.paletteFor
 import kotlin.math.ln
 import org.maplibre.android.MapLibre
@@ -152,7 +153,7 @@ internal class CarMap(
             followZoom = (followZoom + steps).coerceIn(MIN_ZOOM, MAX_ZOOM)
             follow(animate = true)
         } else {
-            map?.animateCamera(CameraUpdateFactory.zoomBy(steps), 300)
+            map?.animateCamera(CameraUpdateFactory.zoomBy(steps), ZOOM_MOVE_MS)
         }
     }
 
@@ -185,7 +186,7 @@ internal class CarMap(
         val mapView = view ?: return
         val points = route?.points?.takeIf { it.size >= 2 } ?: return follow(animate = true)
         val free = visible ?: Rect(0, 0, mapView.width, mapView.height)
-        val margin = 48
+        val margin = OVERVIEW_MARGIN_PX
         val bounds = LatLngBounds.fromLatLngs(points.map { LatLng(it.latitude, it.longitude) })
         loaded.animateCamera(
             CameraUpdateFactory.newLatLngBounds(
@@ -195,7 +196,7 @@ internal class CarMap(
                 mapView.width - free.right + margin,
                 mapView.height - free.bottom + margin
             ),
-            600
+            OVERVIEW_MOVE_MS
         )
     }
 
@@ -212,8 +213,8 @@ internal class CarMap(
         styledDark = dark
         style = null
         val palette = paletteFor(dark)
-        val accent = hex(palette.accent.toArgb())
-        val casing = hex(palette.surface.toArgb())
+        val accent = palette.accent.toArgb().cssHex()
+        val casing = palette.surface.toArgb().cssHex()
         val json = styleJson().let { if (dark) darkMapStyle(it) else it }
         val builder = Style.Builder().fromJson(json)
         val dpi = view?.resources?.displayMetrics?.densityDpi ?: carContext.resources.displayMetrics.densityDpi
@@ -226,49 +227,55 @@ internal class CarMap(
             STOP_LAYERS.forEach { ready.getLayer(it)?.setProperties(visibility(Property.NONE)) }
             // Place symbols only once zoomed far in: at the following zoom the road and the route speak alone.
             PLACE_SYMBOL_LAYERS.forEach { ready.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
-            ready.addSource(GeoJsonSource("route", FeatureCollection.fromFeatures(emptyArray<Feature>())))
-            ready.addLayer(
-                LineLayer("route-casing", "route").withProperties(lineColor(casing), lineWidth(12f), lineCap("round"), lineJoin("round"))
-            )
-            ready.addLayer(
-                LineLayer("car-route", "route").withProperties(lineColor(accent), lineWidth(8f), lineCap("round"), lineJoin("round"))
-            )
-            ready.addSource(GeoJsonSource("destination", FeatureCollection.fromFeatures(emptyArray<Feature>())))
-            ready.addLayer(
-                CircleLayer(
-                    "destination",
-                    "destination"
-                ).withProperties(circleRadius(8f), circleColor(accent), circleStrokeColor(casing), circleStrokeWidth(3f))
-            )
-            ready.addSource(GeoJsonSource("car", FeatureCollection.fromFeatures(emptyArray<Feature>())))
-            // As on the phone: an arrow flat on the map in the direction of travel while on the route, else a dot.
-            ready.addLayer(
-                CircleLayer("car-halo", "car").withProperties(
-                    circleRadius(28f),
-                    circleColor(accent),
-                    circleOpacity(.2f),
-                    circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP)
-                )
-            )
-            val turned = Expression.has(HEADING)
-            ready.addLayer(
-                CircleLayer("car", "car").withFilter(Expression.not(turned))
-                    .withProperties(circleRadius(10f), circleColor(accent), circleStrokeColor(casing), circleStrokeWidth(3f))
-            )
-            ready.addLayer(
-                SymbolLayer(CAR_ARROW, "car").withFilter(turned).withProperties(
-                    iconImage(RIDER_ARROW),
-                    iconRotate(Expression.toNumber(Expression.get(HEADING))),
-                    iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
-                    iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
-                    iconAllowOverlap(true),
-                    iconIgnorePlacement(true)
-                )
-            )
+            ready.addCarLayers(accent, casing)
             style = ready
             drawRoute(ready)
             follow(animate = false)
         }
+    }
+
+    /** The route, the destination and the car on top of the map. */
+    @Suppress("MagicNumber") // Widths and sizes of the layers are design values, as in Compose layout code.
+    private fun Style.addCarLayers(accent: String, casing: String) {
+        addSource(GeoJsonSource("route", FeatureCollection.fromFeatures(emptyArray<Feature>())))
+        addLayer(
+            LineLayer("route-casing", "route").withProperties(lineColor(casing), lineWidth(12f), lineCap("round"), lineJoin("round"))
+        )
+        addLayer(
+            LineLayer("car-route", "route").withProperties(lineColor(accent), lineWidth(8f), lineCap("round"), lineJoin("round"))
+        )
+        addSource(GeoJsonSource("destination", FeatureCollection.fromFeatures(emptyArray<Feature>())))
+        addLayer(
+            CircleLayer(
+                "destination",
+                "destination"
+            ).withProperties(circleRadius(8f), circleColor(accent), circleStrokeColor(casing), circleStrokeWidth(3f))
+        )
+        addSource(GeoJsonSource("car", FeatureCollection.fromFeatures(emptyArray<Feature>())))
+        // As on the phone: an arrow flat on the map in the direction of travel while on the route, else a dot.
+        addLayer(
+            CircleLayer("car-halo", "car").withProperties(
+                circleRadius(28f),
+                circleColor(accent),
+                circleOpacity(.2f),
+                circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP)
+            )
+        )
+        val turned = Expression.has(HEADING)
+        addLayer(
+            CircleLayer("car", "car").withFilter(Expression.not(turned))
+                .withProperties(circleRadius(10f), circleColor(accent), circleStrokeColor(casing), circleStrokeWidth(3f))
+        )
+        addLayer(
+            SymbolLayer(CAR_ARROW, "car").withFilter(turned).withProperties(
+                iconImage(RIDER_ARROW),
+                iconRotate(Expression.toNumber(Expression.get(HEADING))),
+                iconRotationAlignment(Property.ICON_ROTATION_ALIGNMENT_MAP),
+                iconPitchAlignment(Property.ICON_PITCH_ALIGNMENT_MAP),
+                iconAllowOverlap(true),
+                iconIgnorePlacement(true)
+            )
+        )
     }
 
     private fun drawRoute(ready: Style) {
@@ -297,16 +304,16 @@ internal class CarMap(
         val free = visible ?: Rect(0, 0, mapView.width, mapView.height)
         val height = free.height().toDouble()
         val position = CameraPosition.Builder().target(LatLng(target.latitude, target.longitude))
-            .zoom(followZoom).tilt(45.0).bearing(current.progress?.bearing ?: 0.0)
+            .zoom(followZoom).tilt(FOLLOW_TILT_DEGREES).bearing(current.progress?.bearing ?: 0.0)
             .padding(
                 free.left.toDouble(),
-                free.top + height * .4,
+                free.top + height * FOLLOW_TOP_SHARE,
                 (mapView.width - free.right).toDouble(),
                 (mapView.height - free.bottom).toDouble()
             )
             .build()
         if (animate) {
-            loaded.animateCamera(CameraUpdateFactory.newCameraPosition(position), 900)
+            loaded.animateCamera(CameraUpdateFactory.newCameraPosition(position), FOLLOW_MOVE_MS)
         } else {
             loaded.moveCamera(CameraUpdateFactory.newCameraPosition(position))
         }
@@ -335,9 +342,15 @@ internal class CarMap(
 
         /** The arrow in the car is half as large again as on the phone. */
         const val CAR_ARROW_SCALE = 1.5f
-    }
+        const val ZOOM_MOVE_MS = 300
+        const val OVERVIEW_MOVE_MS = 600
+        const val OVERVIEW_MARGIN_PX = 48
+        const val FOLLOW_MOVE_MS = 900
+        const val FOLLOW_TILT_DEGREES = 45.0
 
-    private fun hex(argb: Int) = String.format("#%06x", argb and 0xffffff)
+        /** The car sits below the middle of the free map, so more of the road ahead shows. */
+        const val FOLLOW_TOP_SHARE = .4
+    }
 }
 
 private fun point(p: MapPoint) = Point.fromLngLat(p.longitude, p.latitude)

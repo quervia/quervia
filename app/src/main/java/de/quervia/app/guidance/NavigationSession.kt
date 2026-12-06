@@ -445,7 +445,7 @@ internal class NavigationSession(
                         }
                     )
         }
-            .sortedWith(compareBy({ it.arrival }, { it.departure })).take(3)
+            .sortedWith(compareBy({ it.arrival }, { it.departure })).take(SHOWN_OPTIONS)
     }
 
     /** Follows [option] from now on; true when the ride the rider sits in stays ahead of it. */
@@ -479,6 +479,7 @@ internal class NavigationSession(
         const val PRECISE_ENOUGH = 30f
         const val AWAY_METERS = 40.0
         const val AWAY_FOR_MS = 6_000L
+        const val SHOWN_OPTIONS = 3
         const val REPLAN_EVERY_MS = 15_000L
 
         /** Searches the guidance makes by itself during a connection, at most one in this time. */

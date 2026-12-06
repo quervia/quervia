@@ -1,5 +1,6 @@
 package de.quervia.app.map
 
+import de.quervia.app.transit.cssHex
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,7 +33,7 @@ class SharedMapDataTest {
 internal fun sharedMapData(): String {
     val layers = WORLD_LAYERS.replace("LABEL", LABEL)
     val kinds = PoiKind.entries.joinToString(",\n", "[\n", "\n]") {
-        val colour = String.format("#%06x", it.colour and 0xffffff)
+        val colour = it.colour.cssHex()
         """  {"image":"${it.image}","colour":"$colour","path":"${it.path}","filled":${it == PoiKind.OTHER}}"""
     }
     return "{\n\"attribution\":\"$MAP_ATTRIBUTION\",\n\"layers\":$layers,\n\"darkLayers\":${darkMapStyle(

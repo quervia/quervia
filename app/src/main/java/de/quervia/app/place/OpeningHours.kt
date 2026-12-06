@@ -10,6 +10,8 @@ import ch.poole.openinghoursparser.TimeSpan
 import ch.poole.openinghoursparser.WeekDayRange
 import ch.poole.openinghoursparser.WeekRange
 import ch.poole.openinghoursparser.YearRange
+import de.quervia.app.data.MINUTES_PER_HOUR
+import de.quervia.app.data.OSM_TAG_MAX_LENGTH
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -61,7 +63,7 @@ internal class OpeningHours private constructor(val text: String, private val ru
     /** The week from [today]'s Monday, days with the same hours joined ("Mo–Fr 08:00–18:00"). */
     fun week(today: LocalDate): List<OpeningDay> {
         val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
-        val days = (0L..6L).map { monday.plusDays(it) }.map { day -> day to dayText(schedule(day)) }
+        val days = (0L until DAYS_PER_WEEK).map { monday.plusDays(it) }.map { day -> day to dayText(schedule(day)) }
         val result = mutableListOf<OpeningDay>()
         var first = 0
         for (index in days.indices) {
@@ -174,6 +176,20 @@ internal class OpeningHours private constructor(val text: String, private val ru
 
     companion object {
         private const val MINUTES_PER_DAY = 1440
+        private const val DAYS_PER_WEEK = 7
+
+        /** Dates as sortable numbers, 2026-12-24 as 20261224. */
+        private const val YEAR_KEY = 10_000
+        private const val MONTH_KEY = 100
+
+        /** A range without a day runs to the end of the month, whatever its length. */
+        private const val MONTH_END = 31
+
+        /** Neujahr, Tag der Arbeit, Tag der Deutschen Einheit, both Christmas days (month to day). */
+        private val FIXED_HOLIDAYS = setOf(1 to 1, 5 to 1, 10 to 3, 12 to 25, 12 to 26)
+
+        /** Karfreitag, Ostermontag, Christi Himmelfahrt, Pfingstmontag (days from Easter Sunday). */
+        private val EASTER_HOLIDAYS = setOf(-2L, 1L, 39L, 50L)
 
         /** How far ahead the next opening or closing is looked for; a day before is included for hours past midnight. */
         private const val HORIZON_DAYS = 8L
@@ -181,7 +197,7 @@ internal class OpeningHours private constructor(val text: String, private val ru
 
         /** The hours, or null when the text cannot be read or needs more than it gives (see the class). */
         fun parse(text: String?): OpeningHours? {
-            if (text.isNullOrBlank() || text.length > 255) return null
+            if (text.isNullOrBlank() || text.length > OSM_TAG_MAX_LENGTH) return null
             return try {
                 val rules = OpeningHoursParser(text.trim().byteInputStream(Charsets.UTF_8)).rules(false)
                 rules.takeIf { it.isNotEmpty() && it.all(::supported) }?.let { OpeningHours(text.trim(), it) }
@@ -247,8 +263,8 @@ internal class OpeningHours private constructor(val text: String, private val ru
             if (!inRange) return false
             val nths = nths.orEmpty()
             if (nths.isEmpty()) return true
-            val fromStart = (date.dayOfMonth - 1) / 7 + 1
-            val fromEnd = -((date.lengthOfMonth() - date.dayOfMonth) / 7 + 1)
+            val fromStart = (date.dayOfMonth - 1) / DAYS_PER_WEEK + 1
+            val fromEnd = -((date.lengthOfMonth() - date.dayOfMonth) / DAYS_PER_WEEK + 1)
             return nths.any { nth ->
                 val last = if (nth.endNth == ch.poole.openinghoursparser.Nth.INVALID_NTH) nth.startNth else nth.endNth
                 fromStart in nth.startNth..last || fromEnd in nth.startNth..last
@@ -259,16 +275,16 @@ internal class OpeningHours private constructor(val text: String, private val ru
         private fun DateRange.contains(date: LocalDate): Boolean {
             val start = startDate
             val end = endDate
-            fun key(year: Int, month: Int, day: Int) = year * 10_000 + month * 100 + day
+            fun key(year: Int, month: Int, day: Int) = year * YEAR_KEY + month * MONTH_KEY + day
             val year = if (start.year != YearRange.UNDEFINED_YEAR) start.year else null
             val startDay = if (start.undefinedDay()) 1 else start.day
             val startMonth = start.month.ordinal + 1
             val (endMonth, endDay, endYear) = if (end == null) {
-                Triple(startMonth, if (start.undefinedDay()) 31 else start.day, year)
+                Triple(startMonth, if (start.undefinedDay()) MONTH_END else start.day, year)
             } else {
                 Triple(
                     end.month?.let { it.ordinal + 1 } ?: startMonth,
-                    if (end.undefinedDay()) 31 else end.day,
+                    if (end.undefinedDay()) MONTH_END else end.day,
                     if (end.year != YearRange.UNDEFINED_YEAR) end.year else year
                 )
             }
@@ -276,22 +292,21 @@ internal class OpeningHours private constructor(val text: String, private val ru
                 val today = key(date.year, date.monthValue, date.dayOfMonth)
                 return today >= key(year, startMonth, startDay) && today <= key(endYear ?: year, endMonth, endDay)
             }
-            val today = date.monthValue * 100 + date.dayOfMonth
-            val from = startMonth * 100 + startDay
-            val to = endMonth * 100 + endDay
+            val today = key(0, date.monthValue, date.dayOfMonth)
+            val from = key(0, startMonth, startDay)
+            val to = key(0, endMonth, endDay)
             return if (from <= to) today in from..to else today >= from || today <= to
         }
 
         /** The public holidays of all of Germany. */
         fun isPublicHoliday(date: LocalDate): Boolean {
             val easter = easterSunday(date.year)
-            val fixed = listOf(1 to 1, 5 to 1, 10 to 3, 12 to 25, 12 to 26)
-            if (date.monthValue to date.dayOfMonth in fixed) return true
-            val fromEaster = ChronoUnit.DAYS.between(easter, date)
-            return fromEaster in setOf(-2L, 1L, 39L, 50L)
+            if (date.monthValue to date.dayOfMonth in FIXED_HOLIDAYS) return true
+            return ChronoUnit.DAYS.between(easter, date) in EASTER_HOLIDAYS
         }
 
         /** Gauss's rule for the Gregorian calendar (anonymous Gregorian algorithm). */
+        @Suppress("MagicNumber") // The numbers are the algorithm.
         private fun easterSunday(year: Int): LocalDate {
             val a = year % 19
             val b = year / 100
@@ -312,7 +327,7 @@ internal class OpeningHours private constructor(val text: String, private val ru
 
         private fun clockText(minutes: Long): String {
             val inDay = if (minutes == MINUTES_PER_DAY.toLong()) MINUTES_PER_DAY.toLong() else minutes % MINUTES_PER_DAY
-            return String.format(Locale.GERMANY, "%02d:%02d", inDay / 60, inDay % 60)
+            return String.format(Locale.GERMANY, "%02d:%02d", inDay / MINUTES_PER_HOUR, inDay % MINUTES_PER_HOUR)
         }
 
         private fun absolute(date: LocalDate, ranges: List<IntRange>) = ranges.map { range ->
@@ -404,13 +419,14 @@ internal fun openStateShort(state: OpenState, now: LocalDateTime): Pair<String, 
 internal fun OpenState.openWithoutWarning(now: LocalDateTime) = this is OpenState.Open &&
     (until == null || ChronoUnit.MINUTES.between(now, until) > CLOSING_SOON_MINUTES)
 
+/** Closing until then counts as the same evening. */
+private val NIGHT_END = LocalTime.of(6, 0)
+
 /** "18:00", "02:00" past midnight for the evening's opening, else with the day: "morgen 18:00", "Mo 18:00". */
 private fun closingText(until: LocalDateTime, now: LocalDateTime) = if (until.toLocalDate() == now.toLocalDate() ||
     (
-        until.toLocalDate() == now.toLocalDate().plusDays(
-            1
-        ) &&
-            until.toLocalTime() <= LocalTime.of(6, 0)
+        until.toLocalDate() == now.toLocalDate().plusDays(1) &&
+            until.toLocalTime() <= NIGHT_END
         )
 ) {
     clock(until)

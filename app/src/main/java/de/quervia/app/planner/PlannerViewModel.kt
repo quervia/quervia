@@ -3,6 +3,7 @@ package de.quervia.app.planner
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.quervia.app.data.AREA_ACCURACY_METERS
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.DataStatus
 import de.quervia.app.data.DestinationStore
@@ -492,7 +493,7 @@ internal class PlannerViewModel(
         val view = PlaceView(
             Place(name, null, null, point),
             current.selection,
-            loading = name.trim().length in 2..200,
+            loading = name.trim().length in LOOKUP_NAME_LENGTH,
             tapped = true,
             returnTo = current.search?.takeIf { it.places != null } ?: closedSearch
         )
@@ -533,7 +534,7 @@ internal class PlannerViewModel(
             destination.station,
             destination.hours?.let { PlaceDetails(openingHours = it) }
         )
-        val loading = known == null && label.trim().length in 2..200
+        val loading = known == null && label.trim().length in LOOKUP_NAME_LENGTH
         mutableState.value = current.copy(
             search = null,
             placeView = PlaceView(place, PointSelection.DESTINATION, loading = loading, tapped = true, planned = true)
@@ -880,7 +881,7 @@ internal class PlannerViewModel(
         if (fix != null && startView == StartView.OPEN) {
             roughRequest.cancel()
             val accuracy = fix.accuracyMeters?.takeIf { it.isFinite() } ?: 0f
-            startAt(fix.point, if (fix.approximate || accuracy > 500f) AREA_ZOOM else POSITION_ZOOM)
+            startAt(fix.point, if (fix.approximate || accuracy > AREA_ACCURACY_METERS) AREA_ZOOM else POSITION_ZOOM)
             startView = StartView.DONE
         }
     }
@@ -1286,7 +1287,10 @@ internal const val RENTAL_SUGGESTION = -2
 /** The [LocationAction] waiting for the permission dialog, by its key. */
 private const val PENDING_LOCATION = "pendingLocation"
 
-private const val SUGGEST_FROM = 3
+internal const val SUGGEST_FROM = 3
+
+/** Names the search can look a place up by. */
+private val LOOKUP_NAME_LENGTH = 2..200
 private const val SUGGEST_PAUSE_MILLIS = 300L
 
 /** How old the device's last position may be to open the map there until the first fix comes. */

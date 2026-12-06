@@ -9,7 +9,7 @@ import org.json.JSONObject
  * request to anyone else. The map is kept quiet, close to one grey: colour belongs to the route drawn on it.
  */
 internal fun worldStyle(base: String): String = JSONObject().apply {
-    put("version", 8)
+    put("version", STYLE_SPEC_VERSION)
     put("glyphs", "asset://glyphs/{fontstack}/{range}.pbf")
     put(
         "sources",
@@ -17,7 +17,7 @@ internal fun worldStyle(base: String): String = JSONObject().apply {
             "world",
             JSONObject()
                 .put("type", "vector").put("tiles", JSONArray().put("$base/tiles/{z}/{x}/{y}"))
-                .put("minzoom", 0).put("maxzoom", 14)
+                .put("minzoom", 0).put("maxzoom", TILES_MAX_ZOOM)
                 .put("attribution", MAP_ATTRIBUTION)
         )
             // The stops the map shows as H, one per stop, filled by the app from the tiles' stops.
@@ -28,6 +28,12 @@ internal fun worldStyle(base: String): String = JSONObject().apply {
     )
     put("layers", JSONArray(APP_LAYERS.replace("LABEL", LABEL)).put(JSONObject(STOPS_NEAR_LAYER.replace("LABEL", LABEL))))
 }.toString()
+
+/** The MapLibre style specification this style follows. */
+private const val STYLE_SPEC_VERSION = 8
+
+/** The own tiles go up to zoom 14; the map draws them larger beyond that. */
+private const val TILES_MAX_ZOOM = 14
 
 internal const val MAP_ATTRIBUTION = "© OpenMapTiles © OpenStreetMap contributors · ODbL"
 

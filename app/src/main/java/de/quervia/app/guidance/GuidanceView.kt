@@ -1,5 +1,6 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -131,7 +132,9 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
             remaining = when {
                 transit?.goneRide() != null -> null
                 arrived -> "angekommen"
-                transit != null -> "noch ${ceil(maxOf(0L, Duration.between(at, transit.arrival).seconds) / 60.0).toInt()} Min."
+                transit != null -> "noch ${ceil(
+                    maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE
+                ).toInt()} Min."
                 else -> "noch ${durationLabel(progress?.remainingSeconds ?: navigation.route.seconds)} · " +
                     distanceLabel(progress?.remainingMeters ?: navigation.route.meters)
             },

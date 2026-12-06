@@ -22,6 +22,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
 import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.PointKind
+import de.quervia.app.transit.cssHex
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.paletteFor
 import java.util.Collections
@@ -396,7 +397,7 @@ internal fun sameColour(actual: Int, expected: Int) = abs(Color.red(actual) - Co
     abs(Color.green(actual) - Color.green(expected)) <= 6 &&
     abs(Color.blue(actual) - Color.blue(expected)) <= 6
 
-private fun hex(colour: Int) = String.format("#%06x", colour and 0xffffff)
+private fun hex(colour: Int) = colour.cssHex()
 
 /**
  * Waits until the map shows the start hollow (surface colour in its middle, like the start field's ring) and the

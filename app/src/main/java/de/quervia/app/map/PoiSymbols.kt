@@ -97,6 +97,16 @@ internal const val POI_NIGHT_RING = "#101316"
 internal const val POI_NIGHT_DISC = "#4a515b"
 internal const val POI_NIGHT_GLYPH = "#e9ebed"
 
+/** Symbols are drawn on a grid of 24 units, like Material symbols. */
+private const val SYMBOL_GRID = 24f
+private const val SYMBOL_STROKE = 2.6f
+
+/** The ring that sets a symbol off the map. */
+private const val RING_DP = 1.5f
+
+/** The place symbol fills about 60 % of its circle. */
+private const val GLYPH_SHARE = .6f
+
 /** A filled grey circle with a ring and the kind's line symbol, [sizeDp] across: white on grey by day, see the night colours above. */
 internal fun poiSymbol(kind: PoiKind, densityDpi: Int, sizeDp: Float = 18f, dark: Boolean = false): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
@@ -104,7 +114,7 @@ internal fun poiSymbol(kind: PoiKind, densityDpi: Int, sizeDp: Float = 18f, dark
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val radius = size / 2f
-    val ring = 1.5f * scale
+    val ring = RING_DP * scale
     val glyph = if (dark) Color.parseColor(POI_NIGHT_GLYPH) else Color.WHITE
     canvas.drawCircle(
         radius,
@@ -122,14 +132,13 @@ internal fun poiSymbol(kind: PoiKind, densityDpi: Int, sizeDp: Float = 18f, dark
             color = if (dark) Color.parseColor(POI_NIGHT_DISC) else kind.colour
         }
     )
-    // The 24-unit symbol fills about 60 % of the circle.
-    val unit = size * .6f / 24f
-    canvas.translate(radius - 12 * unit, radius - 12 * unit)
+    val unit = size * GLYPH_SHARE / SYMBOL_GRID
+    canvas.translate(radius - SYMBOL_GRID / 2 * unit, radius - SYMBOL_GRID / 2 * unit)
     canvas.scale(unit, unit)
     val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = glyph
         style = Paint.Style.STROKE
-        strokeWidth = 2.6f
+        strokeWidth = SYMBOL_STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -160,6 +169,9 @@ internal const val STOP_GLYPH = "#0a7a3b"
 /** The H on the same 24-unit grid as the place symbols. */
 internal const val STOP_PATH = "M8.5 6.5v11M15.5 6.5v11M8.5 12h7"
 
+/** Inside the white ring a green rim, then the yellow disc. */
+private const val STOP_DISC_INSET_DP = 2.75f
+
 /** How large the H is on the map, in dp. */
 internal const val STOP_SIZE_DP = 22f
 
@@ -182,16 +194,23 @@ internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boo
             color = if (dark) Color.parseColor(POI_NIGHT_RING) else Color.WHITE
         }
     )
-    canvas.drawCircle(radius, radius, radius - 1.5f * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green })
-    canvas.drawCircle(radius, radius, radius - 2.75f * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor(STOP_DISC) })
-    val unit = size / 24f
+    canvas.drawCircle(radius, radius, radius - RING_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green })
+    canvas.drawCircle(
+        radius,
+        radius,
+        radius - STOP_DISC_INSET_DP * scale,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(STOP_DISC)
+        }
+    )
+    val unit = size / SYMBOL_GRID
     canvas.scale(unit, unit)
     canvas.drawPath(
         PathParser().parsePathString(STOP_PATH).toPath().asAndroidPath(),
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = green
             style = Paint.Style.STROKE
-            strokeWidth = 2.6f
+            strokeWidth = SYMBOL_STROKE
             strokeCap = Paint.Cap.SQUARE
         }
     )
@@ -206,6 +225,9 @@ private const val RIDER_ARROW_PATH = "M12 3L19.5 20.5 12 16.2 4.5 20.5Z"
 /** How large the arrow is drawn: larger than the dot with its edge (24 dp), as the arrow fills less of its square. */
 internal const val RIDER_ARROW_DP = 34f
 
+/** Twice the 3 dp edge around the dot. */
+private const val ARROW_EDGE_DP = 6f
+
 /**
  * The rider as an arrow: [fill] like the dot, with an edge in [edge] around it like the dot's, so it stands out on the
  * route line it lies on.
@@ -215,16 +237,16 @@ internal fun riderArrow(densityDpi: Int, fill: Int, edge: Int, sizeDp: Float = R
     val size = (sizeDp * scale).toInt().coerceAtLeast(1)
     val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
-    val unit = size / 24f
+    val unit = size / SYMBOL_GRID
     canvas.scale(unit, unit)
     val path = PathParser().parsePathString(RIDER_ARROW_PATH).toPath().asAndroidPath()
-    // The edge is drawn as a wide stroke below the fill, so half of it, 3 dp as around the dot, shows outside.
+    // The edge is drawn as a wide stroke below the fill, so half of it shows outside.
     canvas.drawPath(
         path,
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = edge
             style = Paint.Style.STROKE
-            strokeWidth = 6f / (unit / scale)
+            strokeWidth = ARROW_EDGE_DP / (unit / scale)
             strokeJoin = Paint.Join.ROUND
         }
     )

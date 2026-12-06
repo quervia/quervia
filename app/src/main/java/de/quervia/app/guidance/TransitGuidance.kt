@@ -662,13 +662,19 @@ internal fun foldStops(ahead: Int, passed: Boolean, fit: Int): StopFold {
     if (fit < 2) return StopFold(false, 0, ahead, row = false)
     if ((if (passed) 1 else 0) + ahead + 1 <= fit) return StopFold(passed, ahead, 0)
     if (ahead + 1 <= fit) return StopFold(false, ahead, 0)
-    if (fit < 3) return minOf(ahead, 1).let { StopFold(false, it, ahead - it, row = false) }
-    var room = fit - 3
+    if (fit < FOLD_ROWS) return minOf(ahead, 1).let { StopFold(false, it, ahead - it, row = false) }
+    var room = fit - FOLD_ROWS
     val withPassed = passed && room >= 1
     if (withPassed) room--
-    val kept = 1 + room.coerceIn(0, ahead - 3)
+    val kept = 1 + room.coerceIn(0, ahead - 1 - LEAST_FOLD)
     return StopFold(withPassed, kept, ahead - kept)
 }
+
+/** The next stop, the fold and the exit. */
+private const val FOLD_ROWS = 3
+
+/** One row for one stop would gain nothing. */
+private const val LEAST_FOLD = 2
 
 /** The room beside a stop's name in the short band, on each side. */
 private const val STOP_NAME_SIDE = 2

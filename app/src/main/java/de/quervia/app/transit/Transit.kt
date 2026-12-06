@@ -3,6 +3,7 @@ package de.quervia.app.transit
 import de.quervia.app.data.DataStatus
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.PlanningException
+import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
@@ -112,13 +113,17 @@ internal data class TransitConnection(val departure: Instant, val arrival: Insta
     val points get() = legs.flatMap { it.points }
 }
 
+private const val SHOWN_RUNNING = 3
+
 /** Up to three running connections; cancelled ones between them stay listed, so a cancellation never hides a running one. */
 internal fun List<TransitConnection>.atMostThreeRunning(): List<TransitConnection> {
     var running = 0
-    return filter { it.cancelled || ++running <= 3 }
+    return filter { it.cancelled || ++running <= SHOWN_RUNNING }
 }
 
 internal enum class PageDirection { EARLIER, LATER }
+
+private const val PAGE_GAP_SECONDS = 60L
 
 /**
  * What "Früher" and "Später" ask for: later connections leave from a minute after the last shown departure; earlier ones
@@ -128,8 +133,8 @@ internal enum class PageDirection { EARLIER, LATER }
 internal fun List<TransitConnection>.pageTime(direction: PageDirection): Pair<ZonedDateTime, Boolean>? {
     if (isEmpty()) return null
     return when (direction) {
-        PageDirection.LATER -> maxOf { it.departure }.plusSeconds(60).atZone(PlanningZone) to false
-        PageDirection.EARLIER -> minOf { it.arrival }.minusSeconds(60).atZone(PlanningZone) to true
+        PageDirection.LATER -> maxOf { it.departure }.plusSeconds(PAGE_GAP_SECONDS).atZone(PlanningZone) to false
+        PageDirection.EARLIER -> minOf { it.arrival }.minusSeconds(PAGE_GAP_SECONDS).atZone(PlanningZone) to true
     }
 }
 
@@ -211,11 +216,11 @@ internal fun clock(time: Instant, reference: Instant? = null): String {
     }
 }
 
-internal fun minutes(seconds: Long) = "${(seconds / 60.0).roundToInt()} Min."
+internal fun minutes(seconds: Long) = "${(seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt()} Min."
 
 /** Delay as shown, e.g. "+4 Min." or "−1 Min." for an early departure; null when it rounds to on time. */
 internal fun delayLabel(seconds: Long): String? {
-    val rounded = (seconds / 60.0).roundToInt()
+    val rounded = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt()
     return when {
         rounded > 0 -> "+$rounded Min."
         rounded < 0 -> "−${-rounded} Min."

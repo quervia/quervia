@@ -2,6 +2,7 @@ package de.quervia.app.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import de.quervia.app.transit.cssHex
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -14,7 +15,7 @@ class WebThemeTest {
     // Unit tests run in the module directory.
     private val css = File("../web/src/theme.css").readText()
 
-    private fun hex(colour: Color) = String.format("#%06x", colour.toArgb() and 0xffffff)
+    private fun hex(colour: Color) = colour.toArgb().cssHex()
 
     private fun expected(p: Palette) = mapOf(
         "ground" to p.ground, "surface" to p.surface, "text" to p.text, "muted" to p.muted, "accent" to p.accent, "on-accent" to p.onAccent,

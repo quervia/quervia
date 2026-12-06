@@ -17,6 +17,12 @@ class LineColorsTest {
         color = color, textColor = textColor, service = service
     )
 
+    @Test fun `a colour is written as css hex without its alpha`() {
+        assertEquals("#0066ad", 0x0066AD.cssHex())
+        assertEquals("#0a7a3b", 0xFF0A7A3B.toInt().cssHex())
+        assertEquals("#000000", 0xFF000000.toInt().cssHex())
+    }
+
     @Test fun `a line without its own colour takes the colour of its vehicle type`() {
         assertEquals(0xA3122A, ride("RAIL", service = "LONG_DISTANCE").lineColors().background)
         assertEquals(0x006E7A, ride("RAIL", service = "REGIONAL").lineColors().background)

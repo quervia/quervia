@@ -62,7 +62,7 @@ internal object RouteLink {
         val match = COORDINATES.matchEntire(parts[prefix] ?: return null) ?: return null
         val latitude = match.groupValues[1].toDouble()
         val longitude = match.groupValues[2].toDouble()
-        if (kotlin.math.abs(latitude) > 90 || kotlin.math.abs(longitude) > 180) return null
+        if (kotlin.math.abs(latitude) > MAX_LATITUDE || kotlin.math.abs(longitude) > MAX_LONGITUDE) return null
         val name = parts["${prefix}Name"].orEmpty().trim().take(MAX_NAME).ifEmpty { null }
         return Endpoint(MapPoint(latitude, longitude), name, parts["${prefix}Station"] == "1")
     }

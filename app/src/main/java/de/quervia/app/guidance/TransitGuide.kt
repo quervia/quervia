@@ -2,6 +2,8 @@ package de.quervia.app.guidance
 
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
+import de.quervia.app.data.METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR
 import de.quervia.app.data.MapPoint
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
@@ -237,7 +239,7 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
                 } == true
             val ride = nextRide(i)
             // The last walk ends at the destination; one towards a ride ends at the stop or when the ride is about to leave.
-            return if (ride == null) near else near || !now.isBefore(departure(ride.first).minusSeconds(30))
+            return if (ride == null) near else near || !now.isBefore(departure(ride.first).minusSeconds(BOARDING_SECONDS))
         }
         // On the line the position alone says whether the rider is there yet: a vehicle later than known must not end the ride
         // a stop early (Köln Süd before Köln West).
@@ -247,7 +249,7 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
             leg.points.lastOrNull()?.let {
                 distance(fix.point, it) <= NEAR_STOP * 2
             } == true
-        return !now.isBefore(arrival(i)) || (atStop && !now.isBefore(arrival(i).minusSeconds(60)))
+        return !now.isBefore(arrival(i)) || (atStop && !now.isBefore(arrival(i).minusSeconds(AT_EXIT_SECONDS)))
     }
 
     private fun nextRide(from: Int) = (from until legs.size).firstOrNull { !legs[it].onStreet }?.let { it to legs[it] }
@@ -362,14 +364,22 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
         return BicycleRoute(leg.points, leg.meters, Duration.between(leg.departure, leg.arrival).seconds.toDouble(), leg.steps)
     }
 
-    private fun distance(a: MapPoint, b: MapPoint) =
-        hypot((a.latitude - b.latitude) * 110_574.0, (a.longitude - b.longitude) * 111_320.0 * cos(Math.toRadians(a.latitude)))
+    private fun distance(a: MapPoint, b: MapPoint) = hypot(
+        (a.latitude - b.latitude) * METERS_PER_DEGREE_LATITUDE,
+        (a.longitude - b.longitude) * METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR * cos(Math.toRadians(a.latitude))
+    )
 
     companion object {
         /** Coarser fixes neither move the rider nor end a leg; in a train they are common. */
         const val PRECISE_ENOUGH = 40f
         const val NEAR_STOP = 30.0
         const val LEAVE_SECONDS = 30L
+
+        /** A walk to a stop ends this long before the ride leaves, even short of the stop. */
+        const val BOARDING_SECONDS = 30L
+
+        /** At the exit stop this long before the arrival, the ride counts as done. */
+        const val AT_EXIT_SECONDS = 60L
         const val SOON_METERS = 500.0
         const val SOON_SECONDS = 60L
 

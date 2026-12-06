@@ -16,14 +16,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.label
+import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.planner.PointSelection
 import de.quervia.app.planner.label
 import de.quervia.app.transit.GONE_ALPHA
 import de.quervia.app.transit.TravelMode
+import de.quervia.app.transit.cssHex
 import de.quervia.app.transit.label
 import de.quervia.app.transit.mapStops
 import de.quervia.app.ui.Palette
@@ -113,8 +116,8 @@ internal fun RouteMap(
     var shownPlace by rememberSaveable(key = "$saveKey.shownPlace") { mutableStateOf<String?>(null) }
     val density = LocalDensity.current.density
     val colors = Quervia.colors
-    val accent = String.format("#%06x", colors.accent.toArgb() and 0xffffff)
-    val casing = String.format("#%06x", colors.surface.toArgb() and 0xffffff)
+    val accent = colors.accent.toArgb().cssHex()
+    val casing = colors.surface.toArgb().cssHex()
     val themedStyle = remember(styleJson, colors.dark) { if (colors.dark) darkMapStyle(styleJson) else styleJson }
     val view = remember {
         MapLibre.getInstance(context)
@@ -669,8 +672,8 @@ internal const val HEADING = "heading"
 
 /** The northern, eastern, southern and western points of a circle of [meters] around [center]. */
 internal fun circleReach(center: MapPoint, meters: Double): List<MapPoint> {
-    val north = meters / 110_574.0
-    val east = meters / (111_320.0 * kotlin.math.cos(Math.toRadians(center.latitude)))
+    val north = meters / METERS_PER_DEGREE_LATITUDE
+    val east = meters / metersPerDegreeLongitude(center.latitude)
     return listOf(
         MapPoint(center.latitude + north, center.longitude),
         MapPoint(center.latitude, center.longitude + east),
@@ -679,11 +682,13 @@ internal fun circleReach(center: MapPoint, meters: Double): List<MapPoint> {
     )
 }
 
+private const val ACCURACY_RING_STEPS = 48
+
 private fun accuracyCircle(center: MapPoint, meters: Double): Polygon {
-    val north = meters / 110_574.0
-    val east = meters / (111_320.0 * kotlin.math.cos(Math.toRadians(center.latitude)))
-    val ring = (0..48).map { step ->
-        val angle = 2 * Math.PI * step / 48
+    val north = meters / METERS_PER_DEGREE_LATITUDE
+    val east = meters / metersPerDegreeLongitude(center.latitude)
+    val ring = (0..ACCURACY_RING_STEPS).map { step ->
+        val angle = 2 * Math.PI * step / ACCURACY_RING_STEPS
         Point.fromLngLat(center.longitude + east * kotlin.math.sin(angle), center.latitude + north * kotlin.math.cos(angle))
     }
     return Polygon.fromLngLats(listOf(ring))
@@ -718,8 +723,8 @@ private fun aroundPoint(
     val dx = right / 2 - width / 2
     val dy = (top + bottom) / 2 - height / 2
     val target = LatLng(
-        point.latitude + dy / scale / 110_574.0,
-        point.longitude - dx / scale / (111_320.0 * kotlin.math.cos(Math.toRadians(point.latitude)))
+        point.latitude + dy / scale / METERS_PER_DEGREE_LATITUDE,
+        point.longitude - dx / scale / metersPerDegreeLongitude(point.latitude)
     )
     val cut = perMeter * 2.0.pow(zoom - now) * WALK_RING_METERS > (bottom - top) / 2
     return CameraUpdateFactory.newLatLngZoom(target, zoom) to cut
@@ -744,7 +749,10 @@ internal fun ringZoom(zoom: Double, pixelsPerMeter: Double, freeWidth: Float, fr
 
 /** How many screen pixels a metre takes at [zoom] and [latitude]: MapLibre's tiles are 512 dp at zoom 0, around the equator. */
 internal fun pixelsPerMeter(zoom: Double, latitude: Double, density: Float): Double =
-    density * 512.0 * 2.0.pow(zoom) / (40_075_016.686 * kotlin.math.cos(Math.toRadians(latitude)))
+    density * WORLD_DP_AT_ZOOM_0 * 2.0.pow(zoom) / (EARTH_CIRCUMFERENCE_METERS * kotlin.math.cos(Math.toRadians(latitude)))
+
+private const val WORLD_DP_AT_ZOOM_0 = 512.0
+private const val EARTH_CIRCUMFERENCE_METERS = 40_075_016.686
 
 /** Room between the ring of five minutes on foot and the edge of the free map. */
 private const val RING_MARGIN_DP = 16f
@@ -765,13 +773,12 @@ private fun keepVisibleBetweenOverlays(
     fillWhenSmall: Boolean = false
 ) {
     if (width <= 0f || height <= 0f) return
-    val side = 32 * density
+    val side = FRAME_SIDE_DP * density
     // The bounds hold the points' centres; the symbols and a small gap must fit as well: the own position as the start is the widest,
     // with its halo of 20 dp.
     val symbol = FRAME_SYMBOL_DP * density
-    // Capped so that a tall overlay, e.g. with large system fonts, still leaves a fifth of the map for the route.
-    val top = minOf((cover?.top ?: (230 * density)) + symbol, height * .35f)
-    val bottom = minOf((cover?.bottom ?: (310 * density)) + symbol, height * .45f)
+    val top = minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE)
+    val bottom = minOf((cover?.bottom ?: (UNMEASURED_BOTTOM_DP * density)) + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     val right = side + (cover?.right ?: 0f)
     val screen = points.map { map.projection.toScreenLocation(it.latLng()).let { at -> at.x to at.y } }
     val zoom = map.cameraPosition.zoom
@@ -779,7 +786,7 @@ private fun keepVisibleBetweenOverlays(
     val share = if (fillWhenSmall) FRAME_FILL_SHARE else FRAME_MIN_SHARE
     if (!needsFraming(screen, side, top, width - right, height - bottom, zoomedIn = zoom >= FRAME_MAX_ZOOM, minShare = share)) return
     if (points.toSet().size == 1) {
-        map.animateCamera(CameraUpdateFactory.newLatLng(points[0].latLng()), 600)
+        map.animateCamera(CameraUpdateFactory.newLatLng(points[0].latLng()), CAMERA_MOVE_MS)
         return
     }
     val padding = intArrayOf(side.toInt(), top.toInt(), right.toInt(), bottom.toInt())
@@ -788,7 +795,7 @@ private fun keepVisibleBetweenOverlays(
     // A short walk would fill the screen at house level; the camera stops at street level, or where the user already is.
     val limit = maxOf(zoom, FRAME_MAX_ZOOM)
     val update = CameraUpdateFactory.newCameraPosition(if (fit.zoom > limit) CameraPosition.Builder(fit).zoom(limit).build() else fit)
-    map.animateCamera(update, 600)
+    map.animateCamera(update, CAMERA_MOVE_MS)
 }
 
 /**
@@ -828,6 +835,24 @@ private const val FRAME_FILL_SHARE = .5f
 /** Framing a route never zooms in beyond street level. */
 private const val FRAME_MAX_ZOOM = 17.0
 
+/** The gap framed points keep from the map's sides. */
+private const val FRAME_SIDE_DP = 32f
+
+/** Before the overlays are measured, room for the usual search bar above and panel below. */
+private const val UNMEASURED_TOP_DP = 230f
+private const val UNMEASURED_BOTTOM_DP = 310f
+
+/** Capped so that a tall overlay, e.g. with large system fonts, still leaves a fifth of the map for the route. */
+private const val FRAME_TOP_MAX_SHARE = .35f
+private const val FRAME_BOTTOM_MAX_SHARE = .45f
+private const val CAMERA_MOVE_MS = 600
+
+/** A place's symbol, which must fit on the free map with it. */
+private const val PLACE_SYMBOL_DP = 20f
+
+/** About a finger's width around a tap. */
+private const val TAP_REACH_DP = 16f
+
 /**
  * Moves the map so [point] lies on free map between [cover]'s top (the place card) and bottom, zoomed in to street level;
  * a place already there stays where it is if it was [tapped] as a symbol, or the map is close enough to show place symbols.
@@ -835,9 +860,9 @@ private const val FRAME_MAX_ZOOM = 17.0
  */
 private fun showPlace(map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover, tapped: Boolean) {
     if (width <= 0f || height <= 0f) return
-    val side = 32 * density
-    val symbol = 20 * density
-    val bottom = minOf(cover.bottom + symbol, height * .45f)
+    val side = FRAME_SIDE_DP * density
+    val symbol = PLACE_SYMBOL_DP * density
+    val bottom = minOf(cover.bottom + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     // A tall place card (large system fonts) still leaves a strip of map for the place above the controls below.
     val top = minOf(cover.top + symbol, height - bottom - 2 * symbol).coerceAtLeast(0f)
     val right = side + cover.right
@@ -846,7 +871,7 @@ private fun showPlace(map: MapLibreMap, width: Float, height: Float, density: Fl
     if (seen && screen.x in side..(width - right) && screen.y in top..(height - bottom)) return
     val position = CameraPosition.Builder(map.cameraPosition).target(point.latLng()).zoom(maxOf(map.cameraPosition.zoom, PLACE_ZOOM))
         .padding(side.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
-    map.animateCamera(CameraUpdateFactory.newCameraPosition(position), 600)
+    map.animateCamera(CameraUpdateFactory.newCameraPosition(position), CAMERA_MOVE_MS)
 }
 
 /** Close enough to see the streets around a place opened from the search. */
@@ -873,10 +898,10 @@ private fun updateMap(style: Style, state: PlannerState, colors: Palette) {
     val lines = state.mapLegs.filter { it.points.size >= 2 }.map { leg ->
         Feature.fromGeometry(LineString.fromLngLats(leg.points.map { Point.fromLngLat(it.longitude, it.latitude) })).also { feature ->
             feature.addBooleanProperty("walk", leg.street && !leg.cycled)
-            feature.addStringProperty("color", hexColor(leg.line?.background ?: colors.accent.toArgb()))
+            feature.addStringProperty("color", (leg.line?.background ?: colors.accent.toArgb()).cssHex())
             feature.addStringProperty(
                 "casing",
-                hexColor((if (leg.line?.edged(colors.dark) == true) colors.edge else colors.surface).toArgb())
+                (if (leg.line?.edged(colors.dark) == true) colors.edge else colors.surface).toArgb().cssHex()
             )
             feature.addNumberProperty(OPACITY, if (leg.gone) GONE_ALPHA else 1f)
         }
@@ -892,7 +917,7 @@ private fun updateMap(style: Style, state: PlannerState, colors: Palette) {
                     // A line colour that would vanish on the white dot's ring is drawn in ink instead.
                     feature.addStringProperty(
                         "color",
-                        hexColor(if (stop.line!!.edged(colors.dark)) colors.text.toArgb() else stop.line.background)
+                        (if (stop.line!!.edged(colors.dark)) colors.text.toArgb() else stop.line.background).cssHex()
                     )
                 }
             }.toTypedArray()
@@ -925,8 +950,6 @@ private fun updateMap(style: Style, state: PlannerState, colors: Palette) {
     )
 }
 
-private fun hexColor(rgb: Int) = String.format("#%06x", rgb and 0xffffff)
-
 /** What a point in the `points` source stands for; the map draws each kind like its search field. */
 internal enum class PointKind(val key: String) { START("start"), DESTINATION("destination") }
 
@@ -958,6 +981,8 @@ private const val STOP_TEXT_SP = 12f
 
 /** From this zoom on the tiles hold every stop. */
 private const val STOP_ZOOM = 14.0
+private const val START_STOP_DOT_MAX_ZOOM = 16f
+private const val MAP_MAX_ZOOM = 24f
 
 /**
  * The stops on the map. On the start map with a precise position: the ring of five minutes on foot around [center], the
@@ -990,18 +1015,18 @@ internal fun showStops(
     style.getLayer("stops-near")?.setProperties(visibility(if (ring != null) Property.VISIBLE else Property.NONE), textSize(nameSize))
     style.getLayer("stops")?.setProperties(visibility(if (startMap) Property.VISIBLE else Property.NONE), textSize(nameSize))
     // Dots only where no H stands: beyond the ring, and on the start map below zoom 16.
-    style.getLayer("stops-dot")?.maxZoom = if (startMap) 16f else 24f
+    style.getLayer("stops-dot")?.maxZoom = if (startMap) START_STOP_DOT_MAX_ZOOM else MAP_MAX_ZOOM
     // The label hangs below the ring's southern point; where the ring is cut off above and below, it stands beside its eastern one.
     val label = ringCenter?.let {
         if (labelSide) {
             Feature.fromGeometry(
                 Point.fromLngLat(
-                    it.longitude + WALK_RING_METERS / (111_320.0 * kotlin.math.cos(Math.toRadians(it.latitude))),
+                    it.longitude + WALK_RING_METERS / metersPerDegreeLongitude(it.latitude),
                     it.latitude
                 )
             ).apply { addStringProperty(RING_LABEL_ANCHOR, "left") }
         } else {
-            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude - WALK_RING_METERS / 110_574.0)).apply {
+            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude - WALK_RING_METERS / METERS_PER_DEGREE_LATITUDE)).apply {
                 addStringProperty(RING_LABEL_ANCHOR, "top")
             }
         }
@@ -1056,7 +1081,7 @@ private fun stopMasts(style: Style): List<StopMast> {
 private fun tappedPlace(map: MapLibreMap, tap: LatLng, density: Float): Pair<String, MapPoint>? {
     val layers = PLACE_LAYERS.filter { map.style?.getLayer(it) != null }.takeIf { it.isNotEmpty() } ?: return null
     val screen = map.projection.toScreenLocation(tap)
-    val reach = 16 * density
+    val reach = TAP_REACH_DP * density
     val features = map.queryRenderedFeatures(
         RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach),
         *layers.toTypedArray()

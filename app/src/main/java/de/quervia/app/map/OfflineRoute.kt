@@ -3,7 +3,11 @@ package de.quervia.app.map
 import android.content.Context
 import android.util.Log
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.MAX_LONGITUDE
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
+import de.quervia.app.data.METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR
 import de.quervia.app.data.MapPoint
+import de.quervia.app.data.metersPerDegreeLongitude
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -26,12 +30,12 @@ internal fun corridor(points: List<MapPoint>, margin: Double = 250.0, stretch: D
     fun close() {
         val lat = group.map { it.latitude }
         val lon = group.map { it.longitude }
-        val dLat = margin / 110_574.0
-        val dLon = margin / (111_320.0 * cos(Math.toRadians(lat.average())))
-        val south = (lat.min() - dLat).coerceAtLeast(-85.0)
-        val north = (lat.max() + dLat).coerceAtMost(85.0)
-        val west = (lon.min() - dLon).coerceAtLeast(-180.0)
-        val east = (lon.max() + dLon).coerceAtMost(180.0)
+        val dLat = margin / METERS_PER_DEGREE_LATITUDE
+        val dLon = margin / metersPerDegreeLongitude(lat.average())
+        val south = (lat.min() - dLat).coerceAtLeast(-MERCATOR_MAX_LATITUDE)
+        val north = (lat.max() + dLat).coerceAtMost(MERCATOR_MAX_LATITUDE)
+        val west = (lon.min() - dLon).coerceAtLeast(-MAX_LONGITUDE)
+        val east = (lon.max() + dLon).coerceAtMost(MAX_LONGITUDE)
         boxes += listOf(MapPoint(south, west), MapPoint(south, east), MapPoint(north, east), MapPoint(north, west), MapPoint(south, west))
     }
     for (point in points.drop(1)) {
@@ -39,8 +43,8 @@ internal fun corridor(points: List<MapPoint>, margin: Double = 250.0, stretch: D
         val first = group.first()
         val spread =
             hypot(
-                (point.latitude - first.latitude) * 110_574.0,
-                (point.longitude - first.longitude) * 111_320.0 * cos(Math.toRadians(first.latitude))
+                (point.latitude - first.latitude) * METERS_PER_DEGREE_LATITUDE,
+                (point.longitude - first.longitude) * METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR * cos(Math.toRadians(first.latitude))
             )
         if (spread >= stretch) {
             close()
@@ -50,6 +54,9 @@ internal fun corridor(points: List<MapPoint>, margin: Double = 250.0, stretch: D
     if (group.size > 1 || boxes.isEmpty()) close()
     return boxes
 }
+
+/** Web Mercator tiles end here. */
+private const val MERCATOR_MAX_LATITUDE = 85.0
 
 /**
  * Keeps the map along a started route on the device, so guidance goes on without network. The tiles come from the own
@@ -64,7 +71,7 @@ internal class OfflineRoute(context: Context) {
         val manager = OfflineManager.getInstance(context)
         // The style is built in the app, not served; the download reads it from the map database instead of asking anyone.
         val styleUrl = "$endpoint/app-style.json"
-        val year = 365L * 24 * 3600 * 1000
+        val year = java.time.Duration.ofDays(STYLE_KEEP_DAYS).toMillis()
         manager.putResourceWithUrl(
             styleUrl,
             tilesOnly(styleJson).toByteArray(),
@@ -104,7 +111,7 @@ internal class OfflineRoute(context: Context) {
                                         "Offline-Karte bereit: %d Ressourcen, %d Kacheln, %.1f MB",
                                         status.completedResourceCount,
                                         status.completedTileCount,
-                                        status.completedResourceSize / 1_048_576.0
+                                        status.completedResourceSize / BYTES_PER_MEGABYTE
                                     )
                                 )
                                 offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
@@ -161,5 +168,7 @@ internal class OfflineRoute(context: Context) {
         const val MIN_ZOOM = 10.0
         const val MAX_ZOOM = 14.0
         const val MAX_RESOURCES = 3_000L
+        const val STYLE_KEEP_DAYS = 365L
+        const val BYTES_PER_MEGABYTE = 1_048_576.0
     }
 }

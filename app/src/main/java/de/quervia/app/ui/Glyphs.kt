@@ -96,11 +96,14 @@ internal object Glyphs {
         Turn.ARRIVE -> Arrive
     }
 
+    /** Material symbols are drawn on a 24-unit grid at 24 dp. */
+    private const val GRID = 24f
+
     private const val STAR = "M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"
 
-    private fun circle(cx: Float, cy: Float, r: Float) = "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-2 * r} 0"
+    private fun circle(cx: Float, cy: Float, r: Float) = "M${cx - r} ${cy}a$r $r 0 1 0 ${2 * r} 0a$r $r 0 1 0 ${-(2 * r)} 0"
 
-    private fun builder(name: String) = ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
+    private fun builder(name: String) = ImageVector.Builder(name, GRID.dp, GRID.dp, GRID, GRID)
 
     private fun stroke(name: String, path: String) = builder(name).addPath(
         PathParser().parsePathString(path).toNodes(),

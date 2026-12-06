@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import de.quervia.app.ui.Quervia
+import java.util.Locale
 import kotlin.math.pow
 
 /**
@@ -36,6 +37,7 @@ internal fun TransitLeg.lineColors(): LineColors {
 }
 
 /** One colour per vehicle type for lines whose data has none; each takes white text at 4.5:1 or more. */
+@Suppress("MagicNumber") // The colours themselves.
 internal fun modeColor(mode: String, service: String? = null): Int = when (mode) {
     "RAIL" -> when (service) {
         "LONG_DISTANCE" -> 0xA3122A
@@ -56,12 +58,15 @@ internal fun readableOn(background: Int): Int {
 }
 
 /** WCAG contrast ratio of two 0xRRGGBB colours, from 1 to 21. */
+@Suppress("MagicNumber") // The numbers are the WCAG formula.
 internal fun contrast(a: Int, b: Int): Double {
     val la = luminance(a)
     val lb = luminance(b)
     return (maxOf(la, lb) + .05) / (minOf(la, lb) + .05)
 }
 
+/** WCAG relative luminance of a 0xRRGGBB colour. */
+@Suppress("MagicNumber") // The numbers are the WCAG formula.
 private fun luminance(rgb: Int): Double {
     fun channel(shift: Int): Double {
         val c = (rgb shr shift and 0xff) / 255.0
@@ -70,11 +75,15 @@ private fun luminance(rgb: Int): Double {
     return .2126 * channel(16) + .7152 * channel(8) + .0722 * channel(0)
 }
 
+/** "#rrggbb" for map styles and the website; the alpha of an ARGB colour is dropped. */
+internal fun Int.cssHex(): String = String.format(Locale.ROOT, "#%06x", this and RGB_MASK)
+
 /** "#rrggbb" as the gateway sends it; anything else is no colour. */
-internal fun parseLineColor(value: String?): Int? = value?.trim()?.takeIf { LINE_COLOR.matches(it) }?.substring(1)?.toInt(16)
+internal fun parseLineColor(value: String?): Int? = value?.trim()?.takeIf { LINE_COLOR.matches(it) }?.substring(1)?.toInt(radix = 16)
 
 private val LINE_COLOR = Regex("#[0-9a-fA-F]{6}")
 private const val WHITE = 0xFFFFFF
+private const val RGB_MASK = 0xFFFFFF
 private const val BLACK = 0x000000
 
 /** The ink of the light design, also on line colours in the dark one. */

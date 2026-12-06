@@ -1,9 +1,12 @@
 package de.quervia.app.car
 
+import de.quervia.app.data.AREA_ACCURACY_METERS
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.LocationSource
+import de.quervia.app.data.MAX_LATITUDE
+import de.quervia.app.data.MAX_LONGITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
@@ -92,7 +95,7 @@ internal class CarPlanner(
         val fix = source.currentFix() as? LocationOutcome.Fix ?: return
         position = fix.point
         val accuracy = fix.accuracyMeters?.takeIf { it.isFinite() } ?: 0f
-        show(fix.point, if (fix.approximate || accuracy > 500f) AREA_ZOOM else POSITION_ZOOM)
+        show(fix.point, if (fix.approximate || accuracy > AREA_ACCURACY_METERS) AREA_ZOOM else POSITION_ZOOM)
     }
 
     suspend fun plan(destination: Endpoint): CarPlan {
@@ -155,7 +158,7 @@ internal sealed interface CarTarget {
  */
 internal fun carTarget(uri: String?): CarTarget? {
     if (uri == null || !uri.startsWith("geo:", ignoreCase = true)) return null
-    val body = uri.substring(4)
+    val body = uri.substring("geo:".length)
     val path = body.substringBefore('?')
     val query = body.substringAfter('?', "").split('&').firstOrNull { it.startsWith("q=") }?.substring(2)
         ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.trim()
@@ -171,6 +174,6 @@ private fun point(text: String, label: String?): CarTarget.Point? {
     val parts = text.split(',').map { it.trim().toDoubleOrNull() }
     if (parts.size != 2 || parts.any { it == null }) return null
     val (lat, lon) = parts.map { it!! }
-    if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+    if (lat !in -MAX_LATITUDE..MAX_LATITUDE || lon !in -MAX_LONGITUDE..MAX_LONGITUDE) return null
     return CarTarget.Point(Endpoint(MapPoint(lat, lon), label))
 }

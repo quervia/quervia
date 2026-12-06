@@ -2,6 +2,7 @@ package de.quervia.app.transit
 
 import java.io.File
 import java.time.Instant
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,7 +54,7 @@ private val SHARED_CASES = listOf(
 )
 
 internal fun sharedLineColors(): String {
-    fun hex(colour: Int?) = colour?.let { "\"" + String.format("#%06x", it) + "\"" } ?: "null"
+    fun hex(colour: Int?) = colour?.let { "\"" + String.format(Locale.ROOT, "#%06x", it) + "\"" } ?: "null"
     fun text(value: String?) = value?.let { "\"$it\"" } ?: "null"
     val modes = SHARED_MODES.joinToString(",") { key ->
         val mode = key.substringBefore("/")

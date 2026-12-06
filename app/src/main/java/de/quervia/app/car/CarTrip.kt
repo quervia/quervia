@@ -11,6 +11,9 @@ import androidx.car.app.navigation.model.Step
 import androidx.car.app.navigation.model.TravelEstimate
 import androidx.car.app.navigation.model.Trip
 import de.quervia.app.R
+import de.quervia.app.data.MINUTES_PER_HOUR
+import de.quervia.app.data.SECONDS_PER_MINUTE
+import de.quervia.app.guidance.DistanceSteps
 import de.quervia.app.guidance.Navigation
 import de.quervia.app.guidance.NavigationProgress
 import de.quervia.app.guidance.RouteStep
@@ -46,9 +49,11 @@ internal fun maneuverType(step: RouteStep): Int = when (step.turn) {
     Turn.ARRIVE -> Maneuver.TYPE_DESTINATION
 }
 
+private const val MAX_ROUNDABOUT_EXIT = 99
+
 /** The exit to take in a roundabout; Android Auto counts from 1 and refuses anything else. */
 internal fun roundaboutExit(step: RouteStep): Int? = step.exit?.trim()?.toIntOrNull()
-    ?.takeIf { step.turn == Turn.ROUNDABOUT && it in 1..99 }
+    ?.takeIf { step.turn == Turn.ROUNDABOUT && it in 1..MAX_ROUNDABOUT_EXIT }
 
 /** The arrow drawn for a turn, the same shape the car display shows next to the instruction. */
 @DrawableRes
@@ -73,9 +78,12 @@ internal fun turnIcon(turn: Turn): Int = when (turn) {
  * tenths of a kilometre.
  */
 internal fun carDistance(meters: Double): Distance = when {
-    meters < 95 -> Distance.create(max(0, (meters / 10).roundToInt() * 10).toDouble(), Distance.UNIT_METERS)
-    meters < 975 -> Distance.create(((meters / 50).roundToInt() * 50).toDouble(), Distance.UNIT_METERS)
-    else -> Distance.create((meters / 100).roundToInt() / 10.0, Distance.UNIT_KILOMETERS_P1)
+    meters < DistanceSteps.FINE_BELOW_METERS -> Distance.create(max(0, DistanceSteps.fine(meters)).toDouble(), Distance.UNIT_METERS)
+    meters < DistanceSteps.COARSE_BELOW_METERS -> Distance.create(DistanceSteps.coarse(meters).toDouble(), Distance.UNIT_METERS)
+    else -> Distance.create(
+        DistanceSteps.tenthsOfKilometer(meters) / DistanceSteps.TENTHS_PER_KILOMETER.toDouble(),
+        Distance.UNIT_KILOMETERS_P1
+    )
 }
 
 /** The road a step leads onto as the car display names it: the street, else its number. */
@@ -103,7 +111,7 @@ private fun estimate(progress: NavigationProgress, meters: Double, now: ZonedDat
 }
 
 /** Android Auto writes durations itself and rounds down; whole minutes rounded up keep it at the phone's "Min.". */
-internal fun carSeconds(seconds: Double): Long = ceil(seconds / 60).toLong() * 60
+internal fun carSeconds(seconds: Double): Long = ceil(seconds / SECONDS_PER_MINUTE).toLong() * SECONDS_PER_MINUTE
 
 internal fun destinationEstimate(progress: NavigationProgress, now: ZonedDateTime): TravelEstimate = estimate(
     progress,
@@ -141,6 +149,6 @@ internal fun carScreenContent(navigation: Navigation?, muted: Boolean, now: Zone
                 notificationsOff = false,
                 now.toInstant()
             ).foot.arrival
-        }?.let { at -> at.hour * 60 + at.minute }
+        }?.let { at -> at.hour * MINUTES_PER_HOUR + at.minute }
     )
 }

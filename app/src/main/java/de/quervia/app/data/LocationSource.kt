@@ -29,6 +29,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** What the user granted. Android 12+ lets them pick approximate instead of precise location. */
 internal enum class LocationAccess { NONE, APPROXIMATE, PRECISE }
 
+/** A fix vaguer than this shows its part of town rather than its streets. */
+internal const val AREA_ACCURACY_METERS = 500f
+
 internal sealed interface LocationOutcome {
     /** [accuracyMeters] is the reported radius, null when the device gives none. */
     data class Fix(val point: MapPoint, val accuracyMeters: Float?, val approximate: Boolean) : LocationOutcome
@@ -72,15 +75,16 @@ internal val Endpoint.isOwnPosition get() = label?.let { it.startsWith(OWN_POSIT
 
 private const val OWN_POSITION = "Mein Standort"
 private const val ROUGH_POSITION = "Ungefährer Standort"
+private const val ACCURACY_STEP_METERS = 10
 
 /** Field label for a location start; the shown radius is the reported one, never a made-up precision. */
 internal fun LocationOutcome.Fix.label(): String {
     val name = if (approximate) ROUGH_POSITION else OWN_POSITION
     val radius = accuracyMeters?.takeIf { it.isFinite() && it > 0f } ?: return name
-    val distance = if (radius < 1000f) {
-        "± ${maxOf(10, (radius / 10f).roundToInt() * 10)} m"
+    val distance = if (radius < METERS_PER_KILOMETER) {
+        "± ${maxOf(ACCURACY_STEP_METERS, (radius / ACCURACY_STEP_METERS).roundToInt() * ACCURACY_STEP_METERS)} m"
     } else {
-        String.format(Locale.GERMANY, "± %.1f km", radius / 1000f)
+        String.format(Locale.GERMANY, "± %.1f km", radius / METERS_PER_KILOMETER)
     }
     return "$name · $distance"
 }

@@ -1,8 +1,15 @@
 package de.quervia.app.guidance
 
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.EARTH_RADIUS_METERS
+import de.quervia.app.data.FULL_CIRCLE_DEGREES
 import de.quervia.app.data.LocationOutcome
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
+import de.quervia.app.data.METERS_PER_KILOMETER
+import de.quervia.app.data.MINUTES_PER_HOUR
 import de.quervia.app.data.MapPoint
+import de.quervia.app.data.SECONDS_PER_MINUTE
+import de.quervia.app.data.metersPerDegreeLongitude
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -62,7 +69,7 @@ internal fun RouteStep.junctionLabel(): String? = junction?.let {
 internal fun RouteStep.instruction(): String {
     if (turn == Turn.KEEP_LEFT || turn == Turn.KEEP_RIGHT) {
         val side = if (turn == Turn.KEEP_LEFT) "Links halten" else "Rechts halten"
-        val towards = destinations(3).takeIf { it.isNotEmpty() }?.let { " Richtung ${it.joinToString(", ")}" }.orEmpty()
+        val towards = destinations(limit = 3).takeIf { it.isNotEmpty() }?.let { " Richtung ${it.joinToString(", ")}" }.orEmpty()
         return side + onto() + towards + junctionLabel()?.let { " – $it" }.orEmpty()
     }
     val on = onto()
@@ -84,11 +91,11 @@ internal fun RouteStep.instruction(): String {
 
 /** Started minutes; from an hour on as hours and minutes, which long car routes need. */
 internal fun durationLabel(seconds: Double): String {
-    val minutes = ceil(seconds / 60).toInt()
+    val minutes = ceil(seconds / SECONDS_PER_MINUTE).toInt()
     return when {
-        minutes < 60 -> "$minutes Min."
-        minutes % 60 == 0 -> "${minutes / 60} Std."
-        else -> "${minutes / 60} Std. ${minutes % 60} Min."
+        minutes < MINUTES_PER_HOUR -> "$minutes Min."
+        minutes % MINUTES_PER_HOUR == 0 -> "${minutes / MINUTES_PER_HOUR} Std."
+        else -> "${minutes / MINUTES_PER_HOUR} Std. ${minutes % MINUTES_PER_HOUR} Min."
     }
 }
 
@@ -97,15 +104,35 @@ internal fun durationLabel(seconds: Double): String {
  * connections are rounded like their row in the list, so both say the same.
  */
 internal fun switchDuration(seconds: Double, transit: Boolean): String {
-    val minutes = if (transit) (seconds / 60).roundToInt() else ceil(seconds / 60).toInt()
-    return if (minutes < 60) "$minutes Min." else String.format(java.util.Locale.GERMANY, "%d:%02d Std.", minutes / 60, minutes % 60)
+    val minutes = if (transit) (seconds / SECONDS_PER_MINUTE).roundToInt() else ceil(seconds / SECONDS_PER_MINUTE).toInt()
+    return if (minutes < MINUTES_PER_HOUR) {
+        "$minutes Min."
+    } else {
+        String.format(java.util.Locale.GERMANY, "%d:%02d Std.", minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+    }
 }
 
-/** Distances are shown in steps a rider can judge: 10 m below 100 m, 50 m below 1 km, then tenths of a kilometre. */
+/** Distances are shown and spoken in steps a rider can judge: 10 m below 100 m, 50 m below 1 km, then tenths of a kilometre. */
+internal object DistanceSteps {
+    /** 95 m would round to 100 m, which is already the next step; 975 m likewise to 1 km. */
+    const val FINE_BELOW_METERS = 95
+    const val COARSE_BELOW_METERS = 975
+    const val FINE_METERS = 10
+    private const val COARSE_METERS = 50
+    const val TENTHS_PER_KILOMETER = 10
+    private const val METERS_PER_TENTH_KILOMETER = 100
+
+    fun fine(meters: Double) = (meters / FINE_METERS).roundToInt() * FINE_METERS
+
+    fun coarse(meters: Double) = (meters / COARSE_METERS).roundToInt() * COARSE_METERS
+
+    fun tenthsOfKilometer(meters: Double) = (meters / METERS_PER_TENTH_KILOMETER).roundToInt()
+}
+
 internal fun distanceLabel(meters: Double): String = when {
-    meters < 95 -> "${max(0, (meters / 10).roundToInt() * 10)} m"
-    meters < 975 -> "${(meters / 50).roundToInt() * 50} m"
-    else -> String.format(java.util.Locale.GERMANY, "%.1f km", meters / 1000)
+    meters < DistanceSteps.FINE_BELOW_METERS -> "${max(0, DistanceSteps.fine(meters))} m"
+    meters < DistanceSteps.COARSE_BELOW_METERS -> "${DistanceSteps.coarse(meters)} m"
+    else -> String.format(java.util.Locale.GERMANY, "%.1f km", meters / METERS_PER_KILOMETER)
 }
 
 internal data class NavigationProgress(
@@ -128,7 +155,7 @@ internal data class NavigationProgress(
  */
 internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float = 50f, private val closeFollow: Double = CLOSE_FOLLOW) {
     private val origin = route.points.first()
-    private val metersPerLon = 111_320.0 * cos(Math.toRadians(origin.latitude))
+    private val metersPerLon = metersPerDegreeLongitude(origin.latitude)
     private val xy = route.points.map(::project)
 
     // Lengths on the sphere: the flat projection around the first point is off by several percent on a route across Germany.
@@ -198,7 +225,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
                     q,
                     along[i] + t * (along[i + 1] - along[i]),
                     d,
-                    Math.toDegrees(atan2(dx, dy)).mod(360.0)
+                    Math.toDegrees(atan2(dx, dy)).mod(FULL_CIRCLE_DEGREES)
                 )
             }
         }
@@ -211,16 +238,17 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
         return (xy[i - 1].first + t * (xy[i].first - xy[i - 1].first)) to (xy[i - 1].second + t * (xy[i].second - xy[i - 1].second))
     }
 
-    private fun project(p: MapPoint) = (p.longitude - origin.longitude) * metersPerLon to (p.latitude - origin.latitude) * 110_574.0
+    private fun project(p: MapPoint) =
+        (p.longitude - origin.longitude) * metersPerLon to (p.latitude - origin.latitude) * METERS_PER_DEGREE_LATITUDE
     private fun unproject(q: Pair<Double, Double>) =
-        MapPoint(origin.latitude + q.second / 110_574.0, origin.longitude + q.first / metersPerLon)
+        MapPoint(origin.latitude + q.second / METERS_PER_DEGREE_LATITUDE, origin.longitude + q.first / metersPerLon)
     private fun dist(a: Pair<Double, Double>, b: Pair<Double, Double>) = hypot(a.first - b.first, a.second - b.second)
 
     private fun meters(a: MapPoint, b: MapPoint): Double {
         val dLat = Math.toRadians(b.latitude - a.latitude)
         val dLon = Math.toRadians(b.longitude - a.longitude)
         val h = sin(dLat / 2).pow(2) + cos(Math.toRadians(a.latitude)) * cos(Math.toRadians(b.latitude)) * sin(dLon / 2).pow(2)
-        return 2 * 6_371_000.0 * asin(sqrt(min(1.0, h)))
+        return 2 * EARTH_RADIUS_METERS * asin(sqrt(min(1.0, h)))
     }
 
     companion object {

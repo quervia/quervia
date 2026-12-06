@@ -6,8 +6,8 @@ Native Android-App für selbst betriebene Karten und Routen. Umgesetzt sind [Fah
 
 ## Voraussetzungen
 
-- JDK 17, Android SDK 35 / Build Tools 35, Android-Gerät oder Emulator ab API 26.
-- Gradle 8.13 über den eingecheckten Wrapper mit Distributionsprüfsumme; AGP 8.13.2, Kotlin/Compose-Compiler 2.2.10, Compose BOM 2025.08.01 und MapLibre Native 13.7.1 festgelegt.
+- JDK 17, Android SDK 36 / Build Tools 35, Android-Gerät oder Emulator ab API 26.
+- Gradle 8.14.8 über den eingecheckten Wrapper mit Distributionsprüfsumme; AGP 8.13.2, Kotlin/Compose-Compiler 2.2.10, Compose BOM 2026.06.01 und MapLibre Native 13.8.0 festgelegt. Neuere Compose- und Lifecycle-Versionen brauchen AGP 9.1 und compileSdk 37.
 - Python 3.11+ für Datenaufbereitung/Backendtests. Docker Compose; für regionale Datenaufbereitung bis 8 GiB Container-RAM und zusätzliche VM-/Systemreserve. Kein gehosteter Server erforderlich.
 - Android Studio kann das Projekt direkt öffnen. SDK über ANDROID_HOME oder die nicht eingecheckte local.properties konfigurieren.
 

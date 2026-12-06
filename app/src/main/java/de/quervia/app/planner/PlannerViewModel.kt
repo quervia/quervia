@@ -1,5 +1,6 @@
 package de.quervia.app.planner
 
+import android.annotation.SuppressLint
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -47,6 +48,9 @@ internal class PlannerStores(
 )
 
 /** What asking for the own position needs beside the location grant itself. */
+// The handle's default serves the tests; MainActivity always passes the handle of the activity's ViewModel. Lint reports the
+// default twice, for the parameter and for the property, and only a suppression on the class covers both.
+@SuppressLint("VisibleForTests")
 internal class Permissions(
     /** Whether the app may show notifications, which a guidance needs for its running notification (Android 13 on). */
     val notificationsAllowed: () -> Boolean = { true },

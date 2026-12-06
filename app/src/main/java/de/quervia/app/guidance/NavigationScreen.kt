@@ -16,6 +16,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -40,6 +41,7 @@ import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.wideWindow
+import de.quervia.app.ui.windowSize
 import java.time.Instant
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
@@ -309,7 +311,7 @@ private fun GuidanceStack(
     rows: @Composable () -> Unit,
     foot: @Composable () -> Unit
 ) {
-    androidx.compose.ui.layout.Layout(
+    Layout(
         listOf(head, message, rows, foot),
         Modifier.fillMaxSize()
     ) { parts, constraints ->
@@ -360,8 +362,8 @@ private fun TimelineSheet(
 ) {
     val colors = Quervia.colors
     val density = LocalDensity.current
-    val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.55f
-    var dragged by remember { mutableStateOf(0f) }
+    val height = windowSize().height * 0.55f
+    var dragged by remember { mutableFloatStateOf(0f) }
     Surface(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),

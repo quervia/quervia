@@ -1,5 +1,6 @@
 package de.quervia.app.ui
 
+import android.annotation.SuppressLint
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -8,11 +9,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 
 /** The column beside the map across: as wide as the phone upright. */
@@ -20,7 +25,7 @@ internal val COLUMN_WIDTH = 360.dp
 
 /** Whether the window is wide enough for the column beside the map: the phone across, a tablet, an unfolded phone. */
 @Composable
-internal fun wideWindow() = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 600
+internal fun wideWindow() = windowSize().width >= 600.dp
 
 /** The height of the map above the list of connections; lower when the phone lies on its side, so the list keeps room. */
 @Composable
@@ -28,11 +33,19 @@ internal fun mapStrip() = if (landscape()) 96.dp else 160.dp
 
 /** The map over the chosen trip: about 40 % of the screen upright; across as low as the strip, so the trip keeps room. */
 @Composable
-internal fun tripMap() = if (landscape()) mapStrip() else androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.4f
+internal fun tripMap() = if (landscape()) mapStrip() else windowSize().height * 0.4f
 
 /** Header, panel and switch share a low screen with the map; across, each of them must leave it room. */
 @Composable
-internal fun landscape() = androidx.compose.ui.platform.LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
+internal fun landscape() = windowSize().run { width > height }
+
+/**
+ * The app window's size as the layout was tuned for it. Below Android 15 Configuration leaves the system bars out, while
+ * LocalWindowInfo counts them: sheets would grow and a small phone across would get the column.
+ */
+@SuppressLint("ConfigurationScreenWidthHeight") // The size without the system bars is wanted, see above.
+@Composable
+internal fun windowSize(): DpSize = LocalConfiguration.current.run { DpSize(screenWidthDp.dp, screenHeightDp.dp) }
 
 /** A surface fixed to the screen's edge: a hairline separates it from what lies above, no shadow. */
 @Composable
@@ -51,10 +64,10 @@ internal fun BottomBar(content: @Composable ColumnScope.() -> Unit) {
  */
 @Composable
 internal fun FittingText(text: String, styles: List<TextStyle>, modifier: Modifier = Modifier) {
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    androidx.compose.foundation.layout.BoxWithConstraints {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
         val style = styles.firstOrNull {
-            measurer.measure(text, it, constraints = androidx.compose.ui.unit.Constraints(maxWidth = constraints.maxWidth)).lineCount == 1
+            measurer.measure(text, it, constraints = Constraints(maxWidth = constraints.maxWidth)).lineCount == 1
         }
             ?: styles.last()
         Text(text, style = style, modifier = modifier)

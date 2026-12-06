@@ -34,6 +34,8 @@ import de.quervia.app.transit.departureNow
 import de.quervia.app.transit.label
 import de.quervia.app.transit.planned
 import de.quervia.app.transit.planningTime
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -59,7 +61,7 @@ internal class PlannerViewModel(
     /** The one source of the own position; it never leaves the device. */
     private val location: LocationSource = UnknownLocation,
     private val permissions: Permissions = Permissions(),
-    val now: () -> java.time.ZonedDateTime = ::departureNow
+    val now: () -> ZonedDateTime = ::departureNow
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(
         PlannerState(
@@ -421,7 +423,7 @@ internal class PlannerViewModel(
      * Applies a choice from the time dialog. Returns an explanation instead when the local time does not exist or
      * exists twice in [PlanningZone]; then nothing changes and nothing is requested.
      */
-    fun chooseTime(kind: TimeKind, local: java.time.LocalDateTime): String? {
+    fun chooseTime(kind: TimeKind, local: LocalDateTime): String? {
         val time = when (kind) {
             TimeKind.NOW -> TransitTime.Now
             TimeKind.DEPART, TimeKind.ARRIVE -> {
@@ -437,7 +439,10 @@ internal class PlannerViewModel(
         return null
     }
 
-    /** A new time keeps start and destination and asks only transit again; old connections disappear at once and a late answer is dropped. */
+    /**
+     * A new time keeps start and destination and asks only transit again; old connections disappear at once and a late answer is
+     * dropped.
+     */
     fun setTime(time: TransitTime) {
         mutableState.value = state.value.copy(time = time)
         if (state.value.complete) ask(TravelMode.TRANSIT)

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedButton
@@ -198,7 +200,7 @@ internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onCl
         enabled = enabled,
         shape = RoundedCornerShape(20.dp),
         border = BorderStroke(1.dp, colors.control),
-        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
         contentPadding = PaddingValues(horizontal = 14.dp),
         modifier = Modifier.height(40.dp).testTag(tag)
     ) {
@@ -277,9 +279,8 @@ internal fun TransitStageRow(
             } else {
                 GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
                     val departure = ride?.let {
-                        "${lineOf(
-                            it
-                        )}${it.from?.platform?.let { p -> " · ${platformLabel(p)}" }.orEmpty()} · ${clock(stage.departure ?: it.departure)}"
+                        val platform = it.from?.platform?.let { p -> " · ${platformLabel(p)}" }.orEmpty()
+                        "${lineOf(it)}$platform · ${clock(stage.departure ?: it.departure)}"
                     }
                     val text = stage.then { departure.orEmpty() }
                     // Only the ride is struck through; leaving the bicycle stays to do.
@@ -522,7 +523,7 @@ private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -> Uni
                 Column(Modifier.fillMaxWidth().padding(vertical = if (compact) 0.dp else 8.dp)) {
                     rows.forEachIndexed { i, row ->
                         androidx.compose.foundation.layout.Row(
-                            Modifier.fillMaxWidth().heightIn(min = 40.dp).height(androidx.compose.foundation.layout.IntrinsicSize.Min)
+                            Modifier.fillMaxWidth().heightIn(min = 40.dp).height(IntrinsicSize.Min)
                                 .then(if (row.exit) exitInView else Modifier)
                                 .alpha(if (row.passed) .55f else 1f).padding(start = 16.dp, end = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,

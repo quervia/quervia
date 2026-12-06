@@ -15,6 +15,7 @@ import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.modeLabel
 import java.time.Duration
 import java.time.Instant
+import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -254,16 +255,16 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
 
     private fun nextRide(from: Int) = (from until legs.size).firstOrNull { !legs[it].onStreet }?.let { it to legs[it] }
 
-    private fun shift(i: Int, planned: Long?, now: Long?) = if (now == null) 0L else now - (planned ?: 0L)
+    private fun shift(planned: Long?, now: Long?) = if (now == null) 0L else now - (planned ?: 0L)
 
-    fun departure(i: Int): Instant = legs[i].departure.plusSeconds(shift(i, legs[i].departureDelay, live[i]?.departureDelay))
+    fun departure(i: Int): Instant = legs[i].departure.plusSeconds(shift(legs[i].departureDelay, live[i]?.departureDelay))
 
     fun arrival(i: Int): Instant = legs[i].arrival.plusSeconds(arrivalShift(i))
 
     private fun arrivalShift(i: Int): Long {
         // A delay carries over into the walk and the arrival after it, until the next ride.
         val ride = (i downTo 0).firstOrNull { !legs[it].onStreet } ?: return 0
-        val fed = shift(ride, legs[ride].arrivalDelay, live[ride]?.arrivalDelay)
+        val fed = shift(legs[ride].arrivalDelay, live[ride]?.arrivalDelay)
         // The delay seen on the line counts where the feed knows a smaller one or none, as when the timetable has slack before the stop.
         return maxOf(fed, tracks[ride]?.delay ?: fed)
     }
@@ -274,8 +275,8 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
         // By the clock, with the larger of the delays known: the one at the departure, at the arrival, or seen on the line. A stop
         // counts as passed a little after its arrival, when the vehicle leaves it, and never before the position says so.
         val shiftSeconds = listOfNotNull(
-            shift(i, legs[i].departureDelay, live[i]?.departureDelay),
-            shift(i, legs[i].arrivalDelay, live[i]?.arrivalDelay),
+            shift(legs[i].departureDelay, live[i]?.departureDelay),
+            shift(legs[i].arrivalDelay, live[i]?.arrivalDelay),
             track?.delay
         ).max() + LEAVE_SECONDS
         return legs[i].stops.indices.count { k ->
@@ -398,7 +399,10 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
     }
 }
 
-/** Where the current walk or bicycle ride leads: a rental bicycle, the station to leave it at, the stop of the next ride, or the destination. */
+/**
+ * Where the current walk or bicycle ride leads: a rental bicycle, the station to leave it at, the stop of the next ride, or the
+ * destination.
+ */
 internal fun TransitStage.Walk.goal(): String = when {
     pickUp != null -> pickUp.pickUp?.let { "Zur Leihradstation $it" } ?: "Zum Leihrad"
     rental?.dropOff != null -> "Zur Leihradstation ${rental.dropOff}"
@@ -418,7 +422,7 @@ internal fun lineOf(leg: TransitLeg): String {
     return if (leg.lineLabel == vehicle) vehicle else "$vehicle ${leg.lineLabel}"
 }
 
-private val Clock = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+private val Clock = DateTimeFormatter.ofPattern("HH:mm")
 
 private fun TransitLeg.departingText(at: Instant): String {
     val platform = from?.platform?.let { ", Gleis $it" }.orEmpty()

@@ -262,15 +262,15 @@ class NavigationSessionTest {
         runTest(dispatcher) {
             fun at(hour: Int, minute: Int) = LocalDateTime.of(2026, 11, 24, hour, minute).atZone(PlanningZone).toInstant()
             val bonn = MapPoint(50.7320, 7.0970)
-            val brühl = MapPoint(50.8290, 6.9050)
-            val köln = MapPoint(50.9430, 6.9590)
+            val bruehl = MapPoint(50.8290, 6.9050)
+            val koeln = MapPoint(50.9430, 6.9590)
             val connection = TransitConnection(
                 at(12, 33),
                 at(13, 0),
                 listOf(
                     TransitLeg(
                         "REGIONAL_RAIL", "RB 48", null, null, "Wuppertal", TransitStop("Bonn Hbf", "2"), TransitStop("Köln Hbf", "6"),
-                        at(12, 33), at(13, 0), 30_000.0, listOf(bonn, brühl, köln)
+                        at(12, 33), at(13, 0), 30_000.0, listOf(bonn, bruehl, koeln)
                     )
                 )
             )
@@ -287,22 +287,22 @@ class NavigationSessionTest {
                 assertEquals(bonn, session.state.value!!.shownPosition)
                 assertNull(session.state.value!!.roughFix)
 
-                val coarse = LocationOutcome.Fix(brühl, 300f, false)
+                val coarse = LocationOutcome.Fix(bruehl, 300f, false)
                 fixes.emit(coarse)
                 runCurrent()
                 val inTrain = session.state.value!!
                 assertEquals(bonn, inTrain.rider)
                 assertEquals(coarse, inTrain.roughFix)
-                assertEquals(brühl, inTrain.shownPosition)
+                assertEquals(bruehl, inTrain.shownPosition)
                 // A clock tick without a fix keeps it.
                 advanceTimeBy(16_000)
                 runCurrent()
-                assertEquals(brühl, session.state.value!!.shownPosition)
+                assertEquals(bruehl, session.state.value!!.shownPosition)
 
-                fixes.emit(LocationOutcome.Fix(köln, 10f, false))
+                fixes.emit(LocationOutcome.Fix(koeln, 10f, false))
                 runCurrent()
                 assertNull(session.state.value!!.roughFix)
-                assertEquals(köln, session.state.value!!.shownPosition)
+                assertEquals(koeln, session.state.value!!.shownPosition)
             } finally {
                 session.stop()
             }

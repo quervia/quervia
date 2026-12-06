@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
@@ -31,7 +32,11 @@ import de.quervia.app.transit.label
 import de.quervia.app.transit.mapStops
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.sin
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -51,6 +56,7 @@ import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.*
@@ -90,6 +96,7 @@ internal fun RouteMap(
     saveKey: String = "planner"
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val owner = LocalLifecycleOwner.current
     val latestState by rememberUpdatedState(state)
     val latestOnPoint by rememberUpdatedState(onPoint)
@@ -104,9 +111,9 @@ internal fun RouteMap(
     // Saved under fixed keys: across the map sits elsewhere in the tree than upright, and a rotation must still find its camera.
     var camera by rememberSaveable(key = "$saveKey.camera") { mutableStateOf(doubleArrayOf(50.94, 6.96, 12.4, 0.0, 0.0)) }
     // Saved across recreation so a rotation does not undo the user's own panning.
-    var framed by rememberSaveable(key = "$saveKey.framed") { mutableStateOf(0) }
+    var framed by rememberSaveable(key = "$saveKey.framed") { mutableIntStateOf(0) }
     // The map's size as the strip above the connections, until the large map has framed the route anew.
-    var stripSize by rememberSaveable(key = "$saveKey.strip") { mutableStateOf(0) }
+    var stripSize by rememberSaveable(key = "$saveKey.strip") { mutableIntStateOf(0) }
     val latestStrip by rememberUpdatedState(strip)
     // The map over the chosen trip fills with the trip, as the large map does with a route; the strip above the list only keeps it in view.
     val latestTrip by rememberUpdatedState(trip)
@@ -276,15 +283,15 @@ internal fun RouteMap(
         PoiKind.entries.forEach {
             symbols.withImage(
                 it.image,
-                poiSymbol(it, context.resources.displayMetrics.densityDpi, dark = colors.dark)
+                poiSymbol(it, resources.displayMetrics.densityDpi, dark = colors.dark)
             )
         }
-        symbols.withImage(STOP_IMAGE, stopSymbol(context.resources.displayMetrics.densityDpi, dark = colors.dark))
+        symbols.withImage(STOP_IMAGE, stopSymbol(resources.displayMetrics.densityDpi, dark = colors.dark))
         symbols.withImage(
             RIDER_ARROW,
-            riderArrow(context.resources.displayMetrics.densityDpi, colors.accent.toArgb(), colors.surface.toArgb())
+            riderArrow(resources.displayMetrics.densityDpi, colors.accent.toArgb(), colors.surface.toArgb())
         )
-        symbols.withImage(DOT_ROOM, dotRoom(context.resources.displayMetrics.densityDpi))
+        symbols.withImage(DOT_ROOM, dotRoom(resources.displayMetrics.densityDpi))
         map?.setStyle(symbols) { style ->
             // The five-minute ring around the own position on the start map, below everything the app draws on the map.
             style.addSource(GeoJsonSource(WALK_RING, FeatureCollection.fromFeatures(emptyArray<Feature>())))
@@ -315,8 +322,7 @@ internal fun RouteMap(
             // The route with its stops and transfers lies below the map's names: a name keeps its letters over the route, while
             // start, destination and the own position stay on top of everything and the names move aside for them.
             val names = style.layers.firstOrNull { it is SymbolLayer }?.id
-            fun underNames(layer: org.maplibre.android.style.layers.Layer) =
-                if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
+            fun underNames(layer: Layer) = if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
             style.addSource(GeoJsonSource("route", FeatureCollection.fromFeatures(emptyArray<Feature>())))
             // Same source for both modes: rides solid, walking legs of the opened connection dashed. A ride is drawn in its line
             // colour, a light one with a fine edge as its casing; the bicycle and car route in ink.
@@ -516,7 +522,7 @@ internal fun RouteMap(
             val moved = before?.target == null ||
                 now.target == null ||
                 now.target!!.distanceTo(before.target!!) > 1.0 ||
-                kotlin.math.abs(now.zoom - before.zoom) > .01
+                abs(now.zoom - before.zoom) > .01
             if (touched || framed != 0 || moved) {
                 latestOnTouched()
                 return@LaunchedEffect
@@ -689,7 +695,7 @@ private fun accuracyCircle(center: MapPoint, meters: Double): Polygon {
     val east = meters / metersPerDegreeLongitude(center.latitude)
     val ring = (0..ACCURACY_RING_STEPS).map { step ->
         val angle = 2 * Math.PI * step / ACCURACY_RING_STEPS
-        Point.fromLngLat(center.longitude + east * kotlin.math.sin(angle), center.latitude + north * kotlin.math.cos(angle))
+        Point.fromLngLat(center.longitude + east * sin(angle), center.latitude + north * cos(angle))
     }
     return Polygon.fromLngLats(listOf(ring))
 }
@@ -744,12 +750,12 @@ internal fun ringStartZoom(fit: Double?, most: Double): Double = fit?.coerceIn(m
 internal fun ringZoom(zoom: Double, pixelsPerMeter: Double, freeWidth: Float, freeHeight: Float, margin: Float): Double? {
     val radius = minOf(freeWidth, freeHeight) / 2 - margin
     if (radius <= 0f || pixelsPerMeter <= 0.0) return null
-    return zoom + kotlin.math.log2(radius / (pixelsPerMeter * WALK_RING_METERS))
+    return zoom + log2(radius / (pixelsPerMeter * WALK_RING_METERS))
 }
 
 /** How many screen pixels a metre takes at [zoom] and [latitude]: MapLibre's tiles are 512 dp at zoom 0, around the equator. */
 internal fun pixelsPerMeter(zoom: Double, latitude: Double, density: Float): Double =
-    density * WORLD_DP_AT_ZOOM_0 * 2.0.pow(zoom) / (EARTH_CIRCUMFERENCE_METERS * kotlin.math.cos(Math.toRadians(latitude)))
+    density * WORLD_DP_AT_ZOOM_0 * 2.0.pow(zoom) / (EARTH_CIRCUMFERENCE_METERS * cos(Math.toRadians(latitude)))
 
 private const val WORLD_DP_AT_ZOOM_0 = 512.0
 private const val EARTH_CIRCUMFERENCE_METERS = 40_075_016.686

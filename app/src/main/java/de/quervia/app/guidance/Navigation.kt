@@ -10,6 +10,7 @@ import de.quervia.app.data.MINUTES_PER_HOUR
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.data.metersPerDegreeLongitude
+import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -108,7 +109,7 @@ internal fun switchDuration(seconds: Double, transit: Boolean): String {
     return if (minutes < MINUTES_PER_HOUR) {
         "$minutes Min."
     } else {
-        String.format(java.util.Locale.GERMANY, "%d:%02d Std.", minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+        String.format(Locale.GERMANY, "%d:%02d Std.", minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
     }
 }
 
@@ -132,7 +133,7 @@ internal object DistanceSteps {
 internal fun distanceLabel(meters: Double): String = when {
     meters < DistanceSteps.FINE_BELOW_METERS -> "${max(0, DistanceSteps.fine(meters))} m"
     meters < DistanceSteps.COARSE_BELOW_METERS -> "${DistanceSteps.coarse(meters)} m"
-    else -> String.format(java.util.Locale.GERMANY, "%.1f km", meters / METERS_PER_KILOMETER)
+    else -> String.format(Locale.GERMANY, "%.1f km", meters / METERS_PER_KILOMETER)
 }
 
 internal data class NavigationProgress(

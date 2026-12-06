@@ -67,7 +67,8 @@ internal val STOP_FILTER = """["all",["in",["get","class"],["literal",${STOP_CLA
 
 /** The name sits beside the H, as on the sketches, and moves to another side where something else is in the way. */
 private const val STOP_LAYOUT = """{"icon-image":"$STOP_IMAGE","icon-size":1,"symbol-sort-key":["get","rank"],"text-field":LABEL,"text-font":["Noto Sans Regular"],
-    "text-size":12,"text-max-width":8,"text-variable-anchor":["left","right","top","bottom"],"text-radial-offset":1.1,"text-justify":"auto","text-optional":true}"""
+    "text-size":12,"text-max-width":8,"text-variable-anchor":["left","right","top","bottom"],
+    "text-radial-offset":1.1,"text-justify":"auto","text-optional":true}"""
 
 /** Names of stops in the ink of the other names that matter on the map. */
 private const val STOP_PAINT = """{"text-color":"#111418","text-halo-color":"#ffffff","text-halo-width":1.5}"""

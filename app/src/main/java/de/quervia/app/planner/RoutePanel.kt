@@ -11,19 +11,21 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Recovery
@@ -43,6 +45,7 @@ import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
+import de.quervia.app.ui.windowSize
 import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
 
@@ -66,7 +69,7 @@ internal fun RouteHeader(
     val destination = state.destination ?: return
     val start = state.start ?: return
     // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
-    val lines = if (!column && androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) 2 else 1
+    val lines = if (!column && LocalDensity.current.fontScale > 1.15f) 2 else 1
     val status = if (place != null && now != null) placeStatus(destination, now, place.arrival) else null
     Surface(Modifier.fillMaxWidth().testTag("routeBar"), color = colors.surface, contentColor = colors.text) {
         Column {
@@ -127,8 +130,8 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
         )
         return
     }
-    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dot = "$NBSP· "
         // The start is cut here rather than by the text's own ellipsis, which leaves the cut glyph's room empty and so a gap before
         // " · " (photo at font 1.3).
@@ -246,20 +249,20 @@ internal fun RoutePanel(
     changeTime: () -> Unit,
     edit: () -> Unit,
     settings: () -> Unit,
+    modifier: Modifier = Modifier,
     top: (@Composable () -> Unit)? = null,
     arrivalInLine: Boolean = false,
     scroll: ScrollState = rememberScrollState(),
-    column: Boolean = false,
-    modifier: Modifier = Modifier
+    column: Boolean = false
 ) {
     val colors = Quervia.colors
     var panelHeight by remember { mutableIntStateOf(0) }
     // Upright the panel may take half the screen; across, the map would be left a sliver, so it stops at a quarter. In the
     // column beside the map it takes the column's height below the header.
     val height = if (column) {
-        androidx.compose.ui.unit.Dp.Infinity
+        Dp.Infinity
     } else {
-        androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * (if (landscape()) 0.25f else 0.55f)
+        windowSize().height * (if (landscape()) 0.25f else 0.55f)
     }
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
         if (column) {

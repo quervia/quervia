@@ -181,7 +181,11 @@ internal class SearchCarScreen(
                 Result.success(planner.search(query))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (other: Exception) {
+            } catch (
+                // Every failure goes to the message below the search; a PlanningException brings its own words.
+                @Suppress("TooGenericExceptionCaught")
+                other: Exception
+            ) {
                 Result.failure(other)
             }
             loading = false

@@ -15,6 +15,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Time zone of the Köln–Bonn data region; requests and displayed times both use it. */
@@ -237,7 +238,7 @@ internal fun TransitConnection.liveSummary(): String? {
     val delays = rides.flatMap { listOfNotNull(it.departureDelay, it.arrivalDelay) }
     if (delays.isEmpty()) return null
     val partly = if (rides.all { it.live }) "" else " (nicht für alle Fahrten)"
-    val worst = delays.maxBy { kotlin.math.abs(it) }
+    val worst = delays.maxBy { abs(it) }
     return delayLabel(worst)?.let { "Live: bis $it$partly" } ?: "Live: pünktlich$partly"
 }
 
@@ -249,7 +250,7 @@ internal fun TransitConnection.punctuality(): Punctuality? {
     if (cancelled) return null
     val delays = rides.flatMap { listOfNotNull(it.departureDelay, it.arrivalDelay) }
     if (delays.isEmpty()) return null
-    val worst = delayLabel(delays.maxBy { kotlin.math.abs(it) })
+    val worst = delayLabel(delays.maxBy { abs(it) })
     return Punctuality(worst ?: "pünktlich", late = worst != null)
 }
 
@@ -476,7 +477,8 @@ internal fun planningTime(local: LocalDateTime): ZonedDateTime {
         if (transition.isGap) {
             "Am $day gibt es $window Uhr wegen der Umstellung auf Sommerzeit nicht. Bitte eine andere Uhrzeit wählen."
         } else {
-            "Am $day gibt es $window Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist."
+            "Am $day gibt es $window Uhr wegen der Umstellung auf Winterzeit zweimal. " +
+                "Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist."
         }
     )
 }

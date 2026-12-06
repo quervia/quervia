@@ -645,7 +645,8 @@ class ModeSwitchFlowTest {
                         "Zustand rechts vom Start (Schrift $scale)",
                         stateNode.boundsInWindow.left >= fromNode.boundsInWindow.right - 1f
                     )
-                    // The accuracy goes before the start is cut, and a cut start ends in "…" right before " · ", with no gap (photo at 1.3).
+                    // The accuracy goes before the start is cut, and a cut start ends in "…" right before " · ", with no gap
+                    // (photo at 1.3).
                     val fromText = textOf("routeFrom")
                     val cut = fromText.endsWith(
                         "…"

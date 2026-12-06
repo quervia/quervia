@@ -32,8 +32,11 @@ import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
+import de.quervia.app.ui.windowSize
+import java.net.URI
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 
 /**
  * The place view as a sheet at the bottom edge, at most 60 % of the height; its content scrolls beyond that. Name,
@@ -49,12 +52,12 @@ internal fun PlaceSheet(
     favorite: Boolean,
     use: () -> Unit,
     toggleFavorite: () -> Unit,
-    column: Boolean = false,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    column: Boolean = false
 ) {
     val colors = Quervia.colors
     val place = view.place
-    val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp
+    val maxHeight = windowSize().height * 0.6f
     // Across, the sheet becomes the column beside the map: it takes the column's height, with the buttons fixed at its foot.
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
         if (column) {
@@ -100,7 +103,7 @@ private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
             if (state != null) {
                 val soon = state is OpenState.Open &&
                     state.until != null &&
-                    java.time.temporal.ChronoUnit.MINUTES.between(
+                    ChronoUnit.MINUTES.between(
                         now,
                         state.until
                     ) <= CLOSING_SOON_MINUTES
@@ -256,7 +259,7 @@ private fun ContactRows(details: PlaceDetails) {
                 }
             }
             details.website?.let { website ->
-                val shown = runCatching { java.net.URI(website).host?.removePrefix("www.") }.getOrNull() ?: website
+                val shown = runCatching { URI(website).host?.removePrefix("www.") }.getOrNull() ?: website
                 DetailLink(
                     Glyphs.Website,
                     shown,

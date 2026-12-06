@@ -8,9 +8,12 @@ import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.metersPerDegreeLongitude
+import java.time.Duration
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.hypot
+import org.json.JSONArray
+import org.json.JSONObject
 import org.maplibre.android.offline.OfflineGeometryRegionDefinition
 import org.maplibre.android.offline.OfflineManager
 import org.maplibre.android.offline.OfflineRegion
@@ -71,7 +74,7 @@ internal class OfflineRoute(context: Context) {
         val manager = OfflineManager.getInstance(context)
         // The style is built in the app, not served; the download reads it from the map database instead of asking anyone.
         val styleUrl = "$endpoint/app-style.json"
-        val year = java.time.Duration.ofDays(STYLE_KEEP_DAYS).toMillis()
+        val year = Duration.ofDays(STYLE_KEEP_DAYS).toMillis()
         manager.putResourceWithUrl(
             styleUrl,
             tilesOnly(styleJson).toByteArray(),
@@ -135,12 +138,12 @@ internal class OfflineRoute(context: Context) {
 
     /** Glyphs ship with the app and the download cannot read them, so the region asks only for the tiles. */
     private fun tilesOnly(styleJson: String): String = runCatching {
-        val style = org.json.JSONObject(styleJson)
+        val style = JSONObject(styleJson)
         style.remove("glyphs")
-        val layers = style.optJSONArray("layers") ?: org.json.JSONArray()
+        val layers = style.optJSONArray("layers") ?: JSONArray()
         style.put(
             "layers",
-            org.json.JSONArray(
+            JSONArray(
                 (0 until layers.length()).map {
                     layers.getJSONObject(it)
                 }.filter { it.optString("type") != "symbol" }

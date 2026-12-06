@@ -87,10 +87,12 @@ class GatewayAnswersTest {
              "meters": 111.0, "coordinates": [[6.944, 50.906], [6.944, 50.905]],
              "steps": [{"turn": "DEPART", "street": "Alfterstraße", "at": [6.944, 50.906], "meters": 111.0}], "stops": []},
             {"mode": "TRAM", "line": "12", "lineName": null, "tripName": null, "headsign": "Merkenich",
-             "from": {"name": "Zollstockgürtel", "platform": "1", "id": "nv:a"}, "to": {"name": "Ebertplatz", "platform": null, "id": "nv:b"},
+             "from": {"name": "Zollstockgürtel", "platform": "1", "id": "nv:a"},
+             "to": {"name": "Ebertplatz", "platform": null, "id": "nv:b"},
              "departure": 1795209780000, "arrival": 1795210800000, "departureDelay": 60, "arrivalDelay": 60, "cancelled": false,
              "meters": 6000.0, "coordinates": [[6.944, 50.905], [6.959, 50.951]], "steps": [],
-             "stops": [{"name": "Gottesweg", "at": [6.9415, 50.9102], "arrival": 1795209960000, "live": true}, {"name": "kaputt", "at": [6.9]}],
+             "stops": [{"name": "Gottesweg", "at": [6.9415, 50.9102], "arrival": 1795209960000, "live": true},
+             {"name": "kaputt", "at": [6.9]}],
              "trip": "nv:t1", "serviceDate": "2026-11-24"}]}]}"""
         )
         val connection = service.transitConnections(
@@ -144,7 +146,8 @@ class GatewayAnswersTest {
             service.bikeAndRideConnections(start, MapPoint(48.14, 11.56), now, false)
         }.exceptionOrNull() as PlanningException
         assertEquals(
-            "Das Ziel liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher Rad + ÖPNV planen kann. Ziel im Planungsgebiet suchen oder auf der Karte antippen.",
+            "Das Ziel liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher Rad + ÖPNV planen kann. " +
+                "Ziel im Planungsgebiet suchen oder auf der Karte antippen.",
             outside.userMessage
         )
         val faster = runCatching {
@@ -152,7 +155,8 @@ class GatewayAnswersTest {
         }.exceptionOrNull() as PlanningException
         assertEquals(
             PlanningProblem(
-                "Mit dem Rad direkt bist du schneller am Ziel (7 Min., 2,1 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.",
+                "Mit dem Rad direkt bist du schneller am Ziel (7 Min., 2,1 km) " +
+                    "als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.",
                 Recovery.NONE
             ),
             faster.problem
@@ -196,14 +200,17 @@ class GatewayAnswersTest {
             """{"mode": "BICYCLE", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
              "departure": 1795209120000, "arrival": 1795209480000, "departureDelay": null, "arrivalDelay": null, "cancelled": false,
              "meters": 1900.0, "coordinates": [[6.906, 50.939], [6.958, 50.943]],
-             "steps": [{"turn": "DEPART", "street": "Aachener Straße", "at": [6.906, 50.939], "meters": 1900.0}], "stops": [], "rental": $rental}"""
+             "steps": [{"turn": "DEPART", "street": "Aachener Straße", "at": [6.906, 50.939], "meters": 1900.0}],
+             "stops": [], "rental": $rental}"""
         answer(
             "200 OK",
             """{"schedule": "planned", "connections": [{"departure": 1795209000000, "arrival": 1795210800000, "legs": [
             {"mode": "WALK", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
-             "departure": 1795209000000, "arrival": 1795209120000, "meters": 150.0, "coordinates": [[6.90, 50.94], [6.906, 50.939]], "steps": [], "stops": []},
+             "departure": 1795209000000, "arrival": 1795209120000, "meters": 150.0,
+             "coordinates": [[6.90, 50.94], [6.906, 50.939]], "steps": [], "stops": []},
             ${bicycle(
-                """{"system": "KVB Rad", "pickUp": "KVB Hauptverwaltung", "dropOff": "Breslauer Platz", "electric": false, "returnTo": "station",
+                """{"system": "KVB Rad", "pickUp": "KVB Hauptverwaltung", "dropOff": "Breslauer Platz",
+                   "electric": false, "returnTo": "station",
                          "link": "https://nxtb.it/p/430479"}"""
             )},
             {"mode": "RAIL", "line": "RE 5", "lineName": null, "tripName": null, "headsign": null,
@@ -305,9 +312,11 @@ class GatewayAnswersTest {
         answer(
             "200 OK",
             """{"places": [
-            {"name": "Bonn Hauptbahnhof", "locality": "Bonn", "category": "railway", "type": "station", "lat": 50.7320436, "lon": 7.0967647},
+            {"name": "Bonn Hauptbahnhof", "locality": "Bonn", "category": "railway",
+            "type": "station", "lat": 50.7320436, "lon": 7.0967647},
             {"name": "Bonn Hauptbahnhof", "locality": "Bonn", "category": "highway", "type": "bus_stop", "lat": 50.73217, "lon": 7.0991},
-            {"name": "Köln Hauptbahnhof", "locality": "Köln", "category": "building", "type": "train_station", "lat": 50.9427839, "lon": 6.9590705}]}"""
+            {"name": "Köln Hauptbahnhof", "locality": "Köln", "category": "building",
+            "type": "train_station", "lat": 50.9427839, "lon": 6.9590705}]}"""
         )
         val (train, bus, building) = service.search("Hauptbahnhof", null)
         assertEquals(listOf(true, false, true), listOf(train.station, bus.station, building.station))
@@ -337,7 +346,8 @@ class GatewayAnswersTest {
             "200 OK",
             """{"places": [
             {"name": "Bäckerei Schmitz", "locality": "Köln", "category": "shop", "type": "bakery", "lat": 50.949, "lon": 6.918,
-             "details": {"openingHours": "Mo-Sa 06:00-18:00", "phone": "+49 221 123456", "website": "https://baeckerei.example", "wheelchair": "limited"}},
+             "details": {"openingHours": "Mo-Sa 06:00-18:00", "phone": "+49 221 123456",
+             "website": "https://baeckerei.example", "wheelchair": "limited"}},
             {"name": "Kiosk", "locality": "Köln", "category": "shop", "type": "kiosk", "lat": 50.95, "lon": 6.92,
              "details": {"phone": "ruf an", "website": "javascript:alert(1)", "wheelchair": "vielleicht"}},
             {"name": "Dom", "locality": "Köln", "category": "amenity", "type": "place_of_worship", "lat": 50.9413, "lon": 6.9583}]}"""
@@ -391,14 +401,16 @@ class GatewayAnswersTest {
         answer(
             "200 OK",
             """{"maintenance": false, "release": {"id": "r", "planningArea": "Deutschland",
-            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "car": "Deutschland", "transit": "Deutschland"}, "timetable": {}}}"""
+            "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland",
+            "car": "Deutschland", "transit": "Deutschland"}, "timetable": {}}}"""
         )
         assertEquals("Deutschland", service.dataStatus()!!.carArea)
         answer(
             "200 OK",
             """{"coordinates": [[6.95, 50.94], [11.57, 48.13]], "meters": 553400.0, "seconds": 18834.0, "steps": [
             {"turn": "DEPART", "street": "Trankgasse", "at": [6.95, 50.94], "meters": 148.0},
-            {"turn": "KEEP_RIGHT", "street": null, "at": [7.2, 50.8], "meters": 9000.0, "ref": "A 560", "towards": "Frankfurt am Main, Siegburg",
+            {"turn": "KEEP_RIGHT", "street": null, "at": [7.2, 50.8], "meters": 9000.0,
+            "ref": "A 560", "towards": "Frankfurt am Main, Siegburg",
              "towardsRef": "A 560", "junction": "Dreieck Sankt Augustin-West"},
             {"turn": "KEEP_LEFT", "street": null, "at": [7.3, 50.7], "meters": 500000.0, "ref": "A 3", "towards": "", "junction": null}]}"""
         )
@@ -462,7 +474,8 @@ class GatewayAnswersTest {
         answer("200 OK", body.format("planned"))
         answer(
             "200 OK",
-            """{"maintenance": false, "realtime": true, "release": {"id": "r", "transitAttribution": "Fahrplandaten: gtfs.de", "timetable": {}}}"""
+            """{"maintenance": false, "realtime": true, "release": {"id": "r", "transitAttribution": "Fahrplandaten: gtfs.de",
+               "timetable": {}}}"""
         )
         val now = java.time.ZonedDateTime.of(2026, 11, 20, 23, 0, 0, 0, PlanningZone)
         val live = service.transitConnections(MapPoint(50.94, 6.95), MapPoint(50.95, 6.96), now, false).single()
@@ -546,7 +559,8 @@ class GatewayAnswersTest {
             service.transitConnections(munich, cologne, java.time.ZonedDateTime.now(PlanningZone), false)
         }.exceptionOrNull() as PlanningException
         assertEquals(
-            "Der Start liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher ÖPNV planen kann. Start im Planungsgebiet suchen oder auf der Karte antippen.",
+            "Der Start liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher ÖPNV planen kann. " +
+                "Start im Planungsgebiet suchen oder auf der Karte antippen.",
             transit.userMessage
         )
         assertEquals(Recovery.CHANGE_START, transit.recovery)

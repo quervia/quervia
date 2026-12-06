@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -596,7 +597,7 @@ private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>
 @Composable
 private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: TimelineHere?, rail: Rail) {
     val colors = Quervia.colors
-    val uri = androidx.compose.ui.platform.LocalUriHandler.current
+    val uri = LocalUriHandler.current
     val to = rental.dropOff?.let { " zur Station $it" } ?: leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
     BandRow(rail, railTag = "streetRail") {
         Column(Modifier.testTag("rentalLeg")) {

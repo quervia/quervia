@@ -226,7 +226,8 @@ class NavigationFlowTest {
             compose.onNodeWithTag("navigationRemaining").assertTextContains("Std.", substring = true)
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(
-                "Navigation gestartet. In 400 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
+                "Navigation gestartet. " +
+                    "In 400 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
                 said[0].first.text
             )
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9340, 6.9300), 5f, false))

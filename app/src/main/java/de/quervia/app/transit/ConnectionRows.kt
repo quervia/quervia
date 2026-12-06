@@ -260,17 +260,15 @@ internal fun LineBand(
         val parts = measurables.take(pieces.size)
         val pills = parts.filterIndexed { index, _ -> pieces[index].leg != null }
         val height = pills.maxOfOrNull { it.minIntrinsicHeight(Constraints.Infinity) } ?: 22.dp.roundToPx()
-        val minimums = parts.mapIndexed { index, it ->
+        val minimums = parts.mapIndexed { index, part ->
             if (pieces[index].leg == null) {
                 WALK_MIN.roundToPx()
             } else {
-                it.maxIntrinsicWidth(
-                    height
-                )
+                part.maxIntrinsicWidth(height)
             }
         }
         val widths = bandWidths(pieces.map { it.seconds }, minimums, (width - gap * (pieces.size - 1)).coerceAtLeast(0))
-        val placeables = parts.mapIndexed { index, it -> it.measure(Constraints.fixed(widths[index], height)) }
+        val placeables = parts.mapIndexed { index, part -> part.measure(Constraints.fixed(widths[index], height)) }
         val dot = here?.let { measurables.last().measure(Constraints.fixed(HERE_DOT.roundToPx(), HERE_DOT.roundToPx())) }
         layout(width, maxOf(height, dot?.height ?: 0)) {
             val top = (maxOf(height, dot?.height ?: 0) - height) / 2

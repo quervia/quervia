@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.landscape
 import java.time.Instant
 
 /**
@@ -99,11 +101,10 @@ internal fun TripSheet(
     val colors = Quervia.colors
     // Across, or with large fonts, a fixed head would leave the band a sliver; there it scrolls away with the band. In the column
     // beside the map head and band always scroll together.
-    val config = androidx.compose.ui.platform.LocalConfiguration.current
     // In the column the head keeps the direction to two lines; the band below names it in full beside the line.
     val directionLines = if (headScrolls == true) 2 else 3
     val headScrolls = headScrolls
-        ?: (config.screenWidthDp > config.screenHeightDp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f)
+        ?: (landscape() || LocalDensity.current.fontScale > 1.15f)
     Surface(modifier.fillMaxWidth().testTag("tripView"), color = colors.surface, contentColor = colors.text) {
         Column {
             if (!headScrolls) TripHead(connection, day, directionLines)

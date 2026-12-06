@@ -231,7 +231,8 @@ class TransitGuideTest {
         val announcer = TransitAnnouncer("Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48.") { 0L }
         val guide = TransitGuide(connection)
         assertEquals(
-            "Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48. Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+            "Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48. " +
+                "Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
             announcer.next(guide.update(fix(home), at(17, 0)))!!.text
         )
         assertEquals("Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.", announcer.next(guide.update(fix(a), at(17, 1)))!!.text)
@@ -271,25 +272,27 @@ class TransitGuideTest {
         assertTrue(said.last().text.startsWith("Umsteigen. Zu Fuß zur Haltestelle Ebertplatz."))
     }
 
+    private val kvb = Rental("KVB Rad", "Zollstock Süd", "Zollstockgürtel/Höninger Weg", link = "https://nxtb.it/p/1")
+    private val station = MapPoint(50.9055, 6.9440)
+
+    // As MOTIS plans it: on foot to the rental station, by rental bicycle to the station near the stop, on foot to the stop.
+    private val rented = TransitConnection(
+        at(16, 48),
+        at(17, 49),
+        listOf(
+            TransitLeg(
+                "WALK", null, null, null, null, null, null, at(16, 48), at(16, 50), 100.0, listOf(home, station),
+                steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 100.0))
+            ),
+            TransitLeg(
+                "BICYCLE", null, null, null, null, null, null, at(16, 50), at(16, 58), 1_700.0, listOf(station, a),
+                steps = listOf(RouteStep(Turn.DEPART, "Höninger Weg", station, 1_700.0)), rental = kvb
+            ),
+            TransitLeg("WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 0), 60.0, listOf(a, a))
+        ) + connection.legs.drop(1)
+    )
+
     @Test fun aRentalBicycleIsPickedUpAtItsStationAndReturnedAtAnotherOneBeforeTheRide() {
-        // As MOTIS plans it: on foot to the rental station, by rental bicycle to the station near the stop, on foot to the stop.
-        val kvb = Rental("KVB Rad", "Zollstock Süd", "Zollstockgürtel/Höninger Weg", link = "https://nxtb.it/p/1")
-        val station = MapPoint(50.9055, 6.9440)
-        val rented = TransitConnection(
-            at(16, 48),
-            at(17, 49),
-            listOf(
-                TransitLeg(
-                    "WALK", null, null, null, null, null, null, at(16, 48), at(16, 50), 100.0, listOf(home, station),
-                    steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", home, 100.0))
-                ),
-                TransitLeg(
-                    "BICYCLE", null, null, null, null, null, null, at(16, 50), at(16, 58), 1_700.0, listOf(station, a),
-                    steps = listOf(RouteStep(Turn.DEPART, "Höninger Weg", station, 1_700.0)), rental = kvb
-                ),
-                TransitLeg("WALK", null, null, null, null, null, stopA, at(16, 58), at(17, 0), 60.0, listOf(a, a))
-            ) + connection.legs.drop(1)
-        )
         assertTrue(rented.rented)
         val guide = TransitGuide(rented)
         val announcer = TransitAnnouncer { 0L }
@@ -307,12 +310,16 @@ class TransitGuideTest {
         assertEquals("Zur Leihradstation Zollstockgürtel/Höninger Weg", riding.goal())
         assertEquals("Leihrad zurückgeben, dann Stadtbahn 12", riding.then { lineOf(it) })
         assertEquals(
-            "Mit dem Leihrad zur Station Zollstockgürtel/Höninger Weg. Rad dort zurückgeben, dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
+            "Mit dem Leihrad zur Station Zollstockgürtel/Höninger Weg. Rad dort zurückgeben, " +
+                "dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
             said.last().text
         )
         // The own bicycle stays at the stop; a rental one is never "abgestellt" there.
         assertTrue(said.none { it.text.contains("abstellen") })
         assertEquals(listOf(3, 5), guide.trips.map { it.first })
+    }
+
+    @Test fun aFreeFloatingBicycleIsLeftWhereTheSystemAllowsOrGivenBackAtAStation() {
         val free = Rental("nextbike", null, null)
         val freeLeg = rented.legs[1].copy(rental = free)
         val stage = TransitStage.Walk(1, null, rented.legs[3], at(17, 3), cycling = true, rental = free)

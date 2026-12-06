@@ -2,7 +2,9 @@ package de.quervia.app.data
 
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.TravelMode
+import java.net.URI
 import java.net.URLDecoder
+import kotlin.math.abs
 
 /** A route sent from the website. Without a start the phone starts at its own position, once that is allowed. */
 internal data class SharedRoute(val start: Endpoint?, val destination: Endpoint, val mode: TravelMode)
@@ -19,10 +21,13 @@ internal object RouteLink {
     private const val MAX_NAME = 200
     private val COORDINATES = Regex("""^(-?\d{1,2}(?:\.\d{1,7})?),(-?\d{1,3}(?:\.\d{1,7})?)$""")
 
-    /** The route of an opened [link], or null when it is no route link or names no valid destination; a broken start only drops the start. */
+    /**
+     * The route of an opened [link], or null when it is no route link or names no valid destination; a broken start only drops
+     * the start.
+     */
     fun parse(link: String?, extra: String? = null): SharedRoute? {
         link ?: return null
-        val address = runCatching { java.net.URI(link.substringBefore('#')) }.getOrNull() ?: return null
+        val address = runCatching { URI(link.substringBefore('#')) }.getOrNull() ?: return null
         // Scheme and host in any case, as a scanned code may carry them; no port, user, query or other path.
         if (!address.scheme.equals("https", ignoreCase = true) ||
             !address.host.equals(HOST, ignoreCase = true) ||
@@ -62,7 +67,7 @@ internal object RouteLink {
         val match = COORDINATES.matchEntire(parts[prefix] ?: return null) ?: return null
         val latitude = match.groupValues[1].toDouble()
         val longitude = match.groupValues[2].toDouble()
-        if (kotlin.math.abs(latitude) > MAX_LATITUDE || kotlin.math.abs(longitude) > MAX_LONGITUDE) return null
+        if (abs(latitude) > MAX_LATITUDE || abs(longitude) > MAX_LONGITUDE) return null
         val name = parts["${prefix}Name"].orEmpty().trim().take(MAX_NAME).ifEmpty { null }
         return Endpoint(MapPoint(latitude, longitude), name, parts["${prefix}Station"] == "1")
     }

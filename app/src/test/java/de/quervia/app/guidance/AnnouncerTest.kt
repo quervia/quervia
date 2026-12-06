@@ -116,7 +116,8 @@ class AnnouncerTest {
         val said = driveAt(5.0, Pace.BICYCLE).map { it.second }
         assertEquals(
             listOf(
-                "Navigation gestartet. In 8 Kilometern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
+                "Navigation gestartet. " +
+                    "In 8 Kilometern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
                 "In 150 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
                 "Jetzt rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg.",
                 "Ziel erreicht."

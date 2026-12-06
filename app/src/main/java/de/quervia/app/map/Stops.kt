@@ -3,6 +3,8 @@ package de.quervia.app.map
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR
 import de.quervia.app.data.MapPoint
+import kotlin.math.cos
+import kotlin.math.hypot
 
 /** One stop feature of the tiles: in OSM often one of several masts or platforms of the same stop. */
 internal data class StopMast(val name: String?, val label: String?, val point: MapPoint)
@@ -17,9 +19,9 @@ internal const val STOP_GROUP_METERS = 250.0
 private const val SAME_SPOT = 1e5
 
 /**
- * Masts of the same name within [STOP_GROUP_METERS] of each other become one stop, shown at the mast nearest to their middle,
- * so the name is written once; with an [area] on screen, at the mast in it nearest to their middle. A stop is [ShownStop.near] when one of its masts is within [radius] of [center].
- * Masts without a name stay apart; the same mast from two tiles counts once.
+ * Masts of the same name within [STOP_GROUP_METERS] of each other become one stop, shown at the mast nearest to their middle, so
+ * the name is written once; with an [area] on screen, at the mast in it nearest to their middle. A stop is [ShownStop.near] when
+ * one of its masts is within [radius] of [center]. Masts without a name stay apart; the same mast from two tiles counts once.
  */
 internal fun groupStops(
     masts: List<StopMast>,
@@ -65,7 +67,8 @@ internal fun stopName(name: String): String = name.replace(PLATFORM, "").trim().
 
 private val PLATFORM =
     Regex(
-        """\s+(?:(?:Steig|Bussteig|Bstg\.?|Gleis|Bahnsteig|Platform)\s+\S+|[A-Z](?:\d{1,2}[a-z]?)?|\d{1,2}[a-z]?)(?:\s+(?:Ausstieg|Einstieg))?$"""
+        """\s+(?:(?:Steig|Bussteig|Bstg\.?|Gleis|Bahnsteig|Platform)\s+\S+|[A-Z](?:\d{1,2}[a-z]?)?|\d{1,2}[a-z]?)""" +
+            """(?:\s+(?:Ausstieg|Einstieg))?$"""
     )
 
 /** The part of the map on screen. */
@@ -75,6 +78,6 @@ internal data class MapArea(val south: Double, val west: Double, val north: Doub
 
 internal fun metersBetween(a: MapPoint, b: MapPoint): Double {
     val north = (b.latitude - a.latitude) * METERS_PER_DEGREE_LATITUDE
-    val east = (b.longitude - a.longitude) * METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR * kotlin.math.cos(Math.toRadians(a.latitude))
-    return kotlin.math.hypot(north, east)
+    val east = (b.longitude - a.longitude) * METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR * cos(Math.toRadians(a.latitude))
+    return hypot(north, east)
 }

@@ -393,8 +393,9 @@ internal fun openStateText(state: OpenState, now: LocalDateTime): String = when 
 }
 
 /**
- * The planning's line to its destination, short: "Geöffnet" with "bis 20:00", "Schließt bald" with "um 20:00", "Geschlossen"
- * with "· öffnet um 08:00" or "· öffnet morgen um 08:00". The first part carries the colour, open in `live`, closed or closing soon in `warn`.
+ * The planning's line to its destination, short: "Geöffnet" with "bis 20:00", "Schließt bald" with "um 20:00", "Geschlossen" with
+ * "· öffnet um 08:00" or "· öffnet morgen um 08:00". The first part carries the colour, open in `live`, closed or closing soon in
+ * `warn`.
  */
 internal fun openStateShort(state: OpenState, now: LocalDateTime): Pair<String, String?> = when (state) {
     is OpenState.Open -> when {

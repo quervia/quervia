@@ -1,7 +1,11 @@
 package de.quervia.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Application
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -14,6 +18,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -49,13 +54,15 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.QuerviaTheme
 import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
+import org.maplibre.android.MapLibre
+import org.maplibre.android.module.http.HttpRequestUtil
 
 class QuerviaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        org.maplibre.android.MapLibre.getInstance(this)
+        MapLibre.getInstance(this)
         // Tile URLs carry z/x/y; MapLibre logs them for failed and cancelled requests, which puts the viewed area into the system log.
-        org.maplibre.android.module.http.HttpRequestUtil.setLogEnabled(false)
+        HttpRequestUtil.setLogEnabled(false)
     }
 
     // A deterministic adapter is injected only by in-process instrumentation tests.
@@ -83,12 +90,12 @@ class QuerviaApplication : Application() {
         NavigationSession(
             onStart = {
                 // Only reachable from a tap on "Begleiten" in the foreground; if Android still refuses, guidance continues on screen.
-                runCatching { startForegroundService(android.content.Intent(this, NavigationService::class.java)) }
+                runCatching { startForegroundService(Intent(this, NavigationService::class.java)) }
             },
             guidance = { testGuidance ?: DeviceGuidance(this) },
             muted = settings.getBoolean("muted", false),
             clock = { clock()().toInstant().toEpochMilli() },
-            saveMuted = { settings.edit().putBoolean("muted", it).apply() },
+            saveMuted = { settings.edit { putBoolean("muted", it) } },
             onRoute = { route -> currentEndpoint().let { offlineRoute.prepare(route, planningService(it).mapStyle, it) } },
             onEnd = { offlineRoute.clear() }
         )
@@ -99,16 +106,16 @@ class MainActivity : ComponentActivity() {
     /** A route from a link still to be shown; handed to the planner once it exists. */
     private var sharedRoute by mutableStateOf<SharedRoute?>(null)
 
-    private fun receive(intent: android.content.Intent?) {
-        if (intent == null || intent.action != android.content.Intent.ACTION_VIEW) return
+    private fun receive(intent: Intent?) {
+        if (intent == null || intent.action != Intent.ACTION_VIEW) return
         // Reopened from the recent apps, the app is handed its first intent again; that route was shown back then.
-        if ((intent.flags and android.content.Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))?.let { sharedRoute = it }
     }
 
     // No setIntent: the link is taken here once, and getIntent() keeps the start intent (ActivityScenario, too, follows
     // the activity by it and loses it otherwise).
-    override fun onNewIntent(intent: android.content.Intent) {
+    override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         receive(intent)
     }
@@ -188,7 +195,7 @@ class MainActivity : ComponentActivity() {
                     if (settings) {
                         EndpointDialog(endpoint, onDismiss = { settings = false }) { next ->
                             endpoint = next
-                            prefs.edit().putString("endpoint", next).apply()
+                            prefs.edit { putString("endpoint", next) }
                             model.configure((application as QuerviaApplication).planningService(next))
                             settings = false
                         }
@@ -200,10 +207,11 @@ class MainActivity : ComponentActivity() {
 }
 
 /** What the system dialog asks for a grant; notifications exist as a grant from Android 13 on, and are allowed before. */
+@get:SuppressLint("InlinedApi") // A plain string, inlined at compile time; the grant is asked for only from Android 13 on.
 private val Grant.permissions get() = when (this) {
     Grant.LOCATION -> listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     Grant.NOTIFICATIONS -> listOf(Manifest.permission.POST_NOTIFICATIONS)
 }
 
-internal fun notificationsAllowed(context: android.content.Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+internal fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+    context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED

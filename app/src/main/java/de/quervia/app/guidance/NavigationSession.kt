@@ -10,6 +10,8 @@ import de.quervia.app.data.PlanningException
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
+import java.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -230,11 +232,12 @@ internal class NavigationSession(
     }
 
     /**
-     * Accompanies [connection]: walking legs turn by turn, rides by the position on their line and by the clock without it. [status] asks the own service for the live
-     * state of its rides about once a minute; only the rides' identifiers are sent, never a position. [replan] searches the rest of
-     * the way again from a [ReplanStart]: by itself when the connection no longer works, at most every [AUTO_EVERY_MS], or
-     * by hand with [replanTransit]. A connection that is gone for sure is replaced by the best one found; one that is only foreseen
-     * to fail gets an offer, and the old one stays until the rider takes the offer or its departure is over.
+     * Accompanies [connection]: walking legs turn by turn, rides by the position on their line and by the clock without it.
+     * [status] asks the own service for the live state of its rides about once a minute; only the rides' identifiers are sent,
+     * never a position. [replan] searches the rest of the way again from a [ReplanStart]: by itself when the connection no longer
+     * works, at most every [AUTO_EVERY_MS], or by hand with [replanTransit]. A connection that is gone for sure is replaced by
+     * the best one found; one that is only foreseen to fail gets an offer, and the old one stays until the rider takes the offer
+     * or its departure is over.
      */
     fun startTransit(
         connection: TransitConnection,
@@ -266,7 +269,7 @@ internal class NavigationSession(
                 val fix = outcome as? LocationOutcome.Fix
                 val now = clock()
                 if (fix != null && (fix.accuracyMeters ?: 0f) <= TransitGuide.PRECISE_ENOUGH) lastFix = fix to now
-                val progress = guide.update(fix, java.time.Instant.ofEpochMilli(now))
+                val progress = guide.update(fix, Instant.ofEpochMilli(now))
                 // With a way to search again, a problem is said together with what the search found.
                 transitAnnouncer?.next(if (replanner != null) progress.copy(problem = null) else progress)?.let {
                     speaker.announce(it, speak = !mutableMuted.value)
@@ -359,7 +362,7 @@ internal class NavigationSession(
         if (!problem.certain) {
             // A foreseen problem is offered once; again only when that search failed or the offer's first ride has left.
             val offer = replan?.takeIf { it.reason == problem.text && it.failure == null }?.options?.firstOrNull()
-            val stillValid = offer?.rides?.firstOrNull()?.departure?.isAfter(java.time.Instant.ofEpochMilli(now)) == true
+            val stillValid = offer?.rides?.firstOrNull()?.departure?.isAfter(Instant.ofEpochMilli(now)) == true
             if (stillValid || declined == problem.text) return
         }
         find(problem, manual = false)
@@ -371,16 +374,20 @@ internal class NavigationSession(
         val current = mutable.value ?: return
         val now = clock()
         if (!manual) lastAutomatic = now
-        val start = guide.replanFrom(java.time.Instant.ofEpochMilli(now), current.shownPosition)
+        val start = guide.replanFrom(Instant.ofEpochMilli(now), current.shownPosition)
         mutable.value = current.copy(replan = TransitReplan(searching = true, reason = problem?.text, manual = manual, from = start))
         search = scope.launch {
             val found = try {
                 Result.success(replan(start))
             } catch (
-                error: kotlinx.coroutines.CancellationException
+                error: CancellationException
             ) {
                 throw error
-            } catch (error: Exception) {
+            } catch (
+                // Any failure leaves the guidance on the old connection and says the search found nothing.
+                @Suppress("TooGenericExceptionCaught")
+                error: Exception
+            ) {
                 Result.failure(error)
             }
             // Another connection was taken meanwhile, or the guidance ended: this answer is for nothing shown any more.
@@ -467,7 +474,7 @@ internal class NavigationSession(
         return continued != null
     }
 
-    private fun clockText(at: java.time.Instant) = de.quervia.app.transit.clock(at)
+    private fun clockText(at: Instant) = de.quervia.app.transit.clock(at)
 
     private fun say(text: String) {
         output?.announce(Announcement(text, Haptic.ARRIVE), speak = !mutableMuted.value)

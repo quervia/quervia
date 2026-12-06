@@ -24,6 +24,7 @@ import de.quervia.app.transit.fasterBikeAndRide
 import de.quervia.app.transit.lineColors
 import de.quervia.app.transit.mapStops
 import de.quervia.app.transit.planned
+import java.time.ZonedDateTime
 
 internal enum class PointSelection { START, DESTINATION }
 
@@ -177,7 +178,7 @@ internal data class PlannerState(
     /** "Nur Nahverkehr": transit and the Bike & Ride suggestion without long-distance trains; kept across app starts. */
     val regionalOnly: Boolean = false,
     /** The instant [connections] were requested for: the reference day for "(+1)" marks. */
-    val requestedAt: java.time.ZonedDateTime? = null,
+    val requestedAt: ZonedDateTime? = null,
     /** Index into [connections], or [SUGGESTION] or [RENTAL_SUGGESTION], of the connection opened as the chosen trip, if any. */
     val expanded: Int? = null,
     /** The connection last tapped in the list; the map strip keeps showing it after it is closed again. */

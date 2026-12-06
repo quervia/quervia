@@ -7,6 +7,8 @@ import android.graphics.Paint
 import android.util.DisplayMetrics
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 
 /**
  * Places of interest from the OpenMapTiles `poi` layer, grouped into a few kinds. Each kind gets a line symbol
@@ -111,17 +113,17 @@ private const val GLYPH_SHARE = .6f
 internal fun poiSymbol(kind: PoiKind, densityDpi: Int, sizeDp: Float = 18f, dark: Boolean = false): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val size = (sizeDp * scale).toInt().coerceAtLeast(1)
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
+    val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val radius = size / 2f
     val ring = RING_DP * scale
-    val glyph = if (dark) Color.parseColor(POI_NIGHT_GLYPH) else Color.WHITE
+    val glyph = if (dark) POI_NIGHT_GLYPH.toColorInt() else Color.WHITE
     canvas.drawCircle(
         radius,
         radius,
         radius,
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (dark) Color.parseColor(POI_NIGHT_RING) else Color.WHITE
+            color = if (dark) POI_NIGHT_RING.toColorInt() else Color.WHITE
         }
     )
     canvas.drawCircle(
@@ -129,7 +131,7 @@ internal fun poiSymbol(kind: PoiKind, densityDpi: Int, sizeDp: Float = 18f, dark
         radius,
         radius - ring,
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (dark) Color.parseColor(POI_NIGHT_DISC) else kind.colour
+            color = if (dark) POI_NIGHT_DISC.toColorInt() else kind.colour
         }
     )
     val unit = size * GLYPH_SHARE / SYMBOL_GRID
@@ -182,16 +184,16 @@ internal const val STOP_SIZE_DP = 22f
 internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boolean = false): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val size = (sizeDp * scale).toInt().coerceAtLeast(1)
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
+    val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val radius = size / 2f
-    val green = Color.parseColor(STOP_GLYPH)
+    val green = STOP_GLYPH.toColorInt()
     canvas.drawCircle(
         radius,
         radius,
         radius,
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (dark) Color.parseColor(POI_NIGHT_RING) else Color.WHITE
+            color = if (dark) POI_NIGHT_RING.toColorInt() else Color.WHITE
         }
     )
     canvas.drawCircle(radius, radius, radius - RING_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green })
@@ -200,7 +202,7 @@ internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boo
         radius,
         radius - STOP_DISC_INSET_DP * scale,
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor(STOP_DISC)
+            color = STOP_DISC.toColorInt()
         }
     )
     val unit = size / SYMBOL_GRID
@@ -235,7 +237,7 @@ private const val ARROW_EDGE_DP = 6f
 internal fun riderArrow(densityDpi: Int, fill: Int, edge: Int, sizeDp: Float = RIDER_ARROW_DP): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val size = (sizeDp * scale).toInt().coerceAtLeast(1)
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
+    val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val unit = size / SYMBOL_GRID
     canvas.scale(unit, unit)
@@ -269,5 +271,5 @@ internal const val DOT_ROOM_DP = 24f
 internal fun dotRoom(densityDpi: Int, sizeDp: Float = DOT_ROOM_DP): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val size = (sizeDp * scale).toInt().coerceAtLeast(1)
-    return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
+    return createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
 }

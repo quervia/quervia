@@ -52,7 +52,11 @@ internal class CarPlanner(
             cancelled: CancellationException
         ) {
             throw cancelled
-        } catch (other: Exception) {
+        } catch (
+            // Without an answer the car display offers its routes anyway; planning one says what went wrong.
+            @Suppress("TooGenericExceptionCaught", "SwallowedException")
+            other: Exception
+        ) {
             null
         }
         return if (status != null && status.carArea == null) UNAVAILABLE else null
@@ -86,7 +90,11 @@ internal class CarPlanner(
                 cancelled: CancellationException
             ) {
                 throw cancelled
-            } catch (other: Exception) {
+            } catch (
+                // Without the rough place the map stays where it is; nothing to tell the driver.
+                @Suppress("TooGenericExceptionCaught", "SwallowedException")
+                other: Exception
+            ) {
                 null
             }
             if (city != null) show(city, ROUGH_ZOOM)
@@ -121,7 +129,11 @@ internal class CarPlanner(
             throw cancelled
         } catch (refused: PlanningException) {
             CarPlan.Failed(CarProblem("Keine Autoroute", refused.userMessage))
-        } catch (other: Exception) {
+        } catch (
+            // Whatever else failed on the way to the own service, the driver gets the same plain answer.
+            @Suppress("TooGenericExceptionCaught", "SwallowedException")
+            other: Exception
+        ) {
             CarPlan.Failed(CarProblem("Keine Autoroute", "Der eigene Dienst ist gerade nicht erreichbar. Erneut versuchen."))
         }
     }

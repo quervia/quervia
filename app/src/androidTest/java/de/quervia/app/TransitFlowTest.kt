@@ -306,7 +306,8 @@ class TransitFlowTest {
 
     /**
      * Three connections and Bike & Ride fit on one screen as rows; while Bike & Ride is asked a quiet row as high as a connection
-     * holds its place, and its answer moves none of the rows above. The bands follow the durations: RB 26 (30 min) is wider than tram 18 (9 min).
+     * holds its place, and its answer moves none of the rows above. The bands follow the durations: RB 26 (30 min) is wider than
+     * tram 18 (9 min).
      */
     @Test fun rowsWithLineBandsFitOnOneScreenAndBikeAndRideMovesNothingAbove() {
         val slow = TransitConnection(

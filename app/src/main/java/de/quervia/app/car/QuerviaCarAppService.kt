@@ -17,8 +17,10 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import de.quervia.app.QuerviaApplication
+import de.quervia.app.R
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.transit.clock
+import java.time.ZonedDateTime
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
@@ -32,7 +34,7 @@ class QuerviaCarAppService : CarAppService() {
     override fun createHostValidator(): HostValidator = if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
         HostValidator.ALLOW_ALL_HOSTS_VALIDATOR
     } else {
-        HostValidator.Builder(applicationContext).addAllowedHosts(androidx.car.app.R.array.hosts_allowlist_sample).build()
+        HostValidator.Builder(applicationContext).addAllowedHosts(R.array.car_hosts).build()
     }
 
     override fun onCreateSession(): Session = QuerviaCarSession()
@@ -42,7 +44,7 @@ internal class QuerviaCarSession : Session() {
     private var map: CarMap? = null
     private var planner: CarPlanner? = null
     private val screens get() = carContext.getCarService(ScreenManager::class.java)
-    private var clock: () -> java.time.ZonedDateTime = { java.time.ZonedDateTime.now() }
+    private var clock: () -> ZonedDateTime = { ZonedDateTime.now() }
 
     override fun onCreateScreen(intent: Intent): Screen {
         val app = carContext.applicationContext as QuerviaApplication

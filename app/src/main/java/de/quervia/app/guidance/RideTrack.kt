@@ -8,6 +8,7 @@ import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.transit.TransitLeg
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.abs
 import kotlin.math.asin
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -105,7 +106,7 @@ internal class RideTrack(private val leg: TransitLeg) {
         val seen = now.epochSecond - due(traveled)
         // Standing at a stop the vehicle may just wait for its departure, which the timetable here does not know: up to DWELL
         // of it is not taken as delay. Elsewhere the difference is the delay; a vehicle ahead of time is taken as on time.
-        val atStop = stopMeters.any { kotlin.math.abs(traveled - it) <= STOP_ZONE }
+        val atStop = stopMeters.any { abs(traveled - it) <= STOP_ZONE }
         val value = if (atStop) max(min(delay?.toDouble() ?: (seen - DWELL), seen), seen - DWELL) else seen
         delay = max(0L, value.roundToLong())
     }

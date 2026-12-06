@@ -11,6 +11,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.Looper
 import de.quervia.app.planner.Endpoint
@@ -49,7 +50,10 @@ internal interface LocationSource {
     suspend fun currentFix(): LocationOutcome
     fun fixes(): Flow<LocationOutcome> = flow { emit(currentFix()) }
 
-    /** The device's last position from the last [LAST_KNOWN_MS], without asking for a new one; only a hint, e.g. for nearby search results. */
+    /**
+     * The device's last position from the last [LAST_KNOWN_MS], without asking for a new one; only a hint, e.g. for nearby search
+     * results.
+     */
     fun lastKnown(): MapPoint? = lastPosition(LAST_KNOWN_MS)
 
     /** Like [lastKnown], from the last [maxAgeMs]; e.g. where the map starts until the first fix comes. */
@@ -116,7 +120,11 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
         for (provider in providers) {
             location = try {
                 withTimeoutOrNull(perProvider) { singleFix(manager, provider) }
-            } catch (revoked: SecurityException) {
+            } catch (
+                // A revoked permission is an answer of its own: Denied.
+                @Suppress("SwallowedException")
+                revoked: SecurityException
+            ) {
                 return LocationOutcome.Denied
             }
             if (location != null) break
@@ -167,7 +175,11 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
             }
             try {
                 manager.requestLocationUpdates(provider, UPDATE_MS, 0f, listener, Looper.getMainLooper())
-            } catch (revoked: SecurityException) {
+            } catch (
+                // A revoked permission is an answer of its own: Denied.
+                @Suppress("SwallowedException")
+                revoked: SecurityException
+            ) {
                 following = null
                 ended = true
                 trySend(LocationOutcome.Denied)
@@ -188,7 +200,7 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
             }
 
             @Deprecated("Deprecated in Java")
-            override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
             override fun onProviderEnabled(provider: String) = follow()
             override fun onProviderDisabled(provider: String) = follow()
         }
@@ -255,7 +267,7 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
 
                 // Abstract on API < 30 devices, so all callbacks are implemented explicitly.
                 @Deprecated("Deprecated in Java")
-                override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) = Unit
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) = Unit
                 override fun onProviderEnabled(provider: String) = Unit
                 override fun onProviderDisabled(provider: String) {
                     manager.removeUpdates(this)

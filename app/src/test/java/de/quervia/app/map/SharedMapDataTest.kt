@@ -40,5 +40,6 @@ internal fun sharedMapData(): String {
         layers
     )},\n\"poiKinds\":$kinds,\n" +
         "\"poiNight\":{\"ring\":\"$POI_NIGHT_RING\",\"disc\":\"$POI_NIGHT_DISC\",\"glyph\":\"$POI_NIGHT_GLYPH\"},\n" +
-        "\"stop\":{\"image\":\"$STOP_IMAGE\",\"disc\":\"$STOP_DISC\",\"glyph\":\"$STOP_GLYPH\",\"path\":\"$STOP_PATH\",\"size\":${STOP_SIZE_DP.toInt()}}\n}\n"
+        "\"stop\":{\"image\":\"$STOP_IMAGE\",\"disc\":\"$STOP_DISC\"," +
+        "\"glyph\":\"$STOP_GLYPH\",\"path\":\"$STOP_PATH\",\"size\":${STOP_SIZE_DP.toInt()}}\n}\n"
 }

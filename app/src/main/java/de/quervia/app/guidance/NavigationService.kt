@@ -1,5 +1,6 @@
 package de.quervia.app.guidance
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -90,6 +91,7 @@ class NavigationService : Service() {
         super.onDestroy()
     }
 
+    @SuppressLint("InlinedApi") // CATEGORY_NAVIGATION is a plain string; older Android ignores a category it does not know.
     private fun notification(navigation: Navigation): Notification {
         val now = now()
         val text = guidanceView(navigation, muted = false, notificationsOff = false, now.toInstant()).notification

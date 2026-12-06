@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
+import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -111,7 +112,7 @@ internal class DeviceGuidance(context: Context) : Guidance {
 
         // Google's engine switches a "local" voice to its server voice when the voice data is missing, unless told not to.
         @Suppress("DEPRECATION")
-        val OFFLINE_ONLY = android.os.Bundle().apply {
+        val OFFLINE_ONLY = Bundle().apply {
             putString(TextToSpeech.Engine.KEY_FEATURE_EMBEDDED_SYNTHESIS, "true")
             putString(TextToSpeech.Engine.KEY_FEATURE_NETWORK_SYNTHESIS, "false")
         }

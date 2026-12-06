@@ -225,7 +225,8 @@ internal fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLi
                     val screen = map.projection.toScreenLocation(LatLng(point.latitude(), point.longitude()))
                     val x = screen.x.toInt().coerceIn(0, bitmap.width - 1)
                     val y = screen.y.toInt().coerceIn(0, bitmap.height - 1)
-                    // For a failure message: where the middle was read and what lies 4 dp around it, to tell a misplaced read from a wrong colour.
+                    // For a failure message: where the middle was read and what lies 4 dp around it, to tell a misplaced read
+                    // from a wrong colour.
                     val step = (4 * activity.resources.displayMetrics.density).toInt()
                     fun at(dx: Int, dy: Int) =
                         hex(bitmap.getPixel((x + dx).coerceIn(0, bitmap.width - 1), (y + dy).coerceIn(0, bitmap.height - 1)))
@@ -422,8 +423,8 @@ internal fun ComposeTestRule.assertEndpointsLikeTheFields(
     fun likeTheFields(): Boolean {
         // A missing snapshot counts as "not yet": the wait is for a frame drawn by a still camera, a lasting gap still fails below.
         // A point on a tile border comes back once per tile, a few metres apart; it is still drawn once (seen across).
-        val drawn = drawnEndpoints(scenario, map)?.fold(emptyList<DrawnEndpoint>()) { kept, it ->
-            if (kept.any { other -> other.kind == it.kind && near(other.point, it.point) }) kept else kept + it
+        val drawn = drawnEndpoints(scenario, map)?.fold(emptyList<DrawnEndpoint>()) { kept, point ->
+            if (kept.any { other -> other.kind == point.kind && near(other.point, point.point) }) kept else kept + point
         }.also { last = it } ?: return false
         val starts = drawn.filter { it.kind == PointKind.START.key }
         val destinations = drawn.filter { it.kind == PointKind.DESTINATION.key }

@@ -26,7 +26,6 @@
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun DateRange.contains(date: LocalDate): Boolean</ID>
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun supported(rule: Rule): Boolean</ID>
-    <ID>CyclomaticComplexMethod:PlanningService.kt$HttpPlanningService$private suspend fun connections( start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access, regionalOnly: Boolean ): List&lt;TransitConnection&gt;</ID>
     <ID>CyclomaticComplexMethod:PlanningService.kt$internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException</ID>
     <ID>CyclomaticComplexMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
     <ID>CyclomaticComplexMethod:Transit.kt$internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
@@ -46,9 +45,6 @@
     <ID>CyclomaticComplexMethod:TripView.kt$@Composable private fun TripHead(connection: TransitConnection, day: Instant?, directionLines: Int)</ID>
     <ID>CyclomaticComplexMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>DestructuringDeclarationWithTooManyEntries:GatewayAnswersTest.kt$GatewayAnswersTest$val (walk, rented, ride, free) = connection.legs</ID>
-    <ID>ExplicitItLambdaParameter:BicycleFlowTest.kt${ kept, it -&gt; if (kept.any { other -&gt; other.kind == it.kind &amp;&amp; near(other.point, it.point) }) kept else kept + it }</ID>
-    <ID>ExplicitItLambdaParameter:ConnectionRows.kt${ index, it -&gt; if (pieces[index].leg == null) { WALK_MIN.roundToPx() } else { it.maxIntrinsicWidth( height ) } }</ID>
-    <ID>ExplicitItLambdaParameter:ConnectionRows.kt${ index, it -&gt; it.measure(Constraints.fixed(widths[index], height)) }</ID>
     <ID>LargeClass:TransitFlowTest.kt$TransitFlowTest</ID>
     <ID>LargeClass:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest</ID>
     <ID>LongMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsClearOfTheControls( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, points: List&lt;MapPoint&gt;, own: LocationOutcome.Fix? = null )</ID>
@@ -77,7 +73,6 @@
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>LongParameterList:Announcer.kt$Pace$( val defaultSpeed: Double, val maxSpeed: Double, val early: ClosedFloatingPointRange&lt;Double&gt;, val now: ClosedFloatingPointRange&lt;Double&gt;, val nowSeconds: Double, val thenWithin: Double, /** From this speed on a first heads-up comes at [farMeters]; null never. */ val farFrom: Double?, val farMeters: Double = 2000.0 )</ID>
     <ID>LongParameterList:NavigationSession.kt$NavigationSession$( private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), private val onStart: () -&gt; Unit = {}, private val guidance: () -&gt; Guidance = { SilentGuidance }, muted: Boolean = false, private val saveMuted: (Boolean) -&gt; Unit = {}, private val clock: () -&gt; Long = System::currentTimeMillis, /** Each route the navigation follows, the first and every replanned one; [onEnd] when it is over. */ private val onRoute: (BicycleRoute) -&gt; Unit = {}, private val onEnd: () -&gt; Unit = {} )</ID>
-    <ID>LongParameterList:PlanningService.kt$HttpPlanningService$( start: Endpoint, destination: Endpoint, time: java.time.ZonedDateTime, arriveBy: Boolean, access: Access, regionalOnly: Boolean )</ID>
     <ID>LongParameterList:RouteMap.kt$( map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover?, ring: Boolean, zoomFor: (fit: Double?) -&gt; Double )</ID>
     <ID>LongParameterList:RouteMap.kt$( map: MapLibreMap, width: Float, height: Float, density: Float, points: List&lt;MapPoint&gt;, cover: MapCover?, fillWhenSmall: Boolean = false )</ID>
     <ID>LongParameterList:RouteMap.kt$( screen: List&lt;Pair&lt;Float, Float&gt;&gt;, left: Float, top: Float, right: Float, bottom: Float, zoomedIn: Boolean, minShare: Float = FRAME_MIN_SHARE )</ID>
@@ -90,32 +85,6 @@
     <ID>LoopWithTooManyJumpStatements:RouteLink.kt$RouteLink$for</ID>
     <ID>LoopWithTooManyJumpStatements:TransitGuide.kt$TransitGuide$for</ID>
     <ID>MatchingDeclarationName:PoiSymbols.kt$PoiKind</ID>
-    <ID>MaxLineLength:AnnouncerTest.kt$AnnouncerTest$"Navigation gestartet. In 8 Kilometern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg."</ID>
-    <ID>MaxLineLength:BicycleFlowTest.kt$// For a failure message: where the middle was read and what lies 4 dp around it, to tell a misplaced read from a wrong colour.</ID>
-    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$ {</ID>
-    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"""{"maintenance": false, "realtime": true, "release": {"id": "r", "transitAttribution": "Fahrplandaten: gtfs.de", "timetable": {}}}"""</ID>
-    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"Das Ziel liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher Rad + ÖPNV planen kann. Ziel im Planungsgebiet suchen oder auf der Karte antippen."</ID>
-    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"Der Start liegt außerhalb des Gebiets Köln–Bonn, in dem der eigene Dienst bisher ÖPNV planen kann. Start im Planungsgebiet suchen oder auf der Karte antippen."</ID>
-    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$"Mit dem Rad direkt bist du schneller am Ziel (7 Min., 2,1 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen."</ID>
-    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$planningAreas</ID>
-    <ID>MaxLineLength:GatewayAnswersTest.kt$GatewayAnswersTest$steps</ID>
-    <ID>MaxLineLength:LocationSource.kt$LocationSource$/** The device's last position from the last [LAST_KNOWN_MS], without asking for a new one; only a hint, e.g. for nearby search results. */</ID>
-    <ID>MaxLineLength:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$// The accuracy goes before the start is cut, and a cut start ends in "…" right before " · ", with no gap (photo at 1.3).</ID>
-    <ID>MaxLineLength:NavigationFlowTest.kt$NavigationFlowTest$"Navigation gestartet. In 400 Metern rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg."</ID>
-    <ID>MaxLineLength:NavigationSession.kt$NavigationSession$*</ID>
-    <ID>MaxLineLength:OpeningHours.kt$*</ID>
-    <ID>MaxLineLength:PlannerViewModel.kt$PlannerViewModel$/** A new time keeps start and destination and asks only transit again; old connections disappear at once and a late answer is dropped. */</ID>
-    <ID>MaxLineLength:PlanningService.kt$PlanningService$/** As above; a service that knows stations is told which endpoint is one. [regionalOnly] leaves out what a Deutschlandticket does not cover. */</ID>
-    <ID>MaxLineLength:RouteLink.kt$RouteLink$/** The route of an opened [link], or null when it is no route link or names no valid destination; a broken start only drops the start. */</ID>
-    <ID>MaxLineLength:SharedMapDataTest.kt$"\"stop\":{\"image\":\"$STOP_IMAGE\",\"disc\":\"$STOP_DISC\",\"glyph\":\"$STOP_GLYPH\",\"path\":\"$STOP_PATH\",\"size\":${STOP_SIZE_DP.toInt()}}\n}\n"</ID>
-    <ID>MaxLineLength:Stops.kt$"""\s+(?:(?:Steig|Bussteig|Bstg\.?|Gleis|Bahnsteig|Platform)\s+\S+|[A-Z](?:\d{1,2}[a-z]?)?|\d{1,2}[a-z]?)(?:\s+(?:Ausstieg|Einstieg))?$"""</ID>
-    <ID>MaxLineLength:Stops.kt$*</ID>
-    <ID>MaxLineLength:Transit.kt$"Am $day gibt es $window Uhr wegen der Umstellung auf Winterzeit zweimal. Bitte eine Uhrzeit davor oder danach wählen, damit die Anfrage eindeutig ist."</ID>
-    <ID>MaxLineLength:TransitFlowTest.kt$TransitFlowTest$*</ID>
-    <ID>MaxLineLength:TransitGuide.kt$/** Where the current walk or bicycle ride leads: a rental bicycle, the station to leave it at, the stop of the next ride, or the destination. */</ID>
-    <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$"Mit dem Leihrad zur Station Zollstockgürtel/Höninger Weg. Rad dort zurückgeben, dann Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03."</ID>
-    <ID>MaxLineLength:TransitGuideTest.kt$TransitGuideTest$"Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:48. Zu Fuß zur Haltestelle Zollstockgürtel. Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03."</ID>
-    <ID>MaxLineLength:WorldStyle.kt$text-size</ID>
     <ID>NestedBlockDepth:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
     <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheHeaderShowsTheStartAndWhetherThePlaceIsOpenOnTwoLines()</ID>
     <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
@@ -171,11 +140,6 @@
     <ID>ReturnCount:TransitGuide.kt$TransitGuide$private fun problem(now: Instant): TransitProblem?</ID>
     <ID>ReturnCount:TransitGuideTest.kt$TransitGuideTest$private fun train(time: Instant, late: Long): MapPoint</ID>
     <ID>SpreadOperator:RouteMap.kt$( RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach), *layers.toTypedArray() )</ID>
-    <ID>SwallowedException:CarPlanner.kt$CarPlanner$other: Exception</ID>
-    <ID>SwallowedException:LocationSource.kt$AndroidLocationSource$revoked: SecurityException</ID>
-    <ID>TooGenericExceptionCaught:CarPlanner.kt$CarPlanner$other: Exception</ID>
-    <ID>TooGenericExceptionCaught:CarScreens.kt$SearchCarScreen$other: Exception</ID>
-    <ID>TooGenericExceptionCaught:NavigationSession.kt$NavigationSession$error: Exception</ID>
     <ID>TooManyFunctions:CarMap.kt$CarMap : SurfaceCallbackCarMapControls</ID>
     <ID>TooManyFunctions:CarTrip.kt$de.quervia.app.car.CarTrip.kt</ID>
     <ID>TooManyFunctions:ConnectionRows.kt$de.quervia.app.transit.ConnectionRows.kt</ID>
@@ -190,8 +154,5 @@
     <ID>TooManyFunctions:TransitGuidance.kt$de.quervia.app.guidance.TransitGuidance.kt</ID>
     <ID>TooManyFunctions:TransitGuide.kt$TransitGuide</ID>
     <ID>TooManyFunctions:TransitTimeline.kt$de.quervia.app.transit.TransitTimeline.kt</ID>
-    <ID>UnusedParameter:TransitGuide.kt$TransitGuide$i: Int</ID>
-    <ID>VariableNaming:NavigationSessionTest.kt$NavigationSessionTest$val brühl = MapPoint(50.8290, 6.9050)</ID>
-    <ID>VariableNaming:NavigationSessionTest.kt$NavigationSessionTest$val köln = MapPoint(50.9430, 6.9590)</ID>
   </CurrentIssues>
 </SmellBaseline>

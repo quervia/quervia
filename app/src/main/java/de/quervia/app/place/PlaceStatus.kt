@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import java.time.Instant
 import java.time.ZonedDateTime
 
@@ -34,7 +34,7 @@ internal class HeaderPlace(val arrival: Instant?, val open: () -> Unit)
  */
 @Composable
 internal fun DestinationPlaceLine(destination: Endpoint, now: ZonedDateTime, arrival: Instant?, band: Boolean, open: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val status = placeStatus(destination, now, arrival)
     // As a band of its own under the map, or across as a line in the panel, which brings its own sides.
     val line = @Composable {
@@ -50,9 +50,9 @@ internal fun DestinationPlaceLine(destination: Endpoint, now: ZonedDateTime, arr
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                status?.let { PlaceStatusText(it, OpenMaps.type.bodySmall) }
+                status?.let { PlaceStatusText(it, Quervia.type.bodySmall) }
             }
-            Text("Ort ansehen", style = OpenMaps.type.bodySmall, color = colors.muted)
+            Text("Ort ansehen", style = Quervia.type.bodySmall, color = colors.muted)
             Icon(Glyphs.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.padding(start = 2.dp).size(18.dp))
         }
     }
@@ -93,7 +93,7 @@ internal fun placeStatus(destination: Endpoint, now: ZonedDateTime, arrival: Ins
 
 @Composable
 internal fun PlaceStatusText(status: PlaceStatus, style: TextStyle, maxLines: Int = Int.MAX_VALUE, short: Boolean = false) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // In short the text stays whole and unbroken; TalkBack still hears the whole note.
     val wrap = !short
     when (status) {
@@ -136,5 +136,5 @@ internal fun PlaceStatusText(status: PlaceStatus, style: TextStyle, maxLines: In
 internal fun ArrivalNote(destination: Endpoint?, arrival: Instant) {
     val hours = destination?.hours ?: return
     val note = remember(hours, arrival) { arrivalNote(OpeningHours.parse(hours), arrival.atZone(PlanningZone).toLocalDateTime()) } ?: return
-    Text(note, style = OpenMaps.type.note, color = OpenMaps.colors.warn, modifier = Modifier.padding(top = 8.dp).testTag("arrivalNote"))
+    Text(note, style = Quervia.type.note, color = Quervia.colors.warn, modifier = Modifier.padding(top = 8.dp).testTag("arrivalNote"))
 }

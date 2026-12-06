@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.distanceLabel
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import java.time.Instant
 import kotlin.math.roundToInt
 
@@ -51,7 +51,7 @@ private val BAND_GAP = 3.dp
 /** A walk is at least a few dots wide, so even a short one reads as walking. */
 private val WALK_MIN = 10.dp
 
-private val PunctualityStyle = OpenMaps.type.bodySmall.copy(fontWeight = FontWeight.Bold)
+private val PunctualityStyle = Quervia.type.bodySmall.copy(fontWeight = FontWeight.Bold)
 
 /**
  * The fixed column for "pünktlich" or "+12 Min.": measured in the row's own type, so it grows with the font. A width in sp would not:
@@ -92,7 +92,7 @@ internal fun ConnectionRow(
     noteTag: String? = null,
     open: () -> Unit
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Column(Modifier.fillMaxWidth().background(if (shown) colors.track else Color.Transparent)) {
         HorizontalDivider(color = colors.line)
         Column(
@@ -106,7 +106,7 @@ internal fun ConnectionRow(
                 Text(
                     times,
                     fontWeight = FontWeight.Bold,
-                    style = OpenMaps.type.time,
+                    style = Quervia.type.time,
                     textDecoration = struck,
                     modifier = Modifier.weight(1f)
                         .then(if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier)
@@ -115,7 +115,7 @@ internal fun ConnectionRow(
                 Text(
                     duration,
                     fontWeight = FontWeight.SemiBold,
-                    style = OpenMaps.type.bodySmall,
+                    style = Quervia.type.bodySmall,
                     textDecoration = struck,
                     textAlign = TextAlign.End,
                     modifier = Modifier.padding(start = 12.dp).testTag("connectionDuration")
@@ -142,7 +142,7 @@ internal fun ConnectionRow(
             note?.let {
                 Text(
                     it,
-                    style = OpenMaps.type.note,
+                    style = Quervia.type.note,
                     color = colors.muted,
                     modifier = Modifier.padding(top = 6.dp).then(noteTag?.let { tag -> Modifier.testTag(tag) } ?: Modifier)
                 )
@@ -154,12 +154,12 @@ internal fun ConnectionRow(
 /** What runs worse than planned: the cancelled rides, else a transfer the live times endanger; the same in the list and the trip. */
 @Composable
 internal fun ConnectionWarnings(connection: TransitConnection) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     if (connection.cancelled) {
         connection.liveSummary()?.let { gone ->
             Text(
                 gone,
-                style = OpenMaps.type.note,
+                style = Quervia.type.note,
                 fontWeight = FontWeight.Bold,
                 color = colors.warn,
                 modifier = Modifier.padding(top = 6.dp).testTag("cancelledRides")
@@ -169,7 +169,7 @@ internal fun ConnectionWarnings(connection: TransitConnection) {
     connection.endangeredConnection()?.takeIf { !connection.cancelled }?.let { ride ->
         Text(
             "Anschluss an ${ride.lineLabel} ist laut Live-Daten gefährdet.",
-            style = OpenMaps.type.note,
+            style = Quervia.type.note,
             fontWeight = FontWeight.Bold,
             color = colors.transfer,
             modifier = Modifier.padding(top = 6.dp).testTag("endangeredConnection")
@@ -183,7 +183,7 @@ internal fun ConnectionWarnings(connection: TransitConnection) {
  */
 @Composable
 internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = colors.line)
         Column(
@@ -193,19 +193,19 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
                     text,
-                    style = OpenMaps.type.time,
+                    style = Quervia.type.time,
                     color = colors.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 // Only for the height; nothing to read out.
-                Text("", style = OpenMaps.type.bodySmall, modifier = Modifier.clearAndSetSemantics {})
+                Text("", style = Quervia.type.bodySmall, modifier = Modifier.clearAndSetSemantics {})
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
                     BandPillFrame(colors.line, null, Modifier.fillMaxWidth(.6f)) {
-                        Text("", style = OpenMaps.type.lineNumber, modifier = Modifier.clearAndSetSemantics {})
+                        Text("", style = Quervia.type.lineNumber, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }
                 if (liveColumn) {
@@ -237,7 +237,7 @@ internal fun LineBand(
     gone: Int? = null,
     goneText: String? = null
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val pieces = remember(connection) { connection.bandPieces() }
     Layout(
         content = {
@@ -313,7 +313,7 @@ private val HERE_DOT = 16.dp
  */
 @Composable
 internal fun LinePill(leg: TransitLeg, modifier: Modifier = Modifier, gone: Boolean = false) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // A ride gone for sure during guidance looks as a cancelled one in the list.
     val struck = leg.cancelled || gone
     if (leg.cycling) {
@@ -348,7 +348,7 @@ private fun BandPill(label: String, background: Color, content: Color, edge: Col
         Text(
             label,
             color = content,
-            style = OpenMaps.type.lineNumber,
+            style = Quervia.type.lineNumber,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Clip,

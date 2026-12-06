@@ -37,9 +37,9 @@ internal fun landscape() = androidx.compose.ui.platform.LocalConfiguration.curre
 /** A surface fixed to the screen's edge: a hairline separates it from what lies above, no shadow. */
 @Composable
 internal fun BottomBar(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), color = OpenMaps.colors.surface, contentColor = OpenMaps.colors.text) {
+    Surface(Modifier.fillMaxWidth(), color = Quervia.colors.surface, contentColor = Quervia.colors.text) {
         Column {
-            HorizontalDivider(color = OpenMaps.colors.line)
+            HorizontalDivider(color = Quervia.colors.line)
             content()
         }
     }
@@ -66,15 +66,15 @@ internal fun Panel(modifier: Modifier = Modifier, content: @Composable () -> Uni
     Surface(
         modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        color = OpenMaps.colors.surface,
-        border = BorderStroke(1.dp, OpenMaps.colors.edge),
+        color = Quervia.colors.surface,
+        border = BorderStroke(1.dp, Quervia.colors.edge),
         content = content
     )
 }
 
 @Composable
 internal fun QuickChip(label: String, glyph: ImageVector, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -89,14 +89,14 @@ internal fun QuickChip(label: String, glyph: ImageVector, tag: String, enabled: 
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(glyph, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-            Text(label, style = OpenMaps.type.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, color = colors.text)
+            Text(label, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, color = colors.text)
         }
     }
 }
 
 @Composable
 internal fun FavoriteButton(favorite: Boolean, toggle: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     IconButton(
         onClick = toggle,
         modifier = Modifier.testTag("toggleFavorite")

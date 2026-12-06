@@ -23,14 +23,14 @@ import de.quervia.app.transit.asColor
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 
 /** The head's colours: in a vehicle its line's, with a fine edge below a very light one; else the ink banner. */
 private class HeadTint(val background: Color, val content: Color, val edged: Boolean)
 
 @Composable
 private fun headTint(head: GuidanceTop): HeadTint {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val line = (head as? GuidanceTop.Stage)?.ride?.lineColors()
     return HeadTint(
         background = line?.background?.asColor() ?: colors.banner,
@@ -45,7 +45,7 @@ private fun headTint(head: GuidanceTop): HeadTint {
  */
 @Composable
 internal fun StatusBarSymbols(head: GuidanceTop, wide: Boolean) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val view = LocalView.current
     val bars = remember(view) { (view.context as? Activity)?.window?.let { WindowCompat.getInsetsController(it, view) } }
     val barsBefore = remember(bars) { bars?.isAppearanceLightStatusBars }
@@ -72,13 +72,13 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
                     .padding(start = 16.dp + guidance.startInset(), end = 16.dp, top = 12.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val normal = OpenMaps.type.display.copy(fontWeight = FontWeight.Bold)
-                val largerStyle = OpenMaps.type.displayWide.copy(fontWeight = FontWeight.Bold)
+                val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
+                val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
                 HeadMain(head, if (larger) listOf(largerStyle, normal) else listOf(normal))
                 HeadLine(head)
             }
         }
-        if (tint.edged) HorizontalDivider(color = OpenMaps.colors.edge)
+        if (tint.edged) HorizontalDivider(color = Quervia.colors.edge)
     }
 }
 
@@ -133,14 +133,14 @@ private fun HeadLine(head: GuidanceTop) {
         is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 head.ride?.let { HeadPill(it) }
-                Text(head.line, style = OpenMaps.type.time, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("maneuverText"))
+                Text(head.line, style = Quervia.type.time, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("maneuverText"))
             }
         }
         GuidanceTop.Waiting -> Unit
-        is GuidanceTop.Arrived -> head.destination?.let { Text(it, style = OpenMaps.type.time, fontWeight = FontWeight.Medium) }
+        is GuidanceTop.Arrived -> head.destination?.let { Text(it, style = Quervia.type.time, fontWeight = FontWeight.Medium) }
         is GuidanceTop.Step -> Text(
             head.instruction,
-            style = OpenMaps.type.time,
+            style = Quervia.type.time,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.testTag("maneuverText")
         )
@@ -173,9 +173,9 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
         }
     } else if (then != null) {
         GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
-            Text("Dann", style = OpenMaps.type.body, fontWeight = FontWeight.Medium)
+            Text("Dann", style = Quervia.type.body, fontWeight = FontWeight.Medium)
             Icon(Glyphs.turn(then.turn), contentDescription = then.instruction, modifier = Modifier.size(20.dp))
-            Text(then.after, style = OpenMaps.type.body, fontWeight = FontWeight.Medium)
+            Text(then.after, style = Quervia.type.body, fontWeight = FontWeight.Medium)
         }
     }
     if (guidance.guide.notificationsOff) {
@@ -183,7 +183,7 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
             Text(
                 "Benachrichtigungen sind aus: Die Navigation läuft auch bei ausgeschaltetem Bildschirm weiter, " +
                     "zeigt sich dann aber nicht in der Statusleiste.",
-                style = OpenMaps.type.bodySmall,
+                style = Quervia.type.bodySmall,
                 modifier = Modifier.testTag("notificationsOff")
             )
         }
@@ -199,9 +199,9 @@ private fun WarningRow(text: String, tag: String) {
     GuidanceRow {
         Text(
             text,
-            style = OpenMaps.type.bodySmall,
+            style = Quervia.type.bodySmall,
             fontWeight = FontWeight.SemiBold,
-            color = OpenMaps.colors.warn,
+            color = Quervia.colors.warn,
             modifier = Modifier.testTag(tag)
         )
     }

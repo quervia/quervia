@@ -23,7 +23,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.bandPieceOfLegs
 import de.quervia.app.transit.bandSpot
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 
 /**
@@ -32,7 +32,7 @@ import de.quervia.app.ui.inControl
  */
 @Composable
 internal fun FootBar(guidance: GuidanceScreen, band: Boolean) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val layout = guidance.layout
     val connection = guidance.navigation.connection
     val transit = guidance.navigation.transit
@@ -94,23 +94,23 @@ private fun FootRow(guidance: GuidanceScreen) {
  */
 @Composable
 private fun FootArrival(foot: GuidanceFoot) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     if (foot.arrival == null) {
         Column(Modifier.testTag("navigationArrival").clearAndSetSemantics { contentDescription = foot.arrivalSpoken }) {
             listOf("Ankunft", "offen").forEach {
-                Text(it, style = OpenMaps.type.time, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, color = colors.muted)
+                Text(it, style = Quervia.type.time, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp, color = colors.muted)
             }
         }
     } else {
         Column {
             Text(
                 foot.arrivalText!!,
-                style = OpenMaps.type.headline,
+                style = Quervia.type.headline,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken }
             )
             foot.remaining?.let {
-                Text(it, style = OpenMaps.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("navigationRemaining"))
+                Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("navigationRemaining"))
             }
         }
     }
@@ -119,7 +119,7 @@ private fun FootArrival(foot: GuidanceFoot) {
 /** Four controls fit beside the time of arrival on a usual phone at 48 dp each, 8 dp apart; else they wrap below it. */
 @Composable
 private fun FootControls(guidance: GuidanceScreen) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val foot = guidance.guide.foot
     val actions = guidance.actions
     // While a message stands with its own way to search again, the foot leaves out its own: the action once, and across arrival
@@ -146,7 +146,7 @@ private fun FootControls(guidance: GuidanceScreen) {
             contentPadding = PaddingValues(horizontal = if (guidance.wide) 10.dp else 18.dp),
             modifier = Modifier.height(48.dp).testTag("stopNavigation")
         ) {
-            Text(foot.finish, style = OpenMaps.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text)
+            Text(foot.finish, style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text)
         }
     }
 }
@@ -154,7 +154,7 @@ private fun FootControls(guidance: GuidanceScreen) {
 /** Opens and closes the course of the connection. */
 @Composable
 private fun TimelineButton(layout: GuidanceLayout) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val open = layout.timelineOpen
     OutlinedIconButton(
         onClick = { layout.timelineOpen = !layout.timelineOpen },
@@ -171,7 +171,7 @@ private fun TimelineButton(layout: GuidanceLayout) {
 
 @Composable
 private fun MuteButton(session: NavigationSession) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val muted by session.muted.collectAsStateWithLifecycle()
     OutlinedIconButton(
         onClick = session::toggleMute,

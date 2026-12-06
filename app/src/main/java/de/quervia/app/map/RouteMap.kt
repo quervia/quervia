@@ -26,8 +26,8 @@ import de.quervia.app.transit.GONE_ALPHA
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.label
 import de.quervia.app.transit.mapStops
-import de.quervia.app.ui.OpenMaps
 import de.quervia.app.ui.Palette
+import de.quervia.app.ui.Quervia
 import kotlin.math.pow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -112,7 +112,7 @@ internal fun RouteMap(
     // The place view's point the map was last moved to, so a recreated map does not move to it again.
     var shownPlace by rememberSaveable(key = "$saveKey.shownPlace") { mutableStateOf<String?>(null) }
     val density = LocalDensity.current.density
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val accent = String.format("#%06x", colors.accent.toArgb() and 0xffffff)
     val casing = String.format("#%06x", colors.surface.toArgb() and 0xffffff)
     val themedStyle = remember(styleJson, colors.dark) { if (colors.dark) darkMapStyle(styleJson) else styleJson }

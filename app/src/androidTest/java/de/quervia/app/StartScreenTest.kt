@@ -32,14 +32,14 @@ class StartScreenTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
     }
 
     @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
     }
 
-    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
 
     @Before fun setUp() {

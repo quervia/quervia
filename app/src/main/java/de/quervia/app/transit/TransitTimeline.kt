@@ -55,8 +55,8 @@ import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.goal
 import de.quervia.app.guidance.lineOf
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
 import de.quervia.app.ui.Palette
+import de.quervia.app.ui.Quervia
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
@@ -144,11 +144,11 @@ private val ROW_BOTTOM = 8.dp
  * its lines close: without Material's line height style the space above the first and below the last line is trimmed, so a row is
  * as high as before the steps.
  */
-private val StopStyle = OpenMaps.type.title.copy(lineHeight = 22.sp, lineHeightStyle = null)
+private val StopStyle = Quervia.type.title.copy(lineHeight = 22.sp, lineHeightStyle = null)
 private val StopTimeStyle = StopStyle.copy(fontWeight = FontWeight.SemiBold)
 
 /** The type of the stops passed on the way and of the other lines, set as close. */
-private val SmallStyle = OpenMaps.type.bodySmall.copy(lineHeight = 20.sp, lineHeightStyle = null)
+private val SmallStyle = Quervia.type.bodySmall.copy(lineHeight = 20.sp, lineHeightStyle = null)
 
 /**
  * The column of the times, measured in its own type so that it grows with the font (non-linear font scaling would leave an sp width
@@ -196,7 +196,7 @@ private fun LegRows(
     here: TimelineHere?,
     behind: Boolean
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val leg = connection.legs[index]
     val day = connection.departure
     val now = times?.getOrNull(index)
@@ -342,7 +342,7 @@ private fun LegRows(
  */
 @Composable
 private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb: String, place: String, live: Boolean, cancelled: Boolean) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val late = delay?.takeIf {
         !cancelled
     }?.let { seconds -> delayLabel(seconds)?.let { label -> label to clock(time.minusSeconds(seconds), day) } }
@@ -410,7 +410,7 @@ private fun BandRow(
     time: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val density = LocalDensity.current
     val nodeAt = with(density) { ROW_TOP.toPx() + center.toPx() }
     Row(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -504,7 +504,7 @@ private fun DrawScope.drawStretch(stretch: RailStretch, from: Float, to: Float, 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HereMarker(here: TimelineHere) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val bringIntoView = remember { BringIntoViewRequester() }
     LaunchedEffect(Unit) { bringIntoView.bringIntoView() }
     Row(
@@ -517,7 +517,7 @@ private fun HereMarker(here: TimelineHere) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(Modifier.size(12.dp).background(colors.onAccent, CircleShape).padding(2.dp).background(colors.accent, CircleShape))
-        Text(here.text, color = colors.onAccent, style = OpenMaps.type.bodySmall, fontWeight = FontWeight.Bold)
+        Text(here.text, color = colors.onAccent, style = Quervia.type.bodySmall, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -527,7 +527,7 @@ private fun HereMarker(here: TimelineHere) {
  */
 @Composable
 private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>?, day: Instant, here: TimelineHere?, behind: Boolean) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val riding = here?.beforeStop
     val rail = Rail(ride)
     if (leg.stops.isEmpty()) {
@@ -583,7 +583,7 @@ private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>
 /** A ride with a rental bicycle: where to pick it up and leave it, and the operator's own page or app to rent it. */
 @Composable
 private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: TimelineHere?, rail: Rail) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val uri = androidx.compose.ui.platform.LocalUriHandler.current
     val to = rental.dropOff?.let { " zur Station $it" } ?: leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
     BandRow(rail, railTag = "streetRail") {

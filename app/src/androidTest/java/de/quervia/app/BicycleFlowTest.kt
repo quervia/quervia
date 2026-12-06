@@ -49,15 +49,15 @@ class BicycleFlowTest {
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
 
     @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
     }
 
     @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
     }
 
     @Test fun chooseTwoMapPointsAndReadBicycleRoute() {
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = emptyList<Place>()
@@ -116,7 +116,7 @@ class BicycleFlowTest {
         // Public places; the start in Bonn lies at the lower edge of the framed route, where the attribution is.
         val bonn = Place("Bonn Hauptbahnhof", "Bonn", "Bahnhof", MapPoint(50.7320, 7.0972))
         val zoo = Place("Kölner Zoo", "Riehl, Köln", "Zoo", MapPoint(50.9588, 6.9773))
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = if (query.startsWith("Bonn")) listOf(bonn) else listOf(zoo)

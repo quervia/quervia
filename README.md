@@ -37,7 +37,7 @@ backend runs on its own; see [backend/README.md](backend/README.md).
 ```sh
 ./gradlew assembleDebug                                   # talks to http://127.0.0.1:18750
 adb reverse tcp:18750 tcp:18750                           # a backend on your machine, reached from a device or emulator
-./gradlew assembleRelease -PopenMapsEndpoint=https://api.example.org
+./gradlew assembleRelease -PquerviaEndpoint=https://api.example.org
 ```
 
 The endpoint can also be changed in the app. Release builds are signed with the key named in a `keystore.properties`

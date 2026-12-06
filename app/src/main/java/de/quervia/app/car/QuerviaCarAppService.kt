@@ -16,7 +16,7 @@ import androidx.core.graphics.drawable.IconCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
-import de.quervia.app.OpenMapsApplication
+import de.quervia.app.QuerviaApplication
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.transit.clock
 import kotlinx.coroutines.flow.combine
@@ -45,7 +45,7 @@ internal class QuerviaCarSession : Session() {
     private var clock: () -> java.time.ZonedDateTime = { java.time.ZonedDateTime.now() }
 
     override fun onCreateScreen(intent: Intent): Screen {
-        val app = carContext.applicationContext as OpenMapsApplication
+        val app = carContext.applicationContext as QuerviaApplication
         val session = app.navigation
         val clock = app.clock().also { this.clock = it }
         val planner =

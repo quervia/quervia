@@ -52,7 +52,7 @@ docker compose -f backend/compose.proxy.yaml --env-file backend/proxy.env up -d
 ```
 
 The proxy serves the API on `OPEN_MAPS_HOST`, the website on `OPEN_MAPS_WEB_HOST` with the API under `/api/`, and gets
-certificates from Let's Encrypt. Build the app with `-PopenMapsEndpoint=https://<OPEN_MAPS_HOST>`.
+certificates from Let's Encrypt. Build the app with `-PquerviaEndpoint=https://<OPEN_MAPS_HOST>`.
 
 ## More
 

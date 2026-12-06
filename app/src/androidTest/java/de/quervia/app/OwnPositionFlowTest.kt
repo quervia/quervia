@@ -48,7 +48,7 @@ import org.maplibre.android.maps.MapView
 class OwnPositionFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val neumarkt = MapPoint(50.9359, 6.9476)
     private val fixes = Channel<LocationOutcome>(Channel.UNLIMITED)
     private val listening = AtomicInteger()

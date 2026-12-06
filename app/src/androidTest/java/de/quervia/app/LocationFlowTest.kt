@@ -30,7 +30,7 @@ import org.junit.runner.RunWith
 class LocationFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
 
     // Public point in front of Köln Hauptbahnhof.
     private val cologneStation = MapPoint(50.9430, 6.9585)

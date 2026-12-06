@@ -63,7 +63,7 @@ import org.maplibre.android.maps.MapView
 class NavigationFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val start = Place("Gottesweg", "Zollstock, Köln", "Straße", MapPoint(50.9300, 6.9300))
     private val end = Place("Venloer Straße", "Ehrenfeld, Köln", "Straße", MapPoint(50.9345, 6.9343))
     private val corner = MapPoint(50.9345, 6.9300)

@@ -22,7 +22,7 @@ import de.quervia.app.transit.TransitTime
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.kind
 import de.quervia.app.transit.planned
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import java.time.Instant
 import java.time.LocalDate
@@ -36,7 +36,7 @@ internal fun EndpointDialog(current: String, onDismiss: () -> Unit, onSave: (Str
     var error by rememberSaveable { mutableStateOf(false) }
     AlertDialog(onDismissRequest = onDismiss, title = { Text("Eigener Dienstendpunkt") }, text = {
         Column {
-            Text(endpointHint(BuildConfig.DEBUG), style = OpenMaps.type.note.inControl(), modifier = Modifier.testTag("endpointHint"))
+            Text(endpointHint(BuildConfig.DEBUG), style = Quervia.type.note.inControl(), modifier = Modifier.testTag("endpointHint"))
             OutlinedTextField(value, {
                 value = it
                 error = false
@@ -85,8 +85,8 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
             if (kind == TimeKind.NOW) {
                 Text(
                     "Plant ab der aktuellen Uhrzeit (Ortszeit Europe/Berlin).",
-                    style = OpenMaps.type.note.inControl(),
-                    color = OpenMaps.colors.muted
+                    style = Quervia.type.note.inControl(),
+                    color = Quervia.colors.muted
                 )
             } else {
                 DateAndTime(today, date, choose, pick = { pickDate = true }, time)
@@ -125,8 +125,8 @@ private fun DateAndTime(today: LocalDate, date: LocalDate, choose: (LocalDate) -
     TimeInput(time, Modifier.testTag("timeInput"))
     Text(
         "Sollfahrplan: Verbindungen gibt es nur im geladenen Fahrplanzeitraum.",
-        style = OpenMaps.type.label.inControl(),
-        color = OpenMaps.colors.muted
+        style = Quervia.type.label.inControl(),
+        color = Quervia.colors.muted
     )
 }
 

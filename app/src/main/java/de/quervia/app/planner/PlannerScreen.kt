@@ -24,7 +24,7 @@ import de.quervia.app.place.PlaceSheet
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.TripBar
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.QuickChip
 import de.quervia.app.ui.wideWindow
 import java.time.Instant
@@ -290,7 +290,7 @@ private fun StartSearchBar(
     caption: String? = null,
     shown: String? = null
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(Modifier.fillMaxWidth().testTag("startSearchBar"), color = colors.surface, contentColor = colors.text) {
         Column {
             Row(

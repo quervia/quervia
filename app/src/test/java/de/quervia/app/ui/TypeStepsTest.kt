@@ -18,7 +18,7 @@ class TypeStepsTest {
     private val sources = File("src/main/java").walkTopDown().filter { it.extension == "kt" && it.name != "Theme.kt" }.toList()
 
     @Test fun theStepsHaveTheSizesOfTheDesign() {
-        val steps = OpenMaps.type
+        val steps = Quervia.type
         assertEquals(
             listOf(36.sp, 45.sp, 28.sp, 24.sp, 22.sp, 18.sp, 16.sp, 15.sp, 14.sp, 13.sp, 12.sp, 13.sp, 14.sp),
             listOf(
@@ -29,7 +29,7 @@ class TypeStepsTest {
     }
 
     @Test fun everyStepIsSetInTheAppsTypeWithTabularFigures() {
-        val steps = OpenMaps.type
+        val steps = Quervia.type
         listOf(
             steps.display, steps.displayWide, steps.headline, steps.headlineSmall, steps.placeName, steps.time, steps.title, steps.body,
             steps.bodySmall, steps.note, steps.label

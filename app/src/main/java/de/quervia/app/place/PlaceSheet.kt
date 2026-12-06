@@ -30,7 +30,7 @@ import de.quervia.app.transit.kind
 import de.quervia.app.transit.planned
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -52,7 +52,7 @@ internal fun PlaceSheet(
     column: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val place = view.place
     val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.6f).dp
     // Across, the sheet becomes the column beside the map: it takes the column's height, with the buttons fixed at its foot.
@@ -90,7 +90,7 @@ internal fun PlaceSheet(
 
 @Composable
 private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val hours = remember(text) { OpeningHours.parse(text) }
     val state = hours?.stateAt(now)
     Row(verticalAlignment = Alignment.Top) {
@@ -106,7 +106,7 @@ private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
                     ) <= CLOSING_SOON_MINUTES
                 Text(
                     openStateText(state, now),
-                    style = OpenMaps.type.body,
+                    style = Quervia.type.body,
                     fontWeight = FontWeight.SemiBold,
                     color = if (state is OpenState.Open && !soon) colors.live else colors.warn,
                     modifier = Modifier.testTag("openState")
@@ -119,25 +119,25 @@ private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
                         val weight = if (day.today) FontWeight.SemiBold else FontWeight.Normal
                         Text(
                             day.days,
-                            style = OpenMaps.type.note,
+                            style = Quervia.type.note,
                             fontWeight = weight,
                             color = colors.text,
                             modifier = Modifier.width(72.dp)
                         )
-                        Text(day.text, style = OpenMaps.type.note, fontWeight = weight, color = colors.text)
+                        Text(day.text, style = Quervia.type.note, fontWeight = weight, color = colors.text)
                     }
                 }
                 if (hours.mentionsHolidays) {
                     Text(
                         "An Feiertagen einzelner Bundesländer kann es abweichen.",
-                        style = OpenMaps.type.label,
+                        style = Quervia.type.label,
                         color = colors.muted,
                         modifier = Modifier.padding(top = 4.dp)
                     )
                 }
             } else {
-                Text("Öffnungszeiten", style = OpenMaps.type.note, fontWeight = FontWeight.SemiBold, color = colors.text)
-                Text(text, style = OpenMaps.type.note, color = colors.text, modifier = Modifier.testTag("openingHoursText"))
+                Text("Öffnungszeiten", style = Quervia.type.note, fontWeight = FontWeight.SemiBold, color = colors.text)
+                Text(text, style = Quervia.type.note, color = colors.text, modifier = Modifier.testTag("openingHoursText"))
             }
         }
     }
@@ -145,35 +145,35 @@ private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
 
 @Composable
 private fun DetailRow(glyph: ImageVector, text: String, tag: String) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(glyph, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(text, style = OpenMaps.type.bodySmall, color = colors.text, modifier = Modifier.testTag(tag))
+        Text(text, style = Quervia.type.bodySmall, color = colors.text, modifier = Modifier.testTag(tag))
     }
 }
 
 @Composable
 private fun DetailLink(glyph: ImageVector, text: String, tag: String, label: String, open: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable(onClickLabel = label, onClick = open).testTag(tag),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(glyph, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
-        Text(text, style = OpenMaps.type.bodySmall, color = colors.accent, fontWeight = FontWeight.SemiBold)
+        Text(text, style = Quervia.type.bodySmall, color = colors.accent, fontWeight = FontWeight.SemiBold)
     }
 }
 
 /** Name, then kind, place and distance in one muted line. */
 @Composable
 private fun PlaceTitle(place: Place, here: MapPoint?) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Text(
         place.name,
         fontWeight = FontWeight.Bold,
-        style = OpenMaps.type.placeName,
+        style = Quervia.type.placeName,
         color = colors.text,
         modifier = Modifier.testTag("placeName").semantics { heading() }
     )
@@ -184,7 +184,7 @@ private fun PlaceTitle(place: Place, here: MapPoint?) {
             kind?.let {
                 Text(
                     it,
-                    style = OpenMaps.type.note,
+                    style = Quervia.type.note,
                     color = colors.muted,
                     modifier = Modifier.weight(1f, fill = false).testTag("placeKind")
                 )
@@ -192,7 +192,7 @@ private fun PlaceTitle(place: Place, here: MapPoint?) {
             distance?.let {
                 Text(
                     if (kind != null) " · $it" else it,
-                    style = OpenMaps.type.note,
+                    style = Quervia.type.note,
                     color = colors.muted,
                     modifier = Modifier.testTag("placeDistance")
                 )
@@ -204,14 +204,14 @@ private fun PlaceTitle(place: Place, here: MapPoint?) {
 /** Opening hours, wheelchair access, phone and website as far as OSM has them, and where they come from. */
 @Composable
 private fun PlaceFacts(view: PlaceView, now: ZonedDateTime) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val details = view.place.details
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (view.loading) {
             LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.track)
             Text(
                 "Angaben werden geladen …",
-                style = OpenMaps.type.note,
+                style = Quervia.type.note,
                 color = colors.muted,
                 modifier = Modifier.testTag("placeLoading")
             )
@@ -225,7 +225,7 @@ private fun PlaceFacts(view: PlaceView, now: ZonedDateTime) {
                 } else {
                     "Angaben laut OpenStreetMap, ohne Gewähr."
                 },
-                style = OpenMaps.type.label,
+                style = Quervia.type.label,
                 color = colors.muted,
                 modifier = Modifier.testTag("placeSource")
             )
@@ -271,7 +271,7 @@ private fun ContactRows(details: PlaceDetails) {
 /** "Route hierhin" (from the planning "Zurück zur Route", for the start "Als Start wählen") and the star. */
 @Composable
 private fun PlaceActions(view: PlaceView, favorite: Boolean, use: () -> Unit, toggleFavorite: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -289,7 +289,7 @@ private fun PlaceActions(view: PlaceView, favorite: Boolean, use: () -> Unit, to
                     view.target == PointSelection.START -> "Als Start wählen"
                     else -> "Route hierhin"
                 },
-                style = OpenMaps.type.title.inControl(),
+                style = Quervia.type.title.inControl(),
                 fontWeight = FontWeight.SemiBold
             )
         }

@@ -69,11 +69,11 @@ class WorldMapTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
     }
 
     @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
     }
 
     private val labelLayers =
@@ -175,7 +175,7 @@ class WorldMapTest {
      */
     @Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("worldTiles") == "true")
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         // Public places, no personal position.
         val neumarkt = MapPoint(50.9359, 6.9476)
         val bonn = Place("Bonn Hauptbahnhof", "Bonn", "Bahnhof", MapPoint(50.7320, 7.0972))
@@ -305,7 +305,7 @@ class WorldMapTest {
      */
     @Test fun fountainsComeLateInGreyAndABusStationIsOneStop() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("worldTiles") == "true")
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         // Public places, no personal position.
         val neumarkt = MapPoint(50.9359, 6.9476)
         val fix = LocationOutcome.Fix(neumarkt, 10f, false)

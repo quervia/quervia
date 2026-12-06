@@ -329,7 +329,7 @@ Die Karte bleibt nahe an einem Grau (`WorldStyle.kt`): Grund wie `ground`, Gebä
 
 **Die Zustand-neben-Linie-Regel.** Auf einer Linienfarbe gibt es kein Rot: Dort wäre es nur eine weitere Linienfarbe. Im farbigen Kopf steht eine Verspätung fett, nicht rot. Rot, Bernstein und Grün stehen auf der Fläche, in einer eigenen Zeile.
 
-**Die Zwei-Designs-Regel.** Jede Rolle hat ein helles und ein dunkles Gegenstück. Farben kommen nur über die Palette (`OpenMaps.colors` in der App, `var(--…)` im Web), nie als fester Wert im Bauteil. Ausnahmen sind die Linienfarben aus den Daten und das Haltestellen-H.
+**Die Zwei-Designs-Regel.** Jede Rolle hat ein helles und ein dunkles Gegenstück. Farben kommen nur über die Palette (`Quervia.colors` in der App, `var(--…)` im Web), nie als fester Wert im Bauteil. Ausnahmen sind die Linienfarben aus den Daten und das Haltestellen-H.
 
 ## Typography
 
@@ -341,7 +341,7 @@ Die Karte bleibt nahe an einem Grau (`WorldStyle.kt`): Grund wie `ground`, Gebä
 **Character:** Die Schrift der Verkehrsschilder: schmal, klar, mit Ziffern, die untereinander stehen. Der Ausdruck kommt aus Gewicht und Größe, nicht aus einer zweiten Schriftart.
 
 ### Hierarchy
-Die Stufen heißen wie in `Theme.kt` (`OpenMaps.type`). Eine Stufe bringt Schrift und Größe; das Gewicht setzt das Bauteil.
+Die Stufen heißen wie in `Theme.kt` (`Quervia.type`). Eine Stufe bringt Schrift und Größe; das Gewicht setzt das Bauteil.
 - **Display** (`display`, 700, 36 sp; `displayWide`, 45 sp, in der Spalte quer, wo es in eine Zeile passt): die eine Angabe, die jetzt zählt. Dauer der Rad- oder Autoroute, im Kopf der Begleitung die Entfernung bis zur Abbiegung, „in 4 Min.“, „Noch 3 Halte“, „Jetzt aussteigen“.
 - **Headline** (`headline`, 700, 28 sp mit 30 sp Zeilenhöhe; `headlineSmall`, 24 sp): Ankunftszeit im Fuß der Begleitung und „Ziel erreicht“ (28 sp), die Zeiten im Kopf der gewählten Fahrt (24 sp).
 - **Place name** (`placeName`, 700, 22 sp mit 26 sp Zeilenhöhe): der Name eines Ortes auf seiner Tafel.
@@ -362,7 +362,7 @@ Die Stufen heißen wie in `Theme.kt` (`OpenMaps.type`). Eine Stufe bringt Schrif
 
 **Die Kein-Punkt-am-Zeilenanfang-Regel.** Teile einer Zeile trennt „ · “. Der Leerraum vor dem Punkt bricht nie um, also beginnt keine Zeile mit einem Trennpunkt. Auch „Gleis 2“, „in 6 Min.“, „+1 Min.“ und „1 Umstieg“ brechen nicht in sich um.
 
-Stand heute (#285): Die Stufen stehen als benannte Stile in `Theme.kt` (`OpenMaps.type`: `display`, `displayWide`, `headline`, `headlineSmall`, `placeName` für den Namen auf der Tafel mit 22 sp, `time`, `title`, `body`, `bodySmall` für 14 sp, `note` für 13 sp, `label`, `lineNumber`, `lineBadge`). Leisten, Tafel, Schalter und die Wartezustände im Kopf der Begleitung lesen die Material-Rollen, die `Theme.kt` ebenfalls auf Barlow setzt. Eine Größe an der Stelle steht nur noch in der Quellenangabe der Karte; `TypeStepsTest` hält das fest.
+Stand heute (#285): Die Stufen stehen als benannte Stile in `Theme.kt` (`Quervia.type`: `display`, `displayWide`, `headline`, `headlineSmall`, `placeName` für den Namen auf der Tafel mit 22 sp, `time`, `title`, `body`, `bodySmall` für 14 sp, `note` für 13 sp, `label`, `lineNumber`, `lineBadge`). Leisten, Tafel, Schalter und die Wartezustände im Kopf der Begleitung lesen die Material-Rollen, die `Theme.kt` ebenfalls auf Barlow setzt. Eine Größe an der Stelle steht nur noch in der Quellenangabe der Karte; `TypeStepsTest` hält das fest.
 
 ## Layout
 

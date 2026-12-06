@@ -66,7 +66,7 @@ import org.junit.runner.RunWith
 class TransitGuidanceFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private fun at(hour: Int, minute: Int): ZonedDateTime = LocalDateTime.of(2026, 11, 18, hour, minute).atZone(PlanningZone)
 
     @Volatile private var now = at(7, 58)

@@ -45,14 +45,14 @@ class OwnServicesOnlyTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
     }
 
     @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
     }
 
-    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
     private fun shell(command: String) =

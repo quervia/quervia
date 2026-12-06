@@ -43,12 +43,12 @@ import de.quervia.app.planner.LocationAction
 import de.quervia.app.planner.PlannerScreen
 import de.quervia.app.planner.PlannerViewModel
 import de.quervia.app.transit.departureNow
-import de.quervia.app.ui.OpenMaps
-import de.quervia.app.ui.OpenMapsTheme
+import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.QuerviaTheme
 import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
 
-class OpenMapsApplication : Application() {
+class QuerviaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         org.maplibre.android.MapLibre.getInstance(this)
@@ -119,7 +119,7 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences("configuration", MODE_PRIVATE)
         setContent {
             var endpoint by rememberSaveable { mutableStateOf(prefs.getString("endpoint", BuildConfig.DEFAULT_ENDPOINT)!!) }
-            val app = application as OpenMapsApplication
+            val app = application as QuerviaApplication
             val service = remember(endpoint) { app.planningService(endpoint) }
             val model = viewModel<PlannerViewModel>(
                 factory = object : ViewModelProvider.Factory {
@@ -160,8 +160,8 @@ class MainActivity : ComponentActivity() {
                         ?: permission.launch(grants.flatMap(Grant::permissions).toTypedArray())
                 }
             }
-            OpenMapsTheme {
-                Surface(Modifier.fillMaxSize(), color = OpenMaps.colors.ground) {
+            QuerviaTheme {
+                Surface(Modifier.fillMaxSize(), color = Quervia.colors.ground) {
                     LaunchedEffect(sharedRoute) {
                         sharedRoute?.let {
                             model.openShared(it)
@@ -189,7 +189,7 @@ class MainActivity : ComponentActivity() {
                         EndpointDialog(endpoint, onDismiss = { settings = false }) { next ->
                             endpoint = next
                             prefs.edit().putString("endpoint", next).apply()
-                            model.configure((application as OpenMapsApplication).planningService(next))
+                            model.configure((application as QuerviaApplication).planningService(next))
                             settings = false
                         }
                     }

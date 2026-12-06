@@ -52,7 +52,7 @@ curl https://HOST/status
 Caddy holt das Zertifikat selbst über Port 80/443 und erneuert es. Ohne eigene Domain dient der Hostname, den der Hoster vergibt. Ob Let's Encrypt für die Hosterdomain gerade Zertifikate ausstellt (Ratenbegrenzung pro Domain), zeigt sich erst beim Einrichten. Ein Zertifikat direkt auf die IP-Adresse ist ungeprüft. Eine eigene (Sub-)Domain lässt sich später nachziehen; die App braucht dann einen neuen Build:
 
 ```sh
-./gradlew assembleRelease -PopenMapsEndpoint=https://HOST
+./gradlew assembleRelease -PquerviaEndpoint=https://HOST
 ```
 
 ### Eigene Domain

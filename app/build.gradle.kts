@@ -18,6 +18,10 @@ if (releaseKey == null && providers.gradleProperty("querviaRequireReleaseKey").i
     throw GradleException("Kein Release-Schlüssel: $releaseKeyFile fehlt (siehe docs/release.md)")
 }
 
+check(!providers.gradleProperty("openMapsEndpoint").isPresent) {
+    "-PopenMapsEndpoint is now -PquerviaEndpoint; without it the build would quietly fall back to the local endpoint."
+}
+
 android {
     namespace = "de.quervia.app"
     // 36 for the Live Update notification.
@@ -36,7 +40,7 @@ android {
             "DEFAULT_ENDPOINT",
             "\"" +
                 providers.gradleProperty(
-                    "openMapsEndpoint"
+                    "querviaEndpoint"
                 ).getOrElse("http://127.0.0.1:18750").replace("\\", "\\\\").replace("\"", "\\\"") +
                 "\""
         )

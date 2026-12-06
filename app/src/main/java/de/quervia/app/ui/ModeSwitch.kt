@@ -55,7 +55,7 @@ internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, colum
  */
 @Composable
 private fun RowScope.ModeField(state: PlannerState, mode: TravelMode, name: String, tag: String, select: (TravelMode) -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val selected = state.mode == mode
     val seconds = state.seconds(mode)
     val loading = state.complete && state.loading(mode)

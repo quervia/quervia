@@ -38,7 +38,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.here
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.wideWindow
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -137,7 +137,7 @@ private fun GuidanceMap(state: PlannerState, style: String, layout: GuidanceLayo
 /** Across: the column beside the map, with the head, the message, the rows and the foot. */
 @Composable
 private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: String) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val columnWidth = COLUMN_WIDTH + guidance.startInset()
@@ -282,7 +282,7 @@ private fun UprightGuidance(guidance: GuidanceScreen, state: PlannerState, style
 /** "Zur Position": same place, shape, symbol and name as the button in the planner; it turns following the rider back on. */
 @Composable
 private fun CenterOnRider(guidance: GuidanceScreen, modifier: Modifier) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val located = guidance.navigation.shownPosition != null
     Surface(
         onClick = { if (located) guidance.layout.following = true else guidance.layout.noPosition++ },
@@ -358,7 +358,7 @@ private fun TimelineSheet(
     modifier: Modifier,
     close: () -> Unit
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val density = LocalDensity.current
     val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.55f
     var dragged by remember { mutableStateOf(0f) }
@@ -385,7 +385,7 @@ private fun TimelineSheet(
             Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "Verlauf",
-                    style = OpenMaps.type.time,
+                    style = Quervia.type.time,
                     fontWeight = FontWeight.Bold,
                     color = colors.text,
                     modifier = Modifier.weight(

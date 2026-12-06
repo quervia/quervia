@@ -33,7 +33,7 @@ import de.quervia.app.transit.label
 import de.quervia.app.transit.punctuality
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import java.time.ZonedDateTime
 
@@ -56,7 +56,7 @@ internal fun ConnectionList(
     oneLine: Boolean = false,
     modifier: Modifier
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
             // Parts the list from the map strip above it; in the column beside the map the header's own line does.
@@ -106,7 +106,7 @@ internal fun ConnectionList(
  */
 @Composable
 private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connections: List<TransitConnection>, arrivalInLine: Boolean) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // The shown connection, the opened or else the first that runs: when one gets there.
     state.shownConnection?.arrival?.takeIf {
         !arrivalInLine
@@ -154,7 +154,7 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */
 @Composable
 private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
         if (state.error?.recovery != Recovery.RETRY) {
@@ -174,7 +174,7 @@ private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: (
 
 @Composable
 private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val live = state.connections?.let { connections -> connections.any { it.live } } ?: (state.dataStatus?.realtime == true)
     Row(verticalAlignment = Alignment.Top) {
         Box(
@@ -186,19 +186,19 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
             } else {
                 "Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt."
             },
-            style = OpenMaps.type.label,
+            style = Quervia.type.label,
             color = colors.muted,
             modifier = Modifier.testTag("scheduleNotice")
         )
     }
     timetableNotice(state.dataStatus, now.withZoneSameInstant(PlanningZone).toLocalDate())?.takeIf { !it.warning }?.let { notice ->
-        Text(notice.text, style = OpenMaps.type.label, color = colors.muted, modifier = Modifier.testTag("timetableStatus"))
+        Text(notice.text, style = Quervia.type.label, color = colors.muted, modifier = Modifier.testTag("timetableStatus"))
     }
 }
 
 @Composable
 internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Column(Modifier.padding(top = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.mode == TravelMode.TRANSIT) TransitNotes(state, now)
         Text(
@@ -210,18 +210,18 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
                 val attribution = state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"
                 "$attribution${state.dataStatus?.feedVersion?.let { " · $it" }.orEmpty()}."
             },
-            style = OpenMaps.type.label,
+            style = Quervia.type.label,
             color = colors.muted,
             modifier = Modifier.testTag("transitAttribution")
         )
         if (state.mode == TravelMode.TRANSIT && state.rentalSuggestion != null) {
             state.dataStatus?.rentalAttribution?.let {
-                Text("$it.", style = OpenMaps.type.label, color = colors.muted, modifier = Modifier.testTag("rentalAttribution"))
+                Text("$it.", style = Quervia.type.label, color = colors.muted, modifier = Modifier.testTag("rentalAttribution"))
             }
         }
         Text(
             coverageText(state.dataStatus),
-            style = OpenMaps.type.label,
+            style = Quervia.type.label,
             color = colors.muted,
             modifier = Modifier.testTag("planningArea")
         )
@@ -229,7 +229,7 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
             (status.mapDate ?: status.osmTimestamp?.atZone(PlanningZone)?.toLocalDate())?.let {
                 Text(
                     "Kartendaten: © OpenMapTiles © OpenStreetMap contributors, Stand ${dayLabel(it, year = true)}",
-                    style = OpenMaps.type.label,
+                    style = Quervia.type.label,
                     color = colors.muted,
                     modifier = Modifier.testTag("mapDataStatus")
                 )
@@ -238,7 +238,7 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
         if (state.roughStart) {
             Text(
                 "Ungefährer Ort beim Start: $ROUGH_START_ATTRIBUTION",
-                style = OpenMaps.type.label,
+                style = Quervia.type.label,
                 color = colors.muted,
                 modifier = Modifier.testTag("roughStartAttribution")
             )
@@ -246,7 +246,7 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
         TextButton(onClick = settings, contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag("endpointSettings")) {
             Icon(Glyphs.Settings, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Dienst-Endpunkt", style = OpenMaps.type.label.inControl(), color = colors.muted)
+            Text("Dienst-Endpunkt", style = Quervia.type.label.inControl(), color = colors.muted)
         }
     }
 }
@@ -254,7 +254,7 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
 /** The cause in words plus the one action that can make the next attempt succeed; start, destination, mode and time stay. */
 @Composable
 internal fun PlanningFailure(problem: PlanningProblem, retry: () -> Unit, changeTime: () -> Unit, edit: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.warnSurface) {
         Column(Modifier.padding(16.dp)) {
             Text(problem.message, color = colors.warn, modifier = Modifier.testTag("routeError"))
@@ -288,7 +288,7 @@ internal fun PlanningFailure(problem: PlanningProblem, retry: () -> Unit, change
 /** "Später" below the connections, like a timetable; a page that adds nothing says so here. */
 @Composable
 private fun PageButton(direction: PageDirection, state: PlannerState, load: (PageDirection) -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val busy = state.paging == direction
     Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         TextButton(
@@ -305,14 +305,14 @@ private fun PageButton(direction: PageDirection, state: PlannerState, load: (Pag
             Spacer(Modifier.width(8.dp))
             Text(
                 if (busy) "Spätere Verbindungen werden gesucht …" else "Später",
-                style = OpenMaps.type.title.inControl(),
+                style = Quervia.type.title.inControl(),
                 fontWeight = FontWeight.SemiBold
             )
         }
         state.pageNotice?.takeIf { it.direction == direction }?.let {
             Text(
                 it.text,
-                style = OpenMaps.type.note,
+                style = Quervia.type.note,
                 color = colors.muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.testTag("pageNotice")
@@ -327,7 +327,7 @@ private fun PageButton(direction: PageDirection, state: PlannerState, load: (Pag
  */
 @Composable
 private fun EarlierButton(state: PlannerState, load: (PageDirection) -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val busy = state.paging == PageDirection.EARLIER
     TextButton(
         onClick = { load(PageDirection.EARLIER) },
@@ -341,6 +341,6 @@ private fun EarlierButton(state: PlannerState, load: (PageDirection) -> Unit) {
             CircularProgressIndicator(Modifier.size(16.dp), color = colors.accent, strokeWidth = 2.dp)
             Spacer(Modifier.width(6.dp))
         }
-        Text("Früher", style = OpenMaps.type.title.inControl(), fontWeight = FontWeight.SemiBold)
+        Text("Früher", style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold)
     }
 }

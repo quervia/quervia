@@ -57,12 +57,12 @@ class TransitFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
     }
 
     @Before @After
     fun allConnections() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().getSharedPreferences(
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().getSharedPreferences(
             TRANSIT_PREFERENCES,
             android.content.Context.MODE_PRIVATE
         )
@@ -70,10 +70,10 @@ class TransitFlowTest {
     }
 
     @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
     }
 
-    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
     private val day = LocalDateTime.of(2026, 11, 18, 0, 0).atZone(PlanningZone)

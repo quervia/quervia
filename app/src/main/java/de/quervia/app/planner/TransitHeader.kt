@@ -29,7 +29,7 @@ import de.quervia.app.transit.description
 import de.quervia.app.transit.label
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
@@ -73,7 +73,7 @@ internal fun TransitHeader(
 /** The time ("Ab jetzt") and "Nur Nahverkehr". */
 @Composable
 private fun TransitChips(state: PlannerState, today: LocalDate, setRegionalOnly: (Boolean) -> Unit, changeTime: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // Mode, date and time stay visible in short; tapping opens the time dialog. Read out in full.
     OutlinedButton(
         onClick = changeTime,
@@ -113,11 +113,11 @@ private fun TransitChips(state: PlannerState, today: LocalDate, setRegionalOnly:
 /** The notes below the line: where no earlier connections are, "Nur Nahverkehr" explained, and a timetable out of date. */
 @Composable
 private fun TransitHeaderNotes(state: PlannerState, today: LocalDate, withEarlier: Boolean) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     state.pageNotice?.takeIf { withEarlier && it.direction == PageDirection.EARLIER }?.let {
         Text(
             it.text,
-            style = OpenMaps.type.note,
+            style = Quervia.type.note,
             color = colors.muted,
             modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("pageNotice"),
             textAlign = TextAlign.End
@@ -126,7 +126,7 @@ private fun TransitHeaderNotes(state: PlannerState, today: LocalDate, withEarlie
     if (state.regionalOnly) {
         Text(
             "Ohne Fernverkehr wie ICE, EC, FlixTrain und Nachtzüge – für das Deutschlandticket.",
-            style = OpenMaps.type.label,
+            style = Quervia.type.label,
             color = colors.muted,
             modifier = Modifier.padding(top = 6.dp).testTag("regionalOnlyNote")
         )
@@ -135,7 +135,7 @@ private fun TransitHeaderNotes(state: PlannerState, today: LocalDate, withEarlie
     timetableNotice(state.dataStatus, today)?.takeIf { it.warning }?.let { notice ->
         Text(
             notice.text,
-            style = OpenMaps.type.label,
+            style = Quervia.type.label,
             color = colors.warn,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(top = 10.dp).testTag("timetableStatus")

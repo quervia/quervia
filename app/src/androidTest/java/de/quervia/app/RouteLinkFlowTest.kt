@@ -32,7 +32,7 @@ import org.junit.runner.RunWith
 class RouteLinkFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    private val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+    private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
     private val transit = Collections.synchronizedList(mutableListOf<Pair<Endpoint, Endpoint>>())
 

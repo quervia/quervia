@@ -11,7 +11,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.annotation.RequiresApi
-import de.quervia.app.OpenMapsApplication
+import de.quervia.app.QuerviaApplication
 import de.quervia.app.R
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.transit.clock
@@ -35,12 +35,12 @@ class NavigationService : Service() {
     private var shown: Any? = null
 
     /** The guidance's clock, which instrumentation tests fix: the notification says what the screen says. */
-    private fun now(): ZonedDateTime = (application as OpenMapsApplication).clock()()
+    private fun now(): ZonedDateTime = (application as QuerviaApplication).clock()()
 
     private fun shownOf(navigation: Navigation) = now().let {
         shownOf(guidanceView(navigation, muted = false, notificationsOff = false, it.toInstant()).notification, liveCard(navigation, it))
     }
-    private val session get() = (application as OpenMapsApplication).navigation
+    private val session get() = (application as QuerviaApplication).navigation
     private val notifications get() = getSystemService(NotificationManager::class.java)
 
     override fun onBind(intent: Intent?) = null

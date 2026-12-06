@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 
 /**
  * Across, the saved destinations stand as rows in the column below the search, favourites first, then the recent ones; a tap
@@ -27,7 +27,7 @@ import de.quervia.app.ui.OpenMaps
  */
 @Composable
 internal fun SavedColumn(saved: SavedDestinations, choose: (Endpoint) -> Unit, modifier: Modifier) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val recents = saved.recents.filterNot(saved::isFavorite)
     val any = saved.favorites.isNotEmpty() || recents.isNotEmpty()
     Column(
@@ -92,7 +92,7 @@ internal fun SavedRow(saved: SavedDestinations, choose: (Endpoint) -> Unit) {
 
 @Composable
 private fun SavedField(kind: String, name: String, tag: String, action: String, onClick: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier.widthIn(max = 160.dp).fillMaxHeight().heightIn(min = 48.dp).clip(shape).border(1.dp, colors.control, shape)

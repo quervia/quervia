@@ -61,7 +61,7 @@ import de.quervia.app.transit.asColor
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.lineColors
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import java.time.Duration
 import java.time.Instant
@@ -179,7 +179,7 @@ internal fun GuidanceRow(modifier: Modifier = Modifier, background: Color? = nul
 /** The surface of a [GuidanceRow] for content of its own, such as the new search for a connection. */
 @Composable
 internal fun GuidanceBlock(modifier: Modifier = Modifier, background: Color? = null, content: @Composable () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(modifier.fillMaxWidth(), shape = RectangleShape, color = background ?: colors.surface, contentColor = colors.text) {
         Column {
             content()
@@ -191,7 +191,7 @@ internal fun GuidanceBlock(modifier: Modifier = Modifier, background: Color? = n
 /** A button with an edge in the role `control`, as in the bar at the bottom, for "Neu berechnen" beside a warning. */
 @Composable
 internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // On the surface also where it stands on the tint of a warning.
     OutlinedButton(
         onClick = onClick,
@@ -202,7 +202,7 @@ internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onCl
         contentPadding = PaddingValues(horizontal = 14.dp),
         modifier = Modifier.height(40.dp).testTag(tag)
     ) {
-        Text(text, style = OpenMaps.type.bodySmall.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1)
+        Text(text, style = Quervia.type.bodySmall.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1)
     }
 }
 
@@ -284,8 +284,8 @@ internal fun TransitStageRow(
                     val text = stage.then { departure.orEmpty() }
                     // Only the ride is struck through; leaving the bicycle stays to do.
                     Text(
-                        if (rideGone && departure != null) struckPart(text, departure, OpenMaps.colors.muted) else AnnotatedString(text),
-                        style = OpenMaps.type.body,
+                        if (rideGone && departure != null) struckPart(text, departure, Quervia.colors.muted) else AnnotatedString(text),
+                        style = Quervia.type.body,
                         fontWeight = FontWeight.Medium,
                         modifier = if (rideGone) Modifier.semantics { contentDescription = "$text. ${why.orEmpty()}" } else Modifier
                     )
@@ -340,25 +340,25 @@ internal fun struckPart(text: String, part: String, color: Color): AnnotatedStri
  */
 @Composable
 private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: String? = null) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
         ride?.let { Box(Modifier.clearAndSetSemantics { contentDescription = lineOf(it) }) { LinePill(it, gone = gone != null) } }
         if (gone != null) {
             Text(
                 struckPart(text, text, colors.muted),
-                style = OpenMaps.type.body,
+                style = Quervia.type.body,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
                     .semantics { contentDescription = "$text. $gone" }
             )
             return@GuidanceRow
         }
-        Text(text, style = OpenMaps.type.body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        Text(text, style = Quervia.type.body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         delay?.let {
             val late = delayText(it)
             Text(
                 late ?: "pünktlich",
-                style = OpenMaps.type.bodySmall,
+                style = Quervia.type.bodySmall,
                 fontWeight = FontWeight.Bold,
                 color = if (late != null) colors.warn else colors.live,
                 maxLines = 1,
@@ -375,7 +375,7 @@ private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: St
  */
 @Composable
 private fun NextStops(stage: TransitStage.Ride) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val ride = stage.ride
     val k = stage.nextStop.coerceIn(0, ride.stops.size)
     val passed = if (k == 0) ride.from?.name else ride.stops[k - 1].name
@@ -390,7 +390,7 @@ private fun NextStops(stage: TransitStage.Ride) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     // Measured in the very style the names are drawn in.
-    val plain = LocalTextStyle.current.merge(OpenMaps.type.label)
+    val plain = LocalTextStyle.current.merge(Quervia.type.label)
     val bold = plain.copy(fontWeight = FontWeight.Bold)
     // TalkBack hears the stops as one sentence; the names stay in the tree beneath it for tests to measure.
     GuidanceBlock(Modifier.testTag("nextStops").semantics(mergeDescendants = true) { contentDescription = said }) {
@@ -483,7 +483,7 @@ private fun NextStops(stage: TransitStage.Ride) {
  */
 @Composable
 private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val density = LocalDensity.current
     val ride = stage.ride
     val k = stage.nextStop.coerceIn(0, ride.stops.size)
@@ -496,7 +496,7 @@ private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -> Uni
     val ahead = ride.stops.drop(k).map { Row(it.name ?: "Halt", it.arrival) }
     val exit = Row(ride.to?.name ?: "Ausstieg", stage.arrival, exit = true)
     // A row is at least as high as a line of its text with its padding, and never lower than 40 dp: at most this many fit.
-    val textStyle = LocalTextStyle.current.merge(OpenMaps.type.body)
+    val textStyle = LocalTextStyle.current.merge(Quervia.type.body)
     val line = rememberTextMeasurer().measure("Hg", textStyle).size.height
     val rowHeight = maxOf(with(density) { 40.dp.roundToPx() }, line + with(density) { 12.dp.roundToPx() })
     val most = (room / rowHeight).coerceAtLeast(0)
@@ -728,7 +728,7 @@ internal fun bandColumns(stops: List<BandStop>, total: Float, least: Float): Lis
  */
 @Composable
 private fun TransferRow(stage: TransitStage.Ride, next: TransitLeg, arrival: Instant, departure: Instant, gone: String? = null) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val minutes = Duration.between(arrival, departure).toMinutes().coerceAtLeast(0)
     val where =
         listOfNotNull(next.from?.name?.takeIf { it != stage.ride.to?.name }, next.from?.platform?.let(::platformLabel), clock(departure))
@@ -736,11 +736,11 @@ private fun TransferRow(stage: TransitStage.Ride, next: TransitLeg, arrival: Ins
     if (gone != null) {
         val text = "ab ${where.joinToString(", ")}"
         GuidanceRow(Modifier.testTag("transferNext").inViewWhenPlaced(Unit).semantics(mergeDescendants = true) {}) {
-            Text("Umstieg", style = OpenMaps.type.body, fontWeight = FontWeight.Medium, color = colors.muted)
+            Text("Umstieg", style = Quervia.type.body, fontWeight = FontWeight.Medium, color = colors.muted)
             Box(Modifier.clearAndSetSemantics { contentDescription = lineOf(next) }) { LinePill(next, gone = true) }
             Text(
                 struckPart(text, text, colors.muted),
-                style = OpenMaps.type.body,
+                style = Quervia.type.body,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.weight(1f)
                     .semantics { contentDescription = "$text. $gone" }
@@ -754,11 +754,11 @@ private fun TransferRow(stage: TransitStage.Ride, next: TransitLeg, arrival: Ins
         },
         background = colors.transferSurface
     ) {
-        Text("Umstieg $minutes${NBSP}Min.", style = OpenMaps.type.body, fontWeight = FontWeight.Bold, color = colors.transfer)
+        Text("Umstieg $minutes${NBSP}Min.", style = Quervia.type.body, fontWeight = FontWeight.Bold, color = colors.transfer)
         Box(Modifier.clearAndSetSemantics { contentDescription = lineOf(next) }) { LinePill(next) }
         Text(
             "ab ${where.joinToString(", ")}",
-            style = OpenMaps.type.body,
+            style = Quervia.type.body,
             fontWeight = FontWeight.SemiBold,
             color = colors.transfer,
             modifier = Modifier.weight(1f)
@@ -769,13 +769,13 @@ private fun TransferRow(stage: TransitStage.Ride, next: TransitLeg, arrival: Ins
 /** The delay at the destination as a warning with "Neu berechnen" beside it. */
 @Composable
 internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // Across, where the column is short, it is scrolled into view when it comes up.
     GuidanceRow(Modifier.inViewWhenPlaced(Unit)) {
         // Only foreseen: on the surface, a step below a problem that is certain.
         Text(
             "${delayText(seconds) ?: ""}$NBSP· Ankunft später",
-            style = OpenMaps.type.body,
+            style = Quervia.type.body,
             fontWeight = FontWeight.SemiBold,
             color = colors.warn,
             modifier = Modifier.weight(1f).testTag("transitDelay")

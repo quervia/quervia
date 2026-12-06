@@ -41,7 +41,7 @@ import de.quervia.app.transit.clock
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
 import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
@@ -62,7 +62,7 @@ internal fun RouteHeader(
     now: ZonedDateTime? = null,
     column: Boolean = false
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val destination = state.destination ?: return
     val start = state.start ?: return
     // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
@@ -113,7 +113,7 @@ internal fun RouteHeader(
  */
 @Composable
 private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val style = MaterialTheme.typography.bodySmall
     val full = "von ${start.fieldText()}"
     if (status == null) {
@@ -185,7 +185,7 @@ internal fun EndpointFields(
     open: (PointSelection) -> Unit,
     back: () -> Unit
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(Modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
             Row(
@@ -252,7 +252,7 @@ internal fun RoutePanel(
     column: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     var panelHeight by remember { mutableIntStateOf(0) }
     // Upright the panel may take half the screen; across, the map would be left a sliver, so it stops at a quarter. In the
     // column beside the map it takes the column's height below the header.
@@ -305,11 +305,11 @@ internal fun RoutePanel(
 /** The bicycle or car route: duration, distance and arrival, and "Begleiten". */
 @Composable
 private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, navigate: (Int?) -> Unit, arrivalInLine: Boolean) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val arrival = now.plusSeconds(route.seconds.toLong()).withZoneSameInstant(PlanningZone)
     Text(
         durationLabel(route.seconds),
-        style = OpenMaps.type.display,
+        style = Quervia.type.display,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.testTag("routeDuration")
     )
@@ -347,7 +347,7 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
  */
 @Composable
 private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: () -> Unit, panelHeight: () -> Int) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // Keyed, so the notes stay open when a rotation moves the panel between the layouts.
     var notesOpen by rememberSaveable(key = "routeNotes") { mutableStateOf(false) }
     // Opened by a tap, the notes are scrolled into view: across, the panel is low and they would fold out below its edge, with

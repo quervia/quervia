@@ -19,7 +19,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 
 private val PointSelection.fieldTag get() = if (this == PointSelection.START) "startField" else "destinationField"
 
@@ -37,7 +37,7 @@ internal fun SearchField(
     onType: (String) -> Unit,
     onSearch: (String) -> Unit
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val label = target.label
     val tag = target.fieldTag
     // The place view replaces the bar for a while; coming back to the hits, the field shows what was searched.
@@ -120,7 +120,7 @@ internal fun fieldLabel(target: PointSelection, active: Boolean, pill: Boolean, 
 /** The start's ring or the destination's dot before the field, in the accent while the field is the one being chosen. */
 @Composable
 private fun EndpointDot(target: PointSelection, active: Boolean) {
-    val dot = if (active) OpenMaps.colors.accent else OpenMaps.colors.muted
+    val dot = if (active) Quervia.colors.accent else Quervia.colors.muted
     Box(
         Modifier.size(12.dp).then(
             if (target == PointSelection.DESTINATION) {

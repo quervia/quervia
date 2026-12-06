@@ -15,7 +15,7 @@ If you publish a modified app or run your own public instance, please:
 - use your own application id instead of `de.quervia.app` (`applicationId` in `app/build.gradle.kts`) and your own
   signing key;
 - use your own domain for app links instead of quervia.de (`AndroidManifest.xml`, `web/public/.well-known/`);
-- point the app at your own server (`-PopenMapsEndpoint=…` when building) instead of `api.quervia.de`, and name
+- point the app at your own server (`-PquerviaEndpoint=…` when building) instead of `api.quervia.de`, and name
   yourself as the operator in `web/operator.json`.
 
 The Quervia service at `api.quervia.de` is run for the Quervia app and website. Other apps and forks should run their

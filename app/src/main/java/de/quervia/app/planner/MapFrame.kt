@@ -15,7 +15,7 @@ import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 
 /**
  * Where the map and the controls over it stand, measured in window pixels, so framing keeps start and destination clear of
@@ -68,7 +68,7 @@ private val ATTRIBUTION_SIZE = 10.sp
 /** The map's attribution in its corner, and DB-IP's name where the map shows the city found for the IP address (CC BY 4.0). */
 @Composable
 internal fun MapAttribution(roughStart: Boolean, modifier: Modifier) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(modifier, shape = RoundedCornerShape(6.dp), color = colors.surface.copy(alpha = .9f)) {
         Column(Modifier.padding(horizontal = 6.dp, vertical = 2.dp)) {
             Text(MAP_ATTRIBUTION, fontSize = ATTRIBUTION_SIZE, color = colors.muted)
@@ -87,7 +87,7 @@ internal fun MapAttribution(roughStart: Boolean, modifier: Modifier) {
 /** "Zur Position" in the lower corner of the map. */
 @Composable
 internal fun CenterButton(located: Boolean, onClick: () -> Unit, modifier: Modifier) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(
         onClick = onClick,
         modifier = modifier.size(52.dp).testTag("centerOnPosition"),

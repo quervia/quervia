@@ -21,8 +21,8 @@ import de.quervia.app.map.RouteMap
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.ModeSwitch
-import de.quervia.app.ui.OpenMaps
 import de.quervia.app.ui.Panel
+import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.mapStrip
 import de.quervia.app.ui.tripMap
@@ -33,7 +33,7 @@ import de.quervia.app.ui.tripMap
  */
 @Composable
 internal fun WidePlanner(planner: Planner, style: String, frame: MapFrame) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val searching = planner.state.view == PlannerView.SEARCH
     val startSide = WindowInsets.safeDrawing.only(WindowInsetsSides.Start)
     val columnWidth = COLUMN_WIDTH + startSide.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
@@ -158,7 +158,7 @@ internal fun UprightPlanner(planner: Planner, style: String, frame: MapFrame) {
         // Over the map strip of the connections, changed from the header, the quick choices would hide the strip.
         if (state.chipsShown && state.listShown) {
             Row(
-                Modifier.fillMaxWidth().background(OpenMaps.colors.surface).horizontalScroll(rememberScrollState())
+                Modifier.fillMaxWidth().background(Quervia.colors.surface).horizontalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .onGloballyPositioned { frame.topControlsEnd = it.boundsInWindow().bottom },
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -310,10 +310,10 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
 
 @Composable
 private fun LocationNotice(notice: String, dismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Panel(modifier) {
         Row(Modifier.padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(notice, Modifier.weight(1f).testTag("locationNotice"), style = OpenMaps.type.note)
+            Text(notice, Modifier.weight(1f).testTag("locationNotice"), style = Quervia.type.note)
             TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissLocationNotice")) { Text("OK", color = colors.accent) }
         }
     }

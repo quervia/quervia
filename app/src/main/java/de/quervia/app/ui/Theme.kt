@@ -79,7 +79,7 @@ private val LocalPalette = staticCompositionLocalOf { Light }
 /** The palette the app uses in the light or dark design; tests compare drawn colours against it. */
 internal fun paletteFor(dark: Boolean) = if (dark) Dark else Light
 
-internal object OpenMaps {
+internal object Quervia {
     val colors: Palette
         @Composable @ReadOnlyComposable
         get() = LocalPalette.current
@@ -174,7 +174,7 @@ internal object TypeSteps {
 internal fun TextStyle.inControl(): TextStyle = LocalTextStyle.current.merge(this)
 
 @Composable
-internal fun OpenMapsTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+internal fun QuerviaTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val p = paletteFor(dark)
     // Every role a Material control reads is set from the palette, so no dialog, chip or picker falls back to Material's violet.
     val scheme = if (dark) {

@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import kotlin.math.pow
 
 /**
@@ -102,14 +102,14 @@ internal fun LineBadge(label: String, background: Color, content: Color, edge: C
             .padding(horizontal = 7.dp, vertical = 3.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = content, style = OpenMaps.type.lineBadge)
+        Text(label, color = content, style = Quervia.type.lineBadge)
     }
 }
 
 /** The badge of a ride, in its line colours. */
 @Composable
 internal fun LineBadge(ride: TransitLeg) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val line = ride.lineColors()
     LineBadge(ride.lineLabel, line.background.asColor(), line.content.asColor(), colors.edge.takeIf { line.edged(colors.dark) })
 }

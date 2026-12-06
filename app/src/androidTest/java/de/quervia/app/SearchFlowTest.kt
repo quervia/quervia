@@ -49,11 +49,11 @@ class SearchFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Before fun withoutLocation() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = NoLocation
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = NoLocation
     }
 
     @After fun locationBack() {
-        ApplicationProvider.getApplicationContext<OpenMapsApplication>().testLocation = null
+        ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
     }
 
     private val station = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973))
@@ -64,7 +64,7 @@ class SearchFlowTest {
 
     @Test fun chooseAmbiguousHitsAndSeeTheirRouteOnTheMap() {
         val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) =
@@ -133,7 +133,7 @@ class SearchFlowTest {
 
     @Test fun typingShowsSuggestionsWithoutPressingSearchAndPrefersTheShownArea() {
         val asked = Collections.synchronizedList(mutableListOf<Pair<String, MapPoint?>>())
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = search(query, null)
@@ -192,7 +192,7 @@ class SearchFlowTest {
             Place("Lager Nord", "Nippes, Köln", "Geschäft", MapPoint(50.9650, 6.9530), details = PlaceDetails(openingHours = "Mo-Su off"))
         val address = Place("Am Hof 1", "Altstadt-Nord, Köln", "Adresse", MapPoint(50.9394, 6.9583))
         val asked = Collections.synchronizedList(mutableListOf<String>())
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = if (query == "Am Hof 1") listOf(address) else listOf(bakery, closed)
@@ -298,7 +298,7 @@ class SearchFlowTest {
             Place("Café Reichard", "Altstadt-Nord, Köln", "Café", MapPoint(50.9400, 6.9600), details = PlaceDetails(openingHours = "24/7"))
         val asked = Collections.synchronizedList(mutableListOf<Pair<String, MapPoint>>())
         val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         // One place symbol in the middle of the start view (50.94, 6.96), drawn as a circle so the test needs no glyphs.
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
@@ -386,7 +386,7 @@ class SearchFlowTest {
     @Test fun aPlaceTappedAfterASearchClearsTheFieldAndBackReturnsToTheHits() {
         val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.94, 6.96))
         val pharmacy = Place("Dom-Apotheke", "Altstadt-Nord, Köln", "Apotheke", MapPoint(50.9420, 6.9570))
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
                 {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Kölner Dom","class":"place_of_worship"}}]}}},
@@ -456,7 +456,7 @@ class SearchFlowTest {
     @Test fun hitsShowTheirDistanceOnlyWithAnOwnPosition() {
         val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.9413, 6.9583))
         val bonn = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973), station = true)
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(dom, bonn)
@@ -518,7 +518,7 @@ class SearchFlowTest {
      */
     @Test fun backClosesTheSearchOffTouchModeToo() {
         val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.9413, 6.9583))
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(dom)
@@ -575,7 +575,7 @@ class SearchFlowTest {
         // Far outside the start view over Cologne, as the bakery in Neuehrenfeld was from the Neumarkt.
         val bakery =
             Place("Bäckerei Kraus", "Zentrum, Bonn", "Bäckerei", MapPoint(50.7340, 7.0990), details = PlaceDetails(openingHours = "24/7"))
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(bakery)
@@ -630,7 +630,7 @@ class SearchFlowTest {
 
     @Test fun aHitFromTheSearchOnAMapOfTheWholeCountryZoomsInToTheDestination() {
         val bakery = Place("Bäckerei Kraus", "Zentrum, Bonn", "Bäckerei", MapPoint(50.7340, 7.0990))
-        val application = ApplicationProvider.getApplicationContext<OpenMapsApplication>()
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = listOf(bakery)

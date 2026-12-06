@@ -40,7 +40,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import java.time.Instant
 
 /**
@@ -49,7 +49,7 @@ import java.time.Instant
  */
 @Composable
 internal fun TripBar(destination: String, start: String, back: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Surface(Modifier.fillMaxWidth().testTag("tripBar"), color = colors.surface, contentColor = colors.text) {
         Column {
             Row(
@@ -96,7 +96,7 @@ internal fun TripSheet(
     scroll: ScrollState = rememberScrollState(),
     headScrolls: Boolean? = null
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // Across, or with large fonts, a fixed head would leave the band a sliver; there it scrolls away with the band. In the column
     // beside the map head and band always scroll together.
     val config = androidx.compose.ui.platform.LocalConfiguration.current
@@ -142,7 +142,7 @@ internal fun TripSheet(
  */
 @Composable
 private fun TripHead(connection: TransitConnection, day: Instant?, directionLines: Int) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val first = connection.rides.firstOrNull()
     val line = first?.lineColors()
     val background = line?.background?.asColor() ?: colors.banner
@@ -160,7 +160,7 @@ private fun TripHead(connection: TransitConnection, day: Instant?, directionLine
             Text(
                 "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}",
                 color = content,
-                style = OpenMaps.type.headlineSmall,
+                style = Quervia.type.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 textDecoration = struck,
                 modifier = Modifier.weight(1f).testTag("tripTimes")
@@ -168,7 +168,7 @@ private fun TripHead(connection: TransitConnection, day: Instant?, directionLine
             Text(
                 minutes(connection.seconds),
                 color = content,
-                style = OpenMaps.type.time,
+                style = Quervia.type.time,
                 fontWeight = FontWeight.Bold,
                 textDecoration = struck,
                 modifier = Modifier.testTag("tripDuration")
@@ -190,7 +190,7 @@ private fun TripHead(connection: TransitConnection, day: Instant?, directionLine
             Text(
                 it.keptBeforeDots(),
                 color = content,
-                style = OpenMaps.type.body,
+                style = Quervia.type.body,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = directionLines,
                 overflow = TextOverflow.Ellipsis,
@@ -227,7 +227,7 @@ private fun TripHead(connection: TransitConnection, day: Instant?, directionLine
                     }
                 },
                 color = content,
-                style = OpenMaps.type.bodySmall,
+                style = Quervia.type.bodySmall,
                 modifier = Modifier.padding(top = 2.dp).testTag("tripSummary")
             )
         }

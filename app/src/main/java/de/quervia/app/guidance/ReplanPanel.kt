@@ -12,7 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 
 /**
  * What went wrong with the connection, or that it arrives later, and what to do about it; [compact] spacing across where it
@@ -49,7 +49,7 @@ internal fun ReplanPanel(
     searchAgain: () -> Unit,
     compact: Boolean = false
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     // A problem that is certain, a ride gone or missed, is the heaviest message: on the tint of a warning over the full width, its
     // headline larger than a row; one only foreseen stays on the surface, a step below.
     GuidanceBlock(background = if (shown.certain) colors.warnSurface else null) {
@@ -59,7 +59,7 @@ internal fun ReplanPanel(
             when {
                 shown.searching -> Text(
                     "Neue Verbindung wird gesucht …",
-                    style = OpenMaps.type.bodySmall,
+                    style = Quervia.type.bodySmall,
                     color = if (shown.certain) colors.text else colors.muted,
                     modifier = Modifier.padding(vertical = 8.dp).testTag("replanSearching")
                 )
@@ -68,7 +68,7 @@ internal fun ReplanPanel(
                     if (shown.othersLabel) {
                         Text(
                             "Andere Verbindungen:",
-                            style = OpenMaps.type.note,
+                            style = Quervia.type.note,
                             color = colors.muted,
                             modifier = Modifier.padding(top = 6.dp)
                         )
@@ -92,7 +92,7 @@ internal fun ReplanPanel(
  */
 @Composable
 private fun ReplanHeadline(shown: GuidanceMessage.Replan, replan: () -> Unit, dismiss: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val failed = shown.closable
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +101,7 @@ private fun ReplanHeadline(shown: GuidanceMessage.Replan, replan: () -> Unit, di
     ) {
         Text(
             shown.headline.orEmpty(),
-            style = if (shown.certain) OpenMaps.type.title else OpenMaps.type.body,
+            style = if (shown.certain) Quervia.type.title else Quervia.type.body,
             fontWeight = FontWeight.SemiBold,
             color = if (shown.alarm) colors.warn else colors.text,
             modifier = Modifier.weight(1f).testTag("transitProblem")
@@ -123,8 +123,8 @@ private fun ReplanHeadline(shown: GuidanceMessage.Replan, replan: () -> Unit, di
 private fun ReplanFailure(failure: String, replan: () -> Unit, searchAgain: () -> Unit, compact: Boolean) {
     Text(
         failure,
-        style = OpenMaps.type.bodySmall,
-        color = OpenMaps.colors.text,
+        style = Quervia.type.bodySmall,
+        color = Quervia.colors.text,
         modifier = Modifier.padding(end = 10.dp).testTag("replanFailure")
     )
     val gap = if (compact) 4.dp else 8.dp
@@ -137,14 +137,14 @@ private fun ReplanFailure(failure: String, replan: () -> Unit, searchAgain: () -
 /** One connection found: its first ride, its arrival and how it compares with the one followed now. */
 @Composable
 private fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp).testTag("replanOption").semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f)) {
-            Text(option.ride, style = OpenMaps.type.bodySmall, fontWeight = FontWeight.Medium)
-            Text(option.detail, style = OpenMaps.type.note, color = colors.muted)
+            Text(option.ride, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium)
+            Text(option.detail, style = Quervia.type.note, color = colors.muted)
         }
         TextButton(
             onClick = { adopt(option.connection) },

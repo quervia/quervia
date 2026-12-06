@@ -22,7 +22,7 @@ import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.map.metersBetween
 import de.quervia.app.transit.kind
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.OpenMaps
+import de.quervia.app.ui.Quervia
 import java.util.Locale
 
 internal val PointSelection.label get() = if (this == PointSelection.START) "Start" else "Ziel"
@@ -43,7 +43,7 @@ internal fun PlaceRow(
     enabled: Boolean = true,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Row(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(enabled = enabled, onClick = onClick).testTag(tag)
             .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -51,8 +51,8 @@ internal fun PlaceRow(
     ) {
         Icon(glyph, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, style = OpenMaps.type.body, color = colors.text)
-            detail?.let { Text(it, style = OpenMaps.type.note, color = colors.muted) }
+            Text(title, fontWeight = FontWeight.SemiBold, style = Quervia.type.body, color = colors.text)
+            detail?.let { Text(it, style = Quervia.type.note, color = colors.muted) }
         }
         trailing()
     }
@@ -60,15 +60,15 @@ internal fun PlaceRow(
 
 /** The fine line between rows, starting where the text starts. */
 @Composable
-internal fun RowLine() = HorizontalDivider(Modifier.padding(start = 52.dp), color = OpenMaps.colors.line)
+internal fun RowLine() = HorizontalDivider(Modifier.padding(start = 52.dp), color = Quervia.colors.line)
 
 @Composable
 internal fun ListCaption(text: String) {
     Text(
         text,
         fontWeight = FontWeight.SemiBold,
-        style = OpenMaps.type.note,
-        color = OpenMaps.colors.muted,
+        style = Quervia.type.note,
+        color = Quervia.colors.muted,
         modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp).semantics { heading() }
     )
 }
@@ -89,7 +89,7 @@ internal fun SearchList(
     useLocation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val search = state.search?.takeIf { it.target == target }
     Surface(modifier.testTag("searchList"), color = colors.surface, contentColor = colors.text) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
@@ -104,7 +104,7 @@ internal fun SearchList(
 
 @Composable
 private fun SearchHits(search: SearchState, here: MapPoint?, planningArea: String?, choose: (Place) -> Unit, retry: () -> Unit) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     Column(Modifier.testTag("searchResults")) {
         // While the next hits load, the last ones stay; a thin bar shows that more is coming, so nothing jumps.
         Box(Modifier.fillMaxWidth().height(2.dp)) {
@@ -145,7 +145,7 @@ private fun SearchHits(search: SearchState, here: MapPoint?, planningArea: Strin
                     here?.let {
                         Text(
                             distanceLabel(metersBetween(it, place.point)),
-                            style = OpenMaps.type.note,
+                            style = Quervia.type.note,
                             color = colors.muted,
                             modifier = Modifier.padding(end = 12.dp).testTag("searchDistance")
                         )
@@ -165,7 +165,7 @@ private fun SavedLists(
     clearRecents: () -> Unit,
     useLocation: () -> Unit
 ) {
-    val colors = OpenMaps.colors
+    val colors = Quervia.colors
     val saved = state.saved
     Column(Modifier.testTag("savedList")) {
         if (target == PointSelection.START && state.start?.isOwnPosition != true) {
@@ -204,7 +204,7 @@ private fun SavedLists(
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Nur auf diesem Gerät gespeichert.",
-                style = OpenMaps.type.label,
+                style = Quervia.type.label,
                 color = colors.muted,
                 modifier = Modifier.weight(1f).padding(vertical = 14.dp)
             )
@@ -222,8 +222,8 @@ private fun SavedLists(
 private fun EmptyNote(text: String, tag: String) {
     Text(
         text,
-        style = OpenMaps.type.note,
-        color = OpenMaps.colors.muted,
+        style = Quervia.type.note,
+        color = Quervia.colors.muted,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(tag)
     )
 }

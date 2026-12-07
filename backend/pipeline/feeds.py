@@ -25,6 +25,12 @@ DEFAULT_TIMETABLE = "gtfs.de"
 DELFI_SOURCE = "delfi.zip"
 # DELFI's trips of these operators are the ones gtfs.de's long-distance feed carries; left in, every ICE would run twice.
 DELFI_LEFT_OUT_AGENCIES = {"DB Fernverkehr AG", "DB Fernverkehr (Codesharing)"}
+# Most of DELFI's shapes are straight from stop to stop: the stations' points and nothing between them, each inner one twice as
+# the end of one stretch and the start of the next. MOTIS computes a route's course along OSM's tracks and roads only when a trip
+# of it has no shape, so such a shape draws the ride straight. A shape made only of such two-point stretches, or whose every point
+# lies at a stop (within about two cells of this grid in degrees, ~20 to 45 m), is left out and its trips lose the reference;
+# shapes with a real course stay.
+STOP_CELL_DEGREES = 0.0002
 # Columns by which a GTFS table refers to a route or a trip; a row that refers to one left out goes with it.
 GTFS_REFERENCES = {
     "route_id": "routes",
@@ -169,6 +175,56 @@ def csv_rows(feed, name):
     return csv.reader(io.TextIOWrapper(feed.open(name), "utf-8-sig", newline=""))
 
 
+def stop_cell(lat, lon):
+    """A grid cell as one int: a set of about two million tuples would take a few hundred MB more."""
+    return round(lat / STOP_CELL_DEGREES) * 10_000_000 + round(lon / STOP_CELL_DEGREES)
+
+
+def stop_cells(feed):
+    """The grid cells of a feed's stops and of those next to them."""
+    rows = csv_rows(feed, "stops.txt")
+    header = next(rows, [])
+    lat, lon = header.index("stop_lat"), header.index("stop_lon")
+    cells = set()
+    for row in rows:
+        try:
+            cell = stop_cell(float(row[lat]), float(row[lon]))
+        except (IndexError, ValueError):
+            continue
+        cells.update(cell + dy * 10_000_000 + dx for dy in (-1, 0, 1) for dx in (-1, 0, 1))
+    return cells
+
+
+def straight_shapes(feed):
+    """The ids of the shapes in a feed that run straight from stop to stop: made only of two-point stretches, or with every point
+    at one of its stops. A shape whose points are not in sequence is never taken for one of two-point stretches."""
+    if "shapes.txt" not in feed.namelist():
+        return set()
+    cells = stop_cells(feed)
+    rows = csv_rows(feed, "shapes.txt")
+    header = next(rows, [])
+    key, lat, lon, order = (header.index(name) for name in ("shape_id", "shape_pt_lat", "shape_pt_lon", "shape_pt_sequence"))
+    # Per shape: its points so far, the last point and its sequence number, while it is still made of two-point stretches.
+    stretches, courses, away = {}, set(), set()
+    for row in rows:
+        try:
+            shape, point, sequence = row[key], (float(row[lat]), float(row[lon])), float(row[order])
+        except (IndexError, ValueError):
+            continue
+        if stop_cell(*point) not in cells:
+            away.add(shape)
+        if shape in courses:
+            continue
+        count, last, before = stretches.get(shape, (0, None, None))
+        # Every point after the first stretch's end starts a new stretch, so it repeats the one before.
+        if before is not None and (sequence <= before or (count % 2 == 0 and point != last)):
+            courses.add(shape)
+            continue
+        stretches[shape] = (count + 1, point, sequence)
+    straight = {shape for shape, (count, _, _) in stretches.items() if shape not in courses and count % 2 == 0}
+    return straight | (set(stretches) | courses) - away
+
+
 class DelfiTables(NamedTuple):
     agencies: dict
     routes: list
@@ -178,7 +234,8 @@ class DelfiTables(NamedTuple):
 
 
 def delfi_left_out(feed):
-    """DELFI's agencies and routes, and what DELFI_LEFT_OUT_AGENCIES run: their agency ids, and the route and trip ids to leave out."""
+    """DELFI's agencies and routes, what DELFI_LEFT_OUT_AGENCIES run (their agency ids, and the route and trip ids to leave out),
+    and the shapes that run straight from stop to stop."""
     try:
         agencies = {agency.get("agency_id"): agency.get("agency_name") for agency in table(feed, "agency.txt")[0]}
         rows = csv_rows(feed, "routes.txt")
@@ -190,7 +247,8 @@ def delfi_left_out(feed):
         trip_header = next(trips, [])
         route, trip = trip_header.index("route_id"), trip_header.index("trip_id")
         left_out["trips"] = {row[trip] for row in trips if len(row) > max(route, trip) and row[route] in left_out["routes"]}
-    except (KeyError, ValueError, UnicodeDecodeError, zipfile.BadZipFile) as error:
+        left_out["shapes"] = straight_shapes(feed)
+    except (KeyError, IndexError, ValueError, UnicodeDecodeError, zipfile.BadZipFile) as error:
         raise Rejected(f"DELFI timetable unreadable: {error}") from None
     if not left_out["trips"]:
         raise Rejected("DELFI timetable names no trips of " + " or ".join(sorted(DELFI_LEFT_OUT_AGENCIES)))
@@ -225,20 +283,33 @@ def write_rows(copy, header, rows, as_dicts=False):
 
 
 def copy_without(original, member, copy, left_out):
-    """Copies one member of DELFI's feed, without the rows of a table that refer to a route or trip left out."""
+    """Copies one member of DELFI's feed, without the rows of a table that refer to a route or trip left out, and without the
+    shapes left out: their points go, and the trips keep no reference to them."""
     rows = csv_rows(original, member.filename) if member.filename.endswith(".txt") else None
     header = next(rows, []) if rows else []
     columns = [(index, GTFS_REFERENCES[name]) for index, name in enumerate(header) if name in GTFS_REFERENCES]
-    if not columns:
+    shape = header.index("shape_id") if "shape_id" in header and left_out["shapes"] else None
+    blank = member.filename == "trips.txt"
+    if not columns and shape is None:
         with original.open(member) as stream:
             shutil.copyfileobj(stream, copy, CHUNK)
         return
-    write_rows(copy, header, (row for row in rows if not any(index < len(row) and row[index] in left_out[kind] for index, kind in columns)))
+
+    def kept():
+        for row in rows:
+            unshaped = shape is not None and shape < len(row) and row[shape] in left_out["shapes"]
+            if any(index < len(row) and row[index] in left_out[kind] for index, kind in columns) or (unshaped and not blank):
+                continue
+            if unshaped:
+                row[shape] = ""
+            yield row
+
+    write_rows(copy, header, kept())
 
 
 def delfi_feed(source, target):
     """Copies DELFI's timetable without DELFI_LEFT_OUT_AGENCIES' routes, their trips and every row that refers to them (stop times,
-    transfers, frequencies), and with LONG_DISTANCE_TYPE on its other long-distance routes and REGIONAL_TYPE on regional trains
+    transfers, frequencies), without the shapes that run straight from stop to stop (STOP_CELL_DEGREES), and with LONG_DISTANCE_TYPE on its other long-distance routes and REGIONAL_TYPE on regional trains
     DELFI types as long distance. Returns what it left out and how many routes it marked. Rejected when it names none of those
     operators' trips: their trains would then run twice, once with gtfs.de's realtime and once without."""
     with zipfile.ZipFile(source) as original:
@@ -262,6 +333,7 @@ def delfi_feed(source, target):
         },
         "longDistanceRoutes": len(marked),
         "regionalTrainRoutes": regional,
+        "straightShapes": len(left_out["shapes"]),
     }
 
 

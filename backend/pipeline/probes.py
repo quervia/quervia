@@ -10,6 +10,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import rental
+from motis import meters_along
 from release import LONG_DISTANCE_TRAIN, Release
 
 from pipeline import docker, tiles
@@ -135,18 +136,43 @@ def car_failures(port, token=None):
     return failures
 
 
+# How far from every stop a point of a ride must lie to show that the ride follows its course between them.
+COURSE_METERS = 100
+
+
+def follows_course(leg):
+    """Whether a ride is drawn along its tracks or roads: some point of it lies away from all of its stops. A ride drawn
+    straight from stop to stop has its points only at the stops, even when a timetable's shape repeats each of them."""
+    coordinates = leg.get("coordinates") or []
+    stops = [*coordinates[:1], *coordinates[-1:], *(stop["at"] for stop in leg.get("stops") or [] if stop.get("at"))]
+    return any(all(meters_along([point, stop]) > COURSE_METERS for stop in stops) for point in coordinates)
+
+
 def transit_failures(port, day, token, route_shapes):
-    failures, courses = [], []
+    failures, lines, straight = [], set(), set()
     for start, destination in TRANSIT_PROBES + GERMANY_TRANSIT_PROBES:
         status, body = request(port, "/transit", trip(start, destination, date=day.isoformat(), time="08:00"), token=token)
         found = rides(status, body)
         if not found:
             failures.append(f"transit {start} -> {destination} on {day}: {status}")
-        # A ride drawn straight from stop to stop has one point per stop: start, the stops passed and the end.
-        courses += [len(leg.get("coordinates") or []) > len(leg.get("stops") or []) + 2 for leg in found]
-    # An import that silently computed no courses would draw straight lines again.
-    if route_shapes and courses and not any(courses):
-        failures.append("transit: no ride follows its tracks or roads")
+        for leg in found:
+            if leg.get("mode") == "RAIL":
+                line = (
+                    leg.get("line")
+                    or leg.get("tripName")
+                    or f"{(leg.get('from') or {}).get('name')} -> {(leg.get('to') or {}).get('name')}"
+                )
+                lines.add(line)
+                if not follows_course(leg):
+                    straight.add(line)
+    # An import that computed no courses, or kept a timetable's straight ones, draws most lines straight; a single line OSM's
+    # tracks cannot be matched to does not stop the release.
+    if route_shapes and not lines:
+        failures.append("transit: no train to check the courses with")
+    elif route_shapes and len(straight) * 2 > len(lines):
+        failures.append(
+            f"transit: {len(straight)} of {len(lines)} train lines drawn straight from stop to stop: {', '.join(sorted(straight))}"
+        )
     return failures
 
 

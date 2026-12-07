@@ -213,6 +213,7 @@ class DelfiFeedTest(unittest.TestCase):
                 "leftOut": {"agencies": ["DB Fernverkehr (Codesharing)", "DB Fernverkehr AG"], "routes": 3, "trips": 3},
                 "longDistanceRoutes": 4,
                 "regionalTrainRoutes": 1,
+                "straightShapes": 2,
             },
             self.filtered(DELFI_FEED),
         )
@@ -231,9 +232,32 @@ class DelfiFeedTest(unittest.TestCase):
         self.assertEqual(["tb1"], [row["trip_id"] for row in self.rows("frequencies.txt")])
         with zipfile.ZipFile(self.folder / "delfi.gtfs.zip") as kept:
             self.assertEqual(list(DELFI_FEED), kept.namelist())
-            for name in ("shapes.txt", "calendar.txt", "agency.txt", "stops.txt", "Beschreibung_DELFI-Datensatz_GTFS.pdf"):
+            for name in ("calendar.txt", "agency.txt", "stops.txt", "Beschreibung_DELFI-Datensatz_GTFS.pdf"):
                 self.assertEqual(DELFI_FEED[name].encode(), kept.read(name), name)
         self.assertEqual("2026-12-20", feeds.inspect_gtfs(self.folder / "delfi.gtfs.zip", date(2026, 11, 21))["lastDay"])
+
+    def test_shapes_straight_from_stop_to_stop_go_so_that_motis_routes_those_rides_along_their_tracks(self):
+        self.filtered(DELFI_FEED)
+        # RE 5's shape has its points at stops, THA's only stretches of two points between stations away from the stops; RE 1's
+        # follows its tracks, and FLX 20's points are not in sequence.
+        self.assertEqual(
+            {"tr1": "", "te1": "", "ts1": "sh2", "tx1": "sh4"},
+            {row["trip_id"]: row["shape_id"] for row in self.rows("trips.txt") if row["trip_id"] in ("tr1", "te1", "ts1", "tx1")},
+        )
+        self.assertEqual(["sh2", "sh2", "sh2", "sh4", "sh4"], [row["shape_id"] for row in self.rows("shapes.txt")])
+        # One point between the stops is a course of its own, also in the middle of a stretch.
+        bent = (
+            DELFI_FEED["shapes.txt"]
+            .replace("sh1,50.94005,6.95005", "sh1,50.94,6.955")
+            .replace("sh3,50.85,6.95,3", "sh3,50.83,6.97,3\r\nsh3,50.85,6.95,3.5")
+        )
+        self.assertEqual(0, self.filtered({**DELFI_FEED, "shapes.txt": bent})["straightShapes"])
+        self.assertEqual("sh1", next(row["shape_id"] for row in self.rows("trips.txt") if row["trip_id"] == "tr1"))
+        # A blank or broken row of shapes.txt is passed over.
+        broken = DELFI_FEED["shapes.txt"] + "sh5,north,7.00,1\r\n\r\n"
+        self.assertEqual(2, self.filtered({**DELFI_FEED, "shapes.txt": broken})["straightShapes"])
+        # A feed without shapes is copied as it is.
+        self.assertEqual(0, self.filtered({name: text for name, text in DELFI_FEED.items() if name != "shapes.txt"})["straightShapes"])
 
     def test_long_distance_is_what_delfi_types_so_and_what_its_name_says_but_never_a_regional_train(self):
         self.filtered(DELFI_FEED)

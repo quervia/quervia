@@ -138,12 +138,16 @@ DELFI_ROUTES = [
     ("b1", "10", "16", "0"),
     ("e1", "11", "THA", "101"),
 ]
+DELFI_SHAPES = {"r1": "sh1", "s1": "sh2", "e1": "sh3", "x1": "sh4"}
 DELFI_FEED = {
     "agency.txt": "agency_id,agency_name\r\n" + "".join(f"{key},{name}\r\n" for key, name in DELFI_AGENCIES.items()),
     "stops.txt": "stop_id,stop_name,stop_lat,stop_lon\r\nde:05315:11201,Köln Hbf,50.94,6.95\r\nde:05314:61101,Bonn Hbf,50.73,7.10\r\n",
     "routes.txt": "route_id,agency_id,route_short_name,route_long_name,route_type\r\n"
     + "".join(f"{route},{agency},{name},,{kind}\r\n" for route, agency, name, kind in DELFI_ROUTES),
-    "trips.txt": "route_id,service_id,trip_id\r\n" + "".join(f"{route},s1,t{route}\r\n" for route, *_ in DELFI_ROUTES),
+    # RE 5's shape has its points at the stops, THA's only two-point stretches between stations, RE 1's follows its tracks and
+    # FLX 20's points are out of sequence.
+    "trips.txt": "route_id,service_id,trip_id,shape_id\r\n"
+    + "".join(f"{route},s1,t{route},{DELFI_SHAPES.get(route, '')}\r\n" for route, *_ in DELFI_ROUTES),
     "stop_times.txt": "trip_id,stop_id,stop_sequence,pickup_type,drop_off_type,stop_headsign,arrival_time,departure_time\r\n"
     + "".join(f'tb1,de:05315:11201,{n},0,0,"Bonn, Hbf",08:0{n}:00,08:0{n}:00\r\n' for n in (1, 2))
     + "".join(f"t{route},de:05315:11201,1,0,0,,09:00:00,09:00:00\r\n" for route, *_ in DELFI_ROUTES if route != "b1"),
@@ -153,7 +157,11 @@ DELFI_FEED = {
     '"de:05315:11201","de:05314:61101","2","480","","","",""\r\n'
     '"de:05315:11201","de:05315:11201","1","","","","ts1","tb1"\r\n',
     "frequencies.txt": "trip_id,start_time,end_time,headway_secs\r\ntf3,06:00:00,20:00:00,3600\r\ntb1,06:00:00,20:00:00,600\r\n",
-    "shapes.txt": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\r\nsh1,50.94,6.95,1\r\n",
+    "shapes.txt": "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\r\n"
+    "sh1,50.94,6.95,1\r\nsh1,50.94005,6.95005,2\r\nsh1,50.73,7.10,3\r\nsh1,50.73,7.10,4\r\n"
+    "sh2,50.94,6.95,1\r\nsh2,50.85,7.00,2\r\nsh2,50.73,7.10,3\r\n"
+    "sh3,50.90,6.90,1\r\nsh3,50.85,6.95,2\r\nsh3,50.85,6.95,3\r\nsh3,50.80,7.00,4\r\n"
+    "sh4,50.90,6.90,2\r\nsh4,50.85,6.95,1\r\n",
     "calendar.txt": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\r\ns1,1,1,1,1,1,0,0,20261121,20261220\r\n",
     "Beschreibung_DELFI-Datensatz_GTFS.pdf": "%PDF-1.4",
 }

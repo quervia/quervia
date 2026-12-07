@@ -147,19 +147,46 @@ class ProbeTest(unittest.TestCase):
             self.assertEqual(1, len(failures))
             self.assertIn("bike and ride", failures[0])
 
-    def test_releases_with_route_courses_must_draw_at_least_one_ride_along_its_tracks(self):
-        straight = [
-            {"mode": "WALK", "coordinates": [[7.1, 50.7], [7.11, 50.71]]},
-            {"mode": "RAIL", "coordinates": [[7.11, 50.71], [7.0, 50.8], [6.97, 50.94]], "stops": [{"name": "Sechtem"}]},
-        ]
-        self.request_legs = straight
+    def test_releases_with_route_courses_must_draw_every_train_along_its_tracks(self):
+        sechtem = {"name": "Sechtem", "at": [7.0, 50.8]}
+        # DELFI's shapes repeat each stop; the points are many, but all of them lie at the stops.
+        straight = {
+            "mode": "RAIL",
+            "line": "RE5",
+            "coordinates": [[7.11, 50.71], [7.11, 50.71], [7.0, 50.8], [7.0, 50.8], [6.97, 50.94], [6.97, 50.94]],
+            "stops": [sechtem],
+        }
+        tracks = {**straight, "line": "RE1", "coordinates": [[7.11, 50.71], [7.05, 50.75], [7.0, 50.8], [6.97, 50.94]]}
+        walk = {"mode": "WALK", "coordinates": [[7.1, 50.7], [7.11, 50.71]]}
+        bus = {"mode": "BUS", "line": "SB60", "coordinates": [[7.11, 50.71], [7.0, 50.8]], "stops": []}
+        self.request_legs = [walk, straight, bus]
         motis = {**self.value, "transitRouter": "motis"}
         # Releases built before route shapes (and a rollback to one) still draw straight lines.
         self.assertEqual([], probes.probe(1, motis))
         shaped = {**motis, "routeShapes": True}
-        self.assertEqual(["transit: no ride follows its tracks or roads"], probes.probe(1, shaped))
-        straight[1]["coordinates"][1:1] = [[7.05, 50.75], [7.02, 50.78]]
+        failure = ["transit: 1 of 1 train lines drawn straight from stop to stop: RE5"]
+        self.assertEqual(failure, probes.probe(1, shaped))
+        # A point between the stops, 50 m off the line, is still at the stop; one far from every stop is a course.
+        straight["coordinates"][1:1] = [[7.1105, 50.7103]]
+        self.assertEqual(failure, probes.probe(1, shaped))
+        straight["coordinates"][1:2] = [[7.05, 50.75]]
         self.assertEqual([], probes.probe(1, shaped))
+        stops_only = straight | {"coordinates": straight["coordinates"][2:]}
+        # One line OSM cannot be matched for, among more lines along their tracks, does not stop the release; half of them does.
+        self.request_legs = [walk, stops_only, tracks, tracks | {"line": "S19"}, bus]
+        self.assertEqual([], probes.probe(1, shaped))
+        self.request_legs = [
+            walk,
+            stops_only,
+            stops_only | {"line": None, "tripName": None, "from": {"name": "Bonn Hbf"}, "to": {"name": "Köln Hbf"}},
+            tracks,
+            bus,
+        ]
+        self.assertEqual(
+            ["transit: 2 of 3 train lines drawn straight from stop to stop: Bonn Hbf -> Köln Hbf, RE5"], probes.probe(1, shaped)
+        )
+        self.request_legs = [walk, bus]
+        self.assertEqual(["transit: no train to check the courses with"], probes.probe(1, shaped))
 
     def test_car_routes_are_probed_only_with_a_car_graph_and_must_name_signposted_destinations(self):
         self.assertEqual([], probes.probe(1, self.value))

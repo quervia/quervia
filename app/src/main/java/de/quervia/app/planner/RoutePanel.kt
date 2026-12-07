@@ -32,6 +32,7 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
+import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.place.ArrivalNote
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceStatus
@@ -309,9 +310,9 @@ internal fun RoutePanel(
 @Composable
 private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, navigate: (Int?) -> Unit, arrivalInLine: Boolean) {
     val colors = Quervia.colors
-    val arrival = now.plusSeconds(route.seconds.toLong()).withZoneSameInstant(PlanningZone)
+    val arrival = now.plusSeconds(route.travelSeconds.toLong()).withZoneSameInstant(PlanningZone)
     Text(
-        durationLabel(route.seconds),
+        durationLabel(route.travelSeconds),
         style = Quervia.type.display,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.testTag("routeDuration")
@@ -329,6 +330,14 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
             style = MaterialTheme.typography.bodyLarge,
             color = colors.muted,
             modifier = Modifier.testTag("routeArrival")
+        )
+    }
+    routeJamsLabel(route.jams)?.let { jams ->
+        Text(
+            jams,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.warn,
+            modifier = Modifier.padding(top = 2.dp).testTag("routeJams")
         )
     }
     // The line to the place says it instead, where it is shown.

@@ -17,6 +17,7 @@ import androidx.car.app.testing.TestCarContext
 import androidx.car.app.testing.navigation.TestNavigationManager
 import androidx.test.core.app.ApplicationProvider
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.LocationSource
@@ -332,6 +333,20 @@ class CarNavigationTest {
         val title = row.title!!.toCharSequence() as Spanned
         assertEquals("2 Min. · Ankunft ca. 12:01", title.toString())
         assertEquals(120L, title.getSpans(0, title.length, DurationSpan::class.java).single().durationSeconds)
+        assertEquals(1, row.texts.size)
+
+        // Jams count in the duration and arrival, and the row says what they cost.
+        val jammed = RoutePreviewCarScreen.routeRow(
+            CarPlan.Ready(
+                Endpoint(start, "Dom"),
+                BicycleRoute(listOf(start, start), 1_446.0, 108.6, emptyList(), listOf(Jam(100.0, 900.0, 720.0, "A 3", standing = true)))
+            ),
+            noon
+        )
+        val jammedTitle = jammed.title!!.toCharSequence() as Spanned
+        assertEquals("14 Min. · Ankunft ca. 12:13", jammedTitle.toString())
+        assertEquals(840L, jammedTitle.getSpans(0, jammedTitle.length, DurationSpan::class.java).single().durationSeconds)
+        assertEquals("Mit 12 Min. Stau auf der A 3", jammed.texts[1].toString())
     }
 
     @Test fun distancesUseTheSameStepsAsOnThePhone() {

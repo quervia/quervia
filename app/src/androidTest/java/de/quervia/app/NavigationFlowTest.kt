@@ -21,6 +21,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.DataStatus
+import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.LocationSource
@@ -243,6 +244,58 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
             assertEquals(bicycleRoutes, planned.get())
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun byCarTheJamsOnTheRouteCountInTheDurationAndAreShownBeforeTheyCome() {
+        val drive = BicycleRoute(
+            listOf(start.point, corner, jog, end.point),
+            800.0,
+            600.0,
+            listOf(RouteStep(Turn.DEPART, null, start.point, 500.0, ref = "A 3"), RouteStep(Turn.RIGHT, null, corner, 60.0)),
+            jams = listOf(Jam(300.0, 450.0, 720.0, "A 3", standing = true))
+        )
+        val bicycles = application.testService!!
+        application.testService = object : PlanningService by bicycles {
+            override suspend fun dataStatus() =
+                DataStatus(false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland")
+            override suspend fun carRoute(start: MapPoint, destination: MapPoint) = drive
+        }
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            choose("destinationField", "Venloer")
+            choose("startField", "Gottesweg")
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeCar").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modeCar").performClick()
+            // Ten minutes on free roads and twelve in the jam.
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("22 Min.")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("routeJams").assertIsDisplayed().assertTextEquals("Mit 12 Min. Stau auf der A 3")
+            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("transitAttribution").performScrollTo().assertIsDisplayed()
+                .assertTextContains("Die Autobahn GmbH des Bundes", substring = true)
+            // Landscape scrolls the start button out of the panel while the notes are open.
+            compose.onNodeWithTag("startNavigation").performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
+
+            fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("navigationNotice") and hasText("Stau in 200 m auf der A 3 · +12 Min.")).fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            compose.onNode(hasTestTag("navigationNotice") and hasText("Stau", substring = true)).assertIsDisplayed()
+            // The jam is still ahead, so the rest of the way counts its twelve minutes.
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 21 Min.", substring = true)
+
+            // Past the jam it is gone, and so is its delay.
+            fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.9302), 6f, false))
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("navigationNotice").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 4 Min.", substring = true)
+            compose.onNodeWithTag("stopNavigation").performClick()
         } finally {
             scenario.close()
         }

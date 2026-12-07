@@ -115,7 +115,7 @@ internal class Planner(
     fun arrival(): Instant? = if (state.mode == TravelMode.TRANSIT) {
         state.shownConnection?.arrival
     } else {
-        state.route?.let { model.now().plusSeconds(it.seconds.toLong()).toInstant() }
+        state.route?.let { model.now().plusSeconds(it.travelSeconds.toLong()).toInstant() }
     }
 }
 

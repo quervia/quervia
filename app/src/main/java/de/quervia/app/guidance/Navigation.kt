@@ -3,6 +3,7 @@ package de.quervia.app.guidance
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.EARTH_RADIUS_METERS
 import de.quervia.app.data.FULL_CIRCLE_DEGREES
+import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.METERS_PER_KILOMETER
@@ -147,7 +148,11 @@ internal data class NavigationProgress(
     val thenAfterMeters: Double?,
     val remainingMeters: Double,
     val remainingSeconds: Double,
-    val arrived: Boolean
+    val arrived: Boolean,
+    /** The next jam not yet passed, and how far ahead it begins (0 inside it). */
+    val jam: JamAhead? = null,
+    /** The next jam not yet reached, also while inside another one. */
+    val nextJam: JamAhead? = null
 )
 
 /**
@@ -188,6 +193,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
         val (next, at) = steps[index]
         val following = steps.getOrNull(index + 1)?.takeIf { it.second - at < closeFollow }
         val remaining = max(0.0, total - traveled)
+        val jams = route.jams.orEmpty().filter { it.toMeters > traveled }
         return NavigationProgress(
             // Away from the route the rider is shown where they are, not on the route they left.
             position = when {
@@ -202,10 +208,18 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
                 at - traveled
             ),
             then = following?.first, thenAfterMeters = following?.let { it.second - at },
-            remainingMeters = remaining, remainingSeconds = remaining / speed,
-            arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED
+            remainingMeters = remaining, remainingSeconds = remaining / speed + delayAhead(jams),
+            arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
+            jam = jams.firstOrNull()?.let(::ahead),
+            nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead)
         ).also { progress = it }
     }
+
+    /** A jam is only partly ahead while driving through it; the rest of its delay is what is still to come. */
+    private fun delayAhead(jams: List<Jam>) =
+        jams.sumOf { it.delaySeconds * min(1.0, (it.toMeters - traveled) / (it.toMeters - it.fromMeters)) }
+
+    private fun ahead(jam: Jam) = JamAhead(jam, max(0.0, jam.fromMeters - traveled))
 
     private data class Hit(val point: Pair<Double, Double>, val along: Double, val distance: Double, val bearing: Double)
 

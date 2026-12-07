@@ -46,8 +46,16 @@ internal data class BicycleRoute(
     val points: List<MapPoint>,
     val meters: Double,
     val seconds: Double,
-    val steps: List<RouteStep> = emptyList()
-)
+    val steps: List<RouteStep> = emptyList(),
+    /** The motorway jams the route drives through, in order; null when nothing is known about jams (bicycle, no fresh reports). */
+    val jams: List<Jam>? = null
+) {
+    /** How long the route takes: [seconds] on free roads plus what the jams cost. */
+    val travelSeconds: Double get() = seconds + jams.orEmpty().sumOf { it.delaySeconds }
+}
+
+/** A jam on a route: from [fromMeters] to [toMeters] along it, [delaySeconds] lost in it, on [road] ("A5"); [standing] traffic stands. */
+internal data class Jam(val fromMeters: Double, val toMeters: Double, val delaySeconds: Double, val road: String?, val standing: Boolean)
 
 /** [station] marks a railway station: transit is then planned from its train stop rather than from the point on the map. */
 internal data class Place(
@@ -109,7 +117,7 @@ internal interface PlanningService {
     suspend fun place(name: String, point: MapPoint): Place? = null
     suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute
 
-    /** By car on the own service's roads, without live traffic. */
+    /** By car on the own service's roads, with the motorway jams it drives through when the service knows them. */
     suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute = throw PlanningException(NO_CAR_SERVICE)
 
     /**
@@ -423,7 +431,8 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 seconds = json.getDouble("seconds"),
                 steps = json.optJSONArray(
                     "steps"
-                )?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty()
+                )?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty(),
+                jams = json.optJSONObject("traffic")?.let(::jams)
             )
         }.getOrNull()
         return route?.takeIf {
@@ -770,3 +779,16 @@ internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
 /** A road number or sign text; long or odd values are left out rather than read aloud. */
 private fun JSONObject.sign(key: String) =
     if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= SIGN_MAX_LENGTH }
+
+/** The jams of a route's "traffic"; a jam the app cannot read is left out, a list it cannot read means nothing is known. */
+internal fun jams(traffic: JSONObject): List<Jam>? {
+    val list = traffic.optJSONArray("jams") ?: return null
+    return (0 until list.length()).mapNotNull { index ->
+        val jam = list.optJSONObject(index) ?: return@mapNotNull null
+        val from = jam.optDouble("from", Double.NaN)
+        val to = jam.optDouble("to", Double.NaN)
+        val delay = jam.optDouble("delay", Double.NaN)
+        val sensible = from.isFinite() && to.isFinite() && delay.isFinite() && from >= 0 && to > from && delay > 0
+        if (sensible) Jam(from, to, delay, jam.sign("road"), jam.optString("kind") == "stationaryTraffic") else null
+    }
+}

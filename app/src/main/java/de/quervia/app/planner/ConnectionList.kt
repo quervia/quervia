@@ -196,20 +196,26 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
     }
 }
 
+/** Where the shown answer comes from and how far to trust it. */
+private fun sourceText(state: PlannerState): String = when {
+    state.mode == TravelMode.BICYCLE -> "Entfernung und Fahrzeit sind Schätzungen."
+    state.mode == TravelMode.CAR && state.route?.jams != null ->
+        "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: Die Autobahn GmbH des Bundes, verortet mit " +
+            "der Location Code List der BASt (CC BY 4.0). Baustellen und Verkehr in der Stadt fehlen."
+    state.mode == TravelMode.CAR -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
+    else -> {
+        val attribution = state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"
+        "$attribution${state.dataStatus?.feedVersion?.let { " · $it" }.orEmpty()}."
+    }
+}
+
 @Composable
 internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -> Unit) {
     val colors = Quervia.colors
     Column(Modifier.padding(top = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.mode == TravelMode.TRANSIT) TransitNotes(state, now)
         Text(
-            if (state.mode == TravelMode.BICYCLE) {
-                "Entfernung und Fahrzeit sind Schätzungen."
-            } else if (state.mode == TravelMode.CAR) {
-                "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
-            } else {
-                val attribution = state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"
-                "$attribution${state.dataStatus?.feedVersion?.let { " · $it" }.orEmpty()}."
-            },
+            sourceText(state),
             style = Quervia.type.label,
             color = colors.muted,
             modifier = Modifier.testTag("transitAttribution")

@@ -1,6 +1,7 @@
 package de.quervia.app.guidance
 
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
 import de.quervia.app.guidance.CornerRide.route
@@ -104,5 +105,45 @@ class NavigatorTest {
         val progress = navigator.update(LocationOutcome.Fix(cologne, 5f, false))!!
         // 311 km south, then 343 km east along 48.14° N; a flat projection at Köln's latitude would make the second part 324 km.
         assertEquals(654_000.0, progress.remainingMeters, 2_000.0)
+    }
+
+    /** A motorway northwards, 10 km in 300 s, with a jam from 5 to 7 km that costs six minutes; a degree of latitude there is 111.2 km. */
+    private val jammed = BicycleRoute(
+        listOf(MapPoint(50.7000, 7.1000), MapPoint(50.7000 + 10_000 / 111_226.0, 7.1000)),
+        10_000.0,
+        300.0,
+        jams = listOf(Jam(5_000.0, 7_000.0, 360.0, "A 59", standing = true))
+    )
+
+    private fun at(meters: Double) = fix(50.7000 + meters / 111_226.0, 7.1000)
+
+    @Test fun theRestOfTheWayCountsWhatTheJamsAheadStillCost() {
+        val navigator = Navigator(jammed)
+        val start = navigator.update(at(0.0))!!
+        assertEquals(300.0 + 360.0, start.remainingSeconds, 2.0)
+        assertEquals(5_000.0, start.jam!!.meters, 10.0)
+        val inside = navigator.update(at(6_000.0))!!
+        // Half the jam is behind, so half its delay is still to come.
+        assertEquals(120.0 + 180.0, inside.remainingSeconds, 2.0)
+        assertEquals(0.0, inside.jam!!.meters, 0.0)
+        assertEquals("Stau auf der A 59 · +6 Min.", jamLabel(inside.jam!!))
+        val past = navigator.update(at(8_000.0))!!
+        assertEquals(60.0, past.remainingSeconds, 2.0)
+        assertNull(past.jam)
+        assertEquals("Stau in 5,0 km auf der A 59 · +6 Min.", jamLabel(start.jam!!))
+    }
+
+    @Test fun theJamsOfARouteAreNamedWithTheirRoads() {
+        assertEquals(
+            "Mit 7 Min. Stau auf der A 59 und A 3",
+            routeJamsLabel(
+                listOf(
+                    Jam(0.0, 1.0, 360.0, "A 59", true),
+                    Jam(2.0, 3.0, 30.0, null, false),
+                    Jam(4.0, 5.0, 20.0, "A 3", true),
+                    Jam(6.0, 7.0, 10.0, "A 59", true)
+                )
+            )
+        )
     }
 }

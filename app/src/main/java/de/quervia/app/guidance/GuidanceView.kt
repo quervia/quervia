@@ -125,7 +125,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
         then = progress?.then?.takeIf { transit == null && !progress.arrived && progress.thenAfterMeters != null }
             ?.let { ThenStep(it.turn, it.instruction(), progress.thenAfterMeters!!) },
         message = message(navigation),
-        warnings = listOfNotNull(navigation.routeNotice, navigation.notice, navigation.speechProblem.takeIf { !muted }),
+        warnings = warnings(navigation, muted),
         notificationsOff = notificationsOff && !arrived,
         foot = GuidanceFoot(
             arrival = arrival(navigation, at),
@@ -135,7 +135,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
                 transit != null -> "noch ${ceil(
                     maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE
                 ).toInt()} Min."
-                else -> "noch ${durationLabel(progress?.remainingSeconds ?: navigation.route.seconds)} · " +
+                else -> "noch ${durationLabel(progress?.remainingSeconds ?: navigation.route.travelSeconds)} · " +
                     distanceLabel(progress?.remainingMeters ?: navigation.route.meters)
             },
             timeline = connection != null,
@@ -211,7 +211,7 @@ private fun choice(option: TransitConnection, followed: Instant?): ReplanChoice 
 private fun arrival(navigation: Navigation, at: Instant): ZonedDateTime? {
     val transit = navigation.transit
     if (transit != null) return if (transit.goneRide() != null) null else transit.arrival.atZone(PlanningZone)
-    val seconds = navigation.progress?.remainingSeconds ?: navigation.route.seconds
+    val seconds = navigation.progress?.remainingSeconds ?: navigation.route.travelSeconds
     return at.plusSeconds(seconds.roundToInt().toLong()).atZone(PlanningZone)
 }
 
@@ -282,4 +282,11 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
         progress.arrived -> "Ziel"
         else -> distanceLabel(progress.metersToNext)
     }
+}
+
+/** Notes above everything else: a new route, the guidance's own notice, a jam coming up by car, and why it is silent. */
+private fun warnings(navigation: Navigation, muted: Boolean): List<String> {
+    val progress = navigation.progress
+    val jam = progress?.jam?.takeIf { navigation.transit == null && !progress.arrived && it.meters <= JAM_SHOWN_WITHIN }
+    return listOfNotNull(navigation.routeNotice, navigation.notice, jam?.let(::jamLabel), navigation.speechProblem.takeIf { !muted })
 }

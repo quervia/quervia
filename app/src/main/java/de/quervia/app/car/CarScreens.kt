@@ -24,6 +24,7 @@ import de.quervia.app.data.PlanningException
 import de.quervia.app.data.label
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
+import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.planner.SUGGEST_FROM
 import de.quervia.app.planner.label
@@ -274,7 +275,7 @@ internal class RoutePreviewCarScreen(
     companion object {
         /** Duration and distance as the car shows them, with the arrival time as on the phone. */
         fun routeRow(plan: CarPlan.Ready, now: ZonedDateTime): Row {
-            val seconds = plan.route.seconds
+            val seconds = plan.route.travelSeconds
             val arrival = now.plusSeconds(seconds.roundToLong())
             val title =
                 SpannableString(
@@ -284,7 +285,9 @@ internal class RoutePreviewCarScreen(
             val distance = distanceLabel(plan.route.meters)
             val text = SpannableString(distance)
             text.setSpan(DistanceSpan.create(carDistance(plan.route.meters)), 0, distance.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-            return Row.Builder().setTitle(title).addText(text).build()
+            return Row.Builder().setTitle(title).addText(text)
+                .apply { routeJamsLabel(plan.route.jams)?.let { addText(it) } }
+                .build()
         }
     }
 }

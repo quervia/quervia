@@ -1,6 +1,7 @@
 package de.quervia.app.guidance
 
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
 import de.quervia.app.guidance.CornerRide.route
@@ -110,6 +111,63 @@ class AnnouncerTest {
         assertEquals(true, 8_000 - said[3].first in 150..200)
         assertEquals("Ziel erreicht.", said.last().second)
         assertEquals(5, said.size)
+    }
+
+    @Test fun aJamAheadIsSpokenOnceTwoKilometresBeforeItWithWhatItCosts() {
+        var time = 0L
+        val jammed = drive.copy(jams = listOf(Jam(5_000.0, 7_000.0, 330.0, "A 59", standing = true)))
+        val navigator = Navigator(jammed)
+        val announcer = Announcer(pace = Pace.CAR) { time }
+        val said = mutableListOf<Pair<Int, String>>()
+        var along = 0.0
+        while (along <= 10_000) {
+            navigator.update(LocationOutcome.Fix(MapPoint(50.7000 + along / 110_574.0, 7.1000), 5f, false))?.let { progress ->
+                announcer.next(progress)?.let { said += along.toInt() to it.text }
+            }
+            along += 33.0
+            time += 1000
+        }
+        val jam = said.filter { "Stau" in it.second }
+        assertEquals(listOf("In 2 Kilometern Stau auf der A 59, etwa 6 Minuten länger."), jam.map { it.second })
+        assertEquals(true, jam.single().first in 2_950..3_050)
+        // The turns are still all said.
+        assertEquals(6, said.size)
+    }
+
+    @Test fun aJamIsSpokenAlsoWhereNoTurnComesAndRightAfterAnotherOne() {
+        // Straight on to the destination: no turn to prepare for, two jams one after the other.
+        val straight = drive.copy(
+            steps = listOf(RouteStep(Turn.DEPART, null, motorway, 10_000.0, ref = "A 59")),
+            jams = listOf(Jam(4_000.0, 5_000.0, 120.0, "A 59", standing = true), Jam(5_000.0, 6_000.0, 60.0, "A 59", standing = false))
+        )
+        var time = 0L
+        val navigator = Navigator(straight)
+        val announcer = Announcer(pace = Pace.CAR) { time }
+        val said = mutableListOf<String>()
+        var along = 0.0
+        while (along <= 10_000) {
+            navigator.update(LocationOutcome.Fix(MapPoint(50.7000 + along / 110_574.0, 7.1000), 5f, false))?.let { progress ->
+                announcer.next(progress)?.let { said += it.text }
+            }
+            along += 33.0
+            time += 1000
+        }
+        assertEquals(
+            listOf(
+                "In 2 Kilometern Stau auf der A 59, etwa 2 Minuten länger.",
+                // Said as the first one begins, one at a time.
+                "In einem Kilometer stockender Verkehr auf der A 59, etwa eine Minute länger."
+            ),
+            said.filter { "länger" in it }
+        )
+    }
+
+    @Test fun slowTrafficIsSpokenAsSuch() {
+        val navigator = Navigator(drive.copy(jams = listOf(Jam(5_000.0, 7_000.0, 60.0, null, standing = false))))
+        val announcer = Announcer(pace = Pace.CAR) { 0L }
+        announcer.next(navigator.update(LocationOutcome.Fix(MapPoint(50.7000, 7.1000), 5f, false))!!)
+        val said = announcer.next(navigator.update(LocationOutcome.Fix(MapPoint(50.7000 + 3_500 / 110_574.0, 7.1000), 5f, false))!!)
+        assertEquals("In 1,5 Kilometern stockender Verkehr, etwa eine Minute länger.", said?.text)
     }
 
     @Test fun aBicycleOnTheSameRoadGetsNoTwoKilometreWarning() {

@@ -226,7 +226,7 @@ internal data class PlannerState(
 
     /** What the field for [mode] in the switch shows: the duration once its answer is there. */
     fun seconds(mode: TravelMode): Double? =
-        routeAnswer(mode)?.route?.seconds ?: transitSeconds?.takeIf { mode == TravelMode.TRANSIT }?.toDouble()
+        routeAnswer(mode)?.route?.travelSeconds ?: transitSeconds?.takeIf { mode == TravelMode.TRANSIT }?.toDouble()
 
     /** Start and destination are both chosen: the planning shows its header and the answers. */
     val complete get() = start != null && destination != null

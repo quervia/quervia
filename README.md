@@ -83,7 +83,8 @@ do. Details: [NOTICE](NOTICE).
 Issues and pull requests are welcome; please read [CONTRIBUTING.md](CONTRIBUTING.md) first. Security problems go to
 the address in [SECURITY.md](SECURITY.md), not to a public issue.
 
-Comments like `(#238)` in the code refer to the project's internal tracker, not to issues of this repository.
+Issue and pull request numbers (`#238`) and links to `SpLinD/open-maps` in the code and docs of the first commit refer
+to the project's earlier, private tracker, not to this repository.
 
 ## License
 

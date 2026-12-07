@@ -36,17 +36,21 @@ function glyphs(): Plugin {
   };
 }
 
-// The imprint and the privacy page name the operator from operator.json (operator.ts). Without it they would name the
-// placeholders of operator.example.json, and such a site must not go online: a build then stops, unless
-// QUERVIA_EXAMPLE_OPERATOR=1 says it is only for checks (CI of a copy without operator.json).
+// The imprint and the privacy page name the operator from $QUERVIA_OPERATOR or web/operator.json (operator.ts). Without
+// one they would name the placeholders of operator.example.json, and such a site must not go online: a build then stops,
+// unless QUERVIA_EXAMPLE_OPERATOR=1 says it is only for checks (CI, verify.sh, any checkout without the file).
 function operator(): Plugin {
   return {
     name: "quervia-operator",
     buildStart() {
       if (!loadOperator().example) return;
-      const message = "web/operator.json is missing: imprint and privacy page would name the placeholders of operator.example.json";
+      const message =
+        "No operator file ($QUERVIA_OPERATOR or web/operator.json): imprint and privacy page would name the placeholders of operator.example.json";
       if (process.env.QUERVIA_EXAMPLE_OPERATOR === "1") this.warn(message);
-      else this.error(`${message}. Create it (copy operator.example.json), or set QUERVIA_EXAMPLE_OPERATOR=1 for a build only for checks.`);
+      else
+        this.error(
+          `${message}. Point QUERVIA_OPERATOR at the operator file (copy operator.example.json), or set QUERVIA_EXAMPLE_OPERATOR=1 for a build only for checks.`,
+        );
     },
     transformIndexHtml(html) {
       return fillOperator(html, loadOperator());

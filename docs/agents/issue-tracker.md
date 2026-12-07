@@ -1,0 +1,43 @@
+# Issue tracker: GitHub
+
+Issues and specs live in https://github.com/quervia/quervia/issues. File issues only there. Where `gh issue`/`gh pr` or GraphQL are refused (cloud sessions), use the REST equivalent via `gh api repos/quervia/quervia/…` or the GitHub MCP tools.
+
+## Conventions
+
+- **Create**: `gh issue create --title "…" --body-file <file>` (multi-line bodies via a file).
+- **Read**: `gh issue view <n> --json number,title,body,labels,comments`.
+- **List**: `gh issue list --state open --json number,title,labels` with `--label`/`--state` filters.
+- **Sub-issue**: `gh issue create --parent <parent> …` or `gh issue edit <parent> --add-sub-issue <child>`; REST: `POST repos/quervia/quervia/issues/<parent>/sub_issues -F sub_issue_id=<child database id>`.
+- **Blocking**: native issue dependencies. `gh issue create --blocked-by <n>,<n>` or `gh issue edit <child> --add-blocked-by <blocker>`; REST: `POST …/issues/<child>/dependencies/blocked_by -F issue_id=<blocker database id>` (database id from `gh api repos/quervia/quervia/issues/<n> --jq .id`, not the number). Open blockers: `gh api repos/quervia/quervia/issues/<n> --jq .issue_dependencies_summary.blocked_by` (0 = startable).
+- **Comment / labels**: `gh issue comment <n> --body "…"`, `gh issue edit <n> --add-label …/--remove-label …`.
+- **Close**: comment first, then `gh issue close <n>` (`close --comment` on a closed issue drops the comment silently). A PR with `Fixes #<n>` closes it on merge.
+
+## Project board
+
+Niels follows the work on https://github.com/users/SpLinD/projects/8 (Todo, In Progress, Review, Done). Keep every issue in the column of its real state with `.claude/board.sh` (needs GraphQL and the gh scope `project`, so not in cloud sessions; there name the due move in your report):
+
+| Moment | Command | Column |
+|---|---|---|
+| Issue created | nothing, the board adds it | Todo |
+| Work starts, or resumes after Niels answered | `.claude/board.sh set <n> arbeit` | In Progress |
+| Waits on Niels (decision, content, account, acceptance) | `.claude/board.sh set <n> niels` | Review |
+| Put back without work | `.claude/board.sh set <n> offen` | Todo |
+| Work finished | close the issue; the board moves it | Done |
+
+Never move an item to Done yourself: the board's workflow then closes the issue without a comment. `board.sh sync` adds missing open issues and moves closed ones (run it when triaging); `board.sh show` lists the board.
+
+## Pull requests as a triage surface
+
+**PRs as a request surface: no.** _(`/triage` reads this flag.)_ GitHub shares one number space for issues and PRs: resolve a bare `#42` with `gh pr view 42`, else `gh issue view 42`.
+
+## For the engineering skills
+
+"Publish to the issue tracker" means create a GitHub issue; "fetch the relevant ticket" means read it as above.
+
+## Wayfinding operations
+
+Used by `/wayfinder`. The **map** is one issue labelled `wayfinder:map` (body: Notes / Decisions-so-far / Fog); its **tickets** are sub-issues labelled `wayfinder:research|prototype|grilling|task`.
+
+- **Frontier**: the map's open sub-issues without open blockers and without assignee; first in map order wins.
+- **Claim**: `gh issue edit <n> --add-assignee @me` as the session's first write.
+- **Resolve**: comment the answer, close the ticket, add gist + link to the map's Decisions-so-far.

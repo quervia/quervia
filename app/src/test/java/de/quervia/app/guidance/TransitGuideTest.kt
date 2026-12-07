@@ -364,7 +364,7 @@ class TransitGuideTest {
         assertEquals(1, (guide.update(fix(a), at(17, 16)).stage as TransitStage.Ride).stopsLeft)
     }
 
-    // Niels' ride on 28.11.2026: RB from Bonn Hbf, off at Köln West, then on foot to the Stadtbahn. Köln Süd is the stop
+    // A ride on 28.11.2026: RB from Bonn Hbf, off at Köln West, then on foot to the Stadtbahn. Köln Süd is the stop
     // before Köln West. The line runs straight from stop to stop; the train stands a minute at each one.
     private fun on28(hour: Int, minute: Int, second: Int = 0): Instant =
         LocalDateTime.of(2026, 11, 28, hour, minute, second).atZone(PlanningZone).toInstant()

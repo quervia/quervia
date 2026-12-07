@@ -1,0 +1,951 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-03T12:00:00Z",
+  "title": "Design System: Quervia",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Tinte (Bedienelemente)",
+        "canonical": "#111418",
+        "tonalRamp": [
+          "oklch(15% 0.006 256)",
+          "oklch(27% 0.007 256)",
+          "oklch(39% 0.008 256)",
+          "oklch(51% 0.009 256)",
+          "oklch(63% 0.009 256)",
+          "oklch(75% 0.008 256)",
+          "oklch(86% 0.007 256)",
+          "oklch(95% 0.006 256)"
+        ]
+      },
+      "on-accent": {
+        "role": "neutral",
+        "displayName": "Auf Tinte",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(39% 0.000 90)",
+          "oklch(51% 0.000 90)",
+          "oklch(63% 0.000 90)",
+          "oklch(75% 0.000 90)",
+          "oklch(86% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "banner": {
+        "role": "primary",
+        "displayName": "Kopf",
+        "canonical": "#111418",
+        "tonalRamp": [
+          "oklch(15% 0.006 256)",
+          "oklch(27% 0.007 256)",
+          "oklch(39% 0.008 256)",
+          "oklch(51% 0.009 256)",
+          "oklch(63% 0.009 256)",
+          "oklch(75% 0.008 256)",
+          "oklch(86% 0.007 256)",
+          "oklch(95% 0.006 256)"
+        ]
+      },
+      "ground": {
+        "role": "neutral",
+        "displayName": "Kartengrau",
+        "canonical": "#efefeb",
+        "tonalRamp": [
+          "oklch(15% 0.004 107)",
+          "oklch(27% 0.004 107)",
+          "oklch(39% 0.005 107)",
+          "oklch(51% 0.005 107)",
+          "oklch(63% 0.005 107)",
+          "oklch(75% 0.004 107)",
+          "oklch(86% 0.004 107)",
+          "oklch(95% 0.004 107)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Fläche",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(27% 0.000 90)",
+          "oklch(39% 0.000 90)",
+          "oklch(51% 0.000 90)",
+          "oklch(63% 0.000 90)",
+          "oklch(75% 0.000 90)",
+          "oklch(86% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Tinte (Text)",
+        "canonical": "#111418",
+        "tonalRamp": [
+          "oklch(15% 0.006 256)",
+          "oklch(27% 0.007 256)",
+          "oklch(39% 0.008 256)",
+          "oklch(51% 0.009 256)",
+          "oklch(63% 0.009 256)",
+          "oklch(75% 0.008 256)",
+          "oklch(86% 0.007 256)",
+          "oklch(95% 0.006 256)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Gedämpft",
+        "canonical": "#5a6068",
+        "tonalRamp": [
+          "oklch(15% 0.010 256)",
+          "oklch(27% 0.011 256)",
+          "oklch(39% 0.013 256)",
+          "oklch(51% 0.014 256)",
+          "oklch(63% 0.014 256)",
+          "oklch(75% 0.012 256)",
+          "oklch(86% 0.011 256)",
+          "oklch(95% 0.010 256)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Linie",
+        "canonical": "#e0e1dd",
+        "tonalRamp": [
+          "oklch(15% 0.004 118)",
+          "oklch(27% 0.004 118)",
+          "oklch(39% 0.005 118)",
+          "oklch(51% 0.005 118)",
+          "oklch(63% 0.005 118)",
+          "oklch(75% 0.005 118)",
+          "oklch(86% 0.004 118)",
+          "oklch(95% 0.004 118)"
+        ]
+      },
+      "edge": {
+        "role": "neutral",
+        "displayName": "Kante",
+        "canonical": "#c3c6c1",
+        "tonalRamp": [
+          "oklch(15% 0.005 132)",
+          "oklch(27% 0.006 132)",
+          "oklch(39% 0.007 132)",
+          "oklch(51% 0.007 132)",
+          "oklch(63% 0.007 132)",
+          "oklch(75% 0.006 132)",
+          "oklch(86% 0.006 132)",
+          "oklch(95% 0.005 132)"
+        ]
+      },
+      "control": {
+        "role": "neutral",
+        "displayName": "Bedienkante",
+        "canonical": "#81868d",
+        "tonalRamp": [
+          "oklch(15% 0.008 257)",
+          "oklch(27% 0.009 257)",
+          "oklch(39% 0.011 257)",
+          "oklch(51% 0.012 257)",
+          "oklch(63% 0.011 257)",
+          "oklch(75% 0.010 257)",
+          "oklch(86% 0.009 257)",
+          "oklch(95% 0.008 257)"
+        ]
+      },
+      "track": {
+        "role": "neutral",
+        "displayName": "Spur",
+        "canonical": "#eeefeb",
+        "tonalRamp": [
+          "oklch(15% 0.004 118)",
+          "oklch(27% 0.004 118)",
+          "oklch(39% 0.005 118)",
+          "oklch(51% 0.005 118)",
+          "oklch(63% 0.005 118)",
+          "oklch(75% 0.005 118)",
+          "oklch(86% 0.004 118)",
+          "oklch(95% 0.004 118)"
+        ]
+      },
+      "walk": {
+        "role": "neutral",
+        "displayName": "Fußweg-Grau",
+        "canonical": "#8e9399",
+        "tonalRamp": [
+          "oklch(15% 0.007 253)",
+          "oklch(27% 0.008 253)",
+          "oklch(39% 0.009 253)",
+          "oklch(51% 0.010 253)",
+          "oklch(63% 0.010 253)",
+          "oklch(75% 0.009 253)",
+          "oklch(86% 0.008 253)",
+          "oklch(95% 0.007 253)"
+        ]
+      },
+      "live": {
+        "role": "tertiary",
+        "displayName": "Pünktlich-Grün",
+        "canonical": "#0a6b35",
+        "tonalRamp": [
+          "oklch(15% 0.080 152)",
+          "oklch(27% 0.092 152)",
+          "oklch(39% 0.103 152)",
+          "oklch(51% 0.115 152)",
+          "oklch(63% 0.111 152)",
+          "oklch(75% 0.099 152)",
+          "oklch(86% 0.089 152)",
+          "oklch(95% 0.080 152)"
+        ]
+      },
+      "warn": {
+        "role": "tertiary",
+        "displayName": "Warn-Rot",
+        "canonical": "#b42318",
+        "tonalRamp": [
+          "oklch(15% 0.122 30)",
+          "oklch(27% 0.140 30)",
+          "oklch(39% 0.158 30)",
+          "oklch(51% 0.176 30)",
+          "oklch(63% 0.170 30)",
+          "oklch(75% 0.152 30)",
+          "oklch(86% 0.136 30)",
+          "oklch(95% 0.122 30)"
+        ]
+      },
+      "warn-surface": {
+        "role": "tertiary",
+        "displayName": "Warn-Fläche",
+        "canonical": "#fbeceb",
+        "tonalRamp": [
+          "oklch(15% 0.011 22)",
+          "oklch(27% 0.013 22)",
+          "oklch(39% 0.014 22)",
+          "oklch(51% 0.016 22)",
+          "oklch(63% 0.015 22)",
+          "oklch(75% 0.014 22)",
+          "oklch(86% 0.012 22)",
+          "oklch(95% 0.011 22)"
+        ]
+      },
+      "transfer": {
+        "role": "tertiary",
+        "displayName": "Umstiegs-Bernstein",
+        "canonical": "#8a4b00",
+        "tonalRamp": [
+          "oklch(15% 0.076 60)",
+          "oklch(27% 0.087 60)",
+          "oklch(39% 0.098 60)",
+          "oklch(51% 0.109 60)",
+          "oklch(63% 0.105 60)",
+          "oklch(75% 0.094 60)",
+          "oklch(86% 0.084 60)",
+          "oklch(95% 0.076 60)"
+        ]
+      },
+      "transfer-surface": {
+        "role": "tertiary",
+        "displayName": "Umstiegs-Fläche",
+        "canonical": "#fff1dc",
+        "tonalRamp": [
+          "oklch(15% 0.021 78)",
+          "oklch(27% 0.024 78)",
+          "oklch(39% 0.027 78)",
+          "oklch(51% 0.030 78)",
+          "oklch(63% 0.029 78)",
+          "oklch(75% 0.026 78)",
+          "oklch(86% 0.024 78)",
+          "oklch(95% 0.021 78)"
+        ]
+      },
+      "stop-disc": {
+        "role": "secondary",
+        "displayName": "Haltestellen-Gelb",
+        "canonical": "#f7d117",
+        "tonalRamp": [
+          "oklch(15% 0.118 95)",
+          "oklch(27% 0.135 95)",
+          "oklch(39% 0.152 95)",
+          "oklch(51% 0.169 95)",
+          "oklch(63% 0.164 95)",
+          "oklch(75% 0.146 95)",
+          "oklch(86% 0.131 95)",
+          "oklch(95% 0.118 95)"
+        ]
+      },
+      "stop-glyph": {
+        "role": "secondary",
+        "displayName": "Haltestellen-Grün",
+        "canonical": "#0a7a3b",
+        "tonalRamp": [
+          "oklch(15% 0.090 151)",
+          "oklch(27% 0.103 151)",
+          "oklch(39% 0.116 151)",
+          "oklch(51% 0.129 151)",
+          "oklch(63% 0.124 151)",
+          "oklch(75% 0.111 151)",
+          "oklch(86% 0.099 151)",
+          "oklch(95% 0.090 151)"
+        ]
+      },
+      "line-long-distance": {
+        "role": "secondary",
+        "displayName": "Linie Fernverkehr",
+        "canonical": "#a3122a",
+        "tonalRamp": [
+          "oklch(15% 0.118 21)",
+          "oklch(27% 0.135 21)",
+          "oklch(39% 0.152 21)",
+          "oklch(51% 0.169 21)",
+          "oklch(63% 0.163 21)",
+          "oklch(75% 0.146 21)",
+          "oklch(86% 0.130 21)",
+          "oklch(95% 0.118 21)"
+        ]
+      },
+      "line-suburban": {
+        "role": "secondary",
+        "displayName": "Linie S-Bahn",
+        "canonical": "#1f7a3a",
+        "tonalRamp": [
+          "oklch(15% 0.087 149)",
+          "oklch(27% 0.099 149)",
+          "oklch(39% 0.112 149)",
+          "oklch(51% 0.125 149)",
+          "oklch(63% 0.121 149)",
+          "oklch(75% 0.108 149)",
+          "oklch(86% 0.096 149)",
+          "oklch(95% 0.087 149)"
+        ]
+      },
+      "line-rail": {
+        "role": "secondary",
+        "displayName": "Linie Bahn",
+        "canonical": "#006e7a",
+        "tonalRamp": [
+          "oklch(15% 0.057 208)",
+          "oklch(27% 0.065 208)",
+          "oklch(39% 0.074 208)",
+          "oklch(51% 0.082 208)",
+          "oklch(63% 0.079 208)",
+          "oklch(75% 0.071 208)",
+          "oklch(86% 0.063 208)",
+          "oklch(95% 0.057 208)"
+        ]
+      },
+      "line-subway": {
+        "role": "secondary",
+        "displayName": "Linie U-Bahn",
+        "canonical": "#1456b8",
+        "tonalRamp": [
+          "oklch(15% 0.113 259)",
+          "oklch(27% 0.129 259)",
+          "oklch(39% 0.146 259)",
+          "oklch(51% 0.162 259)",
+          "oklch(63% 0.157 259)",
+          "oklch(75% 0.140 259)",
+          "oklch(86% 0.125 259)",
+          "oklch(95% 0.113 259)"
+        ]
+      },
+      "line-tram": {
+        "role": "secondary",
+        "displayName": "Linie Straßenbahn",
+        "canonical": "#d4007a",
+        "tonalRamp": [
+          "oklch(15% 0.156 356)",
+          "oklch(27% 0.179 356)",
+          "oklch(39% 0.202 356)",
+          "oklch(51% 0.224 356)",
+          "oklch(63% 0.217 356)",
+          "oklch(75% 0.194 356)",
+          "oklch(86% 0.173 356)",
+          "oklch(95% 0.156 356)"
+        ]
+      },
+      "line-bus": {
+        "role": "secondary",
+        "displayName": "Linie Bus",
+        "canonical": "#7a3fa0",
+        "tonalRamp": [
+          "oklch(15% 0.105 310)",
+          "oklch(27% 0.121 310)",
+          "oklch(39% 0.136 310)",
+          "oklch(51% 0.151 310)",
+          "oklch(63% 0.146 310)",
+          "oklch(75% 0.131 310)",
+          "oklch(86% 0.117 310)",
+          "oklch(95% 0.105 310)"
+        ]
+      },
+      "line-ferry": {
+        "role": "secondary",
+        "displayName": "Linie Fähre",
+        "canonical": "#0a75a3",
+        "tonalRamp": [
+          "oklch(15% 0.075 235)",
+          "oklch(27% 0.085 235)",
+          "oklch(39% 0.096 235)",
+          "oklch(51% 0.107 235)",
+          "oklch(63% 0.104 235)",
+          "oklch(75% 0.093 235)",
+          "oklch(86% 0.083 235)",
+          "oklch(95% 0.075 235)"
+        ]
+      },
+      "line-other": {
+        "role": "secondary",
+        "displayName": "Linie sonstige",
+        "canonical": "#5a6068",
+        "tonalRamp": [
+          "oklch(15% 0.010 256)",
+          "oklch(27% 0.011 256)",
+          "oklch(39% 0.013 256)",
+          "oklch(51% 0.014 256)",
+          "oklch(63% 0.014 256)",
+          "oklch(75% 0.012 256)",
+          "oklch(86% 0.011 256)",
+          "oklch(95% 0.010 256)"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Tinte (Bedienelemente) (dunkel)",
+        "canonical": "#f1f2f3",
+        "tonalRamp": [
+          "oklch(15% 0.001 90)",
+          "oklch(27% 0.001 90)",
+          "oklch(39% 0.001 90)",
+          "oklch(51% 0.002 90)",
+          "oklch(63% 0.002 90)",
+          "oklch(75% 0.001 90)",
+          "oklch(86% 0.001 90)",
+          "oklch(95% 0.001 90)"
+        ]
+      },
+      "on-accent-dark": {
+        "role": "neutral",
+        "displayName": "Auf Tinte (dunkel)",
+        "canonical": "#101316",
+        "tonalRamp": [
+          "oklch(15% 0.005 248)",
+          "oklch(27% 0.006 248)",
+          "oklch(39% 0.007 248)",
+          "oklch(51% 0.008 248)",
+          "oklch(63% 0.007 248)",
+          "oklch(75% 0.006 248)",
+          "oklch(86% 0.006 248)",
+          "oklch(95% 0.005 248)"
+        ]
+      },
+      "banner-dark": {
+        "role": "primary",
+        "displayName": "Kopf (dunkel)",
+        "canonical": "#2c323a",
+        "tonalRamp": [
+          "oklch(15% 0.011 256)",
+          "oklch(27% 0.013 256)",
+          "oklch(39% 0.014 256)",
+          "oklch(51% 0.016 256)",
+          "oklch(63% 0.016 256)",
+          "oklch(75% 0.014 256)",
+          "oklch(86% 0.012 256)",
+          "oklch(95% 0.011 256)"
+        ]
+      },
+      "ground-dark": {
+        "role": "neutral",
+        "displayName": "Kartengrau (dunkel)",
+        "canonical": "#101316",
+        "tonalRamp": [
+          "oklch(15% 0.005 248)",
+          "oklch(27% 0.006 248)",
+          "oklch(39% 0.007 248)",
+          "oklch(51% 0.008 248)",
+          "oklch(63% 0.007 248)",
+          "oklch(75% 0.006 248)",
+          "oklch(86% 0.006 248)",
+          "oklch(95% 0.005 248)"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Fläche (dunkel)",
+        "canonical": "#20252b",
+        "tonalRamp": [
+          "oklch(15% 0.009 253)",
+          "oklch(27% 0.010 253)",
+          "oklch(39% 0.012 253)",
+          "oklch(51% 0.013 253)",
+          "oklch(63% 0.013 253)",
+          "oklch(75% 0.011 253)",
+          "oklch(86% 0.010 253)",
+          "oklch(95% 0.009 253)"
+        ]
+      },
+      "text-dark": {
+        "role": "neutral",
+        "displayName": "Tinte (Text) (dunkel)",
+        "canonical": "#f1f2f3",
+        "tonalRamp": [
+          "oklch(15% 0.001 90)",
+          "oklch(27% 0.001 90)",
+          "oklch(39% 0.001 90)",
+          "oklch(51% 0.002 90)",
+          "oklch(63% 0.002 90)",
+          "oklch(75% 0.001 90)",
+          "oklch(86% 0.001 90)",
+          "oklch(95% 0.001 90)"
+        ]
+      },
+      "muted-dark": {
+        "role": "neutral",
+        "displayName": "Gedämpft (dunkel)",
+        "canonical": "#a3a9b0",
+        "tonalRamp": [
+          "oklch(15% 0.008 252)",
+          "oklch(27% 0.009 252)",
+          "oklch(39% 0.011 252)",
+          "oklch(51% 0.012 252)",
+          "oklch(63% 0.011 252)",
+          "oklch(75% 0.010 252)",
+          "oklch(86% 0.009 252)",
+          "oklch(95% 0.008 252)"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Linie (dunkel)",
+        "canonical": "#363c44",
+        "tonalRamp": [
+          "oklch(15% 0.011 256)",
+          "oklch(27% 0.012 256)",
+          "oklch(39% 0.014 256)",
+          "oklch(51% 0.016 256)",
+          "oklch(63% 0.015 256)",
+          "oklch(75% 0.013 256)",
+          "oklch(86% 0.012 256)",
+          "oklch(95% 0.011 256)"
+        ]
+      },
+      "edge-dark": {
+        "role": "neutral",
+        "displayName": "Kante (dunkel)",
+        "canonical": "#4a515b",
+        "tonalRamp": [
+          "oklch(15% 0.013 257)",
+          "oklch(27% 0.015 257)",
+          "oklch(39% 0.016 257)",
+          "oklch(51% 0.018 257)",
+          "oklch(63% 0.018 257)",
+          "oklch(75% 0.016 257)",
+          "oklch(86% 0.014 257)",
+          "oklch(95% 0.013 257)"
+        ]
+      },
+      "control-dark": {
+        "role": "neutral",
+        "displayName": "Bedienkante (dunkel)",
+        "canonical": "#6f7680",
+        "tonalRamp": [
+          "oklch(15% 0.012 257)",
+          "oklch(27% 0.014 257)",
+          "oklch(39% 0.015 257)",
+          "oklch(51% 0.017 257)",
+          "oklch(63% 0.016 257)",
+          "oklch(75% 0.015 257)",
+          "oklch(86% 0.013 257)",
+          "oklch(95% 0.012 257)"
+        ]
+      },
+      "track-dark": {
+        "role": "neutral",
+        "displayName": "Spur (dunkel)",
+        "canonical": "#171b1f",
+        "tonalRamp": [
+          "oklch(15% 0.007 248)",
+          "oklch(27% 0.008 248)",
+          "oklch(39% 0.009 248)",
+          "oklch(51% 0.010 248)",
+          "oklch(63% 0.009 248)",
+          "oklch(75% 0.008 248)",
+          "oklch(86% 0.007 248)",
+          "oklch(95% 0.007 248)"
+        ]
+      },
+      "walk-dark": {
+        "role": "neutral",
+        "displayName": "Fußweg-Grau (dunkel)",
+        "canonical": "#7d848c",
+        "tonalRamp": [
+          "oklch(15% 0.010 252)",
+          "oklch(27% 0.011 252)",
+          "oklch(39% 0.013 252)",
+          "oklch(51% 0.014 252)",
+          "oklch(63% 0.014 252)",
+          "oklch(75% 0.012 252)",
+          "oklch(86% 0.011 252)",
+          "oklch(95% 0.010 252)"
+        ]
+      },
+      "live-dark": {
+        "role": "tertiary",
+        "displayName": "Pünktlich-Grün (dunkel)",
+        "canonical": "#6fd49a",
+        "tonalRamp": [
+          "oklch(15% 0.086 157)",
+          "oklch(27% 0.098 157)",
+          "oklch(39% 0.110 157)",
+          "oklch(51% 0.123 157)",
+          "oklch(63% 0.119 157)",
+          "oklch(75% 0.106 157)",
+          "oklch(86% 0.095 157)",
+          "oklch(95% 0.086 157)"
+        ]
+      },
+      "warn-dark": {
+        "role": "tertiary",
+        "displayName": "Warn-Rot (dunkel)",
+        "canonical": "#ff8a7a",
+        "tonalRamp": [
+          "oklch(15% 0.097 29)",
+          "oklch(27% 0.112 29)",
+          "oklch(39% 0.126 29)",
+          "oklch(51% 0.140 29)",
+          "oklch(63% 0.135 29)",
+          "oklch(75% 0.121 29)",
+          "oklch(86% 0.108 29)",
+          "oklch(95% 0.097 29)"
+        ]
+      },
+      "warn-surface-dark": {
+        "role": "tertiary",
+        "displayName": "Warn-Fläche (dunkel)",
+        "canonical": "#3a2220",
+        "tonalRamp": [
+          "oklch(15% 0.025 25)",
+          "oklch(27% 0.029 25)",
+          "oklch(39% 0.033 25)",
+          "oklch(51% 0.036 25)",
+          "oklch(63% 0.035 25)",
+          "oklch(75% 0.031 25)",
+          "oklch(86% 0.028 25)",
+          "oklch(95% 0.025 25)"
+        ]
+      },
+      "transfer-dark": {
+        "role": "tertiary",
+        "displayName": "Umstiegs-Bernstein (dunkel)",
+        "canonical": "#f5b25a",
+        "tonalRamp": [
+          "oklch(15% 0.088 72)",
+          "oklch(27% 0.100 72)",
+          "oklch(39% 0.113 72)",
+          "oklch(51% 0.126 72)",
+          "oklch(63% 0.122 72)",
+          "oklch(75% 0.109 72)",
+          "oklch(86% 0.097 72)",
+          "oklch(95% 0.088 72)"
+        ]
+      },
+      "transfer-surface-dark": {
+        "role": "tertiary",
+        "displayName": "Umstiegs-Fläche (dunkel)",
+        "canonical": "#33281a",
+        "tonalRamp": [
+          "oklch(15% 0.019 73)",
+          "oklch(27% 0.022 73)",
+          "oklch(39% 0.025 73)",
+          "oklch(51% 0.028 73)",
+          "oklch(63% 0.027 73)",
+          "oklch(75% 0.024 73)",
+          "oklch(86% 0.022 73)",
+          "oklch(95% 0.019 73)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display-wide": {
+        "displayName": "Display quer",
+        "purpose": "Die große Angabe im Kopf der Begleitung in der Spalte quer, wo sie in eine Zeile passt."
+      },
+      "display": {
+        "displayName": "Display",
+        "purpose": "Die eine Angabe, die jetzt zählt: Dauer der Route, Kopf der Begleitung."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Ankunftszeit im Fuß der Begleitung, „Ziel erreicht“, Zeiten im Kopf der Fahrt."
+      },
+      "headline-small": {
+        "displayName": "Headline small",
+        "purpose": "Die Zeiten im Kopf der gewählten Fahrt (Stufe headlineSmall, 24 sp)."
+      },
+      "place-name": {
+        "displayName": "Place name",
+        "purpose": "Der Name eines Ortes auf seiner Tafel (Stufe placeName, 22 sp)."
+      },
+      "time": {
+        "displayName": "Time",
+        "purpose": "Abfahrt und Ankunft einer Verbindung in der Liste."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Ziel in der oberen Leiste, Beschriftung der großen Knöpfe, Halt im Verlauf."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Zeilen der Begleitung, Ortsnamen in der Suche, die erste Linie im Kopf der Fahrt (Stufe body, 15 sp)."
+      },
+      "body-small": {
+        "displayName": "Body small",
+        "purpose": "Die Arbeitsgröße für Dichtes: Dauer, Pünktlichkeit, Chips, Hinweise."
+      },
+      "note": {
+        "displayName": "Note",
+        "purpose": "Hinweise und Warnungen unter einer Zeile, Listenüberschriften (Stufe note, 13 sp)."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Wort im Feld des Schalters, „von …“, Quellen und Stände."
+      },
+      "line-number": {
+        "displayName": "Line number",
+        "purpose": "Liniennummer auf ihrer Linienfarbe, Barlow Semi Condensed Bold."
+      },
+      "line-badge": {
+        "displayName": "Line badge",
+        "purpose": "Liniennummer im Abzeichen (Stufe lineBadge, 14 sp)."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "camera-follow",
+        "value": "900ms",
+        "purpose": "Die Karte der Begleitung folgt dem Pfeil mit einer Kamerafahrt (App und Android Auto)."
+      },
+      {
+        "name": "place-progress",
+        "value": "1.2s ease-in-out infinite",
+        "purpose": "Ladebalken der Ortsansicht im Web; bei prefers-reduced-motion steht er still."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "app-wide",
+        "value": "600dp"
+      },
+      {
+        "name": "web-column",
+        "value": "700px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Hauptknopf",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Der eine gefüllte Knopf je Fläche, in Tinte: „Begleiten“, „Route hierhin“.",
+      "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3l7 17-7-4-7 4z\"/></svg>Begleiten</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 24px; border: 0; border-radius: 26px; background: var(--accent, #111418); color: var(--on-accent, #ffffff); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 600; cursor: pointer; } .ds-btn-primary svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-btn-primary:hover { opacity: 0.88; } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    },
+    {
+      "name": "Knopf mit Kante",
+      "kind": "button",
+      "refersTo": "button-edge",
+      "description": "Die kleine umrandete Form neben einer Meldung; der Rand in der Rolle control (3:1).",
+      "html": "<button class=\"ds-btn-edge\">Neu berechnen</button>",
+      "css": ".ds-btn-edge { height: 40px; padding: 0 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.875rem; font-weight: 600; cursor: pointer; } .ds-btn-edge:hover { background: var(--track, #eeefeb); } .ds-btn-edge:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip-quick",
+      "description": "Vorschlag am Start und Zeitwahl: Fläche mit Bedienkante, Symbol in Tinte.",
+      "html": "<button class=\"ds-chip\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/></svg>Mein Standort als Start</button>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.875rem; font-weight: 500; cursor: pointer; } .ds-chip svg { width: 16px; height: 16px; fill: none; stroke: var(--accent, #111418); stroke-width: 2; stroke-linecap: round; } .ds-chip:hover { background: var(--track, #eeefeb); } .ds-chip:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    },
+    {
+      "name": "Verkehrsmittel-Schalter",
+      "kind": "nav",
+      "refersTo": "mode-field",
+      "description": "Drei Felder am Daumen, jedes mit seiner Dauer; das gewählte in Tinte.",
+      "html": "<div class=\"ds-modes\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Bahn<span>34 Min.</span></button><button role=\"tab\" aria-selected=\"false\">Rad<span>41 Min.</span></button><button role=\"tab\" aria-selected=\"false\">Auto<span>…</span></button></div>",
+      "css": ".ds-modes { display: flex; gap: 6px; padding: 8px 10px 12px; background: var(--surface, #ffffff); border-top: 1px solid var(--line, #e0e1dd); } .ds-modes button { flex: 1 1 0; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; border: 1px solid var(--control, #81868d); border-radius: 12px; background: var(--surface, #ffffff); color: var(--muted, #5a6068); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.75rem; font-weight: 600; cursor: pointer; } .ds-modes span { color: var(--text, #111418); font-size: 0.875rem; font-weight: 700; } .ds-modes button[aria-selected=\"true\"] { background: var(--accent, #111418); border-color: var(--accent, #111418); color: var(--on-accent, #ffffff); } .ds-modes button[aria-selected=\"true\"] span { color: var(--on-accent, #ffffff); } .ds-modes button:hover:not([aria-selected=\"true\"]) { background: var(--track, #eeefeb); } .ds-modes button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    },
+    {
+      "name": "Obere Leiste",
+      "kind": "nav",
+      "refersTo": "top-bar",
+      "description": "Zurück, das Ziel mit „von …“ darunter; eckig, mit Haarlinie zur Karte.",
+      "html": "<div class=\"ds-bar\"><button aria-label=\"Route schließen\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 12H5M11 6l-6 6 6 6\"/></svg></button><div><strong>Köln Hbf</strong><span>von Mein Standort</span></div></div>",
+      "css": ".ds-bar { display: flex; align-items: center; gap: 4px; min-height: 64px; padding: 4px; background: var(--surface, #ffffff); color: var(--text, #111418); border-bottom: 1px solid var(--line, #e0e1dd); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-bar button { width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; } .ds-bar button:hover { background: var(--track, #eeefeb); } .ds-bar button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: -2px; } .ds-bar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-bar div { display: flex; flex-direction: column; } .ds-bar strong { font-size: 1rem; font-weight: 600; } .ds-bar span { font-size: 0.75rem; color: var(--muted, #5a6068); }"
+    },
+    {
+      "name": "Verbindungszeile mit Linienband",
+      "kind": "custom",
+      "refersTo": "connection-row",
+      "description": "Zeiten und Dauer, darunter das Linienband (Pillen nach Zeitanteil, Fußweg als Tintenpunkte) und rechts die Pünktlichkeit. Zeile statt Karte.",
+      "html": "<button class=\"ds-row\"><span class=\"ds-row-top\"><b>14:07 – 14:41</b><i>34 Min.</i></span><span class=\"ds-row-bottom\"><span class=\"ds-band\"><span class=\"ds-walk\" style=\"flex-grow:4\"></span><span class=\"ds-pill\" style=\"flex-grow:14;background:#d4007a;color:#fff\">18</span><span class=\"ds-pill\" style=\"flex-grow:12;background:#1f7a3a;color:#fff\">S 6</span><span class=\"ds-walk\" style=\"flex-grow:4\"></span></span><em>pünktlich</em></span></button>",
+      "css": ".ds-row { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 10px 16px 12px; border: 0; border-top: 1px solid var(--line, #e0e1dd); border-bottom: 1px solid var(--line, #e0e1dd); background: var(--surface, #ffffff); color: var(--text, #111418); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; } .ds-row:hover { background: var(--track, #eeefeb); } .ds-row:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: -2px; } .ds-row-top { display: flex; justify-content: space-between; align-items: baseline; } .ds-row-top b { font-size: 1.125rem; font-weight: 700; } .ds-row-top i { font-style: normal; font-size: 0.875rem; font-weight: 600; } .ds-row-bottom { display: flex; align-items: center; gap: 10px; } .ds-row-bottom em { flex: none; width: 4.7em; text-align: end; font-style: normal; font-size: 0.875rem; font-weight: 700; color: var(--live, #0a6b35); } .ds-band { flex: 1 1 auto; min-width: 0; display: flex; gap: 3px; } .ds-pill { flex-basis: 0; min-height: 22px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 20px; text-align: center; white-space: nowrap; } .ds-walk { flex-basis: 0; min-width: 10px; height: 22px; background: radial-gradient(circle, var(--text, #111418) 1.3px, transparent 1.6px) left center / 5.7px 22px repeat-x; }"
+    },
+    {
+      "name": "Kopf der gewählten Fahrt",
+      "kind": "custom",
+      "refersTo": "trip-head",
+      "description": "Eckiger Kopf in der Farbe der ersten Linie mit Zeiten, Dauer und der ersten Linie; eine Verspätung steht dort fett, nicht rot.",
+      "html": "<div class=\"ds-trip-head\" style=\"background:#d4007a;color:#fff\"><p><b>14:07 – 14:41</b><span>34 Min.</span></p><strong>Straßenbahn 18 · Richtung Thielenbruch · ab Barbarossaplatz</strong><small>1 Umstieg · pünktlich</small></div>",
+      "css": ".ds-trip-head { display: flex; flex-direction: column; padding: 12px 16px 14px; font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-trip-head p { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin: 0; } .ds-trip-head b { font-size: 1.5rem; font-weight: 700; } .ds-trip-head span { font-size: 1.125rem; font-weight: 700; } .ds-trip-head strong { margin-top: 4px; font-size: 0.9375rem; font-weight: 600; } .ds-trip-head small { margin-top: 2px; font-size: 0.875rem; }"
+    },
+    {
+      "name": "Kopf der Begleitung",
+      "kind": "custom",
+      "refersTo": "guidance-head",
+      "description": "Zu Fuß und mit dem Rad in Tinte mit Symbol, im Fahrzeug in der Linienfarbe mit der Nummer als Pille in vertauschten Farben. Probleme stehen als Zeile darunter, nie im Kopf.",
+      "html": "<div class=\"ds-guide\"><div class=\"ds-guide-head\" style=\"background:#d4007a;color:#fff\"><b>Noch 3 Halte</b><p><span style=\"background:#fff;color:#d4007a\">18</span>Aussteigen: Neumarkt · 14:19</p></div><div class=\"ds-guide-row\"><em>+4 Min. · Ankunft später</em><button>Neu berechnen</button></div></div>",
+      "css": ".ds-guide { font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-guide-head { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px 14px; } .ds-guide-head b { font-size: 2.25rem; line-height: 1.22; font-weight: 700; } .ds-guide-head p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.125rem; font-weight: 500; } .ds-guide-head span { min-height: 22px; padding: 0 8px; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 22px; } .ds-guide-row { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; background: var(--surface, #ffffff); border-bottom: 1px solid var(--line, #e0e1dd); } .ds-guide-row em { flex: 1; font-style: normal; font-size: 0.875rem; font-weight: 600; color: var(--warn, #b42318); } .ds-guide-row button { height: 40px; padding: 0 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; } .ds-guide-row button:hover { background: var(--track, #eeefeb); } .ds-guide-row button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    },
+    {
+      "name": "Umstiegszeile",
+      "kind": "custom",
+      "refersTo": "guidance-row-transfer",
+      "description": "Vor dem Aussteigen: die Zeile in den Umstiegsfarben mit Minuten, nächster Linie, Gleis und Abfahrt.",
+      "html": "<div class=\"ds-transfer\"><b>Umstieg 5 Min.</b><span style=\"background:#1f7a3a;color:#fff\">S 6</span><i>ab Gleis 11, 14:24</i></div>",
+      "css": ".ds-transfer { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; background: var(--transfer-surface, #fff1dc); color: var(--transfer, #8a4b00); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.9375rem; } .ds-transfer b { font-weight: 700; } .ds-transfer i { flex: 1; font-style: normal; font-weight: 600; } .ds-transfer span { min-height: 22px; padding: 0 8px; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 22px; }"
+    },
+    {
+      "name": "Zur Position",
+      "kind": "button",
+      "refersTo": "locate-button",
+      "description": "Der runde Knopf auf der Karte: Fläche mit Bedienkante, kein Schatten.",
+      "html": "<button class=\"ds-locate\" aria-label=\"Karte auf meinen Standort\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/></svg></button>",
+      "css": ".ds-locate { width: 52px; height: 52px; display: grid; place-items: center; border: 1px solid var(--control, #81868d); border-radius: 26px; background: var(--surface, #ffffff); color: var(--accent, #111418); cursor: pointer; } .ds-locate svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .ds-locate:hover { background: var(--track, #eeefeb); } .ds-locate:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    },
+    {
+      "name": "Sichere Störung",
+      "kind": "custom",
+      "refersTo": "guidance-message-certain",
+      "description": "Die schwerste Meldung der Begleitung: eine Fahrt fällt sicher aus oder ist verpasst. Volle Breite auf warn-surface unter dem Kopf, der Knopf daneben bleibt auf der Fläche.",
+      "html": "<div class=\"ds-certain\"><b>S 6 fällt aus.</b><button>Neu berechnen</button></div>",
+      "css": ".ds-certain { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--warn-surface, #fbeceb); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-certain b { flex: 1; font-size: 1rem; font-weight: 600; color: var(--warn, #b42318); } .ds-certain button { height: 40px; padding: 0 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; } .ds-certain button:hover { background: var(--track, #eeefeb); } .ds-certain button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Der Liniennetzplan, der erst Farbe bekommt, wenn du fährst",
+    "overview": "Quervia sieht aus wie ein Netzplan an der Haltestelle: Kartengrau, weiße Flächen, Tinte. Eine Markenfarbe gibt es nicht. Farbe gehört allein dem, was fährt. Solange kein Weg gewählt ist, schweigt die Karte und zeigt nur den eigenen Standort, den Ring für fünf Minuten zu Fuß und die Haltestellen darin als gelbes Schild mit grünem H. Erst die gewählte Verbindung bringt ihre Linienfarben mit, und zwar überall gleich: als Band in der Liste, als Schiene im Verlauf, als Strecke auf der Karte und als Kopf der Begleitung.\n\nDie Flächen liegen nicht über der Karte, sie stehen neben ihr. Oben eine Leiste, unten Liste oder Tafel und der Schalter für die drei Verkehrsmittel am Daumen. Die Karte bekommt den Platz dazwischen und wird nie von einer Fläche verdeckt. Schichten unterscheiden sich durch den Ton und eine Haarlinie, nie durch einen Schatten.\n\nDie Stimmung ist nüchtern und verlässlich wie ein Fahrplanaushang. Zeiten stehen fett und in Tabellenziffern untereinander, Liniennummern in der schmalen fetten Schrift der Schilder. Was nicht fährt und nichts meldet, bleibt Tinte oder Grau.",
+    "keyCharacteristics": [
+      "Kein Markenakzent: `accent` ist die Tinte, in der Bedienelemente gezeichnet sind.",
+      "Farbe nur für Linien, das Haltestellen-H und drei Zustände (pünktlich, Störung, Umstieg).",
+      "Dieselbe Verbindung sieht in Liste, Verlauf, Karte und Begleitung gleich aus.",
+      "Zeilen mit Haarlinien statt Karten, Flächen ohne Schatten.",
+      "Barlow für alles, Barlow Semi Condensed für Liniennummern, Tabellenziffern überall.",
+      "Die Karte liegt neben den Flächen, hochkant dazwischen, quer rechts von einer Spalte.",
+      "Hell und dunkel sind gleichwertig; die Linienfarben bleiben in beiden dieselben."
+    ],
+    "rules": [
+      {
+        "name": "Die Fahr-Farbe-Regel",
+        "body": "Bunt ist nur, was fährt: eine Linie in ihrer Farbe. Dazu das Haltestellen-H und die drei Zustände. Ein Knopf, eine Überschrift oder eine Zierfläche ist nie bunt.",
+        "section": "colors"
+      },
+      {
+        "name": "Die Kanten-Regel",
+        "body": "Eine Linienfarbe, die auf der Fläche verschwinden würde, bekommt eine feine Kante in `edge`: hell unter 3:1 gegen Weiß, dunkel unter 1,5:1 gegen `surface-dark`. Als Schiene oder Halt wird sie dann in Tinte gezeichnet.",
+        "section": "colors"
+      },
+      {
+        "name": "Die Zustand-neben-Linie-Regel",
+        "body": "Auf einer Linienfarbe gibt es kein Rot: Dort wäre es nur eine weitere Linienfarbe. Im farbigen Kopf steht eine Verspätung fett, nicht rot. Rot, Bernstein und Grün stehen auf der Fläche, in einer eigenen Zeile.",
+        "section": "colors"
+      },
+      {
+        "name": "Die Zwei-Designs-Regel",
+        "body": "Jede Rolle hat ein helles und ein dunkles Gegenstück. Farben kommen nur über die Palette (`Quervia.colors` in der App, `var(--…)` im Web), nie als fester Wert im Bauteil. Ausnahmen sind die Linienfarben aus den Daten und das Haltestellen-H.",
+        "section": "colors"
+      },
+      {
+        "name": "Die Tabellenziffern-Regel",
+        "body": "Ziffern sind überall gleich breit (`tnum`), denn Zeiten stehen in Listen untereinander. Die Laufweite ist überall 0.",
+        "section": "typography"
+      },
+      {
+        "name": "Die Schild-Regel",
+        "body": "Barlow Semi Condensed steht nur auf einer Linienfarbe oder der Rad-Pille. Kein Fließtext, keine Überschrift, kein Knopf.",
+        "section": "typography"
+      },
+      {
+        "name": "Die Mitwachsen-Regel",
+        "body": "Größen sind sp in der App und rem im Web. Feste Spalten für Zeiten und „pünktlich“ werden in der eigenen Schrift gemessen, nicht in sp oder dp gesetzt, weil Android große Schrift nicht linear vergrößert. Bis Schriftgröße 1,3 bricht alles um oder scrollt; nichts wird abgeschnitten.",
+        "section": "typography"
+      },
+      {
+        "name": "Die Kein-Punkt-am-Zeilenanfang-Regel",
+        "body": "Teile einer Zeile trennt „ · “. Der Leerraum vor dem Punkt bricht nie um, also beginnt keine Zeile mit einem Trennpunkt. Auch „Gleis 2“, „in 6 Min.“, „+1 Min.“ und „1 Umstieg“ brechen nicht in sich um.",
+        "section": "typography"
+      },
+      {
+        "name": "Die Ton-und-Haarlinie-Regel",
+        "body": "Schichten trennen sich durch Ton und eine Linie von 1 dp. Ein Schatten, ein Farbverlauf als Fläche oder eine Unschärfe kommt nicht vor. Die einzige Blende ist das Ausblenden einer Reihe, die seitlich weiterscrollt (die Chips vor „Früher“, 24 dp): Sie zeigt, dass es weitergeht, und trennt keine Schichten. Auch die Zoom-Knöpfe von MapLibre im Web sind dafür auf `box-shadow: none` gesetzt.",
+        "section": "elevation"
+      },
+      {
+        "name": "Die Neben-statt-über-Regel",
+        "body": "Inhalt bekommt eine eigene Zone neben der Karte. Auf der Karte liegen nur der Knopf „Zur Position“, die Quellenangabe, am Start die Chips und ein kurzer Hinweis.",
+        "section": "elevation"
+      },
+      {
+        "name": "Die Band-Regel",
+        "body": "Eine Fahrt ist eine Pille oder ein Balken in ihrer Linienfarbe, eine Radstrecke dasselbe in Tinte, ein Fußweg eine Reihe runder Tintenpunkte. Das gilt im Band der Liste, in der Schiene des Verlaufs (Balken 6 dp) und auf der Karte (Strecke 6 breit mit Rand in Flächenfarbe 10 breit, Fußweg gestrichelt 4 breit).",
+        "section": "shapes"
+      },
+      {
+        "name": "Die Halt-Regel",
+        "body": "Ein Halt ist ein weißer Punkt mit Ring: auf der Karte in der Linienfarbe, im Verlauf in Tinte. Ein Umstieg ist eine weiße Kapsel mit Tintenrand um den Halt der Ankunft und den der Abfahrt, auf der Karte wie im Verlauf.",
+        "section": "shapes"
+      },
+      {
+        "name": "Die Ring-und-Punkt-Regel",
+        "body": "Der Start ist ein hohler Ring, das Ziel ein gefüllter Punkt, in den Eingabefeldern wie auf der Karte und im Web.",
+        "section": "shapes"
+      },
+      {
+        "name": "Die Pfeil-Regel",
+        "body": "Der eigene Standort ist ein Punkt in Tinte mit Rand in Flächenfarbe und durchscheinendem Hof. Sobald es eine Fahrtrichtung gibt, wird daraus ein Pfeil in derselben Farbe mit demselben Rand, flach auf der Karte in Fahrtrichtung gedreht.",
+        "section": "shapes"
+      },
+      {
+        "name": "Die Weg-Regel",
+        "body": "Was nicht mehr fährt, ist durchgestrichen und auf 45 % gedämpft (`GONE_ALPHA`): eine ausgefallene Verbindung in der Liste, in der Begleitung die sicher ausgefallene oder verpasste Fahrt samt allem danach, im Band, in der Abfahrtszeile und auf der Karte gleich.",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do Farbe allein dem geben, was fährt, und sie überall gleich zeigen: Band, Schiene, Strecke, Kopf.",
+      "Do Farben nur über die Palette benutzen und jede Fläche hell und dunkel prüfen.",
+      "Do Flächen mit Ton und Haarlinie trennen: `line` zwischen Zeilen, `edge` um eine Fläche auf der Karte, `control` um alles, was man antippt.",
+      "Do einer sehr hellen oder sehr dunklen Linienfarbe die feine Kante geben und ihre Schrift nach dem besseren Kontrast wählen.",
+      "Do neue Inhalte als Zeile, als Zone neben der Karte oder quer in der Spalte unterbringen.",
+      "Do je Fläche genau einen gefüllten Knopf in Tinte vorsehen, fest am unteren Rand.",
+      "Do Probleme in der Begleitung als eigene Zeile unter den Kopf setzen, mit der einen Handlung daneben.",
+      "Do Liniennummern in Barlow Semi Condensed Bold setzen und alle Ziffern als Tabellenziffern.",
+      "Do feste Spalten in der eigenen Schrift messen und Platzhalter in voller Zeilenhöhe halten, damit nichts springt und bis Schriftgröße 1,3 nichts abgeschnitten wird.",
+      "Do quer jede Zeile ganz zeigen oder gar nicht, und Kopf und Fuß der Begleitung immer ganz.",
+      "Do was nicht mehr fährt durchstreichen und auf 45 % dämpfen, in Band, Zeile und Karte gleich.",
+      "Do den Leerraum vor einem Trennpunkt und in „Gleis 2“ oder „in 6 Min.“ geschützt setzen.",
+      "Do neue Symbole als Linie auf dem 24er-Raster mit 2 Einheiten Strichstärke und runden Enden in `Glyphs.kt` zeichnen."
+    ],
+    "donts": [
+      "Don't eine Markenfarbe oder einen bunten Akzent für Knöpfe, Links oder Überschriften einführen.",
+      "Don't Schatten, Farbverläufe als Fläche oder Unschärfe verwenden.",
+      "Don't Rot, Bernstein oder Pünktlich-Grün auf eine Linienfarbe setzen oder für etwas anderes als ihren Zustand benutzen. „Beenden“ ist nicht rot.",
+      "Don't eine Störung in den Kopf der Begleitung schreiben oder eine Ankunftszeit zeigen, die es nicht mehr gibt.",
+      "Don't Listen als Karten mit Rundung und Rand bauen.",
+      "Don't die Karte mit einer Fläche verdecken oder die Antwort in einer Leiste verstecken, die erst hochgezogen werden muss.",
+      "Don't Ortssymbole oder Kartenflächen bunt machen: Die Karte bleibt nahe einem Grau.",
+      "Don't Schriften, Symbole, Bilder oder Stile von fremden Servern laden; im Web auch keine Inline-Skripte und Inline-Styles."
+    ]
+  }
+}

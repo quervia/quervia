@@ -1812,13 +1812,13 @@ class MotisTransitTest(GatewayTestCase):
         self.assertFalse(any("directModes" in p for p in plans))
 
     def test_a_rental_bicycle_and_a_ride_no_quicker_than_the_rental_bicycle_alone_are_no_offer(self):
-        """Bonn, 2.12.2026: a 19-minute rental ride to a stop past the destination, a minute by bus and a walk back took 26
-        minutes, while the rental bicycle alone took 19. Such connections are left out and the ride with the rental bicycle alone
+        """A 19-minute rental ride to a stop past the destination, a minute by bus and a walk back took 26 minutes, while the
+        rental bicycle alone took 19. Such connections are left out and the ride with the rental bicycle alone
         comes along; a connection with a rental bicycle that is quicker than it stays."""
         self.rental_release()
         bike = {"name": "welo", "lat": 50.7379, "lon": 7.0826, "vertexType": "BIKESHARE"}
-        friedhof = {"name": "Bonn Lengsdorf Friedhof", "lat": 50.712, "lon": 7.066, "stopId": "nv_1"}
-        ziegelei = {"name": "Bonn Lengsdorf An der Ziegelei", "lat": 50.709, "lon": 7.071, "stopId": "nv_2"}
+        past = {"name": "Bonn Beuel Bahnhof", "lat": 50.7386, "lon": 7.1253, "stopId": "nv_1"}
+        back = {"name": "Bonn Beuel Rathaus", "lat": 50.7368, "lon": 7.1187, "stopId": "nv_2"}
 
         def rented(start, end, frm, to):
             return {
@@ -1833,9 +1833,9 @@ class MotisTransitTest(GatewayTestCase):
             "2026-12-02T07:26:00Z",
             [
                 motis_walk("2026-12-02T07:00:00Z", "2026-12-02T07:01:00Z", START, bike),
-                rented("2026-12-02T07:01:00Z", "2026-12-02T07:19:00Z", bike, friedhof),
-                motis_ride("2026-12-02T07:20:00Z", "2026-12-02T07:21:00Z", friedhof, ziegelei, "630", mode="BUS", trip="20261202_630"),
-                motis_walk("2026-12-02T07:21:00Z", "2026-12-02T07:26:00Z", ziegelei, END),
+                rented("2026-12-02T07:01:00Z", "2026-12-02T07:19:00Z", bike, past),
+                motis_ride("2026-12-02T07:20:00Z", "2026-12-02T07:21:00Z", past, back, "529", mode="BUS", trip="20261202_529"),
+                motis_walk("2026-12-02T07:21:00Z", "2026-12-02T07:26:00Z", back, END),
             ],
         )
         same = motis_itinerary(
@@ -1843,8 +1843,8 @@ class MotisTransitTest(GatewayTestCase):
             "2026-12-02T07:24:00Z",
             [
                 motis_walk("2026-12-02T07:05:00Z", "2026-12-02T07:10:00Z", START, BONN),
-                motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:12:00Z", BONN, friedhof, "602", mode="BUS", trip="20261202_602"),
-                rented("2026-12-02T07:12:00Z", "2026-12-02T07:24:00Z", friedhof, END),
+                motis_ride("2026-12-02T07:10:00Z", "2026-12-02T07:12:00Z", BONN, past, "537", mode="BUS", trip="20261202_537"),
+                rented("2026-12-02T07:12:00Z", "2026-12-02T07:24:00Z", past, END),
             ],
         )
         quick = motis_itinerary(

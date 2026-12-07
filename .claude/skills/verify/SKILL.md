@@ -1,0 +1,72 @@
+---
+name: verify
+description: Verifies a change to Quervia with evidence, using verify.sh, the Android emulators on a device-test machine and read-only checks against the hosted service, and writes up the proof. Use before every commit or PR that touches UI, a flow, the gateway or data.
+---
+
+# Verify a change to Quervia
+
+Goal: the maintainer reviews evidence instead of diffs. The end report says what was checked, with what result, and what was not.
+
+## 1. Find the affected flows
+
+- `git diff --name-only $(git merge-base origin/main HEAD)`.
+- In `docs/feature-map.md` the flows whose triggers or tests the diff touches (`.claude/verify.sh --list-flows` shows the test classes per flow), and in `.claude/reliability.md` every entry whose trigger matches.
+- A backend-only change without effect on the app skips step 3, but not step 4 when the server is affected.
+
+## 2. verify.sh
+
+- While iterating `.claude/verify-fast.sh` (changed files only, never replaces the full run); before the commit `.claude/verify.sh`: no FAIL.
+- Cloud sessions run Android unit tests, lint and build where the environment has the Android SDK; without it `android` is SKIP and has to run on a device-test machine, otherwise it is not verified. Never device tests in the cloud (no KVM).
+- WARN on `pruefungen-unveraendert`: the diff changes checks or weakens tests. Explain every message in the PR.
+- One run per checkout (`.claude/verify-out/verify.lock`); a second one waits. Exit 75 means "nothing checked": repeat once the other run is done.
+
+## 3. Emulator on a device-test machine
+
+Device tests run on a maintainer's machine with Android emulators. Which machines these are and how to reach them is in the project's notes, not in this repository. Never on a real phone: the tests delete the saved destinations.
+
+From the cloud: push the branch, start a Remote Control session on the device-test machine and work there in a worktree of your own (`git worktree add /tmp/quervia-verify-<branch> origin/<branch>`), never in the maintainer's working copy; no `./gradlew --stop` (it ends other threads' daemons).
+
+1. `.claude/emulator-pool.sh status` shows the emulators (`emulator-5554`, `emulator-5556`), who holds them and the load; `start` starts missing ones without a window. Never end an emulator with `adb emu kill`.
+2. Everything on an emulator runs under `.claude/emulator-lock.sh <command>`: it takes a free emulator and sets `ANDROID_SERIAL`; address the device only as `"$ANDROID_SERIAL"`, never fixed. Sequences as a script: `.claude/emulator-lock.sh bash steps.sh` with `adb -s "$ANDROID_SERIAL" …`. `verify.sh` takes the lock itself, never wrap it. Replace a copy of a script only through a new file and `mv` while someone holds the lock.
+3. Start device tests only below a 1-minute load of 8 (10 on a machine with 12 or more cores); otherwise random tests fail on timeouts.
+4. `.claude/verify.sh --device <flow>…` with the flows from step 1; for shared code (`PlannerViewModel`, `MainActivity`, `PlannerScreen`, `NavigationScreen`, `PlanningService`, Gradle dependencies) the whole suite without naming flows.
+5. Use every affected flow once yourself, in a script under the lock: `./gradlew installDebug`, `adb -s "$ANDROID_SERIAL" shell am start -n de.quervia.app.dev/de.quervia.app.MainActivity`, tap through, see the expected result from the feature map. For visible changes take photos (`adb -s "$ANDROID_SERIAL" exec-out screencap -p > /tmp/<name>.png`), light and dark (`shell cmd uimode night yes|no`).
+6. Location only simulated (`adb -s "$ANDROID_SERIAL" emu geo fix <lon> <lat>`, e.g. Neumarkt Köln `6.9472 50.9356`). Never photograph or pass on a real location.
+7. Finally `.claude/emulator-pool.sh stop`: ends only emulators nobody holds and frees the memory.
+
+## 4. Against the hosted service (read-only)
+
+For changes to the gateway, search, routing, transit, map style or data releases, and before releases.
+
+- `.claude/verify.sh --server [<flow>…]` checks `/status` and runs the device tests against the real server and world tiles; with a selection of flows, `regional` and `eigene-dienste` always run too (most interaction tests answer from a fixed planning bound). Endpoint via `QUERVIA_ENDPOINT`.
+- Never two runs against the server at once (rate limit); `--server` takes a lock of its own for that.
+- `labelledMapSearchAndRouteUseOnlyTheOwnEndpoint` is expected to be skipped here (local endpoint only).
+- What is allowed on the server without asking, and in which command form: `docs/agents/server.md`.
+
+## Rebuilds without a change in behaviour
+
+Switching or updating the router or search service, a new data release from the same sources, reworking `PlanningService` or `server.py`: green tests are not enough.
+
+- Run old and new with the same requests (fixed public places as in `backend/quality_samples.py` plus random pairs in the area), never real user data.
+- Compare the intermediate steps (request to the upstream, its answer, gateway answer, what the app shows); the first step that differs shows the fault.
+- Group differences by step and kind, normalise what does not matter (timestamps, ids, rounding within metres), list approved differences in the PR.
+
+## 5. Evidence in the PR description
+
+For new features and visible changes: link the issue, then:
+
+- **Change:** what changes for users.
+- **Verification:** per level (JVM, emulator, server, by hand) what ran, with numbers (`x of y green, z skipped`, reason), commit, emulator image, Android version, date.
+- **Limits:** what was not checked and why.
+
+Do not commit photos: put them in the project folder (`/mnt/project-files/<topic>/`) and attach them for the maintainer. Into `docs/evidence/` only measurements that operations or decisions rest on (memory, load, cost), linked from `docs/hosting.md`.
+
+## 6. Final report
+
+Always with these three parts:
+
+1. **Verified:** flows with result, `verify.sh` summary (stage, commit), photos.
+2. **Not verified:** every SKIP line and every flow without a run, with the reason.
+3. **Reliability:** which entries of `.claude/reliability.md` applied and how they were checked.
+
+A check still failing after 3 fix attempts: stop and report with an excerpt of the log.

@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 
 /**
  * Who runs this instance, as the imprint and the privacy page name them (§ 5 DDG, Art. 13 GDPR). Kept in one file so
- * a fork names its own operator: operator.json if it exists, otherwise operator.example.json with placeholders.
+ * a fork names its own operator: $QUERVIA_OPERATOR or web/operator.json if it exists, otherwise operator.example.json with
+ * placeholders. Neither real file is committed.
  */
 export interface Operator {
   name: string;
@@ -15,7 +16,8 @@ export interface Operator {
 
 // The folder of this file (web/); works in Vite's config bundle and in the Playwright tests, which run as ES modules.
 const WEB = fileURLToPath(new URL(".", import.meta.url));
-export const OPERATOR_FILE = join(WEB, "operator.json");
+// QUERVIA_OPERATOR names the file (absolute path) when it lives outside the checkout; the real operator is never committed.
+export const OPERATOR_FILE = process.env.QUERVIA_OPERATOR || join(WEB, "operator.json");
 export const OPERATOR_EXAMPLE = join(WEB, "operator.example.json");
 
 export function loadOperator(): Operator & { example: boolean } {

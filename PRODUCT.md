@@ -46,7 +46,7 @@ Offen: wie laut die Oberfläche selbst über Datenschutz spricht. Bis das entsch
 - Im Auto: Android Auto zeigt Karte, nächste Abbiegung und Ankunft auf dem Autodisplay; Ziele kommen aus Favoriten, letzten Zielen oder der Suche.
 - Am Schreibtisch: Die Website plant im Browser und schickt die Route per Link oder QR-Code an die App.
 - Hell und dunkel folgen dem System, im Auto dem Fahrzeug.
-- Quelloffen: Der Code steht seit dem 04.12.2026 unter der AGPL-3.0 und erscheint als Spiegel im öffentlichen Repository [quervia/quervia](https://github.com/quervia/quervia); Name und Logo sind ausgenommen ([TRADEMARK.md](TRADEMARK.md)).
+- Quelloffen: Der Code steht seit dem 04.12.2026 unter der AGPL-3.0 und wird seit dem 07.12.2026 direkt im öffentlichen Repository [quervia/quervia](https://github.com/quervia/quervia) entwickelt; Name und Logo sind ausgenommen ([TRADEMARK.md](TRADEMARK.md)).
 - Verteilung: Google Play (Stand 30.11.2026 interner Test, als Nächstes geschlossener Test) und die APK auf quervia.de/app, beide mit demselben Schlüssel.
 
 ## Capabilities and Constraints

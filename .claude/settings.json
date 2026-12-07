@@ -1,0 +1,24 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(rsync -a --delete --exclude data/ --exclude .env --exclude proxy.env --exclude 'proxy.env.bak*' --exclude __pycache__ backend/ root@api.quervia.de:/opt/open-maps/backend/)",
+      "Bash(ssh root@api.quervia.de *)"
+    ]
+  },
+  "env": {
+    "VERIFY_MODE": "observe"
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/verify-on-stop.sh",
+            "timeout": 900
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -83,12 +83,12 @@ EOF
 docker compose -f backend/compose.proxy.yaml --env-file backend/proxy.env up -d
 ```
 
-Impressum und Datenschutzerklärung nennen den Betreiber aus `web/operator.json` (Name, Straße, Ort, E-Mail; Vorlage `web/operator.example.json`). Ohne die Datei bricht `npm run build` ab, damit nie Platzhalter online gehen; nur Prüfläufe in einer Kopie ohne die Datei setzen `QUERVIA_EXAMPLE_OPERATOR=1`.
+Impressum und Datenschutzerklärung nennen den Betreiber aus `web/operator.json` (Name, Straße, Ort, E-Mail; Vorlage `web/operator.example.json`). Die echte Datei steht nie im Repository (`.gitignore`); für den Deploy liegt sie außerhalb des Repos unter `~/.quervia-release/operator.json` und wird mit `QUERVIA_OPERATOR=~/.quervia-release/operator.json npm --prefix web run build` eingebunden. Ohne Betreiberdatei bricht `npm run build` ab, damit nie Platzhalter online gehen; nur Prüfläufe setzen `QUERVIA_EXAMPLE_OPERATOR=1` (`verify.sh` tut das selbst, wenn keine Datei da ist).
 
 Website bauen und ausliefern, vom Projektstamm auf dem eigenen Rechner (Node.js 22). Neue Dateien gelten sofort. Nach einer Änderung an `compose.proxy.yaml` erzeugt `up -d` den Proxy neu; nach einer Änderung nur am `Caddyfile` meldet `up -d` bloß „Running“, weil Docker die eingebundene Datei nicht vergleicht, und `caddy reload` geht wegen `admin off` nicht. Dann `docker compose -f backend/compose.proxy.yaml --env-file backend/proxy.env restart proxy` (vorher `docker compose … exec proxy caddy validate --config /etc/caddy/Caddyfile`). Beides unterbricht auch `api.quervia.de` für wenige Sekunden:
 
 ```sh
-npm --prefix web ci && npm --prefix web run build
+npm --prefix web ci && QUERVIA_OPERATOR=~/.quervia-release/operator.json npm --prefix web run build
 ssh root@HOST mkdir -p /opt/open-maps/web/dist
 rsync -a --delete web/dist/ root@HOST:/opt/open-maps/web/dist/
 curl https://quervia.de/api/status

@@ -30,10 +30,8 @@ contribute it, and that it is published under the project's licence (AGPL-3.0).
 
 ## How a pull request gets merged
 
-Quervia is developed in an internal repository, and this one is a mirror of it. An accepted pull request is applied
-there with you as the author, goes through the internal checks, and comes back here with the next sync, usually
-within a day. The pull request is then closed with a link to the commit that contains it. Your authorship stays in
-the commit.
+Quervia is developed in this repository. A pull request is merged once CI is green and a maintainer has reviewed
+it; your authorship stays in the commit.
 
 ## Style
 

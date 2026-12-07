@@ -6,4 +6,7 @@
     <issue id="GradleDependency" severity="ignore" />
     <issue id="NewerVersionAvailable" severity="ignore" />
     <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <!-- Compares targetSdk with the newest platform installed on the machine, so the result depends on the SDK there (GitHub's
+         runner image has a newer one). The target follows Google Play's requirement and is raised on its own, with device tests. -->
+    <issue id="OldTargetApi" severity="ignore" />
 </lint>

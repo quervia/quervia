@@ -19,3 +19,4 @@ web/node_modules/
 web/test-results/
 web/downloads/
 web/.e2e-downloads-*/
+web/operator.json

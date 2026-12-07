@@ -274,6 +274,13 @@ class ActivationTest(unittest.TestCase):
         )
         self.assertTrue(self.validation_search)
 
+    def test_a_car_graph_with_landmarks_is_served_with_the_landmarks_config(self):
+        car = {"graph": "c1", "area": "Deutschland", "bounds": [5.8, 47.2, 15.1, 55.1], "landmarks": True}
+        store.save_manifest("new", {**store.manifest("new"), "car": car})
+        self.assertEqual("car-landmarks.yml", stack.compose_environment("new", 1)["OPEN_MAPS_CAR_CONFIG"])
+        stack.activate("new")
+        self.assertIn("OPEN_MAPS_CAR_CONFIG=car-landmarks.yml", store.ENV.read_text())
+
     def test_a_release_with_a_car_graph_runs_the_car_service_and_a_rollback_stops_it(self):
         car = {"graph": "c1", "area": "Deutschland", "bounds": [5.8, 47.2, 15.1, 55.1]}
         store.save_manifest("new", {**store.manifest("new"), "car": car})
@@ -299,6 +306,8 @@ class ActivationTest(unittest.TestCase):
         )
         stack.activate("new")
         self.assertIn("OPEN_MAPS_CAR_DIR=" + str(store.CAR / "c1" / "graph"), store.ENV.read_text())
+        # A car graph from before landmarks keeps the plain config, which GraphHopper serves it with.
+        self.assertNotIn("OPEN_MAPS_CAR_CONFIG", store.ENV.read_text())
         self.assertEqual(("rm", "--stop", "--force", "rental-fetch"), self.compose_calls[-1][2])
         stack.rollback()
         self.assertEqual(("rm", "--stop", "--force", "car", "traffic-fetch", "rental-fetch"), self.compose_calls[-1][2])

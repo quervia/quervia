@@ -7,6 +7,7 @@ import itertools
 import json
 import math
 import os
+import re
 import threading
 import time
 import urllib.error
@@ -117,14 +118,26 @@ def graphhopper_step(instruction: JSON, coordinates: list[list[float]], first: b
     }
 
 
+# A ring of [lon, lat], closed.
+Area = list[list[float]]
+# GraphHopper's road classes as its details name them; anything else is left out of the custom model's expression.
+ROAD_CLASS = re.compile(r"[a-z_]+")
+# Planning around a closure across Germany took up to 23 s (measured 7.12.2026); the route through the closure, with the
+# closure named, is the better answer than none.
+AVOID_TIMEOUT = 8.0
+
+
 class GraphHopper:
     """The own GraphHopper with the Germany-wide graph for kind "bicycle" or "car"."""
 
     def __init__(self, url: str, kind: Literal["bicycle", "car"]) -> None:
         self.url, self.kind = url, kind
 
-    def route(self, release: Release, start: Location, destination: Location) -> JSON:
-        """The route in the shape the app reads. release judges whether a point GraphHopper cannot place lies outside the graph."""
+    def route(self, release: Release, start: Location, destination: Location, avoid: list[tuple[Area, str | None]] | None = None) -> JSON:
+        """The route in the shape the app reads. release judges whether a point GraphHopper cannot place lies outside the graph.
+        avoid: areas the route must not touch (closure_areas); such a route is planned without contraction hierarchies, over the
+        car graph's landmarks, which takes seconds instead of milliseconds across Germany, so it is asked only when needed and
+        given up after AVOID_TIMEOUT."""
         car = self.kind == "car"
         query = urllib.parse.urlencode(
             [
@@ -138,8 +151,24 @@ class GraphHopper:
                 *([("details", "road_class")] if car else []),
             ]
         )
+        request: str | urllib.request.Request = f"{self.url}/route?{query}"
+        if avoid:
+            # GraphHopper reads a POST from its body alone, where the points are [lon, lat].
+            body = {
+                "points": [[start["lon"], start["lat"]], [destination["lon"], destination["lat"]]],
+                "profile": "car" if car else "bike",
+                "locale": "de",
+                "instructions": True,
+                "points_encoded": False,
+                "details": ["road_class"] if car else [],
+                "ch.disable": True,
+                "custom_model": avoiding(avoid),
+            }
+            request = urllib.request.Request(
+                f"{self.url}/route", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
+            )
         try:
-            with urllib.request.urlopen(f"{self.url}/route?{query}", timeout=20) as response:
+            with urllib.request.urlopen(request, timeout=AVOID_TIMEOUT if avoid else 20) as response:
                 answer = json.load(response)
         except urllib.error.HTTPError as error:
             with error:
@@ -160,6 +189,32 @@ class GraphHopper:
             raise Unavailable(self.kind) from error
 
 
+def avoiding(areas: list[tuple[Area, str | None]]) -> JSON:
+    """GraphHopper's custom model that blocks the roads of the closed class touching one of the areas: a bridge or a side road
+    crossing the closed stretch stays open, for it may be the way around. Raising a road's cost is all a request may do on top
+    of the landmarks, and blocking is that."""
+    ids = [f"closed{index}" for index in range(len(areas))]
+    by_class: dict[str | None, list[str]] = {}
+    for id, (_, road_class) in zip(ids, areas, strict=True):
+        by_class.setdefault(road_class if road_class and ROAD_CLASS.fullmatch(road_class) else None, []).append(id)
+    return {
+        "areas": {
+            "type": "FeatureCollection",
+            "features": [
+                {"type": "Feature", "id": id, "properties": {}, "geometry": {"type": "Polygon", "coordinates": [area]}}
+                for id, (area, _) in zip(ids, areas, strict=True)
+            ],
+        },
+        "priority": [
+            {
+                "if": f"({' || '.join(f'in_{id}' for id in members)})" + (f" && road_class == {road_class.upper()}" if road_class else ""),
+                "multiply_by": "0",
+            }
+            for road_class, members in by_class.items()
+        ],
+    }
+
+
 def graphhopper_route(answer: JSON, car: bool) -> JSON:
     paths = answer.get("paths") or []
     if not paths:
@@ -178,20 +233,27 @@ def graphhopper_route(answer: JSON, car: bool) -> JSON:
         raise ValueError("route")
     route = {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
     if car:
-        route["motorway"] = motorway_stretches(path.get("details"), len(coordinates) - 1)
+        route["classes"] = road_classes(path.get("details"), len(coordinates) - 1)
     return route
 
 
-def motorway_stretches(details: object, stretches: int) -> list[bool] | None:
-    """Per stretch of the route, whether it is motorway, from GraphHopper's road_class details; None when it gave none."""
-    classes = details.get("road_class") if isinstance(details, dict) else None
-    if not isinstance(classes, list):
+def road_classes(details: object, stretches: int) -> list[str | None] | None:
+    """Per stretch of the route, its road class from GraphHopper's road_class details, such as motorway or primary; None when
+    it gave none."""
+    entries = details.get("road_class") if isinstance(details, dict) else None
+    if not isinstance(entries, list):
         return None
-    motorway = [False] * stretches
-    for entry in classes:
-        if isinstance(entry, list) and len(entry) == 3 and entry[2] == "motorway" and all(type(x) is int for x in entry[:2]):
-            motorway[max(0, entry[0]) : min(stretches, entry[1])] = [True] * len(range(max(0, entry[0]), min(stretches, entry[1])))
-    return motorway
+    classes: list[str | None] = [None] * stretches
+    for entry in entries:
+        if isinstance(entry, list) and len(entry) == 3 and all(type(x) is int for x in entry[:2]) and isinstance(entry[2], str):
+            first, last = max(0, entry[0]), min(stretches, entry[1])
+            classes[first:last] = [entry[2]] * len(range(first, last))
+    return classes
+
+
+def motorway_stretches(classes: list[str | None] | None) -> list[bool] | None:
+    """Per stretch, whether it is motorway; None when the classes are unknown."""
+    return None if classes is None else [value == "motorway" for value in classes]
 
 
 class Realtime:
@@ -305,16 +367,10 @@ def jams_on_route(
     found = []
     for index, jam in enumerate(jams):
         try:
-            points, (tail_offset, head_offset) = jam["points"], jam["offsets"]
-            places: list[float] = []
-            for number in range(len(points)):
-                after = places[-1] if places else -1.0
-                ahead = [hit for hit in hits.get((index, number), []) if hit[1] > after]
-                if not ahead:
-                    break
-                places.append(min(ahead)[1])
-            if len(places) != len(points) or len(places) < 2 or places[-1] - places[0] > meters_along(points) * JAM_STRETCH + JAM_DETOUR:
+            places = passed(hits, index, jam["points"])
+            if places is None:
                 continue
+            tail_offset, head_offset = jam["offsets"]
             head = min(total, max(0.0, places[-1] - head_offset))
             tail = max(0.0, places[0] + tail_offset)
             if jam["length"]:
@@ -328,47 +384,169 @@ def jams_on_route(
     return sorted(found, key=lambda jam: jam["from"])
 
 
+def passed(hits: dict[tuple[int, int], list[tuple[float, float]]], index: int, points: list[Any]) -> list[float] | None:
+    """Metres along the route where it passes each of a jam's or closure's points, in their order; None when it does not pass
+    them all in order, or strays between the first and the last (JAM_STRETCH)."""
+    places: list[float] = []
+    for number in range(len(points)):
+        after = places[-1] if places else -1.0
+        ahead = [hit for hit in hits.get((index, number), []) if hit[1] > after]
+        if not ahead:
+            return None
+        places.append(min(ahead)[1])
+    if len(places) < 2 or places[-1] - places[0] > meters_along(points) * JAM_STRETCH + JAM_DETOUR:
+        return None
+    return places
+
+
+def incidents_on_route(coordinates: list[list[float]], incidents: list[Any], cells: JamCells, motorway: list[bool] | None) -> list[JSON]:
+    """Closures or notices (roadworks, accidents) the route drives through in their direction, in order along it, matched like
+    jams_on_route: id, from and to in metres along the route, road, kind and the publication's own text."""
+    if not incidents:
+        return []
+    # A motorway incident must lie on the route's motorway, not on a road alongside; one on another road anywhere.
+    on_motorway = stretch_hits(coordinates, incidents, cells, motorway)
+    anywhere = stretch_hits(coordinates, incidents, cells, None) if motorway is not None else on_motorway
+    total = sum(metres(a, b) for a, b in itertools.pairwise(coordinates))
+    found = []
+    for index, incident in enumerate(incidents):
+        try:
+            hits = on_motorway if motorway_road(incident["road"]) else anywhere
+            places = passed(hits, index, incident["points"])
+            if places is None:
+                continue
+            start_offset, end_offset = incident["offsets"]
+            start, end = max(0.0, places[0] + start_offset), min(total, max(0.0, places[-1] - end_offset))
+            # A stretch so short its offsets overlap is still on the route, at its first point.
+            end = max(start, end)
+            found.append(
+                {
+                    "id": incident["id"],
+                    "from": round(start),
+                    "to": round(end),
+                    "road": incident["road"],
+                    "kind": incident["kind"],
+                    "text": incident["text"],
+                }
+            )
+        except UNREADABLE:
+            continue
+    return sorted(found, key=lambda incident: incident["from"])
+
+
+def motorway_road(road: object) -> bool:
+    return isinstance(road, str) and road.startswith("A")
+
+
+# Width either side of the closed carriageway that its area covers: the carriageway of the other direction lies 15 m and more
+# away, and it stays open.
+CLOSED_HALF_WIDTH = 4.0
+# The first and last metres of a closure stay out of its area: junction ramps leave and join there, and a closure's ends are
+# placed to a few tens of metres.
+CLOSED_MARGIN = 60.0
+
+
+def closure_areas(
+    coordinates: list[list[float]], closures: list[JSON], classes: list[str | None] | None = None
+) -> list[tuple[Area, str | None]]:
+    """A narrow rectangle around each stretch of the route inside a closure (from incidents_on_route), so that only the closed
+    carriageway is blocked and not the other direction or the junctions at its ends. A closure shorter than both margins keeps
+    its middle stretch. classes: the road class of each stretch, which the area then blocks alone."""
+    areas: list[tuple[Area, str | None]] = []
+    along = 0.0
+    spans = []
+    for closure in closures:
+        start, end = closure["from"], closure["to"]
+        margin = min(CLOSED_MARGIN, (end - start) / 3)
+        spans.append((start + margin, end - margin))
+    for index, (a, b) in enumerate(itertools.pairwise(coordinates)):
+        length = metres(a, b)
+        if length > 0 and any(start < along + length and along < end for start, end in spans):
+            areas.append((rectangle(a, b), classes[index] if classes and index < len(classes) else None))
+        along += length
+    return areas
+
+
+def rectangle(a: list[float], b: list[float]) -> Area:
+    """The ring CLOSED_HALF_WIDTH either side of the stretch from a to b."""
+    scale = math.cos(math.radians((a[1] + b[1]) / 2))
+    x, y = (b[0] - a[0]) * scale, b[1] - a[1]
+    norm = math.hypot(x, y)
+    width = math.degrees(CLOSED_HALF_WIDTH / EARTH_RADIUS) / norm
+    across = [-y * width / scale, x * width]
+    corners = [[a[0] + across[0], a[1] + across[1]], [b[0] + across[0], b[1] + across[1]]]
+    corners += [[b[0] - across[0], b[1] - across[1]], [a[0] - across[0], a[1] - across[1]]]
+    return [*corners, corners[0]]
+
+
 def metres(a: list[float], b: list[float]) -> float:
     """Distance between two [lon, lat], flat over the short stretch between them."""
     scale = math.cos(math.radians((a[1] + b[1]) / 2))
     return math.radians(math.hypot((b[0] - a[0]) * scale, b[1] - a[1])) * EARTH_RADIUS
 
 
-class Traffic:
-    """The motorway jams traffic.py writes; none while its file is missing, unreadable or older than JAM_STALE_AFTER."""
+class Feed:
+    """A file traffic.py writes, with lists of lines of points under keys; nothing while the file is missing, unreadable or
+    older than JAM_STALE_AFTER. The file is read again only when it changed, and each list keeps its grid of points."""
 
-    def __init__(self, path: str, clock: Callable[[], float] = time.time) -> None:
-        self.path, self.clock = path, clock
+    def __init__(self, path: str, keys: tuple[str, ...], clock: Callable[[], float] = time.time) -> None:
+        self.path, self.keys, self.clock = path, keys, clock
         self.lock = threading.Lock()
-        self.loaded: tuple[int, Any, JamCells] | None = None
+        self.loaded: tuple[int, Any, dict[str, JamCells]] | None = None
 
-    def jams(self) -> tuple[list[Any], JamCells] | None:
+    def lists(self) -> dict[str, tuple[list[Any], JamCells]] | None:
         try:
             changed = os.stat(self.path).st_mtime_ns
             with self.lock:
                 if not self.loaded or self.loaded[0] != changed:
                     with open(self.path, "rb") as file:
                         value = json.load(file)
-                    self.loaded = (changed, value, jam_cells(value["jams"]))
+                    self.loaded = (changed, value, {key: jam_cells(value[key]) for key in self.keys})
                 _, value, cells = self.loaded
             fetched = value["fetched"]
-            if type(fetched) not in (int, float) or self.clock() - fetched > JAM_STALE_AFTER or not isinstance(value["jams"], list):
+            if type(fetched) not in (int, float) or self.clock() - fetched > JAM_STALE_AFTER:
                 return None
-            return value["jams"], cells
+            if not all(isinstance(value[key], list) for key in self.keys):
+                return None
+            return {key: (value[key], cells[key]) for key in self.keys}
         except (OSError, *UNREADABLE):
             return None
+
+
+class Traffic(Feed):
+    """The motorway jams of Die Autobahn GmbH."""
+
+    def __init__(self, path: str, clock: Callable[[], float] = time.time) -> None:
+        super().__init__(path, ("jams",), clock)
 
     def on(self, route: JSON, motorway: list[bool] | None = None) -> JSON | None:
         """The jams on a car route and their delay together; None when nothing is known about the jams right now. A broken
         file costs the jams, never the route."""
-        known = self.jams()
+        known = self.lists()
         if known is None:
             return None
         try:
-            found = jams_on_route(route["coordinates"], *known, motorway=motorway)
+            found = jams_on_route(route["coordinates"], *known["jams"], motorway=motorway)
         except (ArithmeticError, *UNREADABLE):
             return None
         return {"delay": sum(jam["delay"] for jam in found), "jams": found}
+
+
+class Incidents(Feed):
+    """The closures and the roadworks and accidents of the traffic information centre NRW."""
+
+    def __init__(self, path: str, clock: Callable[[], float] = time.time) -> None:
+        super().__init__(path, ("closures", "notices"), clock)
+
+    def on(self, route: JSON, motorway: list[bool] | None = None) -> dict[str, list[JSON]] | None:
+        """The closures and notices on a car route; None when nothing is known about them right now."""
+        known = self.lists()
+        if known is None:
+            return None
+        try:
+            return {key: incidents_on_route(route["coordinates"], *known[key], motorway) for key in self.keys}
+        except (ArithmeticError, *UNREADABLE):
+            return None
 
 
 class Tiles:
@@ -400,6 +578,7 @@ class Services:
     realtime: Realtime
     tiles: Tiles
     traffic: Traffic
+    incidents: Incidents
 
     @classmethod
     def of(cls, environment: Mapping[str, str] = os.environ) -> Self:
@@ -416,4 +595,5 @@ class Services:
             Realtime(url("REALTIME_URL", "http://realtime:8080")),
             Tiles(url("TILES_URL", "http://tiles:3000/world")),
             Traffic(url("TRAFFIC_FILE", "/traffic/current.json")),
+            Incidents(url("INCIDENTS_FILE", "/traffic/nrw.json")),
         )

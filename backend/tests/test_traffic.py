@@ -4,6 +4,7 @@ import sys
 import threading
 import unittest
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -124,6 +125,71 @@ class JamsTest(unittest.TestCase):
         value = json.loads(Path(path).read_text())
         self.assertEqual((14, ["a"]), (value["fetched"], [jam["id"] for jam in value["jams"]]))
         self.assertEqual("OSError: down", Path(path + ".error").read_text())
+
+
+class IncidentsTest(unittest.TestCase):
+    """The closures and notices of VIZ.NRW: an excerpt of its publication of 7.12.2026 with one situation of each kind."""
+
+    SAMPLE = (Path(__file__).parent / "data" / "nrw_sample.xml").read_bytes()
+    # The A4 between Reichshof/Bergneustadt and Gummersbach, westbound the negative direction.
+    A4 = {
+        "11132": [7.6459, 50.9732, 11131, None, "A4", "Reichshof/Bergneustadt"],
+        "11131": [7.5236, 50.9729, None, 11132, "A4", "Gummersbach"],
+    }
+
+    def at(self, moment):
+        return traffic.incidents(self.SAMPLE, self.A4, datetime.fromisoformat(moment))
+
+    def test_what_holds_now_is_a_closure_or_a_notice_with_its_text_and_line_in_the_direction_of_travel(self):
+        found = self.at("2026-12-07T20:30:00+00:00")
+        a4, a57 = found["closures"]
+        self.assertEqual(("A4", "roadClosed"), (a4["road"], a4["kind"]))
+        self.assertEqual(
+            "A4 Olpe Richtung Köln, zwischen Reichshof/Bergneustadt und Gummersbach, Baustelle, Richtungsfahrbahn gesperrt, "
+            "bis 18.12.2026 10:00 Uhr",
+            a4["text"],
+        )
+        # Placed by its location codes, from the start of the closure to its end.
+        self.assertEqual(([[7.6459, 50.9732], [7.5236, 50.9729]], [0, 0]), (a4["points"], a4["offsets"]))
+        # Only TPEG coordinates: from its start to its end, the road read from its text.
+        self.assertEqual("A57", a57["road"])
+        self.assertTrue(a57["text"].startswith("A57 Richtung Krefeld, zwischen Kreuz Köln-Nord und Köln-Chorweiler"))
+        self.assertEqual(2, len(a57["points"]))
+        # Lane closures only: a notice of its roadworks, placed by TPEG since the table here lacks its codes.
+        [a1] = found["notices"]
+        self.assertEqual(("A1", "resurfacingWork"), (a1["road"], a1["kind"]))
+        # The accident closes a ramp named only as a point: no line a route could be checked against.
+        self.assertEqual(1, found["unplaced"])
+        # Suspended, planned for later and a jam (from the motorway feed with its delay) are left out.
+        self.assertNotIn("L70", json.dumps(found))
+        self.assertNotIn("A31", json.dumps(found))
+        self.assertNotIn("Stau", json.dumps(found))
+
+    def test_a_closure_planned_for_later_holds_in_its_time_and_one_over_is_gone(self):
+        found = self.at("2026-12-08T19:30:00+00:00")
+        self.assertEqual(["A4", "L70"], [closure["road"] for closure in found["closures"]])
+        self.assertEqual([], found["notices"])
+        # Both are over by the time the A4 reopens.
+        self.assertEqual([], self.at("2026-12-18T09:30:00+00:00")["closures"])
+
+    def test_a_time_without_offset_counts_as_utc_and_hours_of_the_day_are_not_taken_to_hold_all_day(self):
+        def record(period):
+            return traffic.ET.fromstring(
+                f"<situationRecord><validity><validityStatus>definedByValidityTimeSpec</validityStatus><validityTimeSpecification>"
+                f"<overallStartTime>2026-12-07T18:00:00</overallStartTime><validPeriod>{period}</validPeriod>"
+                f"</validityTimeSpecification></validity></situationRecord>"
+            )
+
+        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00")
+        self.assertTrue(traffic.holds(record("<startOfPeriod>2026-12-07T19:00:00</startOfPeriod>"), now))
+        self.assertFalse(traffic.holds(record("<startOfPeriod>2026-12-07T21:00:00</startOfPeriod>"), now))
+        nightly = "<recurringTimePeriodOfDay><startTimeOfPeriod>20:00:00</startTimeOfPeriod></recurringTimePeriodOfDay>"
+        self.assertFalse(traffic.holds(record(nightly), now))
+
+    def test_the_fetcher_writes_them_with_the_time_of_the_publication(self):
+        value = traffic.incidents_snapshot(self.SAMPLE, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp())
+        self.assertEqual((2, 1), (len(value["closures"]), len(value["notices"])))
+        self.assertEqual(datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp(), value["fetched"])
 
 
 class TableTest(unittest.TestCase):

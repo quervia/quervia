@@ -357,7 +357,7 @@ class BicycleGraphTest(unittest.TestCase):
         self.assertIn(f"{folder}.partial/bicycle.osm.pbf:/source/bicycle.osm.pbf:ro", importer)
         self.assertEqual(["import", "/opt/bicycle.yml"], importer[-2:])
 
-    def test_the_car_graph_is_built_into_mapped_files_with_a_smaller_heap(self):
+    def test_the_car_graph_is_built_with_landmarks_into_mapped_files_with_a_smaller_heap(self):
         docker.run = self.importer
         with mock.patch.object(os, "chown"):
             info = graphs.street_graph("car", self.inputs)
@@ -369,7 +369,9 @@ class BicycleGraphTest(unittest.TestCase):
         importer = self.commands[-1]
         self.assertEqual(["--network", "none"], importer[importer.index("--network") : importer.index("--network") + 2])
         self.assertIn(f"{folder}.partial/car.osm.pbf:/source/car.osm.pbf:ro", importer)
-        self.assertEqual(["import", "/opt/car.yml"], importer[-2:])
+        # With landmarks, so the gateway can plan around closures, and the release then serves it with the same config.
+        self.assertEqual(["import", "/opt/car-landmarks.yml"], importer[-2:])
+        self.assertTrue(info["landmarks"])
         self.assertEqual("10g", importer[importer.index("--memory") + 1])
         java = next(value for value in importer if value.startswith("JAVA_TOOL_OPTIONS="))
         self.assertIn("-Xmx6g", java)

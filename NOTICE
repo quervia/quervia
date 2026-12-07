@@ -29,3 +29,6 @@ instance has to credit them where their data is shown, as the app and the websit
   - Rough position at start: IP Geolocation by DB-IP (db-ip.com), "IP to City Lite", CC BY 4.0
   - Call a Bike via MobiData BW (NVBW), Datenlizenz Deutschland – Namensnennung 2.0: https://www.mobidata-bw.de
   - nextbike GBFS: https://gbfs.nextbike.net (nextbike GmbH)
+  - Motorway jams: Die Autobahn GmbH des Bundes, "Verkehrsmeldungen" via the Mobilithek: https://mobilithek.info
+  - TMC location code list (LCL 22.0) to place them: Bundesanstalt für Straßen- und Verkehrswesen (BASt), CC BY 4.0:
+    https://www.bast.de/DE/Themen/Digitales/HF_1/Massnahmen/LCL/location-code-list.html

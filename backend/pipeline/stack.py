@@ -10,9 +10,21 @@ from release import Release
 
 from pipeline import Rejected, docker, probes, store
 
-SERVICES = ("edge", "gateway", "realtime-fetch", "rental-fetch", "realtime", "search", "bicycle", "car", "transit", "tiles")
-# Services a release may leave out: the car graph and rental bicycles.
-OPTIONAL_SERVICES = ("car", "rental-fetch")
+SERVICES = (
+    "edge",
+    "gateway",
+    "realtime-fetch",
+    "rental-fetch",
+    "traffic-fetch",
+    "realtime",
+    "search",
+    "bicycle",
+    "car",
+    "transit",
+    "tiles",
+)
+# Services a release may leave out: the car graph with its jams, and rental bicycles.
+OPTIONAL_SERVICES = ("car", "traffic-fetch", "rental-fetch")
 
 
 def compose_environment(release, port):
@@ -32,13 +44,15 @@ def compose_environment(release, port):
 
 
 def stack_services(value, search=True):
-    """The services a release runs; one without a car graph plans no car routes, and rental bicycles are fetched only for
-    releases whose MOTIS reads them."""
+    """The services a release runs; one without a car graph plans no car routes and needs no jams, and rental bicycles are
+    fetched only for releases whose MOTIS reads them."""
     planned = Release(value)
     return tuple(
         name
         for name in SERVICES
-        if (search or name != "search") and (planned.graph("car") or name != "car") and (planned.rental or name != "rental-fetch")
+        if (search or name != "search")
+        and (planned.graph("car") or name not in ("car", "traffic-fetch"))
+        and (planned.rental or name != "rental-fetch")
     )
 
 

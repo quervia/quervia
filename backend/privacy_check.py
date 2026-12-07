@@ -19,8 +19,9 @@ CONTAINERS = {
     service: f"open-maps-app-{service}-1"
     for service in ("edge", "gateway", "realtime-fetch", "realtime", "search", "bicycle", "transit", "tiles")
 }
-# Only releases with a car graph run the car service, and only releases with rental bicycles run their fetcher.
-OPTIONAL = {service: f"open-maps-app-{service}-1" for service in ("car", "rental-fetch")}
+# Only releases with a car graph run the car service and the jams' fetcher, and only releases with rental bicycles run
+# their fetcher.
+OPTIONAL = {service: f"open-maps-app-{service}-1" for service in ("car", "rental-fetch", "traffic-fetch")}
 PROXY = "open-maps-proxy-proxy-1"
 WATCHED = {
     "search": ["/tmp", "/photon"],
@@ -32,6 +33,7 @@ WATCHED = {
     "gateway": ["/tmp"],
     "realtime-fetch": ["/tmp", "/snapshot"],
     "rental-fetch": ["/tmp", "/rental"],
+    "traffic-fetch": ["/tmp", "/traffic"],
     "realtime": ["/tmp"],
     "edge": ["/tmp"],
     "proxy": ["/data", "/config"],

@@ -287,6 +287,7 @@ class ActivationTest(unittest.TestCase):
                 "edge",
                 "gateway",
                 "realtime-fetch",
+                "traffic-fetch",
                 "realtime",
                 "search",
                 "bicycle",
@@ -300,7 +301,7 @@ class ActivationTest(unittest.TestCase):
         self.assertIn("OPEN_MAPS_CAR_DIR=" + str(store.CAR / "c1" / "graph"), store.ENV.read_text())
         self.assertEqual(("rm", "--stop", "--force", "rental-fetch"), self.compose_calls[-1][2])
         stack.rollback()
-        self.assertEqual(("rm", "--stop", "--force", "car", "rental-fetch"), self.compose_calls[-1][2])
+        self.assertEqual(("rm", "--stop", "--force", "car", "traffic-fetch", "rental-fetch"), self.compose_calls[-1][2])
         self.assertNotIn("OPEN_MAPS_CAR_DIR", store.ENV.read_text())
 
     def test_switching_to_a_release_that_runs_every_optional_service_removes_none(self):
@@ -370,9 +371,9 @@ class ActivationTest(unittest.TestCase):
             self.compose_calls[0][2],
         )
         stack.activate("new")
-        self.assertEqual(("rm", "--stop", "--force", "car"), self.compose_calls[-1][2])
+        self.assertEqual(("rm", "--stop", "--force", "car", "traffic-fetch"), self.compose_calls[-1][2])
         stack.rollback()
-        self.assertEqual(("rm", "--stop", "--force", "car", "rental-fetch"), self.compose_calls[-1][2])
+        self.assertEqual(("rm", "--stop", "--force", "car", "traffic-fetch", "rental-fetch"), self.compose_calls[-1][2])
 
     def test_nightly_releases_take_over_the_active_releases_germany_wide_streets_when_it_has_them(self):
         published = "Sat, 14 Nov 2026 09:28:21 GMT"

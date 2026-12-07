@@ -26,6 +26,8 @@ services:
       - ./data/state:/state:ro
       # DB-IP's city table for Germany, built on the host by geoip.py; read only, without it /locate finds nothing.
       - ./data/geoip:/geoip:ro
+      # The motorway jams traffic-fetch writes; read only.
+      - traffic:/traffic:ro
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -43,8 +45,8 @@ services:
     volumes:
       - ${OPEN_MAPS_DATA_DIR:-./data}:/release:ro
       - realtime-snapshot:/snapshot
-      # The Mobilithek subscription's machine certificate (mobilithek.pem, readable only by this service's user); only this
-      # service sees it. Without it DELFI's realtime is missing and the transit plans DELFI's trips by timetable.
+      # The Mobilithek subscription's machine certificate (mobilithek.pem, readable only by the fetchers' user); only this
+      # service and traffic-fetch see it. Without it DELFI's realtime is missing and the transit plans DELFI's trips by timetable.
       - ./data/secrets:/secrets:ro
     read_only: true
     cap_drop: [ALL]
@@ -69,6 +71,26 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    mem_limit: 256m
+    logging:
+      driver: none
+  # Motorway jams of Die Autobahn GmbH: fetches the Mobilithek subscription once a minute with the same certificate as
+  # realtime-fetch and writes each jam as a line of points, placed with the BASt's TMC location table (data/traffic/lcl.json,
+  # built once on the host by traffic.py lcl). Like the other fetchers it has no route into the internal network and takes no
+  # requests; the gateway reads its file.
+  traffic-fetch:
+    restart: unless-stopped
+    build: .
+    command: ["python", "traffic.py"]
+    networks: [outside]
+    volumes:
+      - traffic:/traffic
+      - ./data/traffic:/lcl:ro
+      - ./data/secrets:/secrets:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    # The location table (38,000 points) and one publication (about 300 KB) at a time.
     mem_limit: 256m
     logging:
       driver: none
@@ -199,6 +221,7 @@ networks:
 volumes:
   realtime-snapshot:
   rental:
+  traffic:
   # One search volume per data release, created and removed by data_release.py; switching releases switches the volume.
   search-data:
     name: ${OPEN_MAPS_SEARCH_VOLUME:-open-maps-app_search-data}

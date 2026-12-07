@@ -26,6 +26,8 @@ POLL = 0.02  # seconds between shutdown checks of the test servers
 
 class GatewayTestCase(unittest.TestCase):
     def setUp(self):
+        # What traffic-fetch wrote; missing unless a test writes it.
+        self.traffic_file = str(temporary.folder(self) / "traffic.json")
         # Every request that reaches a router or the search; the realtime service's are left out.
         self.upstream_requests = []
         self.search_requests = []
@@ -139,6 +141,7 @@ class GatewayTestCase(unittest.TestCase):
                 motis.MotisRouter(url("transit")),
                 services.Realtime(url("realtime"), keep=0),
                 services.Tiles("http://127.0.0.1:9/world"),
+                services.Traffic(self.traffic_file),
             ),
         )
         for http in [*self.upstreams.values(), self.gateway]:
@@ -323,6 +326,52 @@ class GermanyCarTest(GatewayTestCase):
         self.assertEqual(
             (["50.9413,6.9583", "48.1374,11.5755"], ["car"], ["de"]), (request["point"], request["profile"], request["locale"])
         )
+
+    def test_car_route_carries_the_fresh_jams_it_drives_through_and_none_without_fresh_jams(self):
+        """traffic-fetch's jams travel with the car route the gateway gives out; old or missing ones give no "traffic" at all, so
+        the app does not say "no jams" when nothing is known."""
+        # Northbound on the A5 from Freiburg-Nord to Teningen, about 6.3 km.
+        self.bicycle_answer = {
+            "paths": [
+                {
+                    "distance": 6300.0,
+                    "time": 240000,
+                    "points": {
+                        "coordinates": [[7.8150, 48.0500], [7.81265, 48.0614], [7.8000, 48.0900], [7.7877, 48.1152], [7.7700, 48.1400]]
+                    },
+                    "instructions": [],
+                    "details": {"road_class": [[0, 4, "motorway"]]},
+                }
+            ]
+        }
+        jam = {
+            "id": "vi-avl.1",
+            "delay": 221,
+            "length": None,
+            "kind": "stationaryTraffic",
+            "road": "A5",
+            "points": [[7.81265, 48.0614], [7.7877, 48.1152]],
+            "offsets": [0, 1274],
+        }
+        self.assertNotIn("traffic", self.post(self.body)[1])
+        Path(self.traffic_file).write_text(json.dumps({"fetched": time.time() - 400, "jams": [jam]}))
+        self.assertNotIn("traffic", self.post(self.body)[1])
+        Path(self.traffic_file).write_text(json.dumps({"fetched": time.time(), "jams": [jam]}))
+        traffic = self.post(self.body)[1]["traffic"]
+        self.assertEqual(221, traffic["delay"])
+        [found] = traffic["jams"]
+        self.assertEqual(("A5", "stationaryTraffic", 221), (found["road"], found["kind"], found["delay"]))
+        # From Freiburg-Nord to 1274 m before Teningen along the route.
+        self.assertAlmostEqual(1290, found["from"], delta=30)
+        self.assertAlmostEqual(1290 + 6280 - 1274, found["to"], delta=60)
+        self.assertEqual(["road_class"], self.bicycle_requests[-1]["details"])
+        # The same line as a road beside the motorway, as GraphHopper names it.
+        self.bicycle_answer["paths"][0]["details"] = {"road_class": [[0, 4, "primary"]]}
+        answer = self.post(self.body)[1]
+        self.assertEqual({"delay": 0, "jams": []}, answer["traffic"])
+        self.assertNotIn("motorway", answer)
+        Path(self.traffic_file).write_text(json.dumps({"fetched": time.time(), "jams": []}))
+        self.assertEqual({"delay": 0, "jams": []}, self.post(self.body)[1]["traffic"])
 
     def test_bicycle_routes_stay_as_they_were_and_unknown_modes_are_refused(self):
         self.bicycle_answer = {
@@ -2655,7 +2704,7 @@ class GatewayImageTest(unittest.TestCase):
         backend = Path(__file__).resolve().parents[1]
         copied = set(next(line for line in (backend / "Dockerfile").read_text().splitlines() if line.startswith("COPY ")).split()[1:-1])
         own = {path.stem for path in backend.glob("*.py")}
-        needed, queue = set(), ["server", "realtime", "rental"]
+        needed, queue = set(), ["server", "realtime", "rental", "traffic"]
         while queue:
             module = queue.pop()
             if module in needed:

@@ -83,7 +83,11 @@ def route(services: Services, release: Release, start: Location, destination: Lo
         # The app offers the car only where /status names its area; a shared link or a rollback can still ask for it.
         if not release.graph("car"):
             raise NotPlannable({"error": "no_car"})
-        return services.car.route(release, start, destination)
+        found = services.car.route(release, start, destination)
+        motorway = found.pop("motorway", None)
+        # Without fresh jams the route goes out without "traffic", so the app says nothing about jams rather than "none".
+        traffic = services.traffic.on(found, motorway)
+        return {**found, "traffic": traffic} if traffic is not None else found
     # Every release has a Germany-wide bicycle graph; one without it cannot be planned with (OTP is gone).
     if not release.graph("bicycle"):
         raise Unavailable("bicycle")

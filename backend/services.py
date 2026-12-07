@@ -3,6 +3,7 @@ transit.Unavailable (GraphHopper also transit.NotPlannable for a route it unders
 Services bundle instead of global URLs, so tests hand in their own and a request can never reach the wrong service.
 """
 
+import itertools
 import json
 import math
 import os
@@ -15,7 +16,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Self
 
-from motis import MotisRouter
+from motis import MotisRouter, meters_along
 from release import JSON, Location, Release
 from transit import NotPlannable, Unavailable
 
@@ -133,6 +134,8 @@ class GraphHopper:
                 ("locale", "de"),
                 ("instructions", "true"),
                 ("points_encoded", "false"),
+                # Which stretches are motorway: jams count only there, not on a road running alongside.
+                *([("details", "road_class")] if car else []),
             ]
         )
         try:
@@ -173,7 +176,22 @@ def graphhopper_route(answer: JSON, car: bool) -> JSON:
     )
     if len(coordinates) < 2 or not all(type(x) in (int, float) and math.isfinite(x) and x >= 0 for x in [meters, seconds]):
         raise ValueError("route")
-    return {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
+    route = {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
+    if car:
+        route["motorway"] = motorway_stretches(path.get("details"), len(coordinates) - 1)
+    return route
+
+
+def motorway_stretches(details: object, stretches: int) -> list[bool] | None:
+    """Per stretch of the route, whether it is motorway, from GraphHopper's road_class details; None when it gave none."""
+    classes = details.get("road_class") if isinstance(details, dict) else None
+    if not isinstance(classes, list):
+        return None
+    motorway = [False] * stretches
+    for entry in classes:
+        if isinstance(entry, list) and len(entry) == 3 and entry[2] == "motorway" and all(type(x) is int for x in entry[:2]):
+            motorway[max(0, entry[0]) : min(stretches, entry[1])] = [True] * len(range(max(0, entry[0]), min(stretches, entry[1])))
+    return motorway
 
 
 class Realtime:
@@ -210,6 +228,149 @@ class Realtime:
             return None
 
 
+# A jam's location codes lie on the motorway's axis or at the junction; the route counts as driving through the jam when every
+# one of them lies this close to it, in order along it.
+JAM_NEAR = 250.0
+# ... and when the route between the first and the last is no longer than this share of the straight line plus JAM_DETOUR:
+# a route that meets the motorway twice without following it between does not drive through the jam.
+JAM_STRETCH = 1.5
+JAM_DETOUR = 1000.0
+# Older jams are not shown: the fetcher writes a new file every minute while the Mobilithek answers.
+JAM_STALE_AFTER = 300.0
+# Grid of the jams' points, in degrees: a cell is wider than JAM_NEAR even in the far north, so a stretch of the route only
+# needs the points in the cells it touches and their neighbours.
+JAM_CELL = 0.01
+EARTH_RADIUS = 6_371_000.0
+
+Cell = tuple[int, int]
+# The jams' points by cell: (jam, point) indices.
+JamCells = dict[Cell, list[tuple[int, int]]]
+
+
+def cell(lon: float, lat: float) -> Cell:
+    return math.floor(lon / JAM_CELL), math.floor(lat / JAM_CELL)
+
+
+def jam_cells(jams: list[Any]) -> JamCells:
+    cells: JamCells = {}
+    for index, jam in enumerate(jams):
+        try:
+            for number, (lon, lat) in enumerate(jam["points"]):
+                cells.setdefault(cell(lon, lat), []).append((index, number))
+        except (ArithmeticError, *UNREADABLE):
+            continue
+    return cells
+
+
+def stretch_hits(
+    coordinates: list[list[float]], jams: list[Any], cells: JamCells, motorway: list[bool] | None
+) -> dict[tuple[int, int], list[tuple[float, float]]]:
+    """For each jam point, (distance, metres along the route) of every motorway stretch of the route (every stretch without
+    motorway) that passes within JAM_NEAR. Lengths along the route are flat per stretch, which is what the app measures too,
+    give or take a metre per kilometre."""
+    hits: dict[tuple[int, int], list[tuple[float, float]]] = {}
+    along = 0.0
+    for index, (a, b) in enumerate(itertools.pairwise(coordinates)):
+        scale = math.cos(math.radians((a[1] + b[1]) / 2)) * math.pi / 180 * EARTH_RADIUS
+        lat_scale = math.pi / 180 * EARTH_RADIUS
+        length = math.hypot((b[0] - a[0]) * scale, (b[1] - a[1]) * lat_scale)
+        (x1, y1), (x2, y2) = cell(min(a[0], b[0]), min(a[1], b[1])), cell(max(a[0], b[0]), max(a[1], b[1]))
+        on_motorway = motorway is None or (index < len(motorway) and motorway[index])
+        near = (
+            [found for x in range(x1 - 1, x2 + 2) for y in range(y1 - 1, y2 + 2) for found in cells.get((x, y), ())] if on_motorway else []
+        )
+        for key in near:
+            place = jams[key[0]]["points"][key[1]]
+            ax, ay = (a[0] - place[0]) * scale, (a[1] - place[1]) * lat_scale
+            dx, dy = (b[0] - a[0]) * scale, (b[1] - a[1]) * lat_scale
+            t = 0.0 if length == 0 else min(1.0, max(0.0, -(ax * dx + ay * dy) / (length * length)))
+            distance = math.hypot(ax + t * dx, ay + t * dy)
+            if distance <= JAM_NEAR:
+                hits.setdefault(key, []).append((distance, along + t * length))
+        along += length
+    return hits
+
+
+def jams_on_route(
+    coordinates: list[list[float]], jams: list[Any], cells: JamCells | None = None, motorway: list[bool] | None = None
+) -> list[JSON]:
+    """The jams the route drives through in their direction, in order along it: from and to in metres along the route, the
+    delay in seconds, the road and the kind. The opposite carriageway is left out because its points come in reverse order,
+    a road alongside because it is no motorway (motorway: per stretch, from motorway_stretches). A route that drives through
+    only part of a jam (starting, joining or leaving inside it) does not get it. cells: jam_cells(jams), when the caller keeps it."""
+    if not jams:
+        return []
+    hits = stretch_hits(coordinates, jams, jam_cells(jams) if cells is None else cells, motorway)
+    total = sum(metres(a, b) for a, b in itertools.pairwise(coordinates))
+    found = []
+    for index, jam in enumerate(jams):
+        try:
+            points, (tail_offset, head_offset) = jam["points"], jam["offsets"]
+            places: list[float] = []
+            for number in range(len(points)):
+                after = places[-1] if places else -1.0
+                ahead = [hit for hit in hits.get((index, number), []) if hit[1] > after]
+                if not ahead:
+                    break
+                places.append(min(ahead)[1])
+            if len(places) != len(points) or len(places) < 2 or places[-1] - places[0] > meters_along(points) * JAM_STRETCH + JAM_DETOUR:
+                continue
+            head = min(total, max(0.0, places[-1] - head_offset))
+            tail = max(0.0, places[0] + tail_offset)
+            if jam["length"]:
+                # The queue length is the newer measure; the location codes only say between which junctions it lies.
+                tail = max(tail, head - jam["length"])
+            if tail >= head or type(jam["delay"]) is not int or jam["delay"] < 0:
+                continue
+            found.append({"from": round(tail), "to": round(head), "delay": jam["delay"], "road": jam["road"], "kind": jam["kind"]})
+        except UNREADABLE:
+            continue
+    return sorted(found, key=lambda jam: jam["from"])
+
+
+def metres(a: list[float], b: list[float]) -> float:
+    """Distance between two [lon, lat], flat over the short stretch between them."""
+    scale = math.cos(math.radians((a[1] + b[1]) / 2))
+    return math.radians(math.hypot((b[0] - a[0]) * scale, b[1] - a[1])) * EARTH_RADIUS
+
+
+class Traffic:
+    """The motorway jams traffic.py writes; none while its file is missing, unreadable or older than JAM_STALE_AFTER."""
+
+    def __init__(self, path: str, clock: Callable[[], float] = time.time) -> None:
+        self.path, self.clock = path, clock
+        self.lock = threading.Lock()
+        self.loaded: tuple[int, Any, JamCells] | None = None
+
+    def jams(self) -> tuple[list[Any], JamCells] | None:
+        try:
+            changed = os.stat(self.path).st_mtime_ns
+            with self.lock:
+                if not self.loaded or self.loaded[0] != changed:
+                    with open(self.path, "rb") as file:
+                        value = json.load(file)
+                    self.loaded = (changed, value, jam_cells(value["jams"]))
+                _, value, cells = self.loaded
+            fetched = value["fetched"]
+            if type(fetched) not in (int, float) or self.clock() - fetched > JAM_STALE_AFTER or not isinstance(value["jams"], list):
+                return None
+            return value["jams"], cells
+        except (OSError, *UNREADABLE):
+            return None
+
+    def on(self, route: JSON, motorway: list[bool] | None = None) -> JSON | None:
+        """The jams on a car route and their delay together; None when nothing is known about the jams right now. A broken
+        file costs the jams, never the route."""
+        known = self.jams()
+        if known is None:
+            return None
+        try:
+            found = jams_on_route(route["coordinates"], *known, motorway=motorway)
+        except (ArithmeticError, *UNREADABLE):
+            return None
+        return {"delay": sum(jam["delay"] for jam in found), "jams": found}
+
+
 class Tiles:
     """The own tile server (Martin) with the world map."""
 
@@ -238,6 +399,7 @@ class Services:
     transit: MotisRouter
     realtime: Realtime
     tiles: Tiles
+    traffic: Traffic
 
     @classmethod
     def of(cls, environment: Mapping[str, str] = os.environ) -> Self:
@@ -253,4 +415,5 @@ class Services:
             MotisRouter(url("MOTIS_URL", "http://transit:8080")),
             Realtime(url("REALTIME_URL", "http://realtime:8080")),
             Tiles(url("TILES_URL", "http://tiles:3000/world")),
+            Traffic(url("TRAFFIC_FILE", "/traffic/current.json")),
         )

@@ -1,0 +1,155 @@
+import io
+import json
+import sys
+import threading
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import temporary
+import traffic
+
+NS = 'xmlns="http://datex2.eu/schema/2/2_0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+
+
+def point(name, code, offset):
+    return (
+        f"<{name}><alertCLocation><alertCLocationName><values><value/></values></alertCLocationName>"
+        f"<specificLocation>{code}</specificLocation></alertCLocation>"
+        f"<offsetDistance><offsetDistance>{offset}</offsetDistance></offsetDistance></{name}>"
+    )
+
+
+def record(ident, head, tail, direction="positive", delay="221.0", length="1300", table="01", kind="queuingTraffic"):
+    """One situation as Die Autobahn GmbH sends it (7.12.2026): every record has exactly this shape."""
+    return f"""<situation id="{ident}" version="4"><situationRecord id="{ident}" version="4" xsi:type="AbnormalTraffic">
+<probabilityOfOccurrence>certain</probabilityOfOccurrence>
+<validity><validityStatus>definedByValidityTimeSpec</validityStatus>
+<validityTimeSpecification><overallStartTime>2026-12-07T17:04:00+01:00</overallStartTime></validityTimeSpecification></validity>
+<impact><delays><delayTimeValue>{delay}</delayTimeValue></delays></impact>
+<groupOfLocations xsi:type="Linear"><alertCLinear xsi:type="AlertCMethod4Linear">
+<alertCLocationCountryCode>D</alertCLocationCountryCode><alertCLocationTableNumber>{table}</alertCLocationTableNumber>
+<alertCLocationTableVersion>22.0</alertCLocationTableVersion>
+<alertCDirection><alertCDirectionCoded>{direction}</alertCDirectionCoded></alertCDirection>
+{point("alertCMethod4PrimaryPointLocation", head[0], head[1])}{point("alertCMethod4SecondaryPointLocation", tail[0], tail[1])}
+</alertCLinear></groupOfLocations>
+<abnormalTrafficType>{kind}</abnormalTrafficType>{f"<queueLength>{length}</queueLength>" if length else ""}
+</situationRecord></situation>"""
+
+
+def publication(*records):
+    return (
+        f'<?xml version="1.0" encoding="UTF-8"?><d2LogicalModel {NS} modelBaseVersion="2"><exchange/>'
+        f'<payloadPublication xsi:type="SituationPublication" lang="DE"><publicationTime>2026-12-07T17:13:00+01:00</publicationTime>'
+        f"{''.join(records)}</payloadPublication></d2LogicalModel>"
+    ).encode()
+
+
+# A5 near Freiburg (positive: northwards) and A7 near Garlstorf with parking places in between, as in LCL 22.0.
+POINTS = {
+    "11573": [7.8109, 48.0497, 11572, 11574, "A5", "Schauinsland"],
+    "11574": [7.81265, 48.0614, 11573, 11575, "A5", "Freiburg-Nord"],
+    "11575": [7.7877, 48.1152, 11574, 11576, "A5", "Teningen"],
+    "12362": [10.0797, 53.238, 54383, 54384, "A7", "Garlstorf"],
+    "54384": [10.08755, 53.2533, 12362, 54385, "A7", "Utspann"],
+    "54385": [10.0772, 53.29135, 54384, 12363, "A7", "Eichberg"],
+}
+
+
+class JamsTest(unittest.TestCase):
+    def test_a_jam_is_read_with_its_delay_length_kind_start_and_both_locations(self):
+        [jam] = traffic.jams(publication(record("vi-avl.1", (11575, 1274), (11574, 0))))
+        self.assertEqual(
+            {
+                "id": "vi-avl.1",
+                "delay": 221,
+                "length": 1300,
+                "kind": "queuingTraffic",
+                "since": "2026-12-07T17:04:00+01:00",
+                "direction": "positive",
+                "head": (11575, 1274),
+                "tail": (11574, 0),
+            },
+            jam,
+        )
+
+    def test_records_of_another_table_or_without_location_or_delay_are_left_out(self):
+        body = publication(
+            record("other-table", (11575, 0), (11574, 0), table="02"),
+            record("no-delay", (11575, 0), (11574, 0), delay=""),
+            record("no-code", ("x", 0), (11574, 0)),
+            record("kept", (11575, 0), (11574, 0), length=None),
+        )
+        self.assertEqual([("kept", None)], [(jam["id"], jam["length"]) for jam in traffic.jams(body)])
+
+    def test_jams_are_placed_from_tail_to_head_in_either_direction_of_the_table(self):
+        body = publication(
+            record("north", (11575, 1274), (11574, 0)),
+            # Southbound on the A7: from Eichberg past Utspann to Garlstorf, against the table's positive direction.
+            record("south", (12362, 0), (54385, 1203), direction="negative", kind="stationaryTraffic"),
+            # Named the wrong way round: still found by stepping the other way.
+            record("swapped", (11575, 0), (11573, 0), direction="negative"),
+            record("unknown", (11575, 0), (99999, 0)),
+            # One location only: no direction to check a route against.
+            record("single", (11575, 0), (11575, 300)),
+        )
+        value = traffic.snapshot(body, POINTS, 1234.0)
+        self.assertEqual((1234.0, 2), (value["fetched"], value["unplaced"]))
+        north, south, swapped = value["jams"]
+        self.assertEqual([[7.81265, 48.0614], [7.7877, 48.1152]], north["points"])
+        self.assertEqual(([0, 1274], "A5", "Freiburg-Nord", "Teningen"), (north["offsets"], north["road"], north["from"], north["to"]))
+        self.assertEqual([[10.0772, 53.29135], [10.08755, 53.2533], [10.0797, 53.238]], south["points"])
+        self.assertEqual(([1203, 0], "Eichberg", "Garlstorf"), (south["offsets"], south["from"], south["to"]))
+        self.assertEqual(3, len(swapped["points"]))
+
+    def test_a_publication_without_change_keeps_the_jams_and_renews_their_age_and_a_failure_is_noted(self):
+        folder = temporary.folder(self)
+        path = str(folder / "current.json")
+        stopped = threading.Event()
+        answers = iter([(publication(record("a", (11575, 0), (11574, 0))), "e1"), (None, "e1"), OSError("down")])
+
+        def fetch(etag, *_, **__):
+            answer = next(answers)
+            if isinstance(answer, Exception):
+                stopped.set()
+                raise answer
+            return answer
+
+        # Each round reads the clock at its start, for the file and for the wait.
+        clock = iter(range(10, 100))
+        with mock.patch.object(traffic.realtime, "fetch", fetch), mock.patch.object(stopped, "wait", lambda _: stopped.is_set()):
+            traffic.keep_fetching(path, POINTS, stopped, clock=lambda: next(clock))
+        value = json.loads(Path(path).read_text())
+        self.assertEqual((14, ["a"]), (value["fetched"], [jam["id"] for jam in value["jams"]]))
+        self.assertEqual("OSError: down", Path(path + ".error").read_text())
+
+
+class TableTest(unittest.TestCase):
+    def test_the_bast_zip_becomes_points_with_neighbours_road_and_name(self):
+        tables = {
+            "POINTS.DAT": "CID;TABCD;LCD;CLASS;TCD;STCD;JUNCTIONNUMBER;RNID;N1ID;N2ID;POL_LCD;OTH_LCD;SEG_LCD;ROA_LCD;INPOS;INNEG;OUTPOS;"
+            "OUTNEG;PRESENTPOS;PRESENTNEG;DIVERSIONPOS;DIVERSIONNEG;XCOORD;YCOORD;INTERRUPTSROAD;URBAN;JNID\r\n"
+            "58;1;11574;P;1;3;61;;17640;;417;;7127;;1;1;1;1;1;1;15;42;+00781265;+4806140;;0;\r\n"
+            "58;1;16000;P;1;3;;;9;;417;;;16587;1;1;1;1;1;1;;;+00700000;+5000000;;0;\r\n",
+            "POFFSETS.DAT": "CID;TABCD;LCD;NEG_OFF_LCD;POS_OFF_LCD\r\n58;1;11574;11573;11575\r\n58;1;16000;;\r\n",
+            "NAMES.DAT": "CID;LID;NID;NAME;NCOMMENT;OFFICIALNAME\r\n58;1;17640;Freiburg-Nord;;\r\n",
+            "ROADS.DAT": "CID;TABCD;LCD;CLASS;TCD;STCD;ROADNUMBER;RNID;N1ID;N2ID;POL_LCD;PES_LEV;RDID\r\n58;1;16587;L;1;3;L3241;;1;2;3;;\r\n",
+            "SEGMENTS.DAT": "CID;TABCD;LCD;CLASS;TCD;STCD;ROADNUMBER;RNID;N1ID;N2ID;ROA_LCD;SEG_LCD;POL_LCD;RDID\r\n"
+            "58;1;7127;L;1;1;A5;;1;2;9;;417;\r\n",
+        }
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            for name, content in tables.items():
+                archive.writestr(f"LCL22_deutsch/LCL22.0.D_230515/{name}", "﻿" + content)
+        path = temporary.folder(self) / "lcl.zip"
+        path.write_bytes(buffer.getvalue())
+        self.assertEqual(
+            {"11574": [7.81265, 48.0614, 11573, 11575, "A5", "Freiburg-Nord"], "16000": [7.0, 50.0, None, None, "L3241", None]},
+            traffic.table(path),
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

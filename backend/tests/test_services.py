@@ -10,6 +10,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import services
+import temporary
 from motis import MotisRouter
 from release import Release
 from transit import NotPlannable, Place, Query, Unavailable
@@ -185,6 +186,75 @@ class ServicesTest(unittest.TestCase):
             ),
         )
         self.assertEqual("http://transit:8080", services.Services.of({}).transit.url)
+
+
+class JamsOnRouteTest(unittest.TestCase):
+    """A jam counts for a car route only when the route drives through it in its direction."""
+
+    # The A5 northbound from south of Freiburg-Nord past Teningen, and a jam on it between the two junctions.
+    NORTHBOUND = [[7.8150, 48.0500], [7.81265, 48.0614], [7.8000, 48.0900], [7.7877, 48.1152], [7.7700, 48.1400]]
+    JAM = {
+        "delay": 600,
+        "length": 2000,
+        "kind": "queuingTraffic",
+        "road": "A5",
+        "points": [[7.81265, 48.0614], [7.7877, 48.1152]],
+        "offsets": [0, 300],
+    }
+
+    def test_the_jam_lies_where_the_route_meets_it_and_ends_its_queue_length_before_the_head(self):
+        [jam] = services.jams_on_route(self.NORTHBOUND, [self.JAM])
+        head = 1280 + 6263 - 300
+        self.assertAlmostEqual(head, jam["to"], delta=40)
+        self.assertAlmostEqual(head - 2000, jam["from"], delta=40)
+        self.assertEqual({"delay": 600, "road": "A5", "kind": "queuingTraffic"}, {key: jam[key] for key in ("delay", "road", "kind")})
+
+    def test_the_opposite_carriageway_a_crossing_road_and_a_route_starting_inside_the_jam_do_not_meet_it(self):
+        southbound = list(reversed(self.NORTHBOUND))
+        # Crosses the motorway once near Freiburg-Nord, heading east.
+        crossing = [[7.7900, 48.0620], [7.8126, 48.0614], [7.8400, 48.0600]]
+        starting_inside = self.NORTHBOUND[2:]
+        for route in (southbound, crossing, starting_inside):
+            self.assertEqual([], services.jams_on_route(route, [self.JAM]))
+
+    def test_only_motorway_stretches_of_the_route_meet_a_jam(self):
+        """A road alongside the motorway passes the same junctions; GraphHopper says it is no motorway."""
+        self.assertEqual([], services.jams_on_route(self.NORTHBOUND, [self.JAM], motorway=[False, False, False, False]))
+        self.assertEqual(1, len(services.jams_on_route(self.NORTHBOUND, [self.JAM], motorway=[False, True, True, False])))
+        self.assertEqual(
+            [None, [False, True, True, False]],
+            [
+                services.motorway_stretches({}, 4),
+                services.motorway_stretches({"road_class": [[0, 1, "primary"], [1, 3, "motorway"], [3, 9, "motorway_link"], "x"]}, 4),
+            ],
+        )
+
+    def test_a_route_that_meets_both_ends_without_following_the_road_between_does_not_meet_it(self):
+        # Touches Freiburg-Nord, swings 15 km west and comes back to Teningen.
+        detour = [[7.81265, 48.0614], [7.6000, 48.0700], [7.6000, 48.1100], [7.7877, 48.1152], [7.7700, 48.1400]]
+        self.assertEqual([], services.jams_on_route(detour, [self.JAM]))
+
+    def test_a_jam_without_queue_length_spans_from_its_tail_to_its_head_and_broken_jams_are_left_out(self):
+        whole = {**self.JAM, "length": None, "offsets": [500, 0]}
+        broken = [{"points": "x"}, {**self.JAM, "offsets": [7000, 0]}, {**self.JAM, "points": [[float("inf"), 48.0]]}, {}]
+        [jam] = services.jams_on_route(self.NORTHBOUND, [*broken, whole])
+        self.assertAlmostEqual(1280 + 500, jam["from"], delta=40)
+        self.assertAlmostEqual(1280 + 6263, jam["to"], delta=40)
+
+
+class TrafficTest(unittest.TestCase):
+    def test_jams_are_known_only_from_a_fresh_readable_file(self):
+        path = temporary.folder(self) / "traffic.json"
+        now = [1000.0]
+        traffic = services.Traffic(str(path), clock=lambda: now[0])
+        route = {"coordinates": JamsOnRouteTest.NORTHBOUND}
+        self.assertIsNone(traffic.on(route))
+        path.write_text(json.dumps({"fetched": 990, "jams": [JamsOnRouteTest.JAM]}))
+        self.assertEqual(600, traffic.on(route)["delay"])
+        now[0] = 990 + 301
+        self.assertIsNone(traffic.on(route))
+        path.write_text("{")
+        self.assertIsNone(traffic.on(route))
 
 
 if __name__ == "__main__":

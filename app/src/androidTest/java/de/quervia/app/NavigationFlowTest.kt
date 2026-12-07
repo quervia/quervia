@@ -106,6 +106,7 @@ class NavigationFlowTest {
             }
         }
         if (application.navigation.muted.value) application.navigation.toggleMute()
+        awaitSettledConfiguration()
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = LocationOutcome.NoFix
@@ -219,7 +220,8 @@ class NavigationFlowTest {
             // Choosing the car asked nothing again.
             val bicycleRoutes = planned.get()
             assertEquals(1, bicycleRoutes)
-            compose.onNodeWithTag("startNavigation").performClick()
+            // Across, the open notes have scrolled the start button out of the column.
+            compose.onNodeWithTag("startNavigation").performScrollTo().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
@@ -807,18 +809,39 @@ internal fun ActivityScenario<MainActivity>.closeUpright() {
 }
 
 /**
+ * Waits until the system's configuration has stopped changing. After the previous test the display turns back to the upright
+ * launcher; an activity launched into that turn is recreated twice right after its start, which can stall its window.
+ */
+internal fun awaitSettledConfiguration() {
+    var last = globalConfiguration()
+    var stableSince = SystemClock.uptimeMillis()
+    val deadline = stableSince + 10_000
+    while (SystemClock.uptimeMillis() - stableSince < 700) {
+        check(SystemClock.uptimeMillis() < deadline) { "Konfiguration kam nicht zur Ruhe: $last" }
+        SystemClock.sleep(100)
+        val now = globalConfiguration()
+        if (now != last) {
+            last = now
+            stableSince = SystemClock.uptimeMillis()
+        }
+    }
+}
+
+private fun globalConfiguration(): String = String(
+    ParcelFileDescriptor.AutoCloseInputStream(
+        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window")
+    ).use { it.readBytes() }
+).lineSequence().firstOrNull { "mGlobalConfiguration={" in it }?.substringAfter("mGlobalConfiguration={")
+    .let { checkNotNull(it) { "dumpsys window nennt keine mGlobalConfiguration" } }
+
+/**
  * Waits until the system's global configuration, as `dumpsys window` prints it, has [arrived]. The app's own configuration is no
  * measure: without an activity of its own on screen, the system may hand the process a change only at the next launch.
  */
 private fun awaitConfiguration(what: String, arrived: (String) -> Boolean) {
-    fun config(): String = String(
-        ParcelFileDescriptor.AutoCloseInputStream(
-            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window")
-        ).use { it.readBytes() }
-    ).lineSequence().firstOrNull { "mGlobalConfiguration={" in it }?.substringAfter("mGlobalConfiguration={").orEmpty()
     val deadline = SystemClock.uptimeMillis() + 10_000
-    while (!arrived(config())) {
-        check(SystemClock.uptimeMillis() < deadline) { "$what kam im System nicht an: ${config()}" }
+    while (!arrived(globalConfiguration())) {
+        check(SystemClock.uptimeMillis() < deadline) { "$what kam im System nicht an: ${globalConfiguration()}" }
         SystemClock.sleep(100)
     }
 }

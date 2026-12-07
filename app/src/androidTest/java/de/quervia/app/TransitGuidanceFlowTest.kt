@@ -476,7 +476,7 @@ class TransitGuidanceFlowTest {
      */
     @Test fun atLargerFontTheBandKeepsTheStopToGetOffAtWhole() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        shell("settings put system font_scale 1.3")
+        setFontScale("1.3", ::shell)
         try {
             val scenario = startGuidance()
             try {
@@ -515,14 +515,14 @@ class TransitGuidanceFlowTest {
                 scenario.close()
             }
         } finally {
-            shell("settings put system font_scale $fontScale")
+            setFontScale(fontScale, ::shell)
         }
     }
 
     /** At twice the font size the open course leaves the current step in view, and the time of arrival stays on one line. */
     @Test fun atTwiceTheFontSizeTheCourseLeavesTheStepAndTheArrivalReadable() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        shell("settings put system font_scale 2.0")
+        setFontScale("2.0", ::shell)
         try {
             val scenario = startGuidance()
             try {
@@ -544,7 +544,7 @@ class TransitGuidanceFlowTest {
                 scenario.close()
             }
         } finally {
-            shell("settings put system font_scale $fontScale")
+            setFontScale(fontScale, ::shell)
         }
     }
 
@@ -703,7 +703,7 @@ class TransitGuidanceFlowTest {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             for (scale in listOf("1.0", "1.3")) {
-                shell("settings put system font_scale $scale")
+                setFontScale(scale, ::shell)
                 cancelled = setOf("nv:t1")
                 searches.clear()
                 val scenario = startGuidance()
@@ -748,11 +748,11 @@ class TransitGuidanceFlowTest {
                     }
                 } finally {
                     application.navigation.stop()
-                    scenario.close()
+                    scenario.closeUpright()
                 }
             }
         } finally {
-            shell("settings put system font_scale $fontScale")
+            setFontScale(fontScale, ::shell)
         }
     }
 
@@ -851,7 +851,7 @@ class TransitGuidanceFlowTest {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             for (scale in listOf("1.0", "1.3")) {
-                shell("settings put system font_scale $scale")
+                setFontScale(scale, ::shell)
                 now = at(7, 58)
                 asked.clear()
                 val scenario = startGuidance()
@@ -859,12 +859,11 @@ class TransitGuidanceFlowTest {
                     stopsAcrossOneBelowTheOther(scenario, scale)
                 } finally {
                     application.navigation.stop()
-                    scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-                    scenario.close()
+                    scenario.closeUpright()
                 }
             }
         } finally {
-            shell("settings put system font_scale $fontScale")
+            setFontScale(fontScale, ::shell)
         }
     }
 
@@ -878,7 +877,7 @@ class TransitGuidanceFlowTest {
         try {
             for (scale in listOf("1.3", "2.0")) {
                 for (late in listOf(false, true)) {
-                    shell("settings put system font_scale $scale")
+                    setFontScale(scale, ::shell)
                     now = at(7, 58)
                     asked.clear()
                     // Departing a minute late, the tram arrives five minutes late: the delay stands as a message below the head.
@@ -905,14 +904,13 @@ class TransitGuidanceFlowTest {
                         assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, gleich aussteigen")
                     } finally {
                         application.navigation.stop()
-                        scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-                        scenario.close()
+                        scenario.closeUpright()
                     }
                 }
             }
         } finally {
             arrivalDelays = emptyMap()
-            shell("settings put system font_scale $fontScale")
+            setFontScale(fontScale, ::shell)
         }
     }
 

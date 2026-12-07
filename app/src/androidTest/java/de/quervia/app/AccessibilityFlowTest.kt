@@ -88,7 +88,7 @@ class AccessibilityFlowTest {
     }
 
     @After fun reset() {
-        shell("settings put system font_scale $fontScale")
+        setFontScale(fontScale, ::shell)
         application.testService = null
         application.testClock = null
     }
@@ -159,7 +159,7 @@ class AccessibilityFlowTest {
      * notes into view, the first of them whole, instead of folding them out below the panel's edge with only the arrow turning.
      */
     @Test fun acrossWithALargeFontTheOpenedNotesComeIntoView() {
-        shell("settings put system font_scale 1.3")
+        setFontScale("1.3", ::shell)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
@@ -187,12 +187,12 @@ class AccessibilityFlowTest {
             ).fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
             assertTrue("first note $notice whole in the panel $panel", notice.first >= panel.first && notice.second <= panel.second)
         } finally {
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 
     @Test fun twiceTheSystemFontSizeKeepsEveryStepReachable() {
-        shell("settings put system font_scale 2.0")
+        setFontScale("2.0", ::shell)
         val scenario = launchAndPlan()
         try {
             compose.onNodeWithTag("routeDuration").assertIsDisplayed()

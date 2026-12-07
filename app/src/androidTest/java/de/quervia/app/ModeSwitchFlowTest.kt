@@ -324,8 +324,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed()
             assertWithinVertically("routeBar", "destinationPlace")
         } finally {
-            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 
@@ -454,8 +453,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("placeRoute").assertTextEquals("Zurück zur Route").performClick()
             compose.onNodeWithTag("connectionList").assertIsDisplayed()
         } finally {
-            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 
@@ -481,7 +479,7 @@ class ModeSwitchFlowTest {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             for (scale in listOf("1.0", "1.3")) {
-                shell("settings put system font_scale $scale")
+                setFontScale(scale, ::shell)
                 val scenario = ActivityScenario.launch(MainActivity::class.java)
                 try {
                     turn(scenario, across = true)
@@ -570,12 +568,11 @@ class ModeSwitchFlowTest {
                     compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Café Flora")
                     compose.onNodeWithTag("destinationPlace").assertIsDisplayed()
                 } finally {
-                    scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-                    scenario.close()
+                    scenario.closeUpright()
                 }
             }
         } finally {
-            shell("settings put system font_scale $fontScale")
+            setFontScale(fontScale, ::shell)
         }
     }
 
@@ -609,7 +606,7 @@ class ModeSwitchFlowTest {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             for (scale in listOf("1.0", "1.3")) {
-                shell("settings put system font_scale $scale")
+                setFontScale(scale, ::shell)
                 val scenario = ActivityScenario.launch(MainActivity::class.java)
                 try {
                     turn(scenario, across = true)
@@ -684,12 +681,11 @@ class ModeSwitchFlowTest {
                     compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertDoesNotExist()
                     compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
                 } finally {
-                    scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-                    scenario.close()
+                    scenario.closeUpright()
                 }
             }
         } finally {
-            shell("settings put system font_scale $fontScale")
+            setFontScale(fontScale, ::shell)
         }
     }
 
@@ -736,8 +732,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("tripView").assertDoesNotExist()
             assertEquals("Liste nach der Fahrt, wo sie war", shown, shownRows())
         } finally {
-            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 

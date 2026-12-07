@@ -709,8 +709,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("stopNavigation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty() }
         } finally {
-            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 
@@ -731,4 +730,42 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.turnTo(scenario: Ac
     }
     waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
     waitForIdle()
+}
+
+/**
+ * Sets the system font size through [shell] and waits until the system has applied it: an activity launched before that is
+ * recreated right after its start, which can stall its window on the emulator.
+ */
+internal fun setFontScale(scale: String, shell: (String) -> String) {
+    shell("settings put system font_scale $scale")
+    awaitConfiguration("Schriftgröße $scale") { kotlin.math.abs((it.substringBefore(' ').toFloatOrNull() ?: 0f) - scale.toFloat()) < .01f }
+}
+
+/** Turns the activity upright and closes it once the system has turned, so the next launch starts without a turn pending. */
+internal fun ActivityScenario<MainActivity>.closeUpright() {
+    try {
+        if (state.isAtLeast(Lifecycle.State.STARTED)) {
+            onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+            awaitConfiguration("hochkant") { " port " in it }
+        }
+    } finally {
+        close()
+    }
+}
+
+/**
+ * Waits until the system's global configuration, as `dumpsys window` prints it, has [arrived]. The app's own configuration is no
+ * measure: without an activity of its own on screen, the system may hand the process a change only at the next launch.
+ */
+private fun awaitConfiguration(what: String, arrived: (String) -> Boolean) {
+    fun config(): String = String(
+        ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window")
+        ).use { it.readBytes() }
+    ).lineSequence().firstOrNull { "mGlobalConfiguration={" in it }?.substringAfter("mGlobalConfiguration={").orEmpty()
+    val deadline = SystemClock.uptimeMillis() + 10_000
+    while (!arrived(config())) {
+        check(SystemClock.uptimeMillis() < deadline) { "$what kam im System nicht an: ${config()}" }
+        SystemClock.sleep(100)
+    }
 }

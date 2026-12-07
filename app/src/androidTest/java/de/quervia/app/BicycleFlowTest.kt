@@ -151,8 +151,7 @@ class BicycleFlowTest {
                 compose.assertEndpointsClearOfTheControls(scenario, turned, listOf(bonn.point, zoo.point))
             }
         } finally {
-            scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-            scenario.close()
+            scenario.closeUpright()
             application.testService = null
         }
     }

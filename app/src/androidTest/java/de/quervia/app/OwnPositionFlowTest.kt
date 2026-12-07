@@ -203,8 +203,7 @@ class OwnPositionFlowTest {
             val turned = compose.loadedMap(scenario)
             assertRingOnFreeMap(scenario, turned, neumarkt)
         } finally {
-            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 
@@ -389,8 +388,7 @@ class OwnPositionFlowTest {
             }
         } finally {
             application.testClock = null
-            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 

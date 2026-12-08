@@ -9,6 +9,8 @@ import de.quervia.app.place.placeKind
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.Rental
+import de.quervia.app.transit.StopDepartures
+import de.quervia.app.transit.StopRef
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
@@ -17,6 +19,7 @@ import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.parseLineColor
+import de.quervia.app.transit.parseStopDepartures
 import de.quervia.app.transit.requestLocalTime
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -175,6 +178,13 @@ internal interface PlanningService {
     /** Live state of the rides of a guided connection, in the same order; refused when the service has none. */
     suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> = throw PlanningException("Kein Live-Stand verfügbar.")
 
+    /**
+     * The next [limit] departures (1 to 20) of a stop from [time] or now, and the lines that serve it; refused when the service
+     * has no transit or no stop there.
+     */
+    suspend fun departures(stop: StopRef, limit: Int = 3, time: ZonedDateTime? = null): StopDepartures =
+        throw PlanningException(NO_DEPARTURES)
+
     /** The service's data stand, or null when it cannot say; then the app makes no claim about it. */
     suspend fun dataStatus(): DataStatus? = null
 
@@ -266,6 +276,8 @@ internal const val NO_BIKE_AND_RIDE = "Keine Verbindung mit Rad und ÖPNV für d
 internal const val CYCLING_FASTER = "Mit dem Rad direkt bist du schneller am Ziel"
 
 // Rental bicycles are only a suggestion as well; these refusals are never shown either.
+internal const val NO_DEPARTURES = "Der eigene Dienst zeigt gerade keine Abfahrten."
+internal const val NO_STOP = "Hier kennt der Fahrplan keine Haltestelle."
 internal const val NO_RENTAL_SERVICE = "Der eigene Dienst plant gerade nicht mit Leihrädern."
 internal const val NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
 internal const val NO_ROUTE = "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
@@ -543,6 +555,33 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         return (0 until answers.length()).map { answers.getJSONObject(it) }.map {
             TripStatus(it.optBoolean("cancelled", false), it.delay("departureDelay"), it.delay("arrivalDelay"))
         }.also { require(it.size == trips.size) }
+    }
+
+    override suspend fun departures(stop: StopRef, limit: Int, time: ZonedDateTime?): StopDepartures {
+        val body = when (stop) {
+            is StopRef.Id -> JSONObject().put("stop", stop.id)
+            is StopRef.Named -> JSONObject().put("point", stop.point.json()).apply { stop.name?.let { put("name", it) } }
+        }.put("limit", limit)
+        time?.let {
+            val local = requestLocalTime(it, arriveBy = false)
+            body.put("date", local.toLocalDate().toString()).put("time", String.format(Locale.ROOT, "%02d:%02d", local.hour, local.minute))
+        }
+        val json = post("/departures", body, readTimeout = 15_000, "ÖPNV-Dienst") { status, answer ->
+            when {
+                status == HTTP_UNPROCESSABLE && answer?.optString("error") == "no_stop" -> PlanningException(NO_STOP, Recovery.NONE)
+                status == HTTP_UNPROCESSABLE -> notPlannable(
+                    answer,
+                    PlanningException(NO_DEPARTURES, Recovery.CHANGE_TIME),
+                    "Abfahrten zeigen"
+                )
+                // A gateway from before departures knows no such path.
+                status == HttpURLConnection.HTTP_NOT_FOUND -> PlanningException(NO_DEPARTURES, Recovery.NONE)
+                else -> null
+            }
+        }
+        return runCatching { parseStopDepartures(json) }.getOrElse {
+            throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Abfahrten geliefert. Bitte erneut versuchen.", Recovery.RETRY)
+        }
     }
 
     override suspend fun dataStatus(): DataStatus? = withContext(Dispatchers.IO) {

@@ -1,16 +1,16 @@
-# Tester-APK bauen und verteilen
+# Building and distributing the tester APK
 
-Stand 28.11.2026, für [#84](https://github.com/SpLinD/open-maps/issues/84). Einzelne Tester laden eine signierte Release-APK von [quervia.de/app](https://quervia.de/app); bis zur Freischaltung der Website ([#127](https://github.com/SpLinD/open-maps/issues/127)) brauchen sie dafür Benutzer und Passwort der Website. Der Nextcloud-Ordner von 0.1.0 bleibt als Ausweg. Gebaut wird auf dem Rechner mit dem Release-Schlüssel, nicht in der CI. Dasselbe Skript baut das App-Bundle für Google Play; Konsole, Formulare und Tracks beschreibt [play.md](play.md) (#85). Die Anleitung für Tester steht in [tester.md](tester.md).
+As of 28.11.2026. Individual testers download a signed release APK from [quervia.de/app](https://quervia.de/app); for now they need the website's user name and password for it. The Nextcloud folder from 0.1.0 remains as a fallback. The build runs on the machine that holds the release key, not in CI. The same script builds the app bundle for Google Play; console, forms and tracks are described in [play.md](play.md). The guide for testers is in [tester.md](tester.md) (German, for testers).
 
-Drei Dinge dürfen sich nach der ersten verteilten APK nicht mehr ändern, sonst lässt sich die nächste Version nicht über die alte installieren und Tester verlieren ihre gespeicherten Ziele:
+Three things must not change after the first distributed APK, otherwise the next version cannot be installed over the old one and testers lose their saved places:
 
-- **Paketname** `de.quervia.app` (`applicationId` in `app/build.gradle.kts`). Debug-Builds heißen `de.quervia.app.dev` und „Quervia Dev“. Sie liegen deshalb neben der Tester-App auf demselben Gerät, und Gerätetests löschen nie die Ziele der Tester-App.
-- **Release-Schlüssel**: Sein Fingerabdruck steht in `app/release-cert.sha256`. Ohne den Schlüssel gibt es kein Update mehr, nur Deinstallieren und neu installieren.
-- **Endpunkt** `https://api.quervia.de`, fest in die APK gebaut. Ein Serverumzug ist damit nur eine DNS-Änderung. Tester können den Endpunkt in der App ändern, müssen es aber nicht.
+- **Package name** `de.quervia.app` (`applicationId` in `app/build.gradle.kts`). Debug builds are called `de.quervia.app.dev` and „Quervia Dev“. That is why they sit next to the tester app on the same device, and device tests never delete the tester app's places.
+- **Release key**: its fingerprint is in `app/release-cert.sha256`. Without the key there are no more updates, only uninstalling and reinstalling.
+- **Endpoint** `https://api.quervia.de`, built into the APK. Moving the server is then only a DNS change. Testers can change the endpoint in the app but do not have to.
 
-## Einmalig: Release-Schlüssel anlegen
+## Once: create the release key
 
-Auf dem Mac, außerhalb des Repos. Der Ordner liegt nicht in `~/Documents`, damit der Schlüssel nicht über iCloud synchronisiert wird.
+On the release machine, outside the repository. The folder is not in `~/Documents`, so the key is not synced to a cloud drive.
 
 ```sh
 mkdir -m 700 ~/.quervia-release
@@ -18,53 +18,53 @@ keytool -genkeypair -v -keystore ~/.quervia-release/quervia-release.jks -storety
   -alias quervia -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Quervia"
 ```
 
-`keytool` fragt nach einem Passwort; bei PKCS12 gilt es auch für den Schlüssel. Danach `~/.quervia-release/keystore.properties` anlegen und mit `chmod 600` schützen:
+`keytool` asks for a password; with PKCS12 it also applies to the key. Then create `~/.quervia-release/keystore.properties` and protect it with `chmod 600`:
 
 ```properties
 storeFile=quervia-release.jks
-storePassword=<Passwort>
+storePassword=<password>
 keyAlias=quervia
-keyPassword=<Passwort>
+keyPassword=<password>
 ```
 
-Den Fingerabdruck des Zertifikats ins Repo übernehmen. Er ist öffentlich (jede APK zeigt ihn) und lässt das Skript prüfen, dass wirklich mit diesem Schlüssel signiert wurde:
+Copy the certificate fingerprint into the repository. It is public (every APK shows it) and lets the script check that the key really signed the build:
 
 ```sh
 keytool -list -v -keystore ~/.quervia-release/quervia-release.jks -alias quervia | sed -n 's/^.*SHA256: //p' > app/release-cert.sha256
 ```
 
-**Sichern, bevor die erste APK rausgeht.** `quervia-release.jks` und das Passwort an zwei Stellen außerhalb des Macs ablegen, z. B. als Anhang im Passwortmanager und auf einem USB-Stick. Nie einchecken, nie in den Nextcloud-Ordner für Tester. RSA 4096 mit gut 27 Jahren Laufzeit erfüllt auch die Vorgaben von Google Play. Dort lässt sich derselbe Schlüssel als App-Signaturschlüssel hochladen, dann laufen Nextcloud-Installationen über Play weiter (#85).
+**Back it up before the first APK goes out.** Keep `quervia-release.jks` and the password in two places off the release machine, e.g. as an attachment in the password manager and on a USB stick. Never commit it, never put it in the testers' Nextcloud folder. RSA 4096 with a good 27 years of validity also meets Google Play's requirements. The same key can be uploaded there as the app signing key, so Nextcloud installs keep updating through Play.
 
-## Jede Version
+## Every version
 
-1. `versionCode` um 1 und `versionName` in `app/build.gradle.kts` hochzählen und in der Versionsliste von [tester.md](tester.md) eine Zeile für die neue Version ergänzen, einchecken, mergen. Android installiert ein Update nur mit größerem `versionCode`. Die Spalte „Neu“ zeigt `quervia.de/app` als „Neu in dieser Version“, deshalb kurz und als einfacher Text, ohne Markdown.
-2. Auf `main` mit sauberem Arbeitsstand bauen:
+1. Increase `versionCode` by 1 and bump `versionName` in `app/build.gradle.kts`, add a line for the new version to the version list in [tester.md](tester.md), commit, merge. Android installs an update only with a larger `versionCode`. `quervia.de/app` shows the „Neu“ column as „Neu in dieser Version“, so keep it short, German and plain text, without Markdown.
+2. Build on `main` with a clean working tree:
    ```sh
    scripts/release-apk.sh
    ```
-   Das Skript bricht ab, wenn der Stand nicht eingecheckt ist, das Tag `v<versionName>` schon existiert, der `versionCode` nicht über dem der letzten Version liegt, `https://api.quervia.de/status` nicht antwortet, kein Schlüssel da ist oder die APK mit einem anderen Zertifikat als in `app/release-cert.sha256` signiert ist. Ergebnis: `dist/quervia-<versionName>.apk`, die Datei mit der SHA-256-Summe, `dist/latest.json` mit Version, Datum, Größe, Summe und dem „Neu“ aus tester.md sowie `dist/quervia-<versionName>.aab` für Google Play ([play.md](play.md)). Ohne Zeile in tester.md bricht es ab, ebenso wenn das App-Bundle nicht mit dem Release-Schlüssel signiert ist oder `targetSdk` unter dem Mindestwert von Google Play liegt.
-3. Im Emulator prüfen (nie auf dem Pixel per Gerätetest): `adb install -r dist/quervia-<versionName>.apk`, starten, eine Fahrrad- und eine ÖPNV-Route planen. Zusätzlich `.claude/verify.sh --server fahrrad oepnv` mit `QUERVIA_ENDPOINT=https://api.quervia.de`.
-4. Auf `quervia.de/app` veröffentlichen:
+   The script stops if the tree is not committed, the tag `v<versionName>` already exists, the `versionCode` is not above the last version's, `https://api.quervia.de/status` does not answer, there is no key, or the APK is signed with a certificate other than the one in `app/release-cert.sha256`. Result: `dist/quervia-<versionName>.apk`, the file with its SHA-256 sum, `dist/latest.json` with version, date, size, sum and the „Neu“ text from tester.md, and `dist/quervia-<versionName>.aab` for Google Play ([play.md](play.md)). Without a line in tester.md it stops, as it does when the app bundle is not signed with the release key or `targetSdk` is below Google Play's minimum.
+3. Check in the emulator (never on a real phone): `adb install -r dist/quervia-<versionName>.apk`, start it, plan a bike and a public-transport route. Also `.claude/verify.sh --server fahrrad oepnv` with `QUERVIA_ENDPOINT=https://api.quervia.de`.
+4. Publish on `quervia.de/app`:
    ```sh
    scripts/publish-apk.sh
    ```
-   Das Skript prüft Summe und `latest.json`, packt die drei Dateien und lässt sie auf dem Server von `backend/install_apk.py` nach `/opt/open-maps/web/downloads` legen (das Skript muss dafür auf dem Server liegen, es kommt mit dem Backend-Deploy). Das prüft alles noch einmal, nimmt nichts anderes aus dem Archiv an und schreibt `latest.json` zuletzt, sodass die Seite die neue Version erst zeigt, wenn die APK vollständig da ist. Die vorige APK bleibt liegen, ältere löscht es. Danach `quervia.de/app` auf dem Handy öffnen, Version prüfen, herunterladen und installieren. Tester einfach Bescheid sagen; der Link bleibt gleich.
-5. Das App-Bundle in der Play Console hochladen, siehe [play.md](play.md), „Jede Version“.
-6. Tag setzen, wie das Skript es zum Schluss ausgibt: `git tag -a v<versionName> -m "…" && git push origin v<versionName>`.
+   The script checks the sum and `latest.json`, packs the three files and has `backend/install_apk.py` on the server put them into `/opt/open-maps/web/downloads` (the script must be on the server for this; it arrives with the backend deploy). That checks everything again, accepts nothing else from the archive and writes `latest.json` last, so the page shows the new version only once the APK is completely there. The previous APK stays, older ones are deleted. Then open `quervia.de/app` on a phone, check the version, download and install. Just tell the testers; the link stays the same.
+5. Upload the app bundle in the Play Console, see [play.md](play.md), "Every version".
+6. Tag as the script prints at the end: `git tag -a v<versionName> -m "…" && git push origin v<versionName>`.
 
-Andere Schlüsseldatei oder anderer Endpunkt, z. B. für einen Probebau: `QUERVIA_KEYSTORE=/pfad/keystore.properties QUERVIA_ENDPOINT=https://… scripts/release-apk.sh`.
+Another key file or another endpoint, e.g. for a trial build: `QUERVIA_KEYSTORE=/path/keystore.properties QUERVIA_ENDPOINT=https://… scripts/release-apk.sh`.
 
-## Nextcloud-Ordner (Ausweg)
+## Nextcloud folder (fallback)
 
-Für Tester, die nicht über `quervia.de/app` laden können. Ein Ordner „Quervia Testversion“ mit:
+For testers who cannot download from `quervia.de/app`. A folder „Quervia Testversion“ with:
 
-- `quervia-<versionName>.apk`, nur die neueste Version, damit niemand eine alte erwischt
+- `quervia-<versionName>.apk`, only the newest version, so nobody picks up an old one
 - `quervia-<versionName>.apk.sha256`
-- `Anleitung.pdf` oder `Anleitung.md` aus [tester.md](tester.md)
+- `Anleitung.pdf` or `Anleitung.md` from [tester.md](tester.md)
 
-Freigabe als öffentlicher Link, nur lesen, ohne Ablaufdatum, gern mit Passwort. Der Link bleibt bei jeder neuen Version gleich; Tester öffnen ihn einfach wieder.
+Share it as a public link, read only, without expiry date, preferably with a password. The link stays the same for every new version; testers simply open it again.
 
-## Grenzen
+## Limits
 
-- Kein automatisches Update über quervia.de. Tester erfahren von neuen Versionen nur, wenn Niels Bescheid gibt; `quervia.de/app` zeigt immer die neueste. Automatische Updates gibt es über Google Play ([play.md](play.md)).
-- Google kündigte 2025 an, dass Apps auf zertifizierten Android-Geräten außerhalb des Play Store ab 2026/2027 nur noch von verifizierten Entwicklern installiert werden können, schrittweise nach Ländern. Mit dem Play-Konto ist das abgedeckt, siehe [play.md](play.md), „Später“.
+- No automatic update via quervia.de. Testers learn about new versions only when Niels tells them; `quervia.de/app` always shows the newest. Automatic updates come through Google Play ([play.md](play.md)).
+- In 2025 Google announced that from 2026/2027 apps on certified Android devices outside the Play Store can only be installed from verified developers, rolled out country by country. The Play account covers this, see [play.md](play.md), "Later".

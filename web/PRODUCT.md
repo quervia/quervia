@@ -2,7 +2,7 @@
 
 <!-- impeccable:product-schema 1 -->
 
-Produktwissen für Gestaltungsarbeit an der Website quervia.de, angelegt mit `/impeccable init` am 01.12.2026. Diese Datei ersetzt für alles unter `web/` die Datei im Stamm, weil eine Datei nur eine Plattform nennen kann. Sie hält nur fest, was für die Website anders ist. **Nutzer, Zweck, Positionierung, Marke und Grundsätze stehen in [../PRODUCT.md](../PRODUCT.md) und gelten hier genauso: zuerst dort lesen.**
+Product knowledge for design work on the website quervia.de, created with `/impeccable init` on 01.12.2026. For everything under `web/` this file replaces the one at the root, because a file can name only one platform. It records only what is different for the website. **Users, purpose, positioning, brand and principles are in [../PRODUCT.md](../PRODUCT.md) and apply here just the same: read that first.**
 
 ## Platform
 
@@ -10,33 +10,33 @@ web
 
 ## Users
 
-Dieselben Menschen wie in der App ([../PRODUCT.md](../PRODUCT.md)), in zwei anderen Lagen:
+The same people as in the app ([../PRODUCT.md](../PRODUCT.md)), in two other situations:
 
-- am Computer oder Tablet, wenn sie einen Weg in Ruhe planen und ihn danach auf dem Handy fahren wollen;
-- auf dem Handy ohne installierte App, etwa über einen geteilten Routenlink oder auf dem Weg zum Download.
+- at a computer or tablet, when they want to plan a trip at leisure and then travel it with the phone;
+- on a phone without the app installed, for example via a shared route link or on the way to the download.
 
 ## Product Purpose
 
-quervia.de ist Quervia im Browser: dieselbe Karte, Suche und Planung für Fahrrad, ÖPNV und Auto wie in der App, vom selben Server. Die Website führt nicht unterwegs; dafür gibt sie die Route an die App weiter und bietet die App zum Herunterladen an.
+quervia.de is Quervia in the browser: the same map, search and planning for bike, public transport and car as in the app, from the same server. The website does not guide on the way; instead it hands the route to the app and offers the app for download.
 
 ## Operating Context
 
-- `/`: Die Startseite ist direkt die Karte mit Suchfeld, keine Werbeseite; ein dezenter Hinweis führt zur App.
-- „An die App senden“: Link, QR-Code oder auf Android „In der App öffnen“. Die Route steht hinter dem `#` und erreicht den Server nie.
-- `/app`: Testversion der Android-App herunterladen, mit Version, Datum, „Neu“ und Prüfsumme.
-- `/datenschutz`: Datenschutzerklärung für App und Website, ohne Passwort erreichbar.
-- Testphase: Seit 04.12.2026 ist die Website öffentlich; nur `/app` und `/downloads` stehen noch hinter dem Tester-Passwort und sind für Suchmaschinen gesperrt ([#127](https://github.com/SpLinD/open-maps/issues/127)).
+- `/`: the home page is the map with the search field, not a marketing page; a subtle notice leads to the app.
+- „An die App senden“: link, QR code or, on Android, „In der App öffnen“. The route sits behind the `#` and never reaches the server.
+- `/app`: download the test version of the Android app, with version, date, „Neu“ and checksum.
+- `/datenschutz`: privacy policy for app and website, reachable without a password.
+- Test phase: the website has been public since 04.12.2026; only `/app` and `/downloads` are still behind the tester password and blocked for search engines.
 
 ## Capabilities and Constraints
 
-Erwartetes Verhalten und Tests stehen im Abschnitt „Website“ von [../docs/feature-map.md](../docs/feature-map.md).
+Expected behaviour and tests are in the "Website" section of [../docs/feature-map.md](../docs/feature-map.md).
 
-- Keine Live-Navigation im Browser, nur Abbiegeliste und Verlauf.
-- Texte, Begriffe, Fehlermeldungen und Kartenstil sind dieselben wie in der App. Der Kartenstil wird aus der App erzeugt (`src/generated/map-style.json`) und nicht von Hand geändert.
-- Alles kommt vom eigenen Ursprung: keine fremden Skripte, Schriften, Bilder oder Analysedienste. Die Content-Security-Policy in `backend/Caddyfile` erlaubt nur eigene Dateien, also auch keine Inline-Skripte und keine Inline-Styles.
-- Favoriten und letzte Ziele liegen nur im `localStorage` des Browsers, nie auf dem Server.
-- Die Standortfreigabe wird erst nach einem Klick erfragt, nie beim Öffnen der Seite.
+- No live navigation in the browser, only the turn list and the itinerary.
+- Texts, terms, error messages and map style are the same as in the app. The map style is generated from the app (`src/generated/map-style.json`) and never edited by hand.
+- Everything comes from our own origin: no third-party scripts, fonts, images or analytics. The Content Security Policy in `backend/Caddyfile` allows only our own files, so also no inline scripts and no inline styles.
+- Favourites and recent destinations live only in the browser's `localStorage`, never on the server.
+- Location permission is requested only after a click, never when the page opens.
 
 ## Accessibility & Inclusion
 
-Die Seiten bestehen axe-core (WCAG 2.1 A und AA) hell und dunkel, sind ganz per Tastatur bedienbar mit sichtbarem Fokus und halten doppelte Schriftgröße auf Handy und Desktop ohne Abschneiden aus (`tests/a11y.spec.ts`). Neue Oberflächen halten das ein.
+The pages pass axe-core (WCAG 2.1 A and AA) in light and dark, are fully keyboard operable with visible focus, and survive double font size on phone and desktop without clipping (`tests/a11y.spec.ts`). New interfaces keep to this.

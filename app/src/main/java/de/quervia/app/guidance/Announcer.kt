@@ -1,6 +1,5 @@
 package de.quervia.app.guidance
 
-import de.quervia.app.data.Jam
 import de.quervia.app.data.MILLIS_PER_SECOND
 import java.util.Locale
 
@@ -81,7 +80,7 @@ internal class Announcer(
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val done = mutableSetOf<Pair<RouteStep, Stage>>()
-    private val warned = mutableSetOf<Jam>()
+    private val warned = mutableSetOf<Any>()
     private var started = false
     private var arrived = false
     private var last: Pair<Long, Double>? = null
@@ -106,8 +105,8 @@ internal class Announcer(
             if (progress.metersToNext <= pace.farMeters) done += step to Stage.FAR
             return Announcement("$intro In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
         }
-        // Without a turn to prepare for, a jam ahead is the only thing to say.
-        if (silent || step.turn == Turn.ARRIVE) return jamWarning(progress)
+        // Without a turn to prepare for, a jam or an incident ahead is the only thing to say.
+        if (silent || step.turn == Turn.ARRIVE) return trafficWarning(progress)
         if (progress.metersToNext <= now && done.add(step to Stage.NOW)) {
             done += step to Stage.EARLY
             done += step to Stage.FAR
@@ -125,7 +124,7 @@ internal class Announcer(
                 )
             return Announcement("$text.", haptic(step.turn))
         }
-        jamWarning(progress)?.let { return it }
+        trafficWarning(progress)?.let { return it }
         if (progress.metersToNext in now..early && done.add(step to Stage.EARLY)) {
             done += step to Stage.FAR
             return Announcement("In ${spokenDistance(progress.metersToNext)} ${spoken(step)}.", null)
@@ -142,12 +141,22 @@ internal class Announcer(
         return null
     }
 
-    /** Once per jam, when it is at most [Pace.farMeters] ahead: what it is, where and what it costs. */
+    /**
+     * Once per jam, when it is at most [Pace.farMeters] ahead: what it is, where and what it costs; else once per closure,
+     * roadworks or accident in the same reach: what it is and where.
+     */
+    private fun trafficWarning(progress: NavigationProgress): Announcement? = jamWarning(progress) ?: incidentWarning(progress)
+
     private fun jamWarning(progress: NavigationProgress): Announcement? {
         val ahead = progress.nextJam?.takeIf { it.meters <= pace.farMeters && warned.add(it.jam) } ?: return null
         val minutes = ahead.jam.minutes()
         val cost = if (minutes == 1) "etwa eine Minute" else "etwa $minutes Minuten"
         return Announcement("In ${spokenDistance(ahead.meters)} ${ahead.jam.kind()}${ahead.jam.onRoad()}, $cost länger.", null)
+    }
+
+    private fun incidentWarning(progress: NavigationProgress): Announcement? {
+        val ahead = progress.incident?.takeIf { it.meters > 0 && it.meters <= pace.farMeters && warned.add(it.incident) } ?: return null
+        return Announcement("In ${spokenDistance(ahead.meters)} ${ahead.incident.what()}${ahead.incident.onRoad()}.", null)
     }
 
     private fun measureSpeed(remaining: Double) {

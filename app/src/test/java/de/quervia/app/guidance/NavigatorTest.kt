@@ -1,6 +1,9 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.data.AvoidedClosure
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Incident
+import de.quervia.app.data.Incidents
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
@@ -131,6 +134,34 @@ class NavigatorTest {
         assertEquals(60.0, past.remainingSeconds, 2.0)
         assertNull(past.jam)
         assertEquals("Stau in 5,0 km auf der A 59 · +6 Min.", jamLabel(start.jam!!))
+    }
+
+    @Test fun theNextIncidentIsTheFirstNotYetPassedAndAClosureOnTheRouteOutweighsOneAvoided() {
+        val works = Incident(1_000.0, 2_000.0, "A 1", "roadworks", "A1 Baustelle", closed = false)
+        val crash = Incident(4_000.0, 4_100.0, null, "accident", "Unfall", closed = false)
+        val route = BicycleRoute(
+            listOf(MapPoint(50.7, 7.1), MapPoint(50.7 + 6_000 / 111_226.0, 7.1)),
+            6_000.0,
+            300.0,
+            incidents = Incidents(listOf(works, crash), emptyList())
+        )
+        val navigator = Navigator(route)
+        fun at(meters: Double) = LocationOutcome.Fix(MapPoint(50.7 + meters / 111_226.0, 7.1), 5f, false)
+        val start = navigator.update(at(0.0))!!.incident!!
+        assertEquals(works, start.incident)
+        assertEquals("Baustelle in 1,0 km auf der A 1", incidentLabel(start))
+        assertEquals("Baustelle auf der A 1", incidentLabel(navigator.update(at(1_500.0))!!.incident!!))
+        assertEquals("Unfall in 1,5 km", incidentLabel(navigator.update(at(2_500.0))!!.incident!!))
+        assertNull(navigator.update(at(5_000.0))!!.incident)
+
+        val closed = works.copy(closed = true, road = "A 4")
+        assertEquals("Umfährt Vollsperrung auf der A 57", routeClosuresLabel(Incidents(listOf(works), listOf(AvoidedClosure("A 57", "x")))))
+        assertEquals(
+            "Führt durch Vollsperrung auf der A 4",
+            routeClosuresLabel(Incidents(listOf(closed), listOf(AvoidedClosure("A 57", "x"))))
+        )
+        assertNull(routeClosuresLabel(Incidents(listOf(works), emptyList())))
+        assertNull(routeClosuresLabel(null))
     }
 
     @Test fun theJamsOfARouteAreNamedWithTheirRoads() {

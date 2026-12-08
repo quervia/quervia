@@ -32,6 +32,7 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
+import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.place.ArrivalNote
 import de.quervia.app.place.HeaderPlace
@@ -338,6 +339,14 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
             style = MaterialTheme.typography.bodyLarge,
             color = colors.warn,
             modifier = Modifier.padding(top = 2.dp).testTag("routeJams")
+        )
+    }
+    routeClosuresLabel(route.incidents)?.let { closures ->
+        Text(
+            closures,
+            style = MaterialTheme.typography.bodyLarge,
+            color = colors.warn,
+            modifier = Modifier.padding(top = 2.dp).testTag("routeClosures")
         )
     }
     // The line to the place says it instead, where it is shown.

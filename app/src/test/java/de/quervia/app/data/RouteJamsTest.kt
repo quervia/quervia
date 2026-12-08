@@ -32,6 +32,30 @@ class RouteJamsTest {
         assertNull("without a list nothing is known", jams(JSONObject("{}")))
     }
 
+    @Test fun theGatewaysIncidentsAreReadInOrderAndBrokenOnesLeftOut() {
+        val value = JSONObject(
+            """{"closures": [{"from": 5000, "to": 5400, "road": "A4", "kind": "roadClosed", "text": "A4 gesperrt"}],
+                "notices": [
+                    {"from": 1000, "to": 1500, "road": "A1", "kind": "roadworks", "text": "A1 Baustelle"},
+                    {"from": 2000, "to": 1000, "text": "rückwärts"},
+                    {"from": 3000, "to": 3100, "text": " "},
+                    "kaputt"
+                ],
+                "avoided": [{"road": "A57", "text": "A57 gesperrt"}]}"""
+        )
+        assertEquals(
+            Incidents(
+                listOf(
+                    Incident(1000.0, 1500.0, "A1", "roadworks", "A1 Baustelle", closed = false),
+                    Incident(5000.0, 5400.0, "A4", "roadClosed", "A4 gesperrt", closed = true)
+                ),
+                listOf(AvoidedClosure("A57", "A57 gesperrt"))
+            ),
+            incidents(value)
+        )
+        assertNull("without both lists nothing is known", incidents(JSONObject("""{"closures": []}""")))
+    }
+
     @Test fun theRouteTakesWhatItsJamsCost() {
         val route = BicycleRoute(listOf(MapPoint(50.0, 7.0), MapPoint(50.1, 7.0)), 11_000.0, 400.0)
         assertEquals(400.0, route.travelSeconds, 0.0)

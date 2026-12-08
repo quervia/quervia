@@ -152,7 +152,9 @@ internal data class NavigationProgress(
     /** The next jam not yet passed, and how far ahead it begins (0 inside it). */
     val jam: JamAhead? = null,
     /** The next jam not yet reached, also while inside another one. */
-    val nextJam: JamAhead? = null
+    val nextJam: JamAhead? = null,
+    /** The next closure, roadworks or accident not yet passed, and how far ahead it begins (0 inside it). */
+    val incident: IncidentAhead? = null
 )
 
 /**
@@ -211,7 +213,9 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             remainingMeters = remaining, remainingSeconds = remaining / speed + delayAhead(jams),
             arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
             jam = jams.firstOrNull()?.let(::ahead),
-            nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead)
+            nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
+            incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }
+                ?.let { IncidentAhead(it, max(0.0, it.fromMeters - traveled)) }
         ).also { progress = it }
     }
 

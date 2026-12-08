@@ -315,11 +315,12 @@ private fun LegRows(
         val walk = if (planned.walkSeconds > 0) ", davon ${minutes(planned.walkSeconds)} Fußweg" else ""
         BandRow(Rail(RailStretch.None, node = RailNode.CAPSULE_MIDDLE)) {
             val tight = transfer.tight()
+            val shown = transferText(seconds, planned.walkSeconds, tight)
             val said = "Umstieg${planned.at?.let { " in ${it.name}" }.orEmpty()}: ${minutes(seconds)}$walk" + if (tight) ", knapp" else ""
             // A tight transfer says why: the minutes it leaves against the walk in them, with the sign, never in colour alone.
             Row(
                 Modifier.testTag("transferTime").clearAndSetSemantics {
-                    text = AnnotatedString(transferText(seconds, planned.walkSeconds, tight))
+                    text = AnnotatedString(shown)
                     contentDescription = said
                 },
                 verticalAlignment = Alignment.CenterVertically,
@@ -327,7 +328,7 @@ private fun LegRows(
             ) {
                 if (tight) Icon(Glyphs.Alert, contentDescription = null, tint = colors.transfer, modifier = Modifier.size(18.dp))
                 Text(
-                    transferText(seconds, planned.walkSeconds, tight),
+                    shown,
                     style = SmallStyle,
                     fontWeight = FontWeight.Bold,
                     color = if (tight) colors.transfer else colors.text
@@ -361,11 +362,13 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         !cancelled
     }?.let { seconds -> delayLabel(seconds)?.let { label -> label to clock(time.minusSeconds(seconds), day) } }
     val shown = clock(time, day)
+    // Without live data that is a note below the stop, not a state beside it.
+    val unknown = !cancelled && late == null && delay == null && live
     val status: Pair<String, SpanStyle>? = when {
         cancelled -> "fällt aus" to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
         late != null -> late.first to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
         delay != null -> "pünktlich" to SpanStyle(color = colors.live)
-        live -> NO_LIVE to SpanStyle(color = colors.muted)
+        unknown -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null
     }
     val said = listOfNotNull(late?.second, shown).joinToString(" ") + " $verb $place" + status?.let { " · ${it.first}" }.orEmpty()
@@ -400,8 +403,6 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
             }
         }
     ) {
-        // Without live data that is a note below the stop, not a state beside it.
-        val unknown = status?.first == NO_LIVE
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }

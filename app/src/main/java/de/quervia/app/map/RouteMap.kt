@@ -52,6 +52,7 @@ import org.maplibre.android.gestures.RotateGestureDetector
 import org.maplibre.android.gestures.ShoveGestureDetector
 import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -131,7 +132,12 @@ internal fun RouteMap(
     val themedStyle = remember(styleJson, colors.dark) { if (colors.dark) darkMapStyle(styleJson) else styleJson }
     val view = remember {
         MapLibre.getInstance(context)
-        MapView(context).also { it.onCreate(null) }
+        // A fixed map over the main one draws into a texture: two surfaces would stack by their own rules, not by the layout's.
+        val options = MapLibreMapOptions.createFromAttributes(context).textureMode(fixedView != null)
+        MapView(context, options).also {
+            if (fixedView != null) it.tag = FIXED_MAP_TAG
+            it.onCreate(null)
+        }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     // The planning shows the map as a strip above the connections or over the full height; a new size frames again.
@@ -948,7 +954,6 @@ private val PLACE_LAYERS = arrayOf("stops-near", "stops", "stops-dot", "poi-majo
 private const val WALK_RING = "walk-ring"
 
 /** The room around the points of a [LocalFixedView]. */
-private const val FIXED_VIEW_PADDING_DP = 20
 internal const val ENDPOINTS_ROOM = "endpoints-room"
 internal const val RIDER_ROOM = "rider-room"
 private const val RIDE_STOPS = "ride-stops"

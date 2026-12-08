@@ -485,7 +485,8 @@ class TransitFlowTest {
                 .assertTextContains("19 Min. · mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
-            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextContains("mit Leihrad")
+            // The facts below the band are texts of their own; the last says how the way goes.
+            assertEquals("mit Leihrad", textsIn("tripSummary").last())
             compose.onNodeWithTag(
                 "rentalWhere",
                 useUnmergedTree = true
@@ -650,7 +651,8 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripDuration", useUnmergedTree = true).assertTextEquals("63 Min.")
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
             lineNumberIn("tripHead", "18").assertIsDisplayed()
-            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextContains("Los in", substring = true)
+            val facts = textsIn("tripSummary")
+            assertTrue("Unter dem Band: $facts", facts.size == 1 && Regex("Los in \\d+ Min\\.").matches(facts.single()))
             compose.onNodeWithTag("tripTight", useUnmergedTree = true).assertDoesNotExist()
             assertTrue(
                 "Kopf auf der Fläche",
@@ -712,7 +714,25 @@ class TransitFlowTest {
         scenario.onActivity { destination.set(shown.projection.toScreenLocation(LatLng(zoo.point.latitude, zoo.point.longitude))) }
         val pin = androidx.compose.ui.geometry.Offset(mapBounds.left + destination.get().x, mapBounds.top + destination.get().y)
         assertTrue("Ausschnitt $inset deckt das Ziel $pin", !inset.contains(pin))
+        // The card's own map shows where the trip begins.
+        val region = java.util.concurrent.atomic.AtomicReference<org.maplibre.android.geometry.LatLngBounds?>()
+        compose.waitUntil(5_000) {
+            scenario.onActivity { activity ->
+                fixedMapIn(activity.window.decorView)?.getMapAsync { region.set(it.projection.visibleRegion.latLngBounds) }
+            }
+            region.get()?.contains(LatLng(bonn.point.latitude, bonn.point.longitude)) == true
+        }
     }
+
+    private fun fixedMapIn(view: android.view.View): org.maplibre.android.maps.MapView? =
+        (view as? org.maplibre.android.maps.MapView)?.takeIf { it.tag == de.quervia.app.map.FIXED_MAP_TAG }
+            ?: (view as? android.view.ViewGroup)?.let { group ->
+                (0 until group.childCount).firstNotNullOfOrNull {
+                    fixedMapIn(
+                        group.getChildAt(it)
+                    )
+                }
+            }
 
     /** Two minutes left besides the walk at Köln Hbf: the row says "knapp" after when to set off, and TalkBack reads it with the row. */
     @Test fun aTightTransferIsMarkedInItsRow() {
@@ -816,8 +836,8 @@ class TransitFlowTest {
                         listOf("Umstieg in Köln Hbf: 6 Min., davon 5 Min. Fußweg, knapp")
                     )
                 )
-            compose.onNodeWithTag("tripTight", useUnmergedTree = true).assertTextContains("1\u00A0Umstieg, knapp", substring = true)
-            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextContains("+4 Min.", substring = true)
+            assertEquals(listOf("1\u00A0Umstieg, knapp"), textsIn("tripTight"))
+            assertEquals("+4 Min.", textsIn("tripSummary").last())
         } finally {
             scenario.close()
         }
@@ -922,6 +942,12 @@ class TransitFlowTest {
 
     // Scrolled into view first where it lies in a scrolling list: across the column is low, and a node below its edge has no
     // picture. A fixed node, such as the trip's head upright, is captured where it stands.
+    /** The texts below the node tagged [tag], in order: a row of texts has none of its own. */
+    private fun textsIn(tag: String) = compose.onAllNodes(
+        hasAnyAncestor(hasTestTag(tag)) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Text),
+        useUnmergedTree = true
+    ).fetchSemanticsNodes().flatMap { node -> node.config[SemanticsProperties.Text].map { it.text } }
+
     private fun lineNumberIn(tag: String, line: String) = compose.onNode(
         hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)) and hasAnyAncestor(hasTestTag(tag)),
         useUnmergedTree = true

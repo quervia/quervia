@@ -70,6 +70,34 @@ internal class TripInsetTest {
         assertNull(noLongRide.inset())
     }
 
+    @Test fun `on a long thin trip the scale comes from its length, so the short walk at the start still gets the inset`() {
+        val east = MapPoint(50.9330, 7.3700)
+        val thin = TransitConnection(
+            t,
+            t,
+            listOf(
+                leg("WALK", null, "Köln Neumarkt", MapPoint(50.9375, 6.9450), neumarkt),
+                leg("RAIL", "Köln Neumarkt", "Overath", neumarkt, east)
+            )
+        )
+        assertEquals(listOf(MapPoint(50.9375, 6.9450), neumarkt), thin.inset()!!.points)
+    }
+
+    @Test fun `only a common first word that is a town names the inset`() {
+        fun named(vararg names: String) = TransitConnection(
+            t,
+            t,
+            listOf(
+                leg("WALK", null, names[0], home, neumarkt),
+                leg("BUS", names[0], names[1], neumarkt, barbarossa),
+                leg("RAIL", names[1], "Bonn Hbf", barbarossa, bonn)
+            )
+        ).inset()!!.label
+        assertEquals("In Köln", named("Köln Neumarkt", "Köln Barbarossaplatz"))
+        assertEquals("Am Start", named("Am Hof", "Am Markt"))
+        assertEquals("Am Start", named("Neumarkt", "Barbarossaplatz"))
+    }
+
     private val spot = InsetSpot(Size(240f, 186f), 12f, 24f)
     private val free = Rect(0f, 100f, 1080f, 1500f)
 

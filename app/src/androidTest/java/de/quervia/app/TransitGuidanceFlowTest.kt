@@ -165,6 +165,9 @@ class TransitGuidanceFlowTest {
 
     @Volatile private var replacement: TransitConnection? = null
 
+    /** Further connections a search from the guidance finds after [replacement], behind "Andere". */
+    @Volatile private var alternatives: List<TransitConnection> = emptyList()
+
     @Before fun setUp() {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         automation.grantRuntimePermission(application.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
@@ -187,7 +190,8 @@ class TransitGuidanceFlowTest {
                 arriveBy: Boolean
             ): List<TransitConnection> {
                 searches += start
-                return listOfNotNull(connection(), replacement.takeIf { searches.size > 1 })
+                return listOfNotNull(connection(), replacement.takeIf { searches.size > 1 }) +
+                    alternatives.takeIf { searches.size > 1 }.orEmpty()
             }
             override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> {
                 asked += trips
@@ -263,7 +267,8 @@ class TransitGuidanceFlowTest {
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Noch 3 Halte")
-            compose.onNodeWithTag("maneuverText").assertTextEquals("Aussteigen: Ebertplatz · 08:23")
+            // On the last ride the second line names the end of the trip.
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz · 08:23 · dein Ziel")
             // The next stops up to the one to get off at, after the stop left.
             stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
 
@@ -271,7 +276,8 @@ class TransitGuidanceFlowTest {
             now = at(8, 17)
             fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
             waitForText("maneuverDistance", "Gleich aussteigen")
-            compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz · 08:23")
+            // Still the last ride: the line names the end of the trip.
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz · 08:23 · dein Ziel")
             // Large stands what to do, in one line at normal font size, so the head does not grow and jump; TalkBack hears the sentence.
             assertEquals(1, lineCount("maneuverDistance"))
             compose.onNodeWithTag("maneuverDistance").assertContentDescriptionEquals("Nächster Halt Ebertplatz, dort aussteigen")
@@ -649,6 +655,20 @@ class TransitGuidanceFlowTest {
      */
     @Test fun aMissedRideOffersAReplacementAndAnotherIsTakenFromAndere() {
         replacement = later()
+        // The tram 16 ten minutes after the offered one, which "Andere" lists.
+        alternatives = listOf(
+            later().let { offered ->
+                fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
+                offered.copy(
+                    arrival = i(8, 43),
+                    legs = listOf(
+                        offered.legs[0].copy(arrival = i(8, 23)),
+                        offered.legs[1].copy(departure = i(8, 23), arrival = i(8, 42), trip = "nv:t10"),
+                        offered.legs[2].copy(departure = i(8, 42), arrival = i(8, 43))
+                    )
+                )
+            }
+        )
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
@@ -673,6 +693,7 @@ class TransitGuidanceFlowTest {
             compose.onAllNodes(hasTestTag("maneuverDistance") and hasText("schaffst du nicht", substring = true)).assertCountEquals(0)
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch", substring = true)
             assertEquals(listOf("16"), application.navigation.state.value!!.connection!!.rides.map { it.line })
+            assertEquals(listOf("nv:t10"), application.navigation.state.value!!.connection!!.rides.map { it.trip })
         } finally {
             scenario.close()
         }
@@ -1067,8 +1088,10 @@ class TransitGuidanceFlowTest {
         compose.onNodeWithTag("nextStops").assertDoesNotExist()
         // TalkBack still hears every stop, also one that gives way.
         compose.onNodeWithTag("stopColumn").assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
+        // In the order they stand, top to bottom: the row holding the vehicle is drawn above the others and so comes last in the tree.
         fun rows(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()
             .map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString() to it.positionInRoot.y }
+            .sortedBy { it.second }
         val passed = rows("stopColumnPassed").singleOrNull()
         val between = rows("stopColumnStop")
         val exit = rows("stopColumnExit").single()

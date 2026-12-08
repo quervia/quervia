@@ -1,0 +1,590 @@
+{
+ "request": {
+  "path": "/route",
+  "params": [
+   [
+    "point",
+    "52.5251,13.3694"
+   ],
+   [
+    "point",
+    "52.5163,13.3777"
+   ],
+   [
+    "profile",
+    "bike"
+   ],
+   [
+    "locale",
+    "de"
+   ],
+   [
+    "instructions",
+    "true"
+   ],
+   [
+    "points_encoded",
+    "false"
+   ],
+   [
+    "details",
+    "road_class"
+   ],
+   [
+    "details",
+    "car_access"
+   ]
+  ]
+ },
+ "status": 200,
+ "ms": 6,
+ "body": {
+  "hints": {
+   "visited_nodes.sum": 114,
+   "visited_nodes.average": 114.0
+  },
+  "info": {
+   "copyrights": [
+    "GraphHopper",
+    "OpenStreetMap contributors"
+   ],
+   "took": 3,
+   "road_data_timestamp": "2026-11-24T21:21:23Z"
+  },
+  "paths": [
+   {
+    "distance": 1790.506,
+    "weight": 521.660378,
+    "time": 549498,
+    "transfers": 0,
+    "legs": [],
+    "points_encoded": false,
+    "bbox": [
+     13.369289,
+     52.516275,
+     13.380735,
+     52.525336
+    ],
+    "points": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       13.36941,
+       52.525102
+      ],
+      [
+       13.369309,
+       52.52525
+      ],
+      [
+       13.369333,
+       52.525271
+      ],
+      [
+       13.369289,
+       52.525328
+      ],
+      [
+       13.369548,
+       52.525336
+      ],
+      [
+       13.369624,
+       52.525227
+      ],
+      [
+       13.369493,
+       52.525195
+      ],
+      [
+       13.369601,
+       52.525223
+      ],
+      [
+       13.370076,
+       52.524546
+      ],
+      [
+       13.369888,
+       52.524398
+      ],
+      [
+       13.37003,
+       52.524197
+      ],
+      [
+       13.370721,
+       52.524198
+      ],
+      [
+       13.370711,
+       52.524053
+      ],
+      [
+       13.370693,
+       52.524003
+      ],
+      [
+       13.370686,
+       52.523516
+      ],
+      [
+       13.370727,
+       52.523425
+      ],
+      [
+       13.371045,
+       52.523478
+      ],
+      [
+       13.371465,
+       52.523525
+      ],
+      [
+       13.371844,
+       52.523551
+      ],
+      [
+       13.372118,
+       52.523558
+      ],
+      [
+       13.372425,
+       52.523556
+      ],
+      [
+       13.372763,
+       52.523538
+      ],
+      [
+       13.373125,
+       52.523502
+      ],
+      [
+       13.373545,
+       52.523439
+      ],
+      [
+       13.373748,
+       52.523398
+      ],
+      [
+       13.374334,
+       52.523255
+      ],
+      [
+       13.374674,
+       52.523147
+      ],
+      [
+       13.374995,
+       52.523018
+      ],
+      [
+       13.375256,
+       52.522895
+      ],
+      [
+       13.375532,
+       52.522751
+      ],
+      [
+       13.375861,
+       52.522565
+      ],
+      [
+       13.376033,
+       52.52245
+      ],
+      [
+       13.37631,
+       52.522261
+      ],
+      [
+       13.37641,
+       52.522155
+      ],
+      [
+       13.376476,
+       52.522069
+      ],
+      [
+       13.377342,
+       52.52221
+      ],
+      [
+       13.377446,
+       52.522139
+      ],
+      [
+       13.377716,
+       52.521985
+      ],
+      [
+       13.378037,
+       52.521819
+      ],
+      [
+       13.378218,
+       52.521735
+      ],
+      [
+       13.378508,
+       52.521624
+      ],
+      [
+       13.378794,
+       52.521527
+      ],
+      [
+       13.37911,
+       52.521435
+      ],
+      [
+       13.379677,
+       52.521321
+      ],
+      [
+       13.379855,
+       52.52132
+      ],
+      [
+       13.379918,
+       52.52092
+      ],
+      [
+       13.380449,
+       52.518071
+      ],
+      [
+       13.38071,
+       52.516706
+      ],
+      [
+       13.380735,
+       52.516619
+      ],
+      [
+       13.379475,
+       52.516533
+      ],
+      [
+       13.378214,
+       52.516451
+      ],
+      [
+       13.378241,
+       52.516317
+      ],
+      [
+       13.378034,
+       52.51629
+      ],
+      [
+       13.377798,
+       52.516275
+      ]
+     ]
+    },
+    "instructions": [
+     {
+      "distance": 20.663,
+      "heading": 337.33,
+      "sign": 0,
+      "interval": [
+       0,
+       2
+      ],
+      "text": "Dem Straßenverlauf folgen",
+      "time": 34583,
+      "street_name": ""
+     },
+     {
+      "distance": 6.994,
+      "sign": -2,
+      "interval": [
+       2,
+       3
+      ],
+      "text": "Links abbiegen",
+      "time": 6295,
+      "street_name": ""
+     },
+     {
+      "distance": 17.573,
+      "sign": 3,
+      "interval": [
+       3,
+       4
+      ],
+      "text": "Scharf rechts abbiegen",
+      "time": 15816,
+      "street_name": ""
+     },
+     {
+      "distance": 13.25,
+      "sign": 2,
+      "interval": [
+       4,
+       5
+      ],
+      "text": "Rechts abbiegen",
+      "time": 11925,
+      "street_name": ""
+     },
+     {
+      "distance": 9.567,
+      "sign": 2,
+      "interval": [
+       5,
+       6
+      ],
+      "text": "Rechts abbiegen",
+      "time": 8610,
+      "street_name": ""
+     },
+     {
+      "distance": 7.984,
+      "sign": 3,
+      "interval": [
+       6,
+       7
+      ],
+      "text": "Scharf rechts abbiegen",
+      "time": 7186,
+      "street_name": ""
+     },
+     {
+      "distance": 102.653,
+      "sign": 2,
+      "interval": [
+       7,
+       9
+      ],
+      "text": "Rechts abbiegen",
+      "time": 92388,
+      "street_name": ""
+     },
+     {
+      "distance": 24.325,
+      "sign": -2,
+      "interval": [
+       9,
+       10
+      ],
+      "text": "Links abbiegen",
+      "time": 21893,
+      "street_name": ""
+     },
+     {
+      "distance": 133.146,
+      "sign": -2,
+      "interval": [
+       10,
+       15
+      ],
+      "text": "Links abbiegen auf Washingtonplatz",
+      "time": 29300,
+      "street_name": "Washingtonplatz"
+     },
+     {
+      "distance": 449.438,
+      "sign": -2,
+      "interval": [
+       15,
+       34
+      ],
+      "text": "Links abbiegen auf Rahel-Hirsch-Straße",
+      "time": 80900,
+      "street_name": "Rahel-Hirsch-Straße"
+     },
+     {
+      "distance": 60.641,
+      "sign": -2,
+      "interval": [
+       34,
+       35
+      ],
+      "text": "Links abbiegen auf Reinhardtstraße",
+      "time": 12129,
+      "street_name": "Reinhardtstraße"
+     },
+     {
+      "distance": 201.085,
+      "sign": 2,
+      "interval": [
+       35,
+       44
+      ],
+      "text": "Rechts abbiegen auf Margarete-Steffin-Straße",
+      "time": 40219,
+      "street_name": "Margarete-Steffin-Straße"
+     },
+     {
+      "distance": 526.167,
+      "sign": 2,
+      "interval": [
+       44,
+       48
+      ],
+      "text": "Rechts abbiegen auf Luisenstraße",
+      "time": 105233,
+      "street_name": "Luisenstraße"
+     },
+     {
+      "distance": 85.811,
+      "sign": 2,
+      "interval": [
+       48,
+       49
+      ],
+      "text": "Rechts abbiegen auf Unter den Linden",
+      "time": 19397,
+      "street_name": "Unter den Linden"
+     },
+     {
+      "distance": 85.777,
+      "sign": 0,
+      "interval": [
+       49,
+       50
+      ],
+      "text": "Dem Straßenverlauf von Pariser Platz folgen",
+      "time": 30880,
+      "street_name": "Pariser Platz"
+     },
+     {
+      "distance": 15.083,
+      "sign": -2,
+      "interval": [
+       50,
+       51
+      ],
+      "text": "Links abbiegen auf Pariser Platz",
+      "time": 5430,
+      "street_name": "Pariser Platz"
+     },
+     {
+      "distance": 30.349,
+      "sign": 2,
+      "interval": [
+       51,
+       53
+      ],
+      "text": "Rechts abbiegen",
+      "time": 27314,
+      "street_name": ""
+     },
+     {
+      "distance": 0.0,
+      "sign": 4,
+      "last_heading": 264.030411152186,
+      "interval": [
+       53,
+       53
+      ],
+      "text": "Ziel erreicht",
+      "time": 0,
+      "street_name": ""
+     }
+    ],
+    "details": {
+     "road_class": [
+      [
+       0,
+       1,
+       "steps"
+      ],
+      [
+       1,
+       10,
+       "footway"
+      ],
+      [
+       10,
+       11,
+       "service"
+      ],
+      [
+       11,
+       35,
+       "tertiary"
+      ],
+      [
+       35,
+       44,
+       "residential"
+      ],
+      [
+       44,
+       46,
+       "tertiary"
+      ],
+      [
+       46,
+       48,
+       "primary"
+      ],
+      [
+       48,
+       49,
+       "residential"
+      ],
+      [
+       49,
+       51,
+       "service"
+      ],
+      [
+       51,
+       53,
+       "footway"
+      ]
+     ],
+     "car_access": [
+      [
+       0,
+       11,
+       false
+      ],
+      [
+       11,
+       44,
+       true
+      ],
+      [
+       44,
+       45,
+       false
+      ],
+      [
+       45,
+       51,
+       true
+      ],
+      [
+       51,
+       53,
+       false
+      ]
+     ]
+    },
+    "ascend": 0.0,
+    "descend": 0.0,
+    "snapped_waypoints": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       13.36941,
+       52.525102
+      ],
+      [
+       13.377798,
+       52.516275
+      ]
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -160,11 +160,11 @@ internal fun PillFrame(look: PillLook, modifier: Modifier, content: @Composable 
         modifier.heightIn(min = 22.dp).widthIn(min = MIN_WIDTH).drawBehind { drawPill(look) }
             .drawWithContent {
                 drawContent()
-                // Level over the number, from just inside one end of the pill to the other: drawn, not a text decoration,
+                // Level over the number, squarely ending 5 dp inside each end of the pill: drawn, not a text decoration,
                 // so it sits alike for every label and never leaves the pill.
                 look.strike?.let {
                     val inset = STRIKE_INSET.toPx()
-                    drawLine(it, Offset(inset, center.y), Offset(size.width - inset, center.y), STRIKE_WIDTH.toPx(), StrokeCap.Round)
+                    drawLine(it, Offset(inset, center.y), Offset(size.width - inset, center.y), STRIKE_WIDTH.toPx(), StrokeCap.Butt)
                 }
             }
             .padding(horizontal = 8.dp, vertical = 1.dp),

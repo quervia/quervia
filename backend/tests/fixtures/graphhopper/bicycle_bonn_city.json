@@ -1,0 +1,525 @@
+{
+ "request": {
+  "path": "/route",
+  "params": [
+   [
+    "point",
+    "50.7317,7.0969"
+   ],
+   [
+    "point",
+    "50.7198,7.122"
+   ],
+   [
+    "profile",
+    "bike"
+   ],
+   [
+    "locale",
+    "de"
+   ],
+   [
+    "instructions",
+    "true"
+   ],
+   [
+    "points_encoded",
+    "false"
+   ],
+   [
+    "details",
+    "road_class"
+   ],
+   [
+    "details",
+    "car_access"
+   ]
+  ]
+ },
+ "status": 200,
+ "ms": 6,
+ "body": {
+  "hints": {
+   "visited_nodes.sum": 84,
+   "visited_nodes.average": 84.0
+  },
+  "info": {
+   "copyrights": [
+    "GraphHopper",
+    "OpenStreetMap contributors"
+   ],
+   "took": 2,
+   "road_data_timestamp": "2026-11-24T21:21:23Z"
+  },
+  "paths": [
+   {
+    "distance": 2940.247,
+    "weight": 493.875296,
+    "time": 627822,
+    "transfers": 0,
+    "legs": [],
+    "points_encoded": false,
+    "bbox": [
+     7.09673,
+     50.719795,
+     7.12284,
+     50.731492
+    ],
+    "points": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       7.09673,
+       50.731492
+      ],
+      [
+       7.09865,
+       50.730867
+      ],
+      [
+       7.098798,
+       50.730866
+      ],
+      [
+       7.098909,
+       50.730793
+      ],
+      [
+       7.099098,
+       50.730744
+      ],
+      [
+       7.099333,
+       50.730704
+      ],
+      [
+       7.09961,
+       50.730647
+      ],
+      [
+       7.099746,
+       50.730599
+      ],
+      [
+       7.100518,
+       50.730197
+      ],
+      [
+       7.101456,
+       50.729622
+      ],
+      [
+       7.101605,
+       50.729523
+      ],
+      [
+       7.101716,
+       50.729438
+      ],
+      [
+       7.102476,
+       50.728777
+      ],
+      [
+       7.10259,
+       50.728611
+      ],
+      [
+       7.103128,
+       50.728812
+      ],
+      [
+       7.103788,
+       50.729078
+      ],
+      [
+       7.103854,
+       50.729091
+      ],
+      [
+       7.103922,
+       50.729086
+      ],
+      [
+       7.10398,
+       50.729068
+      ],
+      [
+       7.104036,
+       50.729032
+      ],
+      [
+       7.104197,
+       50.728831
+      ],
+      [
+       7.105195,
+       50.727633
+      ],
+      [
+       7.10551,
+       50.727283
+      ],
+      [
+       7.105751,
+       50.727043
+      ],
+      [
+       7.109116,
+       50.728088
+      ],
+      [
+       7.109648,
+       50.728246
+      ],
+      [
+       7.109753,
+       50.728294
+      ],
+      [
+       7.110951,
+       50.728719
+      ],
+      [
+       7.111182,
+       50.728801
+      ],
+      [
+       7.11124,
+       50.728861
+      ],
+      [
+       7.111232,
+       50.728918
+      ],
+      [
+       7.110624,
+       50.729848
+      ],
+      [
+       7.11077,
+       50.729885
+      ],
+      [
+       7.111419,
+       50.728923
+      ],
+      [
+       7.111831,
+       50.728403
+      ],
+      [
+       7.112297,
+       50.727889
+      ],
+      [
+       7.113114,
+       50.727075
+      ],
+      [
+       7.113594,
+       50.726653
+      ],
+      [
+       7.1143,
+       50.726084
+      ],
+      [
+       7.114551,
+       50.725852
+      ],
+      [
+       7.11475,
+       50.725684
+      ],
+      [
+       7.115153,
+       50.72538
+      ],
+      [
+       7.117462,
+       50.723829
+      ],
+      [
+       7.119719,
+       50.722446
+      ],
+      [
+       7.121041,
+       50.721702
+      ],
+      [
+       7.121617,
+       50.721427
+      ],
+      [
+       7.12284,
+       50.720912
+      ],
+      [
+       7.12243,
+       50.720428
+      ],
+      [
+       7.122029,
+       50.719809
+      ],
+      [
+       7.122022,
+       50.719795
+      ]
+     ]
+    },
+    "instructions": [
+     {
+      "distance": 162.414,
+      "heading": 117.37,
+      "sign": 0,
+      "interval": [
+       0,
+       2
+      ],
+      "text": "Dem Straßenverlauf von Quantiusstraße folgen",
+      "time": 32484,
+      "street_name": "Quantiusstraße"
+     },
+     {
+      "distance": 11.248,
+      "sign": 1,
+      "interval": [
+       2,
+       3
+      ],
+      "text": "Leicht rechts abbiegen auf Poppelsdorfer Allee",
+      "time": 2892,
+      "street_name": "Poppelsdorfer Allee"
+     },
+     {
+      "distance": 52.016,
+      "sign": -7,
+      "interval": [
+       3,
+       6
+      ],
+      "text": "Links halten auf Quantiusstraße",
+      "time": 12363,
+      "street_name": "Quantiusstraße"
+     },
+     {
+      "distance": 311.769,
+      "sign": 1,
+      "interval": [
+       6,
+       13
+      ],
+      "text": "Leicht rechts abbiegen auf Prinz-Albert-Straße",
+      "time": 73465,
+      "street_name": "Prinz-Albert-Straße"
+     },
+     {
+      "distance": 99.086,
+      "sign": -2,
+      "interval": [
+       13,
+       15
+      ],
+      "text": "Links abbiegen auf Königstraße",
+      "time": 19818,
+      "street_name": "Königstraße"
+     },
+     {
+      "distance": 19.823,
+      "sign": 7,
+      "interval": [
+       15,
+       19
+      ],
+      "text": "Rechts halten",
+      "time": 3965,
+      "street_name": ""
+     },
+     {
+      "distance": 252.013,
+      "sign": 1,
+      "interval": [
+       19,
+       23
+      ],
+      "text": "Leicht rechts abbiegen auf Kaiserstraße",
+      "time": 45862,
+      "street_name": "Kaiserstraße"
+     },
+     {
+      "distance": 437.353,
+      "sign": -2,
+      "interval": [
+       23,
+       29
+      ],
+      "text": "Links abbiegen auf Weberstraße",
+      "time": 87470,
+      "street_name": "Weberstraße"
+     },
+     {
+      "distance": 118.345,
+      "sign": -1,
+      "interval": [
+       29,
+       31
+      ],
+      "text": "Leicht links abbiegen auf Rathenauufer",
+      "time": 23669,
+      "street_name": "Rathenauufer"
+     },
+     {
+      "distance": 11.064,
+      "sign": 2,
+      "interval": [
+       31,
+       32
+      ],
+      "text": "Rechts abbiegen",
+      "time": 2213,
+      "street_name": ""
+     },
+     {
+      "distance": 1328.043,
+      "sign": 2,
+      "interval": [
+       32,
+       46
+      ],
+      "text": "Rechts abbiegen",
+      "time": 241377,
+      "street_name": ""
+     },
+     {
+      "distance": 135.433,
+      "sign": 2,
+      "interval": [
+       46,
+       48
+      ],
+      "text": "Rechts abbiegen auf Dahlmannstraße",
+      "time": 81260,
+      "street_name": "Dahlmannstraße"
+     },
+     {
+      "distance": 1.64,
+      "sign": 0,
+      "interval": [
+       48,
+       49
+      ],
+      "text": "Dem Straßenverlauf von Karl-Carstens-Straße folgen",
+      "time": 984,
+      "street_name": "Karl-Carstens-Straße"
+     },
+     {
+      "distance": 0.0,
+      "sign": 4,
+      "last_heading": 199.70443949284845,
+      "interval": [
+       49,
+       49
+      ],
+      "text": "Ziel erreicht",
+      "time": 0,
+      "street_name": ""
+     }
+    ],
+    "details": {
+     "road_class": [
+      [
+       0,
+       2,
+       "residential"
+      ],
+      [
+       2,
+       6,
+       "unclassified"
+      ],
+      [
+       6,
+       15,
+       "residential"
+      ],
+      [
+       15,
+       19,
+       "cycleway"
+      ],
+      [
+       19,
+       31,
+       "residential"
+      ],
+      [
+       31,
+       46,
+       "cycleway"
+      ],
+      [
+       46,
+       49,
+       "living_street"
+      ]
+     ],
+     "car_access": [
+      [
+       0,
+       15,
+       true
+      ],
+      [
+       15,
+       20,
+       false
+      ],
+      [
+       20,
+       23,
+       true
+      ],
+      [
+       23,
+       24,
+       false
+      ],
+      [
+       24,
+       27,
+       true
+      ],
+      [
+       27,
+       46,
+       false
+      ],
+      [
+       46,
+       49,
+       true
+      ]
+     ]
+    },
+    "ascend": 0.0,
+    "descend": 0.0,
+    "snapped_waypoints": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       7.09673,
+       50.731492
+      ],
+      [
+       7.122022,
+       50.719795
+      ]
+     ]
+    }
+   }
+  ]
+ }
+}

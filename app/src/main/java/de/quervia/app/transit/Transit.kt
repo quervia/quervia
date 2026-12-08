@@ -172,14 +172,20 @@ internal fun TransitConnection.transferAfter(ride: TransitLeg): Transfer? {
  * The stops the map marks on a connection: each ride boarded and left, where it is not a transfer, and each transfer as a
  * capsule from the end of one ride to the start of the next. Rides without a course on the map are left out.
  */
-internal fun TransitConnection.mapStops(): List<MapStop> {
-    val drawn = rides.filter { it.points.isNotEmpty() }
+internal fun TransitConnection.mapStops(gone: Int? = null): List<MapStop> {
+    val drawn = legs.indices.filter { !legs[it].onStreet && legs[it].points.isNotEmpty() }
     val stops = mutableListOf<MapStop>()
-    drawn.forEachIndexed { i, ride ->
+    drawn.forEachIndexed { i, index ->
+        val ride = legs[index]
         val line = ride.lineColors()
-        if (i == 0) stops += MapStop(ride.points.first(), line)
-        val next = drawn.getOrNull(i + 1)
-        stops += if (next == null) MapStop(ride.points.last(), line) else MapStop(ride.points.last(), transfer = next.points.first())
+        val grey = ride.cancelled || (gone != null && index >= gone)
+        if (i == 0) stops += MapStop(ride.points.first(), line, ridden = grey)
+        val next = drawn.getOrNull(i + 1)?.let { legs[it] }
+        stops += if (next == null) {
+            MapStop(ride.points.last(), line, ridden = grey)
+        } else {
+            MapStop(ride.points.last(), transfer = next.points.first())
+        }
     }
     return stops
 }

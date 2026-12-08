@@ -22,11 +22,19 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.validateEndpoint
+import de.quervia.app.map.CAR_CORE
 import de.quervia.app.map.ENDPOINTS_ROOM
 import de.quervia.app.map.FOUNTAIN_WORDS
 import de.quervia.app.map.LABEL
 import de.quervia.app.map.RIDER_ROOM
+import de.quervia.app.map.ROUTE_CASING
+import de.quervia.app.map.ROUTE_LABELS
+import de.quervia.app.map.ROUTE_LINE
+import de.quervia.app.map.ROUTE_PILLS
 import de.quervia.app.map.STOP_LAYERS
+import de.quervia.app.map.VEHICLE
+import de.quervia.app.map.WALKED_ROUTE
+import de.quervia.app.map.WALK_ROUTE
 import de.quervia.app.map.WORLD_LAYERS
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -247,9 +255,11 @@ class WorldMapTest {
                         val firstName =
                             map.style!!.layers.indexOfFirst { it is org.maplibre.android.style.layers.SymbolLayer && it.id in worldNames }
                         for (id in listOf(
-                            "route-casing",
-                            "bicycle-route",
-                            "walk-route",
+                            ROUTE_CASING,
+                            ROUTE_LINE,
+                            CAR_CORE,
+                            WALK_ROUTE,
+                            WALKED_ROUTE,
                             "transfer-casing",
                             "transfer",
                             "transfer-stop",
@@ -264,7 +274,7 @@ class WorldMapTest {
                                 )}, Namen ab $firstName)"
                             }
                         }
-                        for (id in listOf("endpoints", "rider", ENDPOINTS_ROOM, RIDER_ROOM)) {
+                        for (id in listOf("endpoints", "rider", ENDPOINTS_ROOM, RIDER_ROOM, ROUTE_LABELS, ROUTE_PILLS, VEHICLE)) {
                             if (order.indexOf(id) < order.indexOf("stops-near")) problems += "$name: $id liegt unter den Namen"
                         }
                         for (point in listOf(neumarkt, bonn.point)) {

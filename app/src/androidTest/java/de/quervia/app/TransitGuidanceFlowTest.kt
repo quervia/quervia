@@ -32,8 +32,15 @@ import de.quervia.app.guidance.Haptic
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
-import de.quervia.app.map.GONE_ALPHA
-import de.quervia.app.map.OPACITY
+import de.quervia.app.map.CAR_CORE
+import de.quervia.app.map.LOOK
+import de.quervia.app.map.ROUTE_CASING
+import de.quervia.app.map.ROUTE_LINE
+import de.quervia.app.map.ROUTE_PILLS
+import de.quervia.app.map.WALKED_ROUTE
+import de.quervia.app.map.WALK_ROUTE
+import de.quervia.app.planner.RouteLook
+import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
@@ -658,36 +665,36 @@ class TransitGuidanceFlowTest {
             assertTrue("Knöpfe umgebrochen: Ankunft $arrival, Beenden $stop", stop.top < arrival.bottom && stop.bottom > arrival.top)
             compose.onNodeWithTag("navigationRemaining").assertDoesNotExist()
             compose.onAllNodes(hasText("08:24") or hasText("08:23") or hasText("noch", substring = true)).assertCountEquals(0)
-            // On the map the tram and the way after it are pale; the walk to the stop before it stays.
+            // On the map the tram is thin and grey with its cancelled pill, as the way after it; the walk to its stop stays dotted
+            // in ink. No layer of the route is dashed.
             val map = compose.loadedMap(scenario)
-            val drawn = java.util.concurrent.atomic.AtomicReference<Map<String, Set<Number?>>>()
+            val drawn = java.util.concurrent.atomic.AtomicReference<Map<String, Set<String?>>>()
+            val pills = java.util.concurrent.atomic.AtomicReference<Set<Pair<String?, String?>>>()
             compose.waitUntil(10_000) {
                 scenario.onActivity { activity ->
                     val view = findMapView(activity.window.decorView)!!
                     val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
                     drawn.set(
-                        listOf("bicycle-route", "walk-route").associateWith { layer ->
-                            map.queryRenderedFeatures(screen, layer).map { it.getNumberProperty(OPACITY) }.toSet()
+                        listOf(ROUTE_LINE, WALK_ROUTE).associateWith { layer ->
+                            map.queryRenderedFeatures(screen, layer).map { it.getStringProperty(LOOK) }.toSet()
                         }
                     )
-                }
-                drawn.get().values.all { it.isNotEmpty() }
-            }
-            fun near(value: Number?, to: Float) = value != null && kotlin.math.abs(value.toDouble() - to) < .001
-            assertTrue(
-                "Straßenbahn auf der Karte nicht blass: ${drawn.get()["bicycle-route"]}",
-                drawn.get()["bicycle-route"]!!.all {
-                    near(it, GONE_ALPHA)
-                }
-            )
-            assertTrue("Fußweg zur Haltestelle nicht voll: ${drawn.get()["walk-route"]}", drawn.get()["walk-route"]!!.any { near(it, 1f) })
-            scenario.onActivity {
-                listOf("bicycle-route", "route-casing", "walk-route").forEach { layer ->
-                    val opacity = (map.style!!.getLayer(layer) as org.maplibre.android.style.layers.LineLayer).lineOpacity
-                    assertTrue(
-                        "$layer: Deckkraft nicht aus der Strecke: $opacity",
-                        opacity.isExpression && OPACITY in opacity.expression.toString()
+                    pills.set(
+                        map.queryRenderedFeatures(
+                            screen,
+                            ROUTE_PILLS
+                        ).map { it.getStringProperty("label") to it.getStringProperty("state") }.toSet()
                     )
+                }
+                drawn.get().values.all { it.isNotEmpty() } && pills.get().isNotEmpty()
+            }
+            assertEquals("Strecken auf der Karte", setOf(RouteLook.CANCELLED.name), drawn.get()[ROUTE_LINE])
+            assertEquals("Fußweg zur Haltestelle", setOf(RouteLook.WALK.name), drawn.get()[WALK_ROUTE])
+            assertEquals("Pille auf der Strecke", setOf("12" to LineState.CANCELLED.name), pills.get())
+            scenario.onActivity {
+                listOf(ROUTE_CASING, ROUTE_LINE, CAR_CORE, WALK_ROUTE, WALKED_ROUTE).forEach { id ->
+                    val dashes = (map.style!!.getLayer(id) as org.maplibre.android.style.layers.LineLayer).lineDasharray.value
+                    assertTrue("$id gestrichelt: ${dashes?.toList()}", dashes == null || dashes.isEmpty())
                 }
             }
         } finally {

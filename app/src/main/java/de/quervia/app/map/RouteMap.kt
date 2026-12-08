@@ -1,5 +1,6 @@
 package de.quervia.app.map
 
+import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.runtime.*
@@ -322,32 +323,7 @@ internal fun RouteMap(
             // start, destination and the own position stay on top of everything and the names move aside for them.
             val names = style.layers.firstOrNull { it is SymbolLayer }?.id
             fun underNames(layer: Layer) = if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
-            style.addSource(GeoJsonSource("route", FeatureCollection.fromFeatures(emptyArray<Feature>())))
-            // Same source for both modes: rides solid, walking legs of the opened connection dashed. A ride is drawn in its line
-            // colour, a light one with a fine edge as its casing; the bicycle and car route in ink.
-            // A ride gone for sure in the guidance and what comes after it are as pale as on the line band.
-            val rides = Expression.eq(Expression.get("walk"), false)
-            val opacity = lineOpacity(Expression.get(OPACITY))
-            underNames(
-                LineLayer("route-casing", "route").withFilter(rides)
-                    .withProperties(
-                        lineColor(Expression.toColor(Expression.get("casing"))),
-                        lineWidth(10f),
-                        lineCap("round"),
-                        lineJoin("round"),
-                        opacity
-                    )
-            )
-            underNames(
-                LineLayer("bicycle-route", "route").withFilter(rides)
-                    .withProperties(
-                        lineColor(Expression.toColor(Expression.get("color"))),
-                        lineWidth(6f),
-                        lineCap("round"),
-                        lineJoin("round"),
-                        opacity
-                    )
-            )
+            addRouteLayers(style, colors, resources.displayMetrics.densityDpi, ::underNames)
             // A transfer: a white capsule edged in ink from where one ride is left to where the next is boarded, the walk
             // between them dotted inside it; at one and the same stop a ring of the capsule's size.
             style.addSource(GeoJsonSource(TRANSFERS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
@@ -369,15 +345,12 @@ internal fun RouteMap(
                         circleStrokeWidth(2f)
                     )
             )
-            underNames(
-                LineLayer("walk-route", "route").withFilter(Expression.eq(Expression.get("walk"), true))
-                    .withProperties(lineColor(accent), lineWidth(4f), lineDasharray(arrayOf(1.5f, 1.5f)), opacity)
-            )
-            // Where a ride is boarded or left: a white dot ringed in its line colour, as in the line band of the trip.
+            // Where a ride is boarded or left: a white dot ringed in its line colour, grey for a cancelled ride; the stops a ride
+            // passes smaller.
             style.addSource(GeoJsonSource(RIDE_STOPS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
             underNames(
                 CircleLayer(RIDE_STOPS, RIDE_STOPS).withProperties(
-                    circleRadius(4.5f),
+                    circleRadius(Expression.switchCase(Expression.get("passed"), Expression.literal(3.5f), Expression.literal(4.5f))),
                     circleColor(colors.surface.toArgb()),
                     circleStrokeColor(Expression.toColor(Expression.get("color"))),
                     circleStrokeWidth(2.5f)
@@ -455,9 +428,10 @@ internal fun RouteMap(
             // placed before the names, which lie below it, so a town's name moves beside the dot or yields instead of being cut by it.
             style.addLayer(SymbolLayer(ENDPOINTS_ROOM, "points").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
             style.addLayer(SymbolLayer(RIDER_ROOM, "rider").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
+            addRouteMarks(style, colors, stopText)
             // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
-            updateMap(style, latestState, colors)
+            updateMap(style, latestState, colors, context)
             updatePlace(style, latestState.placeView)
             showStops(style, latestWalkCenter, latestStartMap, latestMasts.first, latestMasts.second, latestStopText, latestRingLabelSide)
             readyStyle = style
@@ -471,11 +445,14 @@ internal fun RouteMap(
     val dot = if (position != null) position.takeUnless { it.approximate }?.point else rider
     // Only the rider on the route has a direction of travel; a coarse fix drawn instead of it stays a dot.
     val arrow = state.navigation?.heading?.takeIf { position == null }
-    LaunchedEffect(readyStyle, dot, position, arrow) {
+    // On board the rider is the vehicle, in the line's colours, instead of the dot.
+    val vehicle = state.mapRoute.vehicle.takeIf { position == null }
+    LaunchedEffect(readyStyle, dot, position, arrow, vehicle) {
         val style = readyStyle ?: return@LaunchedEffect
+        updateVehicle(style, vehicle, colors, resources.displayMetrics.densityDpi)
         style.getSourceAs<GeoJsonSource>("rider")?.setGeoJson(
             FeatureCollection.fromFeatures(
-                listOfNotNull(dot).map {
+                listOfNotNull(dot.takeIf { vehicle == null }).map {
                     Feature.fromGeometry(
                         Point.fromLngLat(it.longitude, it.latitude)
                     ).apply { if (arrow != null) addNumberProperty(HEADING, arrow) }
@@ -608,7 +585,7 @@ internal fun RouteMap(
         )
     }
     val legs = state.mapLegs
-    LaunchedEffect(readyStyle, state.start, state.destination, legs) { readyStyle?.let { updateMap(it, state, colors) } }
+    LaunchedEffect(readyStyle, state.start, state.destination, legs) { readyStyle?.let { updateMap(it, state, colors, context) } }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
     LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey) {
@@ -671,9 +648,6 @@ private fun MapPoint.latLng() = LatLng(latitude, longitude)
  * free map below its top edge, so the rider sits at about 72 % of the free height.
  */
 private const val RIDER_LOW = .45
-
-/** How pale a ride gone for sure, and the way after it, is drawn on the map. */
-internal const val GONE_ALPHA = .45f
 
 /** The property of the rider's feature that holds the direction of travel in degrees from north, when there is one. */
 internal const val HEADING = "heading"
@@ -902,19 +876,8 @@ private fun updatePlace(style: Style, view: PlaceView?) {
     )
 }
 
-private fun updateMap(style: Style, state: PlannerState, colors: Palette) {
-    val lines = state.mapLegs.filter { it.points.size >= 2 }.map { leg ->
-        Feature.fromGeometry(LineString.fromLngLats(leg.points.map { Point.fromLngLat(it.longitude, it.latitude) })).also { feature ->
-            feature.addBooleanProperty("walk", leg.street && !leg.cycled)
-            feature.addStringProperty("color", (leg.line?.background ?: colors.accent.toArgb()).cssHex())
-            feature.addStringProperty(
-                "casing",
-                (if (leg.line?.edged(colors.dark) == true) colors.edge else colors.surface).toArgb().cssHex()
-            )
-            feature.addNumberProperty(OPACITY, if (leg.gone) GONE_ALPHA else 1f)
-        }
-    }
-    style.getSourceAs<GeoJsonSource>("route")?.setGeoJson(FeatureCollection.fromFeatures(lines.toTypedArray()))
+private fun updateMap(style: Style, state: PlannerState, colors: Palette, context: Context) {
+    updateRoute(style, state.mapRoute, colors, context)
     val stops = state.mapStops
     // Each stop carries its number, so that a stop cut in pieces by the tiles is still one stop.
     style.getSourceAs<GeoJsonSource>(RIDE_STOPS)?.setGeoJson(
@@ -922,11 +885,14 @@ private fun updateMap(style: Style, state: PlannerState, colors: Palette) {
             stops.filter { it.transfer == null && it.line != null }.mapIndexed { n, stop ->
                 Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
                     feature.addNumberProperty("n", n)
+                    feature.addBooleanProperty("passed", stop.passed)
                     // A line colour that would vanish on the white dot's ring is drawn in ink instead.
-                    feature.addStringProperty(
-                        "color",
-                        (if (stop.line!!.edged(colors.dark)) colors.text.toArgb() else stop.line.background).cssHex()
-                    )
+                    val ring = when {
+                        stop.ridden -> colors.ridden.toArgb()
+                        stop.line!!.edged(colors.dark) -> colors.text.toArgb()
+                        else -> stop.line.background
+                    }
+                    feature.addStringProperty("color", ring.cssHex())
                 }
             }.toTypedArray()
         )
@@ -969,8 +935,6 @@ internal const val ENDPOINTS_ROOM = "endpoints-room"
 internal const val RIDER_ROOM = "rider-room"
 private const val RIDE_STOPS = "ride-stops"
 
-/** The property of a stretch of the route with how opaque it is drawn. */
-internal const val OPACITY = "opacity"
 private const val TRANSFERS = "transfers"
 private const val WALK_RING_LABEL = "walk-ring-label"
 

@@ -554,6 +554,40 @@ class SearchFlowTest {
         }
     }
 
+    /**
+     * Off touch mode a start shows the start screen, not the search. The window hands its focus to the first field when the app
+     * starts without touch mode, and that focus opened the search list with the keyboard over the map.
+     */
+    @Test fun aStartOffTouchModeShowsTheMapAndTabReachesTheSearch() {
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
+        application.testService = searchAndCycle(emptyList())
+        val store = PreferencesDestinationStore(application)
+        store.save(SavedDestinations(favorites = listOf(Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hbf", station = true))))
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        // As after a key on a hardware keyboard, which leaves touch mode for the whole display.
+        instrumentation.setInTouchMode(false)
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            var touch = true
+            scenario.onActivity { touch = it.window.decorView.isInTouchMode }
+            assertFalse("the app starts off touch mode", touch)
+            compose.onNodeWithTag("searchList").assertDoesNotExist()
+            compose.onNodeWithTag("destinationField").assertIsNotFocused()
+            compose.onNodeWithTag("savedRow").assertIsDisplayed()
+            compose.onNodeWithTag("map").assertIsDisplayed()
+
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            compose.waitForIdle()
+            compose.onNodeWithTag("destinationField").assertIsFocused()
+        } finally {
+            scenario.close()
+            application.testService = null
+            store.save(SavedDestinations())
+            instrumentation.setInTouchMode(true)
+        }
+    }
+
     /** A hit goes straight to the planning; without a start yet the map moves to the destination as it did to the place. */
     @Test fun aHitFromTheSearchMovesTheMapToTheDestinationOnceAndMarksIt() {
         // Far outside the start view over Cologne, as the bakery in Neuehrenfeld was from the Neumarkt.

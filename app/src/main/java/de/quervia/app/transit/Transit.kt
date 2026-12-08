@@ -172,14 +172,20 @@ internal fun TransitConnection.transferAfter(ride: TransitLeg): Transfer? {
  * The stops the map marks on a connection: each ride boarded and left, where it is not a transfer, and each transfer as a
  * capsule from the end of one ride to the start of the next. Rides without a course on the map are left out.
  */
-internal fun TransitConnection.mapStops(): List<MapStop> {
-    val drawn = rides.filter { it.points.isNotEmpty() }
+internal fun TransitConnection.mapStops(gone: Int? = null): List<MapStop> {
+    val drawn = legs.indices.filter { !legs[it].onStreet && legs[it].points.isNotEmpty() }
     val stops = mutableListOf<MapStop>()
-    drawn.forEachIndexed { i, ride ->
+    drawn.forEachIndexed { i, index ->
+        val ride = legs[index]
         val line = ride.lineColors()
-        if (i == 0) stops += MapStop(ride.points.first(), line)
-        val next = drawn.getOrNull(i + 1)
-        stops += if (next == null) MapStop(ride.points.last(), line) else MapStop(ride.points.last(), transfer = next.points.first())
+        val grey = ride.cancelled || (gone != null && index >= gone)
+        if (i == 0) stops += MapStop(ride.points.first(), line, ridden = grey)
+        val next = drawn.getOrNull(i + 1)?.let { legs[it] }
+        stops += if (next == null) {
+            MapStop(ride.points.last(), line, ridden = grey)
+        } else {
+            MapStop(ride.points.last(), transfer = next.points.first())
+        }
     }
     return stops
 }
@@ -188,9 +194,30 @@ internal fun TransitConnection.mapStops(): List<MapStop> {
  * Whether a transfer is tight: less than [TIGHT_TRANSFER_SECONDS] are left besides the walk, or the live times leave none.
  * The view of the trip then sets it apart in the transfer colours.
  */
-internal fun Transfer.tight() = seconds - walkSeconds < TIGHT_TRANSFER_SECONDS
+internal fun Transfer.tight() = tightTransfer(seconds, walkSeconds)
+
+/** Whether [seconds] to a departure leave less than [TIGHT_TRANSFER_SECONDS] besides [walkSeconds] of way there. */
+internal fun tightTransfer(seconds: Long, walkSeconds: Long) = seconds - walkSeconds < TIGHT_TRANSFER_SECONDS
 
 internal const val TIGHT_TRANSFER_SECONDS = 180L
+
+/** Any transfer of the connection is tight, by the same rule as in the trip and the guidance. */
+internal fun TransitConnection.tightTransfer() = rides.any { transferAfter(it)?.tight() == true }
+
+/**
+ * When to set off for a connection seen at [now]: "Los in 20 Min.", "Los jetzt" within the minute; none once it has left or
+ * when it is more than an hour away, where its time says more than a count.
+ */
+internal fun leaveLabel(departure: Instant, now: Instant): String? {
+    val seconds = ChronoUnit.SECONDS.between(now, departure)
+    return when {
+        seconds < 0 || seconds > LEAVE_AHEAD_SECONDS -> null
+        seconds < SECONDS_PER_MINUTE -> "Los jetzt"
+        else -> "Los in ${minutes(seconds)}"
+    }
+}
+
+private const val LEAVE_AHEAD_SECONDS = 60L * 60
 
 internal fun modeLabel(mode: String) = when (mode) {
     "WALK" -> "Fußweg"

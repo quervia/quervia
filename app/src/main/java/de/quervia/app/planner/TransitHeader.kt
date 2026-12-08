@@ -49,8 +49,10 @@ internal fun TransitHeader(
 ) {
     val today = now.withZoneSameInstant(PlanningZone).toLocalDate()
     if (oneLine) {
+        // With large type "Nur Nahverkehr" moves into the header's "⋮", so the line keeps the time and "Früher" whole.
+        val regional = LocalDensity.current.fontScale <= LARGE_TYPE
         Row(Modifier.fillMaxWidth().testTag("transitHeaderLine"), verticalAlignment = Alignment.CenterVertically) {
-            FadingChipLine(Modifier.weight(1f)) { TransitChips(state, today, setRegionalOnly, changeTime) }
+            FadingChipLine(Modifier.weight(1f)) { TransitChips(state, today, setRegionalOnly, changeTime, regional) }
             if (earlier != null) {
                 Spacer(Modifier.width(8.dp))
                 earlier()
@@ -72,7 +74,13 @@ internal fun TransitHeader(
 
 /** The time ("Ab jetzt") and "Nur Nahverkehr". */
 @Composable
-private fun TransitChips(state: PlannerState, today: LocalDate, setRegionalOnly: (Boolean) -> Unit, changeTime: () -> Unit) {
+private fun TransitChips(
+    state: PlannerState,
+    today: LocalDate,
+    setRegionalOnly: (Boolean) -> Unit,
+    changeTime: () -> Unit,
+    regional: Boolean = true
+) {
     val colors = Quervia.colors
     // Mode, date and time stay visible in short; tapping opens the time dialog. Read out in full.
     OutlinedButton(
@@ -93,7 +101,7 @@ private fun TransitChips(state: PlannerState, today: LocalDate, setRegionalOnly:
         Spacer(Modifier.width(6.dp))
         Icon(Glyphs.ChevronDown, contentDescription = "ändern", tint = colors.text, modifier = Modifier.size(16.dp))
     }
-    if (state.offersRegionalOnly) {
+    if (regional && state.offersRegionalOnly) {
         FilterChip(
             selected = state.regionalOnly,
             onClick = { setRegionalOnly(!state.regionalOnly) },

@@ -151,14 +151,16 @@ class NavigationFlowTest {
             compose.onNodeWithTag("startNavigation").performClick()
 
             compose.onNodeWithTag("maneuverText").assertTextEquals("Warte auf Standort …")
-            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 4 Min. · 800 m")
+            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 800 m")
             compose.onNodeWithTag("startField").assertDoesNotExist()
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             waitForText("maneuverText", "Rechts abbiegen auf Venloer Straße")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("400 m")
-            compose.onNodeWithTag("thenManeuver").assertTextContains("nach 60 m", substring = true)
-            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 3 Min. · 700 m")
+            compose.onNodeWithTag("thenManeuver").assertTextContains("in 60 m", substring = true)
+            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 700 m")
+            // The same three controls as on a connection, reached by their words.
+            listOf("Beenden", "Ton", "Schritte").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.9341), 6f, false))
             waitForText("maneuverText", "Ziel erreicht")
@@ -214,14 +216,17 @@ class NavigationFlowTest {
                 5_000
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2 Std. 5 Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
+            compose.onNodeWithTag("routeTraffic").assertTextEquals(" · ohne Verkehrslage")
+            // The notes open in place; "Begleiten" stays where it was, above the switch.
+            val start = compose.onNodeWithTag("startNavigation").getUnclippedBoundsInRoot()
             compose.onNodeWithTag("routeNotes").performClick()
             compose.onNodeWithTag("transitAttribution").assertTextContains("ohne aktuelle Verkehrslage", substring = true)
+            assertEquals(start, compose.onNodeWithTag("startNavigation").assertIsDisplayed().getUnclippedBoundsInRoot())
             assertEquals(1, cars.get())
             // Choosing the car asked nothing again.
             val bicycleRoutes = planned.get()
             assertEquals(1, bicycleRoutes)
-            // Across, the open notes have scrolled the start button out of the column.
-            compose.onNodeWithTag("startNavigation").performScrollTo().performClick()
+            compose.onNodeWithTag("startNavigation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
@@ -277,11 +282,13 @@ class NavigationFlowTest {
                 5_000
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("22 Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeJams").assertIsDisplayed().assertTextEquals("Mit 12 Min. Stau auf der A 3")
+            // With the jams in the time it no longer says it knows no traffic.
+            compose.onNodeWithTag("routeTraffic").assertDoesNotExist()
             compose.onNodeWithTag("routeNotes").performClick()
             compose.onNodeWithTag("transitAttribution").performScrollTo().assertIsDisplayed()
                 .assertTextContains("Die Autobahn GmbH des Bundes", substring = true)
-            // Landscape scrolls the start button out of the panel while the notes are open.
-            compose.onNodeWithTag("startNavigation").performScrollTo().performClick()
+            // "Begleiten" stays at the foot while the notes are open, also across.
+            compose.onNodeWithTag("startNavigation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
@@ -481,8 +488,8 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(Announcement("Navigation gestartet. In 400 Metern rechts abbiegen auf Venloer Straße.", null) to true, said[0])
 
-            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ansagen stummschalten").performClick()
-            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ansagen einschalten")
+            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ton, Ansagen stummschalten").performClick()
+            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ton, Ansagen einschalten")
             assertEquals(
                 true,
                 application.getSharedPreferences("navigation", android.content.Context.MODE_PRIVATE).getBoolean("muted", false)

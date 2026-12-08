@@ -1,20 +1,26 @@
 package de.quervia.app.guidance
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -24,7 +30,6 @@ import de.quervia.app.transit.bandPieceOfLegs
 import de.quervia.app.transit.bandSpot
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
-import de.quervia.app.ui.inControl
 
 /**
  * Fixed at the bottom edge, parted from the map by a hairline; with the course open the course's own line parts them. Across,
@@ -44,6 +49,12 @@ internal fun FootBar(guidance: GuidanceScreen, band: Boolean) {
     ) {
         Column(Modifier.padding(start = guidance.startInset())) {
             if (!layout.timelineOpen) HorizontalDivider(color = colors.line)
+            // The decision on an offer stands at the thumb, above the band.
+            when (val message = guidance.guide.message) {
+                is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
+                is GuidanceMessage.Stranded -> StrandedButtons(guidance)
+                else -> Unit
+            }
             if (connection != null && transit != null && band) FootBand(guidance, connection, transit)
             FootRow(guidance)
         }
@@ -66,34 +77,36 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
             Modifier.fillMaxWidth(),
             connection.bandSpot(transit, guidance.now),
             gone = gone?.let { connection.bandPieceOfLegs().getOrNull(it) },
-            goneText = transit.problem?.text
+            goneText = transit.problem?.text,
+            kept = guidance.navigation.replan?.takeIf { it.pending }?.replaced?.trips
         )
     }
 }
 
-/** The time of arrival and the controls; the controls wrap below it rather than squeezing it into broken lines. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The time of arrival and the three controls, in one row of the same height in every state: the arrival never wraps, its phrase
+ * is shortened instead.
+ */
 @Composable
 private fun FootRow(guidance: GuidanceScreen) {
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    FlowRow(
+    Row(
         Modifier.fillMaxWidth().onSizeChanged { guidance.layout.controls = it.height }
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + navigationBar),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        itemVerticalAlignment = Alignment.CenterVertically
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        FootArrival(guidance.guide.foot)
+        Box(Modifier.weight(1f)) { FootArrival(guidance.guide.foot, short = guidance.wide || LocalDensity.current.fontScale >= LARGE_FONT) }
         FootControls(guidance)
     }
 }
 
 /**
- * With a ride gone for sure there is no time of arrival to give until a new connection is taken. In two lines, about as high as
- * time and minutes and narrower, so the controls keep their place beside it.
+ * The time of arrival with one phrase below it: what remains, with a delay first. Where room is short (across, large fonts) the
+ * phrase is the short one. With a ride gone for sure there is no time to give until a new connection is taken: "Ankunft offen"
+ * in two lines, about as high.
  */
 @Composable
-private fun FootArrival(foot: GuidanceFoot) {
+private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
     val colors = Quervia.colors
     if (foot.arrival == null) {
         Column(Modifier.testTag("navigationArrival").clearAndSetSemantics { contentDescription = foot.arrivalSpoken }) {
@@ -107,83 +120,86 @@ private fun FootArrival(foot: GuidanceFoot) {
                 foot.arrivalText!!,
                 style = Quervia.type.headline,
                 fontWeight = FontWeight.Bold,
+                // An offer not taken yet: its arrival muted, as not yet the rider's.
+                color = if (foot.offered) colors.muted else colors.text,
+                maxLines = 1,
                 modifier = Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken }
             )
-            foot.remaining?.let {
-                Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("navigationRemaining"))
+            (if (short) foot.remainingShort else foot.remaining)?.let {
+                Text(
+                    it,
+                    style = Quervia.type.bodySmall,
+                    color = colors.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("navigationRemaining")
+                )
             }
         }
     }
 }
 
-/** Four controls fit beside the time of arrival on a usual phone at 48 dp each, 8 dp apart; else they wrap below it. */
+/** "Beenden", "Ton" and "Schritte": each a sign with its word below, in the same places in every state. */
 @Composable
 private fun FootControls(guidance: GuidanceScreen) {
-    val colors = Quervia.colors
     val foot = guidance.guide.foot
-    val actions = guidance.actions
-    // While a message stands with its own way to search again, the foot leaves out its own: the action once, and across arrival
-    // and controls keep one row even at 1.3 times the font size.
-    val messageInView = guidance.guide.message != null && !(guidance.wide && guidance.layout.timelineOpen)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (foot.timeline) TimelineButton(guidance.layout)
-        if (foot.replan && !messageInView) {
-            OutlinedIconButton(
-                onClick = actions.replan,
-                enabled = foot.replanEnabled,
-                border = BorderStroke(1.dp, colors.control),
-                modifier = Modifier.size(48.dp).testTag("replanTransit")
-            ) {
-                Icon(Glyphs.Replan, contentDescription = "Verbindung ab hier neu berechnen", tint = colors.text)
-            }
-        }
-        MuteButton(actions.session)
-        // Ending is no danger to warn of: a button with an edge like the others, not red.
-        OutlinedButton(
-            onClick = actions.stop,
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, colors.control),
-            contentPadding = PaddingValues(horizontal = if (guidance.wide) 10.dp else 18.dp),
-            modifier = Modifier.height(48.dp).testTag("stopNavigation")
-        ) {
-            Text(foot.finish, style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text)
-        }
-    }
-}
-
-/** Opens and closes the course of the connection. */
-@Composable
-private fun TimelineButton(layout: GuidanceLayout) {
-    val colors = Quervia.colors
-    val open = layout.timelineOpen
-    OutlinedIconButton(
-        onClick = { layout.timelineOpen = !layout.timelineOpen },
-        border = BorderStroke(1.dp, if (open) colors.accent else colors.control),
-        modifier = Modifier.size(48.dp).testTag("showTimeline").semantics { stateDescription = if (open) "Verlauf offen" else "Verlauf zu" }
-    ) {
-        Icon(
-            Glyphs.Timeline,
-            contentDescription = if (open) "Verlauf schließen" else "Verlauf der Verbindung zeigen",
-            tint = if (open) colors.accent else colors.text
-        )
-    }
-}
-
-@Composable
-private fun MuteButton(session: NavigationSession) {
-    val colors = Quervia.colors
+    val layout = guidance.layout
+    val session = guidance.actions.session
     val muted by session.muted.collectAsStateWithLifecycle()
-    OutlinedIconButton(
-        onClick = session::toggleMute,
-        border = BorderStroke(1.dp, colors.control),
-        modifier = Modifier.size(
-            48.dp
-        ).testTag("muteNavigation").semantics { stateDescription = if (muted) "Ansagen stumm" else "Ansagen an" }
-    ) {
-        Icon(
-            if (muted) Glyphs.SpeakerOff else Glyphs.Speaker,
-            contentDescription = if (muted) "Ansagen einschalten" else "Ansagen stummschalten",
-            tint = colors.text
-        )
+    val open = layout.timelineOpen
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        FootControl(foot.finish, "stopNavigation", onClick = guidance.actions.stop) { StopSquare(it) }
+        FootControl(
+            "Ton",
+            "muteNavigation",
+            // The visible word leads the name, so voice control finds it by what it shows.
+            said = if (muted) "Ton, Ansagen einschalten" else "Ton, Ansagen stummschalten",
+            state = if (muted) "Ansagen stumm" else "Ansagen an",
+            onClick = session::toggleMute
+        ) { Icon(if (muted) Glyphs.SpeakerOff else Glyphs.Speaker, contentDescription = null, tint = it, modifier = Modifier.size(24.dp)) }
+        FootControl(
+            "Schritte",
+            "showTimeline",
+            said = if (open) "Schritte schließen" else "Schritte zeigen",
+            state = if (open) "Schritte offen" else "Schritte zu",
+            onClick = { layout.timelineOpen = !open }
+        ) { Icon(Glyphs.Timeline, contentDescription = null, tint = it, modifier = Modifier.size(24.dp)) }
     }
 }
+
+/** A control of the foot: its sign over its [word], at least 48 dp each way; [said] and [state] for TalkBack where needed. */
+@Composable
+private fun FootControl(
+    word: String,
+    tag: String,
+    said: String? = null,
+    state: String? = null,
+    onClick: () -> Unit,
+    sign: @Composable (Color) -> Unit
+) {
+    val colors = Quervia.colors
+    Column(
+        Modifier.testTag(tag).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                said?.let { contentDescription = it }
+                state?.let { stateDescription = it }
+            }
+            .widthIn(min = 64.dp).heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        sign(colors.text)
+        Text(word, style = Quervia.type.note, color = colors.text, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/** The sign of "Beenden": a filled square with rounded corners, as the stop of a player. */
+@Composable
+private fun StopSquare(color: Color) {
+    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(15.dp).background(color, RoundedCornerShape(3.dp)))
+    }
+}
+
+/** From this font scale on the phrase below the arrival is the short one. */
+internal const val LARGE_FONT = 1.3f

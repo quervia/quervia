@@ -1,7 +1,6 @@
 package de.quervia.app.transit
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +16,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -28,10 +32,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -63,6 +67,14 @@ private fun punctualityWidth(): Dp {
     }
 }
 
+/** The instants a row is read against: the requested [day] for "(+1)" marks and [now] for when to set off. */
+internal class RowTimes(val day: Instant?, val now: Instant)
+
+/** The marked row's 4 dp rule in [color] at its left edge, over its full height. */
+private fun Modifier.markedRow(color: Color) = drawBehind { drawRect(color, size = Size(MARK_WIDTH.toPx(), size.height)) }
+
+private val MARK_WIDTH = 4.dp
+
 /** What the band shows, in words for screen readers: transfers, cycling and walking. */
 private fun TransitConnection.bandSummary() = buildList {
     if (rides.isNotEmpty()) add(if (transfers == 1) "1 Umstieg" else "$transfers Umstiege")
@@ -71,9 +83,9 @@ private fun TransitConnection.bandSummary() = buildList {
 }.joinToString(" · ")
 
 /**
- * One connection in the list: the times and the duration, below them its line band and on the right how punctual it runs.
- * Rows are parted by fine lines, not drawn as cards; the row the map strip shows is [shown] on a quiet tint. Tapping opens the
- * connection as the view of the chosen trip.
+ * One connection in the list: the times, when to set off and the duration, below them its line band and on the right how
+ * punctual it runs. Rows are parted by fine lines, not drawn as cards; the row the transit field stands for is [marked] with an
+ * ink rule at its left edge. Tapping opens the connection as the view of the chosen trip.
  *
  * [liveColumn] keeps the right column in every row once any row has live data, so the bands of all rows end at the same place.
  * [note] is an extra quiet line below the band, such as the rental system a connection needs.
@@ -81,42 +93,23 @@ private fun TransitConnection.bandSummary() = buildList {
 @Composable
 internal fun ConnectionRow(
     connection: TransitConnection,
-    day: Instant?,
-    shown: Boolean,
+    times: RowTimes,
+    marked: Boolean,
     liveColumn: Boolean,
     note: String? = null,
     noteTag: String? = null,
     open: () -> Unit
 ) {
     val colors = Quervia.colors
-    Column(Modifier.fillMaxWidth().background(if (shown) colors.track else Color.Transparent)) {
+    Column(Modifier.fillMaxWidth().then(if (marked) Modifier.markedRow(colors.text).testTag("markedConnection") else Modifier)) {
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
+                // The mark is a bar beside the row: TalkBack hears it in words.
+                .semantics { if (marked) stateDescription = "im Feld Bahn" }
                 .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
         ) {
-            val struck = if (connection.cancelled) TextDecoration.LineThrough else null
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                // Marks relate to the requested day, so a planned date and a change of day stay visible.
-                val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
-                Text(
-                    times,
-                    fontWeight = FontWeight.Bold,
-                    style = Quervia.type.time,
-                    textDecoration = struck,
-                    modifier = Modifier.weight(1f)
-                        .then(if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier)
-                )
-                val duration = listOfNotNull(minutes(connection.seconds), connection.wayNote()).joinToString(" · ")
-                Text(
-                    duration,
-                    fontWeight = FontWeight.SemiBold,
-                    style = Quervia.type.bodySmall,
-                    textDecoration = struck,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.padding(start = 12.dp).testTag("connectionDuration")
-                )
-            }
+            ConnectionHead(connection, times.day, times.now)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LineBand(connection, Modifier.weight(1f))
                 if (liveColumn) {
@@ -224,6 +217,7 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
  * its share of the time, a pill at least as wide as its number. During guidance [here] puts a dot in ink where the rider is; the
  * pieces before it are behind the rider, grey pills and grey dots. [gone]: the piece of a ride that is gone for sure during guidance,
  * the cancelled pill if it was cancelled, else the lost one, as every ride after it; [goneText] says why, after the band's summary.
+ * [kept]: while a replacement is only offered, the trips it keeps as planned; its other rides are offered.
  */
 @Composable
 internal fun LineBand(
@@ -231,7 +225,8 @@ internal fun LineBand(
     modifier: Modifier,
     here: BandSpot? = null,
     gone: Int? = null,
-    goneText: String? = null
+    goneText: String? = null,
+    kept: Set<String>? = null
 ) {
     val colors = Quervia.colors
     val pieces = remember(connection) { connection.bandPieces() }
@@ -242,7 +237,7 @@ internal fun LineBand(
                 val behind = here != null && index < here.piece
                 when {
                     leg == null -> BandWalk(if (behind) colors.control else colors.text)
-                    else -> LinePill(leg, state = bandState(leg, index, behind, gone))
+                    else -> LinePill(leg, state = bandState(leg, index, behind, gone, kept))
                 }
             }
             if (here != null) BandHere(colors.text, colors.surface)
@@ -265,9 +260,11 @@ internal fun LineBand(
         }
         val widths = bandWidths(pieces.map { it.seconds }, minimums, (width - gap * (pieces.size - 1)).coerceAtLeast(0))
         val placeables = parts.mapIndexed { index, part -> part.measure(Constraints.fixed(widths[index], height)) }
-        val dot = here?.let { measurables.last().measure(Constraints.fixed(HERE_DOT.roundToPx(), HERE_DOT.roundToPx())) }
-        layout(width, maxOf(height, dot?.height ?: 0)) {
-            val top = (maxOf(height, dot?.height ?: 0) - height) / 2
+        val dot = here?.let { measurables.last().measure(Constraints.fixed(HERE_WIDTH.roundToPx(), HERE_HEIGHT.roundToPx())) }
+        // The marker stands above the band, pointing down at where the rider is.
+        val above = dot?.let { it.height + HERE_GAP.roundToPx() } ?: 0
+        layout(width, height + above) {
+            val top = above
             var x = 0
             val starts = placeables.map {
                 val start = x
@@ -278,36 +275,40 @@ internal fun LineBand(
             if (dot != null && here != null) {
                 val piece = here.piece.coerceIn(0, placeables.lastIndex)
                 val center = starts[piece] + (placeables[piece].width * here.fraction.coerceIn(0f, 1f)).roundToInt()
-                dot.place(
-                    (center - dot.width / 2).coerceIn(0, (width - dot.width).coerceAtLeast(0)),
-                    (maxOf(height, dot.height) - dot.height) / 2
-                )
+                dot.place((center - dot.width / 2).coerceIn(0, (width - dot.width).coerceAtLeast(0)), 0)
             }
         }
     }
 }
 
 /** The state of the ride at [index] of the band: behind the rider, gone for sure or after that, else its own. */
-private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?): LineState = when {
+private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?, kept: Set<String>?): LineState = when {
     behind -> LineState.BEHIND
+    kept != null && !leg.onStreet && leg.trip !in kept -> LineState.OFFERED
     leg.cancelled -> LineState.CANCELLED
     gone != null && index >= gone -> LineState.LOST
     else -> LineState.AHEAD
 }
 
-/** The rider on the line band: a dot in ink, ringed by the surface and a fine ink line, so it stands out on any line colour. */
+/** The rider on the line band: a marker in ink above it, pointing down, edged by the surface so it stands on any ground. */
 @Composable
 private fun BandHere(ink: Color, surface: Color) {
     Canvas(Modifier.testTag("bandHere")) {
-        val r = size.minDimension / 2
-        drawCircle(ink, r)
-        drawCircle(surface, r - 1.dp.toPx())
-        drawCircle(ink, r - 4.dp.toPx())
+        val marker = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width / 2, size.height)
+            close()
+        }
+        drawPath(marker, surface, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(marker, ink)
     }
 }
 
-/** The dot that marks the rider on the line band. */
-private val HERE_DOT = 16.dp
+/** The marker of the rider above the line band. */
+private val HERE_WIDTH = 14.dp
+private val HERE_HEIGHT = 9.dp
+private val HERE_GAP = 2.dp
 
 /** Walking, also when it includes waiting for the next ride: round ink dots along the middle of the band. */
 @Composable

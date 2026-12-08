@@ -10,7 +10,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -19,19 +21,20 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
+import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.asColor
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 
-/** The head's colours: in a vehicle its line's, with a fine edge below a very light one; else the ink banner. */
+/** The head's colours: in a vehicle its line's (darkened at night), with a fine edge below a very light one; else the ink banner. */
 private class HeadTint(val background: Color, val content: Color, val edged: Boolean)
 
 @Composable
 private fun headTint(head: GuidanceTop): HeadTint {
     val colors = Quervia.colors
-    val line = (head as? GuidanceTop.Stage)?.ride?.lineColors()
+    val line = (head as? GuidanceTop.Stage)?.ride?.lineColors()?.asHead(colors.dark)
     return HeadTint(
         background = line?.background?.asColor() ?: colors.banner,
         content = line?.content?.asColor() ?: Color.White,
@@ -75,7 +78,7 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
                 val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
                 val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
                 HeadMain(head, if (larger) listOf(largerStyle, normal) else listOf(normal))
-                HeadLine(head)
+                HeadLine(head, short = wide && LocalDensity.current.fontScale >= LARGE_FONT)
             }
         }
         if (tint.edged) HorizontalDivider(color = Quervia.colors.edge)
@@ -94,6 +97,7 @@ private fun headGlyph(head: GuidanceTop): ImageVector? = when (head) {
         // On foot to the stop: a person walking, not the symbol of "Zur Position".
         StageSymbol.WALK -> Glyphs.Walk
     }
+    is GuidanceTop.Break -> null
 }
 
 /** The symbol and the large line of the head: the distance, the stage, or where the guidance stands. */
@@ -121,14 +125,21 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
                 modifier = Modifier.testTag("maneuverText")
             )
             is GuidanceTop.Step -> FittingText(head.distance, large, Modifier.testTag("maneuverDistance"))
+            is GuidanceTop.Break -> BreakMain(head, large)
         }
     }
 }
 
 /** The line below: the instruction, the destination reached, or the vehicle and its line. */
 @Composable
-private fun HeadLine(head: GuidanceTop) {
+private fun HeadLine(head: GuidanceTop, short: Boolean) {
     when (head) {
+        is GuidanceTop.Break -> Text(
+            if (short && head.cancelled) head.short else head.line,
+            style = Quervia.type.time,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.testTag("maneuverText")
+        )
         // The pill reads out as the vehicle and its line, the text after it on its own.
         is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -159,23 +170,13 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
     val transit = navigation.transit
     val then = guidance.guide.then
     if (transit != null && navigation.connection != null) {
-        if (!navigation.arrived) {
-            Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
-                TransitStageRow(
-                    navigation.connection,
-                    transit,
-                    guidance.now,
-                    vertical = guidance.wide,
-                    stopsRoom = room - (layout.rows - layout.stops),
-                    stopsHeight = { layout.stops = it }
-                )
-            }
-        }
-    } else if (then != null) {
-        GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
-            Text("Dann", style = Quervia.type.body, fontWeight = FontWeight.Medium)
-            Icon(Glyphs.turn(then.turn), contentDescription = then.instruction, modifier = Modifier.size(20.dp))
-            Text(then.after, style = Quervia.type.body, fontWeight = FontWeight.Medium)
+        if (!navigation.arrived) TransitRows(guidance, navigation.connection, transit, room)
+    } else if (then.isNotEmpty()) {
+        ThenRow(then.first())
+        // Across the column has room for the way on: the following steps and the destination, as rows.
+        if (guidance.wide && then.size > 1) {
+            GuidanceRow { Text("Weiter, ab hier", style = Quervia.type.note, color = Quervia.colors.muted) }
+            then.drop(1).forEach { ThenRow(it, lead = false) }
         }
     }
     if (guidance.guide.notificationsOff) {
@@ -192,6 +193,41 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
     // What keeps the guidance from working as it should is a warning: no position, off the route, no voice.
     guidance.guide.warnings.forEach { WarningRow(it, "navigationNotice") }
     if (layout.noPosition > 0) WarningRow("Gerade kein Standort.", "noPositionNotice")
+}
+
+/**
+ * The rows of a connection on its way: the stage's row, and across the steps after it ("Danach"). Where room is short, across at
+ * the large font, the "Danach" rows go first, then the strip's second line.
+ */
+@Composable
+private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection, transit: TransitProgress, room: Int) {
+    val layout = guidance.layout
+    val large = LocalDensity.current.fontScale >= LARGE_FONT
+    Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
+        TransitStageRow(
+            connection,
+            transit,
+            guidance.now,
+            StageRoom(guidance.wide, !(guidance.wide && large), room - (layout.rows - layout.stops)) { layout.stops = it }
+        )
+        if (guidance.wide && !large) {
+            transit.stage.laterFrom(connection)?.let { LaterRows(laterSteps(connection, transit.times, it)) }
+        }
+    }
+}
+
+/**
+ * The turn after the next one, however far ("Dann ↗ in 560 m halb rechts auf Heumarkt"), or the destination when no turn
+ * follows; across the rows after it without "Dann".
+ */
+@Composable
+private fun ThenRow(step: ThenStep, lead: Boolean = true) {
+    GuidanceRow(Modifier.then(if (lead) Modifier.testTag("thenManeuver") else Modifier).semantics(mergeDescendants = true) {}) {
+        if (lead) Text("Dann", style = Quervia.type.body, color = Quervia.colors.muted)
+        Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(20.dp))
+        Text(step.after, style = Quervia.type.body, fontWeight = FontWeight.Bold)
+        Text(step.text, style = Quervia.type.body, modifier = Modifier.weight(1f))
+    }
 }
 
 @Composable

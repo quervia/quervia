@@ -1,0 +1,168 @@
+package de.quervia.app.planner
+
+import androidx.compose.ui.graphics.toArgb
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
+import de.quervia.app.data.MapPoint
+import de.quervia.app.data.metersPerDegreeLongitude
+import de.quervia.app.guidance.TransitProblem
+import de.quervia.app.guidance.TransitProgress
+import de.quervia.app.guidance.TransitStage
+import de.quervia.app.map.drawnColor
+import de.quervia.app.transit.LineState
+import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
+import de.quervia.app.transit.TransitStop
+import de.quervia.app.transit.contrast
+import de.quervia.app.transit.lineColors
+import de.quervia.app.ui.paletteFor
+import java.time.Instant
+import kotlin.math.hypot
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class MapRouteTest {
+    private val start = Instant.parse("2026-12-10T09:00:00Z")
+
+    private fun p(lat: Double, lon: Double) = MapPoint(lat, lon)
+
+    private fun leg(mode: String, line: String?, points: List<MapPoint>, minutes: Pair<Long, Long>, cancelled: Boolean = false) =
+        TransitLeg(
+            mode, line, null, null, null, TransitStop("Von $line", "2"), TransitStop("Bis $line", null),
+            start.plusSeconds(minutes.first * 60), start.plusSeconds(minutes.second * 60), 1_000.0, points, cancelled = cancelled
+        )
+
+    // Walk north, tram 16 north-east along a shaped track, walk, RE5 south-west with a track.
+    private val walk1 = leg("WALK", null, listOf(p(50.930, 6.940), p(50.931, 6.940)), 0L to 4L)
+    private val tram = leg("TRAM", "16", listOf(p(50.931, 6.940), p(50.932, 6.941), p(50.933, 6.942), p(50.934, 6.943)), 4L to 12L)
+    private val walk2 = leg("WALK", null, listOf(p(50.934, 6.943), p(50.935, 6.943)), 12L to 14L)
+    private val rail = leg("RAIL", "RE5", listOf(p(50.935, 6.943), p(50.930, 6.935), p(50.925, 6.928), p(50.920, 6.920)), 14L to 40L)
+    private val connection = TransitConnection(start, start.plusSeconds(2400), listOf(walk1, tram, walk2, rail))
+
+    private fun progress(stage: TransitStage, problem: TransitProblem? = null) =
+        TransitProgress(stage, null, start.plusSeconds(2400), problem)
+
+    @Test fun `in planning every ride is ahead in its colour and walks are dotted`() {
+        val route = connection.mapRoute(null, null)
+        assertEquals(listOf(RouteLook.WALK, RouteLook.RIDE, RouteLook.WALK, RouteLook.RIDE), route.legs.map { it.look })
+        assertNull(route.vehicle)
+        // The first line's pill at the stop where it is boarded, the next one on its own track.
+        assertEquals(listOf("16", "RE5"), route.pills.map { it.label })
+        assertEquals(tram.points.first(), route.pills[0].at)
+        assertTrue(route.pills[0].atStop)
+        assertHalfway(rail.points, route.pills[1].at)
+        assertTrue(route.pills.all { it.state == LineState.AHEAD })
+    }
+
+    @Test fun `a pill on a straight ride without a track shape stands halfway, clear of the stop names at both ends`() {
+        val straight = rail.copy(points = listOf(rail.points.first(), rail.points.last()))
+        val route = connection.copy(legs = listOf(walk1, tram, walk2, straight)).mapRoute(null, null)
+        val pill = route.pills.single { it.label == "RE5" }
+        assertHalfway(straight.points, pill.at)
+    }
+
+    /** [at] lies on [points] with as much of their length before it as after it. */
+    private fun assertHalfway(points: List<MapPoint>, at: MapPoint) {
+        fun meters(a: MapPoint, b: MapPoint) = hypot(
+            (b.longitude - a.longitude) * metersPerDegreeLongitude(a.latitude),
+            (b.latitude - a.latitude) * METERS_PER_DEGREE_LATITUDE
+        )
+        val (before, after) = splitAt(points, at)
+        val toAt = before.zipWithNext(::meters).sum()
+        val fromAt = after.zipWithNext(::meters).sum()
+        assertTrue("Pille nicht auf der Strecke: $at", meters(before.last(), at) < 1.0)
+        assertEquals("vor und nach der Pille", toAt, fromAt, 1.0)
+    }
+
+    @Test fun `a ride without a track shape is a straight thin line`() {
+        val bare = connection.copy(legs = listOf(walk1, tram.copy(points = listOf(tram.points.first(), tram.points.last()))))
+        assertEquals(listOf(RouteLook.WALK, RouteLook.SCHEMATIC), bare.mapRoute(null, null).legs.map { it.look })
+    }
+
+    @Test fun `on board the ride is grey up to the vehicle and the vehicle points along the track`() {
+        val rider = p(50.9325, 6.9415)
+        val route = connection.mapRoute(progress(TransitStage.Ride(1, tram, 2, tram.arrival)), rider)
+        assertEquals(
+            listOf(RouteLook.WALKED, RouteLook.RIDDEN, RouteLook.RIDE, RouteLook.WALK, RouteLook.RIDE),
+            route.legs.map { it.look }
+        )
+        val vehicle = route.vehicle
+        assertNotNull(vehicle)
+        vehicle!!
+        assertEquals(tram.lineColors(), vehicle.line)
+        // The ridden part ends where the part ahead begins, at the vehicle.
+        assertEquals(route.legs[1].points.last(), route.legs[2].points.first())
+        assertEquals(vehicle.at, route.legs[2].points.first())
+        // North-east: between 0 and 90 degrees.
+        assertTrue(vehicle.heading.toString(), vehicle.heading in 20.0..70.0)
+        // No pills of rides that run while guiding; only the names, the stop to get off at in bold with what to do.
+        assertTrue(route.pills.isEmpty())
+        val off = route.labels.single { it.next }
+        assertEquals("Bis 16", off.text)
+        assertEquals("Aussteigen", off.action)
+    }
+
+    @Test fun `a ride heading south-west has a vehicle pointing down-left`() {
+        val route = connection.mapRoute(progress(TransitStage.Ride(3, rail, 2, rail.arrival)), p(50.927, 6.931))
+        val heading = route.vehicle!!.heading
+        assertTrue(heading.toString(), heading in 200.0..250.0)
+        assertEquals(
+            listOf(RouteLook.WALKED, RouteLook.RIDDEN, RouteLook.WALKED, RouteLook.RIDDEN, RouteLook.RIDE),
+            route.legs.map { it.look }
+        )
+    }
+
+    @Test fun `on the way to the stop the walk behind is grey dots and the stop to board at stands out`() {
+        val route = connection.mapRoute(progress(TransitStage.Walk(0, null, tram, tram.departure)), p(50.9305, 6.940))
+        assertEquals(listOf(RouteLook.WALKED, RouteLook.WALK, RouteLook.RIDE, RouteLook.WALK, RouteLook.RIDE), route.legs.map { it.look })
+        assertNull(route.vehicle)
+        val board = route.labels.single { it.next }
+        assertEquals("Von 16 · Gleis 2", board.text)
+        assertNull(board.action)
+        // The pill of the ride boarded next hangs below its stop, as what to do there; no other pill lies on the tracks.
+        assertEquals(listOf(RoutePill("16", tram.lineColors(), LineState.AHEAD, tram.points.first(), atStop = true)), route.pills)
+    }
+
+    @Test fun `a cancelled ride is thin and grey with the cancelled pill, the rides after a gone one too`() {
+        val cancelled = connection.copy(legs = listOf(walk1, tram.copy(cancelled = true), walk2, rail))
+        val route = cancelled.mapRoute(
+            progress(TransitStage.Walk(0, null, tram, tram.departure), TransitProblem("Stadtbahn 16 fällt aus.", true, 1)),
+            null
+        )
+        assertEquals(
+            listOf(RouteLook.WALK, RouteLook.CANCELLED, RouteLook.WALK, RouteLook.CANCELLED),
+            route.legs.map { it.look }
+        )
+        assertEquals(listOf("16" to LineState.CANCELLED), route.pills.map { it.label to it.state })
+        // The stop of the cancelled ride is no stop to act at: its name stays quiet.
+        assertTrue(route.labels.none { it.next })
+        // In planning a cancelled ride is drawn the same, its pill the cancelled one; the first ride that runs is boarded.
+        val planned = cancelled.mapRoute(null, null)
+        assertEquals(RouteLook.CANCELLED, planned.legs[1].look)
+        assertEquals(listOf("16" to LineState.CANCELLED, "RE5" to LineState.AHEAD), planned.pills.map { it.label to it.state })
+        assertEquals(rail.points.first(), planned.pills[1].at)
+        assertTrue(planned.pills[1].atStop)
+    }
+
+    @Test fun `ridden and cancelled are grey, an offer lighter than the ride, bike and car in ink`() {
+        listOf(false, true).forEach { dark ->
+            val colors = paletteFor(dark)
+            val line = tram.lineColors()
+            fun drawn(look: RouteLook) = MapLeg(tram.points, street = false, line = line, look = look).drawnColor(colors)
+            assertEquals(line.background, drawn(RouteLook.RIDE))
+            assertEquals(line.background, drawn(RouteLook.SCHEMATIC))
+            assertEquals(colors.ridden.toArgb(), drawn(RouteLook.RIDDEN))
+            assertEquals(colors.ridden.toArgb(), drawn(RouteLook.CANCELLED))
+            assertEquals(colors.text.toArgb(), drawn(RouteLook.BIKE))
+            assertEquals(colors.text.toArgb(), drawn(RouteLook.CAR))
+            assertNull(MapLeg(walk1.points, street = true, look = RouteLook.WALK).drawnColor(colors))
+            // The offer stands less apart from the halo than the ride itself, but still apart from it.
+            val surface = colors.surface.toArgb() and 0xFFFFFF
+            val offer = drawn(RouteLook.OFFERED)!! and 0xFFFFFF
+            assertTrue("dark=$dark", contrast(offer, surface) < contrast(line.background, surface))
+            assertTrue("dark=$dark", contrast(offer, surface) > 1.2)
+        }
+    }
+}

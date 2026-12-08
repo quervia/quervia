@@ -2,6 +2,7 @@ package de.quervia.app
 
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -320,7 +321,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertContentDescriptionEquals("Ort ansehen")
             assertWithinVertically("routeBar", "destinationPlace")
             compose.onNodeWithTag("modeBicycle").performClick()
-            compose.onNodeWithTag("startNavigation").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("startNavigation").assertIsDisplayed()
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed()
             assertWithinVertically("routeBar", "destinationPlace")
         } finally {
@@ -386,11 +387,12 @@ class ModeSwitchFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertColumnBesideTheMap(scenario)
             for (tag in listOf("routeBar", "destinationPlace", "routeDuration", "startNavigation", "modeSwitch")) {
-                // Header (with the way to the place) and switch stand fixed; what lies between scrolls in the panel.
+                // Header (with the way to the place), "Begleiten" and switch stand fixed; what lies between scrolls in the panel.
                 (
                     if (tag in listOf(
                             "routeBar",
                             "destinationPlace",
+                            "startNavigation",
                             "modeSwitch"
                         )
                     ) {
@@ -508,15 +510,15 @@ class ModeSwitchFlowTest {
                     if (shownFrom != "von Bonn UN Campus") {
                         compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertContentDescriptionEquals("von Bonn UN Campus")
                     }
-                    compose.onAllNodesWithTag("destinationPlace").assertCountEquals(1)
-                    compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertContentDescriptionEquals("Ort ansehen")
-                    assertWithinVertically("routeBar", "destinationPlace")
+                    // With large type only the swap stays beside the destination; the "i", the star and "Nur Nahverkehr" move into "⋮".
+                    val large = scale != "1.0"
+                    assertTheWayToThePlace(large)
 
-                    // One line: the time, "Nur Nahverkehr" and "Früher" side by side, "Früher" at the right end.
+                    // One line: the time, "Nur Nahverkehr" (with large type in "⋮") and "Früher" side by side, "Früher" at the right end.
                     val line = compose.onNodeWithTag("transitHeaderLine").fetchSemanticsNode().boundsInWindow
-                    val parts = listOf(
+                    val parts = listOfNotNull(
                         "transitTime",
-                        "regionalOnly",
+                        "regionalOnly".takeIf { !large },
                         "earlierConnections"
                     ).map { compose.onNodeWithTag(it).fetchSemanticsNode() }
                     // The buttons keep a touch target of 48 dp around their semantic bounds, so the line is a little higher than its
@@ -558,7 +560,7 @@ class ModeSwitchFlowTest {
                     }
 
                     // The "i" opens the place view; back returns to the planning with its list.
-                    compose.onNodeWithTag("destinationPlace").performClick()
+                    openThePlace(large)
                     compose.onNodeWithTag("placeView").assertIsDisplayed()
                     compose.onNodeWithTag("placeName").assertTextEquals("Café Flora")
                     Espresso.closeSoftKeyboard()
@@ -566,13 +568,40 @@ class ModeSwitchFlowTest {
                     compose.onNodeWithTag("placeView").assertDoesNotExist()
                     compose.onNodeWithTag("connectionList").assertIsDisplayed()
                     compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Café Flora")
-                    compose.onNodeWithTag("destinationPlace").assertIsDisplayed()
+                    compose.onNodeWithTag(if (large) "headerMore" else "destinationPlace").assertIsDisplayed()
                 } finally {
                     scenario.closeUpright()
                 }
             }
         } finally {
             setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun openThePlace(large: Boolean) {
+        if (large) compose.onNodeWithTag("headerMore").performClick()
+        compose.onNodeWithTag("destinationPlace").performClick()
+    }
+
+    /** At the usual font: the "i" beside the destination. Large type: the "i", the star and "Nur Nahverkehr" in "⋮". */
+    private fun assertTheWayToThePlace(large: Boolean) {
+        if (large) {
+            compose.onNodeWithTag("toggleFavorite").assertDoesNotExist()
+            compose.onNodeWithTag("headerMore").assertContentDescriptionEquals("Weitere Optionen")
+            assertWithinVertically("routeBar", "headerMore")
+            compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
+            compose.onNodeWithTag("headerMore").performClick()
+            compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
+            compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertTextEquals("Ort ansehen")
+            compose.onNodeWithTag("toggleFavorite").assertIsDisplayed()
+            compose.onNodeWithTag("regionalOnly").assertIsDisplayed().assertTextEquals("Nur Nahverkehr").assertIsOff()
+            Espresso.pressBack()
+            compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
+        } else {
+            compose.onNodeWithTag("headerMore").assertDoesNotExist()
+            compose.onAllNodesWithTag("destinationPlace").assertCountEquals(1)
+            compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertContentDescriptionEquals("Ort ansehen")
+            assertWithinVertically("routeBar", "destinationPlace")
         }
     }
 

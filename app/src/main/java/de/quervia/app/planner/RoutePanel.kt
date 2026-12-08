@@ -19,9 +19,13 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,13 +68,14 @@ internal fun RouteHeader(
     swap: () -> Unit,
     place: HeaderPlace? = null,
     now: ZonedDateTime? = null,
-    column: Boolean = false
+    column: Boolean = false,
+    regional: RegionalChoice? = null
 ) {
     val colors = Quervia.colors
     val destination = state.destination ?: return
     val start = state.start ?: return
     // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
-    val lines = if (!column && LocalDensity.current.fontScale > 1.15f) 2 else 1
+    val lines = if (!column && LocalDensity.current.fontScale > LARGE_TYPE) 2 else 1
     val status = if (place != null && now != null) placeStatus(destination, now, place.arrival) else null
     Surface(Modifier.fillMaxWidth().testTag("routeBar"), color = colors.surface, contentColor = colors.text) {
         Column {
@@ -96,15 +101,21 @@ internal fun RouteHeader(
                     )
                     RouteFrom(start, status)
                 }
-                if (place != null) {
-                    IconButton(onClick = place.open, modifier = Modifier.testTag("destinationPlace")) {
-                        Icon(Glyphs.Info, contentDescription = "Ort ansehen", tint = colors.text, modifier = Modifier.size(22.dp))
+                val favorite = state.saved.isFavorite(destination)
+                // In the column with large type only the swap stays beside the destination; the rest moves into "⋮".
+                val menu = column && LocalDensity.current.fontScale > LARGE_TYPE
+                if (!menu) {
+                    if (place != null) {
+                        IconButton(onClick = place.open, modifier = Modifier.testTag("destinationPlace")) {
+                            Icon(Glyphs.Info, contentDescription = "Ort ansehen", tint = colors.text, modifier = Modifier.size(22.dp))
+                        }
                     }
+                    FavoriteButton(favorite, toggleFavorite)
                 }
-                FavoriteButton(state.saved.isFavorite(destination), toggleFavorite)
                 IconButton(onClick = swap, modifier = Modifier.testTag("swapEndpoints")) {
                     Icon(Glyphs.Swap, contentDescription = "Start und Ziel tauschen", tint = colors.text)
                 }
+                if (menu) HeaderMenu(HeaderMenuItems(favorite, toggleFavorite, place, regional))
             }
             HorizontalDivider(color = colors.line)
         }
@@ -238,8 +249,9 @@ internal fun EndpointFields(
 }
 
 /**
- * Bicycle or car: the duration large, distance and arrival, and "Begleiten"; the notes fold out below so the map stays large.
- * While start or destination is [choosing], it says how to choose it instead.
+ * Bicycle or car: the duration large with distance and arrival below it, the row with "Hinweise", which fold out in place, and
+ * "Begleiten" fixed at the foot, which no note pushes away. While start or destination is [choosing], it says how to choose it
+ * instead. In the [column] beside the map the first steps of the route follow the facts.
  */
 @Composable
 internal fun RoutePanel(
@@ -258,13 +270,7 @@ internal fun RoutePanel(
 ) {
     val colors = Quervia.colors
     var panelHeight by remember { mutableIntStateOf(0) }
-    // Upright the panel may take half the screen; across, the map would be left a sliver, so it stops at a quarter. In the
-    // column beside the map it takes the column's height below the header.
-    val height = if (column) {
-        Dp.Infinity
-    } else {
-        windowSize().height * (if (landscape()) 0.25f else 0.55f)
-    }
+    val height = panelLimit(column)
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
         if (column) {
             Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
@@ -274,41 +280,52 @@ internal fun RoutePanel(
             BottomBar(content)
         }
     }
+    val route = state.route.takeIf { !choosing && !state.loading && state.error == null }
     frame {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = height).onSizeChanged {
-                panelHeight = it.height
-            }.verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
-                .testTag("routePanel")
-        ) {
-            top?.invoke()
-            val route = state.route
-            when {
-                choosing -> {
-                    // For bus and train the time and an expired timetable already matter before both points are set.
-                    if (state.mode == TravelMode.TRANSIT) TransitHeader(state, model.now(), model::setRegionalOnly, changeTime)
-                    Text(
-                        "${state.selection.label} suchen oder auf die Karte tippen.",
-                        Modifier.testTag("selectionHint"),
-                        color = colors.muted,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+        Column(Modifier.fillMaxWidth().heightIn(max = height)) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).onSizeChanged {
+                    panelHeight = it.height
+                }.verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
+                    .testTag("routePanel")
+            ) {
+                top?.invoke()
+                when {
+                    choosing -> {
+                        // For bus and train the time and an expired timetable already matter before both points are set.
+                        if (state.mode == TravelMode.TRANSIT) TransitHeader(state, model.now(), model::setRegionalOnly, changeTime)
+                        Text(
+                            "${state.selection.label} suchen oder auf die Karte tippen.",
+                            Modifier.testTag("selectionHint"),
+                            color = colors.muted,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                    state.loading -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.track)
+                        Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
+                    }
+                    state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
+                    route != null -> RouteResult(state, route, model.now(), arrivalInLine)
                 }
-                state.loading -> {
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.track)
-                    Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
-                }
-                state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                route != null -> RouteResult(state, route, model.now(), navigate, arrivalInLine)
+                RouteNotes(state, model, settings, panelHeight = { panelHeight })
+                if (route != null && column) FirstSteps(route.steps)
             }
-            RouteNotes(state, model, settings, panelHeight = { panelHeight })
+            if (route != null) StartButton(navigate)
         }
     }
 }
 
-/** The bicycle or car route: duration, distance and arrival, and "Begleiten". */
+/**
+ * Upright the panel may take half the screen; across, the map would be left a sliver, so it stops at a quarter. In the
+ * [column] beside the map it takes the column's height below the header.
+ */
 @Composable
-private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, navigate: (Int?) -> Unit, arrivalInLine: Boolean) {
+private fun panelLimit(column: Boolean): Dp = if (column) Dp.Infinity else windowSize().height * (if (landscape()) 0.25f else 0.55f)
+
+/** The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic. */
+@Composable
+private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean) {
     val colors = Quervia.colors
     val arrival = now.plusSeconds(route.travelSeconds.toLong()).withZoneSameInstant(PlanningZone)
     Text(
@@ -331,6 +348,15 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
             color = colors.muted,
             modifier = Modifier.testTag("routeArrival")
         )
+        // Said until the time of a car route takes in the traffic; with jams known, their line says what it does take in.
+        if (state.mode == TravelMode.CAR && route.jams == null) {
+            Text(
+                " · ohne Verkehrslage",
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.muted,
+                modifier = Modifier.testTag("routeTraffic")
+            )
+        }
     }
     routeJamsLabel(route.jams)?.let { jams ->
         Text(
@@ -342,10 +368,16 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
     }
     // The line to the place says it instead, where it is shown.
     if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
+}
+
+/** "Begleiten", the screen's one filled button, directly above the mode switch. */
+@Composable
+private fun StartButton(navigate: (Int?) -> Unit) {
     Button(
         onClick = { navigate(null) },
         shape = RoundedCornerShape(26.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp).testTag("startNavigation")
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(top = 10.dp).heightIn(min = 52.dp)
+            .testTag("startNavigation")
     ) {
         Icon(Glyphs.Go, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
@@ -368,19 +400,23 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
     val notesView = remember { BringIntoViewRequester() }
     var toggleHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    TextButton(
-        onClick = {
-            notesOpen = !notesOpen
-            notesTapped[0] = notesOpen
-        },
-        modifier = Modifier.heightIn(min = 48.dp).onSizeChanged { toggleHeight = it.height }.testTag("routeNotes")
-            .semantics { stateDescription = if (notesOpen) "aufgeklappt" else "zugeklappt" },
-        contentPadding = PaddingValues(horizontal = 0.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = colors.muted)
-    ) {
-        Text("Hinweise", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.width(4.dp))
-        Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
+    // The row below a hairline: facts of the way at the left where the route has them, "Hinweise" at the right.
+    HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
+    Row(Modifier.fillMaxWidth().testTag("routeFacts"), horizontalArrangement = Arrangement.End) {
+        TextButton(
+            onClick = {
+                notesOpen = !notesOpen
+                notesTapped[0] = notesOpen
+            },
+            modifier = Modifier.heightIn(min = 48.dp).onSizeChanged { toggleHeight = it.height }.testTag("routeNotes")
+                .semantics { stateDescription = if (notesOpen) "aufgeklappt" else "zugeklappt" },
+            contentPadding = PaddingValues(horizontal = 0.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.text)
+        ) {
+            Text("Hinweise", style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(4.dp))
+            Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
     }
     // Asked once they are placed: before that the request finds no bounds and nothing scrolls. "Hinweise" comes into
     // view with them and stays at the top where the notes are higher than the panel. Where it would take more than half of
@@ -414,6 +450,67 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
                 }
             }
             SheetFooter(state, model.now(), settings, about = model::openAbout)
+        }
+    }
+}
+
+/** Font scale above which the header and the line above the connections make room: 1.3 and up, not 1.15. */
+internal const val LARGE_TYPE = 1.15f
+
+/** "Nur Nahverkehr" as the header's menu offers it: whether it is [on], and the switch. */
+internal class RegionalChoice(val on: Boolean, val set: (Boolean) -> Unit)
+
+/** What the header's "⋮" holds: the place view, the star and "Nur Nahverkehr", where each is offered. */
+private class HeaderMenuItems(val favorite: Boolean, val toggleFavorite: () -> Unit, val place: HeaderPlace?, val regional: RegionalChoice?)
+
+@Composable
+private fun HeaderMenu(items: HeaderMenuItems) {
+    val colors = Quervia.colors
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.testTag("headerMore").semantics { stateDescription = if (open) "offen" else "zu" }
+        ) {
+            Icon(Glyphs.More, contentDescription = "Weitere Optionen", tint = colors.text, modifier = Modifier.size(22.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface) {
+            items.place?.let { place ->
+                DropdownMenuItem(
+                    text = { Text("Ort ansehen") },
+                    onClick = {
+                        open = false
+                        place.open()
+                    },
+                    modifier = Modifier.testTag("destinationPlace")
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(if (items.favorite) "Favorit entfernen" else "Ziel merken") },
+                onClick = {
+                    open = false
+                    items.toggleFavorite()
+                },
+                modifier = Modifier.testTag("toggleFavorite")
+            )
+            items.regional?.let { regional ->
+                DropdownMenuItem(
+                    text = { Text("Nur Nahverkehr") },
+                    trailingIcon = if (regional.on) {
+                        { Icon(Glyphs.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        open = false
+                        regional.set(!regional.on)
+                    },
+                    modifier = Modifier.testTag("regionalOnly").semantics {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(regional.on)
+                    }
+                )
+            }
         }
     }
 }

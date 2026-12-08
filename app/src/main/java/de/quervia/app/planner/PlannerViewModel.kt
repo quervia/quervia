@@ -479,12 +479,11 @@ internal class PlannerViewModel(
         // From the list below the fields the trip opens with its own bar; back from it finds the header.
         mutableState.value = current.copy(
             expanded = if (current.expanded == index) null else index,
-            picked = current.connectionAt(index),
             editing = false
         )
     }
 
-    /** Back from the chosen trip to the list; the map strip keeps drawing that connection. */
+    /** Back from the chosen trip to the list; the map draws the marked connection again. */
     fun closeConnection() {
         val current = state.value
         if (current.expanded != null) mutableState.value = current.copy(expanded = null)
@@ -545,7 +544,7 @@ internal class PlannerViewModel(
                                 val shown = connections.atMostThreeRunning()
                                 mutableState.value = state.value.copy(
                                     connections = shown,
-                                    transitSeconds = shown.filterNot { it.cancelled }.minOfOrNull { it.seconds },
+                                    fieldConnection = shown.filterNot { it.cancelled }.minByOrNull { it.seconds },
                                     requestedAt = at,
                                     transitLoading = false
                                 )

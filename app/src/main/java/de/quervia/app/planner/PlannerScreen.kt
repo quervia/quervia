@@ -168,7 +168,9 @@ internal fun PlannerBars(planner: Planner, wide: Boolean) {
                 null
             },
             now = model.now(),
-            column = wide
+            column = wide,
+            regional = RegionalChoice(state.regionalOnly, model::setRegionalOnly)
+                .takeIf { state.mode == TravelMode.TRANSIT && state.offersRegionalOnly }
         )
         // The arrow does what back does here: closes the search, returns to the header, or closes the route.
         PlannerBar.FIELDS -> EndpointFields(

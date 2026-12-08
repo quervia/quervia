@@ -51,7 +51,8 @@ class GuidanceViewTest {
             b,
             0.0
         ),
-        metersToNext, then, thenAfter, remaining, remaining / 4, arrived
+        metersToNext, then, thenAfter, remaining, remaining / 4, arrived,
+        upcoming = listOfNotNull(then?.let { it to thenAfter!! })
     )
 
     private fun view(navigation: Navigation, now: Instant, muted: Boolean = false, notificationsOff: Boolean = false) =
@@ -62,7 +63,7 @@ class GuidanceViewTest {
         assertEquals(GuidanceTop.Waiting, waiting.head)
         // Before the first position the planned route's time counts.
         assertEquals("12:10", waiting.foot.arrivalText)
-        assertEquals("noch 10 Min. · 2,0 km", waiting.foot.remaining)
+        assertEquals("noch 2,0 km", waiting.foot.remaining)
 
         val riding =
             view(
@@ -70,13 +71,13 @@ class GuidanceViewTest {
                 at(12, 0)
             )
         assertEquals(GuidanceTop.Step("400 m", Turn.RIGHT, "Rechts abbiegen auf Venloer Straße"), riding.head)
-        assertEquals("nach 80 m", riding.then!!.after)
+        assertEquals("in 80 m", riding.then.single().after)
+        assertEquals("links abbiegen auf Gürtel", riding.then.single().text)
         // 1.2 km at 4 m/s: five minutes from the guidance's clock, not from the device's.
         assertEquals("12:05", riding.foot.arrivalText)
         assertEquals("Ankunft ca. 12:05", riding.foot.arrivalSpoken)
         assertEquals("400 m · Rechts abbiegen auf Venloer Straße" to "Ankunft ca. 12:05 · 1,2 km bis Venloer Straße", riding.notification)
         assertEquals("400 m", riding.chip)
-        assertFalse(riding.foot.timeline)
         assertFalse(riding.foot.replan)
         assertEquals("Beenden", riding.foot.finish)
         assertNull(riding.message)
@@ -92,7 +93,7 @@ class GuidanceViewTest {
                 notificationsOff = true
             )
         assertEquals(GuidanceTop.Arrived("Venloer Straße", Turn.RIGHT), arrived.head)
-        assertNull(arrived.then)
+        assertTrue(arrived.then.isEmpty())
         assertEquals("angekommen", arrived.foot.remaining)
         assertEquals("Fertig", arrived.foot.finish)
         assertEquals("Ziel erreicht" to "Venloer Straße", arrived.notification)
@@ -130,7 +131,6 @@ class GuidanceViewTest {
         assertEquals("4 Min.", waiting.chip)
         assertEquals("17:49", waiting.foot.arrivalText)
         assertEquals("noch 50 Min.", waiting.foot.remaining)
-        assertTrue(waiting.foot.timeline)
         assertTrue(waiting.foot.replan)
         assertTrue(waiting.foot.replanEnabled)
     }
@@ -140,15 +140,19 @@ class GuidanceViewTest {
             transit(
                 TransitStage.Wait(1, tram12, at(17, 3)),
                 now = at(16, 59),
-                problem = TransitProblem("Tram 12 fällt aus", certain = true, leg = 1)
+                problem = TransitProblem("Tram 12 fällt aus", certain = true, leg = 1, cancelled = true)
             ),
             at(16, 59)
         )
         assertNull(gone.foot.arrival)
         assertEquals("Ankunft offen", gone.foot.arrivalSpoken)
         assertNull(gone.foot.remaining)
+        // The break stands in the head, on the banner with the warning sign; the message below it only searches.
+        val head = gone.head as GuidanceTop.Break
+        assertEquals("fällt aus", head.words)
+        assertEquals("Stadtbahn 12 · 17:03 ab Zollstockgürtel", head.line)
         val message = gone.message as GuidanceMessage.Replan
-        assertEquals("Tram 12 fällt aus", message.headline)
+        assertNull(message.headline)
         assertTrue(message.certain)
         assertTrue(message.alarm)
         assertTrue(message.offerReplan)
@@ -185,41 +189,59 @@ class GuidanceViewTest {
         assertTrue(shown.searching)
         assertFalse(shown.alarm)
         assertFalse(shown.offerReplan)
-        assertNull(shown.dismiss)
         assertFalse(searching.foot.replanEnabled)
 
-        val later = TransitConnection(at(17, 30), at(17, 55), listOf(tram18.copy(departure = at(17, 30), arrival = at(17, 55))))
-        val found = view(
-            ride.copy(replan = TransitReplan(manual = true, options = listOf(later))),
-            at(17, 10)
-        ).message as GuidanceMessage.Replan
-        assertEquals(listOf("an 17:55 (+6 Min.)"), found.options.map { it.detail })
-        assertEquals("Übernehmen: ${found.options.single().ride}, Ankunft 17:55", found.options.single().spoken)
-        assertEquals("Schließen", found.dismiss)
-        assertFalse(found.othersLabel)
-
-        val kept = view(
-            ride.copy(replan = TransitReplan(reason = "Anschluss nicht erreichbar.", options = listOf(later))),
-            at(17, 10)
-        ).message as GuidanceMessage.Replan
-        assertEquals("Anschluss nicht erreichbar.", kept.headline)
-        assertEquals("Alte behalten", kept.dismiss)
-
-        val switched = view(
-            ride.copy(replan = TransitReplan(reason = "Tram 18 fällt aus.", switched = true, options = listOf(later))),
-            at(17, 10)
+        val later = TransitConnection(
+            at(17, 30),
+            at(17, 55),
+            listOf(tram18.copy(departure = at(17, 30), arrival = at(17, 55), trip = "nv:t9"))
         )
-            .message as GuidanceMessage.Replan
-        assertEquals("Tram 18 fällt aus. Neue Verbindung, an 17:49.", switched.headline)
-        assertTrue(switched.othersLabel)
+        // Found by hand: an offer next to the trip that still runs, to take, or to put aside with "Alte behalten".
+        val found = (
+            view(
+                ride.copy(replan = TransitReplan(manual = true, options = listOf(later))),
+                at(17, 10)
+            ).message as GuidanceMessage.Offer
+            )
+            .offer
+        assertEquals("Neu:", found.label)
+        assertEquals("in${NBSP}20${NBSP}Min.", found.countdown)
+        assertEquals("an 17:55${DOT}6${NBSP}Min. später", found.cost)
+        assertEquals("Linie 18 nehmen", found.take)
+        assertTrue(found.keepOld)
+        assertTrue(found.others.isEmpty())
 
         val failed = view(
             ride.copy(replan = TransitReplan(failure = "Keine Verbindung gefunden.")),
             at(17, 10)
         ).message as GuidanceMessage.Replan
         assertTrue(failed.closable)
-        assertNull(failed.dismiss)
         assertEquals("Keine Verbindung gefunden.", failed.failure)
+    }
+
+    @Test fun `a break offers the replacement the guidance already leads along until it is taken`() {
+        val later = TransitConnection(
+            at(17, 30),
+            at(17, 55),
+            listOf(tram18.copy(departure = at(17, 30), arrival = at(17, 55), trip = "nv:t9"))
+        )
+        // The arrival is muted and the old one named until the replacement is taken.
+        val replaced = Replaced(tram12, cancelled = true, why = null, arrival = at(17, 49), trips = setOf("nv:t1", "nv:t2"))
+        val pending = view(
+            transit(TransitStage.Walk(0, null, null, null), now = at(17, 10)).copy(
+                connection = later,
+                replan = TransitReplan(reason = "Tram 12 fällt aus.", switched = true, options = listOf(later), replaced = replaced)
+            ),
+            at(17, 10)
+        )
+        assertEquals(GuidanceTop.Break(tram12, cancelled = true, why = null), pending.head)
+        val offer = (pending.message as GuidanceMessage.Offer).offer
+        assertEquals("Stattdessen", offer.label)
+        assertFalse(offer.keepOld)
+        assertEquals(listOf("an 17:55 · 6${NBSP}Min. später"), offer.others.map { it.detail })
+        assertTrue(pending.foot.offered)
+        assertEquals("mit Linie 18 · statt 17:49", pending.foot.remaining)
+        assertEquals("17:55", pending.foot.arrivalText)
     }
 
     @Test fun `a delay at the destination is its own message from three minutes on, and none after arrival`() {

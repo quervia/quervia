@@ -1,0 +1,209 @@
+package de.quervia.app.guidance
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import de.quervia.app.data.SECONDS_PER_MINUTE
+import de.quervia.app.transit.TIGHT_TRANSFER_SECONDS
+import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
+import de.quervia.app.transit.clock
+import de.quervia.app.transit.ownState
+import de.quervia.app.transit.tightTransfer
+import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.Quervia
+import java.time.Duration
+import java.time.Instant
+import kotlin.math.roundToLong
+
+/**
+ * A departure to catch, as a deadline: [countdown] ("in 4 Min.", "jetzt"), [later] how much it runs behind ("5 Min. später"),
+ * [tight] whether the way there leaves less than the transfer rule's margin, [detail] the second line ("10:24 ab Neumarkt, Gleis 2
+ * · noch 3 Min. Fußweg", delayed "10:29 statt 10:24 ab Neumarkt, Gleis 2") and [brief] the same in one row after the countdown.
+ */
+internal data class DepartureStrip(
+    val ride: TransitLeg,
+    val countdown: String,
+    val later: String?,
+    val tight: Boolean,
+    val detail: String,
+    val brief: String
+)
+
+/**
+ * The strip for [ride] leaving as [times] know it, counted from [now]; [from] is when the way to it starts (now on foot, the
+ * arrival when getting off) and [walkSeconds] how long that way still takes. Tight is the rule of a transfer, [TIGHT_TRANSFER_SECONDS].
+ */
+internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, from: Instant, walkSeconds: Long): DepartureStrip {
+    val departure = times?.departure ?: ride.departure
+    val delay = times?.departureDelay ?: 0L
+    val later = laterText(delay)
+    val planned = departure.minusSeconds(delay)
+    val platform = ride.from?.platform?.let(::platformLabel)
+    val where = listOfNotNull(ride.from?.name?.let { "ab $it" }, platform).joinToString(", ")
+    val time = if (later != null) "${clock(departure)} statt ${clock(planned)}" else clock(departure)
+    val walk = walkMinutes(walkSeconds)?.takeIf { later == null }?.let { "noch $it${NBSP}Min. Fußweg" }
+    return DepartureStrip(
+        ride = ride,
+        countdown = untilDeparture(now, departure),
+        later = later,
+        tight = tightTransfer(Duration.between(from, departure).seconds, walkSeconds),
+        detail = listOfNotNull(listOf(time, where).filter { it.isNotEmpty() }.joinToString(" "), walk).joinToString(DOT),
+        brief = listOfNotNull(clock(departure), platform).joinToString(DOT)
+    )
+}
+
+private fun walkMinutes(seconds: Long) = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToLong().takeIf { it > 0 }
+
+/** A delay of the ride before a transfer that the next ride's own delay makes up for: [line] stays reachable, [why] says how. */
+internal data class HoldNotice(val line: String, val why: String)
+
+/**
+ * The notice for the transfer after the ride of leg [ride], when its delay touches the next ride and the next ride runs late
+ * enough itself for the transfer to hold. Null when nothing is late, the transfer was never at stake, or it no longer holds.
+ */
+internal fun holdNotice(connection: TransitConnection, times: List<LegTimes>, ride: Int): HoldNotice? {
+    val legs = connection.legs
+    val next = (ride + 1 until legs.size).firstOrNull { !legs[it].onStreet }
+    val arrival = times.getOrNull(ride)?.takeIf { (it.arrivalDelay ?: 0) >= SECONDS_PER_MINUTE }
+    val departure = next?.let { times.getOrNull(it) }?.takeIf { (it.departureDelay ?: 0) >= SECONDS_PER_MINUTE }
+    if (next == null || arrival == null || departure == null) return null
+    val walk = (ride + 1 until next).sumOf { Duration.between(legs[it].departure, legs[it].arrival).seconds }
+    val planned = departure.departure.minusSeconds(departure.departureDelay ?: 0)
+    val left = Duration.between(arrival.arrival, departure.departure).seconds - walk
+    val touched = tightTransfer(Duration.between(arrival.arrival, planned).seconds, walk)
+    val line = legs[next].lineLabel
+    val wait = if (legs[next].from?.platform != null) "Am Gleis" else "An der Haltestelle"
+    return HoldNotice(
+        line,
+        "$line fährt selbst später: ${clock(departure.departure)} statt ${clock(planned)}. " +
+            "$wait bleiben dir ${left / SECONDS_PER_MINUTE}${NBSP}Min."
+    ).takeIf { touched && left >= 0 }
+}
+
+/**
+ * The departure strip below the head: pill, countdown as the largest text, the delay in words and the state at the right edge
+ * as sign and word; below it [DepartureStrip.detail] and the direction where it fits, where [detail] holds, which goes first
+ * where room is short.
+ */
+@Composable
+internal fun DepartureStripRow(strip: DepartureStrip, detail: Boolean = true) {
+    GuidanceBlock(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RidePill(strip.ride, strip.ride.ownState())
+                FlowRow(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(strip.countdown, style = Quervia.type.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                    strip.later?.let { Later(it) }
+                }
+                StripState(strip.tight)
+            }
+            if (detail) {
+                Spacer(Modifier.height(3.dp))
+                // The direction only where it fits beside the rest: a line that holds no more drops it.
+                FlowRow(maxLines = 1, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(strip.detail, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+                    strip.ride.headsign?.let {
+                        Text(
+                            "·${NBSP}Richtung $it",
+                            style = Quervia.type.bodySmall,
+                            color = Quervia.colors.muted,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "· 5 Min. später" after a countdown, in bold small type. */
+@Composable
+private fun Later(text: String) {
+    Text(
+        "·$NBSP$text",
+        style = Quervia.type.bodySmall,
+        fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        modifier = Modifier.testTag("departurePunctuality")
+    )
+}
+
+/** "✓ reicht" in text, or "⚠ knapp" in the transfer colour: never the colour alone. */
+@Composable
+internal fun StripState(tight: Boolean) {
+    val colors = Quervia.colors
+    val color = if (tight) colors.transfer else colors.text
+    Row(
+        Modifier.testTag("departureState"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(if (tight) Glyphs.Alert else Glyphs.Check, contentDescription = null, tint = color, modifier = Modifier.size(18.dp))
+        Text(if (tight) "knapp" else "reicht", style = Quervia.type.body, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
+    }
+}
+
+/** "✓ Anschluss RE5 bleibt erreichbar." and below it, muted, why. */
+@Composable
+internal fun HoldRow(notice: HoldNotice) {
+    GuidanceRow(Modifier.testTag("transferHolds").semantics(mergeDescendants = true) {}) {
+        Icon(Glyphs.Check, contentDescription = null, modifier = Modifier.size(20.dp).align(Alignment.Top))
+        Column(Modifier.weight(1f)) {
+            Text("Anschluss ${notice.line} bleibt erreichbar.", style = Quervia.type.body, fontWeight = FontWeight.SemiBold)
+            Text(notice.why, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+        }
+    }
+}
+
+/**
+ * Getting off with a ride ahead: the walk to it ("Zu Fuß zu Köln Süd Bf", "10 Min. · 745 m"), when there is one, then the next
+ * ride's departure in one row.
+ */
+@Composable
+internal fun TransferStrip(strip: DepartureStrip, walkTo: String?, walk: String?) {
+    GuidanceBlock(Modifier.testTag("transferNext").inViewWhenPlaced(Unit).semantics(mergeDescendants = true) {}) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            if (walkTo != null) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Glyphs.Walk, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text("Zu Fuß zu $walkTo", style = Quervia.type.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    walk?.let { Text(it, style = Quervia.type.bodySmall, color = Quervia.colors.muted, maxLines = 1) }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RidePill(strip.ride, strip.ride.ownState())
+                FlowRow(
+                    Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(strip.countdown, style = Quervia.type.body, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    strip.later?.let { Later(it) }
+                    Text(strip.brief, style = Quervia.type.bodySmall, color = Quervia.colors.muted, maxLines = 1)
+                }
+                StripState(strip.tight)
+            }
+        }
+    }
+}

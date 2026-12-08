@@ -19,6 +19,22 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** The course of the connection with "Du bist hier"; the map stays visible above it. */
     var timelineOpen by mutableStateOf(timelineOpen)
 
+    /**
+     * The offer whose other connections "Andere" opened, by [OfferView.key]; a new offer starts with them shut. Kept by key, not as
+     * a flag reset on a new offer, because the message leaves and re-enters the composition as the screen settles its layout.
+     */
+    private var othersOf by mutableStateOf<String?>(null)
+
+    fun othersOpen(offer: OfferView) = othersOf == offer.key
+
+    fun toggleOthers(offer: OfferView) {
+        othersOf = if (othersOpen(offer)) null else offer.key
+    }
+
+    fun closeOthers() {
+        othersOf = null
+    }
+
     /** Taps on "Zur Position" without a position; "Gerade kein Standort." stands while it is above 0. */
     var noPosition by mutableIntStateOf(0)
 

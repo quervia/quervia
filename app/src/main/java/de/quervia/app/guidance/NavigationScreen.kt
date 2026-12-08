@@ -3,17 +3,18 @@ package de.quervia.app.guidance
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -23,28 +24,24 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.RouteMap
 import de.quervia.app.notificationsAllowed
 import de.quervia.app.planner.PlannerState
-import de.quervia.app.transit.ConnectionTimeline
 import de.quervia.app.transit.TransitConnection
-import de.quervia.app.transit.here
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.wideWindow
-import de.quervia.app.ui.windowSize
 import java.time.Instant
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
+import org.maplibre.android.maps.MapLibreMap
 
 /**
  * Across, the least height left to the rows between head and foot of the guidance, about one row, before the head scrolls with
@@ -123,17 +120,24 @@ internal class GuidanceScreen(
 
 /** The map of the guidance, following the rider until the user moves it. */
 @Composable
-private fun GuidanceMap(state: PlannerState, style: String, layout: GuidanceLayout, cover: MapCover?) {
-    RouteMap(
-        style,
-        state,
-        {},
-        Modifier.fillMaxSize().testTag("map"),
-        saveKey = "navigation",
-        follow = layout.following,
-        onGesture = { layout.following = false },
-        cover = cover
-    )
+private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: String, cover: MapCover?, chipTop: Float) {
+    val layout = guidance.layout
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    CompositionLocalProvider(LocalMapReady provides { map = it }) {
+        RouteMap(
+            style,
+            state,
+            {},
+            Modifier.fillMaxSize().testTag("map"),
+            saveKey = "navigation",
+            follow = layout.following,
+            onGesture = { layout.following = false },
+            cover = cover
+        )
+    }
+    // Where an offered ride leaves out of view, a chip at the edge of the map points there.
+    val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
+    EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat())
 }
 
 /** Across: the column beside the map, with the head, the message, the rows and the foot. */
@@ -152,7 +156,7 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
     )
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = columnWidth)) {
-            GuidanceMap(state, style, guidance.layout, cover)
+            GuidanceMap(guidance, state, style, cover, cover.top)
             // In the corner of the map away from the column, as in the planning.
             if (!guidance.layout.following) {
                 CenterOnRider(
@@ -211,7 +215,7 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         // Between head and foot the rows scroll, e.g. with the stops in the vehicle; head and foot stay. The course opens in the
         // same place.
         rows = {
-            if (layout.timelineOpen && guidance.navigation.connection != null) {
+            if (layout.timelineOpen) {
                 ColumnRows(guidance, fit, Modifier.fillMaxSize().padding(start = inset))
             } else {
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = inset).testTag("guidanceRows")) {
@@ -229,15 +233,10 @@ private fun ColumnRows(guidance: GuidanceScreen, fit: ColumnFit, modifier: Modif
     val layout = guidance.layout
     val navigation = guidance.navigation
     val connection = navigation.connection
-    if (layout.timelineOpen && connection != null) {
+    if (layout.timelineOpen) {
         Column(modifier) {
             // In the stack the course takes what the rows leave; scrolling with the head it takes its own height.
-            TimelineSheet(
-                connection,
-                navigation.transit,
-                navigation.arrived,
-                if (fit.tight) Modifier else Modifier.weight(1f, fill = false)
-            ) { layout.timelineOpen = false }
+            StepsSheet(guidance, if (fit.tight) Modifier else Modifier.weight(1f, fill = false))
         }
     } else {
         Column(modifier.onSizeChanged { layout.rows = it.height }) { GuidanceRows(guidance, fit.room, withMessage = false) }
@@ -251,10 +250,11 @@ private fun UprightGuidance(guidance: GuidanceScreen, state: PlannerState, style
     val connection = guidance.navigation.connection
     Box(Modifier.fillMaxSize()) {
         GuidanceMap(
+            guidance,
             state,
             style,
-            layout,
-            MapCover(layout.head.toFloat(), layout.foot.toFloat()).takeIf { layout.head > 0 && layout.foot > 0 }
+            MapCover(layout.head.toFloat(), layout.foot.toFloat()).takeIf { layout.head > 0 && layout.foot > 0 },
+            chipTop = layout.overlay.toFloat()
         )
         Column(Modifier.fillMaxWidth().onSizeChanged { layout.overlay = it.height }) {
             StepHead(guidance, larger = false)
@@ -271,11 +271,7 @@ private fun UprightGuidance(guidance: GuidanceScreen, state: PlannerState, style
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().then(belowOverlay)) {
             if (!layout.following) CenterOnRider(guidance, Modifier.align(Alignment.End).padding(end = 16.dp, bottom = 16.dp))
             // Only once the space below the current step is known, so the marker is scrolled into the final view (also after rotating).
-            if (layout.timelineOpen && connection != null && layout.overlay > 0) {
-                TimelineSheet(connection, guidance.navigation.transit, guidance.navigation.arrived, Modifier.weight(1f, fill = false)) {
-                    layout.timelineOpen = false
-                }
-            }
+            if (layout.timelineOpen && layout.overlay > 0) StepsSheet(guidance, Modifier.weight(1f, fill = false))
             FootBar(guidance, band = true)
         }
     }
@@ -343,74 +339,6 @@ private fun GuidanceStack(
                 it.place(0, footY)
                 footY += it.height
             }
-        }
-    }
-}
-
-/**
- * The course of the accompanied connection above the bar at the bottom: live times, what lies behind dimmed, and where
- * the rider is. At most a bit over half the screen high and, through [modifier], never over the current step, so the map and
- * the step stay in view; dragging its handle down or the close button shuts it.
- */
-@Composable
-private fun TimelineSheet(
-    connection: TransitConnection,
-    transit: TransitProgress?,
-    arrived: Boolean,
-    modifier: Modifier,
-    close: () -> Unit
-) {
-    val colors = Quervia.colors
-    val density = LocalDensity.current
-    val height = windowSize().height * 0.55f
-    var dragged by remember { mutableFloatStateOf(0f) }
-    Surface(
-        modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = colors.surface,
-        border = BorderStroke(1.dp, colors.edge)
-    ) {
-        Column(Modifier.testTag("timelineSheet")) {
-            Box(
-                Modifier.fillMaxWidth().height(20.dp).draggable(
-                    rememberDraggableState { dragged += it },
-                    Orientation.Vertical,
-                    onDragStopped = {
-                        if (dragged > with(density) { 48.dp.toPx() }) close()
-                        dragged = 0f
-                    }
-                ),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.size(width = 36.dp, height = 4.dp).background(colors.line, RoundedCornerShape(2.dp)))
-            }
-            Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "Verlauf",
-                    style = Quervia.type.time,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.text,
-                    modifier = Modifier.weight(
-                        1f
-                    ).semantics {
-                        heading()
-                    }
-                )
-                IconButton(onClick = close, modifier = Modifier.testTag("closeTimeline")) {
-                    Icon(Glyphs.Close, contentDescription = "Verlauf schließen", tint = colors.text)
-                }
-            }
-            Column(
-                Modifier.weight(
-                    1f,
-                    fill = false
-                ).heightIn(
-                    max = height
-                ).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 4.dp).testTag("timeline")
-            ) {
-                ConnectionTimeline(connection, transit?.times?.takeIf { it.size == connection.legs.size }, transit?.here(), arrived)
-            }
-            HorizontalDivider(color = colors.line)
         }
     }
 }

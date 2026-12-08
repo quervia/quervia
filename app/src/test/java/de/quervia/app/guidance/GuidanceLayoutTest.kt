@@ -1,5 +1,7 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.transit.TransitLeg
+import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -101,5 +103,23 @@ class GuidanceLayoutTest {
         repeat(3) { layout.settle("column", fit) }
         assertTrue(layout.largerHead)
         assertFalse(layout.compactMessage)
+    }
+
+    @Test fun `the others stay open for their offer, whatever recomposes, and are shut for a new one`() {
+        fun offer(trip: String?): OfferView {
+            val ride = TransitLeg("TRAM", "16", null, null, null, null, null, Instant.EPOCH, Instant.EPOCH, 0.0, emptyList(), trip = trip)
+            return OfferView("Neu:", ride, null, null, null, "", emptyList(), null, null, "Linie 16 nehmen", emptyList(), keepOld = false)
+        }
+        val layout = GuidanceLayout()
+        layout.toggleOthers(offer("t9"))
+        assertTrue(layout.othersOpen(offer("t9")))
+        assertFalse(layout.othersOpen(offer("t10")))
+        assertFalse(layout.othersOpen(offer(null)))
+        layout.toggleOthers(offer("t9"))
+        assertFalse(layout.othersOpen(offer("t9")))
+        layout.toggleOthers(offer(null))
+        assertTrue(layout.othersOpen(offer(null)))
+        layout.closeOthers()
+        assertFalse(layout.othersOpen(offer(null)))
     }
 }

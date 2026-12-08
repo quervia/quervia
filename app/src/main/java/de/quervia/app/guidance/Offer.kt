@@ -32,7 +32,10 @@ internal data class OfferView(
     val keepOld: Boolean,
     /** Where the offered ride leaves, for the chip at the edge of the map while that stop is out of view. */
     val chip: EdgeChipView? = null
-)
+) {
+    /** Tells this offer from a new one: the trip of its ride, or what taking it says where the ride has no trip. */
+    val key: String get() = ride?.trip ?: take
+}
 
 /** The chip at the map's edge: the offered [ride], "ab ‹Haltestelle›" ([stop]) at [at], and how to get there ([how]). */
 internal data class EdgeChipView(val ride: TransitLeg, val at: MapPoint, val stop: String, val how: String)

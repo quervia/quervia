@@ -54,7 +54,7 @@ private val WALK_MIN = 10.dp
 private val PunctualityStyle = Quervia.type.bodySmall.copy(fontWeight = FontWeight.Bold)
 
 /**
- * The fixed column for "pünktlich" or "+12 Min.": measured in the row's own type, so it grows with the font. A width in sp would not:
+ * The fixed column for "pünktlich" or "12 Min. später": measured in the row's own type, so it grows with the font. A width in sp would not:
  * Android scales large sp values less than small ones (non-linear font scaling), and at 1.3 the text no longer fitted.
  */
 @Composable
@@ -63,7 +63,7 @@ private fun punctualityWidth(): Dp {
     val style = LocalTextStyle.current.merge(PunctualityStyle)
     val density = LocalDensity.current
     return remember(measurer, style, density) {
-        with(density) { listOf("pünktlich", "+88 Min.", "−88 Min.").maxOf { measurer.measure(it, style).size.width }.toDp() + 2.dp }
+        with(density) { listOf("pünktlich", "88 Min. später", "88 Min. früher").maxOf { measurer.measure(it, style).size.width }.toDp() + 2.dp }
     }
 }
 

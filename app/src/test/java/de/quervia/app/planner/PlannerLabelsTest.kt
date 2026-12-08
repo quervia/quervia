@@ -209,7 +209,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
 
     @Test fun `a row says how punctual it runs, how it is travelled and which connection the live times endanger`() {
         assertNull(withTransfer.punctuality())
-        assertEquals(Punctuality("+2 Min.", late = true), delayed.punctuality())
+        assertEquals(Punctuality("2 Min. später", late = true), delayed.punctuality())
         assertEquals(Punctuality("pünktlich", late = false), onTime.punctuality())
         val cancelled = onTime.copy(legs = onTime.legs.mapIndexed { index, leg -> if (index == 3) leg.copy(cancelled = true) else leg })
         assertNull(cancelled.punctuality())
@@ -309,12 +309,14 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals("Köln Hbf (Gleis 9)", TransitStop("Köln Hbf (Gleis 9)", "9").label("RAIL"))
     }
 
-    @Test fun `live delays are rounded to minutes and the card names the largest one`() {
-        assertEquals("+4 Min.", delayLabel(240))
-        assertEquals("−1 Min.", delayLabel(-60))
+    @Test fun `live delays are rounded to minutes in words and the card names the largest one`() {
+        assertEquals("4 Min. später", delayLabel(240))
+        assertEquals("5 Min. später", delayLabel(270))
+        assertEquals("1 Min. früher", delayLabel(-60))
         assertNull(delayLabel(29))
+        assertNull(delayLabel(-29))
         assertNull(withTransfer.liveSummary())
-        assertEquals("Live: bis +2 Min.", delayed.liveSummary())
+        assertEquals("Live: bis 2 Min. später", delayed.liveSummary())
         assertEquals("Live: pünktlich (nicht für alle Fahrten)", onTime.liveSummary())
         assertTrue(onTime.legs[1].live)
         assertFalse(onTime.legs[3].live)

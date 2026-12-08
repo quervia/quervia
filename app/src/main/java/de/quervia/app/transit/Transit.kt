@@ -246,12 +246,12 @@ internal fun clock(time: Instant, reference: Instant? = null): String {
 
 internal fun minutes(seconds: Long) = "${(seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt()} Min."
 
-/** Delay as shown, e.g. "+4 Min." or "−1 Min." for an early departure; null when it rounds to on time. */
+/** Delay in words, "4 Min. später" or "1 Min. früher" for an early departure, never "+4 Min."; null when it rounds to on time. */
 internal fun delayLabel(seconds: Long): String? {
     val rounded = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt()
     return when {
-        rounded > 0 -> "+$rounded Min."
-        rounded < 0 -> "−${-rounded} Min."
+        rounded > 0 -> "$rounded Min. später"
+        rounded < 0 -> "${-rounded} Min. früher"
         else -> null
     }
 }
@@ -269,7 +269,7 @@ internal fun TransitConnection.liveSummary(): String? {
     return delayLabel(worst)?.let { "Live: bis $it$partly" } ?: "Live: pünktlich$partly"
 }
 
-/** The right column of a connection row: "pünktlich" or the largest live delay such as "+2 Min."; [late] marks a delay. */
+/** The right column of a connection row: "pünktlich" or the largest live delay such as "2 Min. später"; [late] marks a delay. */
 internal data class Punctuality(val text: String, val late: Boolean)
 
 /** Null without live data for any of its rides, and for a cancelled connection, which says so below its band instead. */

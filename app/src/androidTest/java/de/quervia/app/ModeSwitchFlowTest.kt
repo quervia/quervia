@@ -679,7 +679,8 @@ class ModeSwitchFlowTest {
         assertEquals("Bei Ankunft geschlossen", textOf("arrivalNote"))
         for ((name, text) in listOf("Start" to from, "Zustand" to state)) {
             assertTrue(
-                "$name gekürzt (Schrift $scale): Platz ${text.size}, Text ${text.multiParagraph.width}",
+                "$name gekürzt (Schrift $scale): „${text.layoutInput.text}“, Platz ${text.size}, Zeilen ${text.lineCount}, " +
+                    "Ende ${text.getLineRight(0)}, gekürzt ${text.isLineEllipsized(0)}, Überlauf ${text.hasVisualOverflow}",
                 text.lineCount == 1 && !text.isLineEllipsized(0) && !text.hasVisualOverflow
             )
         }

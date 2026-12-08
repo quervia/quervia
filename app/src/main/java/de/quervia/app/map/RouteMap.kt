@@ -310,13 +310,12 @@ internal fun RouteMap(
                         textHaloColor(colors.ground.toArgb()),
                         textHaloWidth(1.5f),
                         textAnchor(Expression.get(RING_LABEL_ANCHOR)),
-                        // Inside the ring: below its northern point, or left of its eastern one.
                         textOffset(
                             Expression.match(
                                 Expression.get(RING_LABEL_ANCHOR),
-                                Expression.literal("right"),
-                                Expression.literal(arrayOf(-.5f, 0f)),
-                                Expression.literal(arrayOf(0f, .4f))
+                                Expression.literal("left"),
+                                Expression.literal(arrayOf(.4f, 0f)),
+                                Expression.literal(arrayOf(0f, .3f))
                             )
                         )
                     )
@@ -943,12 +942,9 @@ private const val RIDE_STOPS = "ride-stops"
 private const val TRANSFERS = "transfers"
 private const val WALK_RING_LABEL = "walk-ring-label"
 
-/**
- * Which edge of the ring's label sits on its point: "top" at the ring's northern point, so the label hangs inside below it; "right"
- * at its eastern point, so the label stands inside to the left of it.
- */
+/** Which side of its point the ring's label stands on: "top" hangs it below the ring, "left" puts it beside it. */
 private const val RING_LABEL_ANCHOR = "anchor"
-private const val WALK_RING_TEXT = "5 Min. zu Fuß"
+private const val WALK_RING_TEXT = "5 Min."
 
 /** About five minutes on foot. */
 internal const val WALK_RING_METERS = 400.0
@@ -996,8 +992,7 @@ internal fun showStops(
     style.getLayer("stops")?.setProperties(visibility(if (startMap) Property.VISIBLE else Property.NONE), textSize(nameSize))
     // Dots only where no H stands: beyond the ring, and on the start map below zoom 16.
     style.getLayer("stops-dot")?.maxZoom = if (startMap) START_STOP_DOT_MAX_ZOOM else MAP_MAX_ZOOM
-    // The label stands inside the ring, below its northern point; where the ring is cut off above and below, left of its eastern
-    // one, so the screen's edge never cuts it.
+    // The label hangs below the ring's southern point; where the ring is cut off above and below, it stands beside its eastern one.
     val label = ringCenter?.let {
         if (labelSide) {
             Feature.fromGeometry(
@@ -1005,9 +1000,9 @@ internal fun showStops(
                     it.longitude + WALK_RING_METERS / metersPerDegreeLongitude(it.latitude),
                     it.latitude
                 )
-            ).apply { addStringProperty(RING_LABEL_ANCHOR, "right") }
+            ).apply { addStringProperty(RING_LABEL_ANCHOR, "left") }
         } else {
-            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude + WALK_RING_METERS / METERS_PER_DEGREE_LATITUDE)).apply {
+            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude - WALK_RING_METERS / METERS_PER_DEGREE_LATITUDE)).apply {
                 addStringProperty(RING_LABEL_ANCHOR, "top")
             }
         }

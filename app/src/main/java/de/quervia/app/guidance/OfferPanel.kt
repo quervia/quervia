@@ -30,15 +30,32 @@ import de.quervia.app.ui.inControl
 /**
  * The offer below the head, on the surface: its label, the offered ride with when it leaves and whether the way there is enough,
  * the facts in muted lines, what stays as planned, when to set off; "Andere" opens the others found below it ([othersOpen]),
- * and an offer next to a trip that still runs can be put aside with "Alte behalten".
+ * and an offer next to a trip that still runs can be put aside with "Alte behalten". [compact]: across where the offer would be
+ * cut short, the label joins the ride's line and the spacing tightens, so the whole offer stands above its buttons.
  */
 @Composable
-internal fun OfferPanel(offer: OfferView, othersOpen: Boolean, adopt: (TransitConnection) -> Unit, dismiss: () -> Unit) {
+internal fun OfferPanel(
+    offer: OfferView,
+    othersOpen: Boolean,
+    adopt: (TransitConnection) -> Unit,
+    dismiss: () -> Unit,
+    compact: Boolean = false
+) {
     val colors = Quervia.colors
     GuidanceBlock(Modifier.testTag("replanOffer")) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(offer.label, style = Quervia.type.label, color = colors.muted, modifier = Modifier.testTag("offerLabel"))
-            OfferDeparture(offer)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 3.dp)
+        ) {
+            if (compact) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OfferLabel(offer)
+                    OfferDeparture(offer)
+                }
+            } else {
+                OfferLabel(offer)
+                OfferDeparture(offer)
+            }
             offer.where?.let { Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerWhere")) }
             OfferCost(offer)
             offer.keep?.let { Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep")) }
@@ -51,6 +68,11 @@ internal fun OfferPanel(offer: OfferView, othersOpen: Boolean, adopt: (TransitCo
             }
         }
     }
+}
+
+@Composable
+private fun OfferLabel(offer: OfferView) {
+    Text(offer.label, style = Quervia.type.label, color = Quervia.colors.muted, modifier = Modifier.testTag("offerLabel"))
 }
 
 /** The offered ride's pill, when it leaves as the largest text, and the state at the right edge. */

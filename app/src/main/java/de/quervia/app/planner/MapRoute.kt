@@ -74,9 +74,18 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
         }
     }
     val boarding = nextBoarding(stage, gone)
-    val planned = routePills(planning = progress == null, current, boarding, gone)
+    val planned = withCalledOff(progress, replacement).routePills(planning = progress == null, current, boarding, gone)
     val pills = replacement?.let { replacedPills(planned, it, current, boarding) } ?: planned
     return MapRoute(drawn, pills, vehicle, stopLabels(stage, gone))
+}
+
+/**
+ * A ride the live data calls off keeps its timetable leg, and only the problem says it does not run: here it is cancelled. An
+ * offered [replacement] carries the broken ride's pill itself.
+ */
+private fun TransitConnection.withCalledOff(progress: TransitProgress?, replacement: Replacement?): TransitConnection {
+    val off = progress?.problem?.takeIf { it.certain && it.cancelled && replacement == null }?.leg ?: return this
+    return copy(legs = legs.mapIndexed { i, leg -> if (i == off) leg.copy(cancelled = true) else leg })
 }
 
 /** The leg a stage of the guidance is on; past the last one at the destination. */
@@ -89,8 +98,8 @@ private fun TransitConnection.legOf(stage: TransitStage) = when (stage) {
 
 /**
  * The pills on the route: in [planning] each running ride's, the first under the stop where it is boarded, each further one on
- * its own track. In the guidance only the cancelled pill on a cancelled ride ahead, and the pill of the ride boarded next
- * ([boarding]) under its stop, as what to do there; a ride out of reach since [gone] carries none.
+ * its own track. In the guidance only the cancelled pill on a cancelled ride ahead (by timetable or live), and the pill of the
+ * ride boarded next ([boarding]) under its stop, as what to do there; a ride out of reach since [gone] carries none.
  */
 private fun TransitConnection.routePills(planning: Boolean, current: Int, boarding: Int?, gone: Int?): List<RoutePill> {
     // In planning the pill of the first ride that runs stands where it is boarded.

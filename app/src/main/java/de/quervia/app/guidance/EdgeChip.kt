@@ -83,9 +83,13 @@ internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom
     var moved by remember { mutableIntStateOf(0) }
     DisposableEffect(map) {
         val listener = MapLibreMap.OnCameraMoveListener { moved++ }
+        val idle = MapLibreMap.OnCameraIdleListener { moved++ }
         map.addOnCameraMoveListener(listener)
-        map.addOnCameraIdleListener { moved++ }
-        onDispose { map.removeOnCameraMoveListener(listener) }
+        map.addOnCameraIdleListener(idle)
+        onDispose {
+            map.removeOnCameraMoveListener(listener)
+            map.removeOnCameraIdleListener(idle)
+        }
     }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current

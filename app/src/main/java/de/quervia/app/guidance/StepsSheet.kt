@@ -34,7 +34,6 @@ import de.quervia.app.ui.windowSize
 @Composable
 internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
     val colors = Quervia.colors
-    val density = LocalDensity.current
     val navigation = guidance.navigation
     val connection = navigation.connection
     val foot = guidance.guide.foot

@@ -35,8 +35,10 @@ internal data class RailStop(
  */
 internal fun TransitStage.Ride.vehicleShare(now: Instant): Float {
     val k = nextStop.coerceIn(0, ride.stops.size)
-    val left = if (k == 0) ride.departure else ride.stops[k - 1].arrival
-    val next = ride.stops.getOrNull(k)?.arrival ?: arrival
+    // The stops keep their planned times; the ride runs as late as the live arrival at the exit says.
+    val late = Duration.between(ride.arrival, arrival).seconds
+    val left = (if (k == 0) ride.departure else ride.stops[k - 1].arrival).plusSeconds(late)
+    val next = ride.stops.getOrNull(k)?.arrival?.plusSeconds(late) ?: arrival
     val span = Duration.between(left, next).seconds
     if (span <= 0) return 1f
     return (Duration.between(left, now).seconds.toFloat() / span).coerceIn(0f, 1f)
@@ -54,8 +56,11 @@ internal fun railPaint(stage: TransitStage.Ride, now: Instant): RailPaint {
     return RailPaint(rail, colors.ridden, colors.surface, stage.vehicleShare(now))
 }
 
-/** Where a stop stands towards the vehicle: the one passed last, the next after it, or neither. */
-internal enum class Behind { NONE, PASSED, NEXT }
+/**
+ * Where a stop stands towards the vehicle: the one passed last, the next after it, or neither; [ALONE] is the next stop where
+ * the one passed was left out for room, so the whole way to it lies in its part.
+ */
+internal enum class Behind { NONE, PASSED, NEXT, ALONE }
 
 /** One stop of the rail as drawn: the rail into it and onwards (dotted over stops left out), and its place towards the vehicle. */
 internal class RailNode(
@@ -68,18 +73,20 @@ internal class RailNode(
 )
 
 /** The vehicle stands in the half of the rail of the passed stop until halfway, then in that of the next. */
-internal fun RailNode.holdsVehicle(share: Float) = behind == Behind.PASSED && share < HALF || behind == Behind.NEXT && share >= HALF
+internal fun RailNode.holdsVehicle(share: Float) =
+    behind == Behind.ALONE || behind == Behind.PASSED && share < HALF || behind == Behind.NEXT && share >= HALF
 
 /** The nodes of [stops] in their order; the first is the passed stop where [passedFirst], the vehicle between it and the next. */
 internal fun railNodes(stops: List<RailStop>, passedFirst: Boolean, dotted: Boolean): List<RailNode> = stops.mapIndexed { i, stop ->
     RailNode(
         stop,
-        into = i > 0,
+        // Without the stop passed the rail still comes in from where the vehicle is.
+        into = i > 0 || !passedFirst,
         onwards = i < stops.lastIndex,
         dottedInto = dotted && stop.exit,
         dottedOnwards = dotted && stops.getOrNull(i + 1)?.exit == true,
         behind = when {
-            !passedFirst -> Behind.NONE
+            !passedFirst -> if (i == 0) Behind.ALONE else Behind.NONE
             i == 0 -> Behind.PASSED
             i == 1 -> Behind.NEXT
             else -> Behind.NONE
@@ -104,6 +111,7 @@ internal fun DrawScope.drawRailNode(node: RailNode, paint: RailPaint, vertical: 
     val (from, reach) = when (node.behind) {
         Behind.PASSED -> mid to mid + mid * minOf(1f, paint.share * 2)
         Behind.NEXT -> 0f to mid * maxOf(0f, paint.share * 2 - 1)
+        Behind.ALONE -> 0f to mid * paint.share
         Behind.NONE -> 0f to 0f
     }
     if (reach > from) drawLine(paint.ridden, at(from), at(reach), bar)

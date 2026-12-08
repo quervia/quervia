@@ -86,6 +86,17 @@ class DepartureStripTest {
         assertEquals(1f, ride.vehicleShare(at(17, 12)), .001f)
         // Before the first stop it counts from the departure (17:03 to Gottesweg at 17:06).
         assertEquals(.5f, TransitStage.Ride(1, tram12, 4, at(17, 22)).vehicleShare(at(17, 4, 30)), .001f)
+        // Five minutes late at the exit: the stops between come five minutes late too.
+        assertEquals(.5f, TransitStage.Ride(1, tram12, 3, at(17, 27)).vehicleShare(at(17, 13)), .001f)
+    }
+
+    @Test fun withoutThePassedStopTheRailComesInFromTheVehicle() {
+        val stops = listOf(RailStop("Rudolfplatz", null, passed = false, exit = false), RailStop("Ebertplatz", null, false, true))
+        val nodes = railNodes(stops, passedFirst = false, dotted = false)
+        assertEquals(listOf(Behind.ALONE, Behind.NONE), nodes.map { it.behind })
+        assertTrue(nodes.first().into)
+        assertTrue(nodes.first().holdsVehicle(0f))
+        assertFalse(nodes.last().holdsVehicle(1f))
     }
 
     @Test fun theLastRideNamesTheEndOfTheTrip() {

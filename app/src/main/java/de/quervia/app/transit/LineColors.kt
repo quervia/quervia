@@ -16,6 +16,16 @@ internal data class LineColors(val background: Int, val content: Int) {
      * design only a nearly black one (below 1.5:1 to its surface), so the colours of the vehicle types stay without one.
      */
     fun edged(dark: Boolean) = if (dark) contrast(background, DARK_SURFACE) < DARK_EDGE_BELOW else contrast(background, WHITE) < EDGE_BELOW
+
+    /**
+     * The line colour as the surface of a head. In the dark design it is mixed a quarter toward black, so a full surface of it does
+     * not glare at night, and its text is chosen anew to keep 4.5:1; pills, band and map keep the full colour.
+     */
+    fun asHead(dark: Boolean): LineColors {
+        if (!dark) return this
+        val darker = mix(background.asColor(), Color.Black, HEAD_DARKEN).toArgb() and RGB_MASK
+        return LineColors(darker, content.takeIf { contrast(it, darker) >= TEXT_CONTRAST } ?: readableOn(darker))
+    }
 }
 
 /** The colour of the operator's timetable data where it has one, else that of the vehicle type; the text on it always readable. */
@@ -81,6 +91,7 @@ private const val BLACK = 0x000000
 /** The ink of the light design, also on line colours in the dark one. */
 private const val INK = 0x111418
 private const val TEXT_CONTRAST = 4.5
+private const val HEAD_DARKEN = .25f
 
 /** Below this a line colour is hard to tell from white ground (WCAG's 3:1 for shapes). */
 private const val EDGE_BELOW = 3.0

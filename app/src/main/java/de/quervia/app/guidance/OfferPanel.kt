@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LineState
@@ -110,6 +111,7 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
         side = "Andere",
         sideTag = "otherOffers",
         sideEnabled = offer.others.isNotEmpty(),
+        sideState = if (layout.othersOpen) "offen" else "zu",
         onSide = { layout.othersOpen = !layout.othersOpen }
     )
 }
@@ -136,6 +138,7 @@ private fun ThumbButtons(
     side: String,
     sideTag: String,
     sideEnabled: Boolean,
+    sideState: String? = null,
     onSide: () -> Unit
 ) {
     val colors = Quervia.colors
@@ -155,6 +158,7 @@ private fun ThumbButtons(
             shape = RoundedCornerShape(28.dp),
             border = BorderStroke(1.dp, colors.control),
             modifier = Modifier.heightIn(min = 56.dp).testTag(sideTag)
+                .then(if (sideState != null) Modifier.semantics { stateDescription = sideState } else Modifier)
         ) { Text(side, style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1) }
     }
 }

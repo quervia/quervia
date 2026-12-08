@@ -45,7 +45,6 @@ import de.quervia.app.transit.PillGround
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
-import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
 import de.quervia.app.ui.Quervia
@@ -114,9 +113,6 @@ internal const val NBSP = '\u00A0'
 
 /** "Gleis 1" that never breaks within. */
 internal fun platformLabel(platform: String) = "Gleis$NBSP$platform"
-
-/** [delayLabel] that never breaks within, as "+1 Min." beside a departure. */
-internal fun delayText(seconds: Long) = delayLabel(seconds)?.replace(' ', NBSP)
 
 /** A delay in words, "5 Min. später" (or "früher"), never "+5 Min."; null when it rounds to no minute. */
 internal fun laterText(seconds: Long): String? {

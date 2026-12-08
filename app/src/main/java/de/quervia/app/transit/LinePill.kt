@@ -9,19 +9,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -30,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
 
-/** What a line's pill says about its ride besides the line, and how TalkBack says it where outline, dash or slash show it. */
+/** What a line's pill says about its ride besides the line, and how TalkBack says it where outline, dash or strike show it. */
 internal enum class LineState(val spoken: String?) {
     /** A ride of your trip that is still ahead or running: the only state in line colour. */
     AHEAD(null),
@@ -56,7 +53,7 @@ internal enum class PillGround { SURFACE, BANNER, LINE }
 
 /**
  * How a pill is drawn: [fill] and [outline] (none where null), the [outline] [dashed] for an offer, the [number] in its colour and,
- * for a cancelled ride, a [slash] behind it with the number kept clear of it by a [halo] in the colour of the ground.
+ * for a cancelled ride, a [strike] over the number.
  */
 internal data class PillLook(
     val fill: Color?,
@@ -64,8 +61,7 @@ internal data class PillLook(
     val outlineWidth: Dp,
     val dashed: Boolean,
     val number: Color,
-    val slash: Color?,
-    val halo: Color?
+    val strike: Color?
 )
 
 /** The state a ride's own data gives it, before the guidance knows where the rider is. */
@@ -78,17 +74,16 @@ internal fun TransitLeg.goneState() = if (cancelled) LineState.CANCELLED else Li
 internal fun pillLook(colors: LineColors, state: LineState, palette: Palette, ground: PillGround = PillGround.SURFACE): PillLook =
     when (state) {
         LineState.AHEAD -> aheadLook(colors, palette, ground)
-        LineState.BEHIND -> PillLook(palette.edge, null, 0.dp, false, palette.text, null, null)
+        LineState.BEHIND -> PillLook(palette.edge, null, 0.dp, false, palette.text, null)
         LineState.OFFERED -> PillLook(
             mix(palette.surface, colors.background.asColor(), if (palette.dark) OFFER_TINT_DARK else OFFER_TINT_LIGHT),
             offerOutline(colors.background, palette),
             OFFER_OUTLINE,
             dashed = true,
             number = palette.text,
-            slash = null,
-            halo = null
+            strike = null
         )
-        LineState.LOST, LineState.CANCELLED, LineState.NEUTRAL -> outlinedLook(colors, state, palette, ground)
+        LineState.LOST, LineState.CANCELLED, LineState.NEUTRAL -> outlinedLook(state, palette, ground)
     }
 
 private fun aheadLook(colors: LineColors, palette: Palette, ground: PillGround): PillLook {
@@ -96,28 +91,22 @@ private fun aheadLook(colors: LineColors, palette: Palette, ground: PillGround):
     val content = colors.content.asColor()
     return when (ground) {
         // In the head of its own colour the colours swap, so the pill stands out from the head.
-        PillGround.LINE -> PillLook(content, null, 0.dp, false, line, null, null)
-        PillGround.BANNER -> PillLook(line, null, 0.dp, false, content, null, null)
-        PillGround.SURFACE -> PillLook(line, palette.edge.takeIf { colors.edged(palette.dark) }, EDGE, false, content, null, null)
+        PillGround.LINE -> PillLook(content, null, 0.dp, false, line, null)
+        PillGround.BANNER -> PillLook(line, null, 0.dp, false, content, null)
+        PillGround.SURFACE -> PillLook(line, palette.edge.takeIf { colors.edged(palette.dark) }, EDGE, false, content, null)
     }
 }
 
 /** Lost, cancelled and neutral: no fill, an outline; on a dark head a light outline and a white number. */
-private fun outlinedLook(colors: LineColors, state: LineState, palette: Palette, ground: PillGround): PillLook {
+private fun outlinedLook(state: LineState, palette: Palette, ground: PillGround): PillLook {
     val onDark = ground != PillGround.SURFACE
     val number = when {
         onDark -> Color.White
         state == LineState.LOST -> palette.muted
         else -> palette.text
     }
-    val look = PillLook(null, if (onDark) palette.onBannerOutline else palette.control, OUTLINE, false, number, null, null)
-    if (state != LineState.CANCELLED) return look
-    val groundColor = when (ground) {
-        PillGround.SURFACE -> palette.surface
-        PillGround.BANNER -> palette.banner
-        PillGround.LINE -> colors.background.asColor()
-    }
-    return look.copy(slash = number, halo = groundColor)
+    val look = PillLook(null, if (onDark) palette.onBannerOutline else palette.control, OUTLINE, false, number, null)
+    return if (state == LineState.CANCELLED) look.copy(strike = number) else look
 }
 
 /** What TalkBack says for a pill: the line, and its state where the look carries one. */
@@ -139,7 +128,7 @@ internal fun LinePill(
         val look = if (state == LineState.BEHIND) {
             pillLook(leg.lineColors(), LineState.BEHIND, palette)
         } else {
-            PillLook(palette.text, null, 0.dp, false, palette.surface, null, null)
+            PillLook(palette.text, null, 0.dp, false, palette.surface, null)
         }
         Pill("Rad", look, null, modifier)
     } else {
@@ -150,34 +139,17 @@ internal fun LinePill(
 /** A pill of [look] with [label]; the tag lets tests read its colours. [spoken] replaces the bare number for TalkBack. */
 @Composable
 internal fun Pill(label: String, look: PillLook, spoken: String?, modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
     PillFrame(look, modifier.testTag("lineBadge")) {
-        val style = Quervia.type.lineNumber
         val described = if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier
-        Box(contentAlignment = Alignment.Center) {
-            look.halo?.let { halo ->
-                // Drawn under the number, so the slash behind it never cuts through the digits.
-                val stroke = Stroke(width = with(density) { HALO.toPx() }, join = StrokeJoin.Round)
-                Text(
-                    label,
-                    color = halo,
-                    style = style.copy(drawStyle = stroke),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.clearAndSetSemantics {}
-                )
-            }
-            Text(
-                label,
-                color = look.number,
-                style = style,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Clip,
-                modifier = described
-            )
-        }
+        Text(
+            label,
+            color = look.number,
+            style = Quervia.type.lineNumber,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Clip,
+            modifier = described
+        )
     }
 }
 
@@ -186,6 +158,15 @@ internal fun Pill(label: String, look: PillLook, spoken: String?, modifier: Modi
 internal fun PillFrame(look: PillLook, modifier: Modifier, content: @Composable () -> Unit) {
     Box(
         modifier.heightIn(min = 22.dp).widthIn(min = MIN_WIDTH).drawBehind { drawPill(look) }
+            .drawWithContent {
+                drawContent()
+                // Level over the number, from just inside one end of the pill to the other: drawn, not a text decoration,
+                // so it sits alike for every label and never leaves the pill.
+                look.strike?.let {
+                    val inset = STRIKE_INSET.toPx()
+                    drawLine(it, Offset(inset, center.y), Offset(size.width - inset, center.y), STRIKE_WIDTH.toPx(), StrokeCap.Round)
+                }
+            }
             .padding(horizontal = 8.dp, vertical = 1.dp),
         contentAlignment = Alignment.Center
     ) { content() }
@@ -205,19 +186,6 @@ private fun DrawScope.drawPill(look: PillLook) {
             style = Stroke(width, pathEffect = dash)
         )
     }
-    look.slash?.let { color ->
-        val half = SLASH.toPx() / 2
-        // Anticlockwise, so the slash rises to the right, and past both ends of the pill.
-        rotate(-SLASH_DEGREES, center) {
-            drawLine(
-                color,
-                Offset(center.x - half, center.y),
-                Offset(center.x + half, center.y),
-                SLASH_WIDTH.toPx(),
-                StrokeCap.Round
-            )
-        }
-    }
 }
 
 private val MIN_WIDTH = 30.dp
@@ -226,9 +194,7 @@ private val OUTLINE = 1.5.dp
 private val OFFER_OUTLINE = 2.dp
 private val DASH = 4.dp
 private val GAP = 3.dp
-private val HALO = 3.dp
-private val SLASH = 46.dp
-private val SLASH_WIDTH = 2.dp
-private const val SLASH_DEGREES = 24f
+private val STRIKE_INSET = 5.dp
+private val STRIKE_WIDTH = 1.5.dp
 private const val OFFER_TINT_LIGHT = .16f
 private const val OFFER_TINT_DARK = .07f

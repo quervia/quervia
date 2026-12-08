@@ -51,10 +51,12 @@ internal fun FootBar(guidance: GuidanceScreen, band: Boolean) {
         Column(Modifier.padding(start = guidance.startInset())) {
             if (!layout.timelineOpen) HorizontalDivider(color = colors.line)
             // The decision on an offer stands at the thumb, above the band.
-            when (val message = guidance.guide.message) {
-                is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
-                is GuidanceMessage.Stranded -> StrandedButtons(guidance)
-                else -> Unit
+            Column(Modifier.onSizeChanged { layout.buttons = it.height }) {
+                when (val message = guidance.guide.message) {
+                    is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
+                    is GuidanceMessage.Stranded -> StrandedButtons(guidance)
+                    else -> Unit
+                }
             }
             if (connection != null && transit != null && band) FootBand(guidance, connection, transit)
             FootRow(guidance)

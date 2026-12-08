@@ -1,94 +1,96 @@
 # Google Play
 
-Stand 30.11.2026, für [#85](https://github.com/SpLinD/open-maps/issues/85). Quervia kommt über Google Play an Tester und später an alle. Die APK auf [quervia.de/app](https://quervia.de/app) bleibt daneben bestehen ([release.md](release.md)). Beide sind mit demselben Schlüssel signiert, deshalb aktualisiert Play eine APK von quervia.de und umgekehrt, ohne Deinstallieren.
+As of 30.11.2026. Quervia reaches testers through Google Play, and later everyone. The APK on [quervia.de/app](https://quervia.de/app) stays alongside ([release.md](release.md)). Both are signed with the same key, so Play updates an APK from quervia.de and vice versa without uninstalling.
 
-**Zuständig:** Niels hat das Entwicklerkonto (privat) und macht alles in der Play Console: Formulare, Hochladen, Tester, Veröffentlichen. Agenten bereiten im Repo vor: App-Bundle, Datenschutzerklärung, Texte, Bilder, Antworten für die Formulare. Kontoeinstellungen, Zahlungen und jede Veröffentlichung macht Niels selbst.
+**Who does what:** Niels holds the developer account (personal) and does everything in the Play Console: forms, uploads, testers, publishing. Agents prepare in the repository: app bundle, privacy policy, texts, images, answers for the forms. Account settings, payments and every publication are Niels' own.
 
-## Ablauf
+Field names below are the Play Console's German labels.
 
-1. **Interner Test** (bis 100 Tester, ohne Prüfung durch Google, sofort verfügbar): App anlegen, erstes Bundle mit unserem Signaturschlüssel hochladen, auf einem eigenen Handy über Play installieren und prüfen, dass sie die APK von quervia.de ersetzt, ohne die gespeicherten Ziele zu verlieren.
-2. **Geschlossener Test**: Für neue private Konten verlangt Google vor dem Produktionszugang einen geschlossenen Test mit **mindestens 12 Testern, die 14 Tage am Stück** angemeldet bleiben ([Play-Hilfe](https://support.google.com/googleplay/android-developer/answer/14151465)). Dafür braucht jeder Tester ein Google-Konto, dessen E-Mail-Adresse in die Testerliste kommt. Der geschlossene Test wird von Google geprüft, dafür müssen Store-Eintrag und alle Formulare unter „App-Inhalte“ fertig sein.
-3. **Produktion**: Nach den 14 Tagen in der Console den Produktionszugang beantragen (Fragen zum Test beantworten), dann veröffentlichen.
+## Process
 
-**Stand 2.12.2026:** App angelegt, Signaturschlüssel auf unseren gewechselt, 0.2.1 im internen Test. Die erste Prüfung für den geschlossenen Test lehnte Google wegen fehlender offizieller Datenquellen in der Beschreibung ab; neue Beschreibung unten, danach erneut einreichen.
+1. **Internal test** (up to 100 testers, no review by Google, available at once): create the app, upload the first bundle with our signing key, install it via Play on one of our own phones and check that it replaces the APK from quervia.de without losing the saved places.
+2. **Closed test**: for new personal accounts Google requires, before production access, a closed test with **at least 12 testers who stay opted in for 14 days in a row** ([Play help](https://support.google.com/googleplay/android-developer/answer/14151465)). Each tester needs a Google account whose e-mail address goes on the tester list. Google reviews the closed test, so the store listing and every form under „App-Inhalte“ must be complete.
+3. **Production**: after the 14 days, apply for production access in the console (answer the questions about the test), then publish.
 
-## App anlegen
+**As of 2.12.2026:** app created, signing key switched to ours, 0.2.1 in internal test. Google rejected the first review for the closed test because the description lacked official data sources; new description below, then resubmit.
+
+## Create the app
 
 „App erstellen“:
 
-| Feld | Antwort |
+| Field | Answer |
 | --- | --- |
 | App-Name | `Quervia` |
 | Standardsprache | Deutsch (Deutschland) – de-DE |
 | App oder Spiel | App |
-| Kostenlos oder kostenpflichtig | Kostenlos (lässt sich später nicht mehr ändern; Quervia ist kostenlos, nur Spenden) |
-| Erklärungen | beide bestätigen |
+| Kostenlos oder kostenpflichtig | Kostenlos (cannot be changed later; Quervia is free, donations only) |
+| Erklärungen | confirm both |
 
-## App-Inhalte (Dashboard „App einrichten“)
+## App content (dashboard „App einrichten“)
 
-| Formular | Antwort |
+| Form | Answer |
 | --- | --- |
-| Datenschutzerklärung | `https://quervia.de/datenschutz` (ohne Website-Passwort erreichbar, `web/datenschutz.html`) |
-| App-Zugriff | Alle Funktionen sind ohne besonderen Zugang verfügbar (kein Konto, kein Login) |
-| Anzeigen | Nein, die App enthält keine Werbung |
-| Inhaltseinstufung | E-Mail-Adresse angeben, Kategorie „Alle anderen App-Typen“, alle Fragen Nein: keine Gewalt, keine sexuellen Inhalte, keine Drogen, kein Glücksspiel, keine Kommunikation oder Inhalte zwischen Nutzern, kein Teilen des Standorts mit anderen Nutzern, keine digitalen Käufe, kein uneingeschränkter Internetzugang in der App (Websites von Orten öffnen im Browser). Ergebnis: USK ab 0 / PEGI 3 |
-| Zielgruppe | 13–15, 16–17, 18 und älter. „Könnte die App Kinder ansprechen?“ Nein. Unter 13 nicht wählen, sonst gilt das Familienprogramm |
-| Nachrichten-App | Nein |
-| Behörden-App | Nein |
-| Finanzfunktionen | Keine |
-| Gesundheit | Keine Gesundheitsfunktionen |
-| Werbe-ID | Nein, die App nutzt keine Werbe-ID (keine Google-Dienste in der App) |
-| Berechtigungen für Dienste im Vordergrund | siehe unten |
-| Datensicherheit | siehe unten |
+| Datenschutzerklärung | `https://quervia.de/datenschutz` (reachable without the website password, `web/datenschutz.html`) |
+| App-Zugriff | All features are available without special access (no account, no login) |
+| Anzeigen | No, the app contains no ads |
+| Inhaltseinstufung | Give the e-mail address, category „Alle anderen App-Typen“, every question No: no violence, no sexual content, no drugs, no gambling, no communication or content between users, no sharing of location with other users, no digital purchases, no unrestricted internet access in the app (places' websites open in the browser). Result: USK 0 / PEGI 3 |
+| Zielgruppe | 13–15, 16–17, 18 and older. „Könnte die App Kinder ansprechen?“ No. Do not choose under 13, otherwise the Families programme applies |
+| Nachrichten-App | No |
+| Behörden-App | No |
+| Finanzfunktionen | None |
+| Gesundheit | No health features |
+| Werbe-ID | No, the app uses no advertising ID (no Google services in the app) |
+| Berechtigungen für Dienste im Vordergrund | see below |
+| Datensicherheit | see below |
 
-### Berechtigungen für Dienste im Vordergrund
+### Foreground service permissions
 
-Die App hat einen Vordergrunddienst vom Typ `location` (`NavigationService`, `FOREGROUND_SERVICE_LOCATION`). Play fragt dafür nach Zweck und Video.
+The app has a foreground service of type `location` (`NavigationService`, `FOREGROUND_SERVICE_LOCATION`). Play asks for purpose and a video.
 
-- **Typ:** Standort
-- **Anwendungsfall:** Navigation
-- **Beschreibung:** „Während einer vom Nutzer gestarteten Navigation (Fahrrad, Auto oder Begleitung einer ÖPNV-Verbindung) läuft ein Vordergrunddienst mit dauerhafter Benachrichtigung. Er liest die Position, damit Abbiegeansagen und Hinweise zum Aussteigen auch bei ausgeschaltetem Bildschirm oder in einer anderen App kommen. Er endet, wenn der Nutzer die Navigation beendet oder das Ziel erreicht. Die App fordert keine Standortberechtigung für den Hintergrund an.“
-- **Video:** kurze Aufnahme aus dem Emulator (Fahrradroute planen, Los, Benachrichtigung in der Leiste, Startbildschirm, die Navigation läuft als Live Update weiter), als „nicht gelistet“ auf YouTube oder als freigegebener Link. Liegt im Projektordner unter `google-play/fgs-navigation.mp4`.
+- **Type:** location
+- **Use case:** navigation
+- **Description** (entered in German): „Während einer vom Nutzer gestarteten Navigation (Fahrrad, Auto oder Begleitung einer ÖPNV-Verbindung) läuft ein Vordergrunddienst mit dauerhafter Benachrichtigung. Er liest die Position, damit Abbiegeansagen und Hinweise zum Aussteigen auch bei ausgeschaltetem Bildschirm oder in einer anderen App kommen. Er endet, wenn der Nutzer die Navigation beendet oder das Ziel erreicht. Die App fordert keine Standortberechtigung für den Hintergrund an.“
+- **Video:** a short recording from the emulator (plan a bike route, „Los“, notification in the shade, home screen, navigation keeps running as a Live Update), as "unlisted" on YouTube or as a shared link. Kept in the project folder as `google-play/fgs-navigation.mp4`.
 
-Die Standortberechtigung im Hintergrund fordert die App nie an (`ACCESS_BACKGROUND_LOCATION` ist im Manifest entfernt), deshalb gibt es kein Formular dafür.
+The app never requests background location (`ACCESS_BACKGROUND_LOCATION` is removed from the manifest), so there is no form for it.
 
-### Datensicherheit
+### Data safety
 
-Grundlage: [operations-privacy.md](operations-privacy.md) und die Datenschutzerklärung. Play zählt alles als „erhoben“, was das Gerät verlässt, auch wenn der Server es nicht speichert; dafür gibt es die Angabe „wird nur kurzzeitig verarbeitet“.
+Basis: [operations-privacy.md](operations-privacy.md) and the privacy policy. Play counts everything that leaves the device as "collected", even if the server does not store it; for that there is the option "processed ephemerally".
 
-| Frage | Antwort |
+| Question | Answer |
 | --- | --- |
-| Erhebt oder teilt die App Nutzerdaten der geforderten Typen? | Ja |
-| Werden alle Nutzerdaten bei der Übertragung verschlüsselt? | Ja (nur HTTPS, `usesCleartextTraffic=false`) |
-| Kontoerstellung | Die App erlaubt keine Konten |
-| Können Nutzer das Löschen ihrer Daten beantragen? | Nein; der Server speichert nichts, auf dem Gerät löscht man selbst (Erklärung steht in der Datenschutzerklärung) |
+| Does the app collect or share user data of the required types? | Yes |
+| Is all user data encrypted in transit? | Yes (HTTPS only, `usesCleartextTraffic=false`) |
+| Account creation | The app does not allow accounts |
+| Can users request that their data be deleted? | No; the server stores nothing, on the device users delete it themselves (explained in the privacy policy) |
 
-Datentypen, jeweils **erhoben: ja, geteilt: nein, nur kurzzeitig verarbeitet: ja, optional** (die App ist ohne nutzbar), **Zweck: App-Funktionen**:
+Data types, each **collected: yes, shared: no, processed ephemerally: yes, optional** (the app is usable without), **purpose: app functionality**:
 
-| Kategorie | Datentyp | Wofür |
+| Category | Data type | What for |
 | --- | --- | --- |
-| Standort | Genauer Standort | Start einer Route, Neuberechnung unterwegs |
-| Standort | Ungefährer Standort | dasselbe, wenn nur der ungefähre Standort freigegeben ist |
-| App-Aktivitäten | Suchverlauf in der App | Suchtext an den eigenen Server, Bezugspunkt auf etwa 1 km gerundet |
+| Location | Precise location | Start of a route, recalculation on the way |
+| Location | Approximate location | the same, when only approximate location is granted |
+| App activity | In-app search history | Search text to our own server, reference point rounded to about 1 km |
 
-Nicht angeben: Absturzberichte und Diagnosedaten (die App sendet keine), Geräte-IDs, persönliche Angaben, Kontakte, Fotos. Was Android Auto oder Google Play selbst erheben, gehört nicht in Quervias Formular.
+Do not declare: crash logs and diagnostics (the app sends none), device IDs, personal info, contacts, photos. What Android Auto or Google Play collect themselves does not belong in Quervia's form.
 
-## Store-Eintrag
+## Store listing
 
-| Feld | Text |
+| Field | Text |
 | --- | --- |
 | App-Name (max. 30) | Quervia |
 | Kurzbeschreibung (max. 80) | Fahrrad-, Auto- und ÖPNV-Routen für ganz Deutschland. Ohne Werbung, ohne Konto. |
 | Kategorie | Karten & Navigation |
-| E-Mail-Adresse | Kontaktadresse aus der Datenschutzerklärung (öffentlich sichtbar) |
-| Website | leer lassen, bis quervia.de ohne Passwort erreichbar ist (#127) |
+| E-Mail-Adresse | contact address from the privacy policy (publicly visible) |
+| Website | leave empty until quervia.de is reachable without a password |
 | Datenschutzerklärung | `https://quervia.de/datenschutz` |
 
-**Vollständige Beschreibung** (max. 4000 Zeichen):
+**Full description** (max. 4000 characters, German):
 
-Android Auto erst erwähnen, wenn es in der Console freigeschaltet und von Google geprüft ist (siehe „Später“); vorher zeigt Android Auto die App aus Play nicht.
+Mention Android Auto only once it is enabled in the console and reviewed by Google (see "Later"); before that Android Auto does not show the app from Play.
 
-Der Hinweis und der Abschnitt „Quellen der Daten“ bleiben drin (Hinweis oben; Niels hätte ihn lieber unten, weil er Nutzer nicht interessiert, und will ihn nach der Freigabe evtl. verschieben. Jede Änderung der Beschreibung prüft Google erneut): Am 2.12.2026 lehnte Google die App nach der Richtlinie „Irreführende Behauptungen“ ab („Source Link is Not from Official Entity“). Fahrpläne zählen für Google als Behördeninformationen; die Beschreibung muss deshalb die offiziellen Quellen mit funktionierenden Links nennen und gut sichtbar sagen, dass Quervia keine staatliche Stelle vertritt. Die bloße Angabe „Fahrplandaten von gtfs.de“ reichte nicht. Seit dem 5.12.2026 kommen Regional- und Nahverkehr direkt von DELFI e.V.: der Fahrplan als GTFS von opendata-oepnv.de (CC BY 4.0), die Echtzeit über Abos der Mobilithek (GTFS-RT und SIRI ET, CC BY-SA). Der Fernverkehr der DB kommt weiter von gtfs.de (CC BY 4.0, Echtzeit CC BY-SA 4.0), weil DELFI dafür keine Echtzeit hat. Call a Bike holt `rental-fetch` von MobiData BW (NVBW), nextbike direkt von nextbike ([operations-privacy.md](operations-privacy.md)). Kommt eine neue Datenquelle dazu, gehört sie in diese Liste.
+The notice and the section „Quellen der Daten“ stay in (notice at the top; Niels would prefer it at the bottom because users do not care, and may move it after approval. Google reviews every change of the description again): on 2.12.2026 Google rejected the app under the "Misleading Claims" policy ("Source Link is Not from Official Entity"). For Google, timetables count as government information; the description must therefore name the official sources with working links and say clearly that Quervia does not represent a government body. Just "timetable data from gtfs.de" was not enough. Since 5.12.2026 regional and local transport come directly from DELFI e.V.: the timetable as GTFS from opendata-oepnv.de (CC BY 4.0), real time via Mobilithek subscriptions (GTFS-RT and SIRI ET, CC BY-SA). DB long-distance trains still come from gtfs.de (CC BY 4.0, real time CC BY-SA 4.0), because DELFI has no real time for them. `rental-fetch` gets Call a Bike from MobiData BW (NVBW) and nextbike directly from nextbike ([operations-privacy.md](operations-privacy.md)). When a new data source is added, it belongs in this list.
 
 ```text
 Quervia plant Routen mit dem Fahrrad, dem Auto und mit Bus und Bahn in ganz Deutschland und begleitet dich unterwegs mit Ansagen. Die App spricht nur mit unserem eigenen Server: ohne Werbung, ohne Konto, ohne Tracking und ohne Google-Dienste.
@@ -123,43 +125,43 @@ Quellen der Daten
 Quervia ist kostenlos und werbefrei. Es ist noch früh: Wenn etwas nicht klappt, freuen wir uns über eine Nachricht.
 ```
 
-**Grafiken** (Dateien im Projektordner unter `google-play/`, nicht im Repo):
+**Graphics** (files in the project folder under `google-play/`, not in the repository):
 
-| Grafik | Vorgabe | Datei |
+| Graphic | Requirement | File |
 | --- | --- | --- |
-| App-Symbol | 512 × 512 PNG, 32 Bit, max. 1 MB | `icon-512.png` (Logo aus [brand/LEITFADEN.md](brand/LEITFADEN.md), ohne eigene Rundung; Play rundet selbst) |
-| Vorstellungsgrafik | 1024 × 500 PNG oder JPEG, ohne Transparenz | `feature-1024x500.png` (weißes Logo quer auf Quervia-Grün `#1F6B4A`, darunter die Kurzbeschreibung) |
-| Screenshots Smartphone | 2 bis 8, Seitenverhältnis bis 2:1, je Seite 320 bis 3840 px | `screenshot-*.png` aus dem Emulator, ohne echten Standort |
+| App icon | 512 × 512 PNG, 32 bit, max. 1 MB | `icon-512.png` (logo from [brand/GUIDELINES.md](brand/GUIDELINES.md), without own rounding; Play rounds itself) |
+| Feature graphic | 1024 × 500 PNG or JPEG, no transparency | `feature-1024x500.png` (white horizontal logo on Quervia green `#1F6B4A`, the short description below) |
+| Phone screenshots | 2 to 8, aspect ratio up to 2:1, 320 to 3840 px per side | `screenshot-*.png` from the emulator, without a real location |
 
-## App-Signatur (einmalig)
+## App signing (once)
 
-**Nicht umkehrbar, sobald die App im offenen Test oder in Produktion ist.** Neue Apps bekommen beim Anlegen automatisch einen von Google erzeugten App-Signaturschlüssel ([Play-Hilfe](https://support.google.com/googleplay/android-developer/answer/9842756)). Wir ersetzen ihn durch unseren Release-Schlüssel, sonst passen Play-Updates nicht auf die APKs von quervia.de, und die App-Links (`web/public/.well-known/assetlinks.json`) bräuchten einen zweiten Fingerabdruck. Erledigt am 30.11.2026.
+**Irreversible once the app is in open testing or production.** New apps automatically get an app signing key generated by Google when created ([Play help](https://support.google.com/googleplay/android-developer/answer/9842756)). We replace it with our release key, otherwise Play updates would not fit the APKs from quervia.de, and the app links (`web/public/.well-known/assetlinks.json`) would need a second fingerprint. Done on 30.11.2026.
 
-1. **Mit Play geschützt → Play Store-Schutz → Play App-Signatur verwalten → Schlüssel ändern** → eine Kopie des eigenen App-Signaturschlüssels bereitstellen. Dort das **PEPK-Tool** (`pepk.jar`) und den **Verschlüsselungsschlüssel** (`encryption_public_key.pem`) nach `~/Downloads` laden.
-2. Im Terminal auf dem Mac. PEPK fragt zweimal nach einem Passwort; bei unserem PKCS12-Keystore ist beides das `storePassword` aus `~/.quervia-release/keystore.properties`:
+1. **Mit Play geschützt → Play Store-Schutz → Play App-Signatur verwalten → Schlüssel ändern** → provide a copy of our own app signing key. Download the **PEPK tool** (`pepk.jar`) and the **encryption key** (`encryption_public_key.pem`) there into `~/Downloads`.
+2. In a terminal on the release machine. PEPK asks twice for a password; with our PKCS12 keystore both are the `storePassword` from `~/.quervia-release/keystore.properties`:
    ```sh
    java -jar ~/Downloads/pepk.jar --keystore="$HOME/.quervia-release/quervia-release.jks" --alias=quervia \
      --output="$HOME/.quervia-release/play-signing-key.zip" --include-cert --rsa-aes-encryption \
      --encryption-key-path="$HOME/Downloads/encryption_public_key.pem"
    ```
-3. `play-signing-key.zip` hochladen. Einen eigenen Upload-Schlüssel laden wir nicht hoch: Derselbe Schlüssel ist dann auch Upload-Schlüssel. Ein getrennter Upload-Schlüssel brächte hier keine Sicherheit, weil der Signaturschlüssel für die APKs von quervia.de ohnehin auf dem Mac liegt.
-4. Danach die ZIP-Datei löschen (`rm ~/.quervia-release/play-signing-key.zip`).
-5. Prüfen: Auf derselben Seite muss der SHA-256-Fingerabdruck des **App-Signaturschlüssels** gleich `app/release-cert.sha256` sein.
+3. Upload `play-signing-key.zip`. We do not upload a separate upload key: the same key is then also the upload key. A separate upload key would add no security here, because the signing key for the APKs from quervia.de is on the release machine anyway.
+4. Then delete the ZIP file (`rm ~/.quervia-release/play-signing-key.zip`).
+5. Check: on the same page the SHA-256 fingerprint of the **app signing key** must equal `app/release-cert.sha256`.
 
-Am besten vor dem ersten Upload. Ein Bundle, das vorher hochgeladen wurde, signiert Google mit seinem eigenen Schlüssel; Version 0.2.0 ist so im internen Test gelandet, deshalb kam 0.2.1 hinterher.
+Best done before the first upload. Google signs a bundle uploaded before that with its own key; version 0.2.0 ended up in internal test that way, which is why 0.2.1 followed.
 
-## Jede Version
+## Every version
 
-1. Version wie in [release.md](release.md) hochzählen und bauen: `scripts/release-apk.sh` baut aus demselben Stand die APK für quervia.de und `dist/quervia-<versionName>.aab` für Play, beide mit dem Release-Schlüssel, und bricht ab, wenn `targetSdk` unter Plays Mindestwert liegt. Eine Version, ein `versionCode`, ein Tag für beide Wege.
-2. In der Console den Track wählen (intern, geschlossen, Produktion) → **Neuen Release erstellen** → `quervia-<versionName>.aab` hochladen. Versionshinweise: die Spalte „Neu“ aus der Versionsliste in [tester.md](tester.md), mit `<de-DE>…</de-DE>`.
-   Zwei Warnungen beim Veröffentlichen sind erwartet und harmlos: keine Offenlegungsdatei (wir verschleiern den Code nicht, `isMinifyEnabled = false`) und keine nativen Debug-Symbole (der native Code kommt von MapLibre, nicht von uns).
-3. Vom internen Test zu „geschlossen“ und „Produktion“ das schon hochgeladene Bundle übernehmen (**Release übernehmen**), nicht neu bauen.
-4. Nach der Freigabe auf einem eigenen Handy über Play aktualisieren und eine Route planen.
+1. Bump the version as in [release.md](release.md) and build: `scripts/release-apk.sh` builds from the same tree the APK for quervia.de and `dist/quervia-<versionName>.aab` for Play, both with the release key, and stops if `targetSdk` is below Play's minimum. One version, one `versionCode`, one tag for both paths.
+2. In the console choose the track (internal, closed, production) → **Neuen Release erstellen** → upload `quervia-<versionName>.aab`. Release notes: the „Neu“ column from the version list in [tester.md](tester.md), wrapped in `<de-DE>…</de-DE>`.
+   Two warnings on publishing are expected and harmless: no deobfuscation file (we do not obfuscate, `isMinifyEnabled = false`) and no native debug symbols (the native code comes from MapLibre, not from us).
+3. From internal test to closed and production, promote the bundle already uploaded (**Release übernehmen**), do not rebuild.
+4. After approval, update via Play on one of our own phones and plan a route.
 
-`targetSdk`: Play verlangt jedes Jahr zum 31. August das API-Level des Android-Releases aus dem Vorjahr ([Play-Hilfe](https://support.google.com/googleplay/android-developer/answer/11926878)). Seit 31.08.2026 ist das 36 (Android 16); zum 31.08.2027 voraussichtlich 37. Den Wert in `app/build.gradle.kts` und `PLAY_MIN_TARGET_SDK` in `scripts/release-apk.sh` dann gemeinsam anheben und die Verhaltensänderungen der neuen Android-Version im Emulator prüfen.
+`targetSdk`: every year by 31 August Play requires the API level of the previous year's Android release ([Play help](https://support.google.com/googleplay/android-developer/answer/11926878)). Since 31.08.2026 that is 36 (Android 16); by 31.08.2027 probably 37. Then raise the value in `app/build.gradle.kts` and `PLAY_MIN_TARGET_SDK` in `scripts/release-apk.sh` together and check the behaviour changes of the new Android version in the emulator.
 
-## Später
+## Later
 
-- **Android Auto**: Damit Android Auto die App aus Play ohne „Unbekannte Quellen“ zeigt, unter **Testen und veröffentlichen → Erweiterte Einstellungen → Formfaktoren** Android Auto hinzufügen. Google prüft dann gegen die Qualitätsrichtlinien für Auto-Apps. Erst nach dem geschlossenen Test angehen; danach den Abschnitt in [tester.md](tester.md) anpassen.
-- **Tester-Anleitung**: Sobald der geschlossene Test läuft, bekommt [tester.md](tester.md) den Weg über Play (Einladungslink, Teilnahme bestätigen, aus Play installieren). Wer die APK von quervia.de hat, installiert einfach aus Play darüber.
-- **Bestätigung als Entwickler**: Google verlangt für Apps außerhalb von Play schrittweise ein bestätigtes Entwicklerkonto und eine Registrierung des Paketnamens ([developer.android.com](https://developer.android.com/developer-verification)). Apps aus Play sind dabei über das Play-Konto abgedeckt. In der Console prüfen, ob `de.quervia.app` mit unserem Schlüssel als registriert gilt; dann ist auch die APK von quervia.de abgedeckt, weil sie denselben Paketnamen und Schlüssel hat.
+- **Android Auto**: for Android Auto to show the app from Play without "unknown sources", add Android Auto under **Testen und veröffentlichen → Erweiterte Einstellungen → Formfaktoren**. Google then reviews against the quality guidelines for car apps. Only after the closed test; afterwards adjust the section in [tester.md](tester.md).
+- **Tester guide**: once the closed test runs, [tester.md](tester.md) gets the Play path (invitation link, confirm participation, install from Play). Whoever has the APK from quervia.de simply installs from Play over it.
+- **Developer verification**: Google gradually requires a verified developer account and a registration of the package name for apps outside Play ([developer.android.com](https://developer.android.com/developer-verification)). Apps from Play are covered by the Play account. Check in the console whether `de.quervia.app` counts as registered with our key; then the APK from quervia.de is covered too, because it has the same package name and key.

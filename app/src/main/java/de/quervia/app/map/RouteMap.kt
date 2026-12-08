@@ -509,7 +509,7 @@ internal fun RouteMap(
         } else {
             CameraUpdateFactory.newLatLngZoom(
                 request.point.latLng(),
-                request.zoom ?: maxOf(loaded.cameraPosition.zoom, walkStartZoom(null, POSITION_WALK_ZOOM))
+                request.zoom ?: maxOf(loaded.cameraPosition.zoom, POSITION_WALK_ZOOM)
             )
         }
         loaded.animateCamera(update, 600)
@@ -919,7 +919,7 @@ private const val START_STOP_DOT_MAX_ZOOM = 16f
 private const val MAP_MAX_ZOOM = 24f
 
 /** The stop masts in the tiles loaded last, and the free part of the map they were read for. */
-internal class StopsRead(val masts: List<StopMast>, val area: MapArea?)
+internal data class StopsRead(val masts: List<StopMast>, val area: MapArea?)
 
 /**
  * The stops on the map. On the start map with a precise position: the stops within five minutes on foot of

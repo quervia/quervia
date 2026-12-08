@@ -83,8 +83,8 @@ private fun String.withStops() = replace("STOP_LAYOUT", STOP_LAYOUT).replace("ST
  * Stops on the start map: [WORLD_LAYERS] draw every bus, tram and train stop as a small dot from zoom 14 and as the stop
  * sign's H with its name from zoom 16. The tiles hold each mast of a stop on its own, so in the app the H come from
  * [STOPS_SOURCE] instead, one per stop ([groupStops]); the website keeps the tiles' masts. The ones in walking distance are
- * drawn by this layer, which only the app has: H with their name from zoom 14, hidden until the map shows a ring ([showStops]).
- * It comes last, so its symbols are placed before every other label.
+ * drawn by this layer, which only the app has: H with their name from zoom 14, hidden until the start map has a precise
+ * position ([showStops]). It comes last, so its symbols are placed before every other label.
  */
 internal val STOPS_NEAR_LAYER = """{"id":"stops-near","type":"symbol","source":"$STOPS_SOURCE","minzoom":14,"filter":["==",["get","near"],true],
     "layout":STOP_LAYOUT_HIDDEN,"paint":STOP_PAINT}""".replace(

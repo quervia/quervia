@@ -445,8 +445,8 @@ class OwnPositionFlowTest {
         }
     }
 
-    // The start map shows the stops within five minutes on foot of the own position as H with their name, without a ring around
-    // them; the stops beyond are dots. Once a destination is chosen every stop is a dot.
+    // The start map shows the stops within five minutes on foot of the own position as H with their name; the stops beyond are
+    // dots. Once a destination is chosen every stop is a dot.
     @Test fun theStartMapHighlightsTheStopsInWalkingDistanceUntilADestinationIsChosen() {
         // Made-up stops around the public square, no personal position. The far one lies beyond walking distance (about 500 m) but still
         // on screen at zoom 14 to 15, with room to spare above the bottom edge.
@@ -485,8 +485,12 @@ class OwnPositionFlowTest {
             // Beyond walking distance only a dot below zoom 16, no H and no name.
             assertTrue("Ferne Haltestelle als Punkt", "Ferne Haltestelle" in names(scenario, map, "stops-dot"))
             assertTrue(names(scenario, map, "stops").isEmpty())
-            // No ring around the position, and no label for one.
-            scenario.onActivity { assertTrue("Ring auf der Karte", map.style!!.layers.none { "ring" in it.id && "walk" in it.id }) }
+            // No circle around the position and no "5 Min." label.
+            scenario.onActivity {
+                val style = map.style!!
+                val ring = listOf("walk-ring", "walk-ring-label").filter { style.getLayer(it) != null || style.getSource(it) != null }
+                assertEquals("Ring auf der Karte", emptyList<String>(), ring)
+            }
 
             compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
@@ -611,17 +615,17 @@ class OwnPositionFlowTest {
                     Math.abs(
                         offX
                     ) > 12 * dp ||
-                        Math.abs(offY) > 12 * dp -> "Ring nicht mittig: ${(offX / dp).toInt()}/${(offY / dp).toInt()} dp"
+                        Math.abs(offY) > 12 * dp -> "Fußweg nicht mittig: ${(offX / dp).toInt()}/${(offY / dp).toInt()} dp"
                     // At the floor of zoom 14 the room may shrink or the circle be cut off, but only because the shorter side asked for it.
                     zoom <= 14.0 + .01 -> if (room.values.min() < 18 * dp) {
                         null
                     } else {
-                        "Zoom 14, obwohl der Ring näher passen würde: Rand ${room.mapValues { (it.value / dp).toInt() }} dp"
+                        "Zoom 14, obwohl der Fußweg näher passen würde: Rand ${room.mapValues { (it.value / dp).toInt() }} dp"
                     }
                     tight.isNotEmpty() ->
                         "Rand zu knapp: ${tight.mapValues { (it.value / dp).toInt() }} dp, Radius ${(radiusY / dp).toInt()} dp"
                     zoom < 15.0 - .01 && radiusY < shorter / 2 - 48 * dp ->
-                        "Ring zu klein: Radius ${(radiusY / dp).toInt()} dp bei kürzerer Seite ${(shorter / dp).toInt()} dp"
+                        "Fußweg zu klein: Radius ${(radiusY / dp).toInt()} dp bei kürzerer Seite ${(shorter / dp).toInt()} dp"
                     else -> null
                 }
             )

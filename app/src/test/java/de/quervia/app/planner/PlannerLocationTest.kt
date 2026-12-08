@@ -126,7 +126,7 @@ internal class PlannerLocationTest : PlannerTestBase() {
             val approximate = PlannerViewModel(RoughService(null), location = StartLocation(LocationAccess.APPROXIMATE, last))
             approximate.showWhereTheUserIs()
             assertEquals(13.0, approximate.state.value.recenter!!.zoom!!, 0.0)
-            // Without a precise position there is no ring of five minutes on foot to fit.
+            // Without a precise position there are no five minutes on foot to fit.
             assertFalse(approximate.state.value.recenter!!.walk)
         }
 

@@ -31,8 +31,11 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
+import de.quervia.app.guidance.RouteStep
+import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
+import de.quervia.app.guidance.instruction
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.place.ArrivalNote
 import de.quervia.app.place.HeaderPlace
@@ -246,8 +249,9 @@ internal fun EndpointFields(
 }
 
 /**
- * Bicycle or car: the duration large, distance and arrival, and "Begleiten"; the notes fold out below so the map stays large.
- * While start or destination is [choosing], it says how to choose it instead.
+ * Bicycle or car: the duration large with distance and arrival below it, the row with "Hinweise", which fold out in place, and
+ * "Begleiten" fixed at the foot, which no note pushes away. While start or destination is [choosing], it says how to choose it
+ * instead. In the [column] beside the map the first steps of the route follow the facts.
  */
 @Composable
 internal fun RoutePanel(
@@ -266,13 +270,7 @@ internal fun RoutePanel(
 ) {
     val colors = Quervia.colors
     var panelHeight by remember { mutableIntStateOf(0) }
-    // Upright the panel may take half the screen; across, the map would be left a sliver, so it stops at a quarter. In the
-    // column beside the map it takes the column's height below the header.
-    val height = if (column) {
-        Dp.Infinity
-    } else {
-        windowSize().height * (if (landscape()) 0.25f else 0.55f)
-    }
+    val height = panelLimit(column)
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
         if (column) {
             Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
@@ -282,41 +280,52 @@ internal fun RoutePanel(
             BottomBar(content)
         }
     }
+    val route = state.route.takeIf { !choosing && !state.loading && state.error == null }
     frame {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = height).onSizeChanged {
-                panelHeight = it.height
-            }.verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
-                .testTag("routePanel")
-        ) {
-            top?.invoke()
-            val route = state.route
-            when {
-                choosing -> {
-                    // For bus and train the time and an expired timetable already matter before both points are set.
-                    if (state.mode == TravelMode.TRANSIT) TransitHeader(state, model.now(), model::setRegionalOnly, changeTime)
-                    Text(
-                        "${state.selection.label} suchen oder auf die Karte tippen.",
-                        Modifier.testTag("selectionHint"),
-                        color = colors.muted,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
+        Column(Modifier.fillMaxWidth().heightIn(max = height)) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f, fill = false).onSizeChanged {
+                    panelHeight = it.height
+                }.verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
+                    .testTag("routePanel")
+            ) {
+                top?.invoke()
+                when {
+                    choosing -> {
+                        // For bus and train the time and an expired timetable already matter before both points are set.
+                        if (state.mode == TravelMode.TRANSIT) TransitHeader(state, model.now(), model::setRegionalOnly, changeTime)
+                        Text(
+                            "${state.selection.label} suchen oder auf die Karte tippen.",
+                            Modifier.testTag("selectionHint"),
+                            color = colors.muted,
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                    state.loading -> {
+                        LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.track)
+                        Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
+                    }
+                    state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
+                    route != null -> RouteResult(state, route, model.now(), arrivalInLine)
                 }
-                state.loading -> {
-                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.track)
-                    Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
-                }
-                state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                route != null -> RouteResult(state, route, model.now(), navigate, arrivalInLine)
+                RouteNotes(state, model, settings, panelHeight = { panelHeight })
+                if (route != null && column) FirstSteps(route.steps)
             }
-            RouteNotes(state, model, settings, panelHeight = { panelHeight })
+            if (route != null) StartButton(navigate)
         }
     }
 }
 
-/** The bicycle or car route: duration, distance and arrival, and "Begleiten". */
+/**
+ * Upright the panel may take half the screen; across, the map would be left a sliver, so it stops at a quarter. In the
+ * [column] beside the map it takes the column's height below the header.
+ */
 @Composable
-private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, navigate: (Int?) -> Unit, arrivalInLine: Boolean) {
+private fun panelLimit(column: Boolean): Dp = if (column) Dp.Infinity else windowSize().height * (if (landscape()) 0.25f else 0.55f)
+
+/** The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic. */
+@Composable
+private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean) {
     val colors = Quervia.colors
     val arrival = now.plusSeconds(route.travelSeconds.toLong()).withZoneSameInstant(PlanningZone)
     Text(
@@ -339,6 +348,15 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
             color = colors.muted,
             modifier = Modifier.testTag("routeArrival")
         )
+        // Said until the time of a car route takes in the traffic; with jams known, their line says what it does take in.
+        if (state.mode == TravelMode.CAR && route.jams == null) {
+            Text(
+                " · ohne Verkehrslage",
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.muted,
+                modifier = Modifier.testTag("routeTraffic")
+            )
+        }
     }
     routeJamsLabel(route.jams)?.let { jams ->
         Text(
@@ -350,16 +368,54 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
     }
     // The line to the place says it instead, where it is shown.
     if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
+}
+
+/** "Begleiten", the screen's one filled button, directly above the mode switch. */
+@Composable
+private fun StartButton(navigate: (Int?) -> Unit) {
     Button(
         onClick = { navigate(null) },
         shape = RoundedCornerShape(26.dp),
-        modifier = Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp).testTag("startNavigation")
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(top = 10.dp).heightIn(min = 52.dp)
+            .testTag("startNavigation")
     ) {
         Icon(Glyphs.Go, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(10.dp))
         Text("Begleiten", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     }
 }
+
+/**
+ * "Zuerst, ab Start": the first two steps of the route, each with how far from the start, its arrow and what to do. With large
+ * type they give way first.
+ */
+@Composable
+private fun FirstSteps(steps: List<RouteStep>) {
+    if (steps.isEmpty() || LocalDensity.current.fontScale > LARGE_TYPE) return
+    val colors = Quervia.colors
+    Column(Modifier.padding(top = 8.dp).testTag("firstSteps")) {
+        Text("Zuerst, ab Start", style = Quervia.type.label, color = colors.muted, modifier = Modifier.padding(bottom = 4.dp))
+        steps.take(FIRST_STEPS).forEach { step ->
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 3.dp).semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    if (step.turn == Turn.DEPART) "Start" else distanceLabel(step.meters),
+                    style = Quervia.type.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.widthIn(min = 48.dp)
+                )
+                Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(step.instruction(), style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+private const val FIRST_STEPS = 2
 
 /**
  * "Hinweise", folded out below the route: recalculating and the data's state. [panelHeight] is the panel's current height, read
@@ -376,19 +432,23 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
     val notesView = remember { BringIntoViewRequester() }
     var toggleHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    TextButton(
-        onClick = {
-            notesOpen = !notesOpen
-            notesTapped[0] = notesOpen
-        },
-        modifier = Modifier.heightIn(min = 48.dp).onSizeChanged { toggleHeight = it.height }.testTag("routeNotes")
-            .semantics { stateDescription = if (notesOpen) "aufgeklappt" else "zugeklappt" },
-        contentPadding = PaddingValues(horizontal = 0.dp),
-        colors = ButtonDefaults.textButtonColors(contentColor = colors.muted)
-    ) {
-        Text("Hinweise", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.width(4.dp))
-        Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(16.dp))
+    // The row below a hairline: facts of the way at the left where the route has them, "Hinweise" at the right.
+    HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
+    Row(Modifier.fillMaxWidth().testTag("routeFacts"), horizontalArrangement = Arrangement.End) {
+        TextButton(
+            onClick = {
+                notesOpen = !notesOpen
+                notesTapped[0] = notesOpen
+            },
+            modifier = Modifier.heightIn(min = 48.dp).onSizeChanged { toggleHeight = it.height }.testTag("routeNotes")
+                .semantics { stateDescription = if (notesOpen) "aufgeklappt" else "zugeklappt" },
+            contentPadding = PaddingValues(horizontal = 0.dp),
+            colors = ButtonDefaults.textButtonColors(contentColor = colors.text)
+        ) {
+            Text("Hinweise", style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.width(4.dp))
+            Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
     }
     // Asked once they are placed: before that the request finds no bounds and nothing scrolls. "Hinweise" comes into
     // view with them and stays at the top where the notes are higher than the panel. Where it would take more than half of

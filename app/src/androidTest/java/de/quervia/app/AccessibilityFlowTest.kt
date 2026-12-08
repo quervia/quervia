@@ -218,7 +218,7 @@ class AccessibilityFlowTest {
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) compose.onNodeWithTag(tag).assertIsDisplayed()
             compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34 Std.")
             compose.onNodeWithTag("modeBicycle").performClick()
-            compose.onNodeWithTag("startNavigation").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("startNavigation").assertIsDisplayed()
         } finally {
             scenario.close()
         }

@@ -1,11 +1,22 @@
 package de.quervia.app
 
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.PatternMatcher
+import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import de.quervia.app.about.IMPRINT_URL
+import de.quervia.app.about.PRIVACY_URL
+import de.quervia.app.about.SOURCE_URL
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PreferencesDestinationStore
@@ -67,6 +78,8 @@ class StartScreenTest {
         ) and hasText(name) and hasAnyAncestor(hasTestTag(if (kind == "Favorit") "savedFavorites" else "savedRecents"))
     }
 
+    private fun texts(node: SemanticsNode) = node.config[SemanticsProperties.Text].map { it.text }
+
     private fun waitForMap() = compose.waitUntil(15_000) {
         compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
     }
@@ -127,8 +140,6 @@ class StartScreenTest {
             waitForMap()
             assertSearchOnly(saved = true)
             val fields = compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes()
-            fun texts(node: androidx.compose.ui.semantics.SemanticsNode) =
-                node.config[androidx.compose.ui.semantics.SemanticsProperties.Text].map { it.text }
             val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
             val row = compose.onNodeWithTag("savedRow").fetchSemanticsNode().boundsInWindow
             if (compose.besideColumn() == null) {
@@ -204,6 +215,73 @@ class StartScreenTest {
             compose.onNodeWithTag("savedRow").assertDoesNotExist()
         } finally {
             scenario.close()
+        }
+    }
+
+    /**
+     * The page about Quervia opens from the end of the search's saved lists and from the notes below a plan. It names the
+     * version and the data sources, its rows open source code, imprint and privacy in the browser, and back returns to where it
+     * was opened.
+     */
+    @Test fun theAboutPageNamesVersionAndSourcesAndOpensTheSourceCode() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val browser = { url: String ->
+            val uri = Uri.parse(url)
+            instrumentation.addMonitor(
+                IntentFilter(Intent.ACTION_VIEW).apply {
+                    addDataScheme(uri.scheme)
+                    addDataAuthority(uri.host, null)
+                    addDataPath(uri.path, PatternMatcher.PATTERN_LITERAL)
+                },
+                null,
+                true
+            )
+        }
+        val monitors = listOf(SOURCE_URL, IMPRINT_URL, PRIVACY_URL).associateWith(browser)
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            waitForMap()
+            compose.onNodeWithTag("destinationField").performClick()
+            compose.onNodeWithTag("aboutQuervia").performScrollTo().performClick()
+            compose.onNodeWithTag("aboutScreen").assertIsDisplayed()
+            compose.onNodeWithText("Über Quervia").assertIsDisplayed()
+            compose.onNodeWithTag("aboutVersion").assertTextEquals("Version ${BuildConfig.VERSION_NAME}")
+            // The search below is hidden from a screen reader, and a keyboard moves only through the page.
+            compose.onNodeWithTag("searchList").assertDoesNotExist()
+            // A real key event, which leaves touch mode as a keyboard does; Tab goes through the page's controls in order.
+            for (tag in listOf("closeAbout", "aboutSource", "aboutImprint", "aboutPrivacy")) {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+                compose.onNode(isFocused()).assert(hasTestTag(tag) and hasAnyAncestor(hasTestTag("aboutScreen")))
+            }
+            assertEquals(
+                listOf("Karte, Suche und Routen", "Ungefährer Ort beim Start"),
+                compose.onAllNodesWithTag("aboutDataSource").fetchSemanticsNodes().map { texts(it).first() }
+            )
+            compose.onAllNodesWithTag("aboutDataSource")[0].performScrollTo().assertIsDisplayed()
+                .assertTextContains(MAP_ATTRIBUTION, substring = true)
+            compose.onAllNodesWithTag("aboutDataSource").onLast().performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("aboutSource").assertTextContains("GNU AGPL 3.0", substring = true)
+            for ((tag, url) in listOf("aboutSource" to SOURCE_URL, "aboutImprint" to IMPRINT_URL, "aboutPrivacy" to PRIVACY_URL)) {
+                compose.onNodeWithTag(tag).performScrollTo().performClick()
+                compose.waitUntil(5_000) { monitors.getValue(url).hits == 1 }
+            }
+            assertEquals(listOf(1, 1, 1), monitors.values.map { it.hits })
+
+            Espresso.pressBack()
+            compose.onNodeWithTag("aboutScreen").assertDoesNotExist()
+            compose.onNodeWithTag("searchList").assertIsDisplayed()
+            compose.onNodeWithTag("closeSearch").performClick()
+
+            chooseZoo()
+            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("aboutFromNotes").performScrollTo().performClick()
+            compose.onNodeWithTag("aboutScreen").assertIsDisplayed()
+            compose.onNodeWithTag("closeAbout").performClick()
+            compose.onNodeWithTag("aboutScreen").assertDoesNotExist()
+            compose.onNodeWithTag("destinationField").assertTextContains("Köln Zoo/Flora")
+        } finally {
+            scenario.close()
+            monitors.values.forEach(instrumentation::removeMonitor)
         }
     }
 

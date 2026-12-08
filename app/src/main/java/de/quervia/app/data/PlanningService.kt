@@ -2,13 +2,18 @@ package de.quervia.app.data
 
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.Way
 import de.quervia.app.guidance.distanceLabel
+import de.quervia.app.guidance.withSameWays
 import de.quervia.app.map.worldStyle
 import de.quervia.app.place.isStation
 import de.quervia.app.place.placeKind
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.PassedStop
+import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
+import de.quervia.app.transit.StopDepartures
+import de.quervia.app.transit.StopRef
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
@@ -17,6 +22,7 @@ import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.parseLineColor
+import de.quervia.app.transit.parseStopDepartures
 import de.quervia.app.transit.requestLocalTime
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -26,6 +32,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -48,11 +55,38 @@ internal data class BicycleRoute(
     val seconds: Double,
     val steps: List<RouteStep> = emptyList(),
     /** The motorway jams the route drives through, in order; null when nothing is known about jams (bicycle, no fresh reports). */
-    val jams: List<Jam>? = null
+    val jams: List<Jam>? = null,
+    /**
+     * By bicycle the metres on ways closed to cars and on roads shared with them, which add up to [meters]; null when the
+     * service cannot tell for enough of the route.
+     */
+    val bikeMeters: Double? = null,
+    val roadMeters: Double? = null,
+    /** Closures, roadworks and accidents on the route and the closures it goes around; null when nothing is known about them. */
+    val incidents: Incidents? = null
 ) {
     /** How long the route takes: [seconds] on free roads plus what the jams cost. */
     val travelSeconds: Double get() = seconds + jams.orEmpty().sumOf { it.delaySeconds }
 }
+
+/** What the traffic reports say about a car route: [onRoute] in order along it, the closures it was planned around ([avoided]). */
+internal data class Incidents(val onRoute: List<Incident>, val avoided: List<AvoidedClosure>)
+
+/**
+ * A closure ([closed]) or a notice of roadworks, an accident or an obstruction from [fromMeters] to [toMeters] along the route, on
+ * [road] ("A1"), of [kind] as the report names it, with the report's own [text].
+ */
+internal data class Incident(
+    val fromMeters: Double,
+    val toMeters: Double,
+    val road: String?,
+    val kind: String?,
+    val text: String,
+    val closed: Boolean
+)
+
+/** A closure the route goes around, on [road], with the report's own [text]. */
+internal data class AvoidedClosure(val road: String?, val text: String)
 
 /** A jam on a route: from [fromMeters] to [toMeters] along it, [delaySeconds] lost in it, on [road] ("A5"); [standing] traffic stands. */
 internal data class Jam(val fromMeters: Double, val toMeters: Double, val delaySeconds: Double, val road: String?, val standing: Boolean)
@@ -175,6 +209,13 @@ internal interface PlanningService {
     /** Live state of the rides of a guided connection, in the same order; refused when the service has none. */
     suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> = throw PlanningException("Kein Live-Stand verfügbar.")
 
+    /**
+     * The next [limit] departures (1 to 20) of a stop from [time] or now, and the lines that serve it; refused when the service
+     * has no transit or no stop there.
+     */
+    suspend fun departures(stop: StopRef, limit: Int = 3, time: ZonedDateTime? = null): StopDepartures =
+        throw PlanningException(NO_DEPARTURES)
+
     /** The service's data stand, or null when it cannot say; then the app makes no claim about it. */
     suspend fun dataStatus(): DataStatus? = null
 
@@ -208,7 +249,10 @@ internal data class DataStatus(
     /** The service plans with rental bicycles; [rentalAttribution] names their source. */
     val rental: Boolean = false,
     val rentalAttribution: String? = null
-)
+) {
+    /** The day of the map data: the release's own date, else the day of its OpenStreetMap extract. */
+    val mapDay: LocalDate? get() = mapDate ?: osmTimestamp?.atZone(PlanningZone)?.toLocalDate()
+}
 
 /** One line on how far the own service reaches compared with the world map; it names only what the service states. */
 internal fun coverageText(status: DataStatus?): String {
@@ -247,6 +291,7 @@ private const val STATUS_TIMEOUT_MS = 10_000
 /** The start view does not wait long for a rough position; it starts without one. */
 private const val LOCATE_TIMEOUT_MS = 5_000
 private const val HTTP_UNPROCESSABLE = 422
+private val STOP_NAME_LENGTH = 2..200
 private const val HTTP_TOO_MANY_REQUESTS = 429
 
 internal const val NO_CONNECTION =
@@ -259,6 +304,9 @@ internal const val NO_REGIONAL_SERVICE =
 internal const val MAINTENANCE =
     "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. " +
         "Start, Ziel und Zeit bleiben erhalten – bitte in ein paar Minuten erneut versuchen."
+
+internal const val NO_DEPARTURES = "Der eigene Dienst zeigt gerade keine Abfahrten."
+internal const val NO_STOP = "Hier kennt der Fahrplan keine Haltestelle."
 
 // Bike & Ride is only a suggestion beside transit; these refusals leave it out and are never shown.
 internal const val NO_BIKE_AND_RIDE_SERVICE = "Der eigene Dienst plant Rad + ÖPNV noch nicht."
@@ -421,20 +469,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 else -> notPlannable(answer, PlanningException(NO_CAR_ROUTE), "Autorouten planen")
             }
         }
-        val route = runCatching {
-            val coordinates = json.getJSONArray("coordinates")
-            BicycleRoute(
-                points = (0 until coordinates.length()).map {
-                    coordinates.getJSONArray(it).let { point -> MapPoint(point.getDouble(1), point.getDouble(0)) }
-                },
-                meters = json.getDouble("meters"),
-                seconds = json.getDouble("seconds"),
-                steps = json.optJSONArray(
-                    "steps"
-                )?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty(),
-                jams = json.optJSONObject("traffic")?.let(::jams)
-            )
-        }.getOrNull()
+        val route = runCatching { parseRoute(json) }.getOrNull()
         return route?.takeIf {
             it.points.size >= 2 && it.meters.isFinite() && it.seconds.isFinite() && it.meters >= 0 && it.seconds >= 0
         } ?: throw PlanningException("Der Routendienst hat keine gültige Route geliefert. Bitte erneut versuchen.", Recovery.RETRY)
@@ -543,6 +578,36 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         return (0 until answers.length()).map { answers.getJSONObject(it) }.map {
             TripStatus(it.optBoolean("cancelled", false), it.delay("departureDelay"), it.delay("arrivalDelay"))
         }.also { require(it.size == trips.size) }
+    }
+
+    override suspend fun departures(stop: StopRef, limit: Int, time: ZonedDateTime?): StopDepartures {
+        val body = when (stop) {
+            is StopRef.Id -> JSONObject().put("stop", stop.id)
+            is StopRef.Named -> JSONObject().put("point", stop.point.json()).apply {
+                // The service refuses a name it cannot search by; without one it takes the nearest stop.
+                stop.name?.trim()?.takeIf { it.length in STOP_NAME_LENGTH }?.let { put("name", it) }
+            }
+        }.put("limit", limit)
+        time?.let {
+            val local = requestLocalTime(it, arriveBy = false)
+            body.put("date", local.toLocalDate().toString()).put("time", String.format(Locale.ROOT, "%02d:%02d", local.hour, local.minute))
+        }
+        val json = post("/departures", body, readTimeout = 15_000, "ÖPNV-Dienst") { status, answer ->
+            when {
+                status == HTTP_UNPROCESSABLE && answer?.optString("error") == "no_stop" -> PlanningException(NO_STOP, Recovery.NONE)
+                status == HTTP_UNPROCESSABLE -> notPlannable(
+                    answer,
+                    PlanningException(NO_DEPARTURES, Recovery.CHANGE_TIME),
+                    "Abfahrten zeigen"
+                )
+                // A gateway from before departures knows no such path.
+                status == HttpURLConnection.HTTP_NOT_FOUND -> PlanningException(NO_DEPARTURES, Recovery.NONE)
+                else -> null
+            }
+        }
+        return runCatching { parseStopDepartures(json) }.getOrElse {
+            throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Abfahrten geliefert. Bitte erneut versuchen.", Recovery.RETRY)
+        }
     }
 
     override suspend fun dataStatus(): DataStatus? = withContext(Dispatchers.IO) {
@@ -760,6 +825,22 @@ internal fun parseDataStatus(json: JSONObject): DataStatus {
     )
 }
 
+/** The gateway's answer to /route; throws on anything that is no route. */
+internal fun parseRoute(json: JSONObject): BicycleRoute {
+    val coordinates = json.getJSONArray("coordinates")
+    val steps = json.optJSONArray("steps")
+    return BicycleRoute(
+        points = (0 until coordinates.length()).map {
+            coordinates.getJSONArray(it).let { point -> MapPoint(point.getDouble(1), point.getDouble(0)) }
+        },
+        meters = json.getDouble("meters"),
+        seconds = json.getDouble("seconds"),
+        steps = steps?.let { (0 until it.length()).mapNotNull { index -> routeStep(it.optJSONObject(index)) } }.orEmpty().withSameWays(),
+        jams = json.optJSONObject("traffic")?.let(::jams),
+        incidents = json.optJSONObject("incidents")?.let(::incidents)
+    ).withWayShares(json)
+}
+
 /** A step the app cannot place or does not know is left out rather than guessed. */
 internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
     val at = json!!.getJSONArray("at")
@@ -772,13 +853,45 @@ internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
         ref = json.sign("ref"),
         towards = json.sign("towards"),
         towardsRef = json.sign("towardsRef"),
-        junction = json.sign("junction")
+        junction = json.sign("junction"),
+        way = json.sign("way")?.let { way -> Way.entries.firstOrNull { it.name.lowercase() == way } }
     )
 }.getOrNull()
+
+/** The split of a bicycle route into ways for bicycles and roads, only when both are there and add up to its length. */
+internal fun BicycleRoute.withWayShares(json: JSONObject): BicycleRoute {
+    val bike = json.optDouble("bikeMeters").takeIf { it.isFinite() && it >= 0 }
+    val road = json.optDouble("roadMeters").takeIf { it.isFinite() && it >= 0 }
+    return if (bike != null && road != null && abs(bike + road - meters) <= 1.0) copy(bikeMeters = bike, roadMeters = road) else this
+}
 
 /** A road number or sign text; long or odd values are left out rather than read aloud. */
 private fun JSONObject.sign(key: String) =
     if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= SIGN_MAX_LENGTH }
+
+private fun JSONObject.text() = if (isNull("text")) "" else optString("text").trim()
+
+/** A route's "incidents"; an entry the app cannot read is left out, lists it cannot read mean nothing is known. */
+internal fun incidents(value: JSONObject): Incidents? {
+    val closures = value.optJSONArray("closures")
+    val notices = value.optJSONArray("notices")
+    if (closures == null || notices == null) return null
+    fun read(list: JSONArray, closed: Boolean) = (0 until list.length()).mapNotNull { index ->
+        val entry = list.optJSONObject(index) ?: return@mapNotNull null
+        val from = entry.optDouble("from", Double.NaN)
+        val to = entry.optDouble("to", Double.NaN)
+        val text = entry.text()
+        val sensible = from.isFinite() && to.isFinite() && from >= 0 && to >= from && text.isNotEmpty()
+        if (sensible) Incident(from, to, entry.sign("road"), entry.sign("kind"), text, closed) else null
+    }
+    val around = value.optJSONArray("avoided")?.let { avoided ->
+        (0 until avoided.length()).mapNotNull { index ->
+            avoided.optJSONObject(index)?.let { AvoidedClosure(it.sign("road"), it.text()) }
+                ?.takeIf { it.road != null || it.text.isNotEmpty() }
+        }
+    }.orEmpty()
+    return Incidents((read(closures, true) + read(notices, false)).sortedBy { it.fromMeters }, around)
+}
 
 /** The jams of a route's "traffic"; a jam the app cannot read is left out, a list it cannot read means nothing is known. */
 internal fun jams(traffic: JSONObject): List<Jam>? {

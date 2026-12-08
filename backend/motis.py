@@ -10,17 +10,18 @@ import itertools
 import json
 import math
 import re
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date as date_type
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from release import JSON, LONG_DISTANCE_TRAIN, Location
-from transit import Connection, Cycling, OutsideSchedule, Place, Plan, Query, Timetable, Unavailable, distance
+from transit import Connection, Cycling, NotPlannable, OutsideSchedule, Place, Plan, Query, Timetable, Unavailable, distance
 
 BERLIN = ZoneInfo("Europe/Berlin")
 # The timetable a plan is asked in, as transit.py names it.
@@ -319,28 +320,38 @@ DELFI_TRIP = re.compile(r"(\d{8})_\d{2}:\d{2}_delfi_(.+)")
 
 
 def add_platforms(connections: list[JSON], named: Callable[[list[str]], Mapping[str, Any]]) -> None:
-    """Fills in the platforms of rides that MOTIS has none for from what DELFI's SIRI deliveries name (realtime.Snapshots.platforms:
-    {trip: {service day: {station: [arrival, departure]}}}). DELFI puts every train at many DB stations (Köln, Bonn, Frankfurt,
-    Hamburg Hbf) on a single stop without a platform, so the timetable cannot tell; SIRI only knows trains of the coming hours."""
-    rides = []
-    for connection in connections:
-        for leg in connection.get("legs") or []:
-            found = DELFI_TRIP.fullmatch(leg.get("trip") or "")
-            if found and any(stop and not stop.get("platform") for stop in (leg["from"], leg["to"])):
-                rides.append((leg, found[1], found[2]))
-    if not rides:
+    """Fills in the platforms of rides that MOTIS has none for from what DELFI's SIRI deliveries name; see fill_platforms."""
+    fill_platforms(
+        [
+            (leg.get("trip"), stop, end == "from")
+            for connection in connections
+            for leg in connection.get("legs") or []
+            for end, stop in (("from", leg["from"]), ("to", leg["to"]))
+        ],
+        named,
+    )
+
+
+def fill_platforms(calls: Sequence[tuple[str | None, JSON | None, bool]], named: Callable[[list[str]], Mapping[str, Any]]) -> None:
+    """Fills in the platform of each (trip, stop, departing) that MOTIS has none for from what DELFI's SIRI deliveries name
+    (realtime.Snapshots.platforms: {trip: {service day: {station: [arrival, departure]}}}); a departure takes the departure's
+    platform first, an arrival the arrival's. DELFI puts every train at many DB stations (Köln, Bonn, Frankfurt, Hamburg Hbf)
+    on a single stop without a platform, so the timetable cannot tell; SIRI only knows trains of the coming hours."""
+    wanted = []
+    for trip, stop, departing in calls:
+        found = DELFI_TRIP.fullmatch(trip or "")
+        if found and stop and not stop.get("platform"):
+            wanted.append((stop, departing, found[1], found[2]))
+    if not wanted:
         return
-    known = named(sorted({trip for _, _, trip in rides}))
-    for leg, day, trip in rides:
+    known = named(sorted({trip for *_, trip in wanted}))
+    for stop, departing, day, trip in wanted:
         days = known.get(trip)
         stations = days.get(day) if isinstance(days, dict) else None
-        if not isinstance(stations, dict):
-            continue
-        for end, first, then in (("from", 1, 0), ("to", 0, 1)):
-            stop = leg[end]
-            platforms = stations.get(delfi_station(stop and stop.get("id")))
-            if stop and not stop.get("platform") and isinstance(platforms, list) and len(platforms) == 2:
-                stop["platform"] = text(platforms[first]) or text(platforms[then])
+        platforms = stations.get(delfi_station(stop.get("id"))) if isinstance(stations, dict) else None
+        if isinstance(platforms, list) and len(platforms) == 2:
+            first, then = (1, 0) if departing else (0, 1)
+            stop["platform"] = text(platforms[first]) or text(platforms[then])
 
 
 def delfi_station(stop: object) -> str | None:
@@ -569,10 +580,7 @@ class MotisRouter:
             return Place(point, location["stop"], named=True)
         if not location.get("station"):
             return Place(point)
-        lat, lon = location["lat"], location["lon"]
-        dlat = MOTIS_STATION_METERS / 110_574
-        dlon = MOTIS_STATION_METERS / (111_320 * math.cos(math.radians(lat)))
-        status, stops = self.get("/api/v6/map/stops", {"min": f"{lat - dlat},{lon - dlon}", "max": f"{lat + dlat},{lon + dlon}"})
+        status, stops = self.get("/api/v6/map/stops", around(location, MOTIS_STATION_METERS))
         if status != 200 or not isinstance(stops, list):
             return Place(point)
         near = []
@@ -642,6 +650,60 @@ class MotisRouter:
         except UNREADABLE as error:
             raise Unavailable("transit") from error
 
+    def stop_at(self, location: Location, name: str | None) -> str | None:
+        """The id of MOTIS' stop that a stop of the map or the search means; None when there is none near."""
+        status, stops = self.get("/api/v6/map/stops", around(location, STOP_MATCH_METERS))
+        if status != 200 or not isinstance(stops, list):
+            raise Unavailable("transit")
+        return matching_stop(stops, location, name)
+
+    def departures(self, stop: str, time: str | None, limit: int, live: bool) -> JSON:
+        """The next departures of a stop and all its platforms, from time (an instant as motis_time gives it) or now, and the
+        lines that leave there in the STOP_LINES_SECONDS after it. MOTIS groups a stop's platforms and stops of the same name
+        by itself. Without fresh realtime the timetable as planned, so a delay of an hour ago is not shown as live."""
+        params = {
+            "stopId": stop,
+            # Rides that take nobody on here (set-down only, or none by timetable) are among the n and dropped; a few more
+            # leave room for them.
+            "n": str(limit + 5),
+            "window": str(STOP_LINES_SECONDS),
+            "withAlerts": "false",
+            "language": "de",
+            "realtimeMode": "REALTIME" if live else "OFF",
+            **({"time": time} if time else {}),
+        }
+        status, answer = self.get("/api/v6/stoptimes", params)
+        loaded = motis_window(answer) if status == 400 else None
+        if loaded:
+            raise OutsideSchedule(loaded)
+        if status == 404:
+            raise NotPlannable({"error": "no_stop"})
+        if status != 200 or not isinstance(answer, dict):
+            raise Unavailable("transit")
+        try:
+            place = answer.get("place")
+            place = place if isinstance(place, dict) else {}
+            found = [
+                departure
+                for departure in (motis_departure(item, live) for item in answer.get("stopTimes") or [] if isinstance(item, dict))
+                if departure
+            ]
+            return {
+                "stop": {"name": stop_name(place.get("name")), "id": stop},
+                "departures": found[:limit],
+                "lines": stop_lines(found),
+            }
+        except UNREADABLE as error:
+            raise Unavailable("transit") from error
+
+
+def around(location: Location, meters: float) -> dict[str, str]:
+    """MOTIS' map box reaching meters to each side of location."""
+    lat, lon = location["lat"], location["lon"]
+    dlat = meters / 110_574
+    dlon = meters / (111_320 * math.cos(math.radians(lat)))
+    return {"min": f"{lat - dlat},{lon - dlon}", "max": f"{lat + dlat},{lon + dlon}"}
+
 
 def motis_place(place: Place, named: bool = True) -> str:
     """A place as MOTIS reads it: a stop id, or lat,lon for a point; without named a stop the client sent is its point."""
@@ -669,3 +731,115 @@ def motis_trip_status(answer: Any, trip: str, boarding: str, alighting: str) -> 
         "departureDelay": shift(boarding, "Departure"),
         "arrivalDelay": shift(alighting, "Arrival"),
     }
+
+
+# How far MOTIS' stop may lie from the point of a stop on the map or in the search, which come from OpenStreetMap: a platform
+# of a large station can be 200 m from the station's point.
+STOP_MATCH_METERS = 250
+# Lines serving a stop are the lines of its departures in this window; departures are counted from the time asked.
+STOP_LINES_SECONDS = 7200
+# The order a rider reads lines in: trains first, from long-distance to S-Bahn, then the city's own, then the rest.
+LINE_ORDER = ["LONG_DISTANCE", "REGIONAL", "SUBURBAN", "SUBWAY", "TRAM", "BUS", "COACH", "FERRY", "FUNICULAR", "GONDOLA", "CABLE_CAR"]
+# The same stop on the map and in the timetable: "Köln Hauptbahnhof" and "Köln Hbf", "Bonner Straße" and "Bonner Str.".
+STOP_WORDS = {"hauptbahnhof": "hbf", "bahnhof": "bf", "strasse": "str", "platz": "pl"}
+
+
+def stop_words(name: str) -> set[str]:
+    folded = unicodedata.normalize("NFKD", name.casefold().replace("ß", "ss"))
+    plain = "".join(char for char in folded if not unicodedata.combining(char))
+    words: set[str] = set()
+    for word in re.findall(r"\w+", plain):
+        for long, short in STOP_WORDS.items():
+            if word.endswith(long):
+                word = word.removesuffix(long) + short
+                break
+        words.add(word)
+    return words
+
+
+def matching_stop(stops: object, location: Location, name: str | None) -> str | None:
+    """The MOTIS stop meant by a stop of the map or the search: the nearest one whose name holds all words of name (MOTIS names
+    stops "<town> <stop>", OpenStreetMap often only "<stop>"), else, when no name fits, the nearest one at all."""
+    named: list[tuple[float, str]] = []
+    near: list[tuple[float, str]] = []
+    wanted = stop_words(name) if name else set()
+    for stop in stops if isinstance(stops, list) else []:
+        if not isinstance(stop, dict) or not text(stop.get("stopId")) or not isinstance(stop.get("name"), str):
+            continue
+        if not all(type(stop.get(key)) in (int, float) and math.isfinite(stop[key]) for key in ("lat", "lon")):
+            continue
+        meters = distance(location, stop)
+        if meters > STOP_MATCH_METERS:
+            continue
+        near.append((meters, stop["stopId"]))
+        if wanted and wanted <= stop_words(stop["name"]):
+            named.append((meters, stop["stopId"]))
+    found = min(named or near, default=None)
+    return found[1] if found else None
+
+
+def motis_line(stop_time: Any, mode: str) -> JSON:
+    """The line of a departure: its label, mode and colours, as a leg carries them."""
+    label, trip_name = text(stop_time.get("routeShortName")), text(stop_time.get("tripShortName"))
+    return {
+        "line": label or trip_name or text(stop_time.get("displayName")),
+        "mode": mode,
+        **({"service": rail_service(stop_time.get("mode"), label, trip_name)} if mode == "RAIL" else {}),
+        "color": line_colour(stop_time.get("routeColor")),
+        "textColor": line_colour(stop_time.get("routeTextColor")),
+    }
+
+
+def motis_departure(stop_time: Any, live: bool) -> JSON | None:
+    """One departure from the stop; None for a ride that takes nobody on here by timetable (it ends here or only lets off) and
+    for a mode the app shows no ride of.
+    The expected time only where MOTIS has realtime for the ride and the realtime feed is fresh."""
+    place = stop_time.get("place")
+    if not isinstance(place, dict):
+        raise RuntimeError("upstream")
+    # On-demand buses (MOTIS' ODM, DELFI's route type 715) run only when booked, which a departure board cannot say.
+    mode = MOTIS_MODES.get(stop_time.get("mode"))
+    if not mode or mode in ("WALK", "BICYCLE"):
+        return None
+    cancelled = stop_time.get("cancelled") is True or stop_time.get("tripCancelled") is True
+    if stop_time.get("pickupDropoffType") == "NOT_ALLOWED" and not cancelled:
+        return None
+    scheduled = instant(place.get("scheduledDeparture"))
+    running = live and stop_time.get("realTime") is True
+    return {
+        **motis_line(stop_time, mode),
+        "lineName": text(stop_time.get("routeLongName")),
+        "tripName": text(stop_time.get("tripShortName")),
+        "headsign": stop_name(stop_time.get("headsign")),
+        "scheduled": scheduled,
+        "expected": instant(place.get("departure")) if running and not cancelled else None,
+        "live": running,
+        # A changed platform counts only with realtime; motis_stop takes the scheduled one where there is no other.
+        "platform": motis_track(place.get("track") if running else None) or motis_track(place.get("scheduledTrack")),
+        "stop": text(place.get("stopId")),
+        "cancelled": cancelled,
+        "trip": text(stop_time.get("tripId")),
+    }
+
+
+def line_key(line: Mapping[str, Any]) -> tuple[int, list[tuple[int, int | str]]]:
+    """Lines by kind, then by number: 5 before 16 before 133, letters after the number of the same digits."""
+    kind = line.get("service") or line["mode"]
+    rank = LINE_ORDER.index(kind) if kind in LINE_ORDER else len(LINE_ORDER)
+    parts: list[tuple[int, int | str]] = [
+        (0, int(part)) if part.isdigit() else (1, part) for part in re.findall(r"\d+|\D+", line["line"] or "")
+    ]
+    return rank, parts
+
+
+def stop_lines(departures: list[JSON]) -> list[JSON]:
+    """The distinct lines of the departures, in the order a rider expects; the first colour a line carries is its colour."""
+    lines: dict[tuple[str, str | None, str], JSON] = {}
+    for departure in departures:
+        if not departure["line"]:
+            continue
+        key = (departure["mode"], departure.get("service"), departure["line"])
+        known = lines.setdefault(key, {name: departure.get(name) for name in ("line", "mode", "service", "color", "textColor")})
+        for colour in ("color", "textColor"):
+            known[colour] = known[colour] or departure.get(colour)
+    return sorted(({k: v for k, v in line.items() if v is not None or k != "service"} for line in lines.values()), key=line_key)

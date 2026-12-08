@@ -34,6 +34,7 @@ import java.time.ZonedDateTime
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -617,7 +618,7 @@ class ModeSwitchFlowTest {
      * below it "von Mein Standort" with "Bei Ankunft geschlossen" for a place closed then, on one line. The state stays whole; where
      * the line is short the start drops its accuracy before it is cut. Swapping swaps what the header shows.
      */
-    @Test fun acrossTheHeaderShowsTheStartAndAPlaceClosedAtTheArrivalOnTwoLines() {
+    @Test fun acrossTheHeaderShowsTheWholeStartAndAPlaceClosedAtTheArrival() {
         acrossFixture()
         val longCafe = cafe.copy(
             name = "Café Flora im Botanischen Garten am Rheinufer in Riehl",
@@ -648,7 +649,7 @@ class ModeSwitchFlowTest {
                     compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
                     compose.waitForIdle()
 
-                    assertTwoLineHeader(scenario, scale)
+                    assertHeaderWithState(scenario, scale)
 
                     // Swapping swaps what the header shows; the own position has no place to show.
                     compose.onNodeWithTag("swapEndpoints").performClick()
@@ -666,55 +667,37 @@ class ModeSwitchFlowTest {
     }
 
     /**
-     * The column's header at [scale]: the destination on one line, cut; below it the start and "Bei Ankunft geschlossen" side by
-     * side, the state whole, the start cut right before " · " with no gap; no higher than two lines.
+     * The column's header at [scale]: the destination on one line, cut; below it the whole start ("von …" is never cut for the
+     * state) and "Bei Ankunft geschlossen", whole, beside the start where both fit, else on a line of its own below it.
      */
-    private fun assertTwoLineHeader(scenario: ActivityScenario<MainActivity>, scale: String) {
-        // Line 1: the destination, one line, cut.
+    private fun assertHeaderWithState(scenario: ActivityScenario<MainActivity>, scale: String) {
         val title = layout("routeTitle")
         assertEquals("Zielname in einer Zeile (Schrift $scale)", 1, title.lineCount)
         assertTrue("Langer Zielname nicht gekürzt (Schrift $scale)", title.isLineEllipsized(0))
-        // Line 2: the start and the state, side by side; the state whole.
         val from = layout("routeFrom")
         val state = layout("arrivalNote")
-        assertEquals("Start in einer Zeile (Schrift $scale)", 1, from.lineCount)
-        assertEquals("Zustand in einer Zeile (Schrift $scale)", 1, state.lineCount)
-        // Beside four buttons the full words leave the start no room: then the short form, still whole.
-        assertTrue("Zustand: ${textOf("arrivalNote")}", textOf("arrivalNote") in setOf("Bei Ankunft geschlossen", "Bei Ankunft zu"))
-        assertTrue(
-            "Zustand gekürzt (Schrift $scale): Platz ${state.size}, Text ${state.multiParagraph.width} × ${state.multiParagraph.height}, " +
-                "zu breit ${state.didOverflowWidth}, zu hoch ${state.didOverflowHeight}, Auslassung ${state.isLineEllipsized(0)}",
-            !state.isLineEllipsized(0) && !state.hasVisualOverflow
-        )
+        assertEquals("Bei Ankunft geschlossen", textOf("arrivalNote"))
+        for ((name, text) in listOf("Start" to from, "Zustand" to state)) {
+            assertTrue(
+                "$name gekürzt (Schrift $scale): Platz ${text.size}, Text ${text.multiParagraph.width}",
+                text.lineCount == 1 && !text.isLineEllipsized(0) && !text.hasVisualOverflow
+            )
+        }
+        val fromText = textOf("routeFrom")
+        assertTrue("Start: $fromText (Schrift $scale)", fromText == "von Mein Standort · ± 10 m" || fromText == "von Mein Standort")
         val fromNode = compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
         val stateNode = compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).fetchSemanticsNode()
         val (fromBounds, stateBounds) = fromNode.boundsInWindow to stateNode.boundsInWindow
-        assertEquals("Start und Zustand auf einer Höhe (Schrift $scale)", fromBounds.center.y, stateBounds.center.y, 2f)
-        assertTrue("Zustand rechts vom Start (Schrift $scale)", stateBounds.left >= fromBounds.right - 1f)
-        // The accuracy goes before the start is cut, and a cut start ends in "…" right before " · ", with no gap
-        // (photo at 1.3).
-        val fromText = textOf("routeFrom")
-        val cut = fromText.endsWith("…") && "von Mein Standort".startsWith(fromText.dropLast(1)) && fromText.length > "von …".length
+        val beside = abs(fromBounds.center.y - stateBounds.center.y) <= 2f
         assertTrue(
-            "Start: $fromText (Schrift $scale)",
-            fromText == "von Mein Standort · ± 10 m" || fromText == "von Mein Standort" || cut
+            "Zustand weder neben noch unter dem Start: $fromBounds, $stateBounds (Schrift $scale)",
+            if (beside) stateBounds.left >= fromBounds.right - 1f else stateBounds.top >= fromBounds.bottom - 1f
         )
-        assertTrue(
-            "Start mit Lücke vor „·“: ${from.size.width - from.getLineRight(0)} px (Schrift $scale)",
-            !from.isLineEllipsized(0) && from.size.width - from.getLineRight(0) <= 2f
-        )
-        if (fromText != "von Mein Standort · ± 10 m") {
-            // TalkBack still hears the whole start.
-            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assert(hasContentDescription("von Mein Standort · ± 10 m"))
-        }
-        // Two lines of text plus the header's padding, no more.
+        // The lines of text plus the header's padding, no more.
         val header = compose.onNodeWithTag("routeHeader", useUnmergedTree = true).fetchSemanticsNode().size.height
-        val twoLines = compose.onNodeWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNode().size.height +
-            maxOf(fromNode.size.height, stateNode.size.height)
-        assertTrue(
-            "Kopfleiste $header px, zwei Zeilen $twoLines px (Schrift $scale)",
-            header <= twoLines + 16 * density(scenario) + 2f
-        )
+        val lines = compose.onNodeWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNode().size.height +
+            if (beside) maxOf(fromNode.size.height, stateNode.size.height) else fromNode.size.height + stateNode.size.height
+        assertTrue("Kopfleiste $header px, Zeilen $lines px (Schrift $scale)", header <= lines + 16 * density(scenario) + 2f)
     }
 
     /** Turning the phone keeps destination, chosen connection and scroll position, across and upright again. */

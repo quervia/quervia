@@ -124,32 +124,32 @@ internal fun RouteHeader(
 }
 
 /**
- * "von …" below the destination, on one line. With a [status] of the destination's place it follows after " · " and always
- * stays whole: where the line is short, the start first drops its accuracy ("± 10 m"), then it is cut with "…".
+ * "von …" below the destination, on one line. With a [status] of the destination's place it follows after " · " where the start
+ * fits beside it whole, if need be without its accuracy ("± 10 m"); else the status takes a line of its own below, so the start is
+ * never cut for it. Only where even that line is too short does "Schließt um …" drop when the user gets there.
  */
 @Composable
 private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val colors = Quervia.colors
     val style = MaterialTheme.typography.bodySmall
     val full = "von ${start.fieldText()}"
-    if (status == null) {
+    val fromText = @Composable { text: String, modifier: Modifier ->
         Text(
-            full,
+            text,
             style = style,
             color = colors.muted,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("routeFrom")
+            modifier = modifier.testTag("routeFrom").semantics { if (text != full) contentDescription = full }
         )
-        return
     }
+    if (status == null) return fromText(full, Modifier)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dot = "$NBSP· "
-        // The start is cut here rather than by the text's own ellipsis, which leaves the cut glyph's room empty and so a gap before
-        // " · " (photo at font 1.3).
-        val (from, said) = remember(full, dot, status.short, status.shortest, status.closed, constraints.maxWidth, style, density) {
+        val (beside, said) = remember(full, dot, status.short, status.shortest, status.closed, constraints.maxWidth, style, density) {
             fun width(text: String, bold: Boolean = false) = measurer.measure(
                 text,
                 if (bold) style.copy(fontWeight = FontWeight.SemiBold) else style,
@@ -157,39 +157,26 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
                 softWrap = false
             ).size.width
             val icon = if (status.closed) 0 else with(density) { (STATUS_ICON + 4.dp).roundToPx() }
-            fun roomBeside(said: String) = constraints.maxWidth - width(dot) - width(said, bold = true) - icon
-            // "von …" at least stays; where the status leaves less, it says only when the place closes.
-            val said = if (roomBeside(status.short) >= width("von …")) status.short else status.shortest
-            val room = roomBeside(said)
+            val room = constraints.maxWidth - width(dot) - width(status.short, bold = true) - icon
             val plain = "von ${start.fieldText().substringBefore(" · ±")}"
-            val from = when {
-                width(full) <= room -> full
-                width(plain) <= room -> plain
-                else -> {
-                    // The longest start that fits with "…"; at least "von …".
-                    var low = 0
-                    var high = plain.length - "von ".length
-                    while (low < high) {
-                        val mid = (low + high + 1) / 2
-                        if (width(plain.take("von ".length + mid).trimEnd() + "…") <= room) low = mid else high = mid - 1
-                    }
-                    plain.take("von ".length + low).trimEnd() + "…"
-                }
+            when {
+                width(full) <= room -> full to status.short
+                width(plain) <= room -> plain to status.short
+                width(status.short, bold = true) + icon <= constraints.maxWidth -> null to status.short
+                else -> null to status.shortest
             }
-            from to said
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                from,
-                style = style,
-                color = colors.muted,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).testTag("routeFrom").semantics { if (from != full) contentDescription = full }
-            )
-            Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
-            PlaceStatusText(status, style, maxLines = 1, oneLine = said)
+        if (beside != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                fromText(beside, Modifier)
+                Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
+                PlaceStatusText(status, style, maxLines = 1, oneLine = said)
+            }
+        } else {
+            Column {
+                fromText(full, Modifier)
+                PlaceStatusText(status, style, maxLines = 1, oneLine = said)
+            }
         }
     }
 }

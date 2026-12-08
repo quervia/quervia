@@ -14,13 +14,14 @@ Issues and specs live in https://github.com/quervia/quervia/issues. File issues 
 
 ## Project board
 
-The maintainers follow the work on https://github.com/orgs/quervia/projects/1 (Todo, In Progress, Review, Done; linked to this repository). Keep every issue in the column of its real state with `.claude/board.sh` (needs GraphQL and the gh scope `project`, so not in cloud sessions; there name the due move in your report):
+The maintainers follow the work on https://github.com/orgs/quervia/projects/1 (Todo, In Progress, Needs human, Review, Done; linked to this repository). Keep every issue in the column of its real state with `.claude/board.sh` (needs GraphQL and the gh scope `project`, so not in cloud sessions; there name the due move in your report):
 
 | Moment | Command | Column |
 |---|---|---|
 | Issue created | nothing, the board adds it | Todo |
-| Work starts, or resumes after a maintainer answered | `.claude/board.sh set <n> arbeit` | In Progress |
-| Waits on a maintainer (review, decision, content, account, acceptance) | `.claude/board.sh set <n> wartet` | Review |
+| Work starts, or resumes after a human answered | `.claude/board.sh set <n> arbeit` | In Progress |
+| Waits on a human (decision, content, account step, hands-on work) | `.claude/board.sh set <n> mensch` | Needs human |
+| PR open, waits for a human to review or accept it | `.claude/board.sh set <n> review` | Review |
 | Put back without work | `.claude/board.sh set <n> offen` | Todo |
 | Work finished | close the issue; the board moves it | Done |
 

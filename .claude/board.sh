@@ -5,7 +5,7 @@
 #   .claude/board.sh sync                  add open issues missing from the board, move closed ones to Done
 #   .claude/board.sh show                  every board item with its status
 #
-# STATUS: offen | arbeit | wartet, or a column name as on the board. Done closes the issue (board
+# STATUS: offen | arbeit | mensch | review, or a column name as on the board. Done closes the issue (board
 # workflow "Auto-close issue"), so set never moves there: close the issue with a comment instead.
 # Needs a gh login with the `project` scope (gh auth refresh -h github.com -s project).
 
@@ -34,7 +34,8 @@ alias_for() {
   case "$(echo "$1" | tr '[:upper:]' '[:lower:]')" in
     offen|todo|neu) echo "Todo" ;;
     arbeit|in-arbeit|start|doing) echo "In Progress" ;;
-    wartet|review|maintainer) echo "Review" ;;
+    mensch|human|wartet) echo "Needs human" ;;
+    review|pruefen) echo "Review" ;;
     fertig|done|zu|closed) echo "Done" ;;
     *) echo "$1" ;;
   esac
@@ -90,7 +91,7 @@ case "$cmd" in
       [ -n "$n" ] || continue
       if st=$(status_of "$n"); then
         [ "$st" = "$done_name" ] && set_status "$n" offen
-      elif [ "$human" = true ]; then set_status "$n" wartet
+      elif [ "$human" = true ]; then set_status "$n" mensch
       else set_status "$n" offen
       fi
     done <<EOF_OPEN

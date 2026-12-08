@@ -1,7 +1,9 @@
 package de.quervia.app.planner
 
 import androidx.compose.ui.graphics.toArgb
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
+import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.guidance.TransitProblem
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
@@ -14,6 +16,7 @@ import de.quervia.app.transit.contrast
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.paletteFor
 import java.time.Instant
+import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -49,8 +52,28 @@ class MapRouteTest {
         assertEquals(listOf("16", "RE5"), route.pills.map { it.label })
         assertEquals(tram.points.first(), route.pills[0].at)
         assertTrue(route.pills[0].atStop)
-        assertTrue(route.pills[1].at in rail.points.drop(1).dropLast(1))
+        assertHalfway(rail.points, route.pills[1].at)
         assertTrue(route.pills.all { it.state == LineState.AHEAD })
+    }
+
+    @Test fun `a pill on a straight ride without a track shape stands halfway, clear of the stop names at both ends`() {
+        val straight = rail.copy(points = listOf(rail.points.first(), rail.points.last()))
+        val route = connection.copy(legs = listOf(walk1, tram, walk2, straight)).mapRoute(null, null)
+        val pill = route.pills.single { it.label == "RE5" }
+        assertHalfway(straight.points, pill.at)
+    }
+
+    /** [at] lies on [points] with as much of their length before it as after it. */
+    private fun assertHalfway(points: List<MapPoint>, at: MapPoint) {
+        fun meters(a: MapPoint, b: MapPoint) = hypot(
+            (b.longitude - a.longitude) * metersPerDegreeLongitude(a.latitude),
+            (b.latitude - a.latitude) * METERS_PER_DEGREE_LATITUDE
+        )
+        val (before, after) = splitAt(points, at)
+        val toAt = before.zipWithNext(::meters).sum()
+        val fromAt = after.zipWithNext(::meters).sum()
+        assertTrue("Pille nicht auf der Strecke: $at", meters(before.last(), at) < 1.0)
+        assertEquals("vor und nach der Pille", toAt, fromAt, 1.0)
     }
 
     @Test fun `a ride without a track shape is a straight thin line`() {

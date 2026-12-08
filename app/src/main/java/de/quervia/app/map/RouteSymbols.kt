@@ -103,7 +103,7 @@ private fun Canvas.drawPillShape(box: RectF, ring: Float, look: PillLook, halo: 
     )
 }
 
-/** The stroke of a cancelled pill, as in the list: level over the number, from 5 dp inside one end of the pill to the other. */
+/** The stroke of a cancelled pill, as in the list: level over the number, ending squarely 5 dp inside each end of the pill. */
 private fun Canvas.drawStrike(box: RectF, color: Int, dp: Float) {
     val inset = PILL_STRIKE_INSET_DP * dp
     drawLine(
@@ -114,7 +114,7 @@ private fun Canvas.drawStrike(box: RectF, color: Int, dp: Float) {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
             strokeWidth = PILL_STRIKE_WIDTH_DP * dp
-            strokeCap = Paint.Cap.ROUND
+            strokeCap = Paint.Cap.BUTT
         }
     )
 }

@@ -13,7 +13,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.lineColors
 import kotlin.math.atan2
-import kotlin.math.roundToInt
+import kotlin.math.hypot
 
 /**
  * How a stretch of the route is drawn. Line colour only for a ride of the trip that is still ahead or running ([RIDE]); what lies
@@ -206,7 +206,23 @@ internal fun splitAt(points: List<MapPoint>, at: MapPoint): Triple<List<MapPoint
     return Triple(points.take(best + 1) + cut, listOf(cut) + points.drop(best + 1), heading)
 }
 
-/** The point halfway along [points] by their count, where a pill on a track stands clear of both its ends. */
-internal fun middle(points: List<MapPoint>) = points[(points.size / 2.0).roundToInt().coerceIn(0, points.lastIndex)]
+/** The point halfway along the length of [points], where a pill on a track stands clear of both its ends and their names. */
+internal fun middle(points: List<MapPoint>): MapPoint {
+    val perLon = metersPerDegreeLongitude(points.first().latitude)
+    val lengths = points.zipWithNext { a, b ->
+        hypot((b.longitude - a.longitude) * perLon, (b.latitude - a.latitude) * METERS_PER_DEGREE_LATITUDE)
+    }
+    var left = lengths.sum() / 2
+    lengths.forEachIndexed { i, length ->
+        if (left <= length && length > 0.0) {
+            val share = left / length
+            val a = points[i]
+            val b = points[i + 1]
+            return MapPoint(a.latitude + (b.latitude - a.latitude) * share, a.longitude + (b.longitude - a.longitude) * share)
+        }
+        left -= length
+    }
+    return points.first()
+}
 
 private const val FULL_TURN = 360.0

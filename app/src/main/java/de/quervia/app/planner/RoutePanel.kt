@@ -42,6 +42,7 @@ import de.quervia.app.place.ArrivalNote
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceStatus
 import de.quervia.app.place.PlaceStatusText
+import de.quervia.app.place.STATUS_ICON
 import de.quervia.app.place.placeStatus
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TravelMode
@@ -68,7 +69,6 @@ internal fun RouteHeader(
     toggleFavorite: () -> Unit,
     swap: () -> Unit,
     place: HeaderPlace? = null,
-    now: ZonedDateTime? = null,
     column: Boolean = false,
     regional: RegionalChoice? = null
 ) {
@@ -77,7 +77,7 @@ internal fun RouteHeader(
     val start = state.start ?: return
     // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
     val lines = if (!column && LocalDensity.current.fontScale > LARGE_TYPE) 2 else 1
-    val status = if (place != null && now != null) placeStatus(destination, now, place.arrival) else null
+    val status = place?.let { placeStatus(destination, it.arrival) }
     Surface(Modifier.fillMaxWidth().testTag("routeBar"), color = colors.surface, contentColor = colors.text) {
         Column {
             Row(
@@ -144,18 +144,20 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
         return
     }
     val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dot = "$NBSP· "
         // The start is cut here rather than by the text's own ellipsis, which leaves the cut glyph's room empty and so a gap before
         // " · " (photo at font 1.3).
-        val from = remember(full, dot, status.short, constraints.maxWidth, style) {
+        val from = remember(full, dot, status.short, status.closed, constraints.maxWidth, style, density) {
             fun width(text: String, bold: Boolean = false) = measurer.measure(
                 text,
                 if (bold) style.copy(fontWeight = FontWeight.SemiBold) else style,
                 maxLines = 1,
                 softWrap = false
             ).size.width
-            val room = constraints.maxWidth - width(dot) - width(status.short, bold = true)
+            val icon = if (status.closed) 0 else with(density) { (STATUS_ICON + 4.dp).roundToPx() }
+            val room = constraints.maxWidth - width(dot) - width(status.short, bold = true) - icon
             val plain = "von ${start.fieldText().substringBefore(" · ±")}"
             when {
                 width(full) <= room -> full

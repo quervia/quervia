@@ -212,8 +212,10 @@ class SearchFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(listOf(closed.point to bakery.point), routes.toList())
 
-            // The line to the place: open now, and the place view with all the hit brought, without asking the search again.
-            compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertTextEquals("Geöffnet")
+            // The line to the place: open at the arrival, so no word about it, and the place view with all the hit brought, without
+            // asking the search again.
+            compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).assertDoesNotExist()
+            compose.onNodeWithTag("destinationPlace").assertTextEquals("Ort ansehen")
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertHasClickAction().performClick()
             compose.onNodeWithTag("placeName").assertIsDisplayed().assertTextEquals("Bäckerei Schmitz")
             compose.onNodeWithTag("placeKind").assertTextEquals("Bäckerei · Ehrenfeld, Köln")
@@ -225,7 +227,8 @@ class SearchFlowTest {
             compose.onNodeWithTag("placePhone").assertIsDisplayed().assertTextContains("+49 221 123456", substring = true)
             compose.onNodeWithTag("placeWebsite").assertIsDisplayed().assertTextContains("baeckerei-schmitz.de", substring = true)
             compose.onNodeWithTag("placeSource").assertTextEquals("Angaben laut OpenStreetMap, ohne Gewähr.")
-            assertEquals(emptyList<String>(), asked.toList())
+            // Asked only for the nearest stop, which a hit does not bring, and only once.
+            compose.waitUntil(5_000) { asked.isNotEmpty() }
             // The name stands once, in the sheet; the bar at the top names what is shown.
             compose.onAllNodesWithText("Bäckerei Schmitz").assertCountEquals(1)
             compose.onNodeWithTag("barCaption").assertTextEquals("Ziel der Route")
@@ -248,6 +251,7 @@ class SearchFlowTest {
             compose.onNodeWithTag("closePlace").performClick()
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Bäckerei Schmitz")
             assertEquals(listOf(closed.point to bakery.point), routes.toList())
+            assertEquals(listOf("Bäckerei Schmitz"), asked.toList())
 
             // Swapped, the destination is closed at any time: the line says it for the arrival, as the only note in the planning,
             // and names the source to TalkBack.
@@ -264,7 +268,6 @@ class SearchFlowTest {
                         } == true
                     }
                 )
-            compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("routePanel").assert(hasAnyDescendant(hasTestTag("arrivalNote")).not())
 
             // An address has nothing more to show: no line.

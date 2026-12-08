@@ -81,4 +81,19 @@ class StopBoardTest {
         assertFalse(only.live || only.cancelled)
         assertNull(only.platform)
     }
+
+    @Test fun aPlacesNearestStopComesWithItsLinesAndAStopWithoutAnswerHasNone() {
+        val near = parseNearStop(
+            JSONObject(
+                """{"name": " Köln Dom/Hbf ", "lat": 50.9419, "lon": 6.9573, "meters": 240,
+                   "lines": [{"line": "5", "mode": "SUBWAY", "color": null, "textColor": null},
+                             {"line": "RE1", "mode": "RAIL", "service": "REGIONAL", "color": "#c00000", "textColor": "#ffffff"}]}"""
+            )
+        )!!
+        assertEquals("Köln Dom/Hbf", near.name)
+        assertEquals(240, near.meters)
+        assertEquals(listOf("5", "RE1"), near.lines.map { it.line })
+        assertNull(parseNearStop(null))
+        assertTrue(parseStopLines(null).isEmpty())
+    }
 }

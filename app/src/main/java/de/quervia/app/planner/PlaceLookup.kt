@@ -5,6 +5,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlaceDetails
 import de.quervia.app.data.PlanningService
 import de.quervia.app.place.placeLike
+import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.StopRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,13 @@ internal class PlaceLookup(
 
     /** The place last chosen as destination from a hit or the place view, with its details, for "Ort ansehen". */
     var chosen: Place? = null
+        set(value) {
+            field = value
+            asked = false
+        }
+
+    /** Whether the search was asked about [chosen]; a hit comes without its nearest stop, which only that answer brings. */
+    private var asked = false
 
     fun cancel() {
         request.cancel()
@@ -76,13 +84,17 @@ internal class PlaceLookup(
     fun usePlace() {
         val view = state.value.placeView ?: return
         if (view.planned) return close()
-        if (view.target == PointSelection.DESTINATION) chosen = view.place
+        if (view.target == PointSelection.DESTINATION) {
+            chosen = view.place
+            asked = view.tapped && !view.loading
+        }
         use(view.target, view.place.endpoint())
     }
 
     /**
      * "Ort ansehen" in the planning: the destination's place view, with all it was chosen with. A saved destination brings
-     * its name, opening hours and kind; the own search is then asked for the rest, as for a place tapped on the map.
+     * its name, opening hours and kind; the own search is then asked for the rest, as for a place tapped on the map. A hit
+     * brings the rest but not its nearest stop: the search is asked once, quietly, and the row joins when it answers.
      */
     fun showDestinationPlace() {
         val current = state.value
@@ -98,26 +110,41 @@ internal class PlaceLookup(
             destination.station,
             destination.hours?.let { PlaceDetails(openingHours = it) }
         )
-        val loading = known == null && label.trim().length in LOOKUP_NAME_LENGTH
+        val named = label.trim().length in LOOKUP_NAME_LENGTH
+        val loading = known == null && named
         state.value = current.copy(
             search = null,
             placeView = PlaceView(place, PointSelection.DESTINATION, loading = loading, tapped = true, planned = true)
         )
-        if (loading) lookUp(label.trim(), destination.point)
+        if (named && (known == null || !asked)) lookUp(label.trim(), destination.point, quiet = known != null)
     }
 
-    private fun lookUp(name: String, point: MapPoint) {
+    private fun lookUp(name: String, point: MapPoint, quiet: Boolean) {
         request.launch({ service().place(name, point) }) { result ->
             val shown = state.value.placeView?.takeIf { it.planned && it.place.point == point } ?: return@launch
             val found = result.getOrNull()
-            if (found != null) chosen = found
-            state.value = state.value.copy(placeView = shown.copy(place = found ?: shown.place, loading = false))
+            // Quietly only the nearest stop joins what the hit brought.
+            val place = if (quiet) shown.place.copy(nearStop = found?.nearStop) else found ?: shown.place
+            if (found != null || quiet) chosen = place
+            asked = result.isSuccess
+            state.value = state.value.copy(placeView = shown.copy(place = place, loading = false))
         }
     }
 
-    /** Back to the map or the planning it was opened from. */
+    /** The nearest stop of the place shown, as a stop; back returns to the place. */
+    fun showNearStop(stop: NearStop) {
+        val place = state.value.placeView ?: return
+        showMapPlace(stop.name, stop.point, stop = true)
+        state.value = state.value.copy(placeView = state.value.placeView?.copy(from = place))
+    }
+
+    /** Back to the place a stop was opened from, else to the map or the planning it was opened from. */
     fun close() {
         cancel()
+        state.value.placeView?.from?.let { place ->
+            state.value = state.value.copy(placeView = place)
+            return
+        }
         state.value = state.value.copy(placeView = null, search = state.value.placeView?.returnTo ?: state.value.search)
     }
 }

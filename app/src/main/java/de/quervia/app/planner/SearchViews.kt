@@ -20,6 +20,9 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.data.isOwnPosition
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.map.metersBetween
+import de.quervia.app.place.StopLinePills
+import de.quervia.app.place.StopSign
+import de.quervia.app.transit.StopLine
 import de.quervia.app.transit.kind
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
@@ -41,6 +44,7 @@ internal fun PlaceRow(
     tag: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
+    stop: List<StopLine>? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     val colors = Quervia.colors
@@ -49,9 +53,15 @@ internal fun PlaceRow(
             .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(glyph, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
+        // A stop: its sign in place of the pin, and its lines below the name.
+        if (stop != null) {
+            StopSign(Modifier.testTag("stopSign"))
+        } else {
+            Icon(glyph, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
+        }
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, style = Quervia.type.body, color = colors.text)
+            stop?.let { StopLinePills(it, Modifier.padding(vertical = 3.dp)) }
             detail?.let { Text(it, style = Quervia.type.note, color = colors.muted) }
         }
         trailing()
@@ -140,7 +150,8 @@ private fun SearchHits(search: SearchState, here: MapPoint?, planningArea: Strin
                     listOfNotNull(place.kind, place.locality).joinToString(" · ").ifEmpty { null },
                     if (place.station) Glyphs.Transit else Glyphs.Arrive,
                     "searchResult",
-                    onClick = { choose(place) }
+                    onClick = { choose(place) },
+                    stop = place.lines.takeIf { it.isNotEmpty() }
                 ) {
                     // As the crow flies, from the own position only; it tells hits of the same name apart.
                     here?.let {

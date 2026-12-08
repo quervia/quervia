@@ -442,7 +442,7 @@ private fun dayWord(day: LocalDate, today: LocalDate) = when (day) {
 
 /**
  * The same note, short, for the planning's line to the destination, which then says it instead of the state now:
- * "Bei Ankunft 00:27 geschlossen · öffnet um 06:00" or "Schließt um 20:00, kurz nach der Ankunft"; null where [arrivalNote] is.
+ * "Bei Ankunft 00:27 geschlossen · öffnet um 06:00" or "Schließt um 20:00, du bist um 19:50 da"; null where [arrivalNote] is.
  */
 internal fun arrivalLine(hours: OpeningHours?, arrival: LocalDateTime): String? = when (val state = hours?.stateAt(arrival)) {
     is OpenState.Closed -> "Bei Ankunft ${clock(arrival)} geschlossen" + (
@@ -458,7 +458,7 @@ internal fun arrivalLine(hours: OpeningHours?, arrival: LocalDateTime): String? 
         } ?: ""
         )
     is OpenState.Open -> state.until?.takeIf { ChronoUnit.MINUTES.between(arrival, it) in 0..CLOSING_SOON_MINUTES }
-        ?.let { "Schließt um ${clock(it)}, kurz nach der Ankunft" }
+        ?.let { "Schließt um ${clock(it)}, du bist um ${clock(arrival)} da" }
     null -> null
 }
 

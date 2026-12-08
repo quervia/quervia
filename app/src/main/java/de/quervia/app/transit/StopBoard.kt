@@ -2,6 +2,7 @@ package de.quervia.app.transit
 
 import de.quervia.app.data.MapPoint
 import java.time.Instant
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** Which stop to ask the own service about: by the service's own id, or by the name and point of a stop on the map or in search. */
@@ -71,7 +72,23 @@ internal fun parseStopDepartures(json: JSONObject): StopDepartures {
                 stopId = item.text("stop")
             )
         },
-        lines = (0 until lines.length()).map { stopLine(lines.getJSONObject(it)) }
+        lines = parseStopLines(lines)
+    )
+}
+
+/** The lines of a stop as the service lists them; none where it lists none. */
+internal fun parseStopLines(lines: JSONArray?): List<StopLine> =
+    if (lines == null) emptyList() else (0 until lines.length()).map { stopLine(lines.getJSONObject(it)) }
+
+/** The nearest stop of a place: its name, point, straight distance in metres and lines. */
+internal data class NearStop(val name: String, val point: MapPoint, val meters: Int, val lines: List<StopLine>)
+
+internal fun parseNearStop(json: JSONObject?): NearStop? = json?.let {
+    NearStop(
+        it.getString("name").trim().also { name -> require(name.isNotEmpty()) },
+        MapPoint(it.getDouble("lat"), it.getDouble("lon")),
+        it.getInt("meters"),
+        parseStopLines(it.optJSONArray("lines"))
     )
 }
 

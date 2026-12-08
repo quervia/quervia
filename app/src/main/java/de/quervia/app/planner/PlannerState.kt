@@ -349,7 +349,11 @@ internal data class PlannerState(
                 listOf(MapLeg(it.points, street = false, look = if (mode == TravelMode.CAR) RouteLook.CAR else RouteLook.BIKE))
             }.orEmpty()
         )
-        TravelMode.TRANSIT -> navigation?.connection?.mapRoute(navigation.transit, navigation.rider)
+        TravelMode.TRANSIT -> navigation?.connection?.mapRoute(
+            navigation.transit,
+            navigation.rider,
+            navigation.replan?.takeIf { it.pending }?.replaced?.let { Replacement(it.trips, it.ride, it.cancelled) }
+        )
             ?: shownConnection?.mapRoute(null, null)
             ?: MapRoute(emptyList())
     }

@@ -51,6 +51,8 @@ internal data class Palette(
     val banner: Color,
     /** The outline and slash of a line's pill on a dark head ([banner] or a line colour), where [control] would vanish. */
     val onBannerOutline: Color,
+    /** The warning sign of a break in the head, on the banner; nowhere else. */
+    val alarmOnBanner: Color,
     /** On the map, what the rider has travelled and rides that are done or cancelled. */
     val ridden: Color
 )
@@ -64,6 +66,7 @@ private val Light = Palette(
     live = Color(0xff0a6b35), warn = Color(0xffb42318), warnSurface = Color(0xfffbeceb),
     transfer = Color(0xff8a4b00), transferSurface = Color(0xfffff1dc), walk = Color(0xff8e9399), banner = Color(0xff111418),
     onBannerOutline = Color(0xff8b929a),
+    alarmOnBanner = Color(0xffff8a7a),
     ridden = Color(0xff9a9fa5)
 )
 
@@ -79,6 +82,7 @@ private val Dark = Palette(
     live = Color(0xff6fd49a), warn = Color(0xffff8a7a), warnSurface = Color(0xff3a2220),
     transfer = Color(0xfff5b25a), transferSurface = Color(0xff33281a), walk = Color(0xff7d848c), banner = Color(0xff2c323a),
     onBannerOutline = Color(0xff8b929a),
+    alarmOnBanner = Color(0xffff8a7a),
     ridden = Color(0xff6f7680)
 )
 

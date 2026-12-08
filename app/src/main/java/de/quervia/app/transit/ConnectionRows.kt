@@ -227,6 +227,7 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
  * its share of the time, a pill at least as wide as its number. During guidance [here] puts a dot in ink where the rider is; the
  * pieces before it are behind the rider, grey pills and grey dots. [gone]: the piece of a ride that is gone for sure during guidance,
  * the cancelled pill if it was cancelled, else the lost one, as every ride after it; [goneText] says why, after the band's summary.
+ * [kept]: while a replacement is only offered, the trips it keeps as planned; its other rides are offered.
  */
 @Composable
 internal fun LineBand(
@@ -234,7 +235,8 @@ internal fun LineBand(
     modifier: Modifier,
     here: BandSpot? = null,
     gone: Int? = null,
-    goneText: String? = null
+    goneText: String? = null,
+    kept: Set<String>? = null
 ) {
     val colors = Quervia.colors
     val pieces = remember(connection) { connection.bandPieces() }
@@ -245,7 +247,7 @@ internal fun LineBand(
                 val behind = here != null && index < here.piece
                 when {
                     leg == null -> BandWalk(if (behind) colors.control else colors.text)
-                    else -> LinePill(leg, state = bandState(leg, index, behind, gone))
+                    else -> LinePill(leg, state = bandState(leg, index, behind, gone, kept))
                 }
             }
             if (here != null) BandHere(colors.text, colors.surface)
@@ -290,8 +292,9 @@ internal fun LineBand(
 }
 
 /** The state of the ride at [index] of the band: behind the rider, gone for sure or after that, else its own. */
-private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?): LineState = when {
+private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?, kept: Set<String>?): LineState = when {
     behind -> LineState.BEHIND
+    kept != null && !leg.onStreet && leg.trip !in kept -> LineState.OFFERED
     leg.cancelled -> LineState.CANCELLED
     gone != null && index >= gone -> LineState.LOST
     else -> LineState.AHEAD

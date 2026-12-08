@@ -19,6 +19,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** The course of the connection with "Du bist hier"; the map stays visible above it. */
     var timelineOpen by mutableStateOf(timelineOpen)
 
+    /** The other connections of an offer, opened by "Andere". */
+    var othersOpen by mutableStateOf(false)
+
     /** Taps on "Zur Position" without a position; "Gerade kein Standort." stands while it is above 0. */
     var noPosition by mutableIntStateOf(0)
 

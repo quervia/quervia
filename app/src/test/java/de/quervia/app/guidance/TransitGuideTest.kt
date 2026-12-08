@@ -88,12 +88,20 @@ class TransitGuideTest {
         // Only foreseen from the live data: the connecting tram may still wait.
         guide.live(mapOf(1 to TripStatus(false, 120, 700)))
         assertEquals(
-            TransitProblem("Anschluss an Stadtbahn 18 ist laut Live-Daten nicht zu schaffen.", certain = false, leg = 3),
+            TransitProblem(
+                "Anschluss an Stadtbahn 18 ist laut Live-Daten nicht zu schaffen.",
+                certain = false,
+                leg = 3,
+                why = "Die 12 kommt später, 18 wartet nicht."
+            ),
             guide.update(null, at(17, 8)).problem
         )
 
         guide.live(mapOf(1 to TripStatus(false, 120, 120), 3 to TripStatus(true, null, null)))
-        assertEquals(TransitProblem("Stadtbahn 18 fällt aus.", certain = true, leg = 3), guide.update(null, at(17, 9)).problem)
+        assertEquals(
+            TransitProblem("Stadtbahn 18 fällt aus.", certain = true, leg = 3, cancelled = true),
+            guide.update(null, at(17, 9)).problem
+        )
         assertEquals(at(17, 49), guide.update(null, at(17, 9)).arrival)
     }
 
@@ -127,7 +135,10 @@ class TransitGuideTest {
         // A minute after its departure the clock has moved on to the Stadtbahn 18, but nothing says the rider made it.
         val gone = guide.update(null, at(17, 35))
         assertEquals(3, (gone.stage as TransitStage.Ride).leg)
-        assertEquals(TransitProblem("Anschluss an Stadtbahn 18 verpasst.", certain = true, leg = 3), gone.problem)
+        assertEquals(
+            TransitProblem("Anschluss an Stadtbahn 18 verpasst.", certain = true, leg = 3, why = "Die 12 kommt später, 18 wartet nicht."),
+            gone.problem
+        )
         // The new search starts where the rider is, now, not at the stop the Stadtbahn 18 would arrive at.
         assertEquals(ReplanStart(b, null, at(17, 35)), guide.replanFrom(at(17, 35), b))
     }
@@ -148,7 +159,10 @@ class TransitGuideTest {
         guide.update(fix(a), at(17, 2))
         // Still at the stop: the tram may be late beyond any live data, so only five minutes after its departure is it gone.
         assertNull(guide.update(fix(a), at(17, 7)).problem)
-        assertEquals(TransitProblem("Stadtbahn 12 verpasst.", certain = true, leg = 1), guide.update(fix(a), at(17, 8)).problem)
+        assertEquals(
+            TransitProblem("Stadtbahn 12 verpasst.", certain = true, leg = 1, why = "Die 12 ist ohne dich abgefahren."),
+            guide.update(fix(a), at(17, 8)).problem
+        )
         assertEquals(ReplanStart(a, null, at(17, 8)), guide.replanFrom(at(17, 8), null))
         // Without a fresh fix nothing is known, and the clock goes on as if on board.
         assertNull(guide.update(null, at(17, 9)).problem)
@@ -158,7 +172,10 @@ class TransitGuideTest {
         val away = MapPoint(a.latitude, a.longitude - 0.015)
         elsewhere.update(fix(home), at(17, 0))
         assertNull(elsewhere.update(fix(away), at(17, 4, 59)).problem)
-        assertEquals(TransitProblem("Stadtbahn 12 verpasst.", certain = true, leg = 1), elsewhere.update(fix(away), at(17, 5)).problem)
+        assertEquals(
+            TransitProblem("Stadtbahn 12 verpasst.", certain = true, leg = 1, why = "Die 12 ist ohne dich abgefahren."),
+            elsewhere.update(fix(away), at(17, 5)).problem
+        )
     }
 
     @Test fun aWalkTooSlowForTheRideIsForeseenNotCertain() {

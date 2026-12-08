@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -77,7 +78,7 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
                 val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
                 val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
                 HeadMain(head, if (larger) listOf(largerStyle, normal) else listOf(normal))
-                HeadLine(head)
+                HeadLine(head, short = wide && LocalDensity.current.fontScale >= LARGE_FONT)
             }
         }
         if (tint.edged) HorizontalDivider(color = Quervia.colors.edge)
@@ -96,6 +97,7 @@ private fun headGlyph(head: GuidanceTop): ImageVector? = when (head) {
         // On foot to the stop: a person walking, not the symbol of "Zur Position".
         StageSymbol.WALK -> Glyphs.Walk
     }
+    is GuidanceTop.Break -> null
 }
 
 /** The symbol and the large line of the head: the distance, the stage, or where the guidance stands. */
@@ -123,14 +125,21 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
                 modifier = Modifier.testTag("maneuverText")
             )
             is GuidanceTop.Step -> FittingText(head.distance, large, Modifier.testTag("maneuverDistance"))
+            is GuidanceTop.Break -> BreakMain(head, large)
         }
     }
 }
 
 /** The line below: the instruction, the destination reached, or the vehicle and its line. */
 @Composable
-private fun HeadLine(head: GuidanceTop) {
+private fun HeadLine(head: GuidanceTop, short: Boolean) {
     when (head) {
+        is GuidanceTop.Break -> Text(
+            if (short && head.cancelled) head.short else head.line,
+            style = Quervia.type.time,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.testTag("maneuverText")
+        )
         // The pill reads out as the vehicle and its line, the text after it on its own.
         is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

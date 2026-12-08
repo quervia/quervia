@@ -14,7 +14,6 @@
     <ID>CyclomaticComplexMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsLikeTheFields( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, start: MapPoint, destination: MapPoint, checkStartMiddle: Boolean = true )</ID>
     <ID>CyclomaticComplexMethod:CarTrip.kt$internal fun maneuverType(step: RouteStep): Int</ID>
     <ID>CyclomaticComplexMethod:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
-    <ID>CyclomaticComplexMethod:GuidanceView.kt$private fun message(navigation: Navigation): GuidanceMessage?</ID>
     <ID>CyclomaticComplexMethod:GuidanceView.kt$private fun transitNotification(transit: TransitProgress, destination: String?, at: Instant): Pair&lt;String, String&gt;</ID>
     <ID>CyclomaticComplexMethod:LocationSource.kt$AndroidLocationSource$@SuppressLint("MissingPermission") // Checked by access() right before; a revoked permission ends the flow with Denied. override fun fixes(): Flow&lt;LocationOutcome&gt;</ID>
     <ID>CyclomaticComplexMethod:Navigation.kt$internal fun RouteStep.instruction(): String</ID>
@@ -95,7 +94,6 @@
     <ID>ReturnCount:CarScreens.kt$DestinationsCarScreen$override fun onGetTemplate(): Template</ID>
     <ID>ReturnCount:CarTrip.kt$internal fun carTrip(navigation: Navigation, now: ZonedDateTime, icon: (Turn) -&gt; CarIcon?): Trip?</ID>
     <ID>ReturnCount:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
-    <ID>ReturnCount:GuidanceView.kt$private fun message(navigation: Navigation): GuidanceMessage?</ID>
     <ID>ReturnCount:GuidanceView.kt$private fun notification(navigation: Navigation, at: Instant): Pair&lt;String, String&gt;</ID>
     <ID>ReturnCount:LocationSource.kt$AndroidLocationSource$@SuppressLint("MissingPermission") // Checked by access() right before; a revoked permission gives no hint. override fun lastPosition(maxAgeMs: Long): MapPoint?</ID>
     <ID>ReturnCount:LocationSource.kt$AndroidLocationSource$override suspend fun currentFix(): LocationOutcome</ID>

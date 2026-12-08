@@ -368,11 +368,11 @@ internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
 
 /** The pill in the head of its own line colour, read out as the vehicle and its line. */
 @Composable
-internal fun HeadPill(ride: TransitLeg) = RidePill(ride, ride.ownState(), PillGround.LINE)
+internal fun HeadPill(ride: TransitLeg) = RidePill(ride, ride.ownState(), ground = PillGround.LINE)
 
 /** A ride's pill in the guidance, read out as the vehicle and its line, and its state where the pill shows one. */
 @Composable
-internal fun RidePill(ride: TransitLeg, state: LineState, ground: PillGround = PillGround.SURFACE) {
+internal fun RidePill(ride: TransitLeg, state: LineState, modifier: Modifier = Modifier, ground: PillGround = PillGround.SURFACE) {
     val spoken = listOfNotNull(lineOf(ride), state.spoken).joinToString(", ")
-    Box(Modifier.clearAndSetSemantics { contentDescription = spoken }) { LinePill(ride, state = state, ground = ground) }
+    Box(modifier.clearAndSetSemantics { contentDescription = spoken }) { LinePill(ride, state = state, ground = ground) }
 }

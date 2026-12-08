@@ -52,15 +52,17 @@ internal data class MapRoute(
  * the rider is on grey up to the vehicle, and a ride gone for sure and what comes after it thin and grey; only a cancelled ride
  * carries its pill there.
  */
-internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPoint?): MapRoute {
+internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPoint?, replacement: Replacement? = null): MapRoute {
     val stage = progress?.stage
     val current = stage?.let(::legOf) ?: -1
     val gone = progress?.goneRide()
     val drawn = mutableListOf<MapLeg>()
     var vehicle: Vehicle? = null
+    // The ride the replacement stands in for stays on the map, thin and grey, until the replacement is taken.
+    replacement?.broken?.takeIf { it.points.size >= 2 }?.let { drawn += it.mapLeg(RouteLook.CANCELLED, it.points) }
     legs.forEachIndexed { i, leg ->
         if (leg.points.size < 2) return@forEachIndexed
-        val ahead = leg.lookAhead(gone != null && i >= gone)
+        val ahead = if (replacement?.offers(leg) == true) RouteLook.OFFERED else leg.lookAhead(gone != null && i >= gone)
         when {
             i < current -> drawn += leg.mapLeg(behind(ahead), leg.points)
             i == current && rider != null && stage !is TransitStage.Wait -> {
@@ -72,7 +74,10 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
             else -> drawn += leg.mapLeg(ahead, leg.points)
         }
     }
-    return MapRoute(drawn, routePills(planning = progress == null, current, nextBoarding(stage), gone), vehicle, stopLabels(stage))
+    val boarding = nextBoarding(stage)
+    val planned = routePills(planning = progress == null, current, boarding, gone)
+    val pills = replacement?.let { replacedPills(planned, it, current, boarding) } ?: planned
+    return MapRoute(drawn, pills, vehicle, stopLabels(stage))
 }
 
 /** The leg a stage of the guidance is on; past the last one at the destination. */
@@ -198,6 +203,6 @@ internal fun splitAt(points: List<MapPoint>, at: MapPoint): Triple<List<MapPoint
 }
 
 /** The point halfway along [points] by their count, where a pill on a track stands clear of both its ends. */
-private fun middle(points: List<MapPoint>) = points[(points.size / 2.0).roundToInt().coerceIn(0, points.lastIndex)]
+internal fun middle(points: List<MapPoint>) = points[(points.size / 2.0).roundToInt().coerceIn(0, points.lastIndex)]
 
 private const val FULL_TURN = 360.0

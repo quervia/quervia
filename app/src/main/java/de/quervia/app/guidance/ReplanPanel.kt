@@ -25,40 +25,33 @@ import de.quervia.app.ui.Quervia
 internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean) {
     val actions = guidance.actions
     when (val shown = guidance.guide.message) {
-        is GuidanceMessage.Replan -> ReplanPanel(
-            shown,
-            actions.replan,
-            actions.adopt,
-            actions.dismissReplan,
-            actions.searchAgain,
-            compact = compact
-        )
+        is GuidanceMessage.Replan -> ReplanPanel(shown, actions.replan, actions.dismissReplan, actions.searchAgain, compact = compact)
         is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = actions.replan)
+        is GuidanceMessage.Offer -> OfferPanel(shown.offer, guidance.layout.othersOpen, actions.adopt, actions.dismissReplan)
+        is GuidanceMessage.Stranded -> StrandedPanel(shown.failure)
         null -> Unit
     }
 }
 
 /**
- * A connection that no longer works and the new search for the rest of the way: what went wrong, the search running, the
- * connection taken by itself, or the ones found to take by hand, and what to do when nothing was found. What it says is the
+ * A connection that no longer works and the new search for the rest of the way: what went wrong, the search running, and what
+ * to do when nothing was found. What it says is the
  * [GuidanceView]'s.
  */
 @Composable
 internal fun ReplanPanel(
     shown: GuidanceMessage.Replan,
     replan: () -> Unit,
-    adopt: (TransitConnection) -> Unit,
     dismiss: () -> Unit,
     searchAgain: () -> Unit,
     compact: Boolean = false
 ) {
     val colors = Quervia.colors
-    // A problem that is certain, a ride gone or missed, is the heaviest message: on the tint of a warning over the full width, its
-    // headline larger than a row; one only foreseen stays on the surface, a step below.
-    GuidanceBlock(background = if (shown.certain) colors.warnSurface else null) {
+    // A break stands in the head on the banner; below it, on the surface, only the search for its replacement.
+    GuidanceBlock {
         // [compact]: across in a short column the spacing tightens, so the message stands whole below the head.
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = if (compact) 6.dp else 10.dp, bottom = if (compact) 0.dp else 4.dp)) {
-            if (shown.headline != null || shown.closable) ReplanHeadline(shown, replan, dismiss)
+            if (shown.headline != null || shown.closable || shown.offerReplan) ReplanHeadline(shown, replan, dismiss)
             when {
                 shown.searching -> Text(
                     "Neue Verbindung wird gesucht …",
@@ -67,23 +60,6 @@ internal fun ReplanPanel(
                     modifier = Modifier.padding(vertical = 8.dp).testTag("replanSearching")
                 )
                 shown.failure != null -> ReplanFailure(shown.failure, replan, searchAgain, compact)
-                else -> {
-                    if (shown.othersLabel) {
-                        Text(
-                            "Andere Verbindungen:",
-                            style = Quervia.type.note,
-                            color = colors.muted,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
-                    }
-                    shown.options.forEach { option -> ReplanOption(option, adopt) }
-                }
-            }
-            shown.dismiss?.let { label ->
-                Row {
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissReplan")) { Text(label, color = colors.accent) }
-                }
             }
         }
     }
@@ -142,7 +118,7 @@ private fun ReplanFailure(failure: String, replan: () -> Unit, searchAgain: () -
  * with the one followed now.
  */
 @Composable
-private fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Unit) {
+internal fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Unit) {
     val colors = Quervia.colors
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp).testTag("replanOption").semantics(mergeDescendants = true) {},

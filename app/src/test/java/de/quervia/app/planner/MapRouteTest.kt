@@ -63,6 +63,24 @@ class MapRouteTest {
         assertHalfway(straight.points, pill.at)
     }
 
+    @Test fun `in the guidance a cancelled pill stands a little way after its stop, where the way there keeps the map`() {
+        val long = rail.copy(cancelled = true)
+        val cancelled = connection.copy(legs = listOf(walk1, tram, walk2, long))
+        val route = cancelled.mapRoute(
+            progress(TransitStage.Walk(2, null, long, long.departure), TransitProblem("RE5 fällt aus.", true, 3)),
+            null
+        )
+        val pill = route.pills.single { it.state == LineState.CANCELLED }
+        val (before, _) = splitAt(long.points, pill.at)
+        val fromStop = before.zipWithNext { a, b ->
+            hypot(
+                (b.longitude - a.longitude) * metersPerDegreeLongitude(a.latitude),
+                (b.latitude - a.latitude) * METERS_PER_DEGREE_LATITUDE
+            )
+        }.sum()
+        assertEquals(80.0, fromStop, 1.0)
+    }
+
     /** [at] lies on [points] with as much of their length before it as after it. */
     private fun assertHalfway(points: List<MapPoint>, at: MapPoint) {
         fun meters(a: MapPoint, b: MapPoint) = hypot(

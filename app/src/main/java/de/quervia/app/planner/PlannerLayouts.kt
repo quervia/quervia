@@ -290,7 +290,11 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame) {
 private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside: BesideColumn?, strip: Boolean) {
     val state = planner.state
     val model = planner.model
+    val inset = remember(state.trip) { state.trip?.inset() }
+    val insetRoom = with(LocalDensity.current) { insetRoom().toPx() }
+    // The chosen trip's route is framed beside its inset, which stands in the free map's top left corner.
     val cover = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
+        ?.let { if (inset != null) it.copy(left = insetRoom) else it }
     var main by remember { mutableStateOf<MapLibreMap?>(null) }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalMapReady provides { main = it }) {
@@ -314,7 +318,7 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
             )
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
-        TripInsetOverlay(state, style, main, cover)
+        if (inset != null) TripInsetOverlay(state, style, inset, main, cover)
     }
 }
 

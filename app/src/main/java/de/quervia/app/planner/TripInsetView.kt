@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -53,10 +54,12 @@ import org.maplibre.android.maps.MapLibreMap
  * neither the destination nor a line's pill; where no corner is free, there is no card.
  */
 @Composable
-internal fun BoxScope.TripInsetOverlay(state: PlannerState, style: String, main: MapLibreMap?, cover: MapCover?) {
-    val inset = remember(state.trip) { state.trip?.inset() }
-    if (inset != null && main != null) InsetOnMap(state, style, inset, main, cover)
+internal fun BoxScope.TripInsetOverlay(state: PlannerState, style: String, inset: TripInset, main: MapLibreMap?, cover: MapCover?) {
+    if (main != null) InsetOnMap(state, style, inset, main, cover)
 }
+
+/** The width the inset takes from the free map's left edge, with its margin and the room it keeps from the route's marks. */
+internal fun insetRoom(): Dp = (INSET_MARGIN + INSET_WIDTH + MARK_ROOM).dp
 
 @Composable
 private fun BoxScope.InsetOnMap(state: PlannerState, style: String, inset: TripInset, main: MapLibreMap, cover: MapCover?) {

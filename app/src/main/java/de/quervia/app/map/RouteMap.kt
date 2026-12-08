@@ -75,8 +75,9 @@ import org.maplibre.geojson.Polygon
  * How far, in pixels, controls cover the map from its top and bottom edge: the search card with its chips above,
  * the sheet with the map attribution and the button to the own position below. Framing keeps start and destination
  * with their symbols between them. Across, the map beside the column also runs under the navigation buttons on its [right].
+ * On its [left] a card over the map, such as the chosen trip's inset, keeps the framed route clear of it.
  */
-internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f)
+internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f, val left: Float = 0f)
 
 @Composable
 internal fun RouteMap(
@@ -783,16 +784,17 @@ private fun keepVisibleBetweenOverlays(
     val top = minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE)
     val bottom = minOf((cover?.bottom ?: (UNMEASURED_BOTTOM_DP * density)) + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     val right = side + (cover?.right ?: 0f)
+    val left = side + (cover?.left ?: 0f)
     val screen = points.map { map.projection.toScreenLocation(it.latLng()).let { at -> at.x to at.y } }
     val zoom = map.cameraPosition.zoom
     // Back from the strip to the large map a route filling the strip looks lost, so it is framed anew below half the free map.
     val share = if (fillWhenSmall) FRAME_FILL_SHARE else FRAME_MIN_SHARE
-    if (!needsFraming(screen, side, top, width - right, height - bottom, zoomedIn = zoom >= FRAME_MAX_ZOOM, minShare = share)) return
+    if (!needsFraming(screen, left, top, width - right, height - bottom, zoomedIn = zoom >= FRAME_MAX_ZOOM, minShare = share)) return
     if (points.toSet().size == 1) {
         map.animateCamera(CameraUpdateFactory.newLatLng(points[0].latLng()), CAMERA_MOVE_MS)
         return
     }
-    val padding = intArrayOf(side.toInt(), top.toInt(), right.toInt(), bottom.toInt())
+    val padding = intArrayOf(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
     // The same camera CameraUpdateFactory.newLatLngBounds would move to.
     val fit = map.getCameraForLatLngBounds(LatLngBounds.fromLatLngs(points.map { it.latLng() }), padding) ?: return
     // A short walk would fill the screen at house level; the camera stops at street level, or where the user already is.

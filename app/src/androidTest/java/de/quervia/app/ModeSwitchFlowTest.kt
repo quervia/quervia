@@ -2,6 +2,7 @@ package de.quervia.app
 
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -588,10 +589,12 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("toggleFavorite").assertDoesNotExist()
             compose.onNodeWithTag("headerMore").assertContentDescriptionEquals("Weitere Optionen")
             assertWithinVertically("routeBar", "headerMore")
+            compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
             compose.onNodeWithTag("headerMore").performClick()
+            compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertTextEquals("Ort ansehen")
             compose.onNodeWithTag("toggleFavorite").assertIsDisplayed()
-            compose.onNodeWithTag("regionalOnly").assertIsDisplayed().assertTextEquals("Nur Nahverkehr").assertIsNotSelected()
+            compose.onNodeWithTag("regionalOnly").assertIsDisplayed().assertTextEquals("Nur Nahverkehr").assertIsOff()
             Espresso.pressBack()
             compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
         } else {

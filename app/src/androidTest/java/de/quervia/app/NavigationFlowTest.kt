@@ -488,8 +488,8 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(Announcement("Navigation gestartet. In 400 Metern rechts abbiegen auf Venloer Straße.", null) to true, said[0])
 
-            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ansagen stummschalten").performClick()
-            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ansagen einschalten")
+            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ton, Ansagen stummschalten").performClick()
+            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ton, Ansagen einschalten")
             assertEquals(
                 true,
                 application.getSharedPreferences("navigation", android.content.Context.MODE_PRIVATE).getBoolean("muted", false)

@@ -4,6 +4,8 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.endpointHint
 import de.quervia.app.data.label
 import de.quervia.app.data.validateEndpoint
+import de.quervia.app.guidance.RouteStep
+import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.switchDuration
 import de.quervia.app.place.placeKind
 import de.quervia.app.transit.BandPiece
@@ -37,6 +39,15 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class PlannerLabelsTest : PlannerTestBase() {
+    @Test fun `the first steps stand at the distance from the start`() {
+        val steps = listOf(
+            RouteStep(Turn.DEPART, "Gottesweg", MapPoint(50.93, 6.93), 500.0),
+            RouteStep(Turn.RIGHT, "Venloer Straße", MapPoint(50.934, 6.93), 60.0),
+            RouteStep(Turn.LEFT, "Hansaring", MapPoint(50.94, 6.94), 300.0)
+        )
+        assertEquals(listOf("Start", "500 m"), firstStepPlaces(steps))
+    }
+
     @Test fun `the switch shows minutes and from an hour on hours with minutes`() {
         assertEquals("34 Min.", switchDuration(34 * 60.0, transit = true))
         assertEquals("6 Min.", switchDuration(5 * 60.0 + 1, transit = false))

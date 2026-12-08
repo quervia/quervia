@@ -19,10 +19,13 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,11 +34,8 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
-import de.quervia.app.guidance.RouteStep
-import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
-import de.quervia.app.guidance.instruction
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.place.ArrivalNote
 import de.quervia.app.place.HeaderPlace
@@ -386,38 +386,6 @@ private fun StartButton(navigate: (Int?) -> Unit) {
 }
 
 /**
- * "Zuerst, ab Start": the first two steps of the route, each with how far from the start, its arrow and what to do. With large
- * type they give way first.
- */
-@Composable
-private fun FirstSteps(steps: List<RouteStep>) {
-    if (steps.isEmpty() || LocalDensity.current.fontScale > LARGE_TYPE) return
-    val colors = Quervia.colors
-    Column(Modifier.padding(top = 8.dp).testTag("firstSteps")) {
-        Text("Zuerst, ab Start", style = Quervia.type.label, color = colors.muted, modifier = Modifier.padding(bottom = 4.dp))
-        steps.take(FIRST_STEPS).forEach { step ->
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 3.dp).semantics(mergeDescendants = true) {},
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    if (step.turn == Turn.DEPART) "Start" else distanceLabel(step.meters),
-                    style = Quervia.type.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    modifier = Modifier.widthIn(min = 48.dp)
-                )
-                Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(18.dp))
-                Text(step.instruction(), style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
-            }
-        }
-    }
-}
-
-private const val FIRST_STEPS = 2
-
-/**
  * "Hinweise", folded out below the route: recalculating and the data's state. [panelHeight] is the panel's current height, read
  * when the notes are placed.
  */
@@ -500,7 +468,10 @@ private fun HeaderMenu(items: HeaderMenuItems) {
     val colors = Quervia.colors
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.testTag("headerMore")) {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.testTag("headerMore").semantics { stateDescription = if (open) "offen" else "zu" }
+        ) {
             Icon(Glyphs.More, contentDescription = "Weitere Optionen", tint = colors.text, modifier = Modifier.size(22.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface) {
@@ -534,7 +505,10 @@ private fun HeaderMenu(items: HeaderMenuItems) {
                         open = false
                         regional.set(!regional.on)
                     },
-                    modifier = Modifier.testTag("regionalOnly").semantics { selected = regional.on }
+                    modifier = Modifier.testTag("regionalOnly").semantics {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(regional.on)
+                    }
                 )
             }
         }

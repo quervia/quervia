@@ -194,7 +194,10 @@ internal fun TransitConnection.mapStops(gone: Int? = null): List<MapStop> {
  * Whether a transfer is tight: less than [TIGHT_TRANSFER_SECONDS] are left besides the walk, or the live times leave none.
  * The view of the trip then sets it apart in the transfer colours.
  */
-internal fun Transfer.tight() = seconds - walkSeconds < TIGHT_TRANSFER_SECONDS
+internal fun Transfer.tight() = tightTransfer(seconds, walkSeconds)
+
+/** Whether [seconds] to a departure leave less than [TIGHT_TRANSFER_SECONDS] besides [walkSeconds] of way there. */
+internal fun tightTransfer(seconds: Long, walkSeconds: Long) = seconds - walkSeconds < TIGHT_TRANSFER_SECONDS
 
 internal const val TIGHT_TRANSFER_SECONDS = 180L
 

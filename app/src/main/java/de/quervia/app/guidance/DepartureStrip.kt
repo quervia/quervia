@@ -24,6 +24,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.ownState
+import de.quervia.app.transit.tightTransfer
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import java.time.Duration
@@ -61,7 +62,7 @@ internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, fr
         ride = ride,
         countdown = untilDeparture(now, departure),
         later = later,
-        tight = Duration.between(from, departure).seconds - walkSeconds < TIGHT_TRANSFER_SECONDS,
+        tight = tightTransfer(Duration.between(from, departure).seconds, walkSeconds),
         detail = listOfNotNull(listOf(time, where).filter { it.isNotEmpty() }.joinToString(" "), walk).joinToString(DOT),
         brief = listOfNotNull(clock(departure), platform).joinToString(DOT)
     )
@@ -85,7 +86,7 @@ internal fun holdNotice(connection: TransitConnection, times: List<LegTimes>, ri
     val walk = (ride + 1 until next).sumOf { Duration.between(legs[it].departure, legs[it].arrival).seconds }
     val planned = departure.departure.minusSeconds(departure.departureDelay ?: 0)
     val left = Duration.between(arrival.arrival, departure.departure).seconds - walk
-    val touched = Duration.between(arrival.arrival, planned).seconds - walk < TIGHT_TRANSFER_SECONDS
+    val touched = tightTransfer(Duration.between(arrival.arrival, planned).seconds, walk)
     val line = legs[next].lineLabel
     val wait = if (legs[next].from?.platform != null) "Am Gleis" else "An der Haltestelle"
     return HoldNotice(
@@ -97,7 +98,8 @@ internal fun holdNotice(connection: TransitConnection, times: List<LegTimes>, ri
 
 /**
  * The departure strip below the head: pill, countdown as the largest text, the delay in words and the state at the right edge
- * as sign and word; below it [DepartureStrip.detail] where [detail] holds, which goes first where room is short.
+ * as sign and word; below it [DepartureStrip.detail] and the direction where it fits, where [detail] holds, which goes first
+ * where room is short.
  */
 @Composable
 internal fun DepartureStripRow(strip: DepartureStrip, detail: Boolean = true) {
@@ -117,7 +119,19 @@ internal fun DepartureStripRow(strip: DepartureStrip, detail: Boolean = true) {
             }
             if (detail) {
                 Spacer(Modifier.height(3.dp))
-                Text(strip.detail, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+                // The direction only where it fits beside the rest: a line that holds no more drops it.
+                FlowRow(maxLines = 1, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(strip.detail, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+                    strip.ride.headsign?.let {
+                        Text(
+                            "·${NBSP}Richtung $it",
+                            style = Quervia.type.bodySmall,
+                            color = Quervia.colors.muted,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
     }

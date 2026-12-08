@@ -76,7 +76,9 @@ private fun WalkStageRow(connection: TransitConnection, transit: TransitProgress
             DepartureRow(ride, text, null, why)
         }
         else -> {
-            val walk = stage.progress?.remainingSeconds?.roundToLong() ?: 0L
+            // Without a live walk the planned ways on foot up to the ride stand for it.
+            val walk = stage.progress?.remainingSeconds?.roundToLong()
+                ?: (stage.leg until rideLeg).sumOf { Duration.between(legs[it].departure, legs[it].arrival).seconds }
             DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), detail)
             holdNotice(connection, transit.times, rideLeg)?.let { HoldRow(it) }
         }

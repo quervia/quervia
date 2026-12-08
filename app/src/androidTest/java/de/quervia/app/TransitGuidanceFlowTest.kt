@@ -40,6 +40,7 @@ import de.quervia.app.map.ROUTE_PILLS
 import de.quervia.app.map.WALKED_ROUTE
 import de.quervia.app.map.WALK_ROUTE
 import de.quervia.app.planner.RouteLook
+import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
@@ -627,6 +628,9 @@ class TransitGuidanceFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
             waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
             compose.onAllNodes(hasTestTag("maneuverDistance") and hasText("fällt aus", substring = true)).assertCountEquals(0)
+            // The live data of the new tram is asked at once: a minute late.
+            waitForText("thenManeuver", "08:14 statt 08:13 ab Zollstockgürtel, Gleis\u00A01")
+            lineNumberIn("thenManeuver", "16").assertIsDisplayed()
             // Taken: the arrival of the new connection, by the timetable 08:33 and a minute late by the live data, and how long.
             compose.onNodeWithTag("navigationArrival").assertTextEquals("08:34")
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch", substring = true)
@@ -638,7 +642,7 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * A tram missed at the stop is a lost connection: "klappt nicht" in the head with why, "Neu:" above the offer. "Andere" opens
+     * A tram missed at the stop is a lost connection: "schaffst du nicht" in the head with why, "Neu:" above the offer. "Andere" opens
      * the connections found; taking one of them is the same as "nehmen".
      */
     @Test fun aMissedRideOffersAReplacementAndAnotherIsTakenFromAndere() {
@@ -649,20 +653,22 @@ class TransitGuidanceFlowTest {
             waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
             now = at(8, 10)
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverDistance", "klappt nicht")
+            waitForText("maneuverDistance", "schaffst du nicht")
             compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
             assertEquals(stopPoint, searches.last())
             compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
             compose.onNodeWithTag("replanOption").assertDoesNotExist()
+            compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
 
             compose.onNodeWithTag("otherOffers").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
             compose.onNodeWithTag("replanOption").inColumn().assertTextContains("Stadtbahn 16 Richtung Niehl", substring = true)
             compose.onNodeWithTag("adoptConnection").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
             waitForText("maneuverText", "Richtung Niehl")
-            compose.onAllNodes(hasTestTag("maneuverDistance") and hasText("klappt nicht", substring = true)).assertCountEquals(0)
+            compose.onAllNodes(hasTestTag("maneuverDistance") and hasText("schaffst du nicht", substring = true)).assertCountEquals(0)
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch", substring = true)
             assertEquals(listOf("16"), application.navigation.state.value!!.connection!!.rides.map { it.line })
         } finally {
@@ -1170,7 +1176,8 @@ class TransitGuidanceFlowTest {
         val scenario = startGuidance()
         try {
             val palette = paletteOf(scenario)
-            val tram = 0xff000000.toInt() or modeColor("TRAM")
+            // At night the head is the line colour darkened by a quarter.
+            val tram = 0xff000000.toInt() or LineColors(modeColor("TRAM"), 0).asHead(palette.dark).background
             compose.waitUntil(5_000) { asked.isNotEmpty() }
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")

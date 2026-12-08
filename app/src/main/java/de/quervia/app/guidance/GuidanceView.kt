@@ -53,10 +53,10 @@ internal sealed interface GuidanceTop {
 
     /**
      * A break, on the ink banner with the warning sign until the rider decides: the [ride] as a pill, "fällt aus" when [cancelled],
-     * else "klappt nicht", and below it which ride and when, or [why] it is out of reach.
+     * else "schaffst du nicht", and below it which ride and when, or [why] it is out of reach.
      */
     data class Break(val ride: TransitLeg, val cancelled: Boolean, val why: String?) : GuidanceTop {
-        val words get() = if (cancelled) "fällt aus" else "klappt nicht"
+        val words get() = if (cancelled) "fällt aus" else "schaffst du nicht"
         val line get() = if (cancelled) "${lineOf(ride)} · $short" else why ?: lineOf(ride)
 
         /** The line where room is short: "10:24 ab Köln Neumarkt". */
@@ -203,7 +203,12 @@ private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String
             val late = connection?.let { transit.lateAtDestination(it) }?.let { laterText(it) }
             late to "noch $minutes Min."
         }
-        else -> null to "noch ${distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)}"
+        else -> {
+            val meters = distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)
+            // By car the time left counts most, jams included; a bicycle's way is told by its length.
+            val seconds = navigation.progress?.remainingSeconds ?: navigation.route.travelSeconds
+            null to if (navigation.pace == Pace.CAR) "noch ${durationLabel(seconds)} · $meters" else "noch $meters"
+        }
     }
 }
 

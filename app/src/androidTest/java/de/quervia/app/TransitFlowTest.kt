@@ -19,6 +19,8 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.TRANSIT_PREFERENCES
+import de.quervia.app.map.ROUTE_LINE
+import de.quervia.app.map.WALK_ROUTE
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
@@ -261,6 +263,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("modeTransit").assertIsSelected()
             val suggestion = compose.onNodeWithTag("bikeAndRideSuggestion")
             suggestion.performScrollTo()
+            assertUnderMitRad(suggestion)
             compose.onNodeWithText("Fahrradständer", substring = true).assertDoesNotExist()
             val cards = compose.onAllNodesWithTag("connection")
             cards.assertCountEquals(2)
@@ -273,10 +276,8 @@ class TransitFlowTest {
             card.performScrollTo().performClick()
             // Bike & Ride opens the same view of the trip; the cycled stretch is a bar in ink before the ride.
             compose.onNodeWithTag("tripView").assertIsDisplayed()
-            compose.onNodeWithTag(
-                "tripSummary",
-                useUnmergedTree = true
-            ).assertTextEquals("ab Bonn UN Campus\u00A0· Gleis\u00A01\u00A0· mit dem Rad")
+            val summary = "ab Bonn UN Campus\u00A0· Gleis\u00A01\u00A0· mit dem Rad"
+            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextEquals(summary)
             compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals("Rad 8 Min. · 3,2 km zu Bonn UN Campus · Gleis 1")
             compose.onNodeWithTag("bicycleParking", useUnmergedTree = true).assertTextEquals("Rad an der Haltestelle abstellen")
             assertTrue(
@@ -302,6 +303,12 @@ class TransitFlowTest {
         } finally {
             scenario.close()
         }
+    }
+
+    /** Bike & Ride stands below the connections under its own label, "Mit Rad". */
+    private fun assertUnderMitRad(row: SemanticsNodeInteraction) {
+        val label = compose.onNodeWithTag("bikeRowsLabel", useUnmergedTree = true).assertTextEquals("Mit Rad")
+        assertTrue(label.fetchSemanticsNode().boundsInRoot.bottom <= row.fetchSemanticsNode().boundsInRoot.top)
     }
 
     /**
@@ -885,7 +892,7 @@ class TransitFlowTest {
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
                 drawn.set(
-                    map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), "bicycle-route")
+                    map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), ROUTE_LINE)
                         .map { it.getStringProperty("color") to it.getStringProperty("casing") }.toSet()
                 )
             }
@@ -1187,7 +1194,7 @@ class TransitFlowTest {
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
                 val screen = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
-                val drawn = map.get().queryRenderedFeatures(screen, "bicycle-route", "walk-route")
+                val drawn = map.get().queryRenderedFeatures(screen, ROUTE_LINE, WALK_ROUTE)
                 val bounds = map.get().projection.visibleRegion.latLngBounds
                 shown.set(
                     if (points.isEmpty()) {

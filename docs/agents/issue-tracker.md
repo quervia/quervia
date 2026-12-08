@@ -14,7 +14,7 @@ Issues and specs live in https://github.com/quervia/quervia/issues. File issues 
 
 ## Project board
 
-Niels follows the work on https://github.com/users/SpLinD/projects/8 (Todo, In Progress, Review, Done). Keep every issue in the column of its real state with `.claude/board.sh` (needs GraphQL and the gh scope `project`, so not in cloud sessions; there name the due move in your report):
+Niels follows the work on https://github.com/orgs/quervia/projects/1 (Todo, In Progress, Review, Done; linked to this repository). Keep every issue in the column of its real state with `.claude/board.sh` (needs GraphQL and the gh scope `project`, so not in cloud sessions; there name the due move in your report):
 
 | Moment | Command | Column |
 |---|---|---|

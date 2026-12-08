@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Keeps the GitHub project board (github.com/users/SpLinD/projects/8) in step with the issues.
+# Keeps the GitHub project board (github.com/orgs/quervia/projects/1) in step with the issues.
 #
 #   .claude/board.sh set ISSUE... STATUS   add the issues to the board (if missing) and move them to STATUS
 #   .claude/board.sh sync                  add open issues missing from the board, move closed ones to Done
@@ -10,8 +10,8 @@
 # Needs a gh login with the `project` scope (gh auth refresh -h github.com -s project).
 
 set -uo pipefail
-OWNER=SpLinD
-NUMBER=8
+OWNER=quervia
+NUMBER=1
 REPO=quervia/quervia
 FAILED=0
 
@@ -61,7 +61,6 @@ set_status() {
   echo "#$issue -> $(alias_for "$status")"
 }
 
-# The board also holds the archived tracker's issues, whose numbers overlap ours: match by URL, not by number.
 items() {
   gh project item-list "$NUMBER" --owner "$OWNER" --limit 1000 --format json \
     --jq ".items[] | select(.content.type == \"Issue\" and (.content.url | startswith(\"https://github.com/$REPO/issues/\"))) | \"\\(.content.number)\\t\\(.status // \"\")\""

@@ -174,13 +174,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("routeError").assertTextEquals(NO_CAR_SERVICE)
             compose.onNodeWithTag("startNavigation").assertDoesNotExist()
             compose.onNodeWithTag("modeBicycle").performClick()
-            // The first two steps from the start, the second one 500 m on.
-            compose.onNodeWithTag(
-                "firstSteps"
-            ).performScrollTo().assertIsDisplayed().assertTextContains("Zuerst, ab Start", substring = true)
-            compose.onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
-            compose.onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).assertIsDisplayed()
-                .assertTextContains("Venloer Straße", substring = true)
+            compose.assertFirstStepsOnlyAcross(scenario)
             compose.onNodeWithTag("startNavigation").performClick()
 
             compose.onNodeWithTag("maneuverText").assertTextEquals("Warte auf Standort …")
@@ -202,7 +196,7 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("maneuver").assertDoesNotExist()
         } finally {
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 
@@ -807,6 +801,20 @@ class NavigationFlowTest {
     private companion object {
         const val PIN = "1357"
     }
+}
+
+/** The first two steps from the start, the second one 500 m on: only in the column across, upright they are left out. */
+private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnlyAcross(scenario: ActivityScenario<MainActivity>) {
+    onNodeWithTag("firstSteps").assertDoesNotExist()
+    turnTo(scenario, across = true)
+    waitUntil(5_000) { onAllNodesWithTag("firstSteps").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag(
+        "firstSteps"
+    ).performScrollTo().assertIsDisplayed().assertTextContains("Zuerst, ab Start", substring = true)
+    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
+    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).assertIsDisplayed()
+        .assertTextContains("Venloer Straße", substring = true)
+    turnTo(scenario, across = false)
 }
 
 /** Turns the activity across or upright and waits for the recreated map. */

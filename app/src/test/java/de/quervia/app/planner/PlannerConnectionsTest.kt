@@ -155,7 +155,11 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
         advanceUntilIdle()
         model.toggleConnection(1)
         assertEquals(direct, model.state.value.openConnection)
-        assertEquals(listOf(MapLeg(direct.legs[0].points, street = false, line = direct.legs[0].lineColors())), model.state.value.mapLegs)
+        // The test ride has only its two ends, no track shape: a thin straight line in its colour.
+        assertEquals(
+            listOf(MapLeg(direct.legs[0].points, street = false, line = direct.legs[0].lineColors(), look = RouteLook.SCHEMATIC)),
+            model.state.value.mapLegs
+        )
         model.toggleConnection(0)
         assertEquals(withTransfer, model.state.value.openConnection)
         assertEquals(listOf(true, false, true, false, true), model.state.value.mapLegs.map { it.street })
@@ -184,7 +188,11 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
         assertNull(model.state.value.expanded)
         // The list is back with the tapped row as the one the map strip draws.
         assertEquals(direct, model.state.value.shownConnection)
-        assertEquals(listOf(MapLeg(direct.legs[0].points, street = false, line = direct.legs[0].lineColors())), model.state.value.mapLegs)
+        // The test ride has only its two ends, no track shape: a thin straight line in its colour.
+        assertEquals(
+            listOf(MapLeg(direct.legs[0].points, street = false, line = direct.legs[0].lineColors(), look = RouteLook.SCHEMATIC)),
+            model.state.value.mapLegs
+        )
         model.closeConnection()
         assertEquals(direct, model.state.value.shownConnection)
     }

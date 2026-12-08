@@ -23,6 +23,7 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.planner.Endpoint
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
@@ -108,7 +109,7 @@ class SearchFlowTest {
                     ).all { bounds.contains(LatLng(it.point.latitude, it.point.longitude)) }
                     val routeDrawn = map.get().queryRenderedFeatures(
                         RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()),
-                        "bicycle-route"
+                        ROUTE_LINE
                     ).isNotEmpty()
                     shown.set(endpointsVisible && routeDrawn)
                 }

@@ -50,7 +50,9 @@ internal data class Palette(
     val walk: Color,
     val banner: Color,
     /** The outline and strike of a line's pill on a dark head ([banner] or a line colour), where [control] would vanish. */
-    val onBannerOutline: Color
+    val onBannerOutline: Color,
+    /** On the map, what the rider has travelled and rides that are done or cancelled. */
+    val ridden: Color
 )
 
 private val Light = Palette(
@@ -61,7 +63,8 @@ private val Light = Palette(
     onAccent = Color.White, line = Color(0xffe0e1dd), edge = Color(0xffc3c6c1), control = Color(0xff81868d), track = Color(0xffeeefeb),
     live = Color(0xff0a6b35), warn = Color(0xffb42318), warnSurface = Color(0xfffbeceb),
     transfer = Color(0xff8a4b00), transferSurface = Color(0xfffff1dc), walk = Color(0xff8e9399), banner = Color(0xff111418),
-    onBannerOutline = Color(0xff8b929a)
+    onBannerOutline = Color(0xff8b929a),
+    ridden = Color(0xff9a9fa5)
 )
 
 private val Dark = Palette(
@@ -75,7 +78,8 @@ private val Dark = Palette(
     line = Color(0xff363c44), edge = Color(0xff4a515b), control = Color(0xff6f7680), track = Color(0xff171b1f),
     live = Color(0xff6fd49a), warn = Color(0xffff8a7a), warnSurface = Color(0xff3a2220),
     transfer = Color(0xfff5b25a), transferSurface = Color(0xff33281a), walk = Color(0xff7d848c), banner = Color(0xff2c323a),
-    onBannerOutline = Color(0xff8b929a)
+    onBannerOutline = Color(0xff8b929a),
+    ridden = Color(0xff6f7680)
 )
 
 private val LocalPalette = staticCompositionLocalOf { Light }

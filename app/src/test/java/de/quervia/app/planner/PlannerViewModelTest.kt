@@ -89,7 +89,7 @@ internal class PlannerViewModelTest : PlannerTestBase() {
         assertEquals(1, service.routes.size)
         assertEquals(drive, model.state.value.route)
         assertEquals(240.0, model.state.value.seconds(TravelMode.CAR)!!, 0.0)
-        assertEquals(listOf(MapLeg(drive.points, street = false)), model.state.value.mapLegs)
+        assertEquals(listOf(MapLeg(drive.points, street = false, look = RouteLook.CAR)), model.state.value.mapLegs)
         // A new car answer on its way never touches the bicycle route, and a switch shows the answer at hand.
         model.retry()
         advanceTimeBy(1_000)

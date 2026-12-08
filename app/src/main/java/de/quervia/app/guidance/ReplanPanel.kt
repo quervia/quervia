@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -148,7 +149,8 @@ private fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Uni
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        option.connection.rides.firstOrNull()?.let { LinePill(it, state = LineState.OFFERED) }
+        // The text beside it names the line already; the pill is only seen.
+        option.connection.rides.firstOrNull()?.let { Box(Modifier.clearAndSetSemantics {}) { LinePill(it, state = LineState.OFFERED) } }
         Column(Modifier.weight(1f)) {
             Text(option.ride, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium)
             Text(option.detail, style = Quervia.type.note, color = colors.muted)

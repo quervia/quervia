@@ -164,6 +164,7 @@ internal fun Pill(label: String, look: PillLook, spoken: String?, modifier: Modi
                     style = style.copy(drawStyle = stroke),
                     maxLines = 1,
                     softWrap = false,
+                    overflow = TextOverflow.Clip,
                     modifier = Modifier.clearAndSetSemantics {}
                 )
             }

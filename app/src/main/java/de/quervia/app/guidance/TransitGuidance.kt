@@ -796,7 +796,7 @@ internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
 
 /** The pill in the head of its own line colour, read out as the vehicle and its line. */
 @Composable
-internal fun HeadPill(ride: TransitLeg) = RidePill(ride, LineState.AHEAD, PillGround.LINE)
+internal fun HeadPill(ride: TransitLeg) = RidePill(ride, ride.ownState(), PillGround.LINE)
 
 /** A ride's pill in the guidance, read out as the vehicle and its line, and its state where the pill shows one. */
 @Composable

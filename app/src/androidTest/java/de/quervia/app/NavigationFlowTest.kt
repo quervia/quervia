@@ -19,8 +19,11 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import de.quervia.app.data.AvoidedClosure
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.DataStatus
+import de.quervia.app.data.Incident
+import de.quervia.app.data.Incidents
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
@@ -124,6 +127,25 @@ class NavigationFlowTest {
     }
 
     private fun choose(field: String, query: String) = compose.searchAndPick(field, query)
+
+    /** Plans the way from Gottesweg to Venloer Straße by car, which the service answers with [drive]. */
+    private fun planByCar(drive: BicycleRoute): ActivityScenario<MainActivity> {
+        val bicycles = application.testService!!
+        application.testService = object : PlanningService by bicycles {
+            override suspend fun dataStatus() =
+                DataStatus(false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland")
+            override suspend fun carRoute(start: MapPoint, destination: MapPoint) = drive
+        }
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        runCatching {
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            choose("destinationField", "Venloer")
+            choose("startField", "Gottesweg")
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeCar").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modeCar").performClick()
+        }.onFailure { scenario.close() }.getOrThrow()
+        return scenario
+    }
 
     private fun waitForText(tag: String, text: String) = compose.waitUntil(5_000) {
         compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -256,37 +278,32 @@ class NavigationFlowTest {
         }
     }
 
-    @Test fun byCarTheJamsOnTheRouteCountInTheDurationAndAreShownBeforeTheyCome() {
+    @Test fun byCarJamsCountInTheDurationAndTrafficReportsAreShownBeforeTheyCome() {
         val drive = BicycleRoute(
             listOf(start.point, corner, jog, end.point),
             800.0,
             600.0,
             listOf(RouteStep(Turn.DEPART, null, start.point, 500.0, ref = "A 3"), RouteStep(Turn.RIGHT, null, corner, 60.0)),
-            jams = listOf(Jam(300.0, 450.0, 720.0, "A 3", standing = true))
+            jams = listOf(Jam(300.0, 450.0, 720.0, "A 3", standing = true)),
+            incidents = Incidents(
+                listOf(Incident(300.0, 450.0, "A 3", "roadworks", "A3 Baustelle", closed = false)),
+                listOf(AvoidedClosure("A 4", "A4 gesperrt"))
+            )
         )
-        val bicycles = application.testService!!
-        application.testService = object : PlanningService by bicycles {
-            override suspend fun dataStatus() =
-                DataStatus(false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland")
-            override suspend fun carRoute(start: MapPoint, destination: MapPoint) = drive
-        }
-        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        val scenario = planByCar(drive)
         try {
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-            choose("destinationField", "Venloer")
-            choose("startField", "Gottesweg")
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeCar").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("modeCar").performClick()
             // Ten minutes on free roads and twelve in the jam.
             compose.waitUntil(
                 5_000
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("22 Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeJams").assertIsDisplayed().assertTextEquals("Mit 12 Min. Stau auf der A 3")
+            compose.onNodeWithTag("routeClosures").assertIsDisplayed().assertTextEquals("Umfährt Vollsperrung auf der A 4")
             // With the jams in the time it no longer says it knows no traffic.
             compose.onNodeWithTag("routeTraffic").assertDoesNotExist()
             compose.onNodeWithTag("routeNotes").performClick()
             compose.onNodeWithTag("transitAttribution").performScrollTo().assertIsDisplayed()
                 .assertTextContains("Die Autobahn GmbH des Bundes", substring = true)
+                .assertTextContains("Verkehrsinformationszentrale NRW", substring = true)
             // "Begleiten" stays at the foot while the notes are open, also across.
             compose.onNodeWithTag("startNavigation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
@@ -297,10 +314,11 @@ class NavigationFlowTest {
                     .isNotEmpty()
             }
             compose.onNode(hasTestTag("navigationNotice") and hasText("Stau", substring = true)).assertIsDisplayed()
+            compose.onNode(hasTestTag("navigationNotice") and hasText("Baustelle in 200 m auf der A 3")).assertIsDisplayed()
             // The jam is still ahead, so the rest of the way counts its twelve minutes.
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 21 Min.", substring = true)
 
-            // Past the jam it is gone, and so is its delay.
+            // Past the jam it is gone with the roadworks, and so is its delay.
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.9302), 6f, false))
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("navigationNotice").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 4 Min.", substring = true)

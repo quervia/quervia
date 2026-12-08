@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -19,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.Recovery
 import de.quervia.app.data.coverageText
 import de.quervia.app.data.label
+import de.quervia.app.map.JAM_ATTRIBUTION
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
 import de.quervia.app.place.ArrivalNote
 import de.quervia.app.transit.ConnectionRow
@@ -177,7 +179,7 @@ private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: (
                 Text("Verbindungen aktualisieren", color = colors.text)
             }
         }
-        SheetFooter(state, model.now(), settings)
+        SheetFooter(state, model.now(), settings, about = model::openAbout)
     }
 }
 
@@ -208,9 +210,15 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
 /** Where the shown answer comes from and how far to trust it. */
 private fun sourceText(state: PlannerState): String = when {
     state.mode == TravelMode.BICYCLE -> "Entfernung und Fahrzeit sind Schätzungen."
+    state.mode == TravelMode.CAR && state.route?.let { it.incidents != null && it.jams != null } == true ->
+        "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: Die Autobahn GmbH des Bundes; Sperrungen, Baustellen " +
+            "und Unfälle in NRW: Verkehrsinformationszentrale NRW; verortet mit der Location Code List der BASt (CC BY 4.0). " +
+            "Verkehr in der Stadt und Baustellen außerhalb von NRW fehlen."
+    state.mode == TravelMode.CAR && state.route?.incidents != null ->
+        "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Staus. Sperrungen, Baustellen und Unfälle in NRW: " +
+            "Verkehrsinformationszentrale NRW, verortet mit der Location Code List der BASt (CC BY 4.0)."
     state.mode == TravelMode.CAR && state.route?.jams != null ->
-        "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: Die Autobahn GmbH des Bundes, verortet mit " +
-            "der Location Code List der BASt (CC BY 4.0). Baustellen und Verkehr in der Stadt fehlen."
+        "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: $JAM_ATTRIBUTION. Baustellen und Verkehr in der Stadt fehlen."
     state.mode == TravelMode.CAR -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
     else -> {
         val attribution = state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"
@@ -219,7 +227,7 @@ private fun sourceText(state: PlannerState): String = when {
 }
 
 @Composable
-internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -> Unit) {
+internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -> Unit, about: () -> Unit) {
     val colors = Quervia.colors
     Column(Modifier.padding(top = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.mode == TravelMode.TRANSIT) TransitNotes(state, now)
@@ -240,15 +248,13 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
             color = colors.muted,
             modifier = Modifier.testTag("planningArea")
         )
-        state.dataStatus?.let { status ->
-            (status.mapDate ?: status.osmTimestamp?.atZone(PlanningZone)?.toLocalDate())?.let {
-                Text(
-                    "Kartendaten: © OpenMapTiles © OpenStreetMap contributors, Stand ${dayLabel(it, year = true)}",
-                    style = Quervia.type.label,
-                    color = colors.muted,
-                    modifier = Modifier.testTag("mapDataStatus")
-                )
-            }
+        state.dataStatus?.mapDay?.let {
+            Text(
+                "Kartendaten: © OpenMapTiles © OpenStreetMap contributors, Stand ${dayLabel(it, year = true)}",
+                style = Quervia.type.label,
+                color = colors.muted,
+                modifier = Modifier.testTag("mapDataStatus")
+            )
         }
         if (state.roughStart) {
             Text(
@@ -258,11 +264,18 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
                 modifier = Modifier.testTag("roughStartAttribution")
             )
         }
-        TextButton(onClick = settings, contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag("endpointSettings")) {
-            Icon(Glyphs.Settings, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Dienst-Endpunkt", style = Quervia.type.label.inControl(), color = colors.muted)
-        }
+        FooterLink("Über Quervia", Glyphs.Info, "aboutFromNotes", about)
+        FooterLink("Dienst-Endpunkt", Glyphs.Settings, "endpointSettings", settings)
+    }
+}
+
+@Composable
+private fun FooterLink(text: String, glyph: ImageVector, tag: String, onClick: () -> Unit) {
+    val colors = Quervia.colors
+    TextButton(onClick = onClick, contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag(tag)) {
+        Icon(glyph, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = Quervia.type.label.inControl(), color = colors.muted)
     }
 }
 

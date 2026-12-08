@@ -191,6 +191,38 @@ class AccessibilityFlowTest {
         }
     }
 
+    /**
+     * Across at 1.3 times the font size the page about Quervia covers the whole screen, its bar stays whole and every row can be
+     * scrolled to and tapped at its full height; back returns to the column.
+     */
+    @Test fun acrossWithALargeFontTheAboutPageKeepsEveryRowReachable() {
+        setFontScale("1.3", ::shell)
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.turnTo(scenario, across = true)
+            compose.onNodeWithTag("planColumn").assertIsDisplayed()
+            compose.onNodeWithTag("destinationField").performClick()
+            compose.onNodeWithTag("aboutQuervia").performScrollTo().performClick()
+            val root = compose.onRoot().fetchSemanticsNode().size
+            val page = compose.onNodeWithTag("aboutScreen").assertIsDisplayed().fetchSemanticsNode().size
+            assertEquals("the page covers column and map", root, page)
+            val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
+            for (tag in listOf("aboutSource", "aboutImprint", "aboutPrivacy")) {
+                val row = compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().assertHasClickAction().fetchSemanticsNode()
+                assertTrue("$tag is lower than 44 dp", row.size.height >= 44 * density - 1)
+            }
+            compose.onAllNodesWithTag("aboutDataSource").onLast().performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("closeAbout").assertIsDisplayed()
+            compose.onNodeWithText("Über Quervia").assertIsDisplayed()
+            assertEquals(emptyList<String>(), unnamedControls())
+            compose.onNodeWithTag("closeAbout").performClick()
+            compose.onNodeWithTag("aboutScreen").assertDoesNotExist()
+            compose.onNodeWithTag("searchList").assertIsDisplayed()
+        } finally {
+            scenario.closeUpright()
+        }
+    }
+
     @Test fun twiceTheSystemFontSizeKeepsEveryStepReachable() {
         setFontScale("2.0", ::shell)
         val scenario = launchAndPlan()

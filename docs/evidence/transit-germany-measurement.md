@@ -105,7 +105,7 @@ The Sunday case Leverkusen is resolved: the test point is 880 m as the crow flie
 
 ## Data release Germany with MOTIS
 
-Built on the server on 26.11.2026 with `data_release.py build --router motis --keep-active-base` (code state 0cd7e33) and checked with `validate`, not activated. It was built from a code copy whose `data` points to the real data folder; the live code stayed unchanged, the update timer kept running.
+Built on the server on 26.11.2026 with `data_release.py build --router motis --keep-active-base` (code state 0cd7e33, archive repository) and checked with `validate`, not activated. It was built from a code copy whose `data` points to the real data folder; the live code stayed unchanged, the update timer kept running.
 
 | | Value |
 | --- | --- |
@@ -137,13 +137,13 @@ Memory peaks: transit 4.07 GiB, bicycle 6.2 GiB, realtime-fetch 304 MiB. OTP Col
 
 **Real time was missing at first.** The `realtime` service (limit 128 MiB) was killed for memory about every minute with the Germany-wide feed; MOTIS therefore got no data in many cycles (`nigiri_gtfsrt_feed_timestamp_seconds` 0). It now has 512 MiB. Observation 10 minutes after the restart (12:08–12:18 UTC): no oom/die, memory peak 177 MiB (128 MiB would have been exceeded twice), `updates_error_total` per feed constant, `updates_successful_total` 37 → 48, feed timestamps rising steadily, 126,745 to 128,378 trips with real time, `/health` 20 of 20 with 200. This led to the entry in `.claude/reliability.md`.
 
-**Head times by schedule.** With `realtimeMode=REALTIME_ANNOTATION_ONLY` MOTIS plans by schedule: head and walks of a connection keep the scheduled times, only the rides carry real time. Measured live: an IC 55 at +26 min showed 14:40–15:08 in the head but arrived at 15:31. Now the running connections come from `REALTIME`; the annotation query runs in parallel and supplies only cancellations. The answers of both modes (Bonn–Köln with delays, Leipzig–Dresden with a cancellation) are stored as `rt_*.json` under `backend/tests/fixtures/motis/`.
+**Summary times by schedule.** With `realtimeMode=REALTIME_ANNOTATION_ONLY` MOTIS plans by schedule: the summary and walks of a connection keep the scheduled times, only the rides carry real time. Measured live: an IC 55 at +26 min showed 14:40–15:08 in the summary but arrived at 15:31. Now the running connections come from `REALTIME`; the annotation query runs in parallel and supplies only cancellations. The answers of both modes (Bonn–Köln with delays, Leipzig–Dresden with a cancellation) are stored as `rt_*.json` under `backend/tests/fixtures/motis/`.
 
-After rolling that out (gateway restarted 12:32 UTC, 5 minutes without oom/die): in 9 of 9 live connections (Bonn–Köln, Köln–München, Leipzig–Dresden) head and rides fit together, e.g. ICE 50 +28 min with head 14:55–16:12. The second, parallel MOTIS query costs little for a single user (median over 5 requests each: Bonn–Köln 473 ms, Köln–München 863 ms, Leipzig–Dresden 514 ms; before 553, 556–743 and 450 ms). Under load it doubles the time: 4 users, 2 minutes, 32 requests/s, transit median 548 ms, p95 1372 ms, max 2414 ms, 0 errors (before 286/621/1333 ms).
+After rolling that out (gateway restarted 12:32 UTC, 5 minutes without oom/die): in 9 of 9 live connections (Bonn–Köln, Köln–München, Leipzig–Dresden) summary and rides fit together, e.g. ICE 50 +28 min with summary 14:55–16:12. The second, parallel MOTIS query costs little for a single user (median over 5 requests each: Bonn–Köln 473 ms, Köln–München 863 ms, Leipzig–Dresden 514 ms; before 553, 556–743 and 450 ms). Under load it doubles the time: 4 users, 2 minutes, 32 requests/s, transit median 548 ms, p95 1372 ms, max 2414 ms, 0 errors (before 286/621/1333 ms).
 
-Open at the time: Bonn Hbf as start or destination did not connect to the trains.
+Open: Bonn Hbf as start or destination does not connect to the trains.
 
-Live sample 13:50 CET (before the head-time fix), all 200 with `schedule: realtime`: Bonn Hbf → Köln Hbf 553 ms, Köln Dom → München 596 ms with ICE 43 +10 min, `/trips` with `live: true` in 76 ms. Stops without a platform no longer show „Gl. -“. Emulator against the server (`verify.sh --server oepnv oepnv-begleiten fehler`, main e5cc341): TransitFlowTest 8/8, TransitGuidanceFlowTest 2/2, FailureFlowTest 8/8, GatewayAnswersTest 6/6; RealBackendTest still expected Munich outside the area and is green after the fix.
+Live sample 13:50 CET (before the summary-time fix), all 200 with `schedule: realtime`: Bonn Hbf → Köln Hbf 553 ms, Köln Dom → München 596 ms with ICE 43 +10 min, `/trips` with `live: true` in 76 ms. Stops without a platform no longer show „Gl. -“. Emulator against the server (`verify.sh --server oepnv oepnv-begleiten fehler`, main e5cc341 in the archive repository): TransitFlowTest 8/8, TransitGuidanceFlowTest 2/2, FailureFlowTest 8/8, GatewayAnswersTest 6/6; RealBackendTest still expected Munich outside the area and is green after the fix.
 
 ## Cleanup
 

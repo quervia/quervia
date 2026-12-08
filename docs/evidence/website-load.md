@@ -1,6 +1,6 @@
 # Website load test
 
-27.11.2026, 22:44–22:58 UTC (at night, hardly any real users), release `20261127T124830Z` (Germany, MOTIS with real time), netcup VPS Lite 4 (32 GB RAM). Measured with `load_test.py --web` (commit `9e271de`) on the server via the loopback port, so without rate limiting, as if every visitor had their own address. The website uses the same services as the app under `/api/`; Caddy serves HTML, scripts and glyphs as static files, and they are not measured here.
+27.11.2026, 22:44–22:58 UTC (at night, hardly any real users), release `20261127T124830Z` (Germany, MOTIS with real time), netcup VPS Lite 4 (32 GB RAM). Measured with `load_test.py --web` (commit `9e271de`, archive repository) on the server via the loopback port, so without rate limiting, as if every visitor had their own address. The website uses the same services as the app under `/api/`; Caddy serves HTML, scripts and glyphs as static files, and they are not measured here.
 
 One visitor: map view (12 tiles over 6 parallel connections like a browser) at zoom 11, 12, 13, one pan, search while typing (3 requests), one bike (60 %) or transit route (40 %), view at the destination; 2–6 s pause between steps. 60 % of the views in the Cologne–Bonn area, the rest anywhere in Germany. Values in ms.
 

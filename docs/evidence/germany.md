@@ -22,7 +22,7 @@ An OTP street graph for Germany would have needed 24 GB and more to build. That 
 | `validate` with samples from several federal states | 53 s | bike 3.8 GiB, OTP 2.2 GiB, search 0.7 GiB; at least 20 GiB free |
 | `activate` | 49 s maintenance, no switch back | bike 4.2 GiB, OTP 2.4 GiB; at least 23 GiB free |
 
-We paused the hourly timetable timer for the duration. Afterwards it ran once at once and reported no new timetable. The previous release `20261124T184608Z` stays for a `rollback`. Disk use rose from 116 to 209 GB, 395 GB stay free.
+We paused the hourly timetable timer for the duration. Afterwards it ran once immediately and reported no new timetable. The previous release `20261124T184608Z` stays for a `rollback`. Disk use rose from 116 to 209 GB, 395 GB stay free.
 
 `/status` after the switch:
 
@@ -89,4 +89,4 @@ Debug app from `1a7655b` against the hosted server, emulator `Medium_Phone_API_3
 - **Bike Munich:** Hbf → Marienplatz, 2.1 km, 9 min. Navigation shows „50 m Rechts abbiegen“ and then right onto Bayerstraße.
 - **Transit in Berlin:** the app says clearly that start and destination are outside the Cologne–Bonn area in which transit can be planned.
 
-Device tests (`connectedDebugAndroidTest` with `realBackend=true`) ran 38 min: 57 tests, 54 passed, 2 skipped, 1 failed. The failed test expected a bike route Cologne → Munich to be outside the area. It now checks the area limit with a destination in Vienna and is green on the emulator afterwards (commit `a185d47`). `GatewayAnswersTest` is green.
+Device tests (`connectedDebugAndroidTest` with `realBackend=true`) ran 38 min: 57 tests, 54 passed, 2 skipped, 1 failed. The failed test expected a bike route Cologne → Munich to be outside the area. It now checks the area limit with a destination in Vienna and is green on the emulator afterwards (commit `a185d47`, archive repository). `GatewayAnswersTest` is green.

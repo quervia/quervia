@@ -26,11 +26,11 @@ internal fun TransitConnection.inset(): TripInset? {
 }
 
 /**
- * „In Köln“ where at least two stops of [part] are named and all begin with the same town, as German stop names do; a word such as
- * „Am“ in „Am Hof“ is no town.
+ * „In Köln“ where the named stops of [part] all begin with the same town, as German stop names do; a word such as „Am“ in
+ * „Am Hof“ is no town, nor is a name of one word.
  */
 private fun placeOf(part: List<TransitLeg>): String? {
-    val names = part.flatMap { listOfNotNull(it.from?.name, it.to?.name) }.distinct().takeIf { it.size >= 2 }
+    val names = part.flatMap { listOfNotNull(it.from?.name, it.to?.name) }.takeIf { it.isNotEmpty() }
     val town = names?.map { it.substringBefore(' ', missingDelimiterValue = "") }?.toSet()?.singleOrNull()
     return town?.takeIf { it.length >= MIN_TOWN && it.first().isUpperCase() && it !in NOT_TOWNS }?.let { "In $it" }
 }

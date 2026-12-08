@@ -96,6 +96,7 @@ internal class TripInsetTest {
         assertEquals("In Köln", named("Köln Neumarkt", "Köln Barbarossaplatz"))
         assertEquals("Am Start", named("Am Hof", "Am Markt"))
         assertEquals("Am Start", named("Neumarkt", "Barbarossaplatz"))
+        assertEquals("Am Start", named("Köln Neumarkt", "Bonn Hbf"))
     }
 
     private val spot = InsetSpot(Size(240f, 186f), 12f, 24f)

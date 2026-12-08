@@ -60,22 +60,12 @@ internal fun BoxScope.TripInsetOverlay(state: PlannerState, style: String, main:
 
 @Composable
 private fun BoxScope.InsetOnMap(state: PlannerState, style: String, inset: TripInset, main: MapLibreMap, cover: MapCover?) {
-    // While the main map moves, frame and card step aside; where it comes to rest they are placed anew, so the card does not jump
-    // from corner to corner under the finger.
+    // Frame and card are placed where the main map comes to rest, so the card does not jump from corner to corner under the finger.
     var rests by remember { mutableIntStateOf(0) }
-    var moving by remember { mutableStateOf(false) }
     DisposableEffect(main) {
-        val started = MapLibreMap.OnCameraMoveStartedListener { moving = true }
-        val idle = MapLibreMap.OnCameraIdleListener {
-            moving = false
-            rests++
-        }
-        main.addOnCameraMoveStartedListener(started)
+        val idle = MapLibreMap.OnCameraIdleListener { rests++ }
         main.addOnCameraIdleListener(idle)
-        onDispose {
-            main.removeOnCameraMoveStartedListener(started)
-            main.removeOnCameraIdleListener(idle)
-        }
+        onDispose { main.removeOnCameraIdleListener(idle) }
     }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
@@ -87,7 +77,7 @@ private fun BoxScope.InsetOnMap(state: PlannerState, style: String, inset: TripI
     }
     val marks = remember(rests, size, avoid) { avoid.map(::screen) }
     val free = Rect(0f, cover?.top ?: 0f, size.width - (cover?.right ?: 0f), size.height - (cover?.bottom ?: 0f))
-    val at = insetCorner(free, spot, marks, frame).takeIf { size != IntSize.Zero && !moving }
+    val at = insetCorner(free, spot, marks, frame).takeIf { size != IntSize.Zero }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         if (at != null) {
             InsetFrame(frame, Rect(at, spot.card))

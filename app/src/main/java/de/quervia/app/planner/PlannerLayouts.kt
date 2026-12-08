@@ -128,7 +128,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner) {
             headScrolls = true
         )
         state.listShown -> ConnectionList(
-            state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
+            state, model, changeTime = planner.changeTime, edit = model::edit, footer = planner.exits.footer,
             arrivalInLine = state.placeLineShown, scroll = planner.scrolls.list, divider = false, oneLine = true, modifier = rest
         )
         !state.idle -> RoutePanel(
@@ -138,7 +138,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner) {
             navigate = planner.exits.navigate,
             changeTime = planner.changeTime,
             edit = model::edit,
-            settings = planner.exits.settings,
+            footer = planner.exits.footer,
             arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.panel,
             column = true,
@@ -264,7 +264,7 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame) {
             scroll = planner.scrolls.trip
         )
         state.listShown -> ConnectionList(
-            state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
+            state, model, changeTime = planner.changeTime, edit = model::edit, footer = planner.exits.footer,
             top = placeInPanel, arrivalInLine = state.placeLineShown, scroll = planner.scrolls.list, modifier = Modifier.weight(1f)
         )
         !state.idle && state.view != PlannerView.SEARCH -> RoutePanel(
@@ -274,7 +274,7 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame) {
             navigate = planner.exits.navigate,
             changeTime = planner.changeTime,
             edit = model::edit,
-            settings = planner.exits.settings,
+            footer = planner.exits.footer,
             top = placeInPanel,
             arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.panel

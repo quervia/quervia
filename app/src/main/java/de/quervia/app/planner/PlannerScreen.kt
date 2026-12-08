@@ -37,7 +37,7 @@ internal fun PlannerScreen(
     useLocation: () -> Unit,
     centerOnPosition: () -> Unit,
     navigate: (Int?) -> Unit,
-    settings: () -> Unit
+    footer: FooterExits
 ) {
     // Off touch mode (a hardware keyboard, a D-pad, switch access) Android hands focus cleared from a field straight back to the
     // first focusable, which is the search field: its focus opened the search again, so back never closed it. Letting go of a
@@ -56,7 +56,7 @@ internal fun PlannerScreen(
         state,
         model,
         resting,
-        PlannerExits(useLocation, centerOnPosition, navigate, settings),
+        PlannerExits(useLocation, centerOnPosition, navigate, footer),
         scrolls,
         changeTime = { timeDialog = true }
     )
@@ -71,12 +71,15 @@ internal fun PlannerScreen(
     if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
 }
 
-/** Where the planning screen leads out of itself: to the own position, to the guidance and to the settings. */
+/**
+ * Where the planning screen leads out of itself: to the own position, to the guidance, and from the notes and the search to the
+ * service's address and the page about Quervia.
+ */
 internal class PlannerExits(
     val useLocation: () -> Unit,
     val centerOnPosition: () -> Unit,
     val navigate: (Int?) -> Unit,
-    val settings: () -> Unit
+    val footer: FooterExits
 )
 
 /** How far the list, the chosen trip and the route's panel are scrolled; kept above both layouts. */
@@ -241,6 +244,7 @@ internal fun PlannerSearch(planner: Planner, modifier: Modifier) {
         },
         remove = model::removeFavorite,
         clearRecents = model::clearRecents,
+        about = planner.released(planner.exits.footer.about),
         useLocation = planner.released {
             model.closeSearch(keep = false)
             planner.exits.useLocation()

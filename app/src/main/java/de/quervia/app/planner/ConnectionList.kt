@@ -10,12 +10,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import de.quervia.app.about.JAM_ATTRIBUTION
 import de.quervia.app.data.PlanningProblem
 import de.quervia.app.data.Recovery
 import de.quervia.app.data.coverageText
@@ -48,7 +50,7 @@ internal fun ConnectionList(
     model: PlannerViewModel,
     changeTime: () -> Unit,
     edit: () -> Unit,
-    settings: () -> Unit,
+    footer: FooterExits,
     top: (@Composable () -> Unit)? = null,
     arrivalInLine: Boolean = false,
     scroll: ScrollState,
@@ -94,7 +96,7 @@ internal fun ConnectionList(
                     }
                     connections != null -> ConnectionRows(state, model, connections, arrivalInLine)
                 }
-                ListFooter(state, model, settings)
+                ListFooter(state, model, footer)
             }
         }
     }
@@ -153,7 +155,7 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
 
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */
 @Composable
-private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: () -> Unit) {
+private fun ListFooter(state: PlannerState, model: PlannerViewModel, footer: FooterExits) {
     val colors = Quervia.colors
     Column(Modifier.padding(horizontal = 16.dp)) {
         Spacer(Modifier.height(16.dp))
@@ -168,7 +170,7 @@ private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: (
                 Text("Verbindungen aktualisieren", color = colors.text)
             }
         }
-        SheetFooter(state, model.now(), settings)
+        SheetFooter(state, model.now(), footer)
     }
 }
 
@@ -200,8 +202,7 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
 private fun sourceText(state: PlannerState): String = when {
     state.mode == TravelMode.BICYCLE -> "Entfernung und Fahrzeit sind Schätzungen."
     state.mode == TravelMode.CAR && state.route?.jams != null ->
-        "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: Die Autobahn GmbH des Bundes, verortet mit " +
-            "der Location Code List der BASt (CC BY 4.0). Baustellen und Verkehr in der Stadt fehlen."
+        "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: $JAM_ATTRIBUTION. Baustellen und Verkehr in der Stadt fehlen."
     state.mode == TravelMode.CAR -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
     else -> {
         val attribution = state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"
@@ -210,7 +211,7 @@ private fun sourceText(state: PlannerState): String = when {
 }
 
 @Composable
-internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -> Unit) {
+internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, exits: FooterExits) {
     val colors = Quervia.colors
     Column(Modifier.padding(top = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.mode == TravelMode.TRANSIT) TransitNotes(state, now)
@@ -249,11 +250,21 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
                 modifier = Modifier.testTag("roughStartAttribution")
             )
         }
-        TextButton(onClick = settings, contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag("endpointSettings")) {
-            Icon(Glyphs.Settings, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
-            Text("Dienst-Endpunkt", style = Quervia.type.label.inControl(), color = colors.muted)
-        }
+        FooterLink("Über Quervia", Glyphs.Info, "aboutFromNotes", exits.about)
+        FooterLink("Dienst-Endpunkt", Glyphs.Settings, "endpointSettings", exits.settings)
+    }
+}
+
+/** Where the notes below a plan lead: to the page about Quervia and to the own service's address. */
+internal class FooterExits(val settings: () -> Unit, val about: () -> Unit)
+
+@Composable
+private fun FooterLink(text: String, glyph: ImageVector, tag: String, onClick: () -> Unit) {
+    val colors = Quervia.colors
+    TextButton(onClick = onClick, contentPadding = PaddingValues(0.dp), modifier = Modifier.testTag(tag)) {
+        Icon(glyph, contentDescription = null, tint = colors.muted, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, style = Quervia.type.label.inControl(), color = colors.muted)
     }
 }
 

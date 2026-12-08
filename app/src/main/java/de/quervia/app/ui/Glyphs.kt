@@ -78,6 +78,9 @@ internal object Glyphs {
     // Place view: opening hours, phone, website and wheelchair access.
     val Clock = stroke("clock", circle(12f, 12f, 9f) + "M12 7v5l3 2")
     val Phone = stroke("phone", "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2")
+
+    // Angle brackets around a slash: the source code.
+    val Code = stroke("code", "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16")
     val Website = stroke("website", circle(12f, 12f, 9f) + "M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18")
     val Wheelchair = stroke("wheelchair", circle(12f, 4.5f, 1.5f) + "M12 7v6h5l2 5M12 10h4M8.5 10.5a5.5 5.5 0 1 0 7.2 7.5")
 

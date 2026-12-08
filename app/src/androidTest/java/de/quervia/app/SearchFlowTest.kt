@@ -217,8 +217,10 @@ class SearchFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(listOf(closed.point to bakery.point), routes.toList())
 
-            // The line to the place: open now, and the place view with all the hit brought, without asking the search again.
-            compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertTextEquals("Geöffnet")
+            // The line to the place: a place open at arrival says nothing about it in the head; the place view brings all the hit
+            // brought, without asking the search again.
+            compose.onAllNodes(hasAnyAncestor(hasTestTag("routeBar")) and hasText("Geöffnet", substring = true), useUnmergedTree = true)
+                .assertCountEquals(0)
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertHasClickAction().performClick()
             compose.onNodeWithTag("placeName").assertIsDisplayed().assertTextEquals("Bäckerei Schmitz")
             compose.onNodeWithTag("placeKind").assertTextEquals("Bäckerei · Ehrenfeld, Köln")

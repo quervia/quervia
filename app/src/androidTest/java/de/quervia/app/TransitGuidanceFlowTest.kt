@@ -32,8 +32,8 @@ import de.quervia.app.guidance.Haptic
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
+import de.quervia.app.map.GONE_ALPHA
 import de.quervia.app.map.OPACITY
-import de.quervia.app.transit.GONE_ALPHA
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection

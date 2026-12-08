@@ -20,10 +20,10 @@ class TypeStepsTest {
     @Test fun theStepsHaveTheSizesOfTheDesign() {
         val steps = Quervia.type
         assertEquals(
-            listOf(36.sp, 45.sp, 28.sp, 24.sp, 22.sp, 18.sp, 16.sp, 15.sp, 14.sp, 13.sp, 12.sp, 13.sp, 14.sp),
+            listOf(36.sp, 45.sp, 28.sp, 24.sp, 22.sp, 18.sp, 16.sp, 15.sp, 14.sp, 13.sp, 12.sp, 13.sp),
             listOf(
                 steps.display, steps.displayWide, steps.headline, steps.headlineSmall, steps.placeName, steps.time, steps.title, steps.body,
-                steps.bodySmall, steps.note, steps.label, steps.lineNumber, steps.lineBadge
+                steps.bodySmall, steps.note, steps.label, steps.lineNumber
             ).map { it.fontSize }
         )
     }

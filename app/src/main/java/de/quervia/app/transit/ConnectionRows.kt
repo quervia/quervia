@@ -2,16 +2,13 @@ package de.quervia.app.transit
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -19,7 +16,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -204,7 +200,7 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    BandPillFrame(colors.line, null, Modifier.fillMaxWidth(.6f)) {
+                    PillFrame(PillLook(colors.line, null, 0.dp, false, colors.text, null, null), Modifier.fillMaxWidth(.6f)) {
                         Text("", style = Quervia.type.lineNumber, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }
@@ -224,10 +220,10 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
 }
 
 /**
- * The line band: each ride a pill in its line colours with its number, a cycled stretch an ink pill "Rad", walking a dotted
- * ink line; each as wide as its share of the time, a pill at least as wide as its number. During guidance [here] puts a dot in ink
- * where the rider is. [gone]: the piece of a ride that is gone for sure during guidance, dimmed and struck through
- * as a cancelled ride in the list, everything after it dimmed; [goneText] says why, after the band's summary.
+ * The line band: each ride a pill with its number, a cycled stretch an ink pill "Rad", walking a dotted ink line; each as wide as
+ * its share of the time, a pill at least as wide as its number. During guidance [here] puts a dot in ink where the rider is; the
+ * pieces before it are behind the rider, grey pills and grey dots. [gone]: the piece of a ride that is gone for sure during guidance,
+ * the cancelled pill if it was cancelled, else the lost one, as every ride after it; [goneText] says why, after the band's summary.
  */
 @Composable
 internal fun LineBand(
@@ -243,10 +239,10 @@ internal fun LineBand(
         content = {
             pieces.forEachIndexed { index, piece ->
                 val leg = piece.leg
-                val after = if (gone != null && index > gone) Modifier.alpha(GONE_ALPHA) else Modifier
+                val behind = here != null && index < here.piece
                 when {
-                    leg == null -> BandWalk(colors.text, after)
-                    else -> LinePill(leg, after, gone = index == gone)
+                    leg == null -> BandWalk(if (behind) colors.control else colors.text)
+                    else -> LinePill(leg, state = bandState(leg, index, behind, gone))
                 }
             }
             if (here != null) BandHere(colors.text, colors.surface)
@@ -291,6 +287,14 @@ internal fun LineBand(
     }
 }
 
+/** The state of the ride at [index] of the band: behind the rider, gone for sure or after that, else its own. */
+private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?): LineState = when {
+    behind -> LineState.BEHIND
+    leg.cancelled -> LineState.CANCELLED
+    gone != null && index >= gone -> LineState.LOST
+    else -> LineState.AHEAD
+}
+
 /** The rider on the line band: a dot in ink, ringed by the surface and a fine ink line, so it stands out on any line colour. */
 @Composable
 private fun BandHere(ink: Color, surface: Color) {
@@ -304,68 +308,6 @@ private fun BandHere(ink: Color, surface: Color) {
 
 /** The dot that marks the rider on the line band. */
 private val HERE_DOT = 16.dp
-
-/**
- * A piece of the line band: a ride as a pill in its line colours with its number, a cycled stretch as an ink pill "Rad". The trip's
- * vertical band names each ride with the same pill.
- */
-@Composable
-internal fun LinePill(leg: TransitLeg, modifier: Modifier = Modifier, gone: Boolean = false) {
-    val colors = Quervia.colors
-    // A ride gone for sure during guidance looks as a cancelled one in the list.
-    val struck = leg.cancelled || gone
-    if (leg.cycling) {
-        BandPill("Rad", colors.text, colors.surface, null, struck, modifier)
-    } else {
-        val line = leg.lineColors()
-        BandPill(
-            leg.lineLabel,
-            line.background.asColor(),
-            line.content.asColor(),
-            colors.edge.takeIf { line.edged(colors.dark) },
-            struck,
-            modifier
-        )
-    }
-}
-
-/** How strongly a cancelled ride, and during guidance what comes after a ride gone for sure, is dimmed. */
-internal const val GONE_ALPHA = .45f
-
-/** The pill of a ride on ground in its own line colour, as in the head of the guidance: the colours swapped. */
-@Composable
-internal fun LinePillOnLine(leg: TransitLeg, modifier: Modifier = Modifier) {
-    val line = leg.lineColors()
-    BandPill(leg.lineLabel, line.content.asColor(), line.background.asColor(), null, leg.cancelled, modifier)
-}
-
-@Composable
-private fun BandPill(label: String, background: Color, content: Color, edge: Color?, cancelled: Boolean, modifier: Modifier = Modifier) {
-    // The tag lets tests read the colours of a line number, as on the badge before.
-    BandPillFrame(background, edge, modifier.testTag("lineBadge").alpha(if (cancelled) GONE_ALPHA else 1f)) {
-        Text(
-            label,
-            color = content,
-            style = Quervia.type.lineNumber,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-            textDecoration = if (cancelled) TextDecoration.LineThrough else null
-        )
-    }
-}
-
-@Composable
-private fun BandPillFrame(background: Color, edge: Color?, modifier: Modifier, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier.heightIn(
-            min = 22.dp
-        ).background(background, shape).then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier)
-            .padding(horizontal = 8.dp, vertical = 1.dp),
-        contentAlignment = Alignment.Center
-    ) { content() }
-}
 
 /** Walking, also when it includes waiting for the next ride: round ink dots along the middle of the band. */
 @Composable

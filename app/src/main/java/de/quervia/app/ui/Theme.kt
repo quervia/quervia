@@ -48,7 +48,9 @@ internal data class Palette(
     val transfer: Color,
     val transferSurface: Color,
     val walk: Color,
-    val banner: Color
+    val banner: Color,
+    /** The outline and slash of a line's pill on a dark head ([banner] or a line colour), where [control] would vanish. */
+    val onBannerOutline: Color
 )
 
 private val Light = Palette(
@@ -58,7 +60,8 @@ private val Light = Palette(
     ),
     onAccent = Color.White, line = Color(0xffe0e1dd), edge = Color(0xffc3c6c1), control = Color(0xff81868d), track = Color(0xffeeefeb),
     live = Color(0xff0a6b35), warn = Color(0xffb42318), warnSurface = Color(0xfffbeceb),
-    transfer = Color(0xff8a4b00), transferSurface = Color(0xfffff1dc), walk = Color(0xff8e9399), banner = Color(0xff111418)
+    transfer = Color(0xff8a4b00), transferSurface = Color(0xfffff1dc), walk = Color(0xff8e9399), banner = Color(0xff111418),
+    onBannerOutline = Color(0xff8b929a)
 )
 
 private val Dark = Palette(
@@ -71,7 +74,8 @@ private val Dark = Palette(
     ),
     line = Color(0xff363c44), edge = Color(0xff4a515b), control = Color(0xff6f7680), track = Color(0xff171b1f),
     live = Color(0xff6fd49a), warn = Color(0xffff8a7a), warnSurface = Color(0xff3a2220),
-    transfer = Color(0xfff5b25a), transferSurface = Color(0xff33281a), walk = Color(0xff7d848c), banner = Color(0xff2c323a)
+    transfer = Color(0xfff5b25a), transferSurface = Color(0xff33281a), walk = Color(0xff7d848c), banner = Color(0xff2c323a),
+    onBannerOutline = Color(0xff8b929a)
 )
 
 private val LocalPalette = staticCompositionLocalOf { Light }
@@ -157,9 +161,6 @@ internal object TypeSteps {
 
     /** A line's number on its colour: the narrow bold cut of the signs (13 sp). */
     val lineNumber = step(13.sp).copy(fontFamily = LineNumbers, fontWeight = FontWeight.Bold)
-
-    /** A line's number in its badge (14 sp). */
-    val lineBadge = lineNumber.copy(fontSize = 14.sp)
 
     // The base of every Text with only the size set, as a size given at the call did before; no weight, so a control keeps its own.
     private fun step(size: TextUnit) = Type.bodyLarge.copy(fontSize = size, fontWeight = null)

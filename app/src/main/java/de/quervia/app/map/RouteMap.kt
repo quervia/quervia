@@ -25,7 +25,6 @@ import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.planner.PointSelection
 import de.quervia.app.planner.label
-import de.quervia.app.transit.GONE_ALPHA
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.cssHex
 import de.quervia.app.transit.label
@@ -672,6 +671,9 @@ private fun MapPoint.latLng() = LatLng(latitude, longitude)
  * free map below its top edge, so the rider sits at about 72 % of the free height.
  */
 private const val RIDER_LOW = .45
+
+/** How pale a ride gone for sure, and the way after it, is drawn on the map. */
+internal const val GONE_ALPHA = .45f
 
 /** The property of the rider's feature that holds the direction of travel in degrees from north, when there is one. */
 internal const val HEADING = "heading"

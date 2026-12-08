@@ -10,6 +10,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import de.quervia.app.transit.LinePill
+import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
@@ -134,14 +136,19 @@ private fun ReplanFailure(failure: String, replan: () -> Unit, searchAgain: () -
     }
 }
 
-/** One connection found: its first ride, its arrival and how it compares with the one followed now. */
+/**
+ * One connection found: its first ride, its pill in the state of an offer since it is not taken yet, its arrival and how it compares
+ * with the one followed now.
+ */
 @Composable
 private fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Unit) {
     val colors = Quervia.colors
     Row(
         Modifier.fillMaxWidth().padding(top = 6.dp).testTag("replanOption").semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        option.connection.rides.firstOrNull()?.let { LinePill(it, state = LineState.OFFERED) }
         Column(Modifier.weight(1f)) {
             Text(option.ride, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium)
             Text(option.detail, style = Quervia.type.note, color = colors.muted)

@@ -1,19 +1,8 @@
 package de.quervia.app.transit
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import de.quervia.app.ui.Quervia
+import androidx.compose.ui.graphics.toArgb
+import de.quervia.app.ui.Palette
 import java.util.Locale
 import kotlin.math.pow
 
@@ -81,6 +70,9 @@ internal fun Int.cssHex(): String = String.format(Locale.ROOT, "#%06x", this and
 /** "#rrggbb" as the gateway sends it; anything else is no colour. */
 internal fun parseLineColor(value: String?): Int? = value?.trim()?.takeIf { LINE_COLOR.matches(it) }?.substring(1)?.toInt(radix = 16)
 
+private const val OUTLINE_CONTRAST = 3.0
+private const val STEPS = 20
+
 private val LINE_COLOR = Regex("#[0-9a-fA-F]{6}")
 private const val WHITE = 0xFFFFFF
 private const val RGB_MASK = 0xFFFFFF
@@ -97,28 +89,28 @@ private const val EDGE_BELOW = 3.0
 private const val DARK_SURFACE = 0x20252B
 private const val DARK_EDGE_BELOW = 1.5
 
-internal fun Int.asColor() = Color(0xff000000.toInt() or this)
-
-/** A line number on its line colour, as on the signs of a network diagram; [edge] outlines a light colour on white. */
-@Composable
-internal fun LineBadge(label: String, background: Color, content: Color, edge: Color? = null) {
-    val shape = RoundedCornerShape(6.dp)
-    // The tag comes first so that its bounds are the whole badge with its edge, not only the padded number.
-    Box(
-        Modifier.testTag(
-            "lineBadge"
-        ).heightIn(min = 24.dp).background(background, shape).then(if (edge != null) Modifier.border(1.dp, edge, shape) else Modifier)
-            .padding(horizontal = 7.dp, vertical = 3.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label, color = content, style = Quervia.type.lineBadge)
+/**
+ * The dashed outline of an offer: the line colour darkened (light design) or lightened (dark design) in small steps until it
+ * stands 3:1 against the surface, so even a pale yellow or a near-black line keeps a visible edge.
+ */
+internal fun offerOutline(line: Int, palette: Palette): Color {
+    val surface = palette.surface.toArgb() and RGB_MASK
+    val toward = if (palette.dark) Color.White else Color.Black
+    val start = line.asColor()
+    var step = 0
+    var color = start
+    while (contrast(color.toArgb() and RGB_MASK, surface) < OUTLINE_CONTRAST && step < STEPS) {
+        step++
+        color = mix(start, toward, step / STEPS.toFloat())
     }
+    return color
 }
 
-/** The badge of a ride, in its line colours. */
-@Composable
-internal fun LineBadge(ride: TransitLeg) {
-    val colors = Quervia.colors
-    val line = ride.lineColors()
-    LineBadge(ride.lineLabel, line.background.asColor(), line.content.asColor(), colors.edge.takeIf { line.edged(colors.dark) })
-}
+/** [a] mixed with [share] of [b] in sRGB, as the design's colour-mix does; Compose's own lerp mixes in Oklab. */
+internal fun mix(a: Color, b: Color, share: Float) = Color(
+    red = a.red + (b.red - a.red) * share,
+    green = a.green + (b.green - a.green) * share,
+    blue = a.blue + (b.blue - a.blue) * share
+)
+
+internal fun Int.asColor() = Color(0xff000000.toInt() or this)

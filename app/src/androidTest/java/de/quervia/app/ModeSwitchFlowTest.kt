@@ -105,6 +105,7 @@ class ModeSwitchFlowTest {
     private val cars = AtomicInteger()
 
     @Before fun setUp() {
+        touchModeAgain()
         application.testLocation = NoLocation
         application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
         application.testService = object : PlanningService {
@@ -680,7 +681,8 @@ class ModeSwitchFlowTest {
         for ((name, text) in listOf("Start" to from, "Zustand" to state)) {
             assertTrue(
                 "$name gekürzt (Schrift $scale): „${text.layoutInput.text}“, Platz ${text.size}, Zeilen ${text.lineCount}, " +
-                    "Ende ${text.getLineRight(0)}, gekürzt ${text.isLineEllipsized(0)}, Überlauf ${text.hasVisualOverflow}",
+                    "Ende ${text.getLineRight(0)}, gekürzt ${text.isLineEllipsized(0)}, Überlauf ${text.hasVisualOverflow}, " +
+                    "Absatz ${text.multiParagraph.width} x ${text.multiParagraph.height}, ${text.layoutInput.constraints}",
                 text.lineCount == 1 && !text.isLineEllipsized(0) && !text.hasVisualOverflow
             )
         }

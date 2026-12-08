@@ -16,6 +16,7 @@ import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
@@ -452,3 +453,9 @@ internal fun ComposeTestRule.assertEndpointsLikeTheFields(
         )
     }
 }
+
+/**
+ * Puts the device back into touch mode. A key event (Tab, Enter, back by key) leaves it for the whole device, not just the
+ * activity, and the next app start then gives the first field the focus, as it would for a keyboard user.
+ */
+internal fun touchModeAgain() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)

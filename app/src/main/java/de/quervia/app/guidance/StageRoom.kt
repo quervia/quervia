@@ -21,14 +21,15 @@ import kotlin.math.roundToLong
 
 /**
  * Where the rows below the head stand: [vertical] across, where in the vehicle the stops up to the one to get off at stand one
- * below the other in at most [stopsRoom] pixels and [stopsHeight] learns the height they take; [stripDetail] whether the departure
- * strip keeps its second line.
+ * below the other in at most [stopsRoom] pixels and [stopsHeight] learns the height they take; the departure strip keeps its
+ * second line where it fits whole in [detailRoom] pixels, and [detailHeight] learns the height it takes.
  */
 internal class StageRoom(
     val vertical: Boolean = false,
-    val stripDetail: Boolean = true,
     val stopsRoom: Int = Int.MAX_VALUE,
-    val stopsHeight: (Int) -> Unit = {}
+    val stopsHeight: (Int) -> Unit = {},
+    val detailRoom: Int = Int.MAX_VALUE,
+    val detailHeight: (Int) -> Unit = {}
 )
 
 /**
@@ -40,14 +41,11 @@ internal class StageRoom(
 @Composable
 internal fun TransitStageRow(connection: TransitConnection, transit: TransitProgress, now: Instant, room: StageRoom = StageRoom()) {
     when (val stage = transit.stage) {
-        is TransitStage.Walk -> if (stage.progress?.arrived != true) WalkStageRow(connection, transit, stage, now, room.stripDetail)
+        is TransitStage.Walk -> if (stage.progress?.arrived != true) WalkStageRow(connection, transit, stage, now, room)
         is TransitStage.Wait -> WaitStageRow(connection, transit, stage)
         is TransitStage.Ride -> {
-            if (stage.getOffNext) {
-                GetOffRow(connection, transit, stage, now)
-            } else if (stage.leg != transit.goneRide()) {
-                holdNotice(connection, transit.times, stage.leg)?.let { HoldRow(it) }
-            }
+            if (stage.getOffNext) GetOffRow(connection, transit, stage, now)
+            if (stage.leg != transit.goneRide()) holdNotice(connection, transit.times, stage.leg)?.let { HoldRow(it) }
             if (room.vertical) {
                 StopColumn(stage, now, room.stopsRoom, room.stopsHeight)
             } else if (!stage.getOffNext) {
@@ -59,7 +57,7 @@ internal fun TransitStageRow(connection: TransitConnection, transit: TransitProg
 }
 
 @Composable
-private fun WalkStageRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Walk, now: Instant, detail: Boolean) {
+private fun WalkStageRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Walk, now: Instant, room: StageRoom) {
     val legs = connection.legs
     val ride = stage.ride
     val rideLeg = (stage.leg until legs.size).firstOrNull { !legs[it].onStreet }
@@ -79,7 +77,7 @@ private fun WalkStageRow(connection: TransitConnection, transit: TransitProgress
             // Without a live walk the planned ways on foot up to the ride stand for it.
             val walk = stage.progress?.remainingSeconds?.roundToLong()
                 ?: (stage.leg until rideLeg).sumOf { Duration.between(legs[it].departure, legs[it].arrival).seconds }
-            DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), detail)
+            DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), room.detailRoom, room.detailHeight)
             holdNotice(connection, transit.times, rideLeg)?.let { HoldRow(it) }
         }
     }

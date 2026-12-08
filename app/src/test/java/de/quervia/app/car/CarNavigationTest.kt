@@ -360,7 +360,7 @@ class CarNavigationTest {
                     108.6,
                     emptyList(),
                     listOf(Jam(100.0, 900.0, 720.0, "A 3", standing = true)),
-                    Incidents(emptyList(), listOf(AvoidedClosure("A 4", "A4 gesperrt")))
+                    incidents = Incidents(emptyList(), listOf(AvoidedClosure("A 4", "A4 gesperrt")))
                 )
             ),
             noon

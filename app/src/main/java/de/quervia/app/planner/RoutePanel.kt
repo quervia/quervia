@@ -19,10 +19,13 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -440,7 +443,10 @@ private fun HeaderMenu(items: HeaderMenuItems) {
     val colors = Quervia.colors
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }, modifier = Modifier.testTag("headerMore")) {
+        IconButton(
+            onClick = { open = true },
+            modifier = Modifier.testTag("headerMore").semantics { stateDescription = if (open) "offen" else "zu" }
+        ) {
             Icon(Glyphs.More, contentDescription = "Weitere Optionen", tint = colors.text, modifier = Modifier.size(22.dp))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface) {
@@ -474,7 +480,10 @@ private fun HeaderMenu(items: HeaderMenuItems) {
                         open = false
                         regional.set(!regional.on)
                     },
-                    modifier = Modifier.testTag("regionalOnly").semantics { selected = regional.on }
+                    modifier = Modifier.testTag("regionalOnly").semantics {
+                        role = Role.Switch
+                        toggleableState = ToggleableState(regional.on)
+                    }
                 )
             }
         }

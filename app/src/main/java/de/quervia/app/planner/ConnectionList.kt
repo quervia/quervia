@@ -112,7 +112,7 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
     state.shownConnection?.arrival?.takeIf {
         !arrivalInLine
     }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
-    val times = RowTimes(state.requestedAt?.toInstant(), model.now().toInstant())
+    val times = RowTimes(state.requestedAt?.toInstant(), minuteNow { model.now().toInstant() })
     val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
     val liveColumn = (connections + suggestions).any { it.punctuality() != null }
     connections.forEachIndexed { index, connection ->

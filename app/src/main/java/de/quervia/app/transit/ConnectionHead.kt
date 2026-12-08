@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import de.quervia.app.planner.LARGE_TYPE
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import java.time.Instant
@@ -33,7 +34,7 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
     val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
     val leave = leaveLabel(connection.departure, now).takeIf { !connection.cancelled }
     val tight = connection.tightTransfer() && !connection.cancelled
-    val stacked = LocalDensity.current.fontScale > 1f
+    val stacked = LocalDensity.current.fontScale > LARGE_TYPE
     Layout(
         content = {
             Text(

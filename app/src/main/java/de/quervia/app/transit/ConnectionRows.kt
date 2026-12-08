@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -104,6 +105,8 @@ internal fun ConnectionRow(
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
+                // The mark is a bar beside the row: TalkBack hears it in words.
+                .semantics { if (marked) stateDescription = "im Feld Bahn" }
                 .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
         ) {
             ConnectionHead(connection, times.day, times.now)
@@ -190,7 +193,7 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    PillFrame(PillLook(colors.line, null, 0.dp, false, colors.text, null, null), Modifier.fillMaxWidth(.6f)) {
+                    PillFrame(PillLook(colors.line, null, 0.dp, false, colors.text, null), Modifier.fillMaxWidth(.6f)) {
                         Text("", style = Quervia.type.lineNumber, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }

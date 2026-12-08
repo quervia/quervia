@@ -113,10 +113,14 @@ class MapRouteTest {
             route.legs.map { it.look }
         )
         assertEquals(listOf("16" to LineState.CANCELLED), route.pills.map { it.label to it.state })
-        // In planning a cancelled ride is drawn the same, its pill the cancelled one.
+        // The stop of the cancelled ride is no stop to act at: its name stays quiet.
+        assertTrue(route.labels.none { it.next })
+        // In planning a cancelled ride is drawn the same, its pill the cancelled one; the first ride that runs is boarded.
         val planned = cancelled.mapRoute(null, null)
         assertEquals(RouteLook.CANCELLED, planned.legs[1].look)
         assertEquals(listOf("16" to LineState.CANCELLED, "RE5" to LineState.AHEAD), planned.pills.map { it.label to it.state })
+        assertEquals(rail.points.first(), planned.pills[1].at)
+        assertTrue(planned.pills[1].atStop)
     }
 
     @Test fun `ridden and cancelled are grey, an offer lighter than the ride, bike and car in ink`() {

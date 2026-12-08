@@ -5,7 +5,6 @@ import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
-import de.quervia.app.transit.delayLabel
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -51,6 +50,18 @@ internal sealed interface GuidanceTop {
      */
     data class Stage(val large: String, val line: String, val ride: TransitLeg?, val symbol: StageSymbol?, val spoken: String?) :
         GuidanceTop
+
+    /**
+     * A break, on the ink banner with the warning sign until the rider decides: the [ride] as a pill, "fällt aus" when [cancelled],
+     * else "schaffst du nicht", and below it which ride and when, or [why] it is out of reach.
+     */
+    data class Break(val ride: TransitLeg, val cancelled: Boolean, val why: String?) : GuidanceTop {
+        val words get() = if (cancelled) "fällt aus" else "schaffst du nicht"
+        val line get() = if (cancelled) "${lineOf(ride)} · $short" else why ?: lineOf(ride)
+
+        /** The line where room is short: "10:24 ab Köln Neumarkt". */
+        val short get() = listOfNotNull(clock(ride.departure), ride.from?.name?.let { "ab $it" }).joinToString(" ")
+    }
 }
 
 /** The symbol before a stage without a vehicle: on foot, by bicycle, or arrived. */
@@ -69,13 +80,19 @@ internal data class ThenStep(val turn: Turn, val instruction: String, val afterM
 }
 
 internal sealed interface GuidanceMessage {
+    /** A replacement or another connection found, to take with "nehmen" or choose among "Andere". */
+    data class Offer(val offer: OfferView) : GuidanceMessage
+
+    /** A break and nothing found to replace it: [failure] says so, with "Erneut suchen" and "Beenden". */
+    data class Stranded(val failure: String) : GuidanceMessage
+
     /** The connection arrives [seconds] later than planned at the destination; "Neu berechnen" beside it. */
     data class Delay(val seconds: Long) : GuidanceMessage
 
     /**
-     * A connection that no longer works, or the new search for the rest of the way: [headline] what went wrong or what was
-     * found, [certain] for a ride gone or missed, the heaviest message, [alarm] in the colour of a warning. [offerReplan]
-     * while nothing was searched yet; then [searching], a [failure] with its two ways on, or the [options] found.
+     * A connection that no longer works, or the new search for the rest of the way: [headline] what went wrong, none for a break,
+     * which stands in the head; [certain] for a ride gone or missed, [alarm] in the colour of a warning. [offerReplan] while
+     * nothing was searched yet; then [searching], or a [failure] with its two ways on. What a search found is an [Offer].
      */
     data class Replan(
         val headline: String?,
@@ -83,12 +100,7 @@ internal sealed interface GuidanceMessage {
         val alarm: Boolean,
         val offerReplan: Boolean,
         val searching: Boolean,
-        val failure: String?,
-        val options: List<ReplanChoice>,
-        /** "Andere Verbindungen:" above the options, once one was taken by itself. */
-        val othersLabel: Boolean,
-        /** The way to close the message below the options: "Alte behalten" or "Schließen"; null while searching or failed. */
-        val dismiss: String?
+        val failure: String?
     ) : GuidanceMessage {
         /** Nothing found: a cross closes the message at its top right. */
         val closable get() = failure != null && !searching
@@ -113,7 +125,9 @@ internal data class GuidanceFoot(
     val replan: Boolean,
     val replanEnabled: Boolean,
     /** "Fertig" at the destination, else "Beenden". */
-    val finish: String
+    val finish: String,
+    /** The arrival is that of an offer not taken yet: muted, and [remaining] names it ("mit Linie 3 · statt 10:54"). */
+    val offered: Boolean = false
 ) {
     val arrivalText get() = arrival?.let { String.format(Locale.GERMANY, "%02d:%02d", it.hour, it.minute) }
     val arrivalSpoken get() = arrival?.let { "Ankunft ca. ${it.hour}:${"%02d".format(it.minute)}" } ?: "Ankunft offen"
@@ -129,16 +143,18 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     val progress = navigation.progress
     val at = transit?.at ?: now
     val arrived = navigation.arrived
+    val message = message(navigation, at)
+    val offered = (message as? GuidanceMessage.Offer)?.let { offeredArrival(navigation) }
     return GuidanceView(
         head = top(navigation, at),
         then = progress?.takeIf { transit == null && !it.arrived }?.upcoming?.map { (step, after) ->
             ThenStep(step.turn, if (step.turn == Turn.ARRIVE) navigation.destination.orEmpty() else step.instruction(), after)
         }.orEmpty(),
-        message = message(navigation),
+        message = message,
         warnings = warnings(navigation, muted),
         notificationsOff = notificationsOff && !arrived,
-        foot = GuidanceFoot(
-            arrival = arrival(navigation, at),
+        foot = offered?.let { offeredFoot(it, arrived) } ?: GuidanceFoot(
+            arrival = if (message is GuidanceMessage.Stranded) null else arrival(navigation, at),
             remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(" · ") },
             remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
             replan = connection != null && !arrived,
@@ -150,63 +166,26 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     )
 }
 
-private fun top(navigation: Navigation, at: Instant): GuidanceTop {
-    val progress = navigation.progress
-    val transit = navigation.transit
-    transit?.head(progress, at, navigation.destination, navigation.connection)?.let { head ->
+private fun top(navigation: Navigation, at: Instant): GuidanceTop =
+    breakHead(navigation) ?: stageTop(navigation, at) ?: streetTop(navigation.progress, navigation.destination)
+
+private fun stageTop(navigation: Navigation, at: Instant): GuidanceTop.Stage? {
+    val transit = navigation.transit ?: return null
+    return transit.head(navigation.progress, at, navigation.destination, navigation.connection)?.let { head ->
         val symbol = when {
             head.ride != null -> null
             transit.arrived -> StageSymbol.ARRIVE
             (transit.stage as? TransitStage.Walk)?.cycling == true -> StageSymbol.BICYCLE
             else -> StageSymbol.WALK
         }
-        return GuidanceTop.Stage(head.large, head.line, head.ride, symbol, head.spoken)
-    }
-    return when {
-        progress == null -> GuidanceTop.Waiting
-        progress.arrived -> GuidanceTop.Arrived(navigation.destination, progress.next.turn)
-        else -> GuidanceTop.Step(distanceLabel(progress.metersToNext), progress.next.turn, progress.next.instruction())
+        GuidanceTop.Stage(head.large, head.line, head.ride, symbol, head.spoken)
     }
 }
 
-private fun message(navigation: Navigation): GuidanceMessage? {
-    if (navigation.arrived) return null
-    val transit = navigation.transit
-    val search = navigation.replan
-    val problem = transit?.problem
-    if (problem == null && search == null) {
-        return navigation.connection?.let { transit?.lateAtDestination(it) }?.let(GuidanceMessage::Delay)
-    }
-    val arrival = transit?.arrival
-    val headline = when {
-        search?.switched == true -> "${search.reason.orEmpty()} Neue Verbindung, an ${arrival?.let { clock(it) } ?: ""}.".trim()
-        search?.manual == true -> search.from?.let { from -> "Neue Verbindungen ab ${from.stop?.name ?: "hier"}" } ?: "Neue Verbindungen"
-        else -> search?.reason ?: problem?.text
-    }
-    val settled = search != null && !search.searching && search.failure == null
-    return GuidanceMessage.Replan(
-        headline = headline,
-        certain = problem?.certain == true && search?.switched != true && search?.manual != true,
-        alarm = search?.manual != true,
-        offerReplan = search == null,
-        searching = search?.searching == true,
-        failure = search?.failure?.takeIf { !search.searching },
-        options = if (settled) search!!.options.map { choice(it, arrival) } else emptyList(),
-        othersLabel = settled && search!!.switched && search.options.isNotEmpty(),
-        dismiss = if (settled) (if (search!!.switched || search.manual) "Schließen" else "Alte behalten") else null
-    )
-}
-
-private fun choice(option: TransitConnection, followed: Instant?): ReplanChoice {
-    val later = followed?.let { Duration.between(it, option.arrival).seconds }
-    val compared = later?.let { delayLabel(it)?.let { label -> " ($label)" } ?: " (gleich)" }.orEmpty()
-    val ride = option.firstRideText() ?: "Zu Fuß"
-    return ReplanChoice(
-        option,
-        ride,
-        "an ${clock(option.arrival)}$compared${if (option.transfers > 0) " · ${option.transfers}× umsteigen" else ""}",
-        "Übernehmen: $ride, Ankunft ${clock(option.arrival)}"
-    )
+private fun streetTop(progress: NavigationProgress?, destination: String?): GuidanceTop = when {
+    progress == null -> GuidanceTop.Waiting
+    progress.arrived -> GuidanceTop.Arrived(destination, progress.next.turn)
+    else -> GuidanceTop.Step(distanceLabel(progress.metersToNext), progress.next.turn, progress.next.instruction())
 }
 
 /**

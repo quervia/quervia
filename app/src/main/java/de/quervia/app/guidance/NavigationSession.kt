@@ -8,6 +8,7 @@ import de.quervia.app.data.NO_CONNECTION
 import de.quervia.app.data.NO_REGIONAL_CONNECTION
 import de.quervia.app.data.PlanningException
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import java.time.Instant
@@ -79,8 +80,19 @@ internal data class TransitReplan(
     val switched: Boolean = false,
     val failure: String? = null,
     val manual: Boolean = false,
-    val from: ReplanStart? = null
-)
+    val from: ReplanStart? = null,
+    /** What a break replaced while its replacement is only offered: until the rider takes it or boards its first new ride. */
+    val replaced: Replaced? = null
+) {
+    /** The guidance leads along a replacement the rider has not taken yet. */
+    val pending get() = switched && replaced != null
+}
+
+/**
+ * The trip a break replaced: the [ride] that broke, [cancelled] or out of reach and [why], when the trip would have arrived, and
+ * the trips of its rides, which the replacement may still take as planned.
+ */
+internal data class Replaced(val ride: TransitLeg, val cancelled: Boolean, val why: String?, val arrival: Instant, val trips: Set<String>)
 
 private const val APPROXIMATE_NAVIGATION =
     "Nur ungefährer Standort freigegeben – die Hinweise können springen. " +
@@ -295,6 +307,7 @@ internal class NavigationSession(
                     job?.cancel()
                     return
                 }
+                takenByBoarding(progress)
                 if (replanner != null) consider(progress.problem, now)
             }
             transitStep = ::step
@@ -331,6 +344,25 @@ internal class NavigationSession(
         find(null, manual = true)
     }
 
+    /**
+     * Takes the offer: the replacement the guidance already leads along, or with only an offer made, its first connection.
+     */
+    fun takeOffer() {
+        val current = mutable.value ?: return
+        val replan = current.replan ?: return
+        if (replan.pending) {
+            mutable.value = current.copy(replan = null)
+        } else {
+            replan.options.firstOrNull()?.let(::adopt)
+        }
+    }
+
+    /** Searches again for the problem shown, after a search that found nothing. */
+    fun searchAgain() {
+        if (search?.isActive == true) return
+        find(mutable.value?.transit?.problem, manual = false)
+    }
+
     /** Follows [option], one of the connections the last search found, from now on. */
     fun adopt(option: TransitConnection) {
         val replan = mutable.value?.replan ?: return
@@ -347,6 +379,14 @@ internal class NavigationSession(
         if (replan.searching) return
         if (!replan.manual && !replan.switched) declined = replan.reason
         mutable.value = current.copy(replan = null)
+    }
+
+    /** Boarding the first new ride of a replacement takes it, as tapping "nehmen" does. */
+    private fun takenByBoarding(progress: TransitProgress) {
+        val current = mutable.value ?: return
+        val leg = (progress.stage as? TransitStage.Ride)?.leg
+        val first = current.replan?.takeIf { it.pending }?.replaced?.let { current.connection?.firstNewRide(it.trips) }
+        if (leg != null && first != null && leg >= first) mutable.value = current.copy(replan = null)
     }
 
     private fun consider(problem: TransitProblem?, now: Long) {
@@ -375,7 +415,18 @@ internal class NavigationSession(
         val now = clock()
         if (!manual) lastAutomatic = now
         val start = guide.replanFrom(Instant.ofEpochMilli(now), current.shownPosition)
-        mutable.value = current.copy(replan = TransitReplan(searching = true, reason = problem?.text, manual = manual, from = start))
+        // A replacement only offered stays offered while another search runs: nothing is taken without the rider.
+        val offered = current.replan?.takeIf { it.pending }?.replaced
+        mutable.value = current.copy(
+            replan = TransitReplan(
+                searching = true,
+                reason = problem?.text,
+                manual = manual,
+                from = start,
+                switched = offered != null,
+                replaced = offered
+            )
+        )
         search = scope.launch {
             val found = try {
                 Result.success(replan(start))
@@ -405,7 +456,14 @@ internal class NavigationSession(
                     else -> "Neue Suche gerade nicht möglich. Bitte gleich erneut versuchen."
                 }
                 mutable.value = latest.copy(
-                    replan = TransitReplan(reason = problem?.text, failure = failure, manual = manual, from = start)
+                    replan = TransitReplan(
+                        reason = problem?.text,
+                        failure = failure,
+                        manual = manual,
+                        from = start,
+                        switched = offered != null,
+                        replaced = offered
+                    )
                 )
                 if (problem != null && failedFor != problem.text) {
                     failedFor = problem.text
@@ -414,20 +472,37 @@ internal class NavigationSession(
                 return@launch
             }
             if (problem != null && problem.certain) {
-                val kept =
-                    switchTo(options.first(), start, "${problem.text} Neue Verbindung, Ankunft ${clockText(options.first().arrival)}.")
+                // The replacement is offered; the guidance already leads along it, so a rider not looking is not left on a dead trip.
+                val previous = guide.connection
+                val replaced = Replaced(
+                    previous.legs[problem.leg],
+                    problem.cancelled,
+                    problem.why,
+                    latest.transit?.arrival ?: previous.arrival,
+                    previous.rides.mapNotNull { it.trip }.toSet()
+                )
+                val spoken = listOfNotNull(problem.text, offerSpoken(options.first(), replaced.trips, Instant.ofEpochMilli(clock())))
+                val kept = switchTo(options.first(), start, spoken.joinToString(" "))
                 // The other options start where this search did; the ride kept ahead is now the first leg of the guidance.
                 mutable.value = mutable.value?.copy(
                     replan = TransitReplan(
                         reason = problem.text,
                         options = options.drop(1),
                         switched = true,
-                        from = start.copy(ride = if (kept) 0 else null)
+                        from = start.copy(ride = if (kept) 0 else null),
+                        replaced = replaced
                     )
                 )
             } else {
                 mutable.value = latest.copy(
-                    replan = TransitReplan(reason = problem?.text, options = options, manual = manual, from = start)
+                    replan = TransitReplan(
+                        reason = problem?.text,
+                        options = options,
+                        manual = manual,
+                        from = start,
+                        switched = offered != null,
+                        replaced = offered
+                    )
                 )
                 if (problem != null) {
                     say(

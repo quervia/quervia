@@ -50,15 +50,17 @@ internal data class MapRoute(
  * the rider is on grey up to the vehicle, and a ride gone for sure and what comes after it thin and grey; only a cancelled ride
  * carries its pill there.
  */
-internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPoint?): MapRoute {
+internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPoint?, replacement: Replacement? = null): MapRoute {
     val stage = progress?.stage
     val current = stage?.let(::legOf) ?: -1
     val gone = progress?.goneRide()
     val drawn = mutableListOf<MapLeg>()
     var vehicle: Vehicle? = null
+    // The ride the replacement stands in for stays on the map, thin and grey, until the replacement is taken.
+    replacement?.broken?.takeIf { it.points.size >= 2 }?.let { drawn += it.mapLeg(RouteLook.CANCELLED, it.points) }
     legs.forEachIndexed { i, leg ->
         if (leg.points.size < 2) return@forEachIndexed
-        val ahead = leg.lookAhead(gone != null && i >= gone)
+        val ahead = if (replacement?.offers(leg) == true) RouteLook.OFFERED else leg.lookAhead(gone != null && i >= gone)
         when {
             i < current -> drawn += leg.mapLeg(behind(ahead), leg.points)
             i == current && rider != null && stage !is TransitStage.Wait -> {
@@ -70,21 +72,19 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
             else -> drawn += leg.mapLeg(ahead, leg.points)
         }
     }
-    // A ride the live data calls off keeps its timetable leg; the problem says it does not run.
-    val calledOff = progress?.problem?.takeIf { it.certain && it.cancelled }?.leg
-    val known = if (calledOff == null) {
-        this
-    } else {
-        copy(
-            legs = legs.mapIndexed { i, leg -> if (i == calledOff) leg.copy(cancelled = true) else leg }
-        )
-    }
-    return MapRoute(
-        drawn,
-        known.routePills(planning = progress == null, current, nextBoarding(stage, gone), gone),
-        vehicle,
-        stopLabels(stage, gone)
-    )
+    val boarding = nextBoarding(stage, gone)
+    val planned = withCalledOff(progress, replacement).routePills(planning = progress == null, current, boarding, gone)
+    val pills = replacement?.let { replacedPills(planned, it, current, boarding) } ?: planned
+    return MapRoute(drawn, pills, vehicle, stopLabels(stage, gone))
+}
+
+/**
+ * A ride the live data calls off keeps its timetable leg, and only the problem says it does not run: here it is cancelled. An
+ * offered [replacement] carries the broken ride's pill itself.
+ */
+private fun TransitConnection.withCalledOff(progress: TransitProgress?, replacement: Replacement?): TransitConnection {
+    val off = progress?.problem?.takeIf { it.certain && it.cancelled && replacement == null }?.leg ?: return this
+    return copy(legs = legs.mapIndexed { i, leg -> if (i == off) leg.copy(cancelled = true) else leg })
 }
 
 /** The leg a stage of the guidance is on; past the last one at the destination. */

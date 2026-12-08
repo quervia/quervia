@@ -50,6 +50,14 @@ internal fun FootBar(guidance: GuidanceScreen, band: Boolean) {
     ) {
         Column(Modifier.padding(start = guidance.startInset())) {
             if (!layout.timelineOpen) HorizontalDivider(color = colors.line)
+            // The decision on an offer stands at the thumb, above the band.
+            Column(Modifier.onSizeChanged { layout.buttons = it.height }) {
+                when (val message = guidance.guide.message) {
+                    is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
+                    is GuidanceMessage.Stranded -> StrandedButtons(guidance)
+                    else -> Unit
+                }
+            }
             if (connection != null && transit != null && band) FootBand(guidance, connection, transit)
             FootRow(guidance)
         }
@@ -72,7 +80,8 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
             Modifier.fillMaxWidth(),
             connection.bandSpot(transit, guidance.now),
             gone = gone?.let { connection.bandPieceOfLegs().getOrNull(it) },
-            goneText = transit.problem?.text
+            goneText = transit.problem?.text,
+            kept = guidance.navigation.replan?.takeIf { it.pending }?.replaced?.trips
         )
     }
 }
@@ -121,6 +130,8 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 foot.arrivalText!!,
                 style = Quervia.type.headline,
                 fontWeight = FontWeight.Bold,
+                // An offer not taken yet: its arrival muted, as not yet the rider's.
+                color = if (foot.offered) colors.muted else colors.text,
                 maxLines = 1,
                 modifier = Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken }
             )

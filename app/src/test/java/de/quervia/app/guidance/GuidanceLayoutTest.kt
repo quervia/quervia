@@ -1,5 +1,7 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.transit.TransitLeg
+import java.time.Instant
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -57,6 +59,17 @@ class GuidanceLayoutTest {
         assertFalse(fit.rowsGiveWay)
     }
 
+    @Test fun theButtonsOfAnOfferCountWithTheFootSoTheBandGivesWayForTheWholeOffer() {
+        // Head 300 + offer 400 + controls 150 + buttons 60 + hairline 1 = 911: band 40 and first row 60 do not both fit.
+        val layout = measured(message = 400, firstRow = 60).apply {
+            buttons = 60
+            foot = 251
+        }
+        val fit = space.fit(layout, ride = false, hasMessage = true)
+        assertFalse(fit.band)
+        assertFalse(fit.rowsGiveWay)
+    }
+
     @Test fun whereTheFirstRowDoesNotFitAnywayItGivesWayAndTheBandStays() {
         // In a vehicle the first row counts two rows: 901 + 100 > 1000, while the band still fits.
         val fit = space.fit(measured(message = 450), ride = true, hasMessage = true)
@@ -101,5 +114,23 @@ class GuidanceLayoutTest {
         repeat(3) { layout.settle("column", fit) }
         assertTrue(layout.largerHead)
         assertFalse(layout.compactMessage)
+    }
+
+    @Test fun `the others stay open for their offer, whatever recomposes, and are shut for a new one`() {
+        fun offer(trip: String?): OfferView {
+            val ride = TransitLeg("TRAM", "16", null, null, null, null, null, Instant.EPOCH, Instant.EPOCH, 0.0, emptyList(), trip = trip)
+            return OfferView("Neu:", ride, null, null, null, "", emptyList(), null, null, "Linie 16 nehmen", emptyList(), keepOld = false)
+        }
+        val layout = GuidanceLayout()
+        layout.toggleOthers(offer("t9"))
+        assertTrue(layout.othersOpen(offer("t9")))
+        assertFalse(layout.othersOpen(offer("t10")))
+        assertFalse(layout.othersOpen(offer(null)))
+        layout.toggleOthers(offer("t9"))
+        assertFalse(layout.othersOpen(offer("t9")))
+        layout.toggleOthers(offer(null))
+        assertTrue(layout.othersOpen(offer(null)))
+        layout.closeOthers()
+        assertFalse(layout.othersOpen(offer(null)))
     }
 }

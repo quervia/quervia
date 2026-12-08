@@ -140,15 +140,19 @@ class GuidanceViewTest {
             transit(
                 TransitStage.Wait(1, tram12, at(17, 3)),
                 now = at(16, 59),
-                problem = TransitProblem("Tram 12 fällt aus", certain = true, leg = 1)
+                problem = TransitProblem("Tram 12 fällt aus", certain = true, leg = 1, cancelled = true)
             ),
             at(16, 59)
         )
         assertNull(gone.foot.arrival)
         assertEquals("Ankunft offen", gone.foot.arrivalSpoken)
         assertNull(gone.foot.remaining)
+        // The break stands in the head, on the banner with the warning sign; the message below it only searches.
+        val head = gone.head as GuidanceTop.Break
+        assertEquals("fällt aus", head.words)
+        assertEquals("Stadtbahn 12 · 17:03 ab Zollstockgürtel", head.line)
         val message = gone.message as GuidanceMessage.Replan
-        assertEquals("Tram 12 fällt aus", message.headline)
+        assertNull(message.headline)
         assertTrue(message.certain)
         assertTrue(message.alarm)
         assertTrue(message.offerReplan)
@@ -185,41 +189,59 @@ class GuidanceViewTest {
         assertTrue(shown.searching)
         assertFalse(shown.alarm)
         assertFalse(shown.offerReplan)
-        assertNull(shown.dismiss)
         assertFalse(searching.foot.replanEnabled)
 
-        val later = TransitConnection(at(17, 30), at(17, 55), listOf(tram18.copy(departure = at(17, 30), arrival = at(17, 55))))
-        val found = view(
-            ride.copy(replan = TransitReplan(manual = true, options = listOf(later))),
-            at(17, 10)
-        ).message as GuidanceMessage.Replan
-        assertEquals(listOf("an 17:55 (+6 Min.)"), found.options.map { it.detail })
-        assertEquals("Übernehmen: ${found.options.single().ride}, Ankunft 17:55", found.options.single().spoken)
-        assertEquals("Schließen", found.dismiss)
-        assertFalse(found.othersLabel)
-
-        val kept = view(
-            ride.copy(replan = TransitReplan(reason = "Anschluss nicht erreichbar.", options = listOf(later))),
-            at(17, 10)
-        ).message as GuidanceMessage.Replan
-        assertEquals("Anschluss nicht erreichbar.", kept.headline)
-        assertEquals("Alte behalten", kept.dismiss)
-
-        val switched = view(
-            ride.copy(replan = TransitReplan(reason = "Tram 18 fällt aus.", switched = true, options = listOf(later))),
-            at(17, 10)
+        val later = TransitConnection(
+            at(17, 30),
+            at(17, 55),
+            listOf(tram18.copy(departure = at(17, 30), arrival = at(17, 55), trip = "nv:t9"))
         )
-            .message as GuidanceMessage.Replan
-        assertEquals("Tram 18 fällt aus. Neue Verbindung, an 17:49.", switched.headline)
-        assertTrue(switched.othersLabel)
+        // Found by hand: an offer next to the trip that still runs, to take, or to put aside with "Alte behalten".
+        val found = (
+            view(
+                ride.copy(replan = TransitReplan(manual = true, options = listOf(later))),
+                at(17, 10)
+            ).message as GuidanceMessage.Offer
+            )
+            .offer
+        assertEquals("Neu:", found.label)
+        assertEquals("in${NBSP}20${NBSP}Min.", found.countdown)
+        assertEquals("an 17:55${DOT}6${NBSP}Min. später", found.cost)
+        assertEquals("Linie 18 nehmen", found.take)
+        assertTrue(found.keepOld)
+        assertTrue(found.others.isEmpty())
 
         val failed = view(
             ride.copy(replan = TransitReplan(failure = "Keine Verbindung gefunden.")),
             at(17, 10)
         ).message as GuidanceMessage.Replan
         assertTrue(failed.closable)
-        assertNull(failed.dismiss)
         assertEquals("Keine Verbindung gefunden.", failed.failure)
+    }
+
+    @Test fun `a break offers the replacement the guidance already leads along until it is taken`() {
+        val later = TransitConnection(
+            at(17, 30),
+            at(17, 55),
+            listOf(tram18.copy(departure = at(17, 30), arrival = at(17, 55), trip = "nv:t9"))
+        )
+        // The arrival is muted and the old one named until the replacement is taken.
+        val replaced = Replaced(tram12, cancelled = true, why = null, arrival = at(17, 49), trips = setOf("nv:t1", "nv:t2"))
+        val pending = view(
+            transit(TransitStage.Walk(0, null, null, null), now = at(17, 10)).copy(
+                connection = later,
+                replan = TransitReplan(reason = "Tram 12 fällt aus.", switched = true, options = listOf(later), replaced = replaced)
+            ),
+            at(17, 10)
+        )
+        assertEquals(GuidanceTop.Break(tram12, cancelled = true, why = null), pending.head)
+        val offer = (pending.message as GuidanceMessage.Offer).offer
+        assertEquals("Stattdessen", offer.label)
+        assertFalse(offer.keepOld)
+        assertEquals(listOf("an 17:55 · 6${NBSP}Min. später"), offer.others.map { it.detail })
+        assertTrue(pending.foot.offered)
+        assertEquals("mit Linie 18 · statt 17:49", pending.foot.remaining)
+        assertEquals("17:55", pending.foot.arrivalText)
     }
 
     @Test fun `a delay at the destination is its own message from three minutes on, and none after arrival`() {

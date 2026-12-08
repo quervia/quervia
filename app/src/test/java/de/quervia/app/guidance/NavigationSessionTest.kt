@@ -393,9 +393,26 @@ class NavigationSessionTest {
                 // Asked once, from where the rider is, at once.
                 assertEquals(listOf(ReplanStart(home, null, at(17, 0))), rider.asked)
                 assertEquals(fromHome, state.connection)
-                assertEquals(TransitReplan(reason = "Stadtbahn 18 fällt aus.", switched = true, from = rider.asked.single()), state.replan)
+                // The replacement is offered, not taken: the guidance leads along it until the rider takes it or boards the bus.
                 assertEquals(
-                    "Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:52. Zu Fuß zur Haltestelle Zollstockgürtel. " +
+                    TransitReplan(
+                        reason = "Stadtbahn 18 fällt aus.",
+                        switched = true,
+                        from = rider.asked.single(),
+                        replaced = Replaced(
+                            planned.legs[3],
+                            cancelled = true,
+                            why = null,
+                            arrival = at(17, 49),
+                            trips = setOf("nv:t1", "nv:t2")
+                        )
+                    ),
+                    state.replan
+                )
+                assertTrue(state.replan!!.pending)
+                // The break and the offer in one sentence each, then the step to do now.
+                assertEquals(
+                    "Stadtbahn 18 fällt aus. Stattdessen Linie 140 um 17:36 ab Gleis B. Zu Fuß zur Haltestelle Zollstockgürtel. " +
                         "Stadtbahn 12 Richtung Merkenich, Gleis 1 um 17:03.",
                     rider.said.last()
                 )
@@ -407,6 +424,67 @@ class NavigationSessionTest {
                 runCurrent()
                 assertEquals(listOf("nv:t1", "nv:t3"), rider.trips.last().map { it.trip })
                 assertEquals(1, rider.asked.size)
+            } finally {
+                rider.session.stop()
+            }
+        }
+    }
+
+    @Test fun aReplacementIsTakenByTappingItOrByBoardingItsFirstNewRide() {
+        val dispatcher = StandardTestDispatcher()
+        runTest(dispatcher) {
+            var now = at(17, 0)
+            val rider = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(it.trip == "nv:t2", 0, 0) } }) { listOf(fromHome) }
+            try {
+                rider.fixes.emit(LocationOutcome.Fix(home, 8f, false))
+                runCurrent()
+                assertTrue(rider.session.state.value!!.replan!!.pending)
+                // Riding the tram 12 that the replacement keeps as planned does not take it.
+                now = at(17, 10)
+                advanceTimeBy(15_000)
+                runCurrent()
+                assertTrue(rider.session.state.value!!.replan!!.pending)
+                // On the bus, its first new ride, it is taken.
+                now = at(17, 40)
+                advanceTimeBy(15_000)
+                runCurrent()
+                assertTrue(rider.session.state.value!!.transit!!.stage is TransitStage.Ride)
+                assertNull(rider.session.state.value!!.replan)
+            } finally {
+                rider.session.stop()
+            }
+            val tapping = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(it.trip == "nv:t2", 0, 0) } }) { listOf(fromHome) }
+            try {
+                now = at(17, 0)
+                tapping.fixes.emit(LocationOutcome.Fix(home, 8f, false))
+                runCurrent()
+                tapping.session.takeOffer()
+                assertNull(tapping.session.state.value!!.replan)
+                assertEquals(fromHome, tapping.session.state.value!!.connection)
+            } finally {
+                tapping.session.stop()
+            }
+        }
+    }
+
+    @Test fun anotherSearchWhileAReplacementIsOfferedLeavesItOffered() {
+        val dispatcher = StandardTestDispatcher()
+        runTest(dispatcher) {
+            val now = at(17, 0)
+            val rider = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(it.trip == "nv:t2", 0, 0) } }) { listOf(fromHome) }
+            try {
+                rider.fixes.emit(LocationOutcome.Fix(home, 8f, false))
+                runCurrent()
+                val offered = rider.session.state.value!!.replan!!
+                assertTrue(offered.pending)
+                // "Andere Verbindungen" by hand: the search runs and ends, the replacement is still only offered.
+                rider.session.replanTransit()
+                assertTrue(rider.session.state.value!!.replan!!.pending)
+                runCurrent()
+                val after = rider.session.state.value!!.replan!!
+                assertTrue(after.pending)
+                assertEquals(offered.replaced, after.replaced)
+                assertEquals(fromHome, rider.session.state.value!!.connection)
             } finally {
                 rider.session.stop()
             }
@@ -433,7 +511,10 @@ class NavigationSessionTest {
                 val switched = rider.session.state.value!!
                 assertEquals(listOf(tram12) + byBus.legs, switched.connection!!.legs)
                 assertEquals(listOf(slower), switched.replan!!.options)
-                assertTrue(rider.said.last(), rider.said.last().startsWith("Stadtbahn 18 fällt aus. Neue Verbindung, Ankunft 17:52. "))
+                assertTrue(
+                    rider.said.last(),
+                    rider.said.last().startsWith("Stadtbahn 18 fällt aus. Stattdessen Linie 140 in 26 Minuten ab Gleis B. ")
+                )
                 rider.session.adopt(slower)
                 runCurrent()
                 assertEquals(listOf(tram12) + slower.legs, rider.session.state.value!!.connection!!.legs)
@@ -522,7 +603,7 @@ class NavigationSessionTest {
                 assertEquals(byBus, rider.session.state.value!!.connection)
                 assertTrue(
                     rider.said.last(),
-                    rider.said.last().startsWith("Anschluss an Stadtbahn 18 verpasst. Neue Verbindung, Ankunft 17:52.")
+                    rider.said.last().startsWith("Anschluss an Stadtbahn 18 verpasst. Stattdessen Linie 140 in 1 Minute ab Gleis B.")
                 )
             } finally {
                 rider.session.stop()

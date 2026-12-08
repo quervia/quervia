@@ -19,6 +19,22 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** The course of the connection with "Du bist hier"; the map stays visible above it. */
     var timelineOpen by mutableStateOf(timelineOpen)
 
+    /**
+     * The offer whose other connections "Andere" opened, by [OfferView.key]; a new offer starts with them shut. Kept by key, not as
+     * a flag reset on a new offer, because the message leaves and re-enters the composition as the screen settles its layout.
+     */
+    private var othersOf by mutableStateOf<String?>(null)
+
+    fun othersOpen(offer: OfferView) = othersOf == offer.key
+
+    fun toggleOthers(offer: OfferView) {
+        othersOf = if (othersOpen(offer)) null else offer.key
+    }
+
+    fun closeOthers() {
+        othersOf = null
+    }
+
     /** Taps on "Zur Position" without a position; "Gerade kein Standort." stands while it is above 0. */
     var noPosition by mutableIntStateOf(0)
 
@@ -54,6 +70,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 
     /** The time of arrival and the controls in the foot, which always stay. */
     var controls by mutableIntStateOf(0)
+
+    /** The buttons of an offer or of nothing found, at the top of the foot, which always stay. */
+    var buttons by mutableIntStateOf(0)
 
     private var column by mutableStateOf<Any?>(null)
     private var uprightHeadFor by mutableStateOf<Any?>(null)
@@ -97,7 +116,7 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 internal class ColumnSpace(private val total: Int, private val least: Float, private val hairline: Int) {
     fun fit(layout: GuidanceLayout, ride: Boolean, hasMessage: Boolean): ColumnFit {
         val messageShown = hasMessage && !layout.timelineOpen
-        val bareFoot = layout.controls + hairline
+        val bareFoot = layout.controls + layout.buttons + hairline
         val firstRow = if (ride) (least * 2).toInt() else layout.firstRow.takeIf { it > 0 } ?: least.toInt()
         val fixed = layout.head + layout.message + bareFoot
         val band = !messageShown ||

@@ -1,0 +1,94 @@
+package de.quervia.app.guidance
+
+import androidx.compose.ui.unit.IntSize
+import de.quervia.app.guidance.EbertplatzTransfer.at
+import de.quervia.app.guidance.EbertplatzTransfer.connection
+import de.quervia.app.guidance.EbertplatzTransfer.tram12
+import de.quervia.app.guidance.EbertplatzTransfer.tram18
+import de.quervia.app.transit.TransitConnection
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The offer after a break: its words, when it leaves, what stays as planned, and the chip at the map's edge. */
+class OfferTest {
+
+    private val trips = setOf("nv:t1", "nv:t2")
+    private val base = OfferBase(trips, arrival = at(17, 49), departure = at(17, 34), cancelled = true)
+
+    @Test fun comparisonsAreInWords() {
+        assertEquals("11${NBSP}Min. später", compareText(660))
+        assertEquals("1${NBSP}Std. später", compareText(3_600))
+        assertEquals("1${NBSP}Std. 5${NBSP}Min. später", compareText(3_900))
+        assertEquals("2${NBSP}Min. früher", compareText(-120))
+        assertEquals("gleich", compareText(20))
+        assertEquals("Linie 3", takeName(tram12.copy(line = "3")))
+        assertEquals("RE5", takeName(tram12.copy(line = "RE5")))
+    }
+
+    @Test fun aReplacementLaterAlongTheTripSaysWhatStaysAsPlanned() {
+        // The tram 12 as planned, then on foot, then a new tram 16 instead of the 18.
+        val sixteen = tram18.copy(line = "16", trip = "nv:t9", departure = at(17, 35), arrival = at(17, 50))
+        val replacement = TransitConnection(at(16, 58), at(17, 58), connection.legs.take(3) + sixteen + connection.legs[4])
+        val offer = offerView(replacement, base, at(17, 0), emptyList(), keepOld = false)
+        assertEquals("Stattdessen", offer.label)
+        assertEquals(sixteen, offer.ride)
+        assertEquals("um 17:35", offer.countdown)
+        assertNull(offer.tight)
+        assertEquals("Erst wie geplant: 12 bis Ebertplatz, 1${NBSP}Min. zu Fuß.", offer.keep)
+        // Walked to only after the tram: no time to set off from here.
+        assertNull(offer.leaveBy)
+        assertEquals("an 17:58${DOT}9${NBSP}Min. später", offer.cost)
+        assertEquals("Linie 16 nehmen", offer.take)
+        assertEquals("mit der 12", offer.chip!!.how)
+        assertEquals("ab Ebertplatz", offer.chip!!.stop)
+    }
+
+    @Test fun aReplacementLeavingLateSaysWhenToSetOffAndThatNothingIsSooner() {
+        val late = tram18.copy(line = "RE5", trip = "nv:t9", departure = at(18, 20), arrival = at(18, 40))
+        val walk = connection.legs[0].copy(departure = at(18, 5), arrival = at(18, 15))
+        val replacement = TransitConnection(at(18, 5), at(18, 40), listOf(walk, late))
+        val offer = offerView(replacement, base, at(17, 20), emptyList(), keepOld = false)
+        assertEquals("Stattdessen · nichts fährt früher", offer.label)
+        assertEquals("um 18:20", offer.countdown)
+        assertEquals("Losgehen spätestens 18:10${DOT}10${NBSP}Min. Fußweg", offer.leaveBy)
+        assertEquals("an 18:40${DOT}51${NBSP}Min. später", offer.cost)
+        assertEquals("RE5 nehmen", offer.take)
+        assertEquals("10${NBSP}Min. zu Fuß", offer.chip!!.how)
+        assertEquals("Stattdessen RE5 um 18:20 ab Gleis 2.", offerSpoken(replacement, trips, at(17, 20)))
+    }
+
+    @Test fun aSoonReplacementCountsDownWithItsState() {
+        val three = tram18.copy(line = "3", trip = "nv:t9", departure = at(17, 10), arrival = at(17, 40))
+        val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 2))
+        val offer = offerView(TransitConnection(at(17, 0), at(17, 45), listOf(walk, three)), base, at(17, 0), emptyList(), keepOld = true)
+        assertEquals("in${NBSP}10${NBSP}Min.", offer.countdown)
+        assertEquals(false, offer.tight)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${DOT}2${NBSP}Min. Fußweg", offer.where)
+        assertTrue(offer.keepOld)
+        assertNull(offer.keep)
+        assertEquals(
+            "Stattdessen Linie 3 in 10 Minuten ab Gleis 2.",
+            offerSpoken(TransitConnection(at(17, 0), at(17, 45), listOf(walk, three)), trips, at(17, 0))
+        )
+    }
+
+    @Test fun theChipStandsAtTheEdgeTowardsAStopOutOfView() {
+        val half = IntSize(50, 20)
+        val area = EdgeArea(400f, 800f, 100f, 100f, 12f)
+        // In view: no chip.
+        assertNull(edgeSpot(200f, 400f, area, half))
+        // Straight above the free map: at its top edge, the arrow up.
+        val above = edgeSpot(200f, -300f, area, half)!!
+        assertEquals(200f, above.x, .5f)
+        assertEquals(100f + 12f + 20f, above.y, .5f)
+        assertEquals(0f, above.angle, .5f)
+        // To the right: at the right edge, the arrow pointing right.
+        val right = edgeSpot(900f, 400f, area, half)!!
+        assertEquals(400f - 12f - 50f, right.x, .5f)
+        assertEquals(90f, right.angle, .5f)
+        assertFalse(right.y < 100f)
+    }
+}

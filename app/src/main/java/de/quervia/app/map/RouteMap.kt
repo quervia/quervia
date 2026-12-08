@@ -109,6 +109,7 @@ internal fun RouteMap(
     val latestOnTouched by rememberUpdatedState(onTouched)
     val navigating = state.navigation != null
     val latestNavigating by rememberUpdatedState(navigating)
+    val mapReady = LocalMapReady.current
     // Saved under fixed keys: across the map sits elsewhere in the tree than upright, and a rotation must still find its camera.
     var camera by rememberSaveable(key = "$saveKey.camera") { mutableStateOf(doubleArrayOf(50.94, 6.96, 12.4, 0.0, 0.0)) }
     // Saved across recreation so a rotation does not undo the user's own panning.
@@ -244,6 +245,7 @@ internal fun RouteMap(
                         if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) gesture()
                     }
                     map = loaded
+                    mapReady(loaded)
                 }
             }
         },

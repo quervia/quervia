@@ -65,8 +65,13 @@ internal data class TransitProblem(
     val certain: Boolean,
     val leg: Int,
     /** The ride itself does not run, as opposed to being out of reach. */
-    val cancelled: Boolean = false
+    val cancelled: Boolean = false,
+    /** Why the ride is out of reach, in one sentence: "Die 16 kommt später, RE5 wartet nicht." */
+    val why: String? = null
 )
+
+/** A line as the subject of a sentence: "Die 16" for a bare number, else its name ("RE5"). */
+internal fun lineSubject(leg: TransitLeg) = leg.lineLabel.let { if (it.all(Char::isDigit)) "Die $it" else it }
 
 /**
  * Where a new search for the rest of the way starts: on foot or waiting from [point] at once; in a vehicle from the stop
@@ -313,7 +318,12 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
                 now
             )
         ) {
-            return TransitProblem("${lineOf(legs[index])} verpasst.", certain = true, leg = index)
+            return TransitProblem(
+                "${lineOf(legs[index])} verpasst.",
+                certain = true,
+                leg = index,
+                why = "${lineSubject(legs[index])} ist ohne dich abgefahren."
+            )
         }
         // Each transfer still ahead, also the one from a ride already left: its connecting ride may be the current one.
         for ((a, b) in legs.indices.filter { !legs[it].onStreet }.zipWithNext()) {
@@ -321,10 +331,16 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
             val walk = (a + 1 until b).sumOf { ChronoUnit.SECONDS.between(legs[it].departure, legs[it].arrival) }
             if (!arrival(a).plusSeconds(walk).isAfter(departure(b)) || boarded(b)) continue
             // Only once the departure is really over is the transfer gone; until then the connecting ride may still wait.
+            val why = "${lineSubject(legs[a])} kommt später, ${legs[b].lineLabel} wartet nicht."
             return if (!now.isBefore(departure(b).plusSeconds(GONE_SECONDS))) {
-                TransitProblem("Anschluss an ${lineOf(legs[b])} verpasst.", certain = true, leg = b)
+                TransitProblem("Anschluss an ${lineOf(legs[b])} verpasst.", certain = true, leg = b, why = why)
             } else {
-                TransitProblem("Anschluss an ${lineOf(legs[b])} ist laut Live-Daten nicht zu schaffen.", certain = false, leg = b)
+                TransitProblem(
+                    "Anschluss an ${lineOf(legs[b])} ist laut Live-Daten nicht zu schaffen.",
+                    certain = false,
+                    leg = b,
+                    why = why
+                )
             }
         }
         // Even at a brisk pace on foot, or at the planned one by bicycle, the rest of the way ends after the ride has left.

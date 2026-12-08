@@ -9,8 +9,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
@@ -24,6 +28,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.RouteMap
 import de.quervia.app.notificationsAllowed
@@ -36,6 +41,7 @@ import de.quervia.app.ui.wideWindow
 import java.time.Instant
 import java.time.ZonedDateTime
 import kotlinx.coroutines.delay
+import org.maplibre.android.maps.MapLibreMap
 
 /**
  * Across, the least height left to the rows between head and foot of the guidance, about one row, before the head scrolls with
@@ -114,17 +120,24 @@ internal class GuidanceScreen(
 
 /** The map of the guidance, following the rider until the user moves it. */
 @Composable
-private fun GuidanceMap(state: PlannerState, style: String, layout: GuidanceLayout, cover: MapCover?) {
-    RouteMap(
-        style,
-        state,
-        {},
-        Modifier.fillMaxSize().testTag("map"),
-        saveKey = "navigation",
-        follow = layout.following,
-        onGesture = { layout.following = false },
-        cover = cover
-    )
+private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: String, cover: MapCover?, chipTop: Float) {
+    val layout = guidance.layout
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    CompositionLocalProvider(LocalMapReady provides { map = it }) {
+        RouteMap(
+            style,
+            state,
+            {},
+            Modifier.fillMaxSize().testTag("map"),
+            saveKey = "navigation",
+            follow = layout.following,
+            onGesture = { layout.following = false },
+            cover = cover
+        )
+    }
+    // Where an offered ride leaves out of view, a chip at the edge of the map points there.
+    val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
+    EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat())
 }
 
 /** Across: the column beside the map, with the head, the message, the rows and the foot. */
@@ -143,7 +156,7 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
     )
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = columnWidth)) {
-            GuidanceMap(state, style, guidance.layout, cover)
+            GuidanceMap(guidance, state, style, cover, cover.top)
             // In the corner of the map away from the column, as in the planning.
             if (!guidance.layout.following) {
                 CenterOnRider(
@@ -237,10 +250,11 @@ private fun UprightGuidance(guidance: GuidanceScreen, state: PlannerState, style
     val connection = guidance.navigation.connection
     Box(Modifier.fillMaxSize()) {
         GuidanceMap(
+            guidance,
             state,
             style,
-            layout,
-            MapCover(layout.head.toFloat(), layout.foot.toFloat()).takeIf { layout.head > 0 && layout.foot > 0 }
+            MapCover(layout.head.toFloat(), layout.foot.toFloat()).takeIf { layout.head > 0 && layout.foot > 0 },
+            chipTop = layout.overlay.toFloat()
         )
         Column(Modifier.fillMaxWidth().onSizeChanged { layout.overlay = it.height }) {
             StepHead(guidance, larger = false)

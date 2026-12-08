@@ -25,7 +25,7 @@ internal class PlannerLocationTest : PlannerTestBase() {
         assertEquals(here, model.state.value.position)
         model.request(LocationAction.Center)
         advanceUntilIdle()
-        assertEquals(Recenter(here.point, 1, ring = true), model.state.value.recenter)
+        assertEquals(Recenter(here.point, 1, walk = true), model.state.value.recenter)
         assertEquals(0, location.fixes)
         model.request(LocationAction.Center)
         advanceUntilIdle()
@@ -37,15 +37,15 @@ internal class PlannerLocationTest : PlannerTestBase() {
         advanceUntilIdle()
         assertEquals(1, location.fixes)
         assertEquals(here, model.state.value.position)
-        assertEquals(Recenter(here.point, 3, ring = true), model.state.value.recenter)
+        assertEquals(Recenter(here.point, 3, walk = true), model.state.value.recenter)
         // Once carried out the request is gone, so a recreated map does not jump back; a new one still counts on.
         model.recentered(2)
-        assertEquals(Recenter(here.point, 3, ring = true), model.state.value.recenter)
+        assertEquals(Recenter(here.point, 3, walk = true), model.state.value.recenter)
         model.recentered(3)
         assertNull(model.state.value.recenter)
         model.request(LocationAction.Center)
         advanceUntilIdle()
-        assertEquals(Recenter(here.point, 4, ring = true), model.state.value.recenter)
+        assertEquals(Recenter(here.point, 4, walk = true), model.state.value.recenter)
 
         val asked = mutableListOf<MapPoint?>()
         val searching = PlannerViewModel(object : FakeService() {
@@ -112,13 +112,13 @@ internal class PlannerLocationTest : PlannerTestBase() {
             val model = PlannerViewModel(service, location = location)
             model.showWhereTheUserIs()
             advanceUntilIdle()
-            assertEquals(Recenter(last, 1, 15.0, start = true, ring = true), model.state.value.recenter)
+            assertEquals(Recenter(last, 1, 15.0, start = true, walk = true), model.state.value.recenter)
             assertEquals(listOf(24 * 60 * 60_000L), location.asked)
             assertEquals(0, service.asked)
             assertFalse(model.state.value.roughStart)
             val here = LocationOutcome.Fix(MapPoint(50.9359, 6.9476), 12f, false)
             model.positionChanged(here)
-            assertEquals(Recenter(here.point, 2, 15.0, start = true, ring = true), model.state.value.recenter)
+            assertEquals(Recenter(here.point, 2, 15.0, start = true, walk = true), model.state.value.recenter)
             // Only the first fix moves the map; later ones only move the dot.
             model.positionChanged(LocationOutcome.Fix(MapPoint(50.95, 6.95), 12f, false))
             assertEquals(2, model.state.value.recenter!!.id)
@@ -127,7 +127,7 @@ internal class PlannerLocationTest : PlannerTestBase() {
             approximate.showWhereTheUserIs()
             assertEquals(13.0, approximate.state.value.recenter!!.zoom!!, 0.0)
             // Without a precise position there is no ring of five minutes on foot to fit.
-            assertFalse(approximate.state.value.recenter!!.ring)
+            assertFalse(approximate.state.value.recenter!!.walk)
         }
 
     @Test fun `with a grant but no position yet the city stands in until the first fix, which a late city answer never overrides`() =
@@ -281,7 +281,7 @@ internal class PlannerLocationTest : PlannerTestBase() {
             val after = PlannerViewModel(FakeService(), location = location, permissions = Permissions(saved = saved))
             after.answered()
             advanceUntilIdle()
-            assertEquals(Recenter(start, 1, ring = true), after.state.value.recenter)
+            assertEquals(Recenter(start, 1, walk = true), after.state.value.recenter)
             assertNull(after.state.value.start)
             // Once answered it is gone: another answer is the most common ask, the own position as start.
             after.answered()

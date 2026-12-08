@@ -138,11 +138,8 @@ internal fun RouteMap(
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
     // Where the first view left the camera, or where it opened; anything else that moves it ends the first view.
     var startCamera by remember { mutableStateOf<CameraPosition?>(null) }
-    // The position and zoom of a first view that shows the ring of five minutes on foot, as long as nothing else moved the map.
-    var ringStart by rememberSaveable(key = "$saveKey.ringStart") { mutableStateOf<DoubleArray?>(null) }
-    // Where the ring does not fit even at zoom 14 above and below, its label "5 Min." stands at its side instead.
-    var ringLabelSide by rememberSaveable(key = "$saveKey.ringLabelSide") { mutableStateOf(false) }
-    val latestRingLabelSide by rememberUpdatedState(ringLabelSide)
+    // The position and zoom of a first view that shows five minutes on foot around it, as long as nothing else moved the map.
+    var walkStart by rememberSaveable(key = "$saveKey.walkStart") { mutableStateOf<DoubleArray?>(null) }
 
     // The free part of the map once the controls around it have been measured; the whole map if they never are.
     suspend fun freeMap(): MapCover? = withTimeoutOrNull(2_000) { snapshotFlow { latestCover }.filterNotNull().first() }
@@ -251,29 +248,34 @@ internal fun RouteMap(
             mapSize = it
         }.semantics { contentDescription = if (readyStyle != null) "Karte bereit" else "Karte lädt" }
     )
-    // The start map shows the stops in walking distance of a precise position until a destination is chosen; the circle
-    // moves only after the user walked a bit, so a fix every second does not refilter the map.
+    // The start map shows the stops in walking distance of a precise position until a destination is chosen; that distance
+    // is measured anew only after the user walked a bit, so a fix every second does not refilter the map.
     val startMap = state.destination == null && !navigating
     val precise = state.position?.takeUnless { it.approximate }?.point
     val walkAnchor = remember { arrayOfNulls<MapPoint>(1) }
-    val walkCenter = precise?.let { here -> walkAnchor[0]?.takeIf { metersBetween(it, here) <= WALK_RING_STEP_METERS } ?: here }
+    val walkCenter = precise?.let { here -> walkAnchor[0]?.takeIf { metersBetween(it, here) <= WALK_STEP_METERS } ?: here }
     walkAnchor[0] = walkCenter
     // The stops in the tiles loaded last, read each time the map has settled; the H drawn from them are one per stop.
-    var masts by remember { mutableStateOf(emptyList<StopMast>() to (null as MapArea?)) }
+    var masts by remember { mutableStateOf(StopsRead(emptyList(), null)) }
     val latestWalkCenter by rememberUpdatedState(walkCenter)
     val latestStartMap by rememberUpdatedState(startMap)
     val latestMasts by rememberUpdatedState(masts)
     // Only the stops' names grow with the device's font size, up to 1.3 like the rest of the map's text would crowd it.
     val stopText = STOP_TEXT_SP * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
     val latestStopText by rememberUpdatedState(stopText)
-    LaunchedEffect(readyStyle, walkCenter, startMap, masts, stopText, ringLabelSide) {
-        readyStyle?.let { showStops(it, walkCenter, startMap, masts.first, masts.second, stopText, ringLabelSide) }
+    LaunchedEffect(readyStyle, walkCenter, startMap, masts, stopText) {
+        readyStyle?.let { showStops(it, walkCenter, startMap, masts, stopText) }
     }
     DisposableEffect(view, map) {
         val loaded = map
         val listener = MapView.OnDidBecomeIdleListener {
             val style = loaded?.style?.takeIf { it.isFullyLoaded && loaded.cameraPosition.zoom >= STOP_ZOOM }
-            if (style != null) masts = stopMasts(style) to freeArea(loaded, view.width.toFloat(), view.height.toFloat(), latestCover)
+            if (style != null) {
+                masts = StopsRead(
+                    stopMasts(style),
+                    freeArea(loaded, view.width.toFloat(), view.height.toFloat(), latestCover)
+                )
+            }
         }
         if (loaded != null) view.addOnDidBecomeIdleListener(listener)
         onDispose { view.removeOnDidBecomeIdleListener(listener) }
@@ -294,32 +296,6 @@ internal fun RouteMap(
         )
         symbols.withImage(DOT_ROOM, dotRoom(resources.displayMetrics.densityDpi))
         map?.setStyle(symbols) { style ->
-            // The five-minute ring around the own position on the start map, below everything the app draws on the map.
-            style.addSource(GeoJsonSource(WALK_RING, FeatureCollection.fromFeatures(emptyArray<Feature>())))
-            style.addLayer(
-                LineLayer(WALK_RING, WALK_RING).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Polygon")))
-                    .withProperties(lineColor(accent), lineWidth(1.5f), lineOpacity(.35f))
-            )
-            style.addLayer(
-                SymbolLayer(WALK_RING_LABEL, WALK_RING).withFilter(Expression.eq(Expression.geometryType(), Expression.literal("Point")))
-                    .withProperties(
-                        textField(WALK_RING_TEXT),
-                        textFont(arrayOf("Noto Sans Regular")),
-                        textSize(11f),
-                        textColor(colors.muted.toArgb()),
-                        textHaloColor(colors.ground.toArgb()),
-                        textHaloWidth(1.5f),
-                        textAnchor(Expression.get(RING_LABEL_ANCHOR)),
-                        textOffset(
-                            Expression.match(
-                                Expression.get(RING_LABEL_ANCHOR),
-                                Expression.literal("left"),
-                                Expression.literal(arrayOf(.4f, 0f)),
-                                Expression.literal(arrayOf(0f, .3f))
-                            )
-                        )
-                    )
-            )
             // The route with its stops and transfers lies below the map's names: a name keeps its letters over the route, while
             // start, destination and the own position stay on top of everything and the names move aside for them.
             val names = style.layers.firstOrNull { it is SymbolLayer }?.id
@@ -435,7 +411,7 @@ internal fun RouteMap(
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             updateMap(style, latestState, latestState.mapRoute, colors, context)
             updatePlace(style, latestState.placeView)
-            showStops(style, latestWalkCenter, latestStartMap, latestMasts.first, latestMasts.second, latestStopText, latestRingLabelSide)
+            showStops(style, latestWalkCenter, latestStartMap, latestMasts, latestStopText)
             readyStyle = style
         }
     }
@@ -507,64 +483,56 @@ internal fun RouteMap(
                 latestOnTouched()
                 return@LaunchedEffect
             }
-            val free = if (request.ring) freeMap() else null
+            val free = if (request.walk) freeMap() else null
             if (touched || framed != 0) {
                 latestOnTouched()
                 return@LaunchedEffect
             }
-            val (update, cut) = aroundPoint(
-                loaded,
-                view.width.toFloat(),
-                view.height.toFloat(),
-                density,
-                request.point,
-                free,
-                request.ring
-            ) { fit ->
-                ringStartZoom(fit, request.zoom ?: now.zoom)
+            val zoom = request.zoom ?: now.zoom
+            val update = if (request.walk) {
+                aroundPoint(loaded, MapSize(view.width.toFloat(), view.height.toFloat(), density), request.point, free) { fit ->
+                    walkStartZoom(fit, zoom)
+                }
+            } else {
+                CameraUpdateFactory.newLatLngZoom(request.point.latLng(), zoom)
             }
             loaded.moveCamera(update)
-            ringLabelSide = cut
             startCamera = loaded.cameraPosition
-            ringStart = if (request.ring) doubleArrayOf(request.point.latitude, request.point.longitude, request.zoom ?: now.zoom) else null
+            walkStart = if (request.walk) doubleArrayOf(request.point.latitude, request.point.longitude, zoom) else null
             return@LaunchedEffect
         }
-        ringStart = null
-        val free = if (request.ring) freeMap() else null
-        val (update, cut) = aroundPoint(
-            loaded,
-            view.width.toFloat(),
-            view.height.toFloat(),
-            density,
-            request.point,
-            free,
-            request.ring
-        ) { fit ->
-            request.zoom ?: maxOf(loaded.cameraPosition.zoom, ringStartZoom(fit, POSITION_RING_ZOOM))
+        walkStart = null
+        val update = if (request.walk) {
+            aroundPoint(loaded, MapSize(view.width.toFloat(), view.height.toFloat(), density), request.point, freeMap()) { fit ->
+                request.zoom ?: maxOf(loaded.cameraPosition.zoom, walkStartZoom(fit, POSITION_WALK_ZOOM))
+            }
+        } else {
+            CameraUpdateFactory.newLatLngZoom(
+                request.point.latLng(),
+                request.zoom ?: maxOf(loaded.cameraPosition.zoom, walkStartZoom(null, POSITION_WALK_ZOOM))
+            )
         }
         loaded.animateCamera(update, 600)
-        if (request.ring) ringLabelSide = cut
     }
-    // A rotation while the first view is still untouched shows the ring whole in the new shape of the map as well, and so
+    // A rotation while the first view is still untouched shows the five minutes on foot whole in the new shape of the map as well, and so
     // does a free map that changes once the system bars are known.
     LaunchedEffect(map, mapSize, cover) {
         val loaded = map ?: return@LaunchedEffect
-        val shown = ringStart ?: return@LaunchedEffect
+        val shown = walkStart ?: return@LaunchedEffect
         if (touched || framed != 0 || !latestState.idle || latestState.placeView != null) {
-            ringStart = null
+            walkStart = null
             return@LaunchedEffect
         }
         val free = freeMap()
         if (touched || framed != 0) {
-            ringStart = null
+            walkStart = null
             return@LaunchedEffect
         }
         val point = MapPoint(shown[0], shown[1])
-        val (update, cut) = aroundPoint(loaded, view.width.toFloat(), view.height.toFloat(), density, point, free, ring = true) { fit ->
-            ringStartZoom(fit, shown[2])
+        val update = aroundPoint(loaded, MapSize(view.width.toFloat(), view.height.toFloat(), density), point, free) { fit ->
+            walkStartZoom(fit, shown[2])
         }
         loaded.moveCamera(update)
-        ringLabelSide = cut
         startCamera = loaded.cameraPosition
     }
     // A finger on the map stops the following until "Zur Position": no jerk back while looking around.
@@ -680,57 +648,53 @@ private fun accuracyCircle(center: MapPoint, meters: Double): Polygon {
     return Polygon.fromLngLats(listOf(ring))
 }
 
+/** A map view's size in pixels and its screen density. */
+private class MapSize(val width: Float, val height: Float, val density: Float)
+
 /**
- * The camera that shows [point] at the zoom [zoomFor] picks; with [ring] in the middle of the free map, and [zoomFor] is handed the
- * zoom at which the ring of five minutes on foot around it fits there whole. Also whether the ring at that zoom is cut off
- * above and below, so its label has to move to its side.
+ * The camera that shows [point] in the middle of the free map at the zoom [zoomFor] picks; [zoomFor] is handed the zoom at which
+ * five minutes on foot around it fit there whole, or null where that cannot be worked out.
  */
 private fun aroundPoint(
     map: MapLibreMap,
-    width: Float,
-    height: Float,
-    density: Float,
+    size: MapSize,
     point: MapPoint,
     cover: MapCover?,
-    ring: Boolean,
     zoomFor: (fit: Double?) -> Double
-): Pair<CameraUpdate, Boolean> {
+): CameraUpdate {
     val now = map.cameraPosition.zoom
-    if (!ring || width <= 0f || height <= 0f) return CameraUpdateFactory.newLatLngZoom(point.latLng(), zoomFor(null)) to false
-    val top = cover?.top ?: 0f
-    val bottom = height - (cover?.bottom ?: 0f)
-    val right = width - (cover?.right ?: 0f)
     // Worked out instead of read from the projection, which a map just recreated does not have the right size for yet.
-    val perMeter = pixelsPerMeter(now, point.latitude, density)
-    val zoom = zoomFor(ringZoom(now, perMeter, right, bottom - top, RING_MARGIN_DP * density))
-    if (perMeter <= 0.0) return CameraUpdateFactory.newLatLngZoom(point.latLng(), zoom) to false
+    val perMeter = pixelsPerMeter(now, point.latitude, size.density)
+    if (size.width <= 0f || size.height <= 0f || perMeter <= 0.0) return CameraUpdateFactory.newLatLngZoom(point.latLng(), zoomFor(null))
+    val top = cover?.top ?: 0f
+    val bottom = size.height - (cover?.bottom ?: 0f)
+    val right = size.width - (cover?.right ?: 0f)
+    val zoom = zoomFor(walkZoom(now, perMeter, right, bottom - top, WALK_MARGIN_DP * size.density))
     // The camera looks at the middle of the view: it is moved by as much as the middle of the free map lies beside it.
     val scale = perMeter * 2.0.pow(zoom - now)
-    val dx = right / 2 - width / 2
-    val dy = (top + bottom) / 2 - height / 2
+    val dx = right / 2 - size.width / 2
+    val dy = (top + bottom) / 2 - size.height / 2
     val target = LatLng(
         point.latitude + dy / scale / METERS_PER_DEGREE_LATITUDE,
         point.longitude - dx / scale / metersPerDegreeLongitude(point.latitude)
     )
-    val cut = perMeter * 2.0.pow(zoom - now) * WALK_RING_METERS > (bottom - top) / 2
-    return CameraUpdateFactory.newLatLngZoom(target, zoom) to cut
+    return CameraUpdateFactory.newLatLngZoom(target, zoom)
 }
 
 /**
- * The zoom of a view on the own position with its ring: where the ring fits with room to spare, at most [most]; never
- * below zoom 14, where the map would lose its street names, places and stops: there the room shrinks, or the ring is cut off.
+ * The zoom of a view on the own position with five minutes on foot around it: where they fit with room to spare, at most
+ * [most]; never below zoom 14, where the map would lose its street names, places and stops: there they are cut off.
  */
-internal fun ringStartZoom(fit: Double?, most: Double): Double = fit?.coerceIn(minOf(RING_LEAST_ZOOM, most), most) ?: most
+internal fun walkStartZoom(fit: Double?, most: Double): Double = fit?.coerceIn(minOf(WALK_LEAST_ZOOM, most), most) ?: most
 
 /**
- * The zoom at which the ring of five minutes on foot fits whole into a free map of [freeWidth] × [freeHeight] pixels,
- * measured at its shorter side with [margin] to spare, so its label "5 Min." below it stays on the map too.
- * [pixelsPerMeter] holds at [zoom]; null where there is no room or nothing is measured.
+ * The zoom at which a circle of five minutes on foot fits whole into a free map of [freeWidth] × [freeHeight] pixels, measured
+ * at its shorter side with [margin] to spare. [pixelsPerMeter] holds at [zoom]; null where there is no room or nothing is measured.
  */
-internal fun ringZoom(zoom: Double, pixelsPerMeter: Double, freeWidth: Float, freeHeight: Float, margin: Float): Double? {
+internal fun walkZoom(zoom: Double, pixelsPerMeter: Double, freeWidth: Float, freeHeight: Float, margin: Float): Double? {
     val radius = minOf(freeWidth, freeHeight) / 2 - margin
     if (radius <= 0f || pixelsPerMeter <= 0.0) return null
-    return zoom + log2(radius / (pixelsPerMeter * WALK_RING_METERS))
+    return zoom + log2(radius / (pixelsPerMeter * WALK_METERS))
 }
 
 /** How many screen pixels a metre takes at [zoom] and [latitude]: MapLibre's tiles are 512 dp at zoom 0, around the equator. */
@@ -740,14 +704,14 @@ internal fun pixelsPerMeter(zoom: Double, latitude: Double, density: Float): Dou
 private const val WORLD_DP_AT_ZOOM_0 = 512.0
 private const val EARTH_CIRCUMFERENCE_METERS = 40_075_016.686
 
-/** Room between the ring of five minutes on foot and the edge of the free map. */
-private const val RING_MARGIN_DP = 16f
+/** Room between five minutes on foot around the position and the edge of the free map. */
+private const val WALK_MARGIN_DP = 16f
 
 /** Below this the map has only the tiles of zoom 13: hardly a street name, no places and no stops. */
-private const val RING_LEAST_ZOOM = 14.0
+private const val WALK_LEAST_ZOOM = 14.0
 
-/** The own position is shown at street level, unless the ring around it needs the map to zoom out. */
-private const val POSITION_RING_ZOOM = 15.0
+/** The own position is shown at street level, unless five minutes on foot around it need the map to zoom out. */
+private const val POSITION_WALK_ZOOM = 15.0
 
 private fun keepVisibleBetweenOverlays(
     map: MapLibreMap,
@@ -934,23 +898,17 @@ internal enum class PointKind(val key: String) { START("start"), DESTINATION("de
 /** The place symbol layers of [WORLD_LAYERS], stops first, as they lie above the other places. */
 private val PLACE_LAYERS = arrayOf("stops-near", "stops", "stops-dot", "poi-major", "poi", "poi-shop", "poi-other")
 
-private const val WALK_RING = "walk-ring"
 internal const val ENDPOINTS_ROOM = "endpoints-room"
 internal const val RIDER_ROOM = "rider-room"
 private const val RIDE_STOPS = "ride-stops"
 
 private const val TRANSFERS = "transfers"
-private const val WALK_RING_LABEL = "walk-ring-label"
-
-/** Which side of its point the ring's label stands on: "top" hangs it below the ring, "left" puts it beside it. */
-private const val RING_LABEL_ANCHOR = "anchor"
-private const val WALK_RING_TEXT = "5 Min."
 
 /** About five minutes on foot. */
-internal const val WALK_RING_METERS = 400.0
+internal const val WALK_METERS = 400.0
 
-/** How far the user walks before the ring and the stops in it follow. */
-private const val WALK_RING_STEP_METERS = 50.0
+/** How far the user walks before the stops in walking distance are measured anew. */
+private const val WALK_STEP_METERS = 50.0
 
 /** The size of the stops' names at the device's normal font size, as in [STOPS_NEAR_LAYER]. */
 private const val STOP_TEXT_SP = 12f
@@ -960,26 +918,21 @@ private const val STOP_ZOOM = 14.0
 private const val START_STOP_DOT_MAX_ZOOM = 16f
 private const val MAP_MAX_ZOOM = 24f
 
+/** The stop masts in the tiles loaded last, and the free part of the map they were read for. */
+internal class StopsRead(val masts: List<StopMast>, val area: MapArea?)
+
 /**
- * The stops on the map. On the start map with a precise position: the ring of five minutes on foot around [center], the
- * stops in it as H with their name, the others as dots and, from zoom 16, as H. On the start map without one: dots, and H from
- * zoom 16. The H stand for all [masts] of a stop ([groupStops]), so dots are left out where H are drawn. Once a destination is
- * chosen the stops step back to dots, so the route is the only thing in colour.
+ * The stops on the map. On the start map with a precise position: the stops within five minutes on foot of
+ * [center] as H with their name, the others as dots and, from zoom 16, as H. On the start map without one: dots,
+ * and H from zoom 16. The H stand for all masts of a stop ([groupStops]) as [read] in the tiles, so dots are left
+ * out where H are drawn. Once a destination is chosen the stops step back to dots, so the route is the only thing
+ * in colour.
  */
-internal fun showStops(
-    style: Style,
-    center: MapPoint?,
-    startMap: Boolean,
-    masts: List<StopMast>,
-    area: MapArea? = null,
-    nameSize: Float = STOP_TEXT_SP,
-    labelSide: Boolean = false
-) {
-    val ringCenter = center?.takeIf { startMap }
-    val ring = ringCenter?.let { accuracyCircle(it, WALK_RING_METERS) }
+internal fun showStops(style: Style, center: MapPoint?, startMap: Boolean, read: StopsRead, nameSize: Float = STOP_TEXT_SP) {
+    val walkCenter = center?.takeIf { startMap }
     style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.setGeoJson(
         FeatureCollection.fromFeatures(
-            groupStops(masts, ringCenter, area = area).map { stop ->
+            groupStops(read.masts, walkCenter, area = read.area).map { stop ->
                 Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
                     stop.name?.let { feature.addStringProperty("name", it) }
                     stop.label?.let { feature.addStringProperty("name:de", it) }
@@ -988,30 +941,10 @@ internal fun showStops(
             }.toTypedArray()
         )
     )
-    style.getLayer("stops-near")?.setProperties(visibility(if (ring != null) Property.VISIBLE else Property.NONE), textSize(nameSize))
+    style.getLayer("stops-near")?.setProperties(visibility(if (walkCenter != null) Property.VISIBLE else Property.NONE), textSize(nameSize))
     style.getLayer("stops")?.setProperties(visibility(if (startMap) Property.VISIBLE else Property.NONE), textSize(nameSize))
-    // Dots only where no H stands: beyond the ring, and on the start map below zoom 16.
+    // Dots only where no H stands: beyond walking distance, and on the start map below zoom 16.
     style.getLayer("stops-dot")?.maxZoom = if (startMap) START_STOP_DOT_MAX_ZOOM else MAP_MAX_ZOOM
-    // The label hangs below the ring's southern point; where the ring is cut off above and below, it stands beside its eastern one.
-    val label = ringCenter?.let {
-        if (labelSide) {
-            Feature.fromGeometry(
-                Point.fromLngLat(
-                    it.longitude + WALK_RING_METERS / metersPerDegreeLongitude(it.latitude),
-                    it.latitude
-                )
-            ).apply { addStringProperty(RING_LABEL_ANCHOR, "left") }
-        } else {
-            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude - WALK_RING_METERS / METERS_PER_DEGREE_LATITUDE)).apply {
-                addStringProperty(RING_LABEL_ANCHOR, "top")
-            }
-        }
-    }
-    style.getSourceAs<GeoJsonSource>(WALK_RING)?.setGeoJson(
-        FeatureCollection.fromFeatures(
-            listOfNotNull(ring?.let(Feature::fromGeometry), label).toTypedArray()
-        )
-    )
 }
 
 /**

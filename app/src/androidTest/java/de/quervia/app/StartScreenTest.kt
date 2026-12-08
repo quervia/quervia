@@ -4,7 +4,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.PatternMatcher
-import androidx.compose.ui.input.key.Key
+import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -248,9 +248,10 @@ class StartScreenTest {
             compose.onNodeWithTag("aboutVersion").assertTextEquals("Version ${BuildConfig.VERSION_NAME}")
             // The search below is hidden from a screen reader, and a keyboard moves only through the page.
             compose.onNodeWithTag("searchList").assertDoesNotExist()
-            repeat(3) {
-                compose.onRoot().performKeyInput { pressKey(Key.Tab) }
-                compose.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("aboutScreen")))
+            // A real key event, which leaves touch mode as a keyboard does; Tab goes through the page's controls in order.
+            for (tag in listOf("closeAbout", "aboutSource", "aboutImprint", "aboutPrivacy")) {
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+                compose.onNode(isFocused()).assert(hasTestTag(tag) and hasAnyAncestor(hasTestTag("aboutScreen")))
             }
             assertEquals(
                 listOf("Karte, Suche und Routen", "Ungefährer Ort beim Start"),

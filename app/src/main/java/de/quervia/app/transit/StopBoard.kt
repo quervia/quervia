@@ -63,16 +63,7 @@ internal fun parseStopDepartures(json: JSONObject): StopDepartures {
                 headsign = item.text("headsign"),
                 scheduled = Instant.ofEpochMilli(item.getLong("scheduled")),
                 // Only a live, running departure has an expected time; anything else would pass the timetable off as live.
-                expected = if (live &&
-                    !cancelled &&
-                    item.text(
-                        "expected"
-                    ) != null
-                ) {
-                    Instant.ofEpochMilli(item.getLong("expected"))
-                } else {
-                    null
-                },
+                expected = item.text("expected")?.takeIf { live && !cancelled }?.let { Instant.ofEpochMilli(item.getLong("expected")) },
                 live = live,
                 platform = item.text("platform"),
                 cancelled = cancelled,

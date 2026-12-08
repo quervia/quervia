@@ -580,10 +580,7 @@ class MotisRouter:
             return Place(point, location["stop"], named=True)
         if not location.get("station"):
             return Place(point)
-        lat, lon = location["lat"], location["lon"]
-        dlat = MOTIS_STATION_METERS / 110_574
-        dlon = MOTIS_STATION_METERS / (111_320 * math.cos(math.radians(lat)))
-        status, stops = self.get("/api/v6/map/stops", {"min": f"{lat - dlat},{lon - dlon}", "max": f"{lat + dlat},{lon + dlon}"})
+        status, stops = self.get("/api/v6/map/stops", around(location, MOTIS_STATION_METERS))
         if status != 200 or not isinstance(stops, list):
             return Place(point)
         near = []
@@ -666,7 +663,8 @@ class MotisRouter:
         by itself. Without fresh realtime the timetable as planned, so a delay of an hour ago is not shown as live."""
         params = {
             "stopId": stop,
-            # A ride that ends here has no departure but may be among the n; a few more leave room for them.
+            # Rides that take nobody on here (set-down only, or none by timetable) are among the n and dropped; a few more
+            # leave room for them.
             "n": str(limit + 5),
             "window": str(STOP_LINES_SECONDS),
             "withAlerts": "false",
@@ -678,7 +676,7 @@ class MotisRouter:
         loaded = motis_window(answer) if status == 400 else None
         if loaded:
             raise OutsideSchedule(loaded)
-        if status in (400, 404):
+        if status == 404:
             raise NotPlannable({"error": "no_stop"})
         if status != 200 or not isinstance(answer, dict):
             raise Unavailable("transit")

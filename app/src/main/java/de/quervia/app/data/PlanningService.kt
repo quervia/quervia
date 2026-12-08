@@ -257,6 +257,7 @@ private const val STATUS_TIMEOUT_MS = 10_000
 /** The start view does not wait long for a rough position; it starts without one. */
 private const val LOCATE_TIMEOUT_MS = 5_000
 private const val HTTP_UNPROCESSABLE = 422
+private val STOP_NAME_LENGTH = 2..200
 private const val HTTP_TOO_MANY_REQUESTS = 429
 
 internal const val NO_CONNECTION =
@@ -270,14 +271,15 @@ internal const val MAINTENANCE =
     "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. " +
         "Start, Ziel und Zeit bleiben erhalten – bitte in ein paar Minuten erneut versuchen."
 
+internal const val NO_DEPARTURES = "Der eigene Dienst zeigt gerade keine Abfahrten."
+internal const val NO_STOP = "Hier kennt der Fahrplan keine Haltestelle."
+
 // Bike & Ride is only a suggestion beside transit; these refusals leave it out and are never shown.
 internal const val NO_BIKE_AND_RIDE_SERVICE = "Der eigene Dienst plant Rad + ÖPNV noch nicht."
 internal const val NO_BIKE_AND_RIDE = "Keine Verbindung mit Rad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
 internal const val CYCLING_FASTER = "Mit dem Rad direkt bist du schneller am Ziel"
 
 // Rental bicycles are only a suggestion as well; these refusals are never shown either.
-internal const val NO_DEPARTURES = "Der eigene Dienst zeigt gerade keine Abfahrten."
-internal const val NO_STOP = "Hier kennt der Fahrplan keine Haltestelle."
 internal const val NO_RENTAL_SERVICE = "Der eigene Dienst plant gerade nicht mit Leihrädern."
 internal const val NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
 internal const val NO_ROUTE = "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
@@ -560,7 +562,10 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
     override suspend fun departures(stop: StopRef, limit: Int, time: ZonedDateTime?): StopDepartures {
         val body = when (stop) {
             is StopRef.Id -> JSONObject().put("stop", stop.id)
-            is StopRef.Named -> JSONObject().put("point", stop.point.json()).apply { stop.name?.let { put("name", it) } }
+            is StopRef.Named -> JSONObject().put("point", stop.point.json()).apply {
+                // The service refuses a name it cannot search by; without one it takes the nearest stop.
+                stop.name?.trim()?.takeIf { it.length in STOP_NAME_LENGTH }?.let { put("name", it) }
+            }
         }.put("limit", limit)
         time?.let {
             val local = requestLocalTime(it, arriveBy = false)

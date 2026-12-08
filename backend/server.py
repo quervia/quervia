@@ -224,11 +224,13 @@ def stop_departures(
         answer = router.departures(stop, motis_time(*when) if when else None, limit, live)
     except transit.OutsideSchedule as reason:
         raise NotPlannable({"error": "outside_schedule", "serviceDays": release.service_days or reason.days}) from None
-    calls = [(departure["trip"], {"id": departure["stop"], "platform": departure["platform"]}, True) for departure in answer["departures"]]
     if live:
+        calls = [
+            (departure["trip"], {"id": departure["stop"], "platform": departure["platform"]}, True) for departure in answer["departures"]
+        ]
         fill_platforms(calls, services.realtime.platforms)
-    for departure, (_, call, _) in zip(answer["departures"], calls, strict=True):
-        departure["platform"] = call["platform"]
+        for departure, (_, call, _) in zip(answer["departures"], calls, strict=True):
+            departure["platform"] = call["platform"]
     return {"live": live, **answer}
 
 

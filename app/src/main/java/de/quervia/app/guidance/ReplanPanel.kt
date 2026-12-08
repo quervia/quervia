@@ -26,16 +26,14 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean) {
     val actions = guidance.actions
     val shown = guidance.guide.message
     val layout = guidance.layout
-    // The others found close with the offer they belong to: a new break starts with them shut.
-    LaunchedEffect((shown as? GuidanceMessage.Offer)?.offer?.ride?.trip) { layout.othersOpen = false }
     val adopt = { connection: TransitConnection ->
-        layout.othersOpen = false
+        layout.closeOthers()
         actions.adopt(connection)
     }
     when (shown) {
         is GuidanceMessage.Replan -> ReplanPanel(shown, actions.replan, actions.dismissReplan, actions.searchAgain, compact = compact)
         is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = actions.replan)
-        is GuidanceMessage.Offer -> OfferPanel(shown.offer, layout.othersOpen, adopt, actions.dismissReplan)
+        is GuidanceMessage.Offer -> OfferPanel(shown.offer, layout.othersOpen(shown.offer), adopt, actions.dismissReplan)
         is GuidanceMessage.Stranded -> StrandedPanel(shown.failure)
         null -> Unit
     }

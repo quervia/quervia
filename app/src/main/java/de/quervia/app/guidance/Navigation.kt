@@ -248,7 +248,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
             jam = jams.firstOrNull()?.let(::ahead),
             nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
-            upcoming = steps.drop(index + 1).take(UPCOMING).map { it.first to it.second - at },
+            upcoming = steps.drop(index + 1).map { it.first to it.second - at },
             incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.let(::ahead),
             nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead)
         ).also { progress = it }
@@ -318,6 +318,5 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
         private const val ARRIVED = 25.0
 
         /** Steps after the next kept for the rows: the one after it upright, a few more across. */
-        private const val UPCOMING = 4
     }
 }

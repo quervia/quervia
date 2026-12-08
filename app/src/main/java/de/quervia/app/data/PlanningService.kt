@@ -2,7 +2,9 @@ package de.quervia.app.data
 
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
+import de.quervia.app.guidance.Way
 import de.quervia.app.guidance.distanceLabel
+import de.quervia.app.guidance.withSameWays
 import de.quervia.app.map.worldStyle
 import de.quervia.app.place.isStation
 import de.quervia.app.place.placeKind
@@ -26,6 +28,7 @@ import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.util.Locale
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -48,7 +51,13 @@ internal data class BicycleRoute(
     val seconds: Double,
     val steps: List<RouteStep> = emptyList(),
     /** The motorway jams the route drives through, in order; null when nothing is known about jams (bicycle, no fresh reports). */
-    val jams: List<Jam>? = null
+    val jams: List<Jam>? = null,
+    /**
+     * By bicycle the metres on ways closed to cars and on roads shared with them, which add up to [meters]; null when the
+     * service cannot tell for enough of the route.
+     */
+    val bikeMeters: Double? = null,
+    val roadMeters: Double? = null
 ) {
     /** How long the route takes: [seconds] on free roads plus what the jams cost. */
     val travelSeconds: Double get() = seconds + jams.orEmpty().sumOf { it.delaySeconds }
@@ -421,20 +430,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 else -> notPlannable(answer, PlanningException(NO_CAR_ROUTE), "Autorouten planen")
             }
         }
-        val route = runCatching {
-            val coordinates = json.getJSONArray("coordinates")
-            BicycleRoute(
-                points = (0 until coordinates.length()).map {
-                    coordinates.getJSONArray(it).let { point -> MapPoint(point.getDouble(1), point.getDouble(0)) }
-                },
-                meters = json.getDouble("meters"),
-                seconds = json.getDouble("seconds"),
-                steps = json.optJSONArray(
-                    "steps"
-                )?.let { steps -> (0 until steps.length()).mapNotNull { routeStep(steps.optJSONObject(it)) } }.orEmpty(),
-                jams = json.optJSONObject("traffic")?.let(::jams)
-            )
-        }.getOrNull()
+        val route = runCatching { parseRoute(json) }.getOrNull()
         return route?.takeIf {
             it.points.size >= 2 && it.meters.isFinite() && it.seconds.isFinite() && it.meters >= 0 && it.seconds >= 0
         } ?: throw PlanningException("Der Routendienst hat keine gültige Route geliefert. Bitte erneut versuchen.", Recovery.RETRY)
@@ -760,6 +756,21 @@ internal fun parseDataStatus(json: JSONObject): DataStatus {
     )
 }
 
+/** The gateway's answer to /route; throws on anything that is no route. */
+internal fun parseRoute(json: JSONObject): BicycleRoute {
+    val coordinates = json.getJSONArray("coordinates")
+    val steps = json.optJSONArray("steps")
+    return BicycleRoute(
+        points = (0 until coordinates.length()).map {
+            coordinates.getJSONArray(it).let { point -> MapPoint(point.getDouble(1), point.getDouble(0)) }
+        },
+        meters = json.getDouble("meters"),
+        seconds = json.getDouble("seconds"),
+        steps = steps?.let { (0 until it.length()).mapNotNull { index -> routeStep(it.optJSONObject(index)) } }.orEmpty().withSameWays(),
+        jams = json.optJSONObject("traffic")?.let(::jams)
+    ).withWayShares(json)
+}
+
 /** A step the app cannot place or does not know is left out rather than guessed. */
 internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
     val at = json!!.getJSONArray("at")
@@ -772,9 +783,17 @@ internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
         ref = json.sign("ref"),
         towards = json.sign("towards"),
         towardsRef = json.sign("towardsRef"),
-        junction = json.sign("junction")
+        junction = json.sign("junction"),
+        way = json.sign("way")?.let { way -> Way.entries.firstOrNull { it.name.lowercase() == way } }
     )
 }.getOrNull()
+
+/** The split of a bicycle route into ways for bicycles and roads, only when both are there and add up to its length. */
+internal fun BicycleRoute.withWayShares(json: JSONObject): BicycleRoute {
+    val bike = json.optDouble("bikeMeters").takeIf { it.isFinite() && it >= 0 }
+    val road = json.optDouble("roadMeters").takeIf { it.isFinite() && it >= 0 }
+    return if (bike != null && road != null && abs(bike + road - meters) <= 1.0) copy(bikeMeters = bike, roadMeters = road) else this
+}
 
 /** A road number or sign text; long or odd values are left out rather than read aloud. */
 private fun JSONObject.sign(key: String) =

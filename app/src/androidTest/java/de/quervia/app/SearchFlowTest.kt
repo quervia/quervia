@@ -218,7 +218,7 @@ class SearchFlowTest {
             assertEquals(listOf(closed.point to bakery.point), routes.toList())
 
             // The line to the place: a place open at arrival says nothing about it in the head; the place view brings all the hit
-            // brought, without asking the search again.
+            // brought.
             compose.onAllNodes(hasAnyAncestor(hasTestTag("routeBar")) and hasText("Geöffnet", substring = true), useUnmergedTree = true)
                 .assertCountEquals(0)
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertHasClickAction().performClick()
@@ -232,7 +232,9 @@ class SearchFlowTest {
             compose.onNodeWithTag("placePhone").assertIsDisplayed().assertTextContains("+49 221 123456", substring = true)
             compose.onNodeWithTag("placeWebsite").assertIsDisplayed().assertTextContains("baeckerei-schmitz.de", substring = true)
             compose.onNodeWithTag("placeSource").assertTextEquals("Angaben laut OpenStreetMap, ohne Gewähr.")
-            assertEquals(emptyList<String>(), asked.toList())
+            // The hit brought everything but its nearest stop: the search is asked for that once, quietly.
+            compose.waitUntil(5_000) { asked.isNotEmpty() }
+            assertEquals(listOf("Bäckerei Schmitz"), asked.toList())
             // The name stands once, in the sheet; the bar at the top names what is shown.
             compose.onAllNodesWithText("Bäckerei Schmitz").assertCountEquals(1)
             compose.onNodeWithTag("barCaption").assertTextEquals("Ziel der Route")

@@ -263,6 +263,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("modeTransit").assertIsSelected()
             val suggestion = compose.onNodeWithTag("bikeAndRideSuggestion")
             suggestion.performScrollTo()
+            assertUnderMitRad(suggestion)
             compose.onNodeWithText("Fahrradständer", substring = true).assertDoesNotExist()
             val cards = compose.onAllNodesWithTag("connection")
             cards.assertCountEquals(2)
@@ -275,10 +276,8 @@ class TransitFlowTest {
             card.performScrollTo().performClick()
             // Bike & Ride opens the same view of the trip; the cycled stretch is a bar in ink before the ride.
             compose.onNodeWithTag("tripView").assertIsDisplayed()
-            compose.onNodeWithTag(
-                "tripSummary",
-                useUnmergedTree = true
-            ).assertTextEquals("ab Bonn UN Campus\u00A0· Gleis\u00A01\u00A0· mit dem Rad")
+            val summary = "ab Bonn UN Campus\u00A0· Gleis\u00A01\u00A0· mit dem Rad"
+            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextEquals(summary)
             compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals("Rad 8 Min. · 3,2 km zu Bonn UN Campus · Gleis 1")
             compose.onNodeWithTag("bicycleParking", useUnmergedTree = true).assertTextEquals("Rad an der Haltestelle abstellen")
             assertTrue(
@@ -304,6 +303,12 @@ class TransitFlowTest {
         } finally {
             scenario.close()
         }
+    }
+
+    /** Bike & Ride stands below the connections under its own label, "Mit Rad". */
+    private fun assertUnderMitRad(row: SemanticsNodeInteraction) {
+        val label = compose.onNodeWithTag("bikeRowsLabel", useUnmergedTree = true).assertTextEquals("Mit Rad")
+        assertTrue(label.fetchSemanticsNode().boundsInRoot.bottom <= row.fetchSemanticsNode().boundsInRoot.top)
     }
 
     /**
@@ -613,6 +618,11 @@ class TransitFlowTest {
             compose.onAllNodesWithTag("bandWalk", useUnmergedTree = true).assertCountEquals(2)
             cards[1].assertTextContains("61 Min. · direkt", substring = true)
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
+            // The transit field stands for the quickest, the train at 08:30: its row is marked, the map draws it.
+            assertMarked("08:30 – 09:30", "1:00 Std.")
+            // "Los in 7 Min." at 07:55 for the first; the transfer of 9 minutes with 5 of them walked is not tight.
+            cards[0].assertTextContains("Los in 7 Min.", substring = true)
+            compose.onNodeWithTag("connectionTight", useUnmergedTree = true).assertDoesNotExist()
 
             // A tapped row opens the chosen trip in place of the list and the mode switch; back returns to the list where it was.
             compose.onNodeWithTag("planRoute").performScrollTo()
@@ -671,10 +681,11 @@ class TransitFlowTest {
             // Where the rides are boarded and left white dots ringed in their line colours, the transfer a capsule.
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
 
-            // Back in the list, the map strip keeps the connection last opened.
+            // Back in the list the mark has not moved, and the map draws the marked connection again.
             compose.onNodeWithTag("closeConnection").performClick()
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
-            assertMapShows(scenario, listOf(ridePoints[1], tramPoints.last()))
+            assertMarked("08:30 – 09:30", "1:00 Std.")
+            assertMapShows(scenario, unnamed.legs.flatMap { it.points })
 
             // Switching back keeps the points and shows the bicycle route asked beside the connections, without asking again.
             compose.onNodeWithTag("modeBicycle").performClick()
@@ -682,6 +693,30 @@ class TransitFlowTest {
             compose.onNodeWithTag("connection").assertDoesNotExist()
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Bonn UN Campus", substring = true)
             assertEquals(1, requests.size)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Two minutes left besides the walk at Köln Hbf: the row says "knapp" after when to set off, and TalkBack reads it with the row. */
+    @Test fun aTightTransferIsMarkedInItsRow() {
+        val tight = viaHbf.copy(
+            arrival = at(9, 3),
+            legs = viaHbf.legs.mapIndexed { index, leg ->
+                if (index == 3) leg.copy(departure = at(8, 47), arrival = at(9, 3)) else leg
+            }
+        )
+        answer(listOf(tight, direct))
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            chooseEndpointsAndSwitchToTransit()
+            val cards = compose.onAllNodesWithTag("connection")
+            cards.assertCountEquals(2)
+            cards[0].assertTextContains("Los in 7 Min.", substring = true).assertTextContains("knapp", substring = true)
+            compose.onAllNodesWithTag("connectionTight", useUnmergedTree = true).assertCountEquals(1)
+            compose.onNode(hasTestTag("connectionTight") and hasAnyAncestor(hasTestTag("connection")), useUnmergedTree = true)
+                .assertIsDisplayed()
+            cards[1].assert(hasText("knapp", substring = true).not())
         } finally {
             scenario.close()
         }
@@ -700,7 +735,7 @@ class TransitFlowTest {
 
             // Zoomed out again, the connection opened in the list is shown large in the strip above the list.
             compose.runOnIdle { map.moveCamera(germany) }
-            // Closed, the strip already shows the first connection; the second one opened changes what the map draws.
+            // Closed, the map draws the marked connection; the second one opened changes what it draws.
             compose.onAllNodesWithTag("connection")[1].performScrollTo().performClick()
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertIsDisplayed()
             assertMapShows(scenario, direct.legs.flatMap { it.points })
@@ -1103,6 +1138,8 @@ class TransitFlowTest {
             assertEquals(day.withHour(8).withMinute(31), requests[1])
             assertEquals(false, arriveBys[1])
             cards[3].assertTextContains("09:10 – 10:00", substring = true).assertTextContains("7", substring = true)
+            // Quicker than the marked one, the new row leaves the mark and the field where they were.
+            assertMarked("08:30 – 09:30", "1:00 Std.")
 
             // "Früher" arrives by a minute before the first shown arrival (09:05) and adds the 07:30 at the top.
             compose.onNodeWithTag("earlierConnections").performScrollTo().assertTextContains("Früher").performClick()
@@ -1111,6 +1148,7 @@ class TransitFlowTest {
             assertEquals(true, arriveBys[2])
             cards[0].assertTextContains("07:30 – 08:20", substring = true)
             cards[1].assertTextContains("08:02 – 09:05", substring = true)
+            assertMarked("08:30 – 09:30", "1:00 Std.")
             // A row that moved down the list opens its own trip.
             cards[2].assertTextContains("08:20 – 09:21", substring = true).performScrollTo().performClick()
             compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:20 – 09:21")
@@ -1132,9 +1170,18 @@ class TransitFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 1 }
             compose.onNodeWithTag("connection").assertTextContains("09:10 – 10:00", substring = true)
             compose.onNodeWithTag("pageNotice").assertDoesNotExist()
+            assertMarked("09:10 – 10:00", "50 Min.")
         } finally {
             scenario.close()
         }
+    }
+
+    /** Exactly one row is marked, the one with [times], and the transit field shows its duration as [field]. */
+    private fun assertMarked(times: String, field: String) {
+        compose.onAllNodesWithTag("markedConnection").assertCountEquals(1)
+        compose.onNode(hasTestTag("connection") and hasAnyAncestor(hasTestTag("markedConnection")))
+            .assertTextContains(times, substring = true)
+        compose.onNodeWithTag("modeTransit").assertTextContains(field, substring = true)
     }
 
     /** Waits until exactly the opened connection's course is drawn: every given point visible, lines present or absent. */

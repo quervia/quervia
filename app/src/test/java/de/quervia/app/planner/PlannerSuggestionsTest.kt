@@ -87,8 +87,8 @@ internal class PlannerSuggestionsTest : PlannerTestBase() {
         assertEquals(morning, model.state.value.requestedAt)
         assertEquals(listOf(withTransfer, direct, noName), model.state.value.connections)
         assertNull(model.state.value.expanded)
-        // The map strip above the list draws the first connection until one is opened.
-        assertEquals(withTransfer.legs.map { it.points to it.onStreet }, model.state.value.mapLegs.map { it.points to it.street })
+        // The map above the list draws the connection the transit field stands for until one is opened.
+        assertEquals(noName.legs.map { it.points to it.onStreet }, model.state.value.mapLegs.map { it.points to it.street })
         model.selectMode(TravelMode.BICYCLE)
         advanceUntilIdle()
         assertEquals(listOf(withTransfer, direct, noName), model.state.value.connections)

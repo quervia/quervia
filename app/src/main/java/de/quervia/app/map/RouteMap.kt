@@ -426,11 +426,12 @@ internal fun RouteMap(
                     iconIgnorePlacement(true)
                 )
             )
-            // Room for start, destination and the own position among the map's names: an empty symbol of the dot's size,
-            // placed before the names, which lie below it, so a town's name moves beside the dot or yields instead of being cut by it.
+            addRouteMarks(style, colors, stopText)
+            // Room for start, destination and the own position: an empty symbol of the dot's size above the names and the route's
+            // pills and labels. Symbols above are placed first, so a town's name or a pill moves beside the dot or yields instead
+            // of covering it.
             style.addLayer(SymbolLayer(ENDPOINTS_ROOM, "points").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
             style.addLayer(SymbolLayer(RIDER_ROOM, "rider").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
-            addRouteMarks(style, colors, stopText)
             // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             updateMap(style, latestState, latestState.mapRoute, colors, context)

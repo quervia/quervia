@@ -62,9 +62,8 @@ body:
     id: acceptance
     attributes:
       label: Acceptance
-      description: One checkbox per thing a reviewer can check on the emulator or in a test.
+      description: "One checkbox (`- [ ] …`) per thing a reviewer can check on the emulator or in a test; add yours above the standard ones."
       value: |
-        - [ ] 
         - [ ] Nothing cut off or overlapping in light, dark, at font scale 1.3 and in landscape; touch targets at least 48 dp; text at least 4.5:1, signs and outlines that carry meaning at least 3:1.
         - [ ] Device tests follow the new design; they are adapted, never weakened.
         - [ ] Photos (light, dark, 1.3, landscape) in the project folder under `design/<topic>/<issue number>/` and in the PR description.

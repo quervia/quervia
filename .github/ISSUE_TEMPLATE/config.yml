@@ -1,5 +1,5 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
   - name: Security problem
-    url: https://github.com/quervia/quervia/blob/main/SECURITY.md
-    about: Never in a public issue. SECURITY.md says how to report it privately.
+    url: https://github.com/quervia/quervia/security/advisories/new
+    about: Never in a public issue. Report it privately here (see SECURITY.md).

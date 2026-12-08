@@ -71,10 +71,7 @@ body:
     id: acceptance
     attributes:
       label: Acceptance
-      description: One checkbox per thing a reviewer can check. Tests check behaviour (what the user sees, what is stored, what reaches the server), not just that it loads.
-      value: |
-        - [ ] 
-        - [ ] 
+      description: "One checkbox (`- [ ] …`) per thing a reviewer can check. Tests check behaviour (what the user sees, what is stored, what reaches the server), not just that it loads."
     validations:
       required: true
   - type: checkboxes

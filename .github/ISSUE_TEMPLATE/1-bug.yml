@@ -106,7 +106,4 @@ body:
     id: acceptance
     attributes:
       label: Acceptance
-      description: When the bug counts as fixed. Default if left empty, a test that fails before the fix and passes after it, checking what the user sees or what reaches the server.
-      value: |
-        - [ ] A test reproduces the bug and fails without the fix.
-        - [ ] 
+      description: "When the bug counts as fixed, as checkboxes (`- [ ] …`). If left empty: a test that checks what the user sees or what reaches the server fails without the fix and passes with it."

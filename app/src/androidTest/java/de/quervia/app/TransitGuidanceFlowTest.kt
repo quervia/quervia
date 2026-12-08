@@ -827,56 +827,76 @@ class TransitGuidanceFlowTest {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             for (scale in listOf("1.0", "1.3")) {
-                setFontScale(scale, ::shell)
-                cancelled = setOf("nv:t1")
-                searches.clear()
-                val scenario = startGuidance()
-                try {
-                    compose.turnTo(scenario, across = true)
-                    fixes.trySend(LocationOutcome.Fix(home, 8f, false))
-                    waitForText("replanFailure", "Keine andere Verbindung gefunden.")
-                    compose.waitForIdle()
-                    val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
-                    val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
-                    val foot = compose.onNodeWithTag("navigationArrival").fetchSemanticsNode().boundsInRoot.top
-                    // Head, the message with both buttons, arrival and "Beenden": all whole in view at once, without scrolling.
-                    listOf("replanFailure", "replanConnection", "strandedStop").forEach { tag ->
-                        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
-                        val top = node.positionInRoot.y
-                        assertTrue(
-                            "$scale: $tag bei $top..${top + node.size.height} nicht ganz zwischen Kopf ${head.bottom} und Fuß $foot",
-                            top >= head.bottom - 1 && top + node.size.height <= foot + 1
-                        )
+                for (offered in listOf(false, true)) {
+                    setFontScale(scale, ::shell)
+                    cancelled = setOf("nv:t1")
+                    replacement = if (offered) later() else null
+                    searches.clear()
+                    val scenario = startGuidance()
+                    try {
+                        assertBreakMessageWholeAcross(scenario, scale, offered)
+                    } finally {
+                        application.navigation.stop()
+                        scenario.closeUpright()
                     }
-                    assertWholeOnScreen("maneuverDistance")
-                    listOf("navigationArrival", "stopNavigation").forEach { tag ->
-                        val node = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-                        assertTrue(
-                            "$scale: $tag $node nicht ganz in der Spalte $column",
-                            node.top >= head.bottom && node.bottom <= column.bottom + 1
-                        )
-                    }
-                    // The message itself does not scroll here: it is whole, not cut at its own edge.
-                    val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode()
-                    assertTrue(
-                        "$scale: Meldung scrollt",
-                        SemanticsActions.ScrollBy !in message.config ||
-                            message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f
-                    )
-                    // What the rows still show starts below the message, never under the head.
-                    compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().forEach { row ->
-                        assertTrue(
-                            "$scale: Abfahrtszeile bei ${row.positionInRoot.y} unter Kopf oder Meldung (${message.boundsInRoot.bottom})",
-                            row.positionInRoot.y >= message.boundsInRoot.bottom - 1
-                        )
-                    }
-                } finally {
-                    application.navigation.stop()
-                    scenario.closeUpright()
                 }
             }
         } finally {
             setFontScale(fontScale, ::shell)
+        }
+    }
+
+    /**
+     * Across at [scale]: head, the break's message (the offer when [offered], else "nothing found") with both buttons, arrival
+     * and "Beenden" all whole in view at once, without scrolling.
+     */
+    private fun assertBreakMessageWholeAcross(scenario: ActivityScenario<MainActivity>, scale: String, offered: Boolean) {
+        compose.turnTo(scenario, across = true)
+        fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+        if (offered) {
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("offerCost").fetchSemanticsNodes().isNotEmpty() }
+        } else {
+            waitForText("replanFailure", "Keine andere Verbindung gefunden.")
+        }
+        compose.waitForIdle()
+        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
+        val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+        val foot = compose.onNodeWithTag("navigationArrival").fetchSemanticsNode().boundsInRoot.top
+        // Head, the message with both buttons, arrival and "Beenden": all whole in view at once, without scrolling.
+        val whole = if (offered) {
+            listOf("offerLabel", "offerDeparture", "offerWhere", "offerCost", "takeOffer", "otherOffers")
+        } else {
+            listOf("replanFailure", "replanConnection", "strandedStop")
+        }
+        whole.forEach { tag ->
+            val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+            val top = node.positionInRoot.y
+            assertTrue(
+                "$scale: $tag bei $top..${top + node.size.height} nicht ganz zwischen Kopf ${head.bottom} und Fuß $foot",
+                top >= head.bottom - 1 && top + node.size.height <= foot + 1
+            )
+        }
+        assertWholeOnScreen("maneuverDistance")
+        listOf("navigationArrival", "stopNavigation").forEach { tag ->
+            val node = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "$scale: $tag $node nicht ganz in der Spalte $column",
+                node.top >= head.bottom && node.bottom <= column.bottom + 1
+            )
+        }
+        // The message itself does not scroll here: it is whole, not cut at its own edge.
+        val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode()
+        assertTrue(
+            "$scale: Meldung scrollt",
+            SemanticsActions.ScrollBy !in message.config ||
+                message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f
+        )
+        // What the rows still show starts below the message, never under the head.
+        compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().forEach { row ->
+            assertTrue(
+                "$scale: Abfahrtszeile bei ${row.positionInRoot.y} unter Meldung (${message.boundsInRoot.bottom})",
+                row.positionInRoot.y >= message.boundsInRoot.bottom - 1
+            )
         }
     }
 

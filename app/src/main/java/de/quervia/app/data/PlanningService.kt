@@ -807,7 +807,6 @@ internal fun incidents(value: JSONObject): Incidents? {
     val closures = value.optJSONArray("closures")
     val notices = value.optJSONArray("notices")
     if (closures == null || notices == null) return null
-    val avoided = value.optJSONArray("avoided") ?: JSONArray()
     fun read(list: JSONArray, closed: Boolean) = (0 until list.length()).mapNotNull { index ->
         val entry = list.optJSONObject(index) ?: return@mapNotNull null
         val from = entry.optDouble("from", Double.NaN)
@@ -816,9 +815,12 @@ internal fun incidents(value: JSONObject): Incidents? {
         val sensible = from.isFinite() && to.isFinite() && from >= 0 && to >= from && text.isNotEmpty()
         if (sensible) Incident(from, to, entry.sign("road"), entry.sign("kind"), text, closed) else null
     }
-    val around = (0 until avoided.length()).mapNotNull { index ->
-        avoided.optJSONObject(index)?.let { AvoidedClosure(it.sign("road"), it.optString("text").trim()) }
-    }
+    val around = value.optJSONArray("avoided")?.let { avoided ->
+        (0 until avoided.length()).mapNotNull { index ->
+            avoided.optJSONObject(index)?.let { AvoidedClosure(it.sign("road"), it.optString("text").trim()) }
+                ?.takeIf { it.road != null || it.text.isNotEmpty() }
+        }
+    }.orEmpty()
     return Incidents((read(closures, true) + read(notices, false)).sortedBy { it.fromMeters }, around)
 }
 

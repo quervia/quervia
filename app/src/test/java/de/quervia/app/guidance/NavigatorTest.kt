@@ -157,11 +157,35 @@ class NavigatorTest {
         val closed = works.copy(closed = true, road = "A 4")
         assertEquals("Umfährt Vollsperrung auf der A 57", routeClosuresLabel(Incidents(listOf(works), listOf(AvoidedClosure("A 57", "x")))))
         assertEquals(
-            "Führt durch Vollsperrung auf der A 4",
+            "Führt durch eine Vollsperrung auf der A 4",
             routeClosuresLabel(Incidents(listOf(closed), listOf(AvoidedClosure("A 57", "x"))))
         )
         assertNull(routeClosuresLabel(Incidents(listOf(works), emptyList())))
         assertNull(routeClosuresLabel(null))
+    }
+
+    @Test fun aClosureInsideRoadworksIsAnnouncedBeforeTheDriverReachesIt() {
+        val works = Incident(1_000.0, 5_000.0, "A 1", "roadworks", "A1 Baustelle", closed = false)
+        val closed = Incident(3_000.0, 3_500.0, "A 1", "roadClosed", "A1 gesperrt", closed = true)
+        val route = BicycleRoute(
+            listOf(MapPoint(50.7, 7.1), MapPoint(50.7 + 6_000 / 111_226.0, 7.1)),
+            6_000.0,
+            300.0,
+            incidents = Incidents(listOf(works, closed), emptyList())
+        )
+        val navigator = Navigator(route)
+        fun at(meters: Double) = LocationOutcome.Fix(MapPoint(50.7 + meters / 111_226.0, 7.1), 5f, false)
+        val inWorks = navigator.update(at(2_000.0))!!
+        assertEquals("Baustelle auf der A 1", incidentLabel(inWorks.incident!!))
+        assertEquals("Vollsperrung in 1,0 km auf der A 1", incidentLabel(inWorks.nextIncident!!))
+        assertNull(navigator.update(at(3_200.0))!!.nextIncident)
+    }
+
+    @Test fun aKindTheAppDoesNotKnowIsCalledAnObstruction() {
+        val odd = Incident(0.0, 10.0, null, "flooding", "Überflutung", closed = false)
+        assertEquals("Behinderung", incidentLabel(IncidentAhead(odd, 0.0)))
+        assertEquals("Pannenfahrzeug", incidentLabel(IncidentAhead(odd.copy(kind = "brokenDownVehicle"), 0.0)))
+        assertEquals("Behinderung", incidentLabel(IncidentAhead(odd.copy(kind = null), 0.0)))
     }
 
     @Test fun theJamsOfARouteAreNamedWithTheirRoads() {

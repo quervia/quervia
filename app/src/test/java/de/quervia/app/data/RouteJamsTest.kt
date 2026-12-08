@@ -41,7 +41,7 @@ class RouteJamsTest {
                     {"from": 3000, "to": 3100, "text": " "},
                     "kaputt"
                 ],
-                "avoided": [{"road": "A57", "text": "A57 gesperrt"}]}"""
+                "avoided": [{"road": "A57", "text": "A57 gesperrt"}, {"text": "  "}, 7]}"""
         )
         assertEquals(
             Incidents(

@@ -365,7 +365,7 @@ class CarNavigationTest {
             ),
             noon
         )
-        assertEquals("Mit 12 Min. Stau auf der A 3 · Umfährt Vollsperrung auf der A 4", around.texts[1].toString())
+        assertEquals("Umfährt Vollsperrung auf der A 4 · Mit 12 Min. Stau auf der A 3", around.texts[1].toString())
     }
 
     @Test fun distancesUseTheSameStepsAsOnThePhone() {

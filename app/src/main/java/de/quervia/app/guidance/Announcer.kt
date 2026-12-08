@@ -1,5 +1,7 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.data.Incident
+import de.quervia.app.data.Jam
 import de.quervia.app.data.MILLIS_PER_SECOND
 import java.util.Locale
 
@@ -80,7 +82,8 @@ internal class Announcer(
     private val clock: () -> Long = System::currentTimeMillis
 ) {
     private val done = mutableSetOf<Pair<RouteStep, Stage>>()
-    private val warned = mutableSetOf<Any>()
+    private val warnedJams = mutableSetOf<Jam>()
+    private val warnedIncidents = mutableSetOf<Incident>()
     private var started = false
     private var arrived = false
     private var last: Pair<Long, Double>? = null
@@ -148,14 +151,14 @@ internal class Announcer(
     private fun trafficWarning(progress: NavigationProgress): Announcement? = jamWarning(progress) ?: incidentWarning(progress)
 
     private fun jamWarning(progress: NavigationProgress): Announcement? {
-        val ahead = progress.nextJam?.takeIf { it.meters <= pace.farMeters && warned.add(it.jam) } ?: return null
+        val ahead = progress.nextJam?.takeIf { it.meters <= pace.farMeters && warnedJams.add(it.jam) } ?: return null
         val minutes = ahead.jam.minutes()
         val cost = if (minutes == 1) "etwa eine Minute" else "etwa $minutes Minuten"
         return Announcement("In ${spokenDistance(ahead.meters)} ${ahead.jam.kind()}${ahead.jam.onRoad()}, $cost länger.", null)
     }
 
     private fun incidentWarning(progress: NavigationProgress): Announcement? {
-        val ahead = progress.incident?.takeIf { it.meters > 0 && it.meters <= pace.farMeters && warned.add(it.incident) } ?: return null
+        val ahead = progress.nextIncident?.takeIf { it.meters <= pace.farMeters && warnedIncidents.add(it.incident) } ?: return null
         return Announcement("In ${spokenDistance(ahead.meters)} ${ahead.incident.what()}${ahead.incident.onRoad()}.", null)
     }
 

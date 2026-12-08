@@ -288,8 +288,9 @@ internal class RoutePreviewCarScreen(
             text.setSpan(DistanceSpan.create(carDistance(plan.route.meters)), 0, distance.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             return Row.Builder().setTitle(title).addText(text)
                 .apply {
-                    listOfNotNull(routeJamsLabel(plan.route.jams), routeClosuresLabel(plan.route.incidents))
-                        .takeIf { it.isNotEmpty() }?.let { addText(it.joinToString(" · ")) }
+                    // The closure first: the car's screen may cut the line short.
+                    listOfNotNull(routeClosuresLabel(plan.route.incidents), routeJamsLabel(plan.route.jams))
+                        .joinToString(" · ").takeIf { it.isNotEmpty() }?.let(::addText)
                 }
                 .build()
         }

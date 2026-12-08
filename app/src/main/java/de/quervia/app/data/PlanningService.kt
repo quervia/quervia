@@ -8,6 +8,7 @@ import de.quervia.app.place.isStation
 import de.quervia.app.place.placeKind
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.PassedStop
+import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -208,7 +209,10 @@ internal data class DataStatus(
     /** The service plans with rental bicycles; [rentalAttribution] names their source. */
     val rental: Boolean = false,
     val rentalAttribution: String? = null
-)
+) {
+    /** The day of the map data: the release's own date, else the day of its OpenStreetMap extract. */
+    val mapDay: LocalDate? get() = mapDate ?: osmTimestamp?.atZone(PlanningZone)?.toLocalDate()
+}
 
 /** One line on how far the own service reaches compared with the world map; it names only what the service states. */
 internal fun coverageText(status: DataStatus?): String {

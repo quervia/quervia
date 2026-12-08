@@ -13,11 +13,13 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.quervia.app.about.AboutScreen
 import de.quervia.app.place.DestinationPlaceLine
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceSheet
@@ -37,7 +39,7 @@ internal fun PlannerScreen(
     useLocation: () -> Unit,
     centerOnPosition: () -> Unit,
     navigate: (Int?) -> Unit,
-    footer: FooterExits
+    settings: () -> Unit
 ) {
     // Off touch mode (a hardware keyboard, a D-pad, switch access) Android hands focus cleared from a field straight back to the
     // first focusable, which is the search field: its focus opened the search again, so back never closed it. Letting go of a
@@ -56,30 +58,31 @@ internal fun PlannerScreen(
         state,
         model,
         resting,
-        PlannerExits(useLocation, centerOnPosition, navigate, footer),
+        PlannerExits(useLocation, centerOnPosition, navigate, settings),
         scrolls,
         changeTime = { timeDialog = true }
     )
-    // One back for the whole planning; the model knows what it closes. The place view and the trip keep the focus where it is, so
-    // the field still holds it when the search returns from a place.
+    // One back for the whole planning; the model knows what it closes. The page about Quervia, the place view and the trip keep the
+    // focus where it is, so the field still holds it when the search returns from them.
     BackHandler(enabled = state.back != null) {
-        if (state.back != PlannerBack.CLOSE_PLACE && state.back != PlannerBack.CLOSE_TRIP) planner.releaseFocus()
+        if (state.back !in setOf(PlannerBack.CLOSE_ABOUT, PlannerBack.CLOSE_PLACE, PlannerBack.CLOSE_TRIP)) planner.releaseFocus()
         model.back()
     }
     LaunchedEffect(state.placeView == null) { if (state.placeView == null) frame.placeSheetTop = null }
-    // From 600 dp on, the column stands beside the map, which keeps the full height.
-    if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
+    // The page about Quervia lies over the planning, which keeps its map below; a screen reader meanwhile reads only the page.
+    Box(if (state.aboutOpen) Modifier.clearAndSetSemantics {} else Modifier) {
+        // From 600 dp on, the column stands beside the map, which keeps the full height.
+        if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
+    }
+    if (state.aboutOpen) AboutScreen(state.dataStatus, close = model::closeAbout)
 }
 
-/**
- * Where the planning screen leads out of itself: to the own position, to the guidance, and from the notes and the search to the
- * service's address and the page about Quervia.
- */
+/** Where the planning screen leads out of itself: to the own position, to the guidance and to the settings. */
 internal class PlannerExits(
     val useLocation: () -> Unit,
     val centerOnPosition: () -> Unit,
     val navigate: (Int?) -> Unit,
-    val footer: FooterExits
+    val settings: () -> Unit
 )
 
 /** How far the list, the chosen trip and the route's panel are scrolled; kept above both layouts. */
@@ -244,7 +247,7 @@ internal fun PlannerSearch(planner: Planner, modifier: Modifier) {
         },
         remove = model::removeFavorite,
         clearRecents = model::clearRecents,
-        about = planner.released(planner.exits.footer.about),
+        about = planner.released(model::openAbout),
         useLocation = planner.released {
             model.closeSearch(keep = false)
             planner.exits.useLocation()

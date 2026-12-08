@@ -18,7 +18,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -29,7 +28,6 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.compose.viewModel
-import de.quervia.app.about.AboutScreen
 import de.quervia.app.data.AndroidLocationSource
 import de.quervia.app.data.HttpPlanningService
 import de.quervia.app.data.LocationSource
@@ -45,7 +43,6 @@ import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.map.OfflineRoute
 import de.quervia.app.planner.EndpointDialog
-import de.quervia.app.planner.FooterExits
 import de.quervia.app.planner.Grant
 import de.quervia.app.planner.LocationAction
 import de.quervia.app.planner.Permissions
@@ -148,7 +145,6 @@ class MainActivity : ComponentActivity() {
             )
             val state by model.state.collectAsStateWithLifecycle()
             var settings by rememberSaveable { mutableStateOf(false) }
-            var about by rememberSaveable { mutableStateOf(false) }
             val lifecycle = LocalLifecycleOwner.current.lifecycle
             // The grant can change in the system settings while the app is in the background.
             LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { model.refreshAccess() } }
@@ -187,20 +183,14 @@ class MainActivity : ComponentActivity() {
                             model::adoptConnection, model::dismissReplan, model::searchAgainFromHere, model.now
                         )
                     } else {
-                        // The page about Quervia lies over the planning, which keeps its map and state below; a screen reader
-                        // meanwhile reads only the page.
-                        Box(if (about) Modifier.clearAndSetSemantics {} else Modifier) {
-                            PlannerScreen(
-                                state,
-                                service.mapStyle,
-                                model,
-                                useLocation = { ask(LocationAction.Start) },
-                                centerOnPosition = { ask(LocationAction.Center) },
-                                navigate = { ask(LocationAction.Guide(it)) },
-                                footer = FooterExits(settings = { settings = true }, about = { about = true })
-                            )
-                        }
-                        if (about) AboutScreen(state.dataStatus) { about = false }
+                        PlannerScreen(
+                            state,
+                            service.mapStyle,
+                            model,
+                            useLocation = { ask(LocationAction.Start) },
+                            centerOnPosition = { ask(LocationAction.Center) },
+                            navigate = { ask(LocationAction.Guide(it)) }
+                        ) { settings = true }
                     }
                     if (settings) {
                         EndpointDialog(endpoint, onDismiss = { settings = false }) { next ->

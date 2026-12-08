@@ -199,13 +199,7 @@ class AccessibilityFlowTest {
         setFontScale("1.3", ::shell)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
-            scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
-            compose.waitUntil(10_000) {
-                val size = java.util.concurrent.atomic.AtomicReference<IntArray>()
-                scenario.onActivity { size.set(intArrayOf(it.window.decorView.width, it.window.decorView.height)) }
-                size.get()[0] > size.get()[1]
-            }
-            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            compose.turnTo(scenario, across = true)
             compose.onNodeWithTag("planColumn").assertIsDisplayed()
             compose.onNodeWithTag("destinationField").performClick()
             compose.onNodeWithTag("aboutQuervia").performScrollTo().performClick()

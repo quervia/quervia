@@ -249,7 +249,7 @@ internal fun RoutePanel(
     navigate: (Int?) -> Unit,
     changeTime: () -> Unit,
     edit: () -> Unit,
-    footer: FooterExits,
+    settings: () -> Unit,
     modifier: Modifier = Modifier,
     top: (@Composable () -> Unit)? = null,
     arrivalInLine: Boolean = false,
@@ -301,7 +301,7 @@ internal fun RoutePanel(
                 state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
                 route != null -> RouteResult(state, route, model.now(), navigate, arrivalInLine)
             }
-            RouteNotes(state, model, footer, panelHeight = { panelHeight })
+            RouteNotes(state, model, settings, panelHeight = { panelHeight })
         }
     }
 }
@@ -358,7 +358,7 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
  * when the notes are placed.
  */
 @Composable
-private fun RouteNotes(state: PlannerState, model: PlannerViewModel, footer: FooterExits, panelHeight: () -> Int) {
+private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: () -> Unit, panelHeight: () -> Int) {
     val colors = Quervia.colors
     // Keyed, so the notes stay open when a rotation moves the panel between the layouts.
     var notesOpen by rememberSaveable(key = "routeNotes") { mutableStateOf(false) }
@@ -413,7 +413,7 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, footer: Foo
                     Text("Route neu berechnen", color = colors.text)
                 }
             }
-            SheetFooter(state, model.now(), footer)
+            SheetFooter(state, model.now(), settings, about = model::openAbout)
         }
     }
 }

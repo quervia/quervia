@@ -1,6 +1,5 @@
 package de.quervia.app.about
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,12 +16,12 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.BuildConfig
 import de.quervia.app.data.DataStatus
 import de.quervia.app.guidance.NBSP
+import de.quervia.app.map.JAM_ATTRIBUTION
 import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
 import de.quervia.app.planner.ListCaption
 import de.quervia.app.planner.PlaceRow
 import de.quervia.app.planner.RowLine
-import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
@@ -31,19 +30,18 @@ internal const val SOURCE_URL = "https://github.com/quervia/quervia"
 internal const val IMPRINT_URL = "https://quervia.de/impressum"
 internal const val PRIVACY_URL = "https://quervia.de/datenschutz"
 
-/** The source of the congestion on motorways and of where it lies; its licence asks for both names. */
-internal const val JAM_ATTRIBUTION = "Die Autobahn GmbH des Bundes, verortet mit der Location Code List der BASt (CC BY 4.0)"
+/** A link as the row names it, without the scheme. */
+private val String.shown get() = removePrefix("https://")
 
 /** One source of the data the app shows: what it supplies, and the name and licence it asks to be credited with. */
 internal data class DataSource(val subject: String, val credit: String)
 
 /** The sources behind what the app shows, as far as the active data release of the own service names them. */
 internal fun dataSources(status: DataStatus?): List<DataSource> = buildList {
-    val mapDate = status?.run { mapDate ?: osmTimestamp?.atZone(PlanningZone)?.toLocalDate() }
     add(
         DataSource(
             "Karte, Suche und Routen",
-            MAP_ATTRIBUTION + mapDate?.let { "$NBSP· Stand ${dayLabel(it, year = true)}" }.orEmpty()
+            MAP_ATTRIBUTION + status?.mapDay?.let { "$NBSP· Stand ${dayLabel(it, year = true)}" }.orEmpty()
         )
     )
     status?.transitAttribution?.let { add(DataSource("Fahrpläne", it)) }
@@ -54,7 +52,7 @@ internal fun dataSources(status: DataStatus?): List<DataSource> = buildList {
 
 /**
  * What Quervia is and where it comes from: version, source code and licence, imprint, privacy and the data sources. A page of its
- * own over the planning, which stays as it was below; back closes it.
+ * own over the planning, which stays as it was below; the planning's back closes it first.
  */
 @Composable
 internal fun AboutScreen(status: DataStatus?, close: () -> Unit) {
@@ -62,7 +60,6 @@ internal fun AboutScreen(status: DataStatus?, close: () -> Unit) {
     val uri = LocalUriHandler.current
     // No browser on the device: the row stays where it is instead of the app ending.
     val open = { url: String -> runCatching { uri.openUri(url) } }
-    BackHandler(onBack = close)
     Surface(Modifier.fillMaxSize().testTag("aboutScreen"), color = colors.surface, contentColor = colors.text) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             AboutBar(close)
@@ -87,15 +84,15 @@ internal fun AboutScreen(status: DataStatus?, close: () -> Unit) {
                     HorizontalDivider(color = colors.line)
                     PlaceRow(
                         "Quellcode",
-                        "Freie Software unter der GNU AGPL 3.0$NBSP· github.com/quervia/quervia",
+                        "Freie Software unter der GNU AGPL 3.0$NBSP· ${SOURCE_URL.shown}",
                         Glyphs.Code,
                         "aboutSource",
                         onClick = { open(SOURCE_URL) }
                     )
                     RowLine()
-                    PlaceRow("Impressum", "quervia.de/impressum", Glyphs.Website, "aboutImprint", onClick = { open(IMPRINT_URL) })
+                    PlaceRow("Impressum", IMPRINT_URL.shown, Glyphs.Website, "aboutImprint", onClick = { open(IMPRINT_URL) })
                     RowLine()
-                    PlaceRow("Datenschutz", "quervia.de/datenschutz", Glyphs.Website, "aboutPrivacy", onClick = { open(PRIVACY_URL) })
+                    PlaceRow("Datenschutz", PRIVACY_URL.shown, Glyphs.Website, "aboutPrivacy", onClick = { open(PRIVACY_URL) })
                     HorizontalDivider(color = colors.line)
                     ListCaption("Datenquellen")
                     dataSources(status).forEach { source ->

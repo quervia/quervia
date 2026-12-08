@@ -97,7 +97,7 @@ internal fun SearchList(
             if (search != null) {
                 SearchHits(search, state.position?.point, state.dataStatus?.searchArea, choose, retry)
             } else {
-                SavedLists(state, target, chooseSaved, remove, SavedExits(clearRecents, about, useLocation))
+                SavedLists(state, target, chooseSaved, remove, clearRecents, about, useLocation)
             }
         }
     }
@@ -163,7 +163,9 @@ private fun SavedLists(
     target: PointSelection,
     choose: (Endpoint, PointSelection) -> Unit,
     remove: (Endpoint) -> Unit,
-    exits: SavedExits
+    clearRecents: () -> Unit,
+    about: () -> Unit,
+    useLocation: () -> Unit
 ) {
     val colors = Quervia.colors
     val saved = state.saved
@@ -174,7 +176,7 @@ private fun SavedLists(
                 null,
                 Glyphs.Locate,
                 "useLocation",
-                onClick = exits.useLocation,
+                onClick = useLocation,
                 enabled = !state.locating
             )
             HorizontalDivider(color = colors.line)
@@ -209,18 +211,15 @@ private fun SavedLists(
                 modifier = Modifier.weight(1f).padding(vertical = 14.dp)
             )
             if (saved.recents.isNotEmpty()) {
-                TextButton(onClick = exits.clearRecents, modifier = Modifier.heightIn(min = 48.dp).testTag("clearRecents")) {
+                TextButton(onClick = clearRecents, modifier = Modifier.heightIn(min = 48.dp).testTag("clearRecents")) {
                     Text("Letzte Ziele löschen", color = colors.accent)
                 }
             }
         }
         HorizontalDivider(color = colors.line)
-        PlaceRow("Über Quervia", "Version, Quellcode, Impressum, Datenquellen", Glyphs.Info, "aboutQuervia", onClick = exits.about)
+        PlaceRow("Über Quervia", "Version, Quellcode, Impressum, Datenquellen", Glyphs.Info, "aboutQuervia", onClick = about)
     }
 }
-
-/** Where the saved lists lead besides a destination: clearing the recent ones, the page about Quervia, the own position. */
-private class SavedExits(val clearRecents: () -> Unit, val about: () -> Unit, val useLocation: () -> Unit)
 
 /** In place of an empty list of saved destinations. */
 @Composable

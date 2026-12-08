@@ -1,0 +1,108 @@
+package de.quervia.app.guidance
+
+import de.quervia.app.guidance.EbertplatzTransfer.at
+import de.quervia.app.guidance.EbertplatzTransfer.connection
+import de.quervia.app.guidance.EbertplatzTransfer.tram12
+import de.quervia.app.guidance.EbertplatzTransfer.tram18
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The departure strip, the notice for a transfer that holds, "Danach" across and the vehicle on the stop rail. */
+class DepartureStripTest {
+
+    private fun times(leg: Int, departureDelay: Long? = null, arrivalDelay: Long? = null): LegTimes {
+        val l = connection.legs[leg]
+        return LegTimes(
+            l.departure.plusSeconds(departureDelay ?: 0),
+            departureDelay,
+            l.arrival.plusSeconds(arrivalDelay ?: 0),
+            arrivalDelay
+        )
+    }
+
+    @Test fun onTimeTheStripCountsDownAndNamesTheWalkLeft() {
+        val strip = departureStrip(tram12, times(1, departureDelay = 0), at(16, 59), at(16, 59), 180)
+        assertEquals("in${NBSP}4${NBSP}Min.", strip.countdown)
+        assertNull(strip.later)
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1$DOT" + "noch 3${NBSP}Min. Fußweg", strip.detail)
+        assertEquals("17:03${DOT}Gleis${NBSP}1", strip.brief)
+        // Four minutes to go, three of them walking: one minute to spare is less than the transfer rule's three.
+        assertTrue(strip.tight)
+        assertFalse(departureStrip(tram12, times(1), at(16, 59), at(16, 59), 60).tight)
+    }
+
+    @Test fun aDelayReadsAsMinutesLaterAndInsteadOf() {
+        val strip = departureStrip(tram12, times(1, departureDelay = 300), at(16, 59), at(16, 59), 180)
+        assertEquals("in${NBSP}9${NBSP}Min.", strip.countdown)
+        assertEquals("5${NBSP}Min. später", strip.later)
+        assertEquals("17:08 statt 17:03 ab Zollstockgürtel, Gleis${NBSP}1", strip.detail)
+        assertFalse(strip.tight)
+        assertEquals("jetzt", departureStrip(tram12, times(1), at(17, 2, 30), at(17, 2, 30), 0).countdown)
+    }
+
+    @Test fun theNoticeAppearsOnlyWhenALaterRideIsTouchedAndStillReached() {
+        val live = MutableList(connection.legs.size) { times(it) }
+        // Nothing late: no notice.
+        assertNull(holdNotice(connection, live, 1))
+        // Tram 12 ten minutes late, tram 18 eight: arriving 17:32, a minute across, 17:42 leaves 9 minutes.
+        live[1] = times(1, arrivalDelay = 600)
+        live[3] = times(3, departureDelay = 480)
+        val notice = holdNotice(connection, live, 1)!!
+        assertEquals("18", notice.line)
+        assertEquals("18 fährt selbst später: 17:42 statt 17:34. Am Gleis bleiben dir 9${NBSP}Min.", notice.why)
+        // A small delay that leaves the transfer as planned touches nothing.
+        live[1] = times(1, arrivalDelay = 60)
+        assertNull(holdNotice(connection, live, 1))
+        // Late without the next ride waiting: the transfer is lost, no notice that it holds.
+        live[1] = times(1, arrivalDelay = 900)
+        live[3] = times(3, departureDelay = 60)
+        assertNull(holdNotice(connection, live, 1))
+    }
+
+    @Test fun laterStepsNameRidesWalksAndTheDestinationLast() {
+        val steps = laterSteps(connection, emptyList(), 1)
+        assertEquals(
+            listOf(
+                LaterStep("17:03", tram12, "Richtung Merkenich${DOT}4${NBSP}Halte bis Ebertplatz · an 17:22"),
+                LaterStep("17:22", null, "Zu Fuß zu Ebertplatz · 1 Min."),
+                LaterStep("17:34", tram18, "Richtung Thielenbruch${DOT}2${NBSP}Halte bis Slabystr. · an 17:41"),
+                LaterStep("17:49", null, "dein Ziel")
+            ),
+            steps
+        )
+        assertEquals(1, TransitStage.Walk(0, null, tram12, null).laterFrom(connection))
+        assertEquals(4, TransitStage.Ride(1, tram12, 1, at(17, 22)).laterFrom(connection))
+        assertEquals(2, TransitStage.Ride(1, tram12, 3, at(17, 22)).laterFrom(connection))
+    }
+
+    @Test fun theVehicleStandsBetweenTwoStopsByTheClock() {
+        // Past Gottesweg (17:06), Rudolfplatz next (17:10).
+        val ride = TransitStage.Ride(1, tram12, 3, at(17, 22))
+        assertEquals(0f, ride.vehicleShare(at(17, 6)), .001f)
+        assertEquals(.5f, ride.vehicleShare(at(17, 8)), .001f)
+        assertEquals(1f, ride.vehicleShare(at(17, 12)), .001f)
+        // Before the first stop it counts from the departure (17:03 to Gottesweg at 17:06).
+        assertEquals(.5f, TransitStage.Ride(1, tram12, 4, at(17, 22)).vehicleShare(at(17, 4, 30)), .001f)
+        // Five minutes late at the exit: the stops between come five minutes late too.
+        assertEquals(.5f, TransitStage.Ride(1, tram12, 3, at(17, 27)).vehicleShare(at(17, 13)), .001f)
+    }
+
+    @Test fun withoutThePassedStopTheRailComesInFromTheVehicle() {
+        val stops = listOf(RailStop("Rudolfplatz", null, passed = false, exit = false), RailStop("Ebertplatz", null, false, true))
+        val nodes = railNodes(stops, passedFirst = false, dotted = false)
+        assertEquals(listOf(Behind.ALONE, Behind.NONE), nodes.map { it.behind })
+        assertTrue(nodes.first().into)
+        assertTrue(nodes.first().holdsVehicle(0f))
+        assertFalse(nodes.last().holdsVehicle(1f))
+    }
+
+    @Test fun theLastRideNamesTheEndOfTheTrip() {
+        val last = TransitProgress(TransitStage.Ride(3, tram18, 2, at(17, 41)), null, at(17, 49))
+        assertEquals(GuidanceHead("Noch 2 Halte", "Slabystr. · 17:41 · dein Ziel", tram18), last.head(null, at(17, 35), "Ziel", connection))
+        val first = TransitProgress(TransitStage.Ride(1, tram12, 4, at(17, 22)), null, at(17, 49))
+        assertEquals("Aussteigen: Ebertplatz · 17:22", first.head(null, at(17, 4), "Ziel", connection)!!.line)
+    }
+}

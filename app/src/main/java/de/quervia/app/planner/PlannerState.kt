@@ -13,6 +13,7 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.isOwnPosition
 import de.quervia.app.guidance.Navigation
+import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.goneRide
 import de.quervia.app.place.placeLike
 import de.quervia.app.transit.LineColors
@@ -99,23 +100,35 @@ internal data class PageNotice(val direction: PageDirection, val text: String)
 internal data class RouteAnswer(val route: BicycleRoute? = null, val loading: Boolean = false, val error: PlanningProblem? = null)
 
 /**
- * A stretch the map draws: dashed on the [street] (walking to a stop), else solid, in [line]'s colours or ink. A [cycled] street
- * stretch is drawn solid in ink like the bicycle route, as its piece of the line band is. A [gone] stretch, a ride gone for
- * sure in the guidance and all after it, is drawn as pale as on the band.
+ * A stretch the map draws in its [look]: on the [street] (walking or cycling to a stop) or a ride in [line]'s colours. A [cycled]
+ * street stretch is drawn in ink like the bicycle route, as its piece of the line band is.
  */
 internal data class MapLeg(
     val points: List<MapPoint>,
     val street: Boolean,
     val line: LineColors? = null,
     val cycled: Boolean = false,
-    val gone: Boolean = false
+    val look: RouteLook = when {
+        cycled -> RouteLook.BIKE
+        street -> RouteLook.WALK
+        line == null -> RouteLook.BIKE
+        else -> RouteLook.RIDE
+    }
 )
 
 /**
  * The stops of the drawn connection: where a ride is boarded or left, a white dot ringed in its line colour ([transfer] null),
  * or a transfer, a capsule from where one ride is left ([point]) to where the next is boarded ([transfer]).
  */
-internal data class MapStop(val point: MapPoint, val line: LineColors? = null, val transfer: MapPoint? = null)
+internal data class MapStop(
+    val point: MapPoint,
+    val line: LineColors? = null,
+    val transfer: MapPoint? = null,
+    /** A stop of a cancelled ride or one out of reach: its ring is grey like the ride. */
+    val ridden: Boolean = false,
+    /** A stop the ride only passes, smaller than where it is boarded or left. */
+    val passed: Boolean = false
+)
 
 /**
  * The planning screen's main view. START: only the search and the map. SEARCH: the search as a list. PLACE: the place
@@ -174,8 +187,11 @@ internal data class PlannerState(
     val bicycle: RouteAnswer = RouteAnswer(),
     val car: RouteAnswer = RouteAnswer(),
     val connections: List<TransitConnection>? = null,
-    /** The quickest running connection of the first page at the chosen time: the duration on the transit field. */
-    val transitSeconds: Long? = null,
+    /**
+     * The quickest running connection of the first page at the chosen time: its duration stands on the transit field, its row is
+     * marked in the list and the map above the list draws it. Earlier and later pages leave it.
+     */
+    val fieldConnection: TransitConnection? = null,
     val transitLoading: Boolean = false,
     val transitError: PlanningProblem? = null,
     val bikeAndRide: TransitConnection? = null,
@@ -194,8 +210,6 @@ internal data class PlannerState(
     val requestedAt: ZonedDateTime? = null,
     /** Index into [connections], or [SUGGESTION] or [RENTAL_SUGGESTION], of the connection opened as the chosen trip, if any. */
     val expanded: Int? = null,
-    /** The connection last tapped in the list; the map strip keeps showing it after it is closed again. */
-    val picked: TransitConnection? = null,
     /** Earlier or later connections being added to [connections]. */
     val paging: PageDirection? = null,
     val pageNotice: PageNotice? = null,
@@ -241,7 +255,7 @@ internal data class PlannerState(
 
     /** What the field for [mode] in the switch shows: the duration once its answer is there. */
     fun seconds(mode: TravelMode): Double? =
-        routeAnswer(mode)?.route?.travelSeconds ?: transitSeconds?.takeIf { mode == TravelMode.TRANSIT }?.toDouble()
+        routeAnswer(mode)?.route?.travelSeconds ?: fieldConnection?.seconds?.takeIf { mode == TravelMode.TRANSIT }?.toDouble()
 
     /** Start and destination are both chosen: the planning shows its header and the answers. */
     val complete get() = start != null && destination != null
@@ -337,35 +351,39 @@ internal data class PlannerState(
 
     val openConnection get() = expanded?.let(::connectionAt)
 
-    /** The connection the map strip above the list draws: the opened one, else the one last tapped, else the first that runs. */
-    val shownConnection get() = openConnection
-        ?: picked?.takeIf { it in connections.orEmpty() || it == suggestion || it == rentalSuggestion }
-        ?: connections?.firstOrNull { !it.cancelled }
+    /** The connection the map draws: the opened one, else the one the transit field stands for. */
+    val shownConnection get() = openConnection ?: fieldConnection?.takeIf { it in connections.orEmpty() }
 
     /**
-     * What the map draws: the bicycle or car route, or the legs of the shown connection, walking and cycling to a stop marked
-     * and each ride in its line colours.
+     * What the map draws: the bicycle route as a solid ink band, the car route hollow, or the shown connection with what lies
+     * behind the rider in grey during the guidance.
      */
-    val mapLegs: List<MapLeg> get() = when (mode) {
-        TravelMode.BICYCLE, TravelMode.CAR -> (navigation?.route ?: route)?.let { listOf(MapLeg(it.points, street = false)) }.orEmpty()
-        TravelMode.TRANSIT -> {
-            // In the guidance, from a ride gone for sure on, as on the line band; the way before it stays as it is.
-            val gone = navigation?.connection?.let { navigation.transit?.goneRide() }
-            (navigation?.connection ?: shownConnection)?.legs?.mapIndexed { i, leg ->
-                MapLeg(
-                    leg.points,
-                    street = leg.onStreet,
-                    line = if (leg.onStreet) null else leg.lineColors(),
-                    cycled = leg.cycling,
-                    gone = gone != null && i >= gone
-                )
+    val mapRoute: MapRoute get() = when (mode) {
+        TravelMode.BICYCLE, TravelMode.CAR -> MapRoute(
+            (navigation?.route ?: route)?.let {
+                listOf(MapLeg(it.points, street = false, look = if (mode == TravelMode.CAR) RouteLook.CAR else RouteLook.BIKE))
             }.orEmpty()
-        }
+        )
+        TravelMode.TRANSIT -> navigation?.connection?.mapRoute(
+            navigation.transit,
+            navigation.rider,
+            navigation.replan?.takeIf { it.pending }?.replaced?.let { Replacement(it.trips, it.ride, it.cancelled) }
+        )
+            ?: shownConnection?.mapRoute(null, null)
+            ?: MapRoute(emptyList())
     }
+
+    val mapLegs: List<MapLeg> get() = mapRoute.legs
 
     /** Where the drawn connection's rides are boarded and left, and its transfers; none for bicycle and car. */
     val mapStops: List<MapStop> get() =
-        if (mode != TravelMode.TRANSIT) emptyList() else (navigation?.connection ?: shownConnection)?.mapStops().orEmpty()
+        if (mode != TravelMode.TRANSIT) {
+            emptyList()
+        } else {
+            val riding = (navigation?.transit?.stage as? TransitStage.Ride)?.ride
+            (navigation?.connection?.mapStops(navigation.transit?.goneRide()) ?: shownConnection?.mapStops()).orEmpty() +
+                riding?.let { ride -> ride.stops.map { MapStop(it.point, ride.lineColors(), passed = true) } }.orEmpty()
+        }
 
     fun noConnectionProblem() = PlanningProblem(noConnection, Recovery.CHANGE_TIME)
 
@@ -376,8 +394,8 @@ internal fun PlannerState.clearedResults() = clearedTransit().copy(bicycle = Rou
 
 /** Only the transit answer goes, e.g. for a new time: the bicycle and car routes still fit. */
 internal fun PlannerState.clearedTransit() = copy(
-    connections = null, transitSeconds = null, transitLoading = false, transitError = null, bikeAndRide = null, rental = null,
-    bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, picked = null, paging = null,
+    connections = null, fieldConnection = null, transitLoading = false, transitError = null, bikeAndRide = null, rental = null,
+    bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, paging = null,
     pageNotice = null
 )
 

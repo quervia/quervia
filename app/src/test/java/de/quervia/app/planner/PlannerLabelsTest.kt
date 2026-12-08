@@ -4,6 +4,8 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.endpointHint
 import de.quervia.app.data.label
 import de.quervia.app.data.validateEndpoint
+import de.quervia.app.guidance.RouteStep
+import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.switchDuration
 import de.quervia.app.place.placeKind
 import de.quervia.app.transit.BandPiece
@@ -37,6 +39,15 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class PlannerLabelsTest : PlannerTestBase() {
+    @Test fun `the first steps stand at the distance from the start`() {
+        val steps = listOf(
+            RouteStep(Turn.DEPART, "Gottesweg", MapPoint(50.93, 6.93), 500.0),
+            RouteStep(Turn.RIGHT, "Venloer Straße", MapPoint(50.934, 6.93), 60.0),
+            RouteStep(Turn.LEFT, "Hansaring", MapPoint(50.94, 6.94), 300.0)
+        )
+        assertEquals(listOf("Start", "500 m"), firstStepPlaces(steps))
+    }
+
     @Test fun `the switch shows minutes and from an hour on hours with minutes`() {
         assertEquals("34 Min.", switchDuration(34 * 60.0, transit = true))
         assertEquals("6 Min.", switchDuration(5 * 60.0 + 1, transit = false))
@@ -227,53 +238,53 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals("18", late.endangeredConnection()?.lineLabel)
     }
 
-    @Test fun `the list holds a place for bike and ride while it is asked and the map strip keeps the connection last tapped`() =
-        runTest(dispatcher) {
-            val gate = CompletableDeferred<Unit>()
-            val service = object : FakeService() {
-                override suspend fun transitConnections(
-                    start: MapPoint,
-                    destination: MapPoint,
-                    time: java.time.ZonedDateTime,
-                    arriveBy: Boolean
-                ) = listOf(direct, noName)
-                override suspend fun bikeAndRideConnections(
-                    start: MapPoint,
-                    destination: MapPoint,
-                    time: java.time.ZonedDateTime,
-                    arriveBy: Boolean
-                ): List<TransitConnection> {
-                    gate.await()
-                    return listOf(quickBikeAndRide)
-                }
+    @Test fun `the list holds a place for bike and ride while it is asked and the map keeps the marked connection`() = runTest(dispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val service = object : FakeService() {
+            override suspend fun transitConnections(
+                start: MapPoint,
+                destination: MapPoint,
+                time: java.time.ZonedDateTime,
+                arriveBy: Boolean
+            ) = listOf(direct, noName)
+            override suspend fun bikeAndRideConnections(
+                start: MapPoint,
+                destination: MapPoint,
+                time: java.time.ZonedDateTime,
+                arriveBy: Boolean
+            ): List<TransitConnection> {
+                gate.await()
+                return listOf(quickBikeAndRide)
             }
-            val model = PlannerViewModel(service) { morning }
-            model.selectMode(TravelMode.TRANSIT)
-            model.place(end)
-            model.place(start)
-            advanceUntilIdle()
-            assertTrue(model.state.value.bikeAndRideLoading)
-            assertFalse(model.state.value.rentalLoading)
-            assertNull(model.state.value.suggestion)
-            assertEquals(direct, model.state.value.shownConnection)
-            // Opened and closed again, the second connection stays on the map.
-            model.toggleConnection(1)
-            model.toggleConnection(1)
-            assertNull(model.state.value.expanded)
-            assertEquals(noName, model.state.value.shownConnection)
-            gate.complete(Unit)
-            advanceUntilIdle()
-            assertFalse(model.state.value.bikeAndRideLoading)
-            assertEquals(quickBikeAndRide, model.state.value.suggestion)
-            // The rows above stay as they were.
-            assertEquals(listOf(direct, noName), model.state.value.connections)
-            assertEquals(noName, model.state.value.shownConnection)
-            // A new time starts over with the first connection.
-            assertNull(model.chooseTime(TimeKind.DEPART, LocalDateTime.of(2026, 11, 18, 9, 0)))
-            advanceUntilIdle()
-            assertEquals(direct, model.state.value.shownConnection)
-            assertFalse(model.state.value.bikeAndRideLoading)
         }
+        val model = PlannerViewModel(service) { morning }
+        model.selectMode(TravelMode.TRANSIT)
+        model.place(end)
+        model.place(start)
+        advanceUntilIdle()
+        assertTrue(model.state.value.bikeAndRideLoading)
+        assertFalse(model.state.value.rentalLoading)
+        assertNull(model.state.value.suggestion)
+        // The train without a name is the quicker: the transit field stands for it and the map draws it.
+        assertEquals(noName, model.state.value.shownConnection)
+        // Opened and closed again, the first connection does not take its place.
+        model.toggleConnection(0)
+        model.toggleConnection(0)
+        assertNull(model.state.value.expanded)
+        assertEquals(noName, model.state.value.shownConnection)
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(model.state.value.bikeAndRideLoading)
+        assertEquals(quickBikeAndRide, model.state.value.suggestion)
+        // The rows above stay as they were.
+        assertEquals(listOf(direct, noName), model.state.value.connections)
+        assertEquals(noName, model.state.value.shownConnection)
+        // A new time starts over with the quickest connection of its first page.
+        assertNull(model.chooseTime(TimeKind.DEPART, LocalDateTime.of(2026, 11, 18, 9, 0)))
+        advanceUntilIdle()
+        assertEquals(noName, model.state.value.shownConnection)
+        assertFalse(model.state.value.bikeAndRideLoading)
+    }
 
     @Test fun `summary counts transfers and walking only from the given legs`() {
         assertEquals(1, withTransfer.transfers)

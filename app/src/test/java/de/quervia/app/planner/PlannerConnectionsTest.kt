@@ -155,14 +155,18 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
         advanceUntilIdle()
         model.toggleConnection(1)
         assertEquals(direct, model.state.value.openConnection)
-        assertEquals(listOf(MapLeg(direct.legs[0].points, street = false, line = direct.legs[0].lineColors())), model.state.value.mapLegs)
+        // The test ride has only its two ends, no track shape: a thin straight line in its colour.
+        assertEquals(
+            listOf(MapLeg(direct.legs[0].points, street = false, line = direct.legs[0].lineColors(), look = RouteLook.SCHEMATIC)),
+            model.state.value.mapLegs
+        )
         model.toggleConnection(0)
         assertEquals(withTransfer, model.state.value.openConnection)
         assertEquals(listOf(true, false, true, false, true), model.state.value.mapLegs.map { it.street })
         model.toggleConnection(0)
         assertNull(model.state.value.expanded)
-        // Closed again, the strip shows the first connection that runs.
-        assertEquals(withTransfer.legs.map { it.points to it.onStreet }, model.state.value.mapLegs.map { it.points to it.street })
+        // Closed again, the map draws the connection the transit field stands for: the quickest, the train without a name.
+        assertEquals(noName.legs.map { it.points to it.onStreet }, model.state.value.mapLegs.map { it.points to it.street })
         model.toggleConnection(7)
         assertNull(model.state.value.expanded)
         // New points: old connections and the open one never stay attached to the new request.
@@ -172,21 +176,29 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
         assertNull(model.state.value.expanded)
     }
 
-    @Test fun `back from the chosen trip returns to the list and the strip keeps that connection`() = runTest(dispatcher) {
+    @Test fun `back from the chosen trip returns to the list and the map draws the marked connection again`() = runTest(dispatcher) {
         val model = PlannerViewModel(TransitService(listOf(withTransfer, direct, noName))) { morning }
         model.selectMode(TravelMode.TRANSIT)
         model.place(end)
         model.place(start)
         advanceUntilIdle()
+        // The quickest connection of the page stands on the transit field, its row is marked and the map draws it.
+        assertEquals(noName, model.state.value.fieldConnection)
+        assertEquals(40 * 60.0, model.state.value.seconds(TravelMode.TRANSIT)!!, 0.0)
+        assertEquals(noName, model.state.value.shownConnection)
         model.toggleConnection(1)
         assertEquals(direct, model.state.value.openConnection)
+        // The test ride has only its two ends, no track shape: a thin straight line in its colour.
+        assertEquals(
+            listOf(MapLeg(direct.legs[0].points, street = false, line = direct.legs[0].lineColors(), look = RouteLook.SCHEMATIC)),
+            model.state.value.mapLegs
+        )
         model.closeConnection()
         assertNull(model.state.value.expanded)
-        // The list is back with the tapped row as the one the map strip draws.
-        assertEquals(direct, model.state.value.shownConnection)
-        assertEquals(listOf(MapLeg(direct.legs[0].points, street = false, line = direct.legs[0].lineColors())), model.state.value.mapLegs)
-        model.closeConnection()
-        assertEquals(direct, model.state.value.shownConnection)
+        // The mark does not move to the tapped row; the map draws the marked connection again.
+        assertEquals(noName, model.state.value.fieldConnection)
+        assertEquals(noName, model.state.value.shownConnection)
+        assertEquals(noName.legs.map { it.points to it.onStreet }, model.state.value.mapLegs.map { it.points to it.street })
     }
 
     @Test fun `the map marks where rides are boarded and left and each transfer as a capsule`() = runTest(dispatcher) {

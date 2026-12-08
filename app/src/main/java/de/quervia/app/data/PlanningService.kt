@@ -61,11 +61,32 @@ internal data class BicycleRoute(
      * service cannot tell for enough of the route.
      */
     val bikeMeters: Double? = null,
-    val roadMeters: Double? = null
+    val roadMeters: Double? = null,
+    /** Closures, roadworks and accidents on the route and the closures it goes around; null when nothing is known about them. */
+    val incidents: Incidents? = null
 ) {
     /** How long the route takes: [seconds] on free roads plus what the jams cost. */
     val travelSeconds: Double get() = seconds + jams.orEmpty().sumOf { it.delaySeconds }
 }
+
+/** What the traffic reports say about a car route: [onRoute] in order along it, the closures it was planned around ([avoided]). */
+internal data class Incidents(val onRoute: List<Incident>, val avoided: List<AvoidedClosure>)
+
+/**
+ * A closure ([closed]) or a notice of roadworks, an accident or an obstruction from [fromMeters] to [toMeters] along the route, on
+ * [road] ("A1"), of [kind] as the report names it, with the report's own [text].
+ */
+internal data class Incident(
+    val fromMeters: Double,
+    val toMeters: Double,
+    val road: String?,
+    val kind: String?,
+    val text: String,
+    val closed: Boolean
+)
+
+/** A closure the route goes around, on [road], with the report's own [text]. */
+internal data class AvoidedClosure(val road: String?, val text: String)
 
 /** A jam on a route: from [fromMeters] to [toMeters] along it, [delaySeconds] lost in it, on [road] ("A5"); [standing] traffic stands. */
 internal data class Jam(val fromMeters: Double, val toMeters: Double, val delaySeconds: Double, val road: String?, val standing: Boolean)
@@ -815,7 +836,8 @@ internal fun parseRoute(json: JSONObject): BicycleRoute {
         meters = json.getDouble("meters"),
         seconds = json.getDouble("seconds"),
         steps = steps?.let { (0 until it.length()).mapNotNull { index -> routeStep(it.optJSONObject(index)) } }.orEmpty().withSameWays(),
-        jams = json.optJSONObject("traffic")?.let(::jams)
+        jams = json.optJSONObject("traffic")?.let(::jams),
+        incidents = json.optJSONObject("incidents")?.let(::incidents)
     ).withWayShares(json)
 }
 
@@ -846,6 +868,30 @@ internal fun BicycleRoute.withWayShares(json: JSONObject): BicycleRoute {
 /** A road number or sign text; long or odd values are left out rather than read aloud. */
 private fun JSONObject.sign(key: String) =
     if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= SIGN_MAX_LENGTH }
+
+private fun JSONObject.text() = if (isNull("text")) "" else optString("text").trim()
+
+/** A route's "incidents"; an entry the app cannot read is left out, lists it cannot read mean nothing is known. */
+internal fun incidents(value: JSONObject): Incidents? {
+    val closures = value.optJSONArray("closures")
+    val notices = value.optJSONArray("notices")
+    if (closures == null || notices == null) return null
+    fun read(list: JSONArray, closed: Boolean) = (0 until list.length()).mapNotNull { index ->
+        val entry = list.optJSONObject(index) ?: return@mapNotNull null
+        val from = entry.optDouble("from", Double.NaN)
+        val to = entry.optDouble("to", Double.NaN)
+        val text = entry.text()
+        val sensible = from.isFinite() && to.isFinite() && from >= 0 && to >= from && text.isNotEmpty()
+        if (sensible) Incident(from, to, entry.sign("road"), entry.sign("kind"), text, closed) else null
+    }
+    val around = value.optJSONArray("avoided")?.let { avoided ->
+        (0 until avoided.length()).mapNotNull { index ->
+            avoided.optJSONObject(index)?.let { AvoidedClosure(it.sign("road"), it.text()) }
+                ?.takeIf { it.road != null || it.text.isNotEmpty() }
+        }
+    }.orEmpty()
+    return Incidents((read(closures, true) + read(notices, false)).sortedBy { it.fromMeters }, around)
+}
 
 /** The jams of a route's "traffic"; a jam the app cannot read is left out, a list it cannot read means nothing is known. */
 internal fun jams(traffic: JSONObject): List<Jam>? {

@@ -5,7 +5,6 @@ import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
-import de.quervia.app.transit.delayLabel
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -19,8 +18,8 @@ import kotlin.math.roundToInt
  */
 internal data class GuidanceView(
     val head: GuidanceTop,
-    /** On a street route the manoeuvre after the next one, when it follows closely. */
-    val then: ThenStep?,
+    /** On a street route the manoeuvres after the next one, however far, the destination last. */
+    val then: List<ThenStep>,
     /** What went wrong with the connection and the new search, or that it arrives later; upright a row, across fixed below the head. */
     val message: GuidanceMessage?,
     /** What keeps the guidance from working as it should: replanning the route, no position, no voice. */
@@ -51,23 +50,49 @@ internal sealed interface GuidanceTop {
      */
     data class Stage(val large: String, val line: String, val ride: TransitLeg?, val symbol: StageSymbol?, val spoken: String?) :
         GuidanceTop
+
+    /**
+     * A break, on the ink banner with the warning sign until the rider decides: the [ride] as a pill, "fällt aus" when [cancelled],
+     * else "schaffst du nicht", and below it which ride and when, or [why] it is out of reach.
+     */
+    data class Break(val ride: TransitLeg, val cancelled: Boolean, val why: String?) : GuidanceTop {
+        val words get() = if (cancelled) "fällt aus" else "schaffst du nicht"
+        val line get() = if (cancelled) "${lineOf(ride)} · $short" else why ?: lineOf(ride)
+
+        /** The line where room is short: "10:24 ab Köln Neumarkt". */
+        val short get() = listOfNotNull(clock(ride.departure), ride.from?.name?.let { "ab $it" }).joinToString(" ")
+    }
 }
 
 /** The symbol before a stage without a vehicle: on foot, by bicycle, or arrived. */
 internal enum class StageSymbol { WALK, BICYCLE, ARRIVE }
 
+/** A manoeuvre after the next one: [instruction] is the destination's name for the arrival. */
 internal data class ThenStep(val turn: Turn, val instruction: String, val afterMeters: Double) {
-    val after get() = "nach ${distanceLabel(afterMeters)}"
+    val after get() = "in ${distanceLabel(afterMeters)}"
+
+    /** "halb rechts auf Heumarkt" after "Dann ↗ in 560 m"; the arrival "am Ziel: ‹Ort›". */
+    val text get() = if (turn == Turn.ARRIVE) {
+        listOfNotNull("am Ziel", instruction.ifEmpty { null }).joinToString(": ")
+    } else {
+        instruction.replaceFirstChar { it.lowercase() }
+    }
 }
 
 internal sealed interface GuidanceMessage {
+    /** A replacement or another connection found, to take with "nehmen" or choose among "Andere". */
+    data class Offer(val offer: OfferView) : GuidanceMessage
+
+    /** A break and nothing found to replace it: [failure] says so, with "Erneut suchen" and "Beenden". */
+    data class Stranded(val failure: String) : GuidanceMessage
+
     /** The connection arrives [seconds] later than planned at the destination; "Neu berechnen" beside it. */
     data class Delay(val seconds: Long) : GuidanceMessage
 
     /**
-     * A connection that no longer works, or the new search for the rest of the way: [headline] what went wrong or what was
-     * found, [certain] for a ride gone or missed, the heaviest message, [alarm] in the colour of a warning. [offerReplan]
-     * while nothing was searched yet; then [searching], a [failure] with its two ways on, or the [options] found.
+     * A connection that no longer works, or the new search for the rest of the way: [headline] what went wrong, none for a break,
+     * which stands in the head; [certain] for a ride gone or missed, [alarm] in the colour of a warning. [offerReplan] while
+     * nothing was searched yet; then [searching], or a [failure] with its two ways on. What a search found is an [Offer].
      */
     data class Replan(
         val headline: String?,
@@ -75,12 +100,7 @@ internal sealed interface GuidanceMessage {
         val alarm: Boolean,
         val offerReplan: Boolean,
         val searching: Boolean,
-        val failure: String?,
-        val options: List<ReplanChoice>,
-        /** "Andere Verbindungen:" above the options, once one was taken by itself. */
-        val othersLabel: Boolean,
-        /** The way to close the message below the options: "Alte behalten" or "Schließen"; null while searching or failed. */
-        val dismiss: String?
+        val failure: String?
     ) : GuidanceMessage {
         /** Nothing found: a cross closes the message at its top right. */
         val closable get() = failure != null && !searching
@@ -97,14 +117,17 @@ internal data class ReplanChoice(val connection: TransitConnection, val ride: St
 internal data class GuidanceFoot(
     /** Null: "Ankunft offen", until a new connection is taken. */
     val arrival: ZonedDateTime?,
+    /** What remains, with a delay at the destination first: "10 Min. später · noch 44 Min.". */
     val remaining: String?,
-    /** "Verlauf" for a connection. */
-    val timeline: Boolean,
-    /** "Neu berechnen" for a connection on its way; the screen leaves it out while a message offers its own. */
+    /** The same where room is short: the delay alone, else what remains. */
+    val remainingShort: String?,
+    /** "Andere Verbindungen" in the steps of a connection on its way. */
     val replan: Boolean,
     val replanEnabled: Boolean,
     /** "Fertig" at the destination, else "Beenden". */
-    val finish: String
+    val finish: String,
+    /** The arrival is that of an offer not taken yet: muted, and [remaining] names it ("mit Linie 3 · statt 10:54"). */
+    val offered: Boolean = false
 ) {
     val arrivalText get() = arrival?.let { String.format(Locale.GERMANY, "%02d:%02d", it.hour, it.minute) }
     val arrivalSpoken get() = arrival?.let { "Ankunft ca. ${it.hour}:${"%02d".format(it.minute)}" } ?: "Ankunft offen"
@@ -120,25 +143,20 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     val progress = navigation.progress
     val at = transit?.at ?: now
     val arrived = navigation.arrived
+    val message = message(navigation, at)
+    val offered = (message as? GuidanceMessage.Offer)?.let { offeredArrival(navigation) }
     return GuidanceView(
         head = top(navigation, at),
-        then = progress?.then?.takeIf { transit == null && !progress.arrived && progress.thenAfterMeters != null }
-            ?.let { ThenStep(it.turn, it.instruction(), progress.thenAfterMeters!!) },
-        message = message(navigation),
+        then = progress?.takeIf { transit == null && !it.arrived }?.upcoming?.map { (step, after) ->
+            ThenStep(step.turn, if (step.turn == Turn.ARRIVE) navigation.destination.orEmpty() else step.instruction(), after)
+        }.orEmpty(),
+        message = message,
         warnings = warnings(navigation, muted),
         notificationsOff = notificationsOff && !arrived,
-        foot = GuidanceFoot(
-            arrival = arrival(navigation, at),
-            remaining = when {
-                transit?.goneRide() != null -> null
-                arrived -> "angekommen"
-                transit != null -> "noch ${ceil(
-                    maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE
-                ).toInt()} Min."
-                else -> "noch ${durationLabel(progress?.remainingSeconds ?: navigation.route.travelSeconds)} · " +
-                    distanceLabel(progress?.remainingMeters ?: navigation.route.meters)
-            },
-            timeline = connection != null,
+        foot = offered?.let { offeredFoot(it, arrived) } ?: GuidanceFoot(
+            arrival = if (message is GuidanceMessage.Stranded) null else arrival(navigation, at),
+            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(" · ") },
+            remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,
             finish = if (arrived) "Fertig" else "Beenden"
@@ -148,63 +166,50 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     )
 }
 
-private fun top(navigation: Navigation, at: Instant): GuidanceTop {
-    val progress = navigation.progress
-    val transit = navigation.transit
-    transit?.head(progress, at, navigation.destination)?.let { head ->
+private fun top(navigation: Navigation, at: Instant): GuidanceTop =
+    breakHead(navigation) ?: stageTop(navigation, at) ?: streetTop(navigation.progress, navigation.destination)
+
+private fun stageTop(navigation: Navigation, at: Instant): GuidanceTop.Stage? {
+    val transit = navigation.transit ?: return null
+    return transit.head(navigation.progress, at, navigation.destination, navigation.connection)?.let { head ->
         val symbol = when {
             head.ride != null -> null
             transit.arrived -> StageSymbol.ARRIVE
             (transit.stage as? TransitStage.Walk)?.cycling == true -> StageSymbol.BICYCLE
             else -> StageSymbol.WALK
         }
-        return GuidanceTop.Stage(head.large, head.line, head.ride, symbol, head.spoken)
-    }
-    return when {
-        progress == null -> GuidanceTop.Waiting
-        progress.arrived -> GuidanceTop.Arrived(navigation.destination, progress.next.turn)
-        else -> GuidanceTop.Step(distanceLabel(progress.metersToNext), progress.next.turn, progress.next.instruction())
+        GuidanceTop.Stage(head.large, head.line, head.ride, symbol, head.spoken)
     }
 }
 
-private fun message(navigation: Navigation): GuidanceMessage? {
-    if (navigation.arrived) return null
+private fun streetTop(progress: NavigationProgress?, destination: String?): GuidanceTop = when {
+    progress == null -> GuidanceTop.Waiting
+    progress.arrived -> GuidanceTop.Arrived(destination, progress.next.turn)
+    else -> GuidanceTop.Step(distanceLabel(progress.metersToNext), progress.next.turn, progress.next.instruction())
+}
+
+/**
+ * What remains below the time of arrival: the delay at the destination ("10 Min. später") and how long or far it is still
+ * ("noch 34 Min." on a connection, "noch 30 km" by bicycle or car); none with a ride gone for sure.
+ */
+private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String>? {
     val transit = navigation.transit
-    val search = navigation.replan
-    val problem = transit?.problem
-    if (problem == null && search == null) {
-        return navigation.connection?.let { transit?.lateAtDestination(it) }?.let(GuidanceMessage::Delay)
+    val connection = navigation.connection
+    return when {
+        transit?.goneRide() != null -> null
+        navigation.arrived -> null to "angekommen"
+        transit != null -> {
+            val minutes = ceil(maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE).toInt()
+            val late = connection?.let { transit.lateAtDestination(it) }?.let { laterText(it) }
+            late to "noch $minutes Min."
+        }
+        else -> {
+            val meters = distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)
+            // By car the time left counts most, jams included; a bicycle's way is told by its length.
+            val seconds = navigation.progress?.remainingSeconds ?: navigation.route.travelSeconds
+            null to if (navigation.pace == Pace.CAR) "noch ${durationLabel(seconds)} · $meters" else "noch $meters"
+        }
     }
-    val arrival = transit?.arrival
-    val headline = when {
-        search?.switched == true -> "${search.reason.orEmpty()} Neue Verbindung, an ${arrival?.let { clock(it) } ?: ""}.".trim()
-        search?.manual == true -> search.from?.let { from -> "Neue Verbindungen ab ${from.stop?.name ?: "hier"}" } ?: "Neue Verbindungen"
-        else -> search?.reason ?: problem?.text
-    }
-    val settled = search != null && !search.searching && search.failure == null
-    return GuidanceMessage.Replan(
-        headline = headline,
-        certain = problem?.certain == true && search?.switched != true && search?.manual != true,
-        alarm = search?.manual != true,
-        offerReplan = search == null,
-        searching = search?.searching == true,
-        failure = search?.failure?.takeIf { !search.searching },
-        options = if (settled) search!!.options.map { choice(it, arrival) } else emptyList(),
-        othersLabel = settled && search!!.switched && search.options.isNotEmpty(),
-        dismiss = if (settled) (if (search!!.switched || search.manual) "Schließen" else "Alte behalten") else null
-    )
-}
-
-private fun choice(option: TransitConnection, followed: Instant?): ReplanChoice {
-    val later = followed?.let { Duration.between(it, option.arrival).seconds }
-    val compared = later?.let { delayLabel(it)?.let { label -> " ($label)" } ?: " (gleich)" }.orEmpty()
-    val ride = option.firstRideText() ?: "Zu Fuß"
-    return ReplanChoice(
-        option,
-        ride,
-        "an ${clock(option.arrival)}$compared${if (option.transfers > 0) " · ${option.transfers}× umsteigen" else ""}",
-        "Übernehmen: $ride, Ankunft ${clock(option.arrival)}"
-    )
 }
 
 /** When the guidance gets there: the connection's arrival, else the rest of the route from [at]; none with a ride gone for sure. */
@@ -284,9 +289,20 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
     }
 }
 
-/** Notes above everything else: a new route, the guidance's own notice, a jam coming up by car, and why it is silent. */
+/**
+ * Notes above everything else: a new route, the guidance's own notice, a jam and a closure, roadworks or accident coming up by car
+ * (a closure ahead before roadworks already reached), and why it is silent.
+ */
 private fun warnings(navigation: Navigation, muted: Boolean): List<String> {
     val progress = navigation.progress
-    val jam = progress?.jam?.takeIf { navigation.transit == null && !progress.arrived && it.meters <= JAM_SHOWN_WITHIN }
-    return listOfNotNull(navigation.routeNotice, navigation.notice, jam?.let(::jamLabel), navigation.speechProblem.takeIf { !muted })
+    val driving = progress != null && navigation.transit == null && !progress.arrived
+    val jam = progress?.jam?.takeIf { driving && it.meters <= TRAFFIC_SHOWN_WITHIN }
+    val incident = progress?.let(::shownIncident)?.takeIf { driving }
+    return listOfNotNull(
+        navigation.routeNotice,
+        navigation.notice,
+        jam?.let(::jamLabel),
+        incident?.let(::incidentLabel),
+        navigation.speechProblem.takeIf { !muted }
+    )
 }

@@ -310,9 +310,20 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
     }
 }
 
-/** Notes above everything else: a new route, the guidance's own notice, a jam coming up by car, and why it is silent. */
+/**
+ * Notes above everything else: a new route, the guidance's own notice, a jam and a closure, roadworks or accident coming up by car
+ * (a closure ahead before roadworks already reached), and why it is silent.
+ */
 private fun warnings(navigation: Navigation, muted: Boolean): List<String> {
     val progress = navigation.progress
-    val jam = progress?.jam?.takeIf { navigation.transit == null && !progress.arrived && it.meters <= JAM_SHOWN_WITHIN }
-    return listOfNotNull(navigation.routeNotice, navigation.notice, jam?.let(::jamLabel), navigation.speechProblem.takeIf { !muted })
+    val driving = progress != null && navigation.transit == null && !progress.arrived
+    val jam = progress?.jam?.takeIf { driving && it.meters <= TRAFFIC_SHOWN_WITHIN }
+    val incident = progress?.let(::shownIncident)?.takeIf { driving }
+    return listOfNotNull(
+        navigation.routeNotice,
+        navigation.notice,
+        jam?.let(::jamLabel),
+        incident?.let(::incidentLabel),
+        navigation.speechProblem.takeIf { !muted }
+    )
 }

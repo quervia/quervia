@@ -6,6 +6,7 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.MemoryDestinationStore
 import de.quervia.app.data.Place
 import de.quervia.app.data.SavedDestinations
+import de.quervia.app.data.SharedRoute
 import de.quervia.app.data.isOwnPosition
 import de.quervia.app.transit.TravelMode
 import kotlinx.coroutines.*
@@ -26,6 +27,20 @@ internal class PlannerViewsTest : PlannerTestBase() {
         domService,
         PlannerStores(MemoryDestinationStore(SavedDestinations(favorites = listOf(Endpoint(end, "Bonn Hbf", station = true)))))
     )
+
+    @Test fun `the page about Quervia closes first and a route from a link closes it`() = runTest(dispatcher) {
+        val model = modelWithFavorite()
+        model.openSearch(PointSelection.DESTINATION)
+        model.openAbout()
+        assertEquals(PlannerBack.CLOSE_ABOUT, model.state.value.back)
+        assertTrue(model.back())
+        assertFalse(model.state.value.aboutOpen)
+        assertEquals("the search it was opened from is still there", PlannerView.SEARCH, model.state.value.view)
+
+        model.openAbout()
+        model.openShared(SharedRoute(null, Endpoint(end, "Bonn Hbf"), TravelMode.BICYCLE))
+        assertFalse("the planned route is not hidden behind the page", model.state.value.aboutOpen)
+    }
 
     @Test fun `back closes hits, saved destinations and a place in turn and leaves the app only from the start screen`() = runTest(
         dispatcher

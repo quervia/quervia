@@ -10,7 +10,10 @@ import de.quervia.app.place.isStation
 import de.quervia.app.place.placeKind
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.PassedStop
+import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
+import de.quervia.app.transit.StopDepartures
+import de.quervia.app.transit.StopRef
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
@@ -19,6 +22,7 @@ import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.parseLineColor
+import de.quervia.app.transit.parseStopDepartures
 import de.quervia.app.transit.requestLocalTime
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -184,6 +188,13 @@ internal interface PlanningService {
     /** Live state of the rides of a guided connection, in the same order; refused when the service has none. */
     suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> = throw PlanningException("Kein Live-Stand verfügbar.")
 
+    /**
+     * The next [limit] departures (1 to 20) of a stop from [time] or now, and the lines that serve it; refused when the service
+     * has no transit or no stop there.
+     */
+    suspend fun departures(stop: StopRef, limit: Int = 3, time: ZonedDateTime? = null): StopDepartures =
+        throw PlanningException(NO_DEPARTURES)
+
     /** The service's data stand, or null when it cannot say; then the app makes no claim about it. */
     suspend fun dataStatus(): DataStatus? = null
 
@@ -217,7 +228,10 @@ internal data class DataStatus(
     /** The service plans with rental bicycles; [rentalAttribution] names their source. */
     val rental: Boolean = false,
     val rentalAttribution: String? = null
-)
+) {
+    /** The day of the map data: the release's own date, else the day of its OpenStreetMap extract. */
+    val mapDay: LocalDate? get() = mapDate ?: osmTimestamp?.atZone(PlanningZone)?.toLocalDate()
+}
 
 /** One line on how far the own service reaches compared with the world map; it names only what the service states. */
 internal fun coverageText(status: DataStatus?): String {
@@ -256,6 +270,7 @@ private const val STATUS_TIMEOUT_MS = 10_000
 /** The start view does not wait long for a rough position; it starts without one. */
 private const val LOCATE_TIMEOUT_MS = 5_000
 private const val HTTP_UNPROCESSABLE = 422
+private val STOP_NAME_LENGTH = 2..200
 private const val HTTP_TOO_MANY_REQUESTS = 429
 
 internal const val NO_CONNECTION =
@@ -268,6 +283,9 @@ internal const val NO_REGIONAL_SERVICE =
 internal const val MAINTENANCE =
     "Der eigene Dienst wird gerade auf neue Karten- und Fahrplandaten umgestellt. " +
         "Start, Ziel und Zeit bleiben erhalten – bitte in ein paar Minuten erneut versuchen."
+
+internal const val NO_DEPARTURES = "Der eigene Dienst zeigt gerade keine Abfahrten."
+internal const val NO_STOP = "Hier kennt der Fahrplan keine Haltestelle."
 
 // Bike & Ride is only a suggestion beside transit; these refusals leave it out and are never shown.
 internal const val NO_BIKE_AND_RIDE_SERVICE = "Der eigene Dienst plant Rad + ÖPNV noch nicht."
@@ -539,6 +557,36 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         return (0 until answers.length()).map { answers.getJSONObject(it) }.map {
             TripStatus(it.optBoolean("cancelled", false), it.delay("departureDelay"), it.delay("arrivalDelay"))
         }.also { require(it.size == trips.size) }
+    }
+
+    override suspend fun departures(stop: StopRef, limit: Int, time: ZonedDateTime?): StopDepartures {
+        val body = when (stop) {
+            is StopRef.Id -> JSONObject().put("stop", stop.id)
+            is StopRef.Named -> JSONObject().put("point", stop.point.json()).apply {
+                // The service refuses a name it cannot search by; without one it takes the nearest stop.
+                stop.name?.trim()?.takeIf { it.length in STOP_NAME_LENGTH }?.let { put("name", it) }
+            }
+        }.put("limit", limit)
+        time?.let {
+            val local = requestLocalTime(it, arriveBy = false)
+            body.put("date", local.toLocalDate().toString()).put("time", String.format(Locale.ROOT, "%02d:%02d", local.hour, local.minute))
+        }
+        val json = post("/departures", body, readTimeout = 15_000, "ÖPNV-Dienst") { status, answer ->
+            when {
+                status == HTTP_UNPROCESSABLE && answer?.optString("error") == "no_stop" -> PlanningException(NO_STOP, Recovery.NONE)
+                status == HTTP_UNPROCESSABLE -> notPlannable(
+                    answer,
+                    PlanningException(NO_DEPARTURES, Recovery.CHANGE_TIME),
+                    "Abfahrten zeigen"
+                )
+                // A gateway from before departures knows no such path.
+                status == HttpURLConnection.HTTP_NOT_FOUND -> PlanningException(NO_DEPARTURES, Recovery.NONE)
+                else -> null
+            }
+        }
+        return runCatching { parseStopDepartures(json) }.getOrElse {
+            throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Abfahrten geliefert. Bitte erneut versuchen.", Recovery.RETRY)
+        }
     }
 
     override suspend fun dataStatus(): DataStatus? = withContext(Dispatchers.IO) {

@@ -2,6 +2,7 @@ package de.quervia.app.planner
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -10,14 +11,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import de.quervia.app.about.AboutScreen
 import de.quervia.app.place.DestinationPlaceLine
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceSheet
@@ -60,15 +64,26 @@ internal fun PlannerScreen(
         scrolls,
         changeTime = { timeDialog = true }
     )
-    // One back for the whole planning; the model knows what it closes. The place view and the trip keep the focus where it is, so
-    // the field still holds it when the search returns from a place.
+    // One back for the whole planning; the model knows what it closes. The page about Quervia, the place view and the trip keep the
+    // focus where it is, so the field still holds it when the search returns from them.
     BackHandler(enabled = state.back != null) {
-        if (state.back != PlannerBack.CLOSE_PLACE && state.back != PlannerBack.CLOSE_TRIP) planner.releaseFocus()
+        if (state.back !in setOf(PlannerBack.CLOSE_ABOUT, PlannerBack.CLOSE_PLACE, PlannerBack.CLOSE_TRIP)) planner.releaseFocus()
         model.back()
     }
     LaunchedEffect(state.placeView == null) { if (state.placeView == null) frame.placeSheetTop = null }
-    // From 600 dp on, the column stands beside the map, which keeps the full height.
-    if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
+    // The page about Quervia lies over the planning, which keeps its map below. Meanwhile a screen reader reads only the page, and
+    // neither a keyboard nor a D-pad moves into the planning below it.
+    Box(
+        if (state.aboutOpen) {
+            Modifier.clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
+        } else {
+            Modifier
+        }
+    ) {
+        // From 600 dp on, the column stands beside the map, which keeps the full height.
+        if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
+    }
+    if (state.aboutOpen) AboutScreen(state.dataStatus, close = model::closeAbout)
 }
 
 /** Where the planning screen leads out of itself: to the own position, to the guidance and to the settings. */
@@ -241,6 +256,7 @@ internal fun PlannerSearch(planner: Planner, modifier: Modifier) {
         },
         remove = model::removeFavorite,
         clearRecents = model::clearRecents,
+        about = planner.released(model::openAbout),
         useLocation = planner.released {
             model.closeSearch(keep = false)
             planner.exits.useLocation()

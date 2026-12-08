@@ -110,6 +110,7 @@ internal fun RouteMap(
     val navigating = state.navigation != null
     val latestNavigating by rememberUpdatedState(navigating)
     val mapReady = LocalMapReady.current
+    val fixedView = LocalFixedView.current
     // Saved under fixed keys: across the map sits elsewhere in the tree than upright, and a rotation must still find its camera.
     var camera by rememberSaveable(key = "$saveKey.camera") { mutableStateOf(doubleArrayOf(50.94, 6.96, 12.4, 0.0, 0.0)) }
     // Saved across recreation so a rotation does not undo the user's own panning.
@@ -189,6 +190,7 @@ internal fun RouteMap(
                 getMapAsync { loaded ->
                     loaded.uiSettings.isAttributionEnabled = false // Attribution is persistently visible in Compose.
                     loaded.uiSettings.isLogoEnabled = false
+                    if (fixedView != null) loaded.uiSettings.setAllGesturesEnabled(false)
                     loaded.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
                     startCamera = loaded.cameraPosition
@@ -596,6 +598,13 @@ internal fun RouteMap(
     // first frame, while the map beside the column keeps its size.
     LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey) {
         val loaded = map ?: return@LaunchedEffect
+        if (fixedView != null) {
+            if (mapSize.width > 0 && mapSize.height > 0) {
+                val bounds = LatLngBounds.fromLatLngs(fixedView.map { it.latLng() })
+                loaded.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, (FIXED_VIEW_PADDING_DP * density).toInt()))
+            }
+            return@LaunchedEffect
+        }
         // While navigating the camera follows the rider or stays where the user moved it; framing a new route would fight both.
         if (navigating || mapSize.width == 0 || mapSize.height == 0) return@LaunchedEffect
         val points = legs.flatMap { it.points }.ifEmpty { listOfNotNull(state.start?.point, state.destination?.point) }
@@ -937,6 +946,9 @@ internal enum class PointKind(val key: String) { START("start"), DESTINATION("de
 private val PLACE_LAYERS = arrayOf("stops-near", "stops", "stops-dot", "poi-major", "poi", "poi-shop", "poi-other")
 
 private const val WALK_RING = "walk-ring"
+
+/** The room around the points of a [LocalFixedView]. */
+private const val FIXED_VIEW_PADDING_DP = 20
 internal const val ENDPOINTS_ROOM = "endpoints-room"
 internal const val RIDER_ROOM = "rider-room"
 private const val RIDE_STOPS = "ride-stops"

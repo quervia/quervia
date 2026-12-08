@@ -636,6 +636,8 @@ class TransitFlowTest {
             assertEquals(listed, cards[2].fetchSemanticsNode().boundsInRoot)
             cards[1].performScrollTo().performClick()
             compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:20 – 09:21")
+            // One ride from end to end: nothing too small to read, no inset.
+            compose.onNodeWithTag("tripInset").assertDoesNotExist()
             androidx.test.espresso.Espresso.pressBack()
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Köln Zoo/Flora")
@@ -677,6 +679,7 @@ class TransitFlowTest {
             compose.assertEndpointsLikeTheFields(scenario, compose.loadedMap(scenario), bonn.point, zoo.point)
             // Where the rides are boarded and left white dots ringed in their line colours, the transfer a capsule.
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
+            assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn")
 
             // Back in the list the mark has not moved, and the map draws the marked connection again.
             compose.onNodeWithTag("closeConnection").performClick()
@@ -693,6 +696,22 @@ class TransitFlowTest {
         } finally {
             scenario.close()
         }
+    }
+
+    /**
+     * The walk to the first stop is too small to read beside 25 km of rail: it stands enlarged in a card named by its town,
+     * which leaves the destination free.
+     */
+    private fun assertInsetLeavesTheDestinationFree(scenario: ActivityScenario<MainActivity>, named: String) {
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
+        val inset = compose.onNodeWithTag("tripInset").assertIsDisplayed().assertContentDescriptionEquals(named)
+            .fetchSemanticsNode().boundsInRoot
+        val mapBounds = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+        val shown = compose.loadedMap(scenario)
+        val destination = java.util.concurrent.atomic.AtomicReference<android.graphics.PointF>()
+        scenario.onActivity { destination.set(shown.projection.toScreenLocation(LatLng(zoo.point.latitude, zoo.point.longitude))) }
+        val pin = androidx.compose.ui.geometry.Offset(mapBounds.left + destination.get().x, mapBounds.top + destination.get().y)
+        assertTrue("Ausschnitt $inset deckt das Ziel $pin", !inset.contains(pin))
     }
 
     /** Two minutes left besides the walk at Köln Hbf: the row says "knapp" after when to set off, and TalkBack reads it with the row. */

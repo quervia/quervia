@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.RouteMap
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
@@ -26,6 +27,7 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.mapStrip
 import de.quervia.app.ui.tripMap
+import org.maplibre.android.maps.MapLibreMap
 
 /**
  * Across: the column stands beside the map, as wide as the phone upright, and keeps clear of a camera cut-out or the navigation
@@ -289,24 +291,31 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val state = planner.state
     val model = planner.model
     val cover = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
-    RouteMap(
-        style,
-        state,
-        planner.released(model::place),
-        Modifier.fillMaxSize().testTag("map"),
-        onCenter = model::mapMoved,
-        cover = cover,
-        onRecentered = model::recentered,
-        onPlace = { name, point ->
-            planner.releaseFocus()
-            model.showMapPlace(name, point)
-        },
-        placeCover = state.placeView?.let { frame.placeCover(cover, beside = beside != null) },
-        onTouched = model::mapTouched,
-        strip = strip,
-        trip = state.trip != null,
-        frameKey = beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0
-    )
+    var main by remember { mutableStateOf<MapLibreMap?>(null) }
+    Box(Modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalMapReady provides { main = it }) {
+            RouteMap(
+                style,
+                state,
+                planner.released(model::place),
+                Modifier.fillMaxSize().testTag("map"),
+                onCenter = model::mapMoved,
+                cover = cover,
+                onRecentered = model::recentered,
+                onPlace = { name, point ->
+                    planner.releaseFocus()
+                    model.showMapPlace(name, point)
+                },
+                placeCover = state.placeView?.let { frame.placeCover(cover, beside = beside != null) },
+                onTouched = model::mapTouched,
+                strip = strip,
+                trip = state.trip != null,
+                frameKey = beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0
+            )
+        }
+        // The chosen trip's first or last legs, enlarged where they are too small to read.
+        TripInsetOverlay(state, style, main, cover)
+    }
 }
 
 @Composable

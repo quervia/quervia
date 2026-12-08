@@ -2,6 +2,7 @@ package de.quervia.app.planner
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.*
@@ -10,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusTarget
 import androidx.compose.ui.platform.testTag
@@ -69,8 +71,15 @@ internal fun PlannerScreen(
         model.back()
     }
     LaunchedEffect(state.placeView == null) { if (state.placeView == null) frame.placeSheetTop = null }
-    // The page about Quervia lies over the planning, which keeps its map below; a screen reader meanwhile reads only the page.
-    Box(if (state.aboutOpen) Modifier.clearAndSetSemantics {} else Modifier) {
+    // The page about Quervia lies over the planning, which keeps its map below. Meanwhile a screen reader reads only the page, and
+    // neither a keyboard nor a D-pad moves into the planning below it.
+    Box(
+        if (state.aboutOpen) {
+            Modifier.clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
+        } else {
+            Modifier
+        }
+    ) {
         // From 600 dp on, the column stands beside the map, which keeps the full height.
         if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
     }

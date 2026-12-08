@@ -5,8 +5,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -21,6 +24,7 @@ import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
 import de.quervia.app.planner.ListCaption
 import de.quervia.app.planner.PlaceRow
+import de.quervia.app.planner.RestingPlace
 import de.quervia.app.planner.RowLine
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.ui.Glyphs
@@ -60,49 +64,51 @@ internal fun AboutScreen(status: DataStatus?, close: () -> Unit) {
     val uri = LocalUriHandler.current
     // No browser on the device: the row stays where it is instead of the app ending.
     val open = { url: String -> runCatching { uri.openUri(url) } }
+    // The focus comes onto the page, so a keyboard or a D-pad goes on from here instead of from the planning below.
+    val resting = remember { FocusRequester() }
+    LaunchedEffect(resting) { resting.requestFocus() }
     Surface(Modifier.fillMaxSize().testTag("aboutScreen"), color = colors.surface, contentColor = colors.text) {
+        RestingPlace(resting)
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             AboutBar(close)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp)) {
-                // Lines of text stay readable on a wide screen; the page keeps the start edge like the column.
-                Column(Modifier.widthIn(max = 560.dp)) {
-                    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
-                        Text("Quervia", style = Quervia.type.placeName, fontWeight = FontWeight.Bold)
-                        Text(
-                            "Version ${BuildConfig.VERSION_NAME}",
-                            style = Quervia.type.note,
-                            color = colors.muted,
-                            modifier = Modifier.testTag("aboutVersion")
-                        )
-                        Text(
-                            "Plant Wege mit Rad, Auto, Bus und Bahn und begleitet dich unterwegs. Karte, Suche und Routen kommen " +
-                                "nur vom eigenen Server.",
-                            style = Quervia.type.body,
-                            modifier = Modifier.padding(top = 12.dp)
-                        )
-                    }
-                    HorizontalDivider(color = colors.line)
-                    PlaceRow(
-                        "Quellcode",
-                        "Freie Software unter der GNU AGPL 3.0$NBSP· ${SOURCE_URL.shown}",
-                        Glyphs.Code,
-                        "aboutSource",
-                        onClick = { open(SOURCE_URL) }
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 12.dp)) {
+                    Text("Quervia", style = Quervia.type.placeName, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Version ${BuildConfig.VERSION_NAME}",
+                        style = Quervia.type.note,
+                        color = colors.muted,
+                        modifier = Modifier.testTag("aboutVersion")
                     )
-                    RowLine()
-                    PlaceRow("Impressum", IMPRINT_URL.shown, Glyphs.Website, "aboutImprint", onClick = { open(IMPRINT_URL) })
-                    RowLine()
-                    PlaceRow("Datenschutz", PRIVACY_URL.shown, Glyphs.Website, "aboutPrivacy", onClick = { open(PRIVACY_URL) })
-                    HorizontalDivider(color = colors.line)
-                    ListCaption("Datenquellen")
-                    dataSources(status).forEach { source ->
-                        Column(
-                            Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 8.dp)
-                                .testTag("aboutDataSource")
-                        ) {
-                            Text(source.subject, style = Quervia.type.body, fontWeight = FontWeight.SemiBold)
-                            Text(source.credit, style = Quervia.type.note, color = colors.muted)
-                        }
+                    Text(
+                        "Plant Wege mit Rad, Auto, Bus und Bahn und begleitet dich unterwegs. Karte, Suche und Routen kommen " +
+                            "nur vom eigenen Server.",
+                        style = Quervia.type.body,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+                HorizontalDivider(color = colors.line)
+                PlaceRow(
+                    "Quellcode",
+                    // The address on a line of its own: broken at a slash it would be hard to read.
+                    "Freie Software unter der GNU AGPL 3.0\n${SOURCE_URL.shown}",
+                    Glyphs.Code,
+                    "aboutSource",
+                    onClick = { open(SOURCE_URL) }
+                )
+                RowLine()
+                PlaceRow("Impressum", IMPRINT_URL.shown, Glyphs.Website, "aboutImprint", onClick = { open(IMPRINT_URL) })
+                RowLine()
+                PlaceRow("Datenschutz", PRIVACY_URL.shown, Glyphs.Website, "aboutPrivacy", onClick = { open(PRIVACY_URL) })
+                HorizontalDivider(color = colors.line)
+                ListCaption("Datenquellen")
+                dataSources(status).forEach { source ->
+                    Column(
+                        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp, vertical = 8.dp)
+                            .testTag("aboutDataSource")
+                    ) {
+                        Text(source.subject, style = Quervia.type.body, fontWeight = FontWeight.SemiBold)
+                        Text(source.credit, style = Quervia.type.note, color = colors.muted)
                     }
                 }
             }

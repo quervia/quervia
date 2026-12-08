@@ -51,7 +51,7 @@ internal object Glyphs {
     // The course of a connection: stops on a line.
     val Timeline = stroke("timeline", circle(5f, 6f, 1.5f) + circle(5f, 12f, 1.5f) + circle(5f, 18f, 1.5f) + "M10 6h10M10 12h10M10 18h10")
 
-    // A circle with an i: the place view, from the header of the column.
+    // A circle with an i: the place view from the header of the column, and the page about Quervia.
     val Info = stroke("info", circle(12f, 12f, 9f) + "M12 11v6M12 7.5v.01")
     val Check = stroke("check", "M5 12l5 5 9-10")
     val Go = fill("go", "M12 2l7 19-7-4-7 4z")
@@ -79,10 +79,11 @@ internal object Glyphs {
     val Clock = stroke("clock", circle(12f, 12f, 9f) + "M12 7v5l3 2")
     val Phone = stroke("phone", "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2")
 
-    // Angle brackets around a slash: the source code.
-    val Code = stroke("code", "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16")
     val Website = stroke("website", circle(12f, 12f, 9f) + "M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18")
     val Wheelchair = stroke("wheelchair", circle(12f, 4.5f, 1.5f) + "M12 7v6h5l2 5M12 10h4M8.5 10.5a5.5 5.5 0 1 0 7.2 7.5")
+
+    // Angle brackets around a slash: the source code, on the page about Quervia.
+    val Code = stroke("code", "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16")
 
     fun turn(turn: Turn) = when (turn) {
         Turn.DEPART, Turn.CONTINUE -> Straight

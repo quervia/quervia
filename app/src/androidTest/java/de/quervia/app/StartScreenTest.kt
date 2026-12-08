@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.PatternMatcher
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -245,13 +246,19 @@ class StartScreenTest {
             compose.onNodeWithTag("aboutScreen").assertIsDisplayed()
             compose.onNodeWithText("Über Quervia").assertIsDisplayed()
             compose.onNodeWithTag("aboutVersion").assertTextEquals("Version ${BuildConfig.VERSION_NAME}")
-            // The search below is out of reach while the page lies over it.
+            // The search below is hidden from a screen reader, and a keyboard moves only through the page.
             compose.onNodeWithTag("searchList").assertDoesNotExist()
+            repeat(3) {
+                compose.onRoot().performKeyInput { pressKey(Key.Tab) }
+                compose.onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("aboutScreen")))
+            }
             assertEquals(
                 listOf("Karte, Suche und Routen", "Ungefährer Ort beim Start"),
                 compose.onAllNodesWithTag("aboutDataSource").fetchSemanticsNodes().map { texts(it).first() }
             )
-            compose.onAllNodesWithTag("aboutDataSource")[0].assertTextContains(MAP_ATTRIBUTION, substring = true)
+            compose.onAllNodesWithTag("aboutDataSource")[0].performScrollTo().assertIsDisplayed()
+                .assertTextContains(MAP_ATTRIBUTION, substring = true)
+            compose.onAllNodesWithTag("aboutDataSource").onLast().performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("aboutSource").assertTextContains("GNU AGPL 3.0", substring = true)
             for ((tag, url) in listOf("aboutSource" to SOURCE_URL, "aboutImprint" to IMPRINT_URL, "aboutPrivacy" to PRIVACY_URL)) {
                 compose.onNodeWithTag(tag).performScrollTo().performClick()

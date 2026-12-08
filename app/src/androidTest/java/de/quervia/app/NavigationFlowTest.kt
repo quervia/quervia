@@ -808,9 +808,8 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
     onNodeWithTag("firstSteps").assertDoesNotExist()
     turnTo(scenario, across = true)
     waitUntil(5_000) { onAllNodesWithTag("firstSteps").fetchSemanticsNodes().isNotEmpty() }
-    onNodeWithTag(
-        "firstSteps"
-    ).performScrollTo().assertIsDisplayed().assertTextContains("Zuerst, ab Start", substring = true)
+    onNodeWithTag("firstSteps").performScrollTo().assertIsDisplayed()
+    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
     onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
     onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).assertIsDisplayed()
         .assertTextContains("Venloer Straße", substring = true)

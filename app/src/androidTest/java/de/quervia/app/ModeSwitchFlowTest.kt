@@ -680,7 +680,11 @@ class ModeSwitchFlowTest {
         assertEquals("Start in einer Zeile (Schrift $scale)", 1, from.lineCount)
         assertEquals("Zustand in einer Zeile (Schrift $scale)", 1, state.lineCount)
         assertEquals("Bei Ankunft geschlossen", textOf("arrivalNote"))
-        assertTrue("Zustand gekürzt (Schrift $scale)", !state.isLineEllipsized(0) && !state.hasVisualOverflow)
+        assertTrue(
+            "Zustand gekürzt (Schrift $scale): Platz ${state.size}, Text ${state.multiParagraph.width} × ${state.multiParagraph.height}, " +
+                "zu breit ${state.didOverflowWidth}, zu hoch ${state.didOverflowHeight}, Auslassung ${state.isLineEllipsized(0)}",
+            !state.isLineEllipsized(0) && !state.hasVisualOverflow
+        )
         val fromNode = compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
         val stateNode = compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).fetchSemanticsNode()
         val (fromBounds, stateBounds) = fromNode.boundsInWindow to stateNode.boundsInWindow

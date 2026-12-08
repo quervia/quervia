@@ -1,0 +1,103 @@
+name: Feature or task
+description: A change to build, written so that an agent can do it without asking back.
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Write it as the spec: an agent gets this issue and the repository, nothing else. Ideas from outside are welcome too; fill what you can, the rest is completed during triage.
+
+        Strings in „…“ are the German interface text, verbatim. Use the terms of `CONTEXT.md`. No private data (addresses, own trips, tester feedback): the repository is public.
+  - type: input
+    id: parent
+    attributes:
+      label: Part of
+      description: The epic this belongs to, if any. Its rules hold for this ticket too.
+      placeholder: "#27"
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What is wrong or missing today, for whom, and where in the code it lives now (files, components, endpoints).
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What to build
+      description: The behaviour the user sees, the states and texts, data and endpoints. Tables for states. Say what stays as it is.
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Not part of this ticket
+      description: What the agent should leave alone, and where that work lives instead.
+  - type: checkboxes
+    id: areas
+    attributes:
+      label: Areas
+      options:
+        - label: Android app (`app/`)
+        - label: Android Auto (`app/src/main/java/de/quervia/app/car/`)
+        - label: Gateway (`backend/`)
+        - label: Data release or server (`docs/agents/server.md`)
+        - label: Website (`web/`)
+        - label: Docs only
+  - type: dropdown
+    id: flows
+    attributes:
+      label: Affected flows
+      description: Flow keys from docs/feature-map.md; the agent runs `.claude/verify.sh --device <flow>` for each and updates the feature map where the expected result changes.
+      multiple: true
+      options:
+        - suche
+        - fahrrad
+        - oepnv
+        - oepnv-begleiten
+        - navigation
+        - eigene-dienste
+        - position
+        - fehler
+        - ziele
+        - barrierefreiheit
+        - routenlink
+        - weltkarte
+        - regional
+        - Website
+        - Server / data release
+        - None of these
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: "One checkbox (`- [ ] …`) per thing a reviewer can check. Tests check behaviour (what the user sees, what is stored, what reaches the server), not just that it loads."
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Verification
+      description: What the PR has to show besides `.claude/verify.sh` without FAIL. Photos go to the project folder and the PR description, never into the repository, and only with a simulated location.
+      options:
+        - label: Device test on an emulator for the flows above
+        - label: "Photos: light, dark, font scale 1.3, landscape (from 600 dp: 360 dp column left, map right)"
+        - label: TalkBack names every state that is shown only by colour, outline or stroke
+        - label: Measured on the server (commands of `docs/agents/server.md`), numbers in the PR
+        - label: Website checked in the browser (`web/tests/`)
+  - type: textarea
+    id: depends
+    attributes:
+      label: Depends on
+      description: Issues that must be merged first. Also set them as native blockers ("Blocked by"), so the agent sees whether it can start.
+      placeholder: "#28, #29"
+  - type: textarea
+    id: references
+    attributes:
+      label: References
+      description: Mock-ups, measurements, decisions with date and who made them, related issues and PRs.
+  - type: textarea
+    id: open
+    attributes:
+      label: Open questions
+      description: Anything the agent must not decide alone. While this is not empty, the issue is not `ready-for-agent`.

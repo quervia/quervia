@@ -122,6 +122,22 @@ class MapRouteTest {
         assertEquals("Aussteigen", off.action)
     }
 
+    @Test fun `on a line that doubles back the ride is cut at the metres reached, not at the nearer first pass`() {
+        // Out east about 700 m and back to 70 m from the start: a fix near the end lies as near the way out as the way back.
+        val start = MapPoint(50.94, 6.95)
+        val out = MapPoint(50.94, 6.96)
+        val back = MapPoint(50.94, 6.951)
+        val points = listOf(start, out, back)
+        val outMeters = de.quervia.app.map.metersBetween(start, out)
+        val (before, after, heading) = splitAt(points, back, outMeters + 600.0)
+        assertEquals(3, before.size)
+        assertEquals(2, after.size)
+        assertEquals(270.0, heading, 1.0)
+        assertTrue("cut on the way back", after.first().longitude in back.longitude..out.longitude)
+        // Further than the line: the end.
+        assertEquals(back, splitAt(points, back, 10_000.0).second.first())
+    }
+
     @Test fun `a ride heading south-west has a vehicle pointing down-left`() {
         val route = connection.mapRoute(progress(TransitStage.Ride(3, rail, 2, rail.arrival)), p(50.927, 6.931))
         val heading = route.vehicle!!.heading

@@ -13,7 +13,11 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -170,6 +174,13 @@ class NavigationFlowTest {
             compose.onNodeWithTag("routeError").assertTextEquals(NO_CAR_SERVICE)
             compose.onNodeWithTag("startNavigation").assertDoesNotExist()
             compose.onNodeWithTag("modeBicycle").performClick()
+            // The first two steps from the start, the second one 500 m on.
+            compose.onNodeWithTag(
+                "firstSteps"
+            ).performScrollTo().assertIsDisplayed().assertTextContains("Zuerst, ab Start", substring = true)
+            compose.onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
+            compose.onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).assertIsDisplayed()
+                .assertTextContains("Venloer Straße", substring = true)
             compose.onNodeWithTag("startNavigation").performClick()
 
             compose.onNodeWithTag("maneuverText").assertTextEquals("Warte auf Standort …")

@@ -67,7 +67,8 @@ internal class PlaceLookupTest : PlannerTestBase() {
     private inner class BoardService(var fail: Boolean = false) : FakeService() {
         val asked = mutableListOf<StopRef>()
 
-        override suspend fun place(name: String, point: MapPoint): Place? = Place(name, null, "Straßenbahnhaltestelle", point)
+        // The search finds the square the stop is named after.
+        override suspend fun place(name: String, point: MapPoint): Place? = Place(name, "Köln", "Platz", point)
 
         override suspend fun departures(stop: StopRef, limit: Int, time: java.time.ZonedDateTime?): StopDepartures {
             asked += stop
@@ -88,7 +89,8 @@ internal class PlaceLookupTest : PlannerTestBase() {
         advanceUntilIdle()
         assertEquals(listOf(StopRef.Named("Barbarossaplatz", end)), service.asked)
         assertEquals(StopBoard.Shown(board), state.value.placeView?.board)
-        assertEquals("Straßenbahnhaltestelle", state.value.placeView?.place?.kind)
+        assertEquals("Haltestelle", state.value.placeView?.place?.kind)
+        assertEquals("Köln", state.value.placeView?.place?.locality)
     }
 
     @Test fun `a failed reload keeps the stop's lines, and other places never ask for departures`() = runTest(dispatcher) {
@@ -121,7 +123,7 @@ internal class PlaceLookupTest : PlannerTestBase() {
         helper.showMapPlace("Barbarossaplatz", end, stop = true)
         advanceUntilIdle()
         assertEquals(end, state.value.placeView?.place?.point)
-        assertEquals("Straßenbahnhaltestelle", state.value.placeView?.place?.kind)
+        assertEquals("Haltestelle", state.value.placeView?.place?.kind)
     }
 
     @Test fun `the departures of a stop tapped first do not land on the stop tapped after it`() = runTest(dispatcher) {

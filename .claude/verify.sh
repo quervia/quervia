@@ -431,6 +431,26 @@ pick_emulator() {
   "$ADB" devices 2>/dev/null | awk '$2 == "device" && $1 ~ /^emulator-/ { print $1; exit }'
 }
 
+# Gradle installs over an app already on the emulator (install -r), so runtime permissions and data from hand sessions
+# would carry into the run: tests that expect "no permission yet" or an empty store then fail for reasons outside the
+# change. Runs under the emulator lock, on its $ANDROID_SERIAL, then execs the given command.
+DEBUG_PACKAGES="de.quervia.app.dev.test de.quervia.app.dev"
+uninstall_then() {
+  local p
+  for p in $DEBUG_PACKAGES; do
+    "$ADB" shell pm list packages "$p" | tr -d '\r' | grep -qx "package:$p" || continue
+    echo "verify: $p deinstalliert (frischer Stand für die Gerätetests)"
+    "$ADB" uninstall "$p" >/dev/null
+    if "$ADB" shell pm list packages "$p" | tr -d '\r' | grep -qx "package:$p"; then
+      echo "verify: $p ließ sich nicht deinstallieren" >&2
+      return 1
+    fi
+  done
+  exec "$@"
+}
+export -f uninstall_then
+export ADB DEBUG_PACKAGES
+
 connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   local name="$1"; shift
   local filter
@@ -445,7 +465,8 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   rm -rf app/build/outputs/androidTest-results/connected
   # Several agents share a pool of emulators. The lock takes a free one and sets ANDROID_SERIAL for Gradle, so
   # runs, installs and adb input of different threads stay apart; it refuses a pinned ANDROID_SERIAL that is no emulator.
-  run "$name" "$ROOT/.claude/emulator-lock.sh" ./gradlew --console=plain connectedDebugAndroidTest "$@"
+  run "$name" "$ROOT/.claude/emulator-lock.sh" bash -c 'uninstall_then "$@"' uninstall_then \
+    ./gradlew --console=plain connectedDebugAndroidTest "$@"
   summarize_instrumented "$name"
 }
 

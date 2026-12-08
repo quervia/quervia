@@ -3,6 +3,8 @@ package de.quervia.app.planner
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.metersPerDegreeLongitude
+import de.quervia.app.map.metersBetween
+import kotlin.math.atan2
 import kotlin.math.hypot
 
 /** The point halfway along the length of [points], where a pill on a track stands clear of both its ends and their names. */
@@ -35,3 +37,27 @@ private fun along(points: List<MapPoint>, at: (Double) -> Double): MapPoint {
 
 /** Clear of the stop's ring and name at the zoom of the way there. */
 private const val PILL_ALONG_METERS = 80.0
+
+/** [points] split [meters] along them, with the heading there. */
+internal fun splitAtMeters(points: List<MapPoint>, meters: Double): Triple<List<MapPoint>, List<MapPoint>, Double> {
+    var left = meters
+    for (i in 0 until points.size - 2) {
+        val length = metersBetween(points[i], points[i + 1])
+        if (left <= length) return cutAt(points, i, if (length == 0.0) 0.0 else left / length)
+        left -= length
+    }
+    val last = points.size - 2
+    val length = metersBetween(points[last], points[last + 1])
+    return cutAt(points, last, if (length == 0.0) 0.0 else (left / length).coerceIn(0.0, 1.0))
+}
+
+/** [points] cut [share] of the way along their stretch [i], with the heading of that stretch. */
+internal fun cutAt(points: List<MapPoint>, i: Int, share: Double): Triple<List<MapPoint>, List<MapPoint>, Double> {
+    val a = points[i]
+    val b = points[i + 1]
+    val cut = MapPoint(a.latitude + (b.latitude - a.latitude) * share, a.longitude + (b.longitude - a.longitude) * share)
+    val east = (b.longitude - a.longitude) * metersPerDegreeLongitude(a.latitude)
+    val north = (b.latitude - a.latitude) * METERS_PER_DEGREE_LATITUDE
+    val heading = (Math.toDegrees(atan2(east, north)) + FULL_TURN) % FULL_TURN
+    return Triple(points.take(i + 1) + cut, listOf(cut) + points.drop(i + 1), heading)
+}

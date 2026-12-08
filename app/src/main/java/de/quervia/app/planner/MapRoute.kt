@@ -12,7 +12,6 @@ import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.lineColors
-import kotlin.math.atan2
 
 /**
  * How a stretch of the route is drawn. Line colour only for a ride of the trip that is still ahead or running ([RIDE]); what lies
@@ -63,7 +62,7 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
         when {
             i < current -> drawn += leg.mapLeg(behind(ahead), leg.points)
             i == current && rider != null && stage !is TransitStage.Wait -> {
-                val (before, after, heading) = splitAt(leg.points, rider)
+                val (before, after, heading) = splitAt(leg.points, rider, progress?.rideMeters)
                 drawn += leg.mapLeg(behind(ahead), before)
                 drawn += leg.mapLeg(ahead, after)
                 if (stage is TransitStage.Ride) vehicle = Vehicle(after.first(), heading, leg.lineColors())
@@ -186,10 +185,11 @@ private fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?): List
 }
 
 /**
- * [points] cut where [at] lies nearest to them: the part before, the part after (both holding the cut point) and the bearing of
- * the track there in degrees from north.
+ * [points] cut where [at] lies nearest to them, or [meters] along them where the rider's metres on the line are known: the part
+ * before, the part after (both holding the cut point) and the bearing of the track there in degrees from north.
  */
-internal fun splitAt(points: List<MapPoint>, at: MapPoint): Triple<List<MapPoint>, List<MapPoint>, Double> {
+internal fun splitAt(points: List<MapPoint>, at: MapPoint, meters: Double? = null): Triple<List<MapPoint>, List<MapPoint>, Double> {
+    if (meters != null) return splitAtMeters(points, meters)
     val perLon = metersPerDegreeLongitude(at.latitude)
     fun x(p: MapPoint) = p.longitude * perLon
     fun y(p: MapPoint) = p.latitude * METERS_PER_DEGREE_LATITUDE
@@ -212,11 +212,7 @@ internal fun splitAt(points: List<MapPoint>, at: MapPoint): Triple<List<MapPoint
             bestShare = share
         }
     }
-    val a = points[best]
-    val b = points[best + 1]
-    val cut = MapPoint(a.latitude + (b.latitude - a.latitude) * bestShare, a.longitude + (b.longitude - a.longitude) * bestShare)
-    val heading = (Math.toDegrees(atan2(x(b) - x(a), y(b) - y(a))) + FULL_TURN) % FULL_TURN
-    return Triple(points.take(best + 1) + cut, listOf(cut) + points.drop(best + 1), heading)
+    return cutAt(points, best, bestShare)
 }
 
-private const val FULL_TURN = 360.0
+internal const val FULL_TURN = 360.0

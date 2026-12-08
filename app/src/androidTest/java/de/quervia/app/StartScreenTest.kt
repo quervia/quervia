@@ -314,6 +314,8 @@ class StartScreenTest {
         } finally {
             scenario.close()
             monitors.values.forEach(instrumentation::removeMonitor)
+            // The Tab keys left touch mode for the whole display; later runs on this emulator would start without it.
+            instrumentation.setInTouchMode(true)
         }
     }
 

@@ -10,6 +10,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -74,12 +75,19 @@ internal fun PlannerScreen(
     LaunchedEffect(state.placeView == null) { if (state.placeView == null) frame.placeSheetTop = null }
     // The page about Quervia lies over the planning, which keeps its map below. Meanwhile a screen reader reads only the page, and
     // neither a keyboard nor a D-pad moves into the planning below it.
+    // Off touch mode the window hands its focus to the first field when the app starts, and that focus would open the search
+    // over the map. Focus that comes in from outside, not asked for by a tap or a requester, rests in the empty place instead.
     Box(
-        if (state.aboutOpen) {
-            Modifier.clearAndSetSemantics {}.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup()
-        } else {
-            Modifier
-        }
+        Modifier.then(if (state.aboutOpen) Modifier.clearAndSetSemantics {} else Modifier)
+            .focusProperties {
+                onEnter = {
+                    when {
+                        state.aboutOpen -> cancelFocusChange()
+                        requestedFocusDirection != FocusDirection.Enter -> resting.requestFocus()
+                    }
+                }
+            }
+            .focusGroup()
     ) {
         // From 600 dp on, the column stands beside the map, which keeps the full height.
         if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)

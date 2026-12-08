@@ -69,7 +69,12 @@ Limits every design must respect:
 - Sources and licences (OpenStreetMap, OpenMapTiles, DELFI, gtfs.de and others) stay visible.
 - Android 8 and later (API 26). Interface in German only, times in local time Europe/Berlin.
 
-Fixed interface terms: „Wohin?“, Fahrrad, ÖPNV, Auto, „Los“, „Gespeichert“, Favoriten, letzte Ziele, „Nur Nahverkehr“, Bike & Ride, Leihrad, „Früher“/„Später“, „Verlauf“, „Neu berechnen“, „Zur Position“.
+Fixed interface terms:
+
+- Modes and guidance: „Wohin?“, „Bahn“, „Rad“, „Auto“, „Begleiten“, „Beenden“, „Ton“, „Schritte“, „Andere Verbindungen“, „Zur Position“.
+- Lists and options: „Favorit“, „Zuletzt“, „Nur Nahverkehr“, „Früher“/„Später“, „Mit Rad“, „Leihrad“, „Hinweise“.
+- States: „reicht“, „knapp“, „fällt aus“, „‹Linie› schaffst du nicht“, „Stattdessen“, „‹Linie› nehmen“, „Andere“, „ohne Live-Daten“, „ohne Verkehrslage“.
+- Delays in words: „5 Min. später“, „10:29 statt 10:24“; never „+5 Min.“.
 
 Not decided yet:
 

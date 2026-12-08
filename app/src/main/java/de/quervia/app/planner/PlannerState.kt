@@ -160,7 +160,7 @@ internal sealed interface LocationAction {
 internal enum class Grant { LOCATION, NOTIFICATIONS }
 
 /** What back does, see [PlannerState.back]. */
-internal enum class PlannerBack { CLOSE_TRIP, CLOSE_PLACE, CLOSE_SEARCH, STOP_EDITING, CLOSE_ROUTE }
+internal enum class PlannerBack { CLOSE_ABOUT, CLOSE_TRIP, CLOSE_PLACE, CLOSE_SEARCH, STOP_EDITING, CLOSE_ROUTE }
 
 internal data class PlannerState(
     val start: Endpoint? = null,
@@ -211,6 +211,8 @@ internal data class PlannerState(
     val roughStart: Boolean = false,
     /** The search as a list over the screen: opened by a field, kept while hits are shown, closed by back or by a choice. */
     val searchOpen: Boolean = false,
+    /** The page about Quervia lies over the planning, which stays as it was below it. */
+    val aboutOpen: Boolean = false,
     /** Start and destination as fields, opened from the header; a new start or destination closes them again. */
     val editing: Boolean = false,
     /** Location is granted, precise or approximate: the own position is followed while the app is in front. */
@@ -308,6 +310,7 @@ internal data class PlannerState(
      * from, the search closes, the fields return to the header, the route closes. Null: back leaves the app.
      */
     val back: PlannerBack? get() = when {
+        aboutOpen -> PlannerBack.CLOSE_ABOUT
         view == PlannerView.TRIP -> PlannerBack.CLOSE_TRIP
         view == PlannerView.PLACE -> PlannerBack.CLOSE_PLACE
         view == PlannerView.SEARCH -> PlannerBack.CLOSE_SEARCH

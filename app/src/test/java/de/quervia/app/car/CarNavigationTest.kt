@@ -16,7 +16,9 @@ import androidx.car.app.navigation.model.RoutingInfo
 import androidx.car.app.testing.TestCarContext
 import androidx.car.app.testing.navigation.TestNavigationManager
 import androidx.test.core.app.ApplicationProvider
+import de.quervia.app.data.AvoidedClosure
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Incidents
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
@@ -347,6 +349,23 @@ class CarNavigationTest {
         assertEquals("14 Min. · Ankunft ca. 12:13", jammedTitle.toString())
         assertEquals(840L, jammedTitle.getSpans(0, jammedTitle.length, DurationSpan::class.java).single().durationSeconds)
         assertEquals("Mit 12 Min. Stau auf der A 3", jammed.texts[1].toString())
+
+        // A route planned around a closure says so on the same line.
+        val around = RoutePreviewCarScreen.routeRow(
+            CarPlan.Ready(
+                Endpoint(start, "Dom"),
+                BicycleRoute(
+                    listOf(start, start),
+                    1_446.0,
+                    108.6,
+                    emptyList(),
+                    listOf(Jam(100.0, 900.0, 720.0, "A 3", standing = true)),
+                    incidents = Incidents(emptyList(), listOf(AvoidedClosure("A 4", "A4 gesperrt")))
+                )
+            ),
+            noon
+        )
+        assertEquals("Umfährt Vollsperrung auf der A 4 · Mit 12 Min. Stau auf der A 3", around.texts[1].toString())
     }
 
     @Test fun distancesUseTheSameStepsAsOnThePhone() {

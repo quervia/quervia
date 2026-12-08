@@ -1,0 +1,866 @@
+{
+ "request": {
+  "path": "/route",
+  "params": [
+   [
+    "point",
+    "50.9413,6.9583"
+   ],
+   [
+    "point",
+    "50.928,6.937"
+   ],
+   [
+    "profile",
+    "bike"
+   ],
+   [
+    "locale",
+    "de"
+   ],
+   [
+    "instructions",
+    "true"
+   ],
+   [
+    "points_encoded",
+    "false"
+   ],
+   [
+    "details",
+    "road_class"
+   ],
+   [
+    "details",
+    "car_access"
+   ]
+  ]
+ },
+ "status": 200,
+ "ms": 57,
+ "body": {
+  "hints": {
+   "visited_nodes.sum": 154,
+   "visited_nodes.average": 154.0
+  },
+  "info": {
+   "copyrights": [
+    "GraphHopper",
+    "OpenStreetMap contributors"
+   ],
+   "took": 3,
+   "road_data_timestamp": "2026-11-24T21:21:23Z"
+  },
+  "paths": [
+   {
+    "distance": 2933.095,
+    "weight": 565.877468,
+    "time": 668563,
+    "transfers": 0,
+    "legs": [],
+    "points_encoded": false,
+    "bbox": [
+     6.936314,
+     50.928124,
+     6.958357,
+     50.941795
+    ],
+    "points": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       6.958356,
+       50.94166
+      ],
+      [
+       6.958357,
+       50.941795
+      ],
+      [
+       6.957918,
+       50.941748
+      ],
+      [
+       6.95777,
+       50.941679
+      ],
+      [
+       6.956767,
+       50.94157
+      ],
+      [
+       6.956768,
+       50.941294
+      ],
+      [
+       6.95649,
+       50.941301
+      ],
+      [
+       6.956466,
+       50.941302
+      ],
+      [
+       6.956311,
+       50.941342
+      ],
+      [
+       6.956273,
+       50.941344
+      ],
+      [
+       6.956291,
+       50.941419
+      ],
+      [
+       6.956303,
+       50.941629
+      ],
+      [
+       6.956295,
+       50.941715
+      ],
+      [
+       6.955707,
+       50.94172
+      ],
+      [
+       6.955597,
+       50.941713
+      ],
+      [
+       6.954056,
+       50.941573
+      ],
+      [
+       6.953874,
+       50.941576
+      ],
+      [
+       6.953098,
+       50.941549
+      ],
+      [
+       6.952795,
+       50.941539
+      ],
+      [
+       6.952709,
+       50.941536
+      ],
+      [
+       6.950658,
+       50.941493
+      ],
+      [
+       6.949242,
+       50.941353
+      ],
+      [
+       6.948235,
+       50.941226
+      ],
+      [
+       6.947824,
+       50.941163
+      ],
+      [
+       6.947842,
+       50.940908
+      ],
+      [
+       6.947814,
+       50.940115
+      ],
+      [
+       6.94779,
+       50.939761
+      ],
+      [
+       6.947763,
+       50.938853
+      ],
+      [
+       6.947733,
+       50.938502
+      ],
+      [
+       6.947689,
+       50.938283
+      ],
+      [
+       6.947663,
+       50.93771
+      ],
+      [
+       6.947419,
+       50.937711
+      ],
+      [
+       6.94708,
+       50.937759
+      ],
+      [
+       6.945848,
+       50.93797
+      ],
+      [
+       6.945644,
+       50.937971
+      ],
+      [
+       6.945656,
+       50.937536
+      ],
+      [
+       6.9457,
+       50.937212
+      ],
+      [
+       6.945716,
+       50.93698
+      ],
+      [
+       6.945706,
+       50.936846
+      ],
+      [
+       6.945678,
+       50.936733
+      ],
+      [
+       6.945594,
+       50.93668
+      ],
+      [
+       6.945796,
+       50.936554
+      ],
+      [
+       6.945966,
+       50.93653
+      ],
+      [
+       6.946125,
+       50.936472
+      ],
+      [
+       6.946172,
+       50.936447
+      ],
+      [
+       6.946212,
+       50.936401
+      ],
+      [
+       6.946239,
+       50.936318
+      ],
+      [
+       6.945891,
+       50.93598
+      ],
+      [
+       6.945947,
+       50.935944
+      ],
+      [
+       6.945837,
+       50.935789
+      ],
+      [
+       6.945821,
+       50.935424
+      ],
+      [
+       6.945807,
+       50.935321
+      ],
+      [
+       6.945778,
+       50.935251
+      ],
+      [
+       6.945785,
+       50.935195
+      ],
+      [
+       6.945693,
+       50.93523
+      ],
+      [
+       6.945547,
+       50.935243
+      ],
+      [
+       6.944979,
+       50.935223
+      ],
+      [
+       6.945062,
+       50.934265
+      ],
+      [
+       6.945087,
+       50.934097
+      ],
+      [
+       6.944979,
+       50.934048
+      ],
+      [
+       6.945004,
+       50.933622
+      ],
+      [
+       6.944396,
+       50.9336
+      ],
+      [
+       6.94426,
+       50.933601
+      ],
+      [
+       6.944234,
+       50.933609
+      ],
+      [
+       6.944073,
+       50.933508
+      ],
+      [
+       6.944029,
+       50.933471
+      ],
+      [
+       6.943987,
+       50.933334
+      ],
+      [
+       6.943958,
+       50.933287
+      ],
+      [
+       6.943905,
+       50.933258
+      ],
+      [
+       6.942382,
+       50.932979
+      ],
+      [
+       6.942712,
+       50.932271
+      ],
+      [
+       6.942492,
+       50.932128
+      ],
+      [
+       6.941789,
+       50.931726
+      ],
+      [
+       6.940836,
+       50.931201
+      ],
+      [
+       6.940618,
+       50.931075
+      ],
+      [
+       6.940458,
+       50.930991
+      ],
+      [
+       6.939286,
+       50.930308
+      ],
+      [
+       6.939201,
+       50.930258
+      ],
+      [
+       6.936927,
+       50.928939
+      ],
+      [
+       6.936555,
+       50.928731
+      ],
+      [
+       6.936314,
+       50.928584
+      ],
+      [
+       6.936469,
+       50.928458
+      ],
+      [
+       6.937153,
+       50.928124
+      ]
+     ]
+    },
+    "instructions": [
+     {
+      "distance": 15.057,
+      "heading": 0.14,
+      "sign": 0,
+      "interval": [
+       0,
+       1
+      ],
+      "text": "Dem Straßenverlauf folgen",
+      "time": 13551,
+      "street_name": ""
+     },
+     {
+      "distance": 115.372,
+      "sign": -2,
+      "interval": [
+       1,
+       4
+      ],
+      "text": "Links abbiegen auf Domplatte",
+      "time": 34612,
+      "street_name": "Domplatte"
+     },
+     {
+      "distance": 30.734,
+      "sign": -2,
+      "interval": [
+       4,
+       5
+      ],
+      "text": "Links abbiegen auf Domplatte",
+      "time": 9220,
+      "street_name": "Domplatte"
+     },
+     {
+      "distance": 35.531,
+      "sign": 2,
+      "interval": [
+       5,
+       9
+      ],
+      "text": "Rechts abbiegen auf Domplatte",
+      "time": 33519,
+      "street_name": "Domplatte"
+     },
+     {
+      "distance": 41.45,
+      "sign": 2,
+      "interval": [
+       9,
+       12
+      ],
+      "text": "Rechts abbiegen auf Kardinal-Höffner-Platz",
+      "time": 12435,
+      "street_name": "Kardinal-Höffner-Platz"
+     },
+     {
+      "distance": 158.088,
+      "sign": -2,
+      "interval": [
+       12,
+       15
+      ],
+      "text": "Links abbiegen auf Trankgasse",
+      "time": 31618,
+      "street_name": "Trankgasse"
+     },
+     {
+      "distance": 67.17,
+      "sign": 7,
+      "interval": [
+       15,
+       17
+      ],
+      "text": "Rechts halten auf Komödienstraße",
+      "time": 13434,
+      "street_name": "Komödienstraße"
+     },
+     {
+      "distance": 21.263,
+      "sign": 0,
+      "interval": [
+       17,
+       18
+      ],
+      "text": "Dem Straßenverlauf von Komödienstraße folgen",
+      "time": 4252,
+      "street_name": "Komödienstraße"
+     },
+     {
+      "distance": 351.838,
+      "sign": 0,
+      "interval": [
+       18,
+       23
+      ],
+      "text": "Dem Straßenverlauf von Komödienstraße folgen",
+      "time": 70366,
+      "street_name": "Komödienstraße"
+     },
+     {
+      "distance": 384.438,
+      "sign": -2,
+      "interval": [
+       23,
+       30
+      ],
+      "text": "Links abbiegen auf Gregorius-Maurus-Straße",
+      "time": 77869,
+      "street_name": "Gregorius-Maurus-Straße"
+     },
+     {
+      "distance": 145.203,
+      "sign": 2,
+      "interval": [
+       30,
+       34
+      ],
+      "text": "Rechts abbiegen auf Wolfsstraße",
+      "time": 29041,
+      "street_name": "Wolfsstraße"
+     },
+     {
+      "distance": 146.349,
+      "sign": -2,
+      "interval": [
+       34,
+       40
+      ],
+      "text": "Links abbiegen auf Gertrudenstraße",
+      "time": 29270,
+      "street_name": "Gertrudenstraße"
+     },
+     {
+      "distance": 32.135,
+      "sign": -2,
+      "interval": [
+       40,
+       42
+      ],
+      "text": "Links abbiegen auf Apostelnstraße",
+      "time": 6427,
+      "street_name": "Apostelnstraße"
+     },
+     {
+      "distance": 32.411,
+      "sign": 7,
+      "interval": [
+       42,
+       46
+      ],
+      "text": "Rechts halten auf Apostelnstraße",
+      "time": 6483,
+      "street_name": "Apostelnstraße"
+     },
+     {
+      "street_ref": "L 111",
+      "distance": 44.793,
+      "sign": 1,
+      "interval": [
+       46,
+       47
+      ],
+      "text": "Leicht rechts abbiegen auf Neumarkt",
+      "time": 8958,
+      "street_name": "Neumarkt"
+     },
+     {
+      "distance": 5.578,
+      "sign": -2,
+      "interval": [
+       47,
+       48
+      ],
+      "text": "Links abbiegen",
+      "time": 1116,
+      "street_name": ""
+     },
+     {
+      "distance": 18.931,
+      "sign": 2,
+      "interval": [
+       48,
+       49
+      ],
+      "text": "Rechts abbiegen auf Neumarkt",
+      "time": 3787,
+      "street_name": "Neumarkt"
+     },
+     {
+      "distance": 66.405,
+      "sign": -1,
+      "interval": [
+       49,
+       53
+      ],
+      "text": "Leicht links abbiegen auf Im Laach",
+      "time": 13281,
+      "street_name": "Im Laach"
+     },
+     {
+      "distance": 57.695,
+      "sign": 3,
+      "interval": [
+       53,
+       56
+      ],
+      "text": "Scharf rechts abbiegen auf Im Laach",
+      "time": 11539,
+      "street_name": "Im Laach"
+     },
+     {
+      "distance": 125.4,
+      "sign": -2,
+      "interval": [
+       56,
+       58
+      ],
+      "text": "Links abbiegen auf Mauritiussteinweg",
+      "time": 25080,
+      "street_name": "Mauritiussteinweg"
+     },
+     {
+      "distance": 56.735,
+      "sign": 2,
+      "interval": [
+       58,
+       60
+      ],
+      "text": "Rechts abbiegen",
+      "time": 17020,
+      "street_name": ""
+     },
+     {
+      "distance": 54.227,
+      "sign": 2,
+      "interval": [
+       60,
+       63
+      ],
+      "text": "Rechts abbiegen auf Mauritiuskirchplatz",
+      "time": 16269,
+      "street_name": "Mauritiuskirchplatz"
+     },
+     {
+      "distance": 158.278,
+      "sign": -2,
+      "interval": [
+       63,
+       69
+      ],
+      "text": "Links abbiegen auf Mauritiuskirchplatz",
+      "time": 38622,
+      "street_name": "Mauritiuskirchplatz"
+     },
+     {
+      "distance": 82.031,
+      "sign": -2,
+      "interval": [
+       69,
+       70
+      ],
+      "text": "Links abbiegen auf Humboldtstraße",
+      "time": 14766,
+      "street_name": "Humboldtstraße"
+     },
+     {
+      "distance": 607.682,
+      "sign": 2,
+      "interval": [
+       70,
+       80
+      ],
+      "text": "Rechts abbiegen auf Jahnstraße",
+      "time": 128410,
+      "street_name": "Jahnstraße"
+     },
+     {
+      "distance": 78.301,
+      "sign": -2,
+      "interval": [
+       80,
+       82
+      ],
+      "text": "Links abbiegen auf Moselstraße",
+      "time": 17618,
+      "street_name": "Moselstraße"
+     },
+     {
+      "distance": 0.0,
+      "sign": 4,
+      "last_heading": 127.76385873622229,
+      "interval": [
+       82,
+       82
+      ],
+      "text": "Ziel erreicht",
+      "time": 0,
+      "street_name": ""
+     }
+    ],
+    "details": {
+     "road_class": [
+      [
+       0,
+       6,
+       "pedestrian"
+      ],
+      [
+       6,
+       7,
+       "steps"
+      ],
+      [
+       7,
+       12,
+       "pedestrian"
+      ],
+      [
+       12,
+       19,
+       "residential"
+      ],
+      [
+       19,
+       23,
+       "tertiary"
+      ],
+      [
+       23,
+       46,
+       "residential"
+      ],
+      [
+       46,
+       47,
+       "secondary"
+      ],
+      [
+       47,
+       48,
+       "path"
+      ],
+      [
+       48,
+       49,
+       "secondary"
+      ],
+      [
+       49,
+       58,
+       "residential"
+      ],
+      [
+       58,
+       60,
+       "footway"
+      ],
+      [
+       60,
+       63,
+       "pedestrian"
+      ],
+      [
+       63,
+       73,
+       "residential"
+      ],
+      [
+       73,
+       77,
+       "tertiary"
+      ],
+      [
+       77,
+       82,
+       "unclassified"
+      ]
+     ],
+     "car_access": [
+      [
+       0,
+       12,
+       false
+      ],
+      [
+       12,
+       23,
+       true
+      ],
+      [
+       23,
+       27,
+       false
+      ],
+      [
+       27,
+       47,
+       true
+      ],
+      [
+       47,
+       48,
+       false
+      ],
+      [
+       48,
+       58,
+       true
+      ],
+      [
+       58,
+       63,
+       false
+      ],
+      [
+       63,
+       72,
+       true
+      ],
+      [
+       72,
+       73,
+       false
+      ],
+      [
+       73,
+       74,
+       true
+      ],
+      [
+       74,
+       76,
+       false
+      ],
+      [
+       76,
+       82,
+       true
+      ]
+     ]
+    },
+    "ascend": 0.0,
+    "descend": 0.0,
+    "snapped_waypoints": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       6.958356,
+       50.94166
+      ],
+      [
+       6.937153,
+       50.928124
+      ]
+     ]
+    }
+   }
+  ]
+ }
+}

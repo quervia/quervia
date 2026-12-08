@@ -17,7 +17,9 @@ WALDBROEL = {"lat": 50.877, "lon": 7.614}
 BONN_HBF_BUS = {"lat": 50.731853, "lon": 7.099997}
 
 
-class DeparturesTest(GatewayTestCase):
+class StopTestCase(GatewayTestCase):
+    """MOTIS answers as recorded, by path."""
+
     def setUp(self):
         super().setUp()
         self.manifest = {"transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "planningAreas": {"transit": "Deutschland"}}
@@ -37,6 +39,8 @@ class DeparturesTest(GatewayTestCase):
     def times_asked(self):
         return [params for path, params in self.motis_requests if path == "/api/v6/stoptimes"]
 
+
+class DeparturesTest(StopTestCase):
     def test_a_station_with_several_platforms_is_one_stop_with_its_trains_from_both_timetables(self):
         self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
         status, answer = self.departures({"point": KOELN_HBF, "name": "Köln Hauptbahnhof", "limit": 3})
@@ -188,3 +192,58 @@ class LineOrderTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def feature(lon, lat, **properties):
+    return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": properties}
+
+
+class StopsInSearchTest(StopTestCase):
+    """A stop among the search hits carries its lines, and a place names the nearest stop with its lines (/search, /place)."""
+
+    def test_a_stop_hit_carries_its_lines_and_other_hits_stay_as_they_were(self):
+        self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
+        self.search_answer = {
+            "features": [
+                feature(KOELN_HBF["lon"], KOELN_HBF["lat"], name="Köln Hauptbahnhof", osm_key="railway", osm_value="station", city="Köln"),
+                feature(6.9583, 50.9413, name="Domplatte", osm_key="place", osm_value="square", city="Köln"),
+            ]
+        }
+        status, body = self.post({"query": "Köln Hbf"}, "/search")
+        self.assertEqual(200, status)
+        station, square = body["places"]
+        self.assertIn({"line": "RE1", "mode": "RAIL", "service": "REGIONAL", "color": "#c00000", "textColor": "#ffffff"}, station["lines"])
+        self.assertNotIn("lines", square)
+        # Only the stop was looked up, as planned (no realtime), and only the public place's own point went to the timetable.
+        (asked,) = self.times_asked()
+        self.assertEqual("OFF", asked["realtimeMode"])
+        self.assertEqual(1, len([path for path, _ in self.motis_requests if path == "/api/v6/map/stops"]))
+
+    def test_without_an_answer_of_the_timetable_the_search_still_answers(self):
+        self.search_answer = {
+            "features": [feature(KOELN_HBF["lon"], KOELN_HBF["lat"], name="Köln Hauptbahnhof", osm_key="railway", osm_value="station")]
+        }
+        status, body = self.post({"query": "Köln Hbf"}, "/search")
+        self.assertEqual(200, status)
+        self.assertEqual("Köln Hauptbahnhof", body["places"][0]["name"])
+        self.assertNotIn("lines", body["places"][0])
+
+    def test_a_place_names_its_nearest_stop_with_lines(self):
+        self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
+        # The Dom's square, about 150 m from the station's stops.
+        square = {"lat": 50.9418, "lon": 6.9578}
+        self.search_answer = {"features": [feature(square["lon"], square["lat"], name="Domplatte", osm_key="place", osm_value="square")]}
+        status, body = self.post({"name": "Domplatte", "point": square}, "/place")
+        self.assertEqual(200, status)
+        stop = body["place"]["nearestStop"]
+        self.assertEqual("Köln Dom/Hbf", stop["name"])
+        self.assertLess(stop["meters"], 400)
+        self.assertIn("RE1", [line["line"] for line in stop["lines"]])
+
+    def test_a_place_far_from_any_stop_names_none(self):
+        self.answers["/api/v6/map/stops"] = (200, [])
+        square = {"lat": 50.9418, "lon": 6.9578}
+        self.search_answer = {"features": [feature(square["lon"], square["lat"], name="Domplatte", osm_key="place", osm_value="square")]}
+        status, body = self.post({"name": "Domplatte", "point": square}, "/place")
+        self.assertEqual(200, status)
+        self.assertNotIn("nearestStop", body["place"])

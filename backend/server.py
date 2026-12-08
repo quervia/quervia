@@ -532,6 +532,52 @@ def search(index: Photon, text: str, near: Location | None = None) -> list[JSON]
     return distinct(([landmark] if landmark else []) + places, 500)[:8]
 
 
+# The kinds of OSM place that are stops: a search hit of these kinds carries the lines that leave there.
+STOP_KINDS = {
+    ("highway", "bus_stop"),
+    ("railway", "station"),
+    ("railway", "halt"),
+    ("railway", "tram_stop"),
+    ("public_transport", "station"),
+    ("public_transport", "stop_position"),
+    ("public_transport", "platform"),
+    ("amenity", "bus_station"),
+}
+# At most this many stop hits of one search are asked for their lines, two short requests to MOTIS each.
+STOP_HITS_WITH_LINES = 4
+
+
+def with_stop_lines(services: Services, release: Release | None, places: list[JSON]) -> list[JSON]:
+    """The hits that are stops with the lines that leave there in the next hours ("lines"). The search never fails for them: a
+    stop the timetable does not know, or a timetable that cannot answer, leaves the hit as it was."""
+    if release is None or not release.transit:
+        return places
+    asked = 0
+    for hit in places:
+        if (hit.get("category"), hit.get("type")) not in STOP_KINDS or asked >= STOP_HITS_WITH_LINES:
+            continue
+        asked += 1
+        try:
+            lines = services.transit.lines_at({"lat": hit["lat"], "lon": hit["lon"]}, hit["name"])
+        except Exception:
+            continue
+        if lines:
+            hit["lines"] = lines
+    return places
+
+
+def with_nearest_stop(services: Services, release: Release | None, found: JSON | None) -> JSON | None:
+    """A place with the nearest stop within about ten minutes on foot ("nearestStop"); without one, or without an answer of
+    the timetable, the place as it was."""
+    if found is None or release is None or not release.transit:
+        return found
+    try:
+        stop = services.transit.nearest_stop({"lat": found["lat"], "lon": found["lon"]})
+    except Exception:
+        return found
+    return {**found, "nearestStop": stop} if stop else found
+
+
 def place_at(index: Photon, name: str, near: Location) -> JSON | None:
     """The search entry of a place tapped on the map: the same name within about 100 m of its symbol, or None.
 
@@ -814,6 +860,13 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 
+    def optional_release(self) -> Release | None:
+        """The active release for what only adds to an answer; the search answers without one."""
+        try:
+            return self.server.release()
+        except Exception:
+            return None
+
     def post_search(self, body: JSON) -> None:
         try:
             text = validated_query(body.get("query"))
@@ -822,7 +875,9 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
-            self.respond(200, {"places": search(self.server.services.search, text, near)})
+            services = self.server.services
+            places = with_stop_lines(services, self.optional_release(), search(services.search, text, near))
+            self.respond(200, {"places": places})
         except Exception:
             self.respond(502, {"error": "search_unavailable"})
 
@@ -834,7 +889,9 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
-            self.respond(200, {"place": place_at(self.server.services.search, name, near)})
+            services = self.server.services
+            found = with_nearest_stop(services, self.optional_release(), place_at(services.search, name, near))
+            self.respond(200, {"place": found})
         except Exception:
             self.respond(502, {"error": "search_unavailable"})
 

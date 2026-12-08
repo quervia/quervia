@@ -108,7 +108,9 @@ internal class PlannerViewModel(
         setEndpoint(current.selection, Endpoint(point), current.copy(search = null, placeView = null))
     }
 
-    fun showMapPlace(name: String, point: MapPoint) = placeLookup.showMapPlace(name, point)
+    fun showMapPlace(name: String, point: MapPoint, stop: Boolean = false) = placeLookup.showMapPlace(name, point, stop)
+
+    fun loadDepartures() = placeLookup.loadDepartures()
 
     fun usePlace() = placeLookup.usePlace()
 

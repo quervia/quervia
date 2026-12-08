@@ -18,6 +18,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import de.quervia.app.data.MapPoint
+import de.quervia.app.map.LocalStopTap
 import de.quervia.app.map.RouteMap
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
@@ -290,24 +292,30 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val state = planner.state
     val model = planner.model
     val cover = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
-    RouteMap(
-        style,
-        state,
-        planner.released(model::place),
-        Modifier.fillMaxSize().testTag("map"),
-        onCenter = model::mapMoved,
-        cover = cover,
-        onRecentered = model::recentered,
-        onPlace = { name, point ->
-            planner.releaseFocus()
-            model.showMapPlace(name, point)
-        },
-        placeCover = state.placeView?.let { frame.placeCover(cover, beside = beside != null) },
-        onTouched = model::mapTouched,
-        strip = strip,
-        trip = state.trip != null,
-        frameKey = beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0
-    )
+    val stopTap: (String, MapPoint) -> Unit = { name, point ->
+        planner.releaseFocus()
+        model.showMapPlace(name, point, stop = true)
+    }
+    CompositionLocalProvider(LocalStopTap provides stopTap) {
+        RouteMap(
+            style,
+            state,
+            planner.released(model::place),
+            Modifier.fillMaxSize().testTag("map"),
+            onCenter = model::mapMoved,
+            cover = cover,
+            onRecentered = model::recentered,
+            onPlace = { name, point ->
+                planner.releaseFocus()
+                model.showMapPlace(name, point)
+            },
+            placeCover = state.placeView?.let { frame.placeCover(cover, beside = beside != null) },
+            onTouched = model::mapTouched,
+            strip = strip,
+            trip = state.trip != null,
+            frameKey = beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0
+        )
+    }
 }
 
 @Composable

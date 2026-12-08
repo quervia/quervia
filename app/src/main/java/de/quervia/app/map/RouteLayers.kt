@@ -90,11 +90,8 @@ private fun widthBy(widths: Map<RouteLook, Float>): Expression = Expression.matc
     *widths.flatMap { (look, width) -> listOf(Expression.stop(look.name, width)) }.toTypedArray()
 )
 
-private fun lookIs(vararg looks: RouteLook) = Expression.match(
-    Expression.get(LOOK),
-    Expression.literal(false),
-    Expression.stop(Expression.literal(looks.map { it.name }.toTypedArray()), true)
-)
+// A plain comparison: a "match" whose label is a literal array is no valid filter, and MapLibre then draws every feature.
+private fun lookIs(look: RouteLook) = Expression.eq(Expression.get(LOOK), look.name)
 
 /**
  * The route's layers, all below the map's names ([underNames]): the halo of every stretch, the lines, the car route's core and the

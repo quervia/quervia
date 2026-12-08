@@ -183,6 +183,8 @@ internal data class NavigationProgress(
     val jam: JamAhead? = null,
     /** The next jam not yet reached, also while inside another one. */
     val nextJam: JamAhead? = null,
+    /** The steps after [next], each with how far after [next] it comes, however far: the row below the head and across the rows below. */
+    val upcoming: List<Pair<RouteStep, Double>> = emptyList(),
     /** The next closure, roadworks or accident not yet passed, and how far ahead it begins (0 inside it). */
     val incident: IncidentAhead? = null,
     /** The next one not yet reached, also while inside another one. */
@@ -246,6 +248,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
             jam = jams.firstOrNull()?.let(::ahead),
             nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
+            upcoming = steps.drop(index + 1).map { it.first to it.second - at },
             incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.let(::ahead),
             nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead)
         ).also { progress = it }
@@ -313,5 +316,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
         internal const val OFF_ROUTE = 40.0
         private const val PASSED = 5.0
         private const val ARRIVED = 25.0
+
+        /** Steps after the next kept for the rows: the one after it upright, a few more across. */
     }
 }

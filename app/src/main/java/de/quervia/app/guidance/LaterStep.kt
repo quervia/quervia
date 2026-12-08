@@ -1,0 +1,82 @@
+package de.quervia.app.guidance
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
+import de.quervia.app.transit.clock
+import de.quervia.app.transit.minutes
+import de.quervia.app.transit.ownState
+import de.quervia.app.ui.Quervia
+import java.time.Duration
+
+/** A row of "Danach" across: when, the ride's pill where it is one, and what happens ("2 Halte bis Barbarossaplatz"). */
+internal data class LaterStep(val time: String, val ride: TransitLeg?, val text: String)
+
+/**
+ * The steps of the trip after the one shown at the top, at most [MAX_LATER] and the destination last: rides with their direction
+ * at boarding, walks with their minutes. [from] is the first leg after what the strip or the head already show.
+ */
+internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, from: Int): List<LaterStep> {
+    val legs = connection.legs
+    val steps = (from until legs.size).mapNotNull { index ->
+        val leg = legs[index]
+        val departure = times.getOrNull(index)?.departure ?: leg.departure
+        val arrival = times.getOrNull(index)?.arrival ?: leg.arrival
+        when {
+            !leg.onStreet -> LaterStep(
+                clock(departure),
+                leg,
+                listOfNotNull(
+                    leg.headsign?.let { "Richtung $it" },
+                    "${leg.stops.size + 1}${NBSP}Halte bis ${leg.to?.name ?: "Ausstieg"} · an ${clock(arrival)}"
+                ).joinToString(DOT)
+            )
+            index == legs.lastIndex -> null
+            leg.meters < 1.0 -> null
+            else -> LaterStep(
+                clock(departure),
+                null,
+                "Zu Fuß zu ${legs.getOrNull(index + 1)?.from?.name ?: leg.to?.name ?: "Haltestelle"} · " +
+                    minutes(Duration.between(leg.departure, leg.arrival).seconds)
+            )
+        }
+    }
+    val end = legs.lastOrNull()?.let { last ->
+        val arrival = times.getOrNull(legs.lastIndex)?.arrival ?: last.arrival
+        LaterStep(clock(arrival), null, listOfNotNull(last.to?.name, "dein Ziel").joinToString(" · "))
+    }
+    return steps.take(MAX_LATER - 1) + listOfNotNull(end)
+}
+
+internal const val MAX_LATER = 4
+
+/** "Danach" across: the steps after the top as rows of time, pill and text; each row whole. */
+@Composable
+internal fun LaterRows(steps: List<LaterStep>) {
+    if (steps.isEmpty()) return
+    GuidanceRow { Text("Danach", style = Quervia.type.note, color = Quervia.colors.muted) }
+    steps.forEach { step ->
+        GuidanceRow(Modifier.testTag("laterStep").semantics(mergeDescendants = true) {}) {
+            Text(step.time, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            step.ride?.let { RidePill(it, it.ownState()) }
+            Text(step.text, style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** The first leg "Danach" starts with: after what the head and the strip already show. Null at the destination. */
+internal fun TransitStage.laterFrom(connection: TransitConnection): Int? {
+    val legs = connection.legs
+    fun nextRide(after: Int) = (after + 1 until legs.size).firstOrNull { !legs[it].onStreet }
+    return when (this) {
+        is TransitStage.Walk -> leg + 1
+        is TransitStage.Wait -> leg
+        is TransitStage.Ride -> if (getOffNext) nextRide(leg)?.let { it + 1 } ?: (leg + 1) else leg + 1
+        TransitStage.Arrived -> null
+    }
+}

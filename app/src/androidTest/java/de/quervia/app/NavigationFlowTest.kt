@@ -173,14 +173,16 @@ class NavigationFlowTest {
             compose.onNodeWithTag("startNavigation").performClick()
 
             compose.onNodeWithTag("maneuverText").assertTextEquals("Warte auf Standort …")
-            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 4 Min. · 800 m")
+            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 800 m")
             compose.onNodeWithTag("startField").assertDoesNotExist()
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             waitForText("maneuverText", "Rechts abbiegen auf Venloer Straße")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("400 m")
-            compose.onNodeWithTag("thenManeuver").assertTextContains("nach 60 m", substring = true)
-            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 3 Min. · 700 m")
+            compose.onNodeWithTag("thenManeuver").assertTextContains("in 60 m", substring = true)
+            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 700 m")
+            // The same three controls as on a connection, reached by their words.
+            listOf("Beenden", "Ton", "Schritte").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.9341), 6f, false))
             waitForText("maneuverText", "Ziel erreicht")
@@ -499,8 +501,8 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(Announcement("Navigation gestartet. In 400 Metern rechts abbiegen auf Venloer Straße.", null) to true, said[0])
 
-            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ansagen stummschalten").performClick()
-            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ansagen einschalten")
+            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ton, Ansagen stummschalten").performClick()
+            compose.onNodeWithTag("muteNavigation").assertContentDescriptionEquals("Ton, Ansagen einschalten")
             assertEquals(
                 true,
                 application.getSharedPreferences("navigation", android.content.Context.MODE_PRIVATE).getBoolean("muted", false)

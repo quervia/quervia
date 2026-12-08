@@ -54,6 +54,7 @@ internal object Glyphs {
     // A circle with an i: the place view from the header of the column, and the page about Quervia.
     val Info = stroke("info", circle(12f, 12f, 9f) + "M12 11v6M12 7.5v.01")
     val Check = stroke("check", "M5 12l5 5 9-10")
+    val Alert = stroke("alert", "M12 3l10 18H2zM12 10v5M12 18v.01")
     val Go = fill("go", "M12 2l7 19-7-4-7 4z")
     val Settings =
         stroke("settings", circle(12f, 12f, 3f) + "M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1")

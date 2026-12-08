@@ -51,7 +51,8 @@ class GuidanceViewTest {
             b,
             0.0
         ),
-        metersToNext, then, thenAfter, remaining, remaining / 4, arrived
+        metersToNext, then, thenAfter, remaining, remaining / 4, arrived,
+        upcoming = listOfNotNull(then?.let { it to thenAfter!! })
     )
 
     private fun view(navigation: Navigation, now: Instant, muted: Boolean = false, notificationsOff: Boolean = false) =
@@ -62,7 +63,7 @@ class GuidanceViewTest {
         assertEquals(GuidanceTop.Waiting, waiting.head)
         // Before the first position the planned route's time counts.
         assertEquals("12:10", waiting.foot.arrivalText)
-        assertEquals("noch 10 Min. · 2,0 km", waiting.foot.remaining)
+        assertEquals("noch 2,0 km", waiting.foot.remaining)
 
         val riding =
             view(
@@ -70,13 +71,13 @@ class GuidanceViewTest {
                 at(12, 0)
             )
         assertEquals(GuidanceTop.Step("400 m", Turn.RIGHT, "Rechts abbiegen auf Venloer Straße"), riding.head)
-        assertEquals("nach 80 m", riding.then!!.after)
+        assertEquals("in 80 m", riding.then.single().after)
+        assertEquals("links abbiegen auf Gürtel", riding.then.single().text)
         // 1.2 km at 4 m/s: five minutes from the guidance's clock, not from the device's.
         assertEquals("12:05", riding.foot.arrivalText)
         assertEquals("Ankunft ca. 12:05", riding.foot.arrivalSpoken)
         assertEquals("400 m · Rechts abbiegen auf Venloer Straße" to "Ankunft ca. 12:05 · 1,2 km bis Venloer Straße", riding.notification)
         assertEquals("400 m", riding.chip)
-        assertFalse(riding.foot.timeline)
         assertFalse(riding.foot.replan)
         assertEquals("Beenden", riding.foot.finish)
         assertNull(riding.message)
@@ -92,7 +93,7 @@ class GuidanceViewTest {
                 notificationsOff = true
             )
         assertEquals(GuidanceTop.Arrived("Venloer Straße", Turn.RIGHT), arrived.head)
-        assertNull(arrived.then)
+        assertTrue(arrived.then.isEmpty())
         assertEquals("angekommen", arrived.foot.remaining)
         assertEquals("Fertig", arrived.foot.finish)
         assertEquals("Ziel erreicht" to "Venloer Straße", arrived.notification)
@@ -130,7 +131,6 @@ class GuidanceViewTest {
         assertEquals("4 Min.", waiting.chip)
         assertEquals("17:49", waiting.foot.arrivalText)
         assertEquals("noch 50 Min.", waiting.foot.remaining)
-        assertTrue(waiting.foot.timeline)
         assertTrue(waiting.foot.replan)
         assertTrue(waiting.foot.replanEnabled)
     }

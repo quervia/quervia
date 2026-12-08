@@ -37,6 +37,12 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** The stops in the vehicle, across one below the other within [rows]. */
     var stops by mutableIntStateOf(0)
 
+    /** Across, the steps after the stage ("Danach") as shown within [rows]; 0 where they gave way to the stops. */
+    var later by mutableIntStateOf(0)
+
+    /** Across, the departure strip's second line as shown within [rows]; 0 where it gave way to the stops and the rest. */
+    var detail by mutableIntStateOf(0)
+
     /** The first row, the departure or what comes then: across it gives way whole or stands whole. */
     var firstRow by mutableIntStateOf(0)
 

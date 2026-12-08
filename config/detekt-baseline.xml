@@ -127,7 +127,6 @@
     <ID>ReturnCount:TransitGuide.kt$TransitGuide$private fun missed(i: Int, now: Instant): Boolean</ID>
     <ID>ReturnCount:TransitGuide.kt$TransitGuide$private fun problem(now: Instant): TransitProblem?</ID>
     <ID>ReturnCount:TransitGuideTest.kt$TransitGuideTest$private fun train(time: Instant, late: Long): MapPoint</ID>
-    <ID>SpreadOperator:RouteMap.kt$( RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach), *layers.toTypedArray() )</ID>
     <ID>TooManyFunctions:CarMap.kt$CarMap : SurfaceCallbackCarMapControls</ID>
     <ID>TooManyFunctions:CarTrip.kt$de.quervia.app.car.CarTrip.kt</ID>
     <ID>TooManyFunctions:ConnectionRows.kt$de.quervia.app.transit.ConnectionRows.kt</ID>

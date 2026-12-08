@@ -26,6 +26,7 @@ import de.quervia.app.about.AboutScreen
 import de.quervia.app.place.DestinationPlaceLine
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceSheet
+import de.quervia.app.place.StopActions
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.TripBar
 import de.quervia.app.ui.Glyphs
@@ -296,7 +297,8 @@ internal fun PlannerPlace(planner: Planner, view: PlaceView, column: Boolean, mo
         use = planner.released(model::usePlace),
         toggleFavorite = model::togglePlaceFavorite,
         column = column,
-        modifier = modifier
+        modifier = modifier,
+        stop = StopActions(model::loadDepartures) { model.now().toInstant() }
     )
 }
 

@@ -18,7 +18,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import de.quervia.app.data.MapPoint
 import de.quervia.app.map.LocalMapReady
+import de.quervia.app.map.LocalStopTap
 import de.quervia.app.map.RouteMap
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
@@ -300,8 +302,12 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
         if (room != null) free.copy(left = room) else free
     }
     var main by remember { mutableStateOf<MapLibreMap?>(null) }
+    val stopTap: (String, MapPoint) -> Unit = { name, point ->
+        planner.releaseFocus()
+        model.showMapPlace(name, point, stop = true)
+    }
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalMapReady provides { main = it }) {
+        CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap) {
             RouteMap(
                 style,
                 state,

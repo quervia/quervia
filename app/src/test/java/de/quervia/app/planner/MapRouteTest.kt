@@ -164,6 +164,24 @@ class MapRouteTest {
         assertTrue(planned.pills[1].atStop)
     }
 
+    @Test fun `a ride called off live carries the cancelled pill, though its timetable leg is not cancelled`() {
+        val route = connection.mapRoute(
+            progress(
+                TransitStage.Walk(0, null, tram, tram.departure),
+                TransitProblem("Stadtbahn 16 fällt aus.", true, 1, cancelled = true)
+            ),
+            null
+        )
+        assertEquals(RouteLook.CANCELLED, route.legs[1].look)
+        assertEquals(listOf("16" to LineState.CANCELLED), route.pills.map { it.label to it.state })
+        // Out of reach is not called off: no pill on the ride.
+        val missed = connection.mapRoute(
+            progress(TransitStage.Walk(0, null, tram, tram.departure), TransitProblem("Die 16 schaffst du nicht.", true, 1)),
+            null
+        )
+        assertTrue(missed.pills.isEmpty())
+    }
+
     @Test fun `ridden and cancelled are grey, an offer lighter than the ride, bike and car in ink`() {
         listOf(false, true).forEach { dark ->
             val colors = paletteFor(dark)

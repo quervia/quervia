@@ -1,0 +1,109 @@
+name: Bug
+description: Something in the app, Android Auto, the website or the service does not work as it should.
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. English or German are both fine.
+
+        This repository is public. Please leave out your home address, places or routes from your own trips and anything personal. For a route, use public places nearby (a station, a square, a well-known building) that show the same problem.
+
+        Security problems never go here, see [SECURITY.md](https://github.com/quervia/quervia/blob/main/SECURITY.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - Android app
+        - Android Auto
+        - Website quervia.de
+        - Service (search, routes, timetable, real time, map tiles)
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, step by step. For a route or a search, the start, destination, mode (Bahn, Rad, Auto) and the date and time you asked for.
+      placeholder: |
+        1. Search „Köln Hbf“, pick the first suggestion
+        2. Field „Bahn“, time „Ab 08:15“ on Monday 7 Dec
+        3. Open the second connection
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What should have happened.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead. Texts on screen in „…“ exactly as shown; error messages and logs as a code block.
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often
+      options:
+        - Every time
+        - Sometimes
+        - Once so far
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and device
+      description: App version (page „Über Quervia“), Android version and device or emulator; for the website the browser.
+      placeholder: "0.3.0, Android 16, Pixel 8 / emulator API 35 / Firefox 133"
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or logs
+      description: Drag images in here. Please crop or cover your own position on the map.
+  - type: markdown
+    attributes:
+      value: |
+        ---
+        The fields below are optional for reporters. Maintainers and agents fill them before the issue is labelled `ready-for-agent`.
+  - type: textarea
+    id: cause
+    attributes:
+      label: Likely cause
+      description: Files, functions or data involved, and how sure that is (confirmed by a test or log, or only from reading the code).
+  - type: dropdown
+    id: flows
+    attributes:
+      label: Affected flows
+      description: Flow keys from docs/feature-map.md; the agent runs `.claude/verify.sh --device <flow>` for each.
+      multiple: true
+      options:
+        - suche
+        - fahrrad
+        - oepnv
+        - oepnv-begleiten
+        - navigation
+        - eigene-dienste
+        - position
+        - fehler
+        - ziele
+        - barrierefreiheit
+        - routenlink
+        - weltkarte
+        - regional
+        - Website
+        - Server / data release
+        - None of these
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: "When the bug counts as fixed, as checkboxes (`- [ ] …`). If left empty: a test that checks what the user sees or what reaches the server fails without the fix and passes with it."

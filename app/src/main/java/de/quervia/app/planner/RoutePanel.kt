@@ -177,7 +177,8 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
         }
         if (beside) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                fromText(shown, Modifier) {}
+                // Should the measure above be off by a few pixels, the start gives way and the state stays whole.
+                fromText(shown, Modifier.weight(1f, fill = false)) {}
                 Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }

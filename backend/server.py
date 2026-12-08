@@ -559,10 +559,10 @@ def with_stop_lines(services: Services, release: Release | None, places: list[JS
     if release is None or not release.transit:
         return places
     stops = [hit for hit in places if (hit.get("category"), hit.get("type")) in STOP_KINDS][:STOP_HITS_WITH_LINES]
-    asked = {id(hit): STOP_EXTRAS.submit(services.transit.lines_at, {"lat": hit["lat"], "lon": hit["lon"]}, hit["name"]) for hit in stops}
-    wait(asked.values(), timeout=STOP_EXTRAS_SECONDS)
-    for hit in stops:
-        lines = answer_of(asked[id(hit)])
+    asked = [(hit, STOP_EXTRAS.submit(services.transit.lines_at, {"lat": hit["lat"], "lon": hit["lon"]}, hit["name"])) for hit in stops]
+    wait([future for _, future in asked], timeout=STOP_EXTRAS_SECONDS)
+    for hit, future in asked:
+        lines = answer_of(future)
         if lines:
             hit["lines"] = lines
     return places
@@ -582,8 +582,12 @@ def with_nearest_stop(services: Services, release: Release | None, found: JSON |
 
 
 def answer_of(asked: Future[Any]) -> Any:
-    """What an extra request answered, or None while it still runs or after it failed."""
-    if not asked.done() or asked.exception() is not None:
+    """What an extra request answered, or None while it still runs or after it failed. One not started yet is dropped, so a slow
+    timetable does not pile up requests nobody waits for any more."""
+    if not asked.done():
+        asked.cancel()
+        return None
+    if asked.exception() is not None:
         return None
     return asked.result()
 

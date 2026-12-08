@@ -467,6 +467,30 @@ class NavigationSessionTest {
         }
     }
 
+    @Test fun anotherSearchWhileAReplacementIsOfferedLeavesItOffered() {
+        val dispatcher = StandardTestDispatcher()
+        runTest(dispatcher) {
+            val now = at(17, 0)
+            val rider = ride(dispatcher, { now }, { trips -> trips.map { TripStatus(it.trip == "nv:t2", 0, 0) } }) { listOf(fromHome) }
+            try {
+                rider.fixes.emit(LocationOutcome.Fix(home, 8f, false))
+                runCurrent()
+                val offered = rider.session.state.value!!.replan!!
+                assertTrue(offered.pending)
+                // "Andere Verbindungen" by hand: the search runs and ends, the replacement is still only offered.
+                rider.session.replanTransit()
+                assertTrue(rider.session.state.value!!.replan!!.pending)
+                runCurrent()
+                val after = rider.session.state.value!!.replan!!
+                assertTrue(after.pending)
+                assertEquals(offered.replaced, after.replaced)
+                assertEquals(fromHome, rider.session.state.value!!.connection)
+            } finally {
+                rider.session.stop()
+            }
+        }
+    }
+
     @Test fun inTheTramACancelledConnectionIsReplacedFromTheStopToGetOffAtAndAnotherOptionKeepsTheTramToo() {
         val dispatcher = StandardTestDispatcher()
         runTest(dispatcher) {

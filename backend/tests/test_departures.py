@@ -310,6 +310,42 @@ class StopsInSearchTest(StopTestCase):
         self.assertLess(time.monotonic() - started, 2.0)
         self.assertEqual(5, len([path for path, _ in self.motis_requests if path == "/api/v6/map/stops"]))
 
+    def test_after_a_hanging_timetable_the_next_search_gets_its_lines_again(self):
+        released = threading.Event()
+        self.addCleanup(released.set)
+        hanging = True
+
+        def answer(path, params):
+            if hanging:
+                released.wait(10)
+                return 500, {"error": "late"}
+            return self.answers.get(path, (500, {"error": "unexpected"}))
+
+        self.motis_answer = answer
+        original = server.STOP_EXTRAS_SECONDS
+        server.STOP_EXTRAS_SECONDS = 0.2
+        self.addCleanup(setattr, server, "STOP_EXTRAS_SECONDS", original)
+        stops = [
+            feature(KOELN_HBF["lon"] + index / 1000, KOELN_HBF["lat"], name=f"Halt {index}", osm_key="highway", osm_value="bus_stop")
+            for index in range(4)
+        ]
+        self.search_answer = {"features": stops}
+        # Three searches while typing: more requests than workers, of which only the started ones run on.
+        for _ in range(3):
+            self.assertEqual(200, self.post({"query": "Halt"}, "/search")[0])
+        hanging = False
+        released.set()
+        self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
+        self.search_answer = {
+            "features": [feature(KOELN_HBF["lon"], KOELN_HBF["lat"], name="Köln Hauptbahnhof", osm_key="railway", osm_value="station")]
+        }
+        server.STOP_EXTRAS_SECONDS = 2.0
+        status, body = self.post({"query": "Köln Hbf"}, "/search")
+        self.assertEqual(200, status)
+        self.assertIn("RE1", [line["line"] for line in body["places"][0]["lines"]])
+        # The requests nobody waited for any more were dropped before they reached MOTIS.
+        self.assertLess(len([path for path, _ in self.motis_requests if path == "/api/v6/map/stops"]), 3 * 4 + 1)
+
 
 if __name__ == "__main__":
     unittest.main()

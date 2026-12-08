@@ -409,7 +409,7 @@ class StartScreenTest {
             compose.onNodeWithTag("placeKind").assertTextContains("Haltestelle", substring = true)
             compose.onNodeWithTag("stopLines").assertIsDisplayed().onChildren().assertCountEquals(1)
             val rows = compose.onAllNodesWithTag("departureRow")
-            rows[0].assertTextContains("Bonn", substring = true).assertTextContains("4 Min.", substring = true)
+            rows[0].assertIsDisplayed().assertTextContains("Bonn", substring = true).assertTextContains("4 Min.", substring = true)
             rows[1].assertTextContains("Sürth", substring = true).assertTextContains("fällt aus", substring = true)
             compose.onNodeWithTag("departuresNoLive").assertDoesNotExist()
             val named = asked.single() as StopRef.Named
@@ -460,8 +460,9 @@ class StartScreenTest {
             assertEquals(2, asked.size)
             compose.onNodeWithTag("departureRow").assertDoesNotExist()
             compose.onNodeWithTag("stopLines").assertIsDisplayed()
+            compose.onNodeWithTag("departuresFailed", useUnmergedTree = true).assertIsDisplayed()
             failing.set(false)
-            compose.onNodeWithTag("departuresRetry").assertTextEquals("Erneut versuchen").performClick()
+            compose.onNodeWithTag("departuresRetry").assertIsDisplayed().assertTextEquals("Erneut versuchen").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
             assertEquals(3, asked.size)
         } finally {

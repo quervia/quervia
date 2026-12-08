@@ -98,11 +98,11 @@ internal fun holdNotice(connection: TransitConnection, times: List<LegTimes>, ri
 
 /**
  * The departure strip below the head: pill, countdown as the largest text, the delay in words and the state at the right edge
- * as sign and word; below it [DepartureStrip.detail] and the direction where it fits, where [detail] holds, which goes first
- * where room is short.
+ * as sign and word; below it [DepartureStrip.detail] and the direction where they fit whole in [detailRoom] pixels, which go first
+ * where room is short; [detailHeight] learns the height they take.
  */
 @Composable
-internal fun DepartureStripRow(strip: DepartureStrip, detail: Boolean = true) {
+internal fun DepartureStripRow(strip: DepartureStrip, detailRoom: Int = Int.MAX_VALUE, detailHeight: (Int) -> Unit = {}) {
     GuidanceBlock(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -117,7 +117,7 @@ internal fun DepartureStripRow(strip: DepartureStrip, detail: Boolean = true) {
                 }
                 StripState(strip.tight)
             }
-            if (detail) {
+            WholeOrNothing(detailRoom, detailHeight) {
                 Spacer(Modifier.height(3.dp))
                 // The direction only where it fits beside the rest: a line that holds no more drops it.
                 FlowRow(maxLines = 1, horizontalArrangement = Arrangement.spacedBy(4.dp)) {

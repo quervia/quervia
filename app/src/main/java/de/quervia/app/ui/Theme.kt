@@ -49,7 +49,7 @@ internal data class Palette(
     val transferSurface: Color,
     val walk: Color,
     val banner: Color,
-    /** The outline and slash of a line's pill on a dark head ([banner] or a line colour), where [control] would vanish. */
+    /** The outline and strike of a line's pill on a dark head ([banner] or a line colour), where [control] would vanish. */
     val onBannerOutline: Color
 )
 

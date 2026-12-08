@@ -26,7 +26,7 @@ class LinePillTest {
             assertEquals(0xFFFFFF, look.number.rgb())
             assertNull(look.outline)
             assertFalse(look.dashed)
-            assertNull(look.slash)
+            assertNull(look.strike)
         }
         assertEquals(paletteFor(false).edge, pillLook(yellow, LineState.AHEAD, paletteFor(false)).outline)
         assertNull(pillLook(yellow, LineState.AHEAD, paletteFor(true)).outline)
@@ -88,19 +88,18 @@ class LinePillTest {
             assertEquals(1.5.dp, look.outlineWidth)
             assertFalse(look.dashed)
             assertEquals(palette.muted, look.number)
-            assertNull(look.slash)
+            assertNull(look.strike)
         }
     }
 
-    @Test fun `cancelled is an outline with a slash behind the number and a halo in the ground's colour`() {
+    @Test fun `cancelled is an outline with a strike over the number in the number's colour`() {
         listOf(false, true).forEach { dark ->
             val palette = paletteFor(dark)
             val look = pillLook(tram, LineState.CANCELLED, palette)
             assertNull(look.fill)
             assertEquals(palette.control, look.outline)
             assertEquals(palette.text, look.number)
-            assertEquals(palette.text, look.slash)
-            assertEquals(palette.surface, look.halo)
+            assertEquals(palette.text, look.strike)
         }
     }
 
@@ -111,7 +110,7 @@ class LinePillTest {
             assertNull(look.fill)
             assertEquals(palette.control, look.outline)
             assertEquals(palette.text, look.number)
-            assertNull(look.slash)
+            assertNull(look.strike)
         }
     }
 
@@ -125,9 +124,8 @@ class LinePillTest {
                 assertTrue(contrast(look.outline!!.rgb(), palette.banner.rgb()) >= 3.0)
             }
             val cancelled = pillLook(tram, LineState.CANCELLED, palette, PillGround.BANNER)
-            assertEquals(Color.White, cancelled.slash)
-            assertEquals(palette.banner, cancelled.halo)
-            assertEquals(0xD4007A, pillLook(tram, LineState.CANCELLED, palette, PillGround.LINE).halo!!.rgb())
+            assertEquals(Color.White, cancelled.strike)
+            assertEquals(Color.White, pillLook(tram, LineState.CANCELLED, palette, PillGround.LINE).strike)
         }
     }
 

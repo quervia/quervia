@@ -200,7 +200,7 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    PillFrame(PillLook(colors.line, null, 0.dp, false, colors.text, null, null), Modifier.fillMaxWidth(.6f)) {
+                    PillFrame(PillLook(colors.line, null, 0.dp, false, colors.text, null), Modifier.fillMaxWidth(.6f)) {
                         Text("", style = Quervia.type.lineNumber, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }

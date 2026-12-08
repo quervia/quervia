@@ -3,6 +3,7 @@ package de.quervia.app.guidance
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.EARTH_RADIUS_METERS
 import de.quervia.app.data.FULL_CIRCLE_DEGREES
+import de.quervia.app.data.Incident
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
@@ -183,7 +184,11 @@ internal data class NavigationProgress(
     /** The next jam not yet reached, also while inside another one. */
     val nextJam: JamAhead? = null,
     /** The steps after [next], each with how far after [next] it comes, however far: the row below the head and across the rows below. */
-    val upcoming: List<Pair<RouteStep, Double>> = emptyList()
+    val upcoming: List<Pair<RouteStep, Double>> = emptyList(),
+    /** The next closure, roadworks or accident not yet passed, and how far ahead it begins (0 inside it). */
+    val incident: IncidentAhead? = null,
+    /** The next one not yet reached, also while inside another one. */
+    val nextIncident: IncidentAhead? = null
 )
 
 /**
@@ -243,7 +248,9 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
             jam = jams.firstOrNull()?.let(::ahead),
             nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
-            upcoming = steps.drop(index + 1).take(UPCOMING).map { it.first to it.second - at }
+            upcoming = steps.drop(index + 1).take(UPCOMING).map { it.first to it.second - at },
+            incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.let(::ahead),
+            nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead)
         ).also { progress = it }
     }
 
@@ -252,6 +259,8 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
         jams.sumOf { it.delaySeconds * min(1.0, (it.toMeters - traveled) / (it.toMeters - it.fromMeters)) }
 
     private fun ahead(jam: Jam) = JamAhead(jam, max(0.0, jam.fromMeters - traveled))
+
+    private fun ahead(incident: Incident) = IncidentAhead(incident, max(0.0, incident.fromMeters - traveled))
 
     private data class Hit(val point: Pair<Double, Double>, val along: Double, val distance: Double, val bearing: Double)
 

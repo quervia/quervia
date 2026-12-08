@@ -1,6 +1,9 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.data.AvoidedClosure
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Incident
+import de.quervia.app.data.Incidents
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
@@ -131,6 +134,75 @@ class NavigatorTest {
         assertEquals(60.0, past.remainingSeconds, 2.0)
         assertNull(past.jam)
         assertEquals("Stau in 5,0 km auf der A 59 · +6 Min.", jamLabel(start.jam!!))
+    }
+
+    @Test fun theNextIncidentIsTheFirstNotYetPassedAndAClosureOnTheRouteOutweighsOneAvoided() {
+        val works = Incident(1_000.0, 2_000.0, "A 1", "roadworks", "A1 Baustelle", closed = false)
+        val crash = Incident(4_000.0, 4_100.0, null, "accident", "Unfall", closed = false)
+        val route = BicycleRoute(
+            listOf(MapPoint(50.7, 7.1), MapPoint(50.7 + 6_000 / 111_226.0, 7.1)),
+            6_000.0,
+            300.0,
+            incidents = Incidents(listOf(works, crash), emptyList())
+        )
+        val navigator = Navigator(route)
+        fun at(meters: Double) = LocationOutcome.Fix(MapPoint(50.7 + meters / 111_226.0, 7.1), 5f, false)
+        val start = navigator.update(at(0.0))!!.incident!!
+        assertEquals(works, start.incident)
+        assertEquals("Baustelle in 1,0 km auf der A 1", incidentLabel(start))
+        assertEquals("Baustelle auf der A 1", incidentLabel(navigator.update(at(1_500.0))!!.incident!!))
+        assertEquals("Unfall in 1,5 km", incidentLabel(navigator.update(at(2_500.0))!!.incident!!))
+        assertNull(navigator.update(at(5_000.0))!!.incident)
+
+        val closed = works.copy(closed = true, road = "A 4")
+        assertEquals("Umfährt Vollsperrung auf der A 57", routeClosuresLabel(Incidents(listOf(works), listOf(AvoidedClosure("A 57", "x")))))
+        assertEquals(
+            "Führt durch eine Vollsperrung auf der A 4",
+            routeClosuresLabel(Incidents(listOf(closed), listOf(AvoidedClosure("A 57", "x"))))
+        )
+        assertNull(routeClosuresLabel(Incidents(listOf(works), emptyList())))
+        assertNull(routeClosuresLabel(null))
+    }
+
+    @Test fun aClosureInsideRoadworksIsAnnouncedBeforeTheDriverReachesIt() {
+        val works = Incident(1_000.0, 5_000.0, "A 1", "roadworks", "A1 Baustelle", closed = false)
+        val closed = Incident(3_000.0, 3_500.0, "A 1", "roadClosed", "A1 gesperrt", closed = true)
+        val route = BicycleRoute(
+            listOf(MapPoint(50.7, 7.1), MapPoint(50.7 + 6_000 / 111_226.0, 7.1)),
+            6_000.0,
+            300.0,
+            incidents = Incidents(listOf(works, closed), emptyList())
+        )
+        val navigator = Navigator(route)
+        fun at(meters: Double) = LocationOutcome.Fix(MapPoint(50.7 + meters / 111_226.0, 7.1), 5f, false)
+        val inWorks = navigator.update(at(2_000.0))!!
+        assertEquals("Baustelle auf der A 1", incidentLabel(inWorks.incident!!))
+        assertEquals("Vollsperrung in 1,0 km auf der A 1", incidentLabel(inWorks.nextIncident!!))
+        assertNull(navigator.update(at(3_200.0))!!.nextIncident)
+        assertEquals("the closure ahead is shown over the roadworks", closed, shownIncident(inWorks)!!.incident)
+    }
+
+    @Test fun aClosureBeyondReachDoesNotHideTheReportTheDriverIsIn() {
+        val works = Incident(1_000.0, 5_000.0, "A 1", "roadworks", "A1 Baustelle", closed = false)
+        val far = Incident(30_000.0, 31_000.0, "A 1", "roadClosed", "A1 gesperrt", closed = true)
+        val route = BicycleRoute(
+            listOf(MapPoint(50.7, 7.1), MapPoint(50.7 + 40_000 / 111_226.0, 7.1)),
+            40_000.0,
+            1_800.0,
+            incidents = Incidents(listOf(works, far), emptyList())
+        )
+        val navigator = Navigator(route)
+        fun at(meters: Double) = LocationOutcome.Fix(MapPoint(50.7 + meters / 111_226.0, 7.1), 5f, false)
+        assertEquals(works, shownIncident(navigator.update(at(2_000.0))!!)!!.incident)
+        assertNull("nothing within reach", shownIncident(navigator.update(at(6_000.0))!!))
+        assertEquals(far, shownIncident(navigator.update(at(15_000.0))!!)!!.incident)
+    }
+
+    @Test fun aKindTheAppDoesNotKnowIsCalledAnObstruction() {
+        val odd = Incident(0.0, 10.0, null, "flooding", "Überflutung", closed = false)
+        assertEquals("Behinderung", incidentLabel(IncidentAhead(odd, 0.0)))
+        assertEquals("Pannenfahrzeug", incidentLabel(IncidentAhead(odd.copy(kind = "brokenDownVehicle"), 0.0)))
+        assertEquals("Behinderung", incidentLabel(IncidentAhead(odd.copy(kind = null), 0.0)))
     }
 
     @Test fun theJamsOfARouteAreNamedWithTheirRoads() {

@@ -13,13 +13,13 @@ internal data class Replacement(val kept: Set<String>, val broken: TransitLeg, v
     fun offers(leg: TransitLeg) = !leg.onStreet && leg.trip !in kept
 
     fun brokenPill() = broken.takeIf { cancelled && it.points.size >= 2 }
-        ?.let { RoutePill(it.lineLabel, it.lineColors(), LineState.CANCELLED, middle(it.points)) }
+        ?.let { RoutePill(it.lineLabel, it.lineColors(), LineState.CANCELLED, nearStart(it.points)) }
 }
 
 /** The further new rides of a replacement carry their offered pill on their own track; the one boarded next stands at its stop. */
 private fun TransitConnection.offeredPills(replacement: Replacement, current: Int, boarding: Int?): List<RoutePill> =
     legs.indices.filter { it > current && it != boarding && legs[it].points.size >= 2 && replacement.offers(legs[it]) }
-        .map { RoutePill(legs[it].lineLabel, legs[it].lineColors(), LineState.OFFERED, middle(legs[it].points)) }
+        .map { RoutePill(legs[it].lineLabel, legs[it].lineColors(), LineState.OFFERED, nearStart(legs[it].points)) }
 
 /**
  * The pills while a replacement is offered: the ride boarded next is the replacement's, so its pill at the stop is an offer until

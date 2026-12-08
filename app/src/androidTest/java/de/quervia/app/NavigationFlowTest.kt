@@ -13,7 +13,11 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -170,6 +174,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("routeError").assertTextEquals(NO_CAR_SERVICE)
             compose.onNodeWithTag("startNavigation").assertDoesNotExist()
             compose.onNodeWithTag("modeBicycle").performClick()
+            compose.assertFirstStepsOnlyAcross(scenario)
             compose.onNodeWithTag("startNavigation").performClick()
 
             compose.onNodeWithTag("maneuverText").assertTextEquals("Warte auf Standort …")
@@ -191,7 +196,7 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("maneuver").assertDoesNotExist()
         } finally {
-            scenario.close()
+            scenario.closeUpright()
         }
     }
 
@@ -238,14 +243,17 @@ class NavigationFlowTest {
                 5_000
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2 Std. 5 Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
+            compose.onNodeWithTag("routeTraffic").assertTextEquals(" · ohne Verkehrslage")
+            // The notes open in place; "Begleiten" stays where it was, above the switch.
+            val start = compose.onNodeWithTag("startNavigation").getUnclippedBoundsInRoot()
             compose.onNodeWithTag("routeNotes").performClick()
             compose.onNodeWithTag("transitAttribution").assertTextContains("ohne aktuelle Verkehrslage", substring = true)
+            assertEquals(start, compose.onNodeWithTag("startNavigation").assertIsDisplayed().getUnclippedBoundsInRoot())
             assertEquals(1, cars.get())
             // Choosing the car asked nothing again.
             val bicycleRoutes = planned.get()
             assertEquals(1, bicycleRoutes)
-            // Across, the open notes have scrolled the start button out of the column.
-            compose.onNodeWithTag("startNavigation").performScrollTo().performClick()
+            compose.onNodeWithTag("startNavigation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
@@ -295,12 +303,14 @@ class NavigationFlowTest {
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("22 Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeJams").assertIsDisplayed().assertTextEquals("Mit 12 Min. Stau auf der A 3")
             compose.onNodeWithTag("routeClosures").assertIsDisplayed().assertTextEquals("Umfährt Vollsperrung auf der A 4")
+            // With the jams in the time it no longer says it knows no traffic.
+            compose.onNodeWithTag("routeTraffic").assertDoesNotExist()
             compose.onNodeWithTag("routeNotes").performClick()
             compose.onNodeWithTag("transitAttribution").performScrollTo().assertIsDisplayed()
                 .assertTextContains("Die Autobahn GmbH des Bundes", substring = true)
                 .assertTextContains("Verkehrsinformationszentrale NRW", substring = true)
-            // Landscape scrolls the start button out of the panel while the notes are open.
-            compose.onNodeWithTag("startNavigation").performScrollTo().performClick()
+            // "Begleiten" stays at the foot while the notes are open, also across.
+            compose.onNodeWithTag("startNavigation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
@@ -791,6 +801,19 @@ class NavigationFlowTest {
     private companion object {
         const val PIN = "1357"
     }
+}
+
+/** The first two steps from the start, the second one 500 m on: only in the column across, upright they are left out. */
+private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnlyAcross(scenario: ActivityScenario<MainActivity>) {
+    onNodeWithTag("firstSteps").assertDoesNotExist()
+    turnTo(scenario, across = true)
+    waitUntil(5_000) { onAllNodesWithTag("firstSteps").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("firstSteps").performScrollTo().assertIsDisplayed()
+    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
+    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
+    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).assertIsDisplayed()
+        .assertTextContains("Venloer Straße", substring = true)
+    turnTo(scenario, across = false)
 }
 
 /** Turns the activity across or upright and waits for the recreated map. */

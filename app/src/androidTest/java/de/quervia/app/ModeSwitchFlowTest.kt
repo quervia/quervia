@@ -321,7 +321,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertContentDescriptionEquals("Ort ansehen")
             assertWithinVertically("routeBar", "destinationPlace")
             compose.onNodeWithTag("modeBicycle").performClick()
-            compose.onNodeWithTag("startNavigation").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("startNavigation").assertIsDisplayed()
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed()
             assertWithinVertically("routeBar", "destinationPlace")
         } finally {
@@ -387,11 +387,12 @@ class ModeSwitchFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertColumnBesideTheMap(scenario)
             for (tag in listOf("routeBar", "destinationPlace", "routeDuration", "startNavigation", "modeSwitch")) {
-                // Header (with the way to the place) and switch stand fixed; what lies between scrolls in the panel.
+                // Header (with the way to the place), "Begleiten" and switch stand fixed; what lies between scrolls in the panel.
                 (
                     if (tag in listOf(
                             "routeBar",
                             "destinationPlace",
+                            "startNavigation",
                             "modeSwitch"
                         )
                     ) {

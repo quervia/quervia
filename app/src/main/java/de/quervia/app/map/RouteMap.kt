@@ -100,6 +100,7 @@ internal fun RouteMap(
     val latestState by rememberUpdatedState(state)
     val latestOnPoint by rememberUpdatedState(onPoint)
     val latestOnPlace by rememberUpdatedState(onPlace)
+    val latestOnStop by rememberUpdatedState(LocalStopTap.current)
     val latestOnCenter by rememberUpdatedState(onCenter)
     val latestCover by rememberUpdatedState(cover)
     val latestOnRecentered by rememberUpdatedState(onRecentered)
@@ -197,10 +198,7 @@ internal fun RouteMap(
                         // A named place symbol under the finger opens the place view; anywhere else the point is taken as before.
                         val place = latestOnPlace?.let { tappedPlace(loaded, point, density) }
                         if (place != null) {
-                            latestOnPlace?.invoke(
-                                place.first,
-                                place.second
-                            )
+                            (latestOnStop.takeIf { place.stop } ?: latestOnPlace)?.invoke(place.name, place.point)
                         } else {
                             latestOnPoint(MapPoint(point.latitude, point.longitude))
                         }
@@ -308,12 +306,13 @@ internal fun RouteMap(
                         textHaloColor(colors.ground.toArgb()),
                         textHaloWidth(1.5f),
                         textAnchor(Expression.get(RING_LABEL_ANCHOR)),
+                        // Inside the ring: below its northern point, or left of its eastern one.
                         textOffset(
                             Expression.match(
                                 Expression.get(RING_LABEL_ANCHOR),
-                                Expression.literal("left"),
-                                Expression.literal(arrayOf(.4f, 0f)),
-                                Expression.literal(arrayOf(0f, .3f))
+                                Expression.literal("right"),
+                                Expression.literal(arrayOf(-.5f, 0f)),
+                                Expression.literal(arrayOf(0f, .4f))
                             )
                         )
                     )
@@ -974,9 +973,9 @@ internal const val OPACITY = "opacity"
 private const val TRANSFERS = "transfers"
 private const val WALK_RING_LABEL = "walk-ring-label"
 
-/** Which side of its point the ring's label stands on: "top" hangs it below the ring, "left" puts it beside it. */
+/** Which side of its point the ring's label stands on: "top" hangs it below the ring's top, "right" puts it left of its side. */
 private const val RING_LABEL_ANCHOR = "anchor"
-private const val WALK_RING_TEXT = "5 Min."
+private const val WALK_RING_TEXT = "5 Min. zu Fuß"
 
 /** About five minutes on foot. */
 internal const val WALK_RING_METERS = 400.0
@@ -1024,7 +1023,8 @@ internal fun showStops(
     style.getLayer("stops")?.setProperties(visibility(if (startMap) Property.VISIBLE else Property.NONE), textSize(nameSize))
     // Dots only where no H stands: beyond the ring, and on the start map below zoom 16.
     style.getLayer("stops-dot")?.maxZoom = if (startMap) START_STOP_DOT_MAX_ZOOM else MAP_MAX_ZOOM
-    // The label hangs below the ring's southern point; where the ring is cut off above and below, it stands beside its eastern one.
+    // The label stands inside the ring, below its northern point; where the ring is cut off above and below, left of its eastern
+    // one, so the screen's edge never cuts it.
     val label = ringCenter?.let {
         if (labelSide) {
             Feature.fromGeometry(
@@ -1032,9 +1032,9 @@ internal fun showStops(
                     it.longitude + WALK_RING_METERS / metersPerDegreeLongitude(it.latitude),
                     it.latitude
                 )
-            ).apply { addStringProperty(RING_LABEL_ANCHOR, "left") }
+            ).apply { addStringProperty(RING_LABEL_ANCHOR, "right") }
         } else {
-            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude - WALK_RING_METERS / METERS_PER_DEGREE_LATITUDE)).apply {
+            Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude + WALK_RING_METERS / METERS_PER_DEGREE_LATITUDE)).apply {
                 addStringProperty(RING_LABEL_ANCHOR, "top")
             }
         }
@@ -1082,28 +1082,27 @@ private fun stopMasts(style: Style): List<StopMast> {
     }.sortedWith(compareBy<StopMast>({ it.label ?: "" }, { it.point.latitude }, { it.point.longitude })).distinct()
 }
 
+/** A place symbol under the finger: its OSM name, its position, and whether it is a stop. */
+private class TappedPlace(val name: String, val point: MapPoint, val stop: Boolean)
+
 /**
  * The name and position of a place symbol within a finger's width of [tap], or null. The OSM name goes to the search, which
  * knows the place by it; a symbol without one is ignored, as the map shows no label for it either.
  */
-private fun tappedPlace(map: MapLibreMap, tap: LatLng, density: Float): Pair<String, MapPoint>? {
-    val layers = PLACE_LAYERS.filter { map.style?.getLayer(it) != null }.takeIf { it.isNotEmpty() } ?: return null
+private fun tappedPlace(map: MapLibreMap, tap: LatLng, density: Float): TappedPlace? {
     val screen = map.projection.toScreenLocation(tap)
     val reach = TAP_REACH_DP * density
-    val features = map.queryRenderedFeatures(
-        RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach),
-        *layers.toTypedArray()
-    )
-    return features.firstNotNullOfOrNull { feature ->
-        val name = listOf("name", "name:de", "name:latin").firstNotNullOfOrNull { key ->
-            runCatching { feature.getStringProperty(key) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
-        } ?: return@firstNotNullOfOrNull null
-        val position = (feature.geometry() as? Point)?.let {
-            MapPoint(
-                it.latitude(),
-                it.longitude()
-            )
-        } ?: MapPoint(tap.latitude, tap.longitude)
-        name to position
+    val area = RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach)
+    // Stops first, as they lie above the other places; asked apart, so a hit there is known to be a stop.
+    return listOf(STOP_LAYERS to true, PLACE_LAYERS.filter { it !in STOP_LAYERS } to false).firstNotNullOfOrNull { (ids, stop) ->
+        val layers = ids.filter { map.style?.getLayer(it) != null }.takeIf { it.isNotEmpty() } ?: return@firstNotNullOfOrNull null
+        layers.flatMap { map.queryRenderedFeatures(area, it) }.firstNotNullOfOrNull { feature ->
+            val name = listOf("name", "name:de", "name:latin").firstNotNullOfOrNull { key ->
+                runCatching { feature.getStringProperty(key) }.getOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+            } ?: return@firstNotNullOfOrNull null
+            val position = (feature.geometry() as? Point)?.let { MapPoint(it.latitude(), it.longitude()) }
+                ?: MapPoint(tap.latitude, tap.longitude)
+            TappedPlace(name, position, stop)
+        }
     }
 }

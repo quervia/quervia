@@ -485,8 +485,8 @@ class OwnPositionFlowTest {
             // Beyond the ring only a dot below zoom 16, no H and no name.
             assertTrue("Ferne Haltestelle als Punkt", "Ferne Haltestelle" in names(scenario, map, "stops-dot"))
             assertTrue(names(scenario, map, "stops").isEmpty())
-            // "5 Min." stands on the free map, below the ring or, where the ring is cut off, beside it.
-            assertTrue("„5 Min.“ auf der freien Karte", drawnOnFreeMap(scenario, map, "walk-ring-label"))
+            // "5 Min. zu Fuß" stands on the free map, inside the ring at its top or, where the ring is cut off, at its side.
+            assertTrue("„5 Min. zu Fuß“ auf der freien Karte", drawnOnFreeMap(scenario, map, "walk-ring-label"))
 
             compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }

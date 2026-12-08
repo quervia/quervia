@@ -5,6 +5,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlaceDetails
 import de.quervia.app.data.PlanningService
 import de.quervia.app.place.placeLike
+import de.quervia.app.transit.StopRef
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -21,32 +22,53 @@ internal class PlaceLookup(
     private val use: (PointSelection, Endpoint) -> Unit
 ) {
     private val request = LatestRequest(scope)
+    private val boardRequest = LatestRequest(scope)
 
     /** The place last chosen as destination from a hit or the place view, with its details, for "Ort ansehen". */
     var chosen: Place? = null
 
-    fun cancel() = request.cancel()
+    fun cancel() {
+        request.cancel()
+        boardRequest.cancel()
+    }
 
     /**
      * A named place tapped on the map opens the place view at once with what the map knows, its name; the own search is
      * then asked for its kind, address, opening hours and contact. Without an answer the view stays with the name.
      */
-    fun showMapPlace(name: String, point: MapPoint) {
+    fun showMapPlace(name: String, point: MapPoint, stop: Boolean = false) {
         search.cancel()
         val current = state.value
         // Back from the place returns to the search shown or last closed before the tap, with its hits.
         val view = PlaceView(
-            Place(name, null, null, point),
+            Place(name, null, STOP_KIND.takeIf { stop }, point),
             current.selection,
             loading = name.trim().length in LOOKUP_NAME_LENGTH,
             tapped = true,
-            returnTo = current.search?.takeIf { it.places != null } ?: search.closed
+            returnTo = current.search?.takeIf { it.places != null } ?: search.closed,
+            board = StopBoard.Loading.takeIf { stop }
         )
         state.value = current.copy(search = null, searchOpen = false, placeView = view)
         if (!view.loading) return
         request.launch({ service().place(name.trim(), point) }) { result ->
             val shown = state.value.placeView?.takeIf { it.place.point == point } ?: return@launch
-            state.value = state.value.copy(placeView = shown.copy(place = result.getOrNull() ?: shown.place, loading = false))
+            // A stop stays one, whatever kind the search gives the place.
+            val found = result.getOrNull()?.let { if (shown.board != null) it.copy(kind = it.kind ?: STOP_KIND) else it }
+            state.value = state.value.copy(placeView = shown.copy(place = found ?: shown.place, loading = false))
+        }
+    }
+
+    /**
+     * Asks for the next departures of the stop shown, as the stop view does on opening, once a minute and on coming back to the
+     * foreground. A failure drops the departures shown before and keeps the lines.
+     */
+    fun loadDepartures() {
+        val view = state.value.placeView?.takeIf { it.board != null } ?: return
+        val point = view.place.point
+        boardRequest.launch({ service().departures(StopRef.Named(view.place.name, point), limit = STOP_DEPARTURES) }) { result ->
+            val shown = state.value.placeView?.takeIf { it.place.point == point && it.board != null } ?: return@launch
+            val board = result.getOrNull()?.let { StopBoard.Shown(it) } ?: StopBoard.Failed(shown.board.lines())
+            state.value = state.value.copy(placeView = shown.copy(board = board))
         }
     }
 
@@ -95,10 +117,19 @@ internal class PlaceLookup(
 
     /** Back to the map or the planning it was opened from. */
     fun close() {
-        request.cancel()
+        cancel()
         state.value = state.value.copy(placeView = null, search = state.value.placeView?.returnTo ?: state.value.search)
     }
 }
+
+private fun StopBoard?.lines() = when (this) {
+    is StopBoard.Shown -> departures.lines
+    is StopBoard.Failed -> lines
+    else -> emptyList()
+}
+
+private const val STOP_KIND = "Haltestelle"
+private const val STOP_DEPARTURES = 8
 
 /** Names the search can look a place up by. */
 private val LOOKUP_NAME_LENGTH = 2..200

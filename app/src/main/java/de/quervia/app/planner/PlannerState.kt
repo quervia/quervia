@@ -17,6 +17,8 @@ import de.quervia.app.guidance.goneRide
 import de.quervia.app.place.placeLike
 import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.PageDirection
+import de.quervia.app.transit.StopDepartures
+import de.quervia.app.transit.StopLine
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitTime
 import de.quervia.app.transit.TravelMode
@@ -54,8 +56,19 @@ internal data class PlaceView(
     val loading: Boolean = false,
     val tapped: Boolean = false,
     val planned: Boolean = false,
-    val returnTo: SearchState? = null
+    val returnTo: SearchState? = null,
+    /** A stop tapped on the map: its lines and next departures as last asked; null for any other place. */
+    val board: StopBoard? = null
 )
+
+/** What the stop view knows of a stop's departures: still asked, [Shown], or [Failed] with the lines known before. */
+internal sealed interface StopBoard {
+    data object Loading : StopBoard
+
+    data class Shown(val departures: StopDepartures) : StopBoard
+
+    data class Failed(val lines: List<StopLine>) : StopBoard
+}
 
 /**
  * A request to move the map to [point]; [id] tells a repeated request for the same point apart.

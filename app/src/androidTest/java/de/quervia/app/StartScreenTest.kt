@@ -5,10 +5,23 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.PatternMatcher
 import android.view.KeyEvent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
@@ -17,13 +30,26 @@ import androidx.test.platform.app.InstrumentationRegistry
 import de.quervia.app.about.IMPRINT_URL
 import de.quervia.app.about.PRIVACY_URL
 import de.quervia.app.about.SOURCE_URL
+import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
+import de.quervia.app.data.PlanningException
+import de.quervia.app.data.PlanningService
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.endpointHint
 import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.transit.Departure
+import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.StopDepartures
+import de.quervia.app.transit.StopLine
+import de.quervia.app.transit.StopRef
+import java.time.LocalDateTime
+import java.time.ZonedDateTime
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -31,6 +57,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
 
 /**
  * The start screen asks only "Wohin?", fixed at the top, with the saved destinations at the thumb; start, mode and route
@@ -52,6 +80,7 @@ class StartScreenTest {
 
     @After fun reset() {
         application.testService = null
+        application.testClock = null
     }
 
     private fun assertSearchOnly(saved: Boolean) {
@@ -306,5 +335,104 @@ class StartScreenTest {
         } finally {
             scenario.close()
         }
+    }
+
+    // A stop tapped on the start map: its lines and next departures in the place view.
+
+    private val now = LocalDateTime.of(2026, 11, 18, 8, 0).atZone(PlanningZone)
+    private val line = StopLine("16", "TRAM", null, null, null)
+    private val board = StopDepartures(
+        "Barbarossaplatz",
+        "stop-1",
+        live = true,
+        departures = listOf(
+            Departure(line, "Bonn", now.plusMinutes(3).toInstant(), now.plusMinutes(4).toInstant(), true, "2", false, "t1", "stop-1"),
+            Departure(line, "Sürth", now.plusMinutes(12).toInstant(), null, false, "1", true, "t2", "stop-1")
+        ),
+        lines = listOf(line)
+    )
+    private val asked = Collections.synchronizedList(mutableListOf<StopRef>())
+    private val failing = AtomicBoolean(false)
+
+    /** One stop symbol in the middle of the start view, in the layer the map draws stops in, as a circle so no glyphs are needed. */
+    private val service = object : PlanningService {
+        override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz"}}]}}},
+            "layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}},
+            {"id":"stops-dot","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#5c5c5c"}}]}"""
+        override suspend fun search(query: String) = emptyList<Place>()
+        override suspend fun place(name: String, point: MapPoint) = Place(name, "Neustadt-Süd, Köln", null, point)
+        override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1.0, 1.0)
+        override suspend fun departures(stop: StopRef, limit: Int, time: ZonedDateTime?): StopDepartures {
+            asked += stop
+            if (failing.get()) throw PlanningException("Keine Verbindung")
+            return board
+        }
+    }
+
+    @Test fun aStopTappedOnTheMapShowsItsLinesAndNextDepartures() {
+        application.testClock = { now }
+        application.testService = service
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            tapStop(scenario)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
+            compose.onNodeWithTag("placeName").assertTextEquals("Barbarossaplatz")
+            compose.onNodeWithTag("placeKind").assertTextContains("Haltestelle", substring = true)
+            compose.onNodeWithTag("stopLines").assertIsDisplayed().onChildren().assertCountEquals(1)
+            val rows = compose.onAllNodesWithTag("departureRow")
+            rows[0].assertTextContains("Bonn", substring = true).assertTextContains("4 Min.", substring = true)
+            rows[1].assertTextContains("Sürth", substring = true).assertTextContains("fällt aus", substring = true)
+            compose.onNodeWithTag("departuresNoLive").assertDoesNotExist()
+            val named = asked.single() as StopRef.Named
+            assertEquals("Barbarossaplatz", named.name)
+            assertEquals(50.94, named.point.latitude, 0.0001)
+            assertEquals(6.96, named.point.longitude, 0.0001)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun theDeparturesAreAskedAgainInFrontNotInTheBackgroundAndAFailureKeepsTheLines() {
+        application.testClock = { now }
+        application.testService = service
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            tapStop(scenario)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
+            assertEquals(1, asked.size)
+            failing.set(true)
+            scenario.moveToState(Lifecycle.State.CREATED)
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            assertEquals(1, asked.size)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departuresFailed").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(2, asked.size)
+            compose.onNodeWithTag("departureRow").assertDoesNotExist()
+            compose.onNodeWithTag("stopLines").assertIsDisplayed()
+            failing.set(false)
+            compose.onNodeWithTag("departuresRetry").assertTextEquals("Erneut versuchen").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
+            assertEquals(3, asked.size)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    private fun tapStop(scenario: ActivityScenario<MainActivity>) {
+        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+        val map = AtomicReference<MapLibreMap>()
+        scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
+        compose.waitUntil(5_000) { map.get() != null }
+        val symbol = AtomicReference<android.graphics.PointF>()
+        compose.waitUntil(10_000) {
+            scenario.onActivity { activity ->
+                val view = findMapView(activity.window.decorView)!!
+                val at = map.get().projection.toScreenLocation(LatLng(50.94, 6.96))
+                if (map.get().queryRenderedFeatures(at, "stops-dot").isNotEmpty() && at.x in 0f..view.width.toFloat()) symbol.set(at)
+            }
+            symbol.get() != null
+        }
+        compose.onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }
     }
 }

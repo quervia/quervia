@@ -34,6 +34,7 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import de.quervia.app.ui.windowSize
 import java.net.URI
+import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
@@ -53,7 +54,8 @@ internal fun PlaceSheet(
     use: () -> Unit,
     toggleFavorite: () -> Unit,
     modifier: Modifier = Modifier,
-    column: Boolean = false
+    column: Boolean = false,
+    stop: StopActions? = null
 ) {
     val colors = Quervia.colors
     val place = view.place
@@ -80,16 +82,33 @@ internal fun PlaceSheet(
                 }
                 ).navigationBarsPadding().testTag("placeView")
         ) {
-            Column(
-                Modifier.weight(1f, fill = column).verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp)
-            ) {
-                PlaceTitle(place, here)
-                PlaceFacts(view, now)
+            val board = view.board
+            if (board != null && stop != null) {
+                // A stop: name and lines stay, the departures scroll.
+                val ticking = departuresTicking(place.point, stop.load, stop.clock)
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+                    PlaceTitle(place, here)
+                    StopLines(board)
+                }
+                Column(Modifier.weight(1f, fill = column).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                    StopDepartureRows(board, ticking, stop.load)
+                }
+            } else {
+                Column(
+                    Modifier.weight(1f, fill = column).verticalScroll(rememberScrollState())
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+                ) {
+                    PlaceTitle(place, here)
+                    PlaceFacts(view, now)
+                }
             }
             PlaceActions(view, favorite, use, toggleFavorite)
         }
     }
 }
+
+/** What the stop view needs from the planner: asking for the departures again, and the clock the minutes count by. */
+internal class StopActions(val load: () -> Unit, val clock: () -> Instant)
 
 @Composable
 private fun OpeningHoursBlock(text: String, now: LocalDateTime) {

@@ -1,5 +1,6 @@
 import io
 import json
+import re
 import sys
 import threading
 import unittest
@@ -164,6 +165,16 @@ class IncidentsTest(unittest.TestCase):
         self.assertNotIn("L70", json.dumps(found))
         self.assertNotIn("A31", json.dumps(found))
         self.assertNotIn("Stau", json.dumps(found))
+
+    def test_a_report_published_under_several_situations_is_listed_once(self):
+        body = self.SAMPLE.decode()
+        start = body.index("<situation ")
+        end = body.index("</situation>", start) + len("</situation>")
+        copy = re.sub(r'id="[^"]*"', 'id="copy"', body[start:end], count=1)
+        doubled = (body[:end] + copy + body[end:]).encode()
+        once = traffic.incidents(self.SAMPLE, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00"))
+        twice = traffic.incidents(doubled, self.A4, datetime.fromisoformat("2026-12-07T20:30:00+00:00"))
+        self.assertEqual(once, twice)
 
     def test_a_closure_planned_for_later_holds_in_its_time_and_one_over_is_gone(self):
         found = self.at("2026-12-08T19:30:00+00:00")

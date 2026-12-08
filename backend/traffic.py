@@ -231,9 +231,11 @@ def stretch(record, points):
 def incidents(body, points, now):
     """The publication's closures and notices that hold at now, one per situation: a situation with a closed carriageway is a
     closure, else one with roadworks, an accident or an obstruction is a notice; each with id, road, kind, text, points and
-    offsets like a jam. A situation that holds now but cannot be placed or read is counted as unplaced."""
+    offsets like a jam, and a report published under several situations only once. A situation that holds now but cannot be placed or read is counted as unplaced."""
     root = ET.fromstring(body)
     found = {"closures": [], "notices": [], "unplaced": 0}
+    # VIZ.NRW publishes one report under several situations (one per source and record), identical in text and place.
+    seen = set()
     for situation in root.iter():
         if siri.local(situation.tag) != "situation":
             continue
@@ -244,7 +246,11 @@ def incidents(body, points, now):
         if entry is False:
             found["unplaced"] += 1
         elif entry is not None:
-            found[entry[0]].append(entry[1])
+            key, value = entry
+            same = (key, value["text"], json.dumps(value["points"]), json.dumps(value["offsets"]))
+            if same not in seen:
+                seen.add(same)
+                found[key].append(value)
     return found
 
 

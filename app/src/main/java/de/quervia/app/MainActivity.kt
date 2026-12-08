@@ -73,6 +73,9 @@ class QuerviaApplication : Application() {
     internal var testClock: (() -> ZonedDateTime)? = null
     internal fun clock(): () -> ZonedDateTime = testClock ?: { departureNow() }
 
+    // How often a stop's departures are asked again while its view is in front; instrumentation tests shorten it.
+    internal var stopReloadMillis = de.quervia.app.place.STOP_RELOAD_MILLIS
+
     // Instrumentation tests simulate location states, and answer in place of the system's permission dialog (asked for these grants).
     internal var testLocation: LocationSource? = null
     internal var testPermissionDialog: ((Set<Grant>) -> Unit)? = null

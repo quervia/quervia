@@ -65,8 +65,9 @@ internal class PlaceLookup(
         request.launch({ service().place(name.trim(), point) }) { result ->
             val shown = state.value.placeView?.takeIf { it.place.point == point } ?: return@launch
             if (result.isSuccess) answered = point
-            // A stop stays one, whatever kind the search gives the place.
-            val found = result.getOrNull()?.let { if (shown.board != null) it.copy(kind = it.kind ?: STOP_KIND) else it }
+            // A stop stays one, whatever kind the search gives the place, and stays where it was tapped: the search may know it by
+            // another of its platforms, and the departures are asked by this point.
+            val found = result.getOrNull()?.let { if (shown.board != null) it.copy(kind = it.kind ?: STOP_KIND, point = point) else it }
             state.value = state.value.copy(placeView = shown.copy(place = found ?: shown.place, loading = false))
         }
     }

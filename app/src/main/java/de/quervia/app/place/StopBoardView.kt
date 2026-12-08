@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import de.quervia.app.QuerviaApplication
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.planner.StopBoard
@@ -47,12 +49,13 @@ internal fun departuresTicking(stop: MapPoint, load: () -> Unit, clock: () -> In
     val latestLoad by rememberUpdatedState(load)
     val latestClock by rememberUpdatedState(clock)
     var now by remember { mutableStateOf(clock()) }
+    val every = (LocalContext.current.applicationContext as? QuerviaApplication)?.stopReloadMillis ?: STOP_RELOAD_MILLIS
     LaunchedEffect(stop, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 now = latestClock()
                 latestLoad()
-                delay(RELOAD_MILLIS)
+                delay(every)
             }
         }
     }
@@ -152,4 +155,4 @@ internal fun untilLabel(time: Instant, now: Instant): String {
 }
 
 private const val MINUTES_SHOWN = 60
-private const val RELOAD_MILLIS = 60_000L
+internal const val STOP_RELOAD_MILLIS = 60_000L

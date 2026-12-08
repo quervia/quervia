@@ -60,6 +60,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 
@@ -510,13 +511,16 @@ class StartScreenTest {
         val map = AtomicReference<MapLibreMap>()
         scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
         compose.waitUntil(5_000) { map.get() != null }
-        // Close in on the symbol: the start view depends on where earlier tests left the map, and from afar the stop beside the
-        // café would lie under the same finger.
+        // Close in on the symbol where it stands: the start view depends on where earlier tests left the map, and from afar the
+        // stop beside the café would lie under the same finger. Zooming around the symbol keeps it clear of the search card.
+        compose.waitForStillCamera(scenario, map.get())
         scenario.onActivity {
-            map.get().moveCamera(
-                org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(LatLng(point.latitude, point.longitude), TAP_ZOOM)
-            )
+            val camera = map.get()
+            val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+            val closer = TAP_ZOOM - camera.cameraPosition.zoom
+            if (closer > 0) camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
         }
+        compose.waitForStillCamera(scenario, map.get())
         val symbol = AtomicReference<android.graphics.PointF>()
         compose.waitUntil(10_000) {
             scenario.onActivity { activity ->

@@ -125,8 +125,9 @@ internal fun RouteHeader(
 
 /**
  * "von …" below the destination, on one line. With a [status] of the destination's place it follows after " · " where the start
- * fits beside it whole, if need be without its accuracy ("± 10 m"); else the status takes a line of its own below, so the start is
- * never cut for it. Only where even that line is too short does "Schließt um …" drop when the user gets there.
+ * fits beside it whole, if need be without its accuracy ("± 10 m"); else the status takes a line of its own below, so the start
+ * is never cut for it (on its own line too it drops the accuracy before it would be cut). Only where even that line is too
+ * short does "Schließt um …" drop when the user gets there.
  */
 @Composable
 private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
@@ -149,7 +150,16 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dot = "$NBSP· "
-        val (beside, said) = remember(full, dot, status.short, status.shortest, status.closed, constraints.maxWidth, style, density) {
+        val (shown, beside, said) = remember(
+            full,
+            dot,
+            status.short,
+            status.shortest,
+            status.closed,
+            constraints.maxWidth,
+            style,
+            density
+        ) {
             fun width(text: String, bold: Boolean = false) = measurer.measure(
                 text,
                 if (bold) style.copy(fontWeight = FontWeight.SemiBold) else style,
@@ -159,22 +169,23 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
             val icon = if (status.closed) 0 else with(density) { (STATUS_ICON + 4.dp).roundToPx() }
             val room = constraints.maxWidth - width(dot) - width(status.short, bold = true) - icon
             val plain = "von ${start.fieldText().substringBefore(" · ±")}"
+            val alone = if (width(full) <= constraints.maxWidth) full else plain
             when {
-                width(full) <= room -> full to status.short
-                width(plain) <= room -> plain to status.short
-                width(status.short, bold = true) + icon <= constraints.maxWidth -> null to status.short
-                else -> null to status.shortest
+                width(full) <= room -> Triple(full, true, status.short)
+                width(plain) <= room -> Triple(plain, true, status.short)
+                width(status.short, bold = true) + icon <= constraints.maxWidth -> Triple(alone, false, status.short)
+                else -> Triple(alone, false, status.shortest)
             }
         }
-        if (beside != null) {
+        if (beside) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                fromText(beside, Modifier)
+                fromText(shown, Modifier)
                 Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         } else {
             Column {
-                fromText(full, Modifier)
+                fromText(shown, Modifier)
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         }

@@ -56,13 +56,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LinePill
-import de.quervia.app.transit.LinePillOnLine
+import de.quervia.app.transit.LineState
+import de.quervia.app.transit.PillGround
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.asColor
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
+import de.quervia.app.transit.goneState
 import de.quervia.app.transit.lineColors
+import de.quervia.app.transit.ownState
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import java.time.Duration
@@ -343,7 +346,7 @@ internal fun struckPart(text: String, part: String, color: Color): AnnotatedStri
 private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: String? = null) {
     val colors = Quervia.colors
     GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
-        ride?.let { Box(Modifier.clearAndSetSemantics { contentDescription = lineOf(it) }) { LinePill(it, gone = gone != null) } }
+        ride?.let { RidePill(it, if (gone != null) it.goneState() else it.ownState()) }
         if (gone != null) {
             Text(
                 struckPart(text, text, colors.muted),
@@ -744,7 +747,7 @@ private fun TransferRow(stage: TransitStage.Ride, next: TransitLeg, arrival: Ins
         val text = "ab ${where.joinToString(", ")}"
         GuidanceRow(Modifier.testTag("transferNext").inViewWhenPlaced(Unit).semantics(mergeDescendants = true) {}) {
             Text("Umstieg", style = Quervia.type.body, fontWeight = FontWeight.Medium, color = colors.muted)
-            Box(Modifier.clearAndSetSemantics { contentDescription = lineOf(next) }) { LinePill(next, gone = true) }
+            RidePill(next, next.goneState())
             Text(
                 struckPart(text, text, colors.muted),
                 style = Quervia.type.body,
@@ -762,7 +765,7 @@ private fun TransferRow(stage: TransitStage.Ride, next: TransitLeg, arrival: Ins
         background = colors.transferSurface
     ) {
         Text("Umstieg $minutes${NBSP}Min.", style = Quervia.type.body, fontWeight = FontWeight.Bold, color = colors.transfer)
-        Box(Modifier.clearAndSetSemantics { contentDescription = lineOf(next) }) { LinePill(next) }
+        RidePill(next, next.ownState())
         Text(
             "ab ${where.joinToString(", ")}",
             style = Quervia.type.body,
@@ -791,8 +794,13 @@ internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
     }
 }
 
-/** The pill in the head, read out as the vehicle and its line. */
+/** The pill in the head of its own line colour, read out as the vehicle and its line. */
 @Composable
-internal fun HeadPill(ride: TransitLeg) {
-    Box(Modifier.clearAndSetSemantics { contentDescription = lineOf(ride) }) { LinePillOnLine(ride) }
+internal fun HeadPill(ride: TransitLeg) = RidePill(ride, ride.ownState(), PillGround.LINE)
+
+/** A ride's pill in the guidance, read out as the vehicle and its line, and its state where the pill shows one. */
+@Composable
+private fun RidePill(ride: TransitLeg, state: LineState, ground: PillGround = PillGround.SURFACE) {
+    val spoken = listOfNotNull(lineOf(ride), state.spoken).joinToString(", ")
+    Box(Modifier.clearAndSetSemantics { contentDescription = spoken }) { LinePill(ride, state = state, ground = ground) }
 }

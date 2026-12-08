@@ -32,8 +32,8 @@ import de.quervia.app.guidance.Haptic
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
+import de.quervia.app.map.GONE_ALPHA
 import de.quervia.app.map.OPACITY
-import de.quervia.app.transit.GONE_ALPHA
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
@@ -658,7 +658,7 @@ class TransitGuidanceFlowTest {
             assertTrue("Knöpfe umgebrochen: Ankunft $arrival, Beenden $stop", stop.top < arrival.bottom && stop.bottom > arrival.top)
             compose.onNodeWithTag("navigationRemaining").assertDoesNotExist()
             compose.onAllNodes(hasText("08:24") or hasText("08:23") or hasText("noch", substring = true)).assertCountEquals(0)
-            // On the map the tram and the way after it are as pale as on the band; the walk to the stop before it stays.
+            // On the map the tram and the way after it are pale; the walk to the stop before it stays.
             val map = compose.loadedMap(scenario)
             val drawn = java.util.concurrent.atomic.AtomicReference<Map<String, Set<Number?>>>()
             compose.waitUntil(10_000) {

@@ -246,9 +246,10 @@ class TransitGuidanceFlowTest {
             waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("100 m")
             // Below the head the ride walked to as a deadline: its number, the countdown, how much later it leaves, whether the way
-            // there is enough, and the live departure against the timetable with stop and platform.
+            // there is enough, and the live departure against the timetable with stop and platform. At the walk's planned pace
+            // (111 m in 5 min) the last 100 m take 4.5 min, which leaves 1.5 of the 6 min: less than the 3 min of a sure transfer.
             compose.onNodeWithTag("thenManeuver").assertTextContains("in\u00A06\u00A0Min.")
-            compose.onNodeWithTag("thenManeuver").assertTextContains("reicht")
+            compose.onNodeWithTag("thenManeuver").assertTextContains("knapp")
             compose.onNodeWithTag("thenManeuver").assertTextContains("08:04 statt 08:03 ab Zollstockgürtel, Gleis\u00A01")
             lineNumberIn("thenManeuver", "12").assertIsDisplayed()
             compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("·\u00A01\u00A0Min. später")

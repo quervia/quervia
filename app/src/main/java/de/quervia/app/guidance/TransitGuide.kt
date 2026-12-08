@@ -95,7 +95,12 @@ internal data class TransitProgress(
     /** Every leg's times as now known, in the order of the legs, for the connection's timeline during guidance. */
     val times: List<LegTimes> = emptyList(),
     /** The moment this progress holds for, the guidance's own clock; minutes to a departure are counted from it. */
-    val at: Instant? = null
+    val at: Instant? = null,
+    /**
+     * On a ride, the metres along its line that fixes on the line have reached; they never go back, so a line that doubles
+     * back or runs in a loop is cut where the rider is, not where it passes the same place again.
+     */
+    val rideMeters: Double? = null
 ) {
     val arrived get() = stage == TransitStage.Arrived
 }
@@ -183,7 +188,8 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
             arrival(legs.lastIndex),
             problem,
             times(),
-            now
+            now,
+            tracks.getOrNull(index)?.traveled?.takeIf { it > 0.0 && stage is TransitStage.Ride }
         )
     }
 

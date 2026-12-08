@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Literal, Self
+from typing import Any, Literal, Self, TypeVar
 
 from motis import MotisRouter, meters_along
 from release import JSON, Location, Release
@@ -93,7 +93,11 @@ def named(value: object) -> str | None:
     return value.strip() if isinstance(value, str) and value.strip() else None
 
 
-def graphhopper_step(instruction: JSON, coordinates: list[list[float]], first: bool, car: bool = False) -> JSON | None:
+def graphhopper_step(
+    instruction: JSON, coordinates: list[list[float]], first: bool, car: bool = False, classes: list[str | None] | None = None
+) -> JSON | None:
+    """One manoeuvre in the shape the app reads. With the road class of each stretch (classes), a step onto a way without a
+    name says what kind of way it is ("way", see way_kind)."""
     sign, interval = instruction.get("sign"), instruction.get("interval")
     meters: Any = instruction.get("distance")
     if (
@@ -108,15 +112,38 @@ def graphhopper_step(instruction: JSON, coordinates: list[list[float]], first: b
         return None
     exit_number = instruction.get("exit_number")
     signs = {key: named(instruction.get(field)) for field, key in CAR_SIGNS.items()} if car else {}
+    street = named(instruction.get("street_name"))
+    way = way_kind(classes[interval[0]]) if classes and not street and interval[0] < len(classes) else None
     return {
         "turn": "DEPART" if first else (CAR_TURNS if car else GRAPHHOPPER_TURNS)[sign],
-        "street": named(instruction.get("street_name")),
+        "street": street,
         "at": coordinates[interval[0]],
         "meters": meters,
         **({"exit": str(exit_number)} if sign == 6 and type(exit_number) is int and exit_number > 0 else {}),
         **{key: value for key, value in signs.items() if value},
+        **({"way": way} if way else {}),
     }
 
+
+# What GraphHopper is asked to name per stretch of a route; see graphhopper_route.
+CAR_DETAILS = ("road_class",)
+BICYCLE_DETAILS = ("road_class", "car_access")
+# The kinds of way an unnamed step leads onto, by road class; any other road class is a "road".
+WAY_KINDS = {
+    "cycleway": "cycleway",
+    "path": "path",
+    "footway": "path",
+    "pedestrian": "path",
+    "bridleway": "path",
+    "steps": "path",
+    "track": "track",
+    "service": "service",
+}
+# Road classes of ways that are not roads; see add_ways.
+BICYCLE_WAYS = {road_class for road_class, kind in WAY_KINDS.items() if kind in ("cycleway", "path", "track")}
+# The share of a bicycle route GraphHopper may say nothing about for the split into ways for bicycles and roads.
+UNKNOWN_SHARE = 0.2
+T = TypeVar("T")
 
 # A ring of [lon, lat], closed.
 Area = list[list[float]]
@@ -147,8 +174,9 @@ class GraphHopper:
                 ("locale", "de"),
                 ("instructions", "true"),
                 ("points_encoded", "false"),
-                # Which stretches are motorway: jams count only there, not on a road running alongside.
-                *([("details", "road_class")] if car else []),
+                # By car which stretches are motorway: jams count only there, not on a road running alongside. By bicycle which
+                # stretches are closed to cars, and what kind of way an unnamed step leads onto.
+                *(("details", detail) for detail in (CAR_DETAILS if car else BICYCLE_DETAILS)),
             ]
         )
         request: str | urllib.request.Request = f"{self.url}/route?{query}"
@@ -160,7 +188,7 @@ class GraphHopper:
                 "locale": "de",
                 "instructions": True,
                 "points_encoded": False,
-                "details": ["road_class"] if car else [],
+                "details": list(CAR_DETAILS if car else BICYCLE_DETAILS),
                 "ch.disable": True,
                 "custom_model": avoiding(avoid),
             }
@@ -223,32 +251,70 @@ def graphhopper_route(answer: JSON, car: bool) -> JSON:
     coordinates = [coordinate(lon, lat) for lon, lat, *_ in path["points"]["coordinates"]]
     meters, seconds = path["distance"], path["time"] / 1000
     instructions = path.get("instructions") or []
+    classes = road_classes(path.get("details"), len(coordinates) - 1)
     steps = list(
         filter(
             None,
-            (graphhopper_step(value, coordinates, index == 0, car) for index, value in enumerate(instructions) if isinstance(value, dict)),
+            (
+                graphhopper_step(value, coordinates, index == 0, car, None if car else classes)
+                for index, value in enumerate(instructions)
+                if isinstance(value, dict)
+            ),
         )
     )
     if len(coordinates) < 2 or not all(type(x) in (int, float) and math.isfinite(x) and x >= 0 for x in [meters, seconds]):
         raise ValueError("route")
     route = {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
     if car:
-        route["classes"] = road_classes(path.get("details"), len(coordinates) - 1)
+        route["classes"] = classes
+        return route
+    add_ways(route, classes, per_stretch(path.get("details"), "car_access", len(coordinates) - 1, bool))
     return route
 
 
 def road_classes(details: object, stretches: int) -> list[str | None] | None:
     """Per stretch of the route, its road class from GraphHopper's road_class details, such as motorway or primary; None when
     it gave none."""
-    entries = details.get("road_class") if isinstance(details, dict) else None
+    return per_stretch(details, "road_class", stretches, str)
+
+
+def per_stretch(details: object, name: str, stretches: int, kind: type[T]) -> list[T | None] | None:
+    """Per stretch of the route, the value of one of GraphHopper's path details ([first point, last point, value] entries);
+    None for a stretch it names nothing for, and None for all when it gave no such detail."""
+    entries = details.get(name) if isinstance(details, dict) else None
     if not isinstance(entries, list):
         return None
-    classes: list[str | None] = [None] * stretches
+    values: list[T | None] = [None] * stretches
     for entry in entries:
-        if isinstance(entry, list) and len(entry) == 3 and all(type(x) is int for x in entry[:2]) and isinstance(entry[2], str):
+        if isinstance(entry, list) and len(entry) == 3 and all(type(x) is int for x in entry[:2]) and type(entry[2]) is kind:
             first, last = max(0, entry[0]), min(stretches, entry[1])
-            classes[first:last] = [entry[2]] * len(range(first, last))
-    return classes
+            values[first:last] = [entry[2]] * len(range(first, last))
+    return values
+
+
+def way_kind(road_class: str | None) -> str | None:
+    """The kind of way a stretch is, as the app names an unnamed one: a cycleway, a path (also a footway, pedestrian zone,
+    bridleway or steps where bicycles may go), a track, a service road or any other road; None when unknown."""
+    return None if road_class is None else WAY_KINDS.get(road_class, "road")
+
+
+def add_ways(route: JSON, classes: list[str | None] | None, car_access: list[bool | None] | None) -> None:
+    """Adds to a bicycle route the metres on ways for bicycles ("bikeMeters") and on roads shared with cars ("roadMeters"),
+    which add up to its length. A way for bicycles is a cycleway, path, footway, pedestrian zone, bridleway, steps or track
+    that cars may not use. Roads closed to cars only in the direction ridden (one-way streets open to bicycles both ways) or
+    only to through traffic still carry cars, so they count as roads, as does any stretch GraphHopper says nothing about.
+    With more than a fifth of the route unknown the split is left out rather than promising too much."""
+    lengths = [metres(a, b) for a, b in itertools.pairwise(route["coordinates"])]
+    total = sum(lengths)
+    if classes is None or car_access is None or total <= 0:
+        return
+    stretches = list(zip(lengths, classes, car_access, strict=True))
+    known = sum(length for length, road_class, access in stretches if road_class is not None and access is not None)
+    if known < (1 - UNKNOWN_SHARE) * total:
+        return
+    car_free = sum(length for length, road_class, access in stretches if access is False and road_class in BICYCLE_WAYS)
+    bike = float(round(route["meters"] * car_free / total))
+    route |= {"bikeMeters": bike, "roadMeters": round(route["meters"] - bike, 3)}
 
 
 def motorway_stretches(classes: list[str | None] | None) -> list[bool] | None:

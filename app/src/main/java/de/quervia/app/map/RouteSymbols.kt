@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.core.graphics.createBitmap
-import androidx.core.graphics.withRotation
 import de.quervia.app.transit.PillLook
 
 /** The map's images are drawn at the screen's density, so one dp of a symbol is one dp on the map. */
@@ -68,25 +67,14 @@ internal fun pillMark(densityDpi: Int, label: String, look: PillLook, ink: PillI
     }
     val ring = PILL_HALO_DP * dp
     val width = maxOf(PILL_MIN_WIDTH_DP * dp, text.measureText(label) + 2 * PILL_PADDING_DP * dp)
-    // A slash runs past both ends of the pill: the image is wide enough to hold it.
-    val extra = if (look.slash != null) PILL_SLASH_OVER_DP * dp else 0f
-    val bitmap = createBitmap((width + 2 * ring + 2 * extra).toInt(), (PILL_HEIGHT_DP * dp + 2 * ring).toInt(), Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap((width + 2 * ring).toInt(), (PILL_HEIGHT_DP * dp + 2 * ring).toInt(), Bitmap.Config.ARGB_8888)
         .apply { density = densityDpi }
     val canvas = Canvas(bitmap)
-    val box = RectF(ring + extra, ring, ring + extra + width, ring + PILL_HEIGHT_DP * dp)
+    val box = RectF(ring, ring, ring + width, ring + PILL_HEIGHT_DP * dp)
     canvas.drawPillShape(box, ring, look, ink.halo, dp)
-    look.slash?.let { canvas.drawSlash(box, it.toArgb(), dp) }
     val baseline = box.centerY() - (text.descent() + text.ascent()) / 2
-    look.halo?.let { color ->
-        val stroke = Paint(text).apply {
-            this.color = color.toArgb()
-            style = Paint.Style.STROKE
-            strokeWidth = PILL_NUMBER_HALO_DP * dp
-            strokeJoin = Paint.Join.ROUND
-        }
-        canvas.drawText(label, box.centerX(), baseline, stroke)
-    }
     canvas.drawText(label, box.centerX(), baseline, text.apply { color = look.number.toArgb() })
+    look.strike?.let { canvas.drawStrike(box, it.toArgb(), dp) }
     return bitmap
 }
 
@@ -115,29 +103,28 @@ private fun Canvas.drawPillShape(box: RectF, ring: Float, look: PillLook, halo: 
     )
 }
 
-/** The slash of a cancelled pill, anticlockwise and past both ends of the pill, behind the number. */
-private fun Canvas.drawSlash(box: RectF, color: Int, dp: Float) {
-    withRotation(-PILL_SLASH_DEGREES, box.centerX(), box.centerY()) {
-        val half = PILL_SLASH_DP * dp / 2
-        drawLine(
-            box.centerX() - half,
-            box.centerY(),
-            box.centerX() + half,
-            box.centerY(),
-            Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                strokeWidth = PILL_SLASH_WIDTH_DP * dp
-                strokeCap = Paint.Cap.ROUND
-            }
-        )
-    }
+/** The stroke of a cancelled pill, as in the list: level over the number, from 5 dp inside one end of the pill to the other. */
+private fun Canvas.drawStrike(box: RectF, color: Int, dp: Float) {
+    val inset = PILL_STRIKE_INSET_DP * dp
+    drawLine(
+        box.left + inset,
+        box.centerY(),
+        box.right - inset,
+        box.centerY(),
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color
+            strokeWidth = PILL_STRIKE_WIDTH_DP * dp
+            strokeCap = Paint.Cap.ROUND
+        }
+    )
 }
 
 /** The vehicle's chevron in dp around the disc's centre, pointing north. */
 private const val CHEVRON_PATH = "M0 -8 L4.8 5.2 L0 2 L-4.8 5.2 Z"
 private const val PILL_DASH_DP = 4f
 private const val PILL_GAP_DP = 3f
-private const val PILL_SLASH_WIDTH_DP = 2f
+private const val PILL_STRIKE_WIDTH_DP = 1.5f
+private const val PILL_STRIKE_INSET_DP = 5f
 internal const val WALK_DOT_DP = 4.4f
 private const val WALK_STEP_DP = 8.5f
 private const val VEHICLE_RADIUS_DP = 12f
@@ -147,7 +134,3 @@ private const val PILL_HEIGHT_DP = 20f
 private const val PILL_MIN_WIDTH_DP = 30f
 private const val PILL_PADDING_DP = 6f
 private const val PILL_HALO_DP = 2f
-private const val PILL_SLASH_DP = 46f
-private const val PILL_SLASH_OVER_DP = 8f
-private const val PILL_SLASH_DEGREES = 24f
-private const val PILL_NUMBER_HALO_DP = 3f

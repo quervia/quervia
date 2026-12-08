@@ -1,0 +1,82 @@
+name: Design change
+description: A visible change to the app or website after a design decision, with mock-up, states and texts.
+labels: [enhancement, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For changes to how a screen looks or behaves. The text of the ticket is the spec; a mock-up shows it. Where they disagree the text wins, and the PR says so. Where neither answers a question, the agent asks instead of inventing the answer.
+
+        Strings in „…“ are the German interface text, verbatim. Line numbers and times are examples unless marked otherwise.
+  - type: input
+    id: parent
+    attributes:
+      label: Part of
+      description: The design epic. Its "Rules for all tickets" hold here.
+      placeholder: "#27"
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      multiple: true
+      options:
+        - Android app, portrait
+        - Android app, landscape
+        - Android Auto
+        - Website, computer
+        - Website, phone
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What users or reviewers could not see, read or do, and which components draw it today (file and composable).
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What to build
+      description: Layout, order of content, sizes in dp, type steps from `Theme.kt`, and every state with its look (a table of states works best). What happens in landscape and at font scale 1.3.
+    validations:
+      required: true
+  - type: textarea
+    id: strings
+    attributes:
+      label: Texts
+      description: Every new or changed interface text in „…“, and what TalkBack says for states shown only by colour, outline or stroke.
+  - type: textarea
+    id: tokens
+    attributes:
+      label: Colours and type
+      description: Tokens used or added in `ui/Theme.kt` (name and value, light and dark). No literal colours in screens other than line colours and the stop sign.
+  - type: textarea
+    id: mockups
+    attributes:
+      label: Mock-ups
+      description: File names and tiles (mock-ups live in the maintainer's project folder, not in this repository) or images dragged in here, and where the build differs from them by a later decision (date, who).
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: One checkbox per thing a reviewer can check on the emulator or in a test.
+      value: |
+        - [ ] 
+        - [ ] Nothing cut off or overlapping in light, dark, at font scale 1.3 and in landscape; touch targets at least 48 dp; text at least 4.5:1, signs and outlines that carry meaning at least 3:1.
+        - [ ] Device tests follow the new design; they are adapted, never weakened.
+        - [ ] Photos (light, dark, 1.3, landscape) in the project folder under `design/<topic>/<issue number>/` and in the PR description.
+    validations:
+      required: true
+  - type: textarea
+    id: depends
+    attributes:
+      label: Depends on
+      description: Issues that must be merged first; also set them as native blockers.
+  - type: textarea
+    id: open
+    attributes:
+      label: Open questions
+      description: Design questions still open. While this is not empty, the issue is not `ready-for-agent`.

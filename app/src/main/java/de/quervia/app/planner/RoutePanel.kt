@@ -32,6 +32,7 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
+import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.place.ArrivalNote
 import de.quervia.app.place.HeaderPlace
@@ -332,13 +333,10 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
             modifier = Modifier.testTag("routeArrival")
         )
     }
-    routeJamsLabel(route.jams)?.let { jams ->
-        Text(
-            jams,
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.warn,
-            modifier = Modifier.padding(top = 2.dp).testTag("routeJams")
-        )
+    for ((label, tag) in listOf(routeJamsLabel(route.jams) to "routeJams", routeClosuresLabel(route.incidents) to "routeClosures")) {
+        label?.let {
+            Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.warn, modifier = Modifier.padding(top = 2.dp).testTag(tag))
+        }
     }
     // The line to the place says it instead, where it is shown.
     if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())

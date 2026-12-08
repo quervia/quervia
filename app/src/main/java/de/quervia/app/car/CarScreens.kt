@@ -24,6 +24,7 @@ import de.quervia.app.data.PlanningException
 import de.quervia.app.data.label
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
+import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.planner.SUGGEST_FROM
@@ -286,7 +287,11 @@ internal class RoutePreviewCarScreen(
             val text = SpannableString(distance)
             text.setSpan(DistanceSpan.create(carDistance(plan.route.meters)), 0, distance.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             return Row.Builder().setTitle(title).addText(text)
-                .apply { routeJamsLabel(plan.route.jams)?.let { addText(it) } }
+                .apply {
+                    // The closure first: the car's screen may cut the line short.
+                    listOfNotNull(routeClosuresLabel(plan.route.incidents), routeJamsLabel(plan.route.jams))
+                        .joinToString(" · ").takeIf { it.isNotEmpty() }?.let(::addText)
+                }
                 .build()
         }
     }

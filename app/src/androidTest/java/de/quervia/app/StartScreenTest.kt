@@ -535,4 +535,6 @@ class StartScreenTest {
 }
 
 private const val RELOAD_IN_TEST = 400L
-private const val TAP_ZOOM = 16.0
+
+// Below zoom 16, where the stops beyond walking distance turn from dots into H.
+private const val TAP_ZOOM = 15.5

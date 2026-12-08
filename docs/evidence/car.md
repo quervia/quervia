@@ -1,34 +1,34 @@
-# Autorouting für ganz Deutschland
+# Car routing for all of Germany
 
-GraphHopper 11.1, Profil `car` mit Abbiegeverboten und CH, Konfiguration `backend/car.yml`, auf dem Quervia-Server (16 Kerne, 31 GiB RAM, kein Swap).
+GraphHopper 11.1, profile `car` with turn restrictions and CH, configuration `backend/car.yml`, on the Quervia server (16 cores, 31 GiB RAM, no swap).
 
-## Bau (26.11.2026, neben dem laufenden Betrieb)
+## Build (26.11.2026, next to live operation)
 
-| Variante | Dauer | Heap (anon) | Seitencache | kleinstes MemAvailable |
+| Variant | Duration | Heap (anon) | Page cache | lowest MemAvailable |
 |---|---|---|---|---|
-| Heap (`RAM_STORE`, `-Xmx12g`) | 65 min | 10,5 GiB | – | 8,4 GiB |
-| Heap (`RAM_STORE`, `-Xmx7g`, Grenze 9g) | 63 min | 7,3 GiB | 1,7 GiB | 11,4 GiB |
-| gemappte Dateien (`MMAP`, `-Xmx6g`, Grenze 10g) | 70 min | 5,4 GiB | 4,2 GiB | 13,4 GiB |
+| Heap (`RAM_STORE`, `-Xmx12g`) | 65 min | 10.5 GiB | – | 8.4 GiB |
+| Heap (`RAM_STORE`, `-Xmx7g`, limit 9g) | 63 min | 7.3 GiB | 1.7 GiB | 11.4 GiB |
+| Mapped files (`MMAP`, `-Xmx6g`, limit 10g) | 70 min | 5.4 GiB | 4.2 GiB | 13.4 GiB |
 
-`data_release.py` baut mit `MMAP`: Der Seitencache lässt sich vom Kernel verdrängen, der Heap nicht. Der Graph ist in allen Fällen 2,5 GB groß (`shortcuts_car` 846 MB, `edges` 768 MB, `geometry` 334 MB, `nodes` 281 MB).
+`data_release.py` builds with `MMAP`: the kernel can evict the page cache, but not the heap. The graph is 2.5 GB in every case (`shortcuts_car` 846 MB, `edges` 768 MB, `geometry` 334 MB, `nodes` 281 MB).
 
-## Betrieb
+## Operation
 
-Gemessen mit dem Graph im Heap (`-Xmx8g`): 4,6 GiB nach 100 Anfragen. Antwortzeiten (curl, 3 Läufe, warm): Köln Dom → München Marienplatz 553 km in 0,06–0,09 s, Flensburg → Garmisch 979 km in 0,08–0,11 s, Köln → Bonn 0,01 s; 100 zufällige Strecken in Deutschland Median 0,025 s, p95 0,051 s.
+Measured with the graph in the heap (`-Xmx8g`): 4.6 GiB after 100 requests. Response times (curl, 3 runs, warm): Köln Dom → München Marienplatz 553 km in 0.06–0.09 s, Flensburg → Garmisch 979 km in 0.08–0.11 s, Köln → Bonn 0.01 s; 100 random routes in Germany median 0.025 s, p95 0.051 s.
 
-Der Autodienst liest den Graph mit `MMAP_RO` (Heap `-Xmx1g`, Grenze 4g). Auf dem Graph des Regierungsbezirks Köln (92 MB) liefen am 27.11.2026 zwei Dienste auf denselben Dateien nebeneinander, mit je 230 MiB, und beantworteten beide Köln → Bonn. Der Graphordner muss beschreibbar eingebunden sein, weil GraphHopper dort auch mit `MMAP_RO` seine Lesesperre `gh.lock` anlegt.
+The car service reads the graph with `MMAP_RO` (heap `-Xmx1g`, limit 4g). On the graph of the Cologne region (92 MB) two services ran side by side on the same files on 27.11.2026, with 230 MiB each, and both answered Köln → Bonn. The graph folder must be mounted writable, because GraphHopper creates its read lock `gh.lock` there even with `MMAP_RO`.
 
-## Datenwechsel
+## Data switch
 
-Ein Prüfstack eines reinen Fahrplanwechsels (Fahrrad und MOTIS, Suche geteilt) senkte MemAvailable am 26.11.2026 von 19,4 auf 11,7 GiB (Fahrrad bis 7,0 GiB, MOTIS bis 5,6 GiB). Ein Autodienst im Heap käme live und im Prüfstack je mit 4,6 GiB dazu; es blieben etwa 2,5 GiB. Mit `MMAP_RO` teilen sich Live- und Prüfdienst die Seiten desselben Graphen, dazu kommt je nur der Heap.
+On 26.11.2026 a check stack for a pure timetable switch (bike and MOTIS, search shared) lowered MemAvailable from 19.4 to 11.7 GiB (bike up to 7.0 GiB, MOTIS up to 5.6 GiB). A car service in the heap would add 4.6 GiB each live and in the check stack; about 2.5 GiB would remain. With `MMAP_RO` the live and check services share the pages of the same graph, and each adds only its heap.
 
-Die nächtliche Erneuerung baut Fahrrad- und Autograph nie in derselben Nacht, damit nie zwei neue Graphen gleichzeitig im Prüfstack starten; der Autograph wartet dann bis zur nächsten vollständigen Erneuerung, etwa eine Woche.
+The nightly renewal never builds the bike and car graphs in the same night, so two new graphs never start in the check stack at once; the car graph then waits for the next full renewal, about a week.
 
-## Erster Datenstand mit Autograph (27.11.2026)
+## First data release with a car graph (27.11.2026)
 
-- Autograph `20261127T112049Z` über `data_release.py` gebaut, neben dem Betrieb: 70 Minuten, Spitze des Bau-Containers 7,1 GiB (Heap und Seitencache), Graph 2,6 GB.
-- Stand `20261127T124830Z` (Fahrplanwechsel auf dem aktiven Suchindex, mit Autograph) im Prüfstack: alle Proben grün, auch die vier Autorouten mit Wegweiserzielen. Der Autodienst belegte dort 648 MiB, MemAvailable fiel höchstens auf 11,96 GiB; ohne Autodienst waren es am 26.11. 11,7 GiB.
-- Aktiviert mit 43 s Wartung. Danach: Autodienst 0,18 GiB direkt nach dem Start, MemAvailable 22 GiB.
-- Über `api.quervia.de`: Köln Dom → München Marienplatz 553,4 km in 0,21 s, mit Schritten wie „Rechts halten Richtung Frankfurt am Main, Siegburg, Sankt Augustin“ am Dreieck Sankt Augustin-West.
+- Car graph `20261127T112049Z` built with `data_release.py` next to operation: 70 minutes, peak of the build container 7.1 GiB (heap and page cache), graph 2.6 GB.
+- Release `20261127T124830Z` (timetable switch on the active search index, with car graph) in the check stack: all probes green, including the four car routes with signpost destinations. The car service used 648 MiB there, MemAvailable fell at most to 11.96 GiB; without a car service it was 11.7 GiB on 26.11.
+- Activated with 43 s of maintenance. Afterwards: car service 0.18 GiB right after start, MemAvailable 22 GiB.
+- Via `api.quervia.de`: Köln Dom → München Marienplatz 553.4 km in 0.21 s, with steps like „Rechts halten Richtung Frankfurt am Main, Siegburg, Sankt Augustin“ at the Sankt Augustin-West interchange.
 
-Ohne Vorladen kamen die ersten Routen langsam, weil die Seiten erst von der Platte gelesen wurden: 100 zufällige Strecken in Deutschland direkt nach dem Aktivieren Median 0,68 s, p95 3,6 s, höchstens 15,2 s; dieselben Strecken danach Median 0,047 s. Deshalb lädt `car.yml` alle Dateien beim Start in den Seitencache (`graph.dataaccess.mmap.preload`). Gemessen in einem eigenen Container nach geleertem Seitencache: bereit nach 44 s, dann 100 neue zufällige Strecken Median 0,029 s, p95 0,068 s, höchstens 0,25 s.
+Without preloading, the first routes were slow because the pages were first read from disk: 100 random routes in Germany right after activation median 0.68 s, p95 3.6 s, at most 15.2 s; the same routes afterwards median 0.047 s. That is why `car.yml` loads all files into the page cache at start (`graph.dataaccess.mmap.preload`). Measured in a separate container after clearing the page cache: ready after 44 s, then 100 new random routes median 0.029 s, p95 0.068 s, at most 0.25 s.

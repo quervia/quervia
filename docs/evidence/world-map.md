@@ -1,63 +1,63 @@
-# Weltkarte vom eigenen Server – Nachweis
+# World map from our own server: evidence
 
-Geprüft am 19.11.2026 auf dem gehosteten System aus [hosted-alpha.md](hosted-alpha.md) (`https://api.quervia.de`, netcup VPS Lite 3, 8 vCores, 16 GB RAM, 320 GB SSD). Weltkacheln aus dem OpenFreeMap-Planet-Lauf `20261115_080022_pt` (`osm_date` 2026-11-09, 87,5 GB, 276 Mio. adressierte Kacheln, z0–14). Suche und Routing bleiben Köln–Bonn.
+Checked on 19.11.2026 on the hosted system from [hosted-alpha.md](hosted-alpha.md) (`https://api.quervia.de`, netcup VPS Lite 3, 8 vCores, 16 GB RAM, 320 GB SSD). World tiles from the OpenFreeMap planet run `20261115_080022_pt` (`osm_date` 2026-11-09, 87.5 GB, 276 million addressed tiles, z0–14). Search and routing stay Cologne–Bonn.
 
-Bildschirmfotos von Welt, Tokio, New York, Kairo und Moskau: `world-map-*.png` (siehe [README](README.md)).
+Screenshots of the world, Tokyo, New York, Cairo and Moscow: `world-map-*.png` (removed, see [README](README.md)).
 
-## Bau und Platte
+## Build and disk
 
-| Vorgang | Dauer | Platte (`df`, GiB) |
+| Step | Duration | Disk (`df`, GiB) |
 | --- | --- | --- |
-| Vorher: zwei regionale Datenstände | – | 20 |
-| Erster Welt-Stand: Planet laden 44 min (≈ 33 MB/s), SHA-256 prüfen 12 min, Graph 4 min, Suchindex 37 min | 93 min | 108 |
-| Zweiter Welt-Stand neben aktivem und zwei weiteren Ständen: Planet nicht erneut geladen, Hardlink | 44 min | Spitze 114,7, danach 115 |
-| `prune` der beiden regionalen Stände | – | 101 (200 frei) |
+| Before: two regional data releases | – | 20 |
+| First world release: download planet 44 min (≈ 33 MB/s), check SHA-256 12 min, graph 4 min, search index 37 min | 93 min | 108 |
+| Second world release next to the active one and two more: planet not downloaded again, hard link | 44 min | peak 114.7, then 115 |
+| `prune` of the two regional releases | – | 101 (200 free) |
 
-Die Plattenspitze wurde alle 15 s gemessen. Planetdatei, beide Welt-Stände: dieselbe Datei mit 3 Hardlinks; ein Stand belegt sonst 527 MB plus 6,7 GB Suchindex-Volume.
+The disk peak was measured every 15 s. Planet file, both world releases: the same file with 3 hard links; otherwise a release takes 527 MB plus a 6.7 GB search index volume.
 
-Der erste Download-Versuch brach unbemerkt vor dem Ende ab und wurde von der Prüfsumme abgelehnt; der aktive Stand blieb unverändert. Seitdem setzt `build` abgebrochene Downloads per Range-Abruf fort, bis die angekündigte Größe erreicht ist.
+The first download attempt broke off unnoticed before the end and was refused by the checksum; the active release stayed unchanged. Since then `build` resumes broken downloads by range request until the announced size is reached.
 
-## Prüfen, Wechsel, Rollback
+## Check, switch, rollback
 
-| Vorgang | Dauer | Für Nutzer |
+| Step | Duration | For users |
 | --- | --- | --- |
-| `validate` (inkl. Kacheln z0 ganze Welt, z8 auf sechs Kontinenten, Köln, Aachen, Gummersbach) | 91 s / 85 s | keine Unterbrechung |
-| `activate` regional → Welt | 67 s | 68 s 503 `maintenance`, kein 502, kein 429 |
-| `activate` Welt → zweiter Welt-Stand | 71 s | 70 s 503 `maintenance` |
-| `rollback` auf den ersten Welt-Stand | 69 s | 68 s 503 `maintenance`, danach 200 |
+| `validate` (incl. tiles z0 whole world, z8 on six continents, Cologne, Aachen, Gummersbach) | 91 s / 85 s | no interruption |
+| `activate` regional → world | 67 s | 68 s 503 `maintenance`, no 502, no 429 |
+| `activate` world → second world release | 71 s | 70 s 503 `maintenance` |
+| `rollback` to the first world release | 69 s | 68 s 503 `maintenance`, then 200 |
 
-Gemessen mit einer Suche alle 2 s von außen (beim ersten Wechsel vom Mac, danach vom Server über seine öffentliche Adresse). Alte regionale Stände passen nicht zum neuen Kartenstil der App und wurden danach gelöscht.
+Measured with a search every 2 s from outside (at the first switch from a laptop, afterwards from the server via its public address). Old regional releases do not fit the app's new map style and were deleted afterwards.
 
-## Last und Speicher
+## Load and memory
 
-Auf dem Server über den Loopback-Port, Seiten-Cache vorher geleert, 8 pausenlose Nutzer, 5 Minuten, 18,1 Anfragen/s. 60 % Kacheln, davon die Hälfte zufällig um zwölf Städte auf allen Kontinenten (z2–14), die andere Hälfte Köln–Bonn (z10–14):
+On the server via the loopback port, page cache cleared first, 8 users without pauses, 5 minutes, 18.1 requests/s. 60 % tiles, half of them random around twelve cities on every continent (z2–14), the other half Cologne–Bonn (z10–14):
 
-| Art | Anfragen | Fehler | Median ms | p95 ms | max ms |
+| Kind | Requests | Errors | Median ms | p95 ms | max ms |
 | --- | --- | --- | --- | --- | --- |
-| Kachel | 3265 | 0 | 7 | 82 | 493 |
-| Suche | 826 | 0 | 38 | 147 | 236 |
-| Fahrrad | 228 | 0 | 751 | 1739 | 2382 |
-| ÖPNV | 1135 | 0 | 1653 | 3817 | 6157 |
+| Tile | 3265 | 0 | 7 | 82 | 493 |
+| Search | 826 | 0 | 38 | 147 | 236 |
+| Bike | 228 | 0 | 751 | 1739 | 2382 |
+| Transit | 1135 | 0 | 1653 | 3817 | 6157 |
 
-- **Martin:** 187 MiB im Leerlauf, Spitze 262 MiB unter Last (Grenze 512 MiB). Die Planetdatei wird nicht in den Speicher geladen, nur angefragte Bereiche liegen im Seiten-Cache.
-- **Kacheln von außen über HTTPS (gzip):** z0 Welt 49 KB in 107 ms, z8 Tokio, New York, Sydney, Rio und Moskau 11–177 KB in 92–145 ms, z14 Köln 332 KB in 149 ms.
-- **Vergleich:** Gegenüber der regionalen Messung (Kachel-p95 12 ms) ist p95 höher, weil weltweite Kacheln anfangs von der SSD kommen. Fahrrad und ÖPNV sind langsamer, weil doppelt so viele Nutzer gleichzeitig planten.
+- **Martin:** 187 MiB idle, peak 262 MiB under load (limit 512 MiB). The planet file is not loaded into memory; only requested ranges sit in the page cache.
+- **Tiles from outside over HTTPS (gzip):** z0 world 49 KB in 107 ms, z8 Tokyo, New York, Sydney, Rio and Moscow 11–177 KB in 92–145 ms, z14 Cologne 332 KB in 149 ms.
+- **Comparison:** compared with the regional measurement (tile p95 12 ms) p95 is higher, because worldwide tiles come from the SSD at first. Bike and transit are slower because twice as many users planned at once.
 
 ## App
 
-Emulator (Android 15, API 35) mit App gegen den HTTPS-Endpunkt:
+Emulator (Android 15, API 35) with the app against the HTTPS endpoint:
 
-- **`WorldMapTest`:** fährt Köln, Tokio, New York, Rio, Kairo, Moskau (z14) und die ganze Welt an, wartet, bis MapLibre alle Kacheln geladen hat, und verlangt Beschriftungen. Jede Beschriftung muss einen deutschen oder lateinischen Namen aus mitgelieferten Glyphen haben. Alle Anfragen gingen an den eigenen Endpunkt: 42 Kachelanfragen, alle 200, keine von der Anfragebremse gebremst.
-- **Gesamte Suite:** 35 von 36 Tests grün gegen den gehosteten Dienst. `OwnServicesOnlyTest` mit abgeschaltetem Netz übersprungen, weil er nur mit lokalem Endpunkt über `adb reverse` geht; lokal lief er grün.
+- **`WorldMapTest`:** visits Cologne, Tokyo, New York, Rio, Cairo, Moscow (z14) and the whole world, waits until MapLibre has loaded every tile and requires labels. Every label must have a German or Latin name from the bundled glyphs. All requests went to our own endpoint: 42 tile requests, all 200, none throttled by rate limiting.
+- **Whole suite:** 35 of 36 tests green against the hosted service. `OwnServicesOnlyTest` with the network turned off was skipped, because it works only with a local endpoint via `adb reverse`; locally it ran green.
 
-**Befund, behoben:** In Moskau zeigte ein Fußweg „1-“, weil er nur einen kyrillischen Namen hat und der Stil auf `name_int` zurückfiel, für den keine Glyphen mitgeliefert werden. Jetzt bleiben Objekte ohne deutschen oder lateinischen Namen unbeschriftet. Der Test schlug vorher genau an dieser Stelle fehl.
+**Finding, fixed:** in Moscow a footpath showed "1-", because it has only a Cyrillic name and the style fell back to `name_int`, for which no glyphs ship. Now objects without a German or Latin name stay unlabelled. The test failed at exactly that place before.
 
-## Datenschutz
+## Privacy
 
-`privacy_check.py https://api.quervia.de` auf dem Server: keine synthetischen Suchtexte, Koordinaten oder Absenderadressen in Logs, geänderten Container-Dateien oder dem WAL. Schreibgeschützte Einbindungen überspringt die Prüfung jetzt; vorher durchsuchte sie die 87 GB Weltkacheln über eine Stunde lang. Dass eine absichtlich abgelegte Markierung weiterhin gefunden wird, ist auf dem Server geprüft.
+`privacy_check.py https://api.quervia.de` on the server: no synthetic search texts, coordinates or sender addresses in logs, changed container files or the WAL. The check now skips read-only mounts; before, it searched the 87 GB of world tiles for over an hour. That a deliberately planted marker is still found was checked on the server.
 
-## Offene Befunde
+## Open findings
 
-- **Pixel:** Die Gerätetests liefen im Emulator. Auf dem Pixel stehen sie noch aus, weil es nicht angeschlossen war.
-- **Kalte Suche:** Direkt nach dem Leeren des Seiten-Caches lief je eine Stichprobensuche im ersten und zweiten Durchlauf in das 10-s-Zeitlimit des Gateways. In drei weiteren Läufen, einer davon wieder mit geleertem Cache, trat das nicht mehr auf. Da die Weltkacheln mit Suche und Routing um den Seiten-Cache konkurrieren, bleibt das zu beobachten.
-- **Fremde Schriften:** Orte ohne deutschen oder lateinischen Namen bleiben unbeschriftet, bis die App weitere Glyphen mitliefert.
+- **Real phone:** the device tests ran on the emulator. On a real phone they are still pending, because none was connected.
+- **Cold search:** right after clearing the page cache, one sample search each in the first and second pass ran into the gateway's 10 s time limit. In three more runs, one of them again with a cleared cache, it did not happen again. Since the world tiles compete with search and routing for the page cache, this stays to be watched.
+- **Other scripts:** places without a German or Latin name stay unlabelled until the app ships more glyphs.

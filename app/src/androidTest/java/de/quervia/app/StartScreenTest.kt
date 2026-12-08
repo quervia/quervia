@@ -78,6 +78,7 @@ class StartScreenTest {
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
 
     @Before fun setUp() {
+        touchModeAgain()
         application.clearSavedDestinations()
         application.testService = searchAndCycle(listOf(zoo), 3_000.0, 700.0)
     }
@@ -316,6 +317,7 @@ class StartScreenTest {
         } finally {
             scenario.close()
             monitors.values.forEach(instrumentation::removeMonitor)
+            touchModeAgain()
         }
     }
 

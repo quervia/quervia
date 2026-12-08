@@ -185,7 +185,7 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
             // The measure above can differ from the laid-out text by a few pixels; a start the line still cuts drops its accuracy.
             var cut by remember(shown) { mutableStateOf(false) }
             Column {
-                fromText(if (cut) plain else shown, Modifier) { if (it.hasVisualOverflow) cut = true }
+                fromText(if (cut) plain else shown, Modifier) { if (it.isLineEllipsized(0)) cut = true }
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         }

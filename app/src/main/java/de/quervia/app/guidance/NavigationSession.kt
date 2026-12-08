@@ -415,7 +415,18 @@ internal class NavigationSession(
         val now = clock()
         if (!manual) lastAutomatic = now
         val start = guide.replanFrom(Instant.ofEpochMilli(now), current.shownPosition)
-        mutable.value = current.copy(replan = TransitReplan(searching = true, reason = problem?.text, manual = manual, from = start))
+        // A replacement only offered stays offered while another search runs: nothing is taken without the rider.
+        val offered = current.replan?.takeIf { it.pending }?.replaced
+        mutable.value = current.copy(
+            replan = TransitReplan(
+                searching = true,
+                reason = problem?.text,
+                manual = manual,
+                from = start,
+                switched = offered != null,
+                replaced = offered
+            )
+        )
         search = scope.launch {
             val found = try {
                 Result.success(replan(start))
@@ -445,7 +456,14 @@ internal class NavigationSession(
                     else -> "Neue Suche gerade nicht möglich. Bitte gleich erneut versuchen."
                 }
                 mutable.value = latest.copy(
-                    replan = TransitReplan(reason = problem?.text, failure = failure, manual = manual, from = start)
+                    replan = TransitReplan(
+                        reason = problem?.text,
+                        failure = failure,
+                        manual = manual,
+                        from = start,
+                        switched = offered != null,
+                        replaced = offered
+                    )
                 )
                 if (problem != null && failedFor != problem.text) {
                     failedFor = problem.text
@@ -477,7 +495,14 @@ internal class NavigationSession(
                 )
             } else {
                 mutable.value = latest.copy(
-                    replan = TransitReplan(reason = problem?.text, options = options, manual = manual, from = start)
+                    replan = TransitReplan(
+                        reason = problem?.text,
+                        options = options,
+                        manual = manual,
+                        from = start,
+                        switched = offered != null,
+                        replaced = offered
+                    )
                 )
                 if (problem != null) {
                     say(

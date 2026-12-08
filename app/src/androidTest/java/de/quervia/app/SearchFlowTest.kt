@@ -220,13 +220,14 @@ class SearchFlowTest {
             compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertTextEquals("Geöffnet")
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertHasClickAction().performClick()
             compose.onNodeWithTag("placeName").assertIsDisplayed().assertTextEquals("Bäckerei Schmitz")
+            compose.onNodeWithTag("placeRoute").assertIsDisplayed()
             compose.onNodeWithTag("placeKind").assertTextEquals("Bäckerei · Ehrenfeld, Köln")
             compose.onNodeWithTag("openState").assertIsDisplayed().assertTextEquals("Geöffnet")
             compose.onNodeWithTag(
                 "openingDay"
             ).assertTextContains("Mo–So", substring = true).assertTextContains("24 Stunden", substring = true)
             compose.onNodeWithTag("placeWheelchair").assertTextEquals("Eingeschränkt rollstuhlgerecht")
-            // In a short window (across at a large font) the details scroll under the fixed buttons; they must be reachable.
+            // In a short window (across at font scale 1.3) the details scroll under the fixed buttons; they must be reachable.
             compose.onNodeWithTag("placePhone").performScrollTo().assertIsDisplayed()
                 .assertTextContains("+49 221 123456", substring = true)
             compose.onNodeWithTag("placeWebsite").performScrollTo().assertIsDisplayed()

@@ -17,6 +17,7 @@ graphhopper:
   prepare.min_network_size: 200
   prepare.subnetworks.threads: 4
   prepare.ch.threads: 4
+  prepare.lm.threads: 4
   routing.snap_preventions_default: tunnel, bridge, ferry
   routing.non_ch.max_waypoint_distance: 1000000
   # The import builds in the heap; the car service overrides this with MMAP_RO (see compose.yaml).

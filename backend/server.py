@@ -23,7 +23,7 @@ import geoip
 import transit
 from motis import add_platforms
 from release import JSON, Location, Release
-from services import Photon, Services
+from services import Photon, Services, closure_areas, motorway_stretches
 from transit import NotPlannable, Unavailable, distance
 
 TILE_PATH = re.compile(r"/tiles/(\d{1,2})/(\d{1,7})/(\d{1,7})\Z")
@@ -83,15 +83,44 @@ def route(services: Services, release: Release, start: Location, destination: Lo
         # The app offers the car only where /status names its area; a shared link or a rollback can still ask for it.
         if not release.graph("car"):
             raise NotPlannable({"error": "no_car"})
-        found = services.car.route(release, start, destination)
-        motorway = found.pop("motorway", None)
-        # Without fresh jams the route goes out without "traffic", so the app says nothing about jams rather than "none".
+        found, motorway, incidents = around_closures(services, release, start, destination)
+        # Without fresh jams the route goes out without "traffic", so the app says nothing about jams rather than "none";
+        # the same for "incidents".
         traffic = services.traffic.on(found, motorway)
-        return {**found, "traffic": traffic} if traffic is not None else found
+        known = {"traffic": traffic, "incidents": incidents}
+        return found | {key: value for key, value in known.items() if value is not None}
     # Every release has a Germany-wide bicycle graph; one without it cannot be planned with (OTP is gone).
     if not release.graph("bicycle"):
         raise Unavailable("bicycle")
     return services.bicycle.route(release, start, destination)
+
+
+def around_closures(services: Services, release: Release, start: Location, destination: Location) -> tuple[JSON, Any, JSON | None]:
+    """The car route, its motorway stretches and its incidents. A route through a closure is planned again with the closed
+    carriageways blocked, where the car graph has the landmarks for it; the new route is taken when it passes fewer of the
+    closures, and those it no longer passes go out as "avoided". When planning again fails or takes too long, the route through
+    the closure goes out with the closure named."""
+    found = services.car.route(release, start, destination)
+    classes = found.pop("classes", None)
+    motorway = motorway_stretches(classes)
+    incidents = services.incidents.on(found, motorway)
+    if incidents is None:
+        return found, motorway, None
+    unchanged = found, motorway, {**incidents, "avoided": []}
+    closures = incidents["closures"]
+    if not closures or not (release.graph("car") or {}).get("landmarks"):
+        return unchanged
+    try:
+        other = services.car.route(release, start, destination, avoid=closure_areas(found["coordinates"], closures, classes))
+    except (Unavailable, NotPlannable):
+        return unchanged
+    other_motorway = motorway_stretches(other.pop("classes", None))
+    other_incidents = services.incidents.on(other, other_motorway)
+    if other_incidents is None or len(other_incidents["closures"]) >= len(closures):
+        return unchanged
+    still = {closure["id"] for closure in other_incidents["closures"]}
+    avoided = [{"road": closure["road"], "text": closure["text"]} for closure in closures if closure["id"] not in still]
+    return other, other_motorway, {**other_incidents, "avoided": avoided}
 
 
 def departure(date: object, time: object) -> tuple[str, str]:

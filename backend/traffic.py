@@ -7,7 +7,12 @@ location codes (method 4): the head at the primary location, the tail at the sec
 The codes are those of the German TMC location code list (LCL) of the BASt (CC BY 4.0), which `traffic.py lcl <zip> <out>`
 turns once into the compact table this service reads.
 
-A jam ends by leaving the publication; there are no end records. Nor are there coordinates, road numbers or names in it."""
+A jam ends by leaving the publication; there are no end records. Nor are there coordinates, road numbers or names in it.
+
+The closures, roadworks and accidents come from the Mobilithek subscription of the traffic information centre NRW (VIZ.NRW) as
+DATEX II 2.2, also a whole publication every minute. Each situation there carries a German text, and its place both as ALERT-C
+codes of the same table and as TPEG coordinates from start to end in the direction of travel; a closure always closes one
+direction. Much of it is planned for later; only what holds now is written."""
 
 import contextlib
 import csv
@@ -15,12 +20,13 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import threading
 import time
 import xml.etree.ElementTree as ET
 import zipfile
-from datetime import datetime
+from datetime import UTC, datetime
 
 import realtime
 import siri
@@ -28,6 +34,13 @@ import siri
 # Verkehrsmeldungen BAB (Die Autobahn GmbH des Bundes), DATEX II 2.0, a new publication every minute.
 FEED_URL = os.environ.get("TRAFFIC_FEED_URL", realtime.SUBSCRIPTION + "1065994902495264768")
 TRAFFIC_FILE = os.environ.get("TRAFFIC_FILE", "/traffic/current.json")
+# Verkehrsmeldungen VIZ.NRW, DATEX II 2.2, a new publication every minute.
+INCIDENTS_URL = os.environ.get("INCIDENTS_FEED_URL", realtime.SUBSCRIPTION + "1065996102682943488")
+INCIDENTS_FILE = os.environ.get("INCIDENTS_FILE", "/traffic/nrw.json")
+# The records a driver is told about on the way, by their kind element; a jam comes from the motorway feed with its delay, a
+# lane closure from the roadworks it belongs to.
+NOTICE_KINDS = ("accidentType", "roadMaintenanceType", "vehicleObstructionType", "obstructionType")
+ROAD = re.compile(r"[ABLK] ?\d+")
 LCL_FILE = os.environ.get("TRAFFIC_LCL", "/lcl/lcl.json")
 INTERVAL = 60
 # The Mobilithek took up to 30 s to answer this subscription (7.12.2026).
@@ -142,21 +155,139 @@ def snapshot(body, points, now):
     return {"fetched": now, "jams": placed_jams, "unplaced": len(found) - len(placed_jams)}
 
 
-def keep_fetching(path, points, stopped, clock=time.time):
+def holds(record, now):
+    """Whether the record holds at now: active, or within its overall time and one of its periods when it names any. Suspended
+    ones and those planned for later do not."""
+    validity = child(record, "validity")
+    status = text(validity, "validityStatus")
+    if status == "active":
+        return True
+    if status != "definedByValidityTimeSpec":
+        return False
+    spec = child(validity, "validityTimeSpecification")
+    start, end = moment(text(spec, "overallStartTime")), moment(text(spec, "overallEndTime"))
+    if start is None or start > now or (end is not None and end <= now):
+        return False
+    periods = [element for element in spec if siri.local(element.tag) == "validPeriod"]
+    # Hours of the day or exceptions within a period are not read: such a record is left out rather than taken to hold all day.
+    if any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for period in periods for part in period):
+        return False
+    return not periods or any(
+        (moment(text(period, "startOfPeriod")) or now) <= now < (moment(text(period, "endOfPeriod")) or LATEST) for period in periods
+    )
+
+
+LATEST = datetime.max.replace(tzinfo=UTC)
+
+
+def moment(value):
+    """The time, read as UTC when it names no offset."""
+    found = siri.moment(value)
+    return found.replace(tzinfo=UTC) if found is not None and found.tzinfo is None else found
+
+
+def description(record):
+    """The record's German text, its lines joined."""
+    for comment in record:
+        if siri.local(comment.tag) == "generalPublicComment" and text(comment, "commentType") == "description":
+            value = text(comment, "comment", "values", "value")
+            if value:
+                return ", ".join(line.strip() for line in value.splitlines() if line.strip())
+    return None
+
+
+def kind(record):
+    """The record's kind, such as roadClosed or roadworks, from the first element whose name ends in Type."""
+    return next(
+        (element.text.strip() for element in record if siri.local(element.tag).endswith("Type") and element.text and element.text.strip()),
+        None,
+    )
+
+
+def stretch(record, points):
+    """([lon, lat] points in the direction of travel, [start offset, end offset], road) of a linear location: the ALERT-C
+    codes when the table places them, else the TPEG start and end; None for a point or a place this service cannot read."""
+    places = child(record, "groupOfLocations")
+    alert = child(places, "alertCLinear")
+    table = (text(alert, "alertCLocationCountryCode"), (text(alert, "alertCLocationTableNumber") or "").lstrip("0"))
+    head, tail = location(alert, "alertCMethod4PrimaryPointLocation"), location(alert, "alertCMethod4SecondaryPointLocation")
+    if alert is not None and table == TABLE and head and tail:
+        codes = chain(points, tail[0], head[0], text(alert, "alertCDirection", "alertCDirectionCoded"))
+        if codes and len(codes) >= 2:
+            entries = [points[str(code)] for code in codes]
+            return [[entry[0], entry[1]] for entry in entries], [tail[1], head[1]], entries[-1][4] or entries[0][4]
+    tpeg = child(places, "tpegLinearLocation")
+    if tpeg is None:
+        return None
+    ends = [
+        (number(text(child(tpeg, end, "pointCoordinates"), "longitude")), number(text(child(tpeg, end, "pointCoordinates"), "latitude")))
+        for end in ("from", "to")
+    ]
+    if any(value is None for end in ends for value in end) or ends[0] == ends[1]:
+        return None
+    return [list(end) for end in ends], [0, 0], None
+
+
+def incidents(body, points, now):
+    """The publication's closures and notices that hold at now, one per situation: a situation with a closed carriageway is a
+    closure, else one with roadworks, an accident or an obstruction is a notice; each with id, road, kind, text, points and
+    offsets like a jam. A situation that holds now but cannot be placed or read is counted as unplaced."""
+    root = ET.fromstring(body)
+    found = {"closures": [], "notices": [], "unplaced": 0}
+    for situation in root.iter():
+        if siri.local(situation.tag) != "situation":
+            continue
+        try:
+            entry = incident(situation, points, now)
+        except (ValueError, TypeError, KeyError, IndexError):
+            entry = False
+        if entry is False:
+            found["unplaced"] += 1
+        elif entry is not None:
+            found[entry[0]].append(entry[1])
+    return found
+
+
+def incident(situation, points, now):
+    """("closures" or "notices", entry) for a situation that holds now; None when none of it does, False when it cannot be placed."""
+    records = [record for record in situation if siri.local(record.tag) == "situationRecord" and holds(record, now)]
+    closed = [record for record in records if text(record, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
+    told = [record for record in records if any(child(record, name) is not None for name in NOTICE_KINDS)]
+    if not closed and not told:
+        return None
+    record, key = (closed[0], "closures") if closed else (told[0], "notices")
+    place, words = stretch(record, points), description(record)
+    if place is None or words is None:
+        return False
+    line, offsets, road = place
+    named = ROAD.match(words)
+    return key, {
+        "id": situation.get("id"),
+        "road": road or (named.group().replace(" ", "") if named else None),
+        "kind": kind(record),
+        "text": words,
+        "points": line,
+        "offsets": offsets,
+    }
+
+
+def incidents_snapshot(body, points, now):
+    return {"fetched": now, **incidents(body, points, datetime.fromtimestamp(now, UTC))}
+
+
+def keep_fetching(path, points, stopped, clock=time.time, url=FEED_URL, convert=snapshot):
     """The last failure's kind is left next to the file; the gateway ignores a file older than a few minutes, so a failing
-    fetch shows no jams rather than old ones."""
-    etag, value = None, None
+    fetch shows no jams rather than old ones. convert(body, points, now) makes the file's content. An unchanged publication is
+    converted again: a closure planned for later begins, and one that is over ends, without a new publication."""
+    etag, last = None, None
     while not stopped.is_set():
         started = clock()
         try:
-            body, etag = realtime.fetch(etag, FEED_URL, realtime.CLIENT_CERTIFICATE, realtime.MOBILITHEK_AUTHORITY, timeout=TIMEOUT)
-            if body is None and value is not None:
-                # Unchanged: the jams still hold, only their age is new.
-                value["fetched"] = clock()
-            elif body is not None:
-                value = snapshot(body, points, clock())
-            else:
+            body, etag = realtime.fetch(etag, url, realtime.CLIENT_CERTIFICATE, realtime.MOBILITHEK_AUTHORITY, timeout=TIMEOUT)
+            last = body if body is not None else last
+            if last is None:
                 raise ValueError("unchanged before the first publication")
+            value = convert(last, points, clock())
             realtime.write_atomically(path, json.dumps(value, separators=(",", ":")).encode())
             realtime.discard_snapshot(f"{path}.error")
         except Exception as error:
@@ -212,4 +343,11 @@ if __name__ == "__main__":
             with contextlib.suppress(OSError):
                 realtime.write_atomically(f"{TRAFFIC_FILE}.error", f"no location table at {LCL_FILE}".encode())
             time.sleep(INTERVAL)
-        keep_fetching(TRAFFIC_FILE, load(LCL_FILE), threading.Event())
+        points, stopped = load(LCL_FILE), threading.Event()
+        threading.Thread(
+            target=keep_fetching,
+            args=(INCIDENTS_FILE, points, stopped),
+            kwargs={"url": INCIDENTS_URL, "convert": incidents_snapshot},
+            daemon=True,
+        ).start()
+        keep_fetching(TRAFFIC_FILE, points, stopped)

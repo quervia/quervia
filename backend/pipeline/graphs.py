@@ -23,6 +23,12 @@ LIMITS = {
 }
 
 
+# Car graphs are built with landmarks, so the gateway can plan around closures (graphs measured 7.12.2026: 37 minutes and
+# 1.1 GB more, 4 GiB at the peak).
+LANDMARKS_CONFIG = "car-landmarks.yml"
+CONFIGS = {"bicycle": "bicycle.yml", "car": LANDMARKS_CONFIG}
+
+
 def extract(kind, source, inputs=None):
     """Germany's OSM extract for a graph at source, copied from inputs or downloaded; returns what the graph's info records of it
     and of its OSM header."""
@@ -53,7 +59,7 @@ def import_graph(kind, source, graph, name):
                 f"{graph}:/graph",
                 GRAPHHOPPER_IMAGE,
                 "import",
-                f"/opt/{kind}.yml",
+                f"/opt/{CONFIGS[kind]}",
             ],
             capture_output=True,
         )
@@ -89,6 +95,7 @@ def street_graph(kind, inputs=None):
             "osm": osm,
             "bounds": osm["bounds"],
             "image": GRAPHHOPPER_IMAGE,
+            **({"landmarks": True} if CONFIGS[kind] == LANDMARKS_CONFIG else {}),
             "build": {"seconds": seconds, "peakMemoryBytes": peaks.memory, "graphBytes": docker.folder_bytes(graph)},
         }
         (folder / "info.json").write_text(json.dumps(info, indent=2, ensure_ascii=False))

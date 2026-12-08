@@ -28,6 +28,9 @@ class GatewayTestCase(unittest.TestCase):
     def setUp(self):
         # What traffic-fetch wrote; missing unless a test writes it.
         self.traffic_file = str(temporary.folder(self) / "traffic.json")
+        self.incidents_file = str(temporary.folder(self) / "nrw.json")
+        # Routes planned around closures: the car service's POST bodies, and what it answers (status, body).
+        self.avoid_requests, self.avoid_answer = [], (500, {"message": "unexpected"})
         # Every request that reaches a router or the search; the realtime service's are left out.
         self.upstream_requests = []
         self.search_requests = []
@@ -106,6 +109,19 @@ class GatewayTestCase(unittest.TestCase):
                 self.end_headers()
                 self.wfile.write(body)
 
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                if self.kind != "car" or self.path != "/route":
+                    test.misrouted.append((self.kind, self.path))
+                    self.send_response(500)
+                    self.end_headers()
+                    return
+                test.avoid_requests.append(body)
+                status, answer = test.avoid_answer
+                self.send_response(status)
+                self.end_headers()
+                self.wfile.write(json.dumps(answer).encode())
+
         self.upstreams = {
             kind: ThreadingHTTPServer(("127.0.0.1", 0), type(f"Upstream_{kind}", (Upstream,), {"kind": kind}))
             for kind in ("search", "bicycle", "car", "transit", "realtime")
@@ -142,6 +158,7 @@ class GatewayTestCase(unittest.TestCase):
                 services.Realtime(url("realtime"), keep=0),
                 services.Tiles("http://127.0.0.1:9/world"),
                 services.Traffic(self.traffic_file),
+                services.Incidents(self.incidents_file),
             ),
         )
         for http in [*self.upstreams.values(), self.gateway]:
@@ -372,6 +389,73 @@ class GermanyCarTest(GatewayTestCase):
         self.assertNotIn("motorway", answer)
         Path(self.traffic_file).write_text(json.dumps({"fetched": time.time(), "jams": []}))
         self.assertEqual({"delay": 0, "jams": []}, self.post(self.body)[1]["traffic"])
+
+    def test_a_car_route_through_a_closure_is_planned_again_around_it_or_names_the_closure(self):
+        """A route through a fresh closure is asked again with the closed carriageway blocked; the new route goes out when it
+        avoids the closure, the old one with the closure named when planning again fails or does not avoid it."""
+        northbound = [[7.8150, 48.0500], [7.81265, 48.0614], [7.8000, 48.0900], [7.7877, 48.1152], [7.7700, 48.1400]]
+        self.bicycle_answer = {
+            "paths": [
+                {
+                    "distance": 10000.0,
+                    "time": 360000,
+                    "points": {"coordinates": northbound},
+                    "instructions": [],
+                    "details": {"road_class": [[0, 4, "motorway"]]},
+                }
+            ]
+        }
+        # The same trip on the road beside the motorway, 1.5 km to the east.
+        beside = [[7.8150, 48.0500], [7.8350, 48.0614], [7.8200, 48.0900], [7.8080, 48.1152], [7.7700, 48.1400]]
+        around = {"paths": [{"distance": 11000.0, "time": 600000, "points": {"coordinates": beside}, "instructions": []}]}
+        closure = {
+            "id": "LMS-NW/7",
+            "road": "A5",
+            "kind": "roadClosed",
+            "text": "A5 Basel Richtung Karlsruhe zwischen Freiburg-Nord und Teningen, gesperrt",
+            "points": [[7.81265, 48.0614], [7.7877, 48.1152]],
+            "offsets": [0, 0],
+        }
+        works = {**closure, "id": "LMS-NW/8", "kind": "roadworks", "text": "A5 Baustelle"}
+        Path(self.incidents_file).write_text(json.dumps({"fetched": time.time(), "closures": [closure], "notices": [works]}))
+
+        # A car graph without landmarks cannot plan around it: the closure is named and nothing is asked again.
+        route = self.post(self.body)[1]
+        self.assertEqual(
+            (northbound, [closure["text"]], []),
+            (route["coordinates"], [c["text"] for c in route["incidents"]["closures"]], route["incidents"]["avoided"]),
+        )
+        self.assertEqual([], self.avoid_requests)
+
+        self.manifest["car"]["landmarks"] = True
+        self.avoid_answer = (200, around)
+        route = self.post(self.body)[1]
+        self.assertEqual(beside, route["coordinates"])
+        self.assertEqual({"closures": [], "notices": [], "avoided": [{"road": "A5", "text": closure["text"]}]}, route["incidents"])
+        [asked] = self.avoid_requests
+        self.assertTrue(asked["ch.disable"])
+        # The two stretches of the route inside the closure are blocked, for motorways only.
+        self.assertEqual(2, len(asked["custom_model"]["areas"]["features"]))
+        self.assertEqual(
+            ["(in_closed0 || in_closed1) && road_class == MOTORWAY"], [rule["if"] for rule in asked["custom_model"]["priority"]]
+        )
+        self.assertNotIn("motorway", route)
+
+        for failing in ((500, {"message": "x"}), (200, self.bicycle_answer)):
+            with self.subTest(failing=failing):
+                self.avoid_answer = failing
+                route = self.post(self.body)[1]
+                self.assertEqual(northbound, route["coordinates"])
+                self.assertEqual(
+                    ([closure["text"]], []), ([c["text"] for c in route["incidents"]["closures"]], route["incidents"]["avoided"])
+                )
+                self.assertEqual(["A5 Baustelle"], [notice["text"] for notice in route["incidents"]["notices"]])
+
+        # Without a fresh file nothing is known about closures: no second request, no "incidents".
+        Path(self.incidents_file).write_text(json.dumps({"fetched": time.time() - 400, "closures": [closure], "notices": []}))
+        asked_before = len(self.avoid_requests)
+        self.assertNotIn("incidents", self.post(self.body)[1])
+        self.assertEqual(asked_before, len(self.avoid_requests))
 
     def test_bicycle_routes_stay_as_they_were_and_unknown_modes_are_refused(self):
         self.bicycle_answer = {

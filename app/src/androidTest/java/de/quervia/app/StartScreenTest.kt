@@ -280,6 +280,8 @@ class StartScreenTest {
             compose.onNodeWithTag("aboutScreen").assertDoesNotExist()
             compose.onNodeWithTag("destinationField").assertTextContains("Köln Zoo/Flora")
         } finally {
+            // The Tab keys left touch mode for the whole display; later runs on this emulator would start without it.
+            instrumentation.setInTouchMode(true)
             scenario.close()
             monitors.values.forEach(instrumentation::removeMonitor)
         }

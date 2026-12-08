@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -187,22 +186,28 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
 }
 
 /**
- * The rows of a connection on its way: the stage's row, and across the steps after it ("Danach"). Where room is short, across at
- * the large font, the "Danach" rows go first, then the strip's second line.
+ * The rows of a connection on its way: the stage's row, and across the steps after it ("Danach"). Where room is short across, the
+ * "Danach" rows go first, then the strip's second line.
  */
 @Composable
 private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection, transit: TransitProgress, room: Int) {
     val layout = guidance.layout
-    val large = LocalDensity.current.fontScale >= LARGE_FONT
+    val wide = guidance.wide
     Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
         TransitStageRow(
             connection,
             transit,
             guidance.now,
-            // The stops may take all the room but the other rows': the steps after them give way first.
-            StageRoom(guidance.wide, !(guidance.wide && large), room - (layout.rows - layout.stops - layout.later)) { layout.stops = it }
+            // The stops and the strip's second line may take all the room but the other rows': the steps after them give way first.
+            StageRoom(
+                vertical = wide,
+                stopsRoom = room - (layout.rows - layout.stops - layout.later),
+                stopsHeight = { layout.stops = it },
+                detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
+                detailHeight = { layout.detail = it }
+            )
         )
-        if (guidance.wide && !large) {
+        if (wide) {
             transit.stage.laterFrom(connection)?.let { from ->
                 WholeOrNothing(room - (layout.rows - layout.later), { layout.later = it }) {
                     LaterRows(laterSteps(connection, transit.times, from))

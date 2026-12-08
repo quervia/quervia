@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -88,7 +89,14 @@ private fun FootRow(guidance: GuidanceScreen) {
             .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.weight(1f)) { FootArrival(guidance.guide.foot, short = guidance.wide || LocalDensity.current.fontScale >= LARGE_FONT) }
+        Box(Modifier.weight(1f)) {
+            // Holds the height of a time with its phrase, so a state without the phrase or "Ankunft offen" does not move the foot.
+            Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
+                Text("00:00", style = Quervia.type.headline, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(" ", style = Quervia.type.bodySmall, maxLines = 1)
+            }
+            FootArrival(guidance.guide.foot, short = guidance.wide || LocalDensity.current.fontScale >= LARGE_FONT)
+        }
         FootControls(guidance)
     }
 }

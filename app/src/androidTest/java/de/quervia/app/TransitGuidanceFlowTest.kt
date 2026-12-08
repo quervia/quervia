@@ -263,7 +263,8 @@ class TransitGuidanceFlowTest {
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Noch 3 Halte")
-            compose.onNodeWithTag("maneuverText").assertTextEquals("Aussteigen: Ebertplatz · 08:23")
+            // On the last ride the second line names the end of the trip.
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz · 08:23 · dein Ziel")
             // The next stops up to the one to get off at, after the stop left.
             stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
 

@@ -199,10 +199,15 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
             connection,
             transit,
             guidance.now,
-            StageRoom(guidance.wide, !(guidance.wide && large), room - (layout.rows - layout.stops)) { layout.stops = it }
+            // The stops may take all the room but the other rows': the steps after them give way first.
+            StageRoom(guidance.wide, !(guidance.wide && large), room - (layout.rows - layout.stops - layout.later)) { layout.stops = it }
         )
         if (guidance.wide && !large) {
-            transit.stage.laterFrom(connection)?.let { LaterRows(laterSteps(connection, transit.times, it)) }
+            transit.stage.laterFrom(connection)?.let { from ->
+                WholeOrNothing(room - (layout.rows - layout.later), { layout.later = it }) {
+                    LaterRows(laterSteps(connection, transit.times, from))
+                }
+            }
         }
     }
 }

@@ -9,7 +9,6 @@
     <ID>ComplexCondition:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$node.isVisibleToUser &amp;&amp; (node.contentDescription?.toString() == label || node.text?.toString() == label) &amp;&amp; (!selected || node.isSelected || node.parent?.isSelected == true)</ID>
     <ID>ComplexCondition:RouteMap.kt$cover == null || turned || width &lt;= 0f || cover.top + cover.bottom &gt;= height</ID>
     <ID>ComplexCondition:RouteMap.kt$touched || framed != 0 || !latestState.idle || latestState.placeView != null</ID>
-    <ID>ComplexCondition:TransitGuidance.kt$ride != null &amp;&amp; rideLeg != null &amp;&amp; !stage.cycling &amp;&amp; stage.pickUp == null</ID>
     <ID>ComplexCondition:TransitGuide.kt$TransitGuide$leg != null &amp;&amp; !leg.onStreet &amp;&amp; fix != null &amp;&amp; (fix.accuracyMeters ?: 0f) &lt;= PRECISE_ENOUGH &amp;&amp; (distance(fix.point, leg.points.first()) &lt;= AT_STOP_METERS || tracks[index]?.awaySince == null)</ID>
     <ID>CyclomaticComplexMethod:Announcer.kt$Announcer$fun next(progress: NavigationProgress): Announcement?</ID>
     <ID>CyclomaticComplexMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsLikeTheFields( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, start: MapPoint, destination: MapPoint, checkStartMiddle: Boolean = true )</ID>
@@ -29,10 +28,6 @@
     <ID>CyclomaticComplexMethod:PlanningService.kt$internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException</ID>
     <ID>CyclomaticComplexMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
     <ID>CyclomaticComplexMethod:Transit.kt$internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
-    <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable internal fun TransitStageRow( connection: TransitConnection, transit: TransitProgress, now: Instant, vertical: Boolean = false, stopsRoom: Int = Int.MAX_VALUE, stopsHeight: (Int) -&gt; Unit = {} )</ID>
-    <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable private fun NextStops(stage: TransitStage.Ride)</ID>
-    <ID>CyclomaticComplexMethod:TransitGuidance.kt$@Composable private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -&gt; Unit)</ID>
-    <ID>CyclomaticComplexMethod:TransitGuidance.kt$internal fun TransitProgress.head(walk: NavigationProgress?, now: Instant, destination: String?): GuidanceHead?</ID>
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitAnnouncer$fun next(progress: TransitProgress): Announcement?</ID>
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitAnnouncer$private fun stageAnnouncement(stage: TransitStage): Announcement</ID>
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$fun update(fix: LocationOutcome.Fix?, now: Instant): TransitProgress</ID>
@@ -63,9 +58,6 @@
     <ID>LongMethod:StartScreenTest.kt$StartScreenTest$@Test fun theSavedDestinationsLieAtTheThumbFavouritesFirst()</ID>
     <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun aFasterConnectionWithARentalBicycleIsSuggestedWithItsStationsAndTheOperatorsPage()</ID>
     <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse()</ID>
-    <ID>LongMethod:TransitGuidance.kt$@Composable internal fun TransitStageRow( connection: TransitConnection, transit: TransitProgress, now: Instant, vertical: Boolean = false, stopsRoom: Int = Int.MAX_VALUE, stopsHeight: (Int) -&gt; Unit = {} )</ID>
-    <ID>LongMethod:TransitGuidance.kt$@Composable private fun NextStops(stage: TransitStage.Ride)</ID>
-    <ID>LongMethod:TransitGuidance.kt$@Composable private fun StopColumn(stage: TransitStage.Ride, room: Int, height: (Int) -&gt; Unit)</ID>
     <ID>LongMethod:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun aCancelledRideWithoutANewConnectionNoLongerStandsAsIfItRan()</ID>
     <ID>LongMethod:TransitTimeline.kt$@Composable private fun LegRows( connection: TransitConnection, index: Int, rides: List&lt;Int&gt;, times: List&lt;LegTimes&gt;?, here: TimelineHere?, behind: Boolean )</ID>
     <ID>LongMethod:TripView.kt$@Composable private fun TripHead(connection: TransitConnection, day: Instant?, directionLines: Int)</ID>

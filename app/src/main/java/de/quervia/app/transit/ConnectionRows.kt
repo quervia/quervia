@@ -19,8 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -265,9 +268,11 @@ internal fun LineBand(
         }
         val widths = bandWidths(pieces.map { it.seconds }, minimums, (width - gap * (pieces.size - 1)).coerceAtLeast(0))
         val placeables = parts.mapIndexed { index, part -> part.measure(Constraints.fixed(widths[index], height)) }
-        val dot = here?.let { measurables.last().measure(Constraints.fixed(HERE_DOT.roundToPx(), HERE_DOT.roundToPx())) }
-        layout(width, maxOf(height, dot?.height ?: 0)) {
-            val top = (maxOf(height, dot?.height ?: 0) - height) / 2
+        val dot = here?.let { measurables.last().measure(Constraints.fixed(HERE_WIDTH.roundToPx(), HERE_HEIGHT.roundToPx())) }
+        // The marker stands above the band, pointing down at where the rider is.
+        val above = dot?.let { it.height + HERE_GAP.roundToPx() } ?: 0
+        layout(width, height + above) {
+            val top = above
             var x = 0
             val starts = placeables.map {
                 val start = x
@@ -278,10 +283,7 @@ internal fun LineBand(
             if (dot != null && here != null) {
                 val piece = here.piece.coerceIn(0, placeables.lastIndex)
                 val center = starts[piece] + (placeables[piece].width * here.fraction.coerceIn(0f, 1f)).roundToInt()
-                dot.place(
-                    (center - dot.width / 2).coerceIn(0, (width - dot.width).coerceAtLeast(0)),
-                    (maxOf(height, dot.height) - dot.height) / 2
-                )
+                dot.place((center - dot.width / 2).coerceIn(0, (width - dot.width).coerceAtLeast(0)), 0)
             }
         }
     }
@@ -295,19 +297,25 @@ private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?):
     else -> LineState.AHEAD
 }
 
-/** The rider on the line band: a dot in ink, ringed by the surface and a fine ink line, so it stands out on any line colour. */
+/** The rider on the line band: a marker in ink above it, pointing down, edged by the surface so it stands on any ground. */
 @Composable
 private fun BandHere(ink: Color, surface: Color) {
     Canvas(Modifier.testTag("bandHere")) {
-        val r = size.minDimension / 2
-        drawCircle(ink, r)
-        drawCircle(surface, r - 1.dp.toPx())
-        drawCircle(ink, r - 4.dp.toPx())
+        val marker = Path().apply {
+            moveTo(0f, 0f)
+            lineTo(size.width, 0f)
+            lineTo(size.width / 2, size.height)
+            close()
+        }
+        drawPath(marker, surface, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
+        drawPath(marker, ink)
     }
 }
 
-/** The dot that marks the rider on the line band. */
-private val HERE_DOT = 16.dp
+/** The marker of the rider above the line band. */
+private val HERE_WIDTH = 14.dp
+private val HERE_HEIGHT = 9.dp
+private val HERE_GAP = 2.dp
 
 /** Walking, also when it includes waiting for the next ride: round ink dots along the middle of the band. */
 @Composable

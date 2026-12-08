@@ -19,8 +19,8 @@ import kotlin.math.roundToInt
  */
 internal data class GuidanceView(
     val head: GuidanceTop,
-    /** On a street route the manoeuvre after the next one, when it follows closely. */
-    val then: ThenStep?,
+    /** On a street route the manoeuvres after the next one, however far, the destination last. */
+    val then: List<ThenStep>,
     /** What went wrong with the connection and the new search, or that it arrives later; upright a row, across fixed below the head. */
     val message: GuidanceMessage?,
     /** What keeps the guidance from working as it should: replanning the route, no position, no voice. */
@@ -56,8 +56,16 @@ internal sealed interface GuidanceTop {
 /** The symbol before a stage without a vehicle: on foot, by bicycle, or arrived. */
 internal enum class StageSymbol { WALK, BICYCLE, ARRIVE }
 
+/** A manoeuvre after the next one: [instruction] is the destination's name for the arrival. */
 internal data class ThenStep(val turn: Turn, val instruction: String, val afterMeters: Double) {
-    val after get() = "nach ${distanceLabel(afterMeters)}"
+    val after get() = "in ${distanceLabel(afterMeters)}"
+
+    /** "halb rechts auf Heumarkt" after "Dann ↗ in 560 m"; the arrival "am Ziel: ‹Ort›". */
+    val text get() = if (turn == Turn.ARRIVE) {
+        listOfNotNull("am Ziel", instruction.ifEmpty { null }).joinToString(": ")
+    } else {
+        instruction.replaceFirstChar { it.lowercase() }
+    }
 }
 
 internal sealed interface GuidanceMessage {
@@ -97,10 +105,11 @@ internal data class ReplanChoice(val connection: TransitConnection, val ride: St
 internal data class GuidanceFoot(
     /** Null: "Ankunft offen", until a new connection is taken. */
     val arrival: ZonedDateTime?,
+    /** What remains, with a delay at the destination first: "10 Min. später · noch 44 Min.". */
     val remaining: String?,
-    /** "Verlauf" for a connection. */
-    val timeline: Boolean,
-    /** "Neu berechnen" for a connection on its way; the screen leaves it out while a message offers its own. */
+    /** The same where room is short: the delay alone, else what remains. */
+    val remainingShort: String?,
+    /** "Andere Verbindungen" in the steps of a connection on its way. */
     val replan: Boolean,
     val replanEnabled: Boolean,
     /** "Fertig" at the destination, else "Beenden". */
@@ -122,23 +131,16 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     val arrived = navigation.arrived
     return GuidanceView(
         head = top(navigation, at),
-        then = progress?.then?.takeIf { transit == null && !progress.arrived && progress.thenAfterMeters != null }
-            ?.let { ThenStep(it.turn, it.instruction(), progress.thenAfterMeters!!) },
+        then = progress?.takeIf { transit == null && !it.arrived }?.upcoming?.map { (step, after) ->
+            ThenStep(step.turn, if (step.turn == Turn.ARRIVE) navigation.destination.orEmpty() else step.instruction(), after)
+        }.orEmpty(),
         message = message(navigation),
         warnings = warnings(navigation, muted),
         notificationsOff = notificationsOff && !arrived,
         foot = GuidanceFoot(
             arrival = arrival(navigation, at),
-            remaining = when {
-                transit?.goneRide() != null -> null
-                arrived -> "angekommen"
-                transit != null -> "noch ${ceil(
-                    maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE
-                ).toInt()} Min."
-                else -> "noch ${durationLabel(progress?.remainingSeconds ?: navigation.route.travelSeconds)} · " +
-                    distanceLabel(progress?.remainingMeters ?: navigation.route.meters)
-            },
-            timeline = connection != null,
+            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(" · ") },
+            remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,
             finish = if (arrived) "Fertig" else "Beenden"
@@ -151,7 +153,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
 private fun top(navigation: Navigation, at: Instant): GuidanceTop {
     val progress = navigation.progress
     val transit = navigation.transit
-    transit?.head(progress, at, navigation.destination)?.let { head ->
+    transit?.head(progress, at, navigation.destination, navigation.connection)?.let { head ->
         val symbol = when {
             head.ride != null -> null
             transit.arrived -> StageSymbol.ARRIVE
@@ -205,6 +207,25 @@ private fun choice(option: TransitConnection, followed: Instant?): ReplanChoice 
         "an ${clock(option.arrival)}$compared${if (option.transfers > 0) " · ${option.transfers}× umsteigen" else ""}",
         "Übernehmen: $ride, Ankunft ${clock(option.arrival)}"
     )
+}
+
+/**
+ * What remains below the time of arrival: the delay at the destination ("10 Min. später") and how long or far it is still
+ * ("noch 34 Min." on a connection, "noch 30 km" by bicycle or car); none with a ride gone for sure.
+ */
+private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String>? {
+    val transit = navigation.transit
+    val connection = navigation.connection
+    return when {
+        transit?.goneRide() != null -> null
+        navigation.arrived -> null to "angekommen"
+        transit != null -> {
+            val minutes = ceil(maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE).toInt()
+            val late = connection?.let { transit.lateAtDestination(it) }?.let { laterText(it) }
+            late to "noch $minutes Min."
+        }
+        else -> null to "noch ${distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)}"
+    }
 }
 
 /** When the guidance gets there: the connection's arrival, else the rest of the route from [at]; none with a ride gone for sure. */

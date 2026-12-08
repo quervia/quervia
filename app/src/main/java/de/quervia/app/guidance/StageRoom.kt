@@ -1,0 +1,186 @@
+package de.quervia.app.guidance
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
+import de.quervia.app.transit.clock
+import de.quervia.app.transit.goneState
+import de.quervia.app.transit.minutes
+import de.quervia.app.transit.ownState
+import de.quervia.app.ui.Quervia
+import java.time.Duration
+import java.time.Instant
+import kotlin.math.roundToLong
+
+/**
+ * Where the rows below the head stand: [vertical] across, where in the vehicle the stops up to the one to get off at stand one
+ * below the other in at most [stopsRoom] pixels and [stopsHeight] learns the height they take; [stripDetail] whether the departure
+ * strip keeps its second line.
+ */
+internal class StageRoom(
+    val vertical: Boolean = false,
+    val stripDetail: Boolean = true,
+    val stopsRoom: Int = Int.MAX_VALUE,
+    val stopsHeight: (Int) -> Unit = {}
+)
+
+/**
+ * The row below the head for the stage of a connection: on the way to a stop the departure strip of the ride there, at the stop
+ * its departure, in the vehicle the next stops, before getting off the walk to and the departure of the next ride. A ride gone for
+ * sure is shown as gone: struck through and muted, without minutes to its departure or how punctual it runs. Below the strip, the
+ * notice when a delay touches a transfer that still holds.
+ */
+@Composable
+internal fun TransitStageRow(connection: TransitConnection, transit: TransitProgress, now: Instant, room: StageRoom = StageRoom()) {
+    when (val stage = transit.stage) {
+        is TransitStage.Walk -> if (stage.progress?.arrived != true) WalkStageRow(connection, transit, stage, now, room.stripDetail)
+        is TransitStage.Wait -> WaitStageRow(connection, transit, stage)
+        is TransitStage.Ride -> {
+            if (stage.getOffNext) {
+                GetOffRow(connection, transit, stage, now)
+            } else if (stage.leg != transit.goneRide()) {
+                holdNotice(connection, transit.times, stage.leg)?.let { HoldRow(it) }
+            }
+            if (room.vertical) {
+                StopColumn(stage, now, room.stopsRoom, room.stopsHeight)
+            } else if (!stage.getOffNext) {
+                NextStops(stage, now)
+            }
+        }
+        TransitStage.Arrived -> Unit
+    }
+}
+
+@Composable
+private fun WalkStageRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Walk, now: Instant, detail: Boolean) {
+    val legs = connection.legs
+    val ride = stage.ride
+    val rideLeg = (stage.leg until legs.size).firstOrNull { !legs[it].onStreet }
+    val why = transit.problem?.text
+    val rideGone = rideLeg != null && rideLeg == transit.goneRide()
+    when {
+        ride == null || rideLeg == null || stage.cycling || stage.pickUp != null -> ThenRow(stage, ride, why.takeIf { rideGone })
+        rideGone -> {
+            val departure = stage.departure ?: ride.departure
+            val text = listOfNotNull(
+                "ab ${ride.from?.name?.let { "$it " }.orEmpty()}${clock(departure)}",
+                ride.from?.platform?.let(::platformLabel)
+            ).joinToString(DOT)
+            DepartureRow(ride, text, null, why)
+        }
+        else -> {
+            val walk = stage.progress?.remainingSeconds?.roundToLong() ?: 0L
+            DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), detail)
+            holdNotice(connection, transit.times, rideLeg)?.let { HoldRow(it) }
+        }
+    }
+}
+
+/** What follows a bicycle ride or a walk to a rental bicycle: leaving the bicycle and the ride, or the destination. */
+@Composable
+private fun ThenRow(stage: TransitStage.Walk, ride: TransitLeg?, gone: String?) {
+    GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
+        val departure = ride?.let {
+            val platform = it.from?.platform?.let { p -> " · ${platformLabel(p)}" }.orEmpty()
+            "${lineOf(it)}$platform · ${clock(stage.departure ?: it.departure)}"
+        }
+        val text = stage.then { departure.orEmpty() }
+        // Only the ride is struck through; leaving the bicycle stays to do.
+        Text(
+            if (gone != null && departure != null) struckPart(text, departure, Quervia.colors.muted) else AnnotatedString(text),
+            style = Quervia.type.body,
+            fontWeight = FontWeight.Medium,
+            modifier = if (gone != null) Modifier.semantics { contentDescription = "$text. $gone" } else Modifier
+        )
+    }
+}
+
+@Composable
+private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Wait) {
+    val gone = stage.leg == transit.goneRide()
+    val delay = transit.times.getOrNull(stage.leg)?.departureDelay
+    val planned = stage.departure.minusSeconds(delay ?: 0L)
+    val instead = delay?.let(::laterText)?.let { " statt ${clock(planned)}" }.orEmpty()
+    DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
+    if (!gone) holdNotice(connection, transit.times, stage.leg)?.let { HoldRow(it) }
+}
+
+/** Before getting off with a ride ahead: the walk to it and its departure, or that it is gone. */
+@Composable
+private fun GetOffRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Ride, now: Instant) {
+    val legs = connection.legs
+    val next = (stage.leg + 1 until legs.size).firstOrNull { !legs[it].onStreet } ?: return
+    if (next == transit.goneRide()) {
+        GoneTransferRow(stage, legs[next], transit.times.getOrNull(next)?.departure ?: legs[next].departure, transit.problem?.text)
+        return
+    }
+    val between = (stage.leg + 1 until next).map { legs[it] }
+    val walkSeconds = between.sumOf { Duration.between(it.departure, it.arrival).seconds }
+    val meters = between.sumOf { it.meters }
+    val arrival = transit.times.getOrNull(stage.leg)?.arrival ?: stage.arrival
+    TransferStrip(
+        departureStrip(legs[next], transit.times.getOrNull(next), now, arrival, walkSeconds),
+        walkTo = legs[next].from?.name?.takeIf { meters >= 1.0 },
+        walk = "${minutes(walkSeconds)}$DOT${distanceLabel(meters)}"
+    )
+}
+
+/**
+ * A departure with the line's number before it and, once anything live is known, how punctual it runs on the right. With [gone],
+ * why the ride is gone for sure, it is struck through and muted as a cancelled ride in the list, without punctuality.
+ */
+@Composable
+private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: String? = null) {
+    val colors = Quervia.colors
+    GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
+        ride?.let { RidePill(it, if (gone != null) it.goneState() else it.ownState()) }
+        if (gone != null) {
+            Text(
+                struckPart(text, text, colors.muted),
+                style = Quervia.type.body,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+                    .semantics { contentDescription = "$text. $gone" }
+            )
+            return@GuidanceRow
+        }
+        Text(text, style = Quervia.type.body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        delay?.let {
+            val late = laterText(it)
+            Text(
+                late ?: "pünktlich",
+                style = Quervia.type.bodySmall,
+                fontWeight = FontWeight.Bold,
+                color = if (late != null) colors.warn else colors.live,
+                maxLines = 1,
+                modifier = Modifier.testTag("departurePunctuality")
+            )
+        }
+    }
+}
+
+/** Before getting off, a connecting ride gone for sure: no transfer to make, struck through and muted, without its minutes. */
+@Composable
+private fun GoneTransferRow(stage: TransitStage.Ride, next: TransitLeg, departure: Instant, gone: String?) {
+    val colors = Quervia.colors
+    val where =
+        listOfNotNull(next.from?.name?.takeIf { it != stage.ride.to?.name }, next.from?.platform?.let(::platformLabel), clock(departure))
+    val text = "ab ${where.joinToString(", ")}"
+    GuidanceRow(Modifier.testTag("transferNext").inViewWhenPlaced(Unit).semantics(mergeDescendants = true) {}) {
+        Text("Umstieg", style = Quervia.type.body, fontWeight = FontWeight.Medium, color = colors.muted)
+        RidePill(next, next.goneState())
+        Text(
+            struckPart(text, text, colors.muted),
+            style = Quervia.type.body,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f).semantics { contentDescription = "$text. ${gone.orEmpty()}" }
+        )
+    }
+}

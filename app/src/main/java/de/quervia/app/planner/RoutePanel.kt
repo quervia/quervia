@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -64,13 +65,14 @@ internal fun RouteHeader(
     swap: () -> Unit,
     place: HeaderPlace? = null,
     now: ZonedDateTime? = null,
-    column: Boolean = false
+    column: Boolean = false,
+    regional: RegionalChoice? = null
 ) {
     val colors = Quervia.colors
     val destination = state.destination ?: return
     val start = state.start ?: return
     // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
-    val lines = if (!column && LocalDensity.current.fontScale > 1.15f) 2 else 1
+    val lines = if (!column && LocalDensity.current.fontScale > LARGE_TYPE) 2 else 1
     val status = if (place != null && now != null) placeStatus(destination, now, place.arrival) else null
     Surface(Modifier.fillMaxWidth().testTag("routeBar"), color = colors.surface, contentColor = colors.text) {
         Column {
@@ -96,15 +98,21 @@ internal fun RouteHeader(
                     )
                     RouteFrom(start, status)
                 }
-                if (place != null) {
-                    IconButton(onClick = place.open, modifier = Modifier.testTag("destinationPlace")) {
-                        Icon(Glyphs.Info, contentDescription = "Ort ansehen", tint = colors.text, modifier = Modifier.size(22.dp))
+                val favorite = state.saved.isFavorite(destination)
+                // In the column with large type only the swap stays beside the destination; the rest moves into "⋮".
+                val menu = column && LocalDensity.current.fontScale > LARGE_TYPE
+                if (!menu) {
+                    if (place != null) {
+                        IconButton(onClick = place.open, modifier = Modifier.testTag("destinationPlace")) {
+                            Icon(Glyphs.Info, contentDescription = "Ort ansehen", tint = colors.text, modifier = Modifier.size(22.dp))
+                        }
                     }
+                    FavoriteButton(favorite, toggleFavorite)
                 }
-                FavoriteButton(state.saved.isFavorite(destination), toggleFavorite)
                 IconButton(onClick = swap, modifier = Modifier.testTag("swapEndpoints")) {
                     Icon(Glyphs.Swap, contentDescription = "Start und Ziel tauschen", tint = colors.text)
                 }
+                if (menu) HeaderMenu(HeaderMenuItems(favorite, toggleFavorite, place, regional))
             }
             HorizontalDivider(color = colors.line)
         }
@@ -414,6 +422,61 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
                 }
             }
             SheetFooter(state, model.now(), settings)
+        }
+    }
+}
+
+/** Font scale above which the header and the line above the connections make room: 1.3 and up, not 1.15. */
+internal const val LARGE_TYPE = 1.15f
+
+/** "Nur Nahverkehr" as the header's menu offers it: whether it is [on], and the switch. */
+internal class RegionalChoice(val on: Boolean, val set: (Boolean) -> Unit)
+
+/** What the header's "⋮" holds: the place view, the star and "Nur Nahverkehr", where each is offered. */
+private class HeaderMenuItems(val favorite: Boolean, val toggleFavorite: () -> Unit, val place: HeaderPlace?, val regional: RegionalChoice?)
+
+@Composable
+private fun HeaderMenu(items: HeaderMenuItems) {
+    val colors = Quervia.colors
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag("headerMore")) {
+            Icon(Glyphs.More, contentDescription = "Weitere Optionen", tint = colors.text, modifier = Modifier.size(22.dp))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = colors.surface) {
+            items.place?.let { place ->
+                DropdownMenuItem(
+                    text = { Text("Ort ansehen") },
+                    onClick = {
+                        open = false
+                        place.open()
+                    },
+                    modifier = Modifier.testTag("destinationPlace")
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(if (items.favorite) "Favorit entfernen" else "Ziel merken") },
+                onClick = {
+                    open = false
+                    items.toggleFavorite()
+                },
+                modifier = Modifier.testTag("toggleFavorite")
+            )
+            items.regional?.let { regional ->
+                DropdownMenuItem(
+                    text = { Text("Nur Nahverkehr") },
+                    trailingIcon = if (regional.on) {
+                        { Icon(Glyphs.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else {
+                        null
+                    },
+                    onClick = {
+                        open = false
+                        regional.set(!regional.on)
+                    },
+                    modifier = Modifier.testTag("regionalOnly").semantics { selected = regional.on }
+                )
+            }
         }
     }
 }

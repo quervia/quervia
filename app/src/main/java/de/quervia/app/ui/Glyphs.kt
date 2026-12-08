@@ -52,6 +52,7 @@ internal object Glyphs {
     val Timeline = stroke("timeline", circle(5f, 6f, 1.5f) + circle(5f, 12f, 1.5f) + circle(5f, 18f, 1.5f) + "M10 6h10M10 12h10M10 18h10")
 
     // A circle with an i: the place view, from the header of the column.
+    val More = fill("more", circle(12f, 5f, 2f) + circle(12f, 12f, 2f) + circle(12f, 19f, 2f))
     val Info = stroke("info", circle(12f, 12f, 9f) + "M12 11v6M12 7.5v.01")
     val Check = stroke("check", "M5 12l5 5 9-10")
     val Alert = stroke("alert", "M12 3l10 18H2zM12 10v5M12 18v.01")

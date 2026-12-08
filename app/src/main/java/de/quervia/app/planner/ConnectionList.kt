@@ -26,6 +26,7 @@ import de.quervia.app.transit.ConnectionRow
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PendingRow
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.RowTimes
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.dayLabel
@@ -101,43 +102,52 @@ internal fun ConnectionList(
 }
 
 /**
- * The connections, then Bike & Ride and the rental bicycle, which are asked after them; at the end of the list their late answers
- * move nothing.
+ * The connections in order of departure, the one the transit field stands for marked; then under "Mit Rad" Bike & Ride and the
+ * rental bicycle, which are asked after them, also in order of departure. At the end of the list their late answers move nothing.
  */
 @Composable
 private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connections: List<TransitConnection>, arrivalInLine: Boolean) {
     val colors = Quervia.colors
-    // The shown connection, the opened or else the first that runs: when one gets there.
+    // The marked connection, or the opened one: when it gets there.
     state.shownConnection?.arrival?.takeIf {
         !arrivalInLine
     }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
-    val day = state.requestedAt?.toInstant()
+    val times = RowTimes(state.requestedAt?.toInstant(), model.now().toInstant())
     val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
-    // The tint links the row to the map strip; with a single row there is nothing to tell apart.
-    val shown = state.shownConnection.takeIf { connections.size + suggestions.size > 1 }
     val liveColumn = (connections + suggestions).any { it.punctuality() != null }
     connections.forEachIndexed { index, connection ->
-        ConnectionRow(connection, day, shown == connection, liveColumn) { model.toggleConnection(index) }
+        ConnectionRow(connection, times, connection == state.fieldConnection, liveColumn) { model.toggleConnection(index) }
     }
-    if (state.bikeAndRideLoading) {
-        PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn)
-    } else {
-        state.suggestion?.let { suggestion ->
+    BikeRows(state, model, times, liveColumn)
+    HorizontalDivider(color = colors.line)
+    PageButton(PageDirection.LATER, state, model::loadMore)
+}
+
+/** Bike & Ride and the rental bicycle under "Mit Rad": the answered ones in order of departure, then the ones still asked. */
+@Composable
+private fun BikeRows(state: PlannerState, model: PlannerViewModel, times: RowTimes, liveColumn: Boolean) {
+    val own = state.suggestion?.takeIf { !state.bikeAndRideLoading }
+    val rental = state.rentalSuggestion?.takeIf { !state.rentalLoading }
+    val asked = state.bikeAndRideLoading || state.rentalLoading
+    if (own == null && rental == null && !asked) return
+    Text(
+        "Mit Rad",
+        style = Quervia.type.label,
+        color = Quervia.colors.muted,
+        modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp).testTag("bikeRowsLabel")
+    )
+    listOfNotNull(own, rental).sortedBy { it.departure }.forEach { suggestion ->
+        if (suggestion == own) {
             Box(Modifier.testTag("bikeAndRideSuggestion")) {
-                ConnectionRow(suggestion, day, shown == suggestion, liveColumn) { model.toggleConnection(SUGGESTION) }
+                ConnectionRow(suggestion, times, marked = false, liveColumn) { model.toggleConnection(SUGGESTION) }
             }
-        }
-    }
-    if (state.rentalLoading) {
-        PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn)
-    } else {
-        state.rentalSuggestion?.let { suggestion ->
+        } else {
             val systems = suggestion.legs.mapNotNull { it.rental?.system }.distinct().joinToString(", ")
             Box(Modifier.testTag("rentalSuggestion")) {
                 ConnectionRow(
                     suggestion,
-                    day,
-                    shown == suggestion,
+                    times,
+                    marked = false,
                     liveColumn,
                     note = systems.takeIf { it.isNotEmpty() }?.let { "Braucht ein Konto bei $it." },
                     noteTag = "rentalSystems"
@@ -147,8 +157,8 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
             }
         }
     }
-    HorizontalDivider(color = colors.line)
-    PageButton(PageDirection.LATER, state, model::loadMore)
+    if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn)
+    if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn)
 }
 
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */

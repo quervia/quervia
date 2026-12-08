@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -19,8 +20,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.switchDuration
+import de.quervia.app.planner.LARGE_TYPE
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TravelMode
+
+/** One field: its mode, its name, its test tag, and whether name and duration stand side by side ([flat]). */
+private data class ModeFieldSpec(val mode: TravelMode, val name: String, val tag: String, val flat: Boolean)
 
 /** The fields of the switch in their fixed order: the mode, its name, and the test tag the device tests use. */
 private val ModeFields = listOf(
@@ -44,7 +49,9 @@ internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, colum
                 .selectableGroup().testTag("modeSwitch"),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            for ((mode, name, tag) in ModeFields) ModeField(state, mode, name, tag, select)
+            // In the column at the usual font name and duration stand side by side, so the switch keeps the list its rows.
+            val flat = column && LocalDensity.current.fontScale <= LARGE_TYPE
+            for ((mode, name, tag) in ModeFields) ModeField(state, ModeFieldSpec(mode, name, tag, flat), select)
         }
     }
 }
@@ -53,8 +60,10 @@ internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, colum
  * One field of the switch: the mode's name and its duration, "…" while its answer is on its way and "–" without a route. Large
  * fonts wrap "1:32 Std." instead of cutting it; the row grows with the tallest field.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RowScope.ModeField(state: PlannerState, mode: TravelMode, name: String, tag: String, select: (TravelMode) -> Unit) {
+private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select: (TravelMode) -> Unit) {
+    val (mode, name, tag) = spec
     val colors = Quervia.colors
     val selected = state.mode == mode
     val seconds = state.seconds(mode)
@@ -65,14 +74,16 @@ private fun RowScope.ModeField(state: PlannerState, mode: TravelMode, name: Stri
         else -> "–"
     }
     val shape = RoundedCornerShape(12.dp)
-    Column(
-        Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(shape)
+    FlowRow(
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = if (spec.flat) 44.dp else 48.dp).clip(shape)
             .background(if (selected) colors.accent else colors.surface)
             .border(1.dp, if (selected) colors.accent else colors.control, shape)
             .selectable(selected = selected, role = Role.Tab) { select(mode) }.testTag(tag)
             .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        itemVerticalAlignment = Alignment.CenterVertically,
+        maxItemsInEachRow = if (spec.flat) 2 else 1
     ) {
         // "Bahn" stands for bus and train; TalkBack says so.
         Text(

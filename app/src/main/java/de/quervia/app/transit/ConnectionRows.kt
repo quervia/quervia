@@ -1,7 +1,6 @@
 package de.quervia.app.transit
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -34,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -66,6 +66,14 @@ private fun punctualityWidth(): Dp {
     }
 }
 
+/** The instants a row is read against: the requested [day] for "(+1)" marks and [now] for when to set off. */
+internal class RowTimes(val day: Instant?, val now: Instant)
+
+/** The marked row's 4 dp rule in [color] at its left edge, over its full height. */
+private fun Modifier.markedRow(color: Color) = drawBehind { drawRect(color, size = Size(MARK_WIDTH.toPx(), size.height)) }
+
+private val MARK_WIDTH = 4.dp
+
 /** What the band shows, in words for screen readers: transfers, cycling and walking. */
 private fun TransitConnection.bandSummary() = buildList {
     if (rides.isNotEmpty()) add(if (transfers == 1) "1 Umstieg" else "$transfers Umstiege")
@@ -74,9 +82,9 @@ private fun TransitConnection.bandSummary() = buildList {
 }.joinToString(" · ")
 
 /**
- * One connection in the list: the times and the duration, below them its line band and on the right how punctual it runs.
- * Rows are parted by fine lines, not drawn as cards; the row the map strip shows is [shown] on a quiet tint. Tapping opens the
- * connection as the view of the chosen trip.
+ * One connection in the list: the times, when to set off and the duration, below them its line band and on the right how
+ * punctual it runs. Rows are parted by fine lines, not drawn as cards; the row the transit field stands for is [marked] with an
+ * ink rule at its left edge. Tapping opens the connection as the view of the chosen trip.
  *
  * [liveColumn] keeps the right column in every row once any row has live data, so the bands of all rows end at the same place.
  * [note] is an extra quiet line below the band, such as the rental system a connection needs.
@@ -84,42 +92,21 @@ private fun TransitConnection.bandSummary() = buildList {
 @Composable
 internal fun ConnectionRow(
     connection: TransitConnection,
-    day: Instant?,
-    shown: Boolean,
+    times: RowTimes,
+    marked: Boolean,
     liveColumn: Boolean,
     note: String? = null,
     noteTag: String? = null,
     open: () -> Unit
 ) {
     val colors = Quervia.colors
-    Column(Modifier.fillMaxWidth().background(if (shown) colors.track else Color.Transparent)) {
+    Column(Modifier.fillMaxWidth().then(if (marked) Modifier.markedRow(colors.text).testTag("markedConnection") else Modifier)) {
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
                 .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
         ) {
-            val struck = if (connection.cancelled) TextDecoration.LineThrough else null
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                // Marks relate to the requested day, so a planned date and a change of day stay visible.
-                val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
-                Text(
-                    times,
-                    fontWeight = FontWeight.Bold,
-                    style = Quervia.type.time,
-                    textDecoration = struck,
-                    modifier = Modifier.weight(1f)
-                        .then(if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier)
-                )
-                val duration = listOfNotNull(minutes(connection.seconds), connection.wayNote()).joinToString(" · ")
-                Text(
-                    duration,
-                    fontWeight = FontWeight.SemiBold,
-                    style = Quervia.type.bodySmall,
-                    textDecoration = struck,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.padding(start = 12.dp).testTag("connectionDuration")
-                )
-            }
+            ConnectionHead(connection, times.day, times.now)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LineBand(connection, Modifier.weight(1f))
                 if (liveColumn) {

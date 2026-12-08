@@ -174,8 +174,11 @@ internal data class PlannerState(
     val bicycle: RouteAnswer = RouteAnswer(),
     val car: RouteAnswer = RouteAnswer(),
     val connections: List<TransitConnection>? = null,
-    /** The quickest running connection of the first page at the chosen time: the duration on the transit field. */
-    val transitSeconds: Long? = null,
+    /**
+     * The quickest running connection of the first page at the chosen time: its duration stands on the transit field, its row is
+     * marked in the list and the map above the list draws it. Earlier and later pages leave it.
+     */
+    val fieldConnection: TransitConnection? = null,
     val transitLoading: Boolean = false,
     val transitError: PlanningProblem? = null,
     val bikeAndRide: TransitConnection? = null,
@@ -194,8 +197,6 @@ internal data class PlannerState(
     val requestedAt: ZonedDateTime? = null,
     /** Index into [connections], or [SUGGESTION] or [RENTAL_SUGGESTION], of the connection opened as the chosen trip, if any. */
     val expanded: Int? = null,
-    /** The connection last tapped in the list; the map strip keeps showing it after it is closed again. */
-    val picked: TransitConnection? = null,
     /** Earlier or later connections being added to [connections]. */
     val paging: PageDirection? = null,
     val pageNotice: PageNotice? = null,
@@ -239,7 +240,7 @@ internal data class PlannerState(
 
     /** What the field for [mode] in the switch shows: the duration once its answer is there. */
     fun seconds(mode: TravelMode): Double? =
-        routeAnswer(mode)?.route?.travelSeconds ?: transitSeconds?.takeIf { mode == TravelMode.TRANSIT }?.toDouble()
+        routeAnswer(mode)?.route?.travelSeconds ?: fieldConnection?.seconds?.takeIf { mode == TravelMode.TRANSIT }?.toDouble()
 
     /** Start and destination are both chosen: the planning shows its header and the answers. */
     val complete get() = start != null && destination != null
@@ -334,10 +335,8 @@ internal data class PlannerState(
 
     val openConnection get() = expanded?.let(::connectionAt)
 
-    /** The connection the map strip above the list draws: the opened one, else the one last tapped, else the first that runs. */
-    val shownConnection get() = openConnection
-        ?: picked?.takeIf { it in connections.orEmpty() || it == suggestion || it == rentalSuggestion }
-        ?: connections?.firstOrNull { !it.cancelled }
+    /** The connection the map draws: the opened one, else the one the transit field stands for. */
+    val shownConnection get() = openConnection ?: fieldConnection?.takeIf { it in connections.orEmpty() }
 
     /**
      * What the map draws: the bicycle route as a solid ink band, the car route hollow, or the shown connection with what lies
@@ -379,8 +378,8 @@ internal fun PlannerState.clearedResults() = clearedTransit().copy(bicycle = Rou
 
 /** Only the transit answer goes, e.g. for a new time: the bicycle and car routes still fit. */
 internal fun PlannerState.clearedTransit() = copy(
-    connections = null, transitSeconds = null, transitLoading = false, transitError = null, bikeAndRide = null, rental = null,
-    bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, picked = null, paging = null,
+    connections = null, fieldConnection = null, transitLoading = false, transitError = null, bikeAndRide = null, rental = null,
+    bikeAndRideLoading = false, rentalLoading = false, requestedAt = null, expanded = null, paging = null,
     pageNotice = null
 )
 

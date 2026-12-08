@@ -198,6 +198,24 @@ internal fun Transfer.tight() = seconds - walkSeconds < TIGHT_TRANSFER_SECONDS
 
 internal const val TIGHT_TRANSFER_SECONDS = 180L
 
+/** Any transfer of the connection is tight, by the same rule as in the trip and the guidance. */
+internal fun TransitConnection.tightTransfer() = rides.any { transferAfter(it)?.tight() == true }
+
+/**
+ * When to set off for a connection seen at [now]: "Los in 20 Min.", "Los jetzt" within the minute; none once it has left or
+ * when it is more than an hour away, where its time says more than a count.
+ */
+internal fun leaveLabel(departure: Instant, now: Instant): String? {
+    val seconds = ChronoUnit.SECONDS.between(now, departure)
+    return when {
+        seconds < 0 || seconds > LEAVE_AHEAD_SECONDS -> null
+        seconds < SECONDS_PER_MINUTE -> "Los jetzt"
+        else -> "Los in ${minutes(seconds)}"
+    }
+}
+
+private const val LEAVE_AHEAD_SECONDS = 60L * 60
+
 internal fun modeLabel(mode: String) = when (mode) {
     "WALK" -> "Fußweg"
     "BICYCLE" -> "Rad"

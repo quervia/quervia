@@ -3,6 +3,7 @@ package de.quervia.app.guidance
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.EARTH_RADIUS_METERS
 import de.quervia.app.data.FULL_CIRCLE_DEGREES
+import de.quervia.app.data.Incident
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
@@ -40,9 +41,14 @@ internal enum class Turn {
     ARRIVE
 }
 
+/** The kind of way a step without a street name leads onto, as the own service tells it from the map's road class. */
+internal enum class Way { CYCLEWAY, PATH, TRACK, SERVICE, ROAD }
+
 /**
  * One manoeuvre of a route: what to do at [point], then follow [street] for [meters]. By car the step may also name the road
  * number [ref], the destinations on the signs [towards] with their road number [towardsRef], and the motorway [junction].
+ * By bicycle a step without a street name may name the kind of [way] it leads onto; [sameWay] when the step before it was
+ * on the same kind of unnamed way.
  */
 internal data class RouteStep(
     val turn: Turn,
@@ -53,11 +59,31 @@ internal data class RouteStep(
     val ref: String? = null,
     val towards: String? = null,
     val towardsRef: String? = null,
-    val junction: String? = null
+    val junction: String? = null,
+    val way: Way? = null,
+    val sameWay: Boolean = false
 )
 
-/** Where the step leads: the street by name, else the road the signs name ("auf die A 3"). */
-internal fun RouteStep.onto(): String = street?.let { " auf $it" } ?: (towardsRef ?: ref)?.let { " auf die $it" }.orEmpty()
+/** Marks each step that stays on the same kind of unnamed way as the step before it. */
+internal fun List<RouteStep>.withSameWays(): List<RouteStep> = mapIndexed { index, step ->
+    val before = getOrNull(index - 1)
+    step.copy(sameWay = step.street == null && step.way != null && before?.street == null && before?.way == step.way)
+}
+
+/**
+ * Where the step leads: the street by name, else the road the signs name ("auf die A 3"), else the kind of way without a name
+ * („auf den Radweg“, „auf den Weg“, and „, weiter auf dem Radweg“ when the same kind of way goes on after a turn).
+ */
+internal fun RouteStep.onto(): String = street?.let { " auf $it" } ?: (towardsRef ?: ref)?.let { " auf die $it" } ?: wayName()?.let {
+    if (sameWay) ", weiter auf dem $it" else " auf den $it"
+}.orEmpty()
+
+/** The kind of way a rider can tell apart; service roads and other roads without a name are not named. */
+private fun RouteStep.wayName(): String? = when (way) {
+    Way.CYCLEWAY -> "Radweg"
+    Way.PATH, Way.TRACK -> "Weg"
+    Way.SERVICE, Way.ROAD, null -> null
+}
 
 /** Signs list destinations separated by commas or semicolons; a few are enough to recognise the sign. */
 internal fun RouteStep.destinations(limit: Int): List<String> =
@@ -77,7 +103,11 @@ internal fun RouteStep.instruction(): String {
     val on = onto()
     return when (turn) {
         Turn.DEPART -> if (on.isEmpty()) "Losfahren" else "Los$on"
-        Turn.CONTINUE -> if (on.isEmpty()) "Geradeaus weiter" else "Weiter$on"
+        Turn.CONTINUE -> when {
+            on.isEmpty() -> "Geradeaus weiter"
+            sameWay && wayName() != null -> "Weiter auf dem ${wayName()}"
+            else -> "Weiter$on"
+        }
         Turn.SLIGHT_LEFT -> "Leicht links$on"
         Turn.LEFT -> "Links abbiegen$on"
         Turn.SHARP_LEFT -> "Scharf links$on"
@@ -154,7 +184,11 @@ internal data class NavigationProgress(
     /** The next jam not yet reached, also while inside another one. */
     val nextJam: JamAhead? = null,
     /** The steps after [next], each with how far after [next] it comes, however far: the row below the head and across the rows below. */
-    val upcoming: List<Pair<RouteStep, Double>> = emptyList()
+    val upcoming: List<Pair<RouteStep, Double>> = emptyList(),
+    /** The next closure, roadworks or accident not yet passed, and how far ahead it begins (0 inside it). */
+    val incident: IncidentAhead? = null,
+    /** The next one not yet reached, also while inside another one. */
+    val nextIncident: IncidentAhead? = null
 )
 
 /**
@@ -214,7 +248,9 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             arrived = remaining < ARRIVED || dist(project(fix.point), xy.last()) < ARRIVED,
             jam = jams.firstOrNull()?.let(::ahead),
             nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
-            upcoming = steps.drop(index + 1).take(UPCOMING).map { it.first to it.second - at }
+            upcoming = steps.drop(index + 1).take(UPCOMING).map { it.first to it.second - at },
+            incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.let(::ahead),
+            nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead)
         ).also { progress = it }
     }
 
@@ -223,6 +259,8 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
         jams.sumOf { it.delaySeconds * min(1.0, (it.toMeters - traveled) / (it.toMeters - it.fromMeters)) }
 
     private fun ahead(jam: Jam) = JamAhead(jam, max(0.0, jam.fromMeters - traveled))
+
+    private fun ahead(incident: Incident) = IncidentAhead(incident, max(0.0, incident.fromMeters - traveled))
 
     private data class Hit(val point: Pair<Double, Double>, val along: Double, val distance: Double, val bearing: Double)
 

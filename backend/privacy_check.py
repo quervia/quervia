@@ -82,6 +82,8 @@ def requests(text, lat, lon):
         ("/transit", {"start": inside, "destination": station, "date": "2026-11-18", "time": "08:00"}),
         ("/transit", {"start": inside, "destination": station, "date": "2020-01-15", "time": "08:00", "arriveBy": True}),
         ("/transit", {"start": inside, "destination": station, "date": text, "time": "08:00"}),
+        ("/departures", {"point": inside, "name": text}),
+        ("/departures", {"stop": text, "date": "2020-01-15", "time": "08:00"}),
         ("/route", f'{{"start": {{"lat": {lat}, "lon": {lon}}}, "destination": "{text}"'.encode()),
     ]
 

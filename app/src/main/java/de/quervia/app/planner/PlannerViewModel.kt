@@ -137,6 +137,14 @@ internal class PlannerViewModel(
         dismissSearch(keep)
     }
 
+    fun openAbout() {
+        mutableState.value = state.value.copy(aboutOpen = true)
+    }
+
+    fun closeAbout() {
+        mutableState.value = state.value.copy(aboutOpen = false)
+    }
+
     /** The header opens start and destination as fields. */
     fun edit() {
         if (state.value.complete) mutableState.value = state.value.copy(editing = true)
@@ -150,6 +158,7 @@ internal class PlannerViewModel(
     /** Back, see [PlannerState.back]; false when there is nothing left to close and back leaves the app. */
     fun back(): Boolean {
         when (state.value.back ?: return false) {
+            PlannerBack.CLOSE_ABOUT -> closeAbout()
             PlannerBack.CLOSE_TRIP -> closeConnection()
             PlannerBack.CLOSE_PLACE -> closePlace()
             PlannerBack.CLOSE_SEARCH -> closeSearch()
@@ -364,7 +373,7 @@ internal class PlannerViewModel(
         placeLookup.cancel()
         mutableState.value = state.value.clearedResults().copy(
             start = null, destination = null, search = null, placeView = null, selection = PointSelection.DESTINATION, locating = false,
-            locationNotice = null, bicycleAtHand = true, searchOpen = false, editing = false
+            locationNotice = null, bicycleAtHand = true, searchOpen = false, editing = false, aboutOpen = false
         )
     }
 

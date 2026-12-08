@@ -1,0 +1,329 @@
+{
+ "request": {
+  "path": "/api/v6/map/stops",
+  "params": {
+   "min": "50.940739070667604,6.955335800467192",
+   "max": "50.94526092933239,6.962464199532808"
+  }
+ },
+ "status": 200,
+ "ms": 62,
+ "body": [
+  {
+   "name": "Köln Hbf",
+   "stopId": "fv_5rgf",
+   "parentId": "fv_5bi0",
+   "lat": 50.94303,
+   "lon": 6.958729000000001,
+   "level": 1.0,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "LONG_DISTANCE"
+   ]
+  },
+  {
+   "name": "Köln Hbf",
+   "stopId": "delfi_de:05315:11201",
+   "lat": 50.94303,
+   "lon": 6.958729000000001,
+   "level": 1.0,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "HIGHSPEED_RAIL",
+    "LONG_DISTANCE",
+    "REGIONAL_RAIL",
+    "SUBURBAN"
+   ]
+  },
+  {
+   "name": "Köln Hbf",
+   "stopId": "delfi_de:05315:11201_G",
+   "lat": 50.943208999999996,
+   "lon": 6.958598,
+   "level": 1.0,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "LONG_DISTANCE"
+   ]
+  },
+  {
+   "name": "Köln Hbf",
+   "stopId": "delfi_de:05315:11201:7:74",
+   "lat": 50.943225,
+   "lon": 6.958314,
+   "level": 1.0,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "REGIONAL_RAIL"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2",
+   "lat": 50.942898,
+   "lon": 6.960458,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:22",
+   "lat": 50.943038,
+   "lon": 6.960526,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:22_G_G",
+   "lat": 50.9431,
+   "lon": 6.960659000000001,
+   "scheduledTrack": "1",
+   "track": "1",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:21_G",
+   "lat": 50.943095,
+   "lon": 6.9606770000000004,
+   "scheduledTrack": "E",
+   "track": "E",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:29",
+   "lat": 50.943151,
+   "lon": 6.960776,
+   "scheduledTrack": "D",
+   "track": "D",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:30_G",
+   "lat": 50.943151,
+   "lon": 6.960785,
+   "scheduledTrack": "9",
+   "track": "9",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:21",
+   "lat": 50.942935000000006,
+   "lon": 6.960844,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:32_G",
+   "lat": 50.943231,
+   "lon": 6.960865,
+   "scheduledTrack": "10",
+   "track": "10",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:31",
+   "lat": 50.943242,
+   "lon": 6.960874,
+   "scheduledTrack": "C",
+   "track": "C",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:33",
+   "lat": 50.9434,
+   "lon": 6.960812,
+   "scheduledTrack": "11",
+   "track": "11",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:23",
+   "lat": 50.943553,
+   "lon": 6.960883,
+   "scheduledTrack": "A",
+   "track": "A",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:26_G",
+   "lat": 50.943563999999995,
+   "lon": 6.960883,
+   "scheduledTrack": "7",
+   "track": "7",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:1:11",
+   "lat": 50.944373999999996,
+   "lon": 6.958736,
+   "level": -2.0,
+   "scheduledTrack": "2",
+   "track": "2",
+   "description": "Bahnsteig Gleis 1+2",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:28_G",
+   "lat": 50.943355000000004,
+   "lon": 6.961018,
+   "scheduledTrack": "8",
+   "track": "8",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:25",
+   "lat": 50.943355000000004,
+   "lon": 6.961018,
+   "scheduledTrack": "B",
+   "track": "B",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:1:12",
+   "lat": 50.944379999999995,
+   "lon": 6.958665000000001,
+   "level": -2.0,
+   "scheduledTrack": "3",
+   "track": "3",
+   "description": "Bahnsteig Gleis 3",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Köln Dom/Hbf",
+   "stopId": "delfi_de:05315:11211:1:11",
+   "lat": 50.94181,
+   "lon": 6.957605,
+   "level": -2.0,
+   "scheduledTrack": "1",
+   "track": "1",
+   "description": "Bahnsteig Gleis 1",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Köln Breslauer Platz/Hbf",
+   "stopId": "delfi_de:05315:11212:2:34",
+   "lat": 50.943293,
+   "lon": 6.961189,
+   "scheduledTrack": "G",
+   "track": "G",
+   "description": "Breslauer Platz/Hbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Dom/Hbf",
+   "stopId": "delfi_de:05315:11211:1:12",
+   "lat": 50.941781999999996,
+   "lon": 6.956688000000001,
+   "level": -2.0,
+   "scheduledTrack": "2",
+   "track": "2",
+   "description": "Bahnsteig Gleis 2",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "TRAM"
+   ]
+  },
+  {
+   "name": "Köln Dom/Hbf",
+   "stopId": "delfi_de:05315:11211:2:21",
+   "lat": 50.94165699999999,
+   "lon": 6.955494,
+   "scheduledTrack": "A",
+   "track": "A",
+   "description": "Dom / Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Köln Dom/Hbf",
+   "stopId": "delfi_de:05315:11211:2:22_G",
+   "lat": 50.94165699999999,
+   "lon": 6.955494,
+   "scheduledTrack": "2",
+   "track": "2",
+   "description": "Dom / Hbf (Bus)",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  }
+ ]
+}

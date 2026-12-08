@@ -448,7 +448,6 @@ uninstall_then() {
   done
   exec "$@"
 }
-export -f uninstall_then
 export ADB DEBUG_PACKAGES
 
 connected() {  # connected NAME EXTRA_GRADLE_ARGS...
@@ -465,7 +464,7 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   rm -rf app/build/outputs/androidTest-results/connected
   # Several agents share a pool of emulators. The lock takes a free one and sets ANDROID_SERIAL for Gradle, so
   # runs, installs and adb input of different threads stay apart; it refuses a pinned ANDROID_SERIAL that is no emulator.
-  run "$name" "$ROOT/.claude/emulator-lock.sh" bash -c 'uninstall_then "$@"' uninstall_then \
+  run "$name" "$ROOT/.claude/emulator-lock.sh" bash -c "$(declare -f uninstall_then); uninstall_then \"\$@\"" uninstall_then \
     ./gradlew --console=plain connectedDebugAndroidTest "$@"
   summarize_instrumented "$name"
 }

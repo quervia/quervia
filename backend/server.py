@@ -21,7 +21,7 @@ from typing import Any
 
 import geoip
 import transit
-from motis import add_platforms
+from motis import add_platforms, fill_platforms, motis_time
 from release import JSON, Location, Release
 from services import Photon, Services, closure_areas, motorway_stretches
 from transit import NotPlannable, Unavailable, distance
@@ -38,6 +38,8 @@ LIMITS = {
     "search": (60, 3.0),
     "place": (60, 3.0),
     "trips": (10, 0.1),
+    # Start, search and place view each ask for the stop they show; a board shown for long asks again now and then.
+    "departures": (30, 1.0),
     "tiles": (600, 30.0),
     # The app asks once when it starts without a known position.
     "locate": (10, 0.1),
@@ -179,6 +181,57 @@ def trip_status(release: Release, router: transit.Router, trip: str, service_dat
     if not release.transit:
         raise Unavailable("transit")
     return router.trip(trip, boarding, alighting)
+
+
+DEPARTURES_LIMIT = 20
+
+
+def stop_request(body: JSON) -> tuple[str | None, Location | None, str | None, int, tuple[str, str] | None]:
+    """A stop as /departures names it: by MOTIS id ("stop", as a connection's stops carry it), or by the point and name of a
+    stop on the map or in the search, which come from OpenStreetMap. limit: departures wanted; date and time: from when."""
+    stop = body.get("stop")
+    if stop is not None and (not isinstance(stop, str) or not STOP_ID.fullmatch(stop)):
+        raise ValueError("stop")
+    location = point(body.get("point")) if stop is None else None
+    name = validated_query(body["name"]) if stop is None and body.get("name") is not None else None
+    limit = body.get("limit", 3)
+    if type(limit) is not int or not 1 <= limit <= DEPARTURES_LIMIT:
+        raise ValueError("limit")
+    when = departure(body.get("date"), body.get("time")) if body.get("date") is not None or body.get("time") is not None else None
+    return stop, location, name, limit, when
+
+
+def stop_departures(
+    services: Services,
+    release: Release,
+    stop: str | None,
+    location: Location | None,
+    name: str | None,
+    limit: int,
+    when: tuple[str, str] | None,
+) -> JSON:
+    """The next departures of a stop and the lines that serve it (MotisRouter.departures), with the platforms DELFI's SIRI
+    deliveries name where the timetable has none."""
+    if not release.transit:
+        raise Unavailable("transit")
+    router = services.transit
+    if stop is None and location is not None:
+        stop = router.stop_at(location, name)
+    if stop is None:
+        raise NotPlannable({"error": "no_stop"})
+    live = services.realtime.fresh()
+    try:
+        answer = router.departures(stop, motis_time(*when) if when else None, limit, live)
+    except transit.OutsideSchedule as reason:
+        raise NotPlannable({"error": "outside_schedule", "serviceDays": release.service_days or reason.days}) from None
+    if live:
+        calls = [
+            (departure["trip"], {"id": departure["stop"], "platform": departure["platform"]}, True) for departure in answer["departures"]
+        ]
+        fill_platforms(calls, services.realtime.platforms)
+        for departure, (_, call, _) in zip(answer["departures"], calls, strict=True):
+            departure["platform"] = call["platform"]
+    return {"live": live, **answer}
 
 
 def bicycle_access(value: object) -> transit.Bicycle | None:
@@ -668,6 +721,7 @@ class Handler(BaseHTTPRequestHandler):
             "/place": self.post_place,
             "/transit": self.post_transit,
             "/trips": self.post_trips,
+            "/departures": self.post_departures,
         }.get(self.path)
         if not handler:
             self.respond(404, {"error": "not_found"})
@@ -744,6 +798,19 @@ class Handler(BaseHTTPRequestHandler):
                 200,
                 {"live": services.realtime.fresh(), "trips": [trip_status(release, services.transit, *request) for request in requests]},
             )
+        except Exception:
+            self.respond(502, {"error": "routing_unavailable"})
+
+    def post_departures(self, body: JSON) -> None:
+        try:
+            request = stop_request(body)
+        except (ValueError, TypeError):
+            self.respond(400, {"error": "invalid_request"})
+            return
+        try:
+            self.respond(200, stop_departures(self.server.services, self.server.release(), *request))
+        except NotPlannable as reason:
+            self.respond(422, reason.body)
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 

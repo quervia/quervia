@@ -40,6 +40,7 @@ import de.quervia.app.map.ROUTE_PILLS
 import de.quervia.app.map.WALKED_ROUTE
 import de.quervia.app.map.WALK_ROUTE
 import de.quervia.app.planner.RouteLook
+import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
@@ -606,7 +607,7 @@ class TransitGuidanceFlowTest {
                 }
             )
             // The live data of the new tram is asked at once: a minute late.
-            waitForText("thenManeuver", "ab Zollstockgürtel, Gleis\u00A01")
+            waitForText("thenManeuver", "08:14 statt 08:13 ab Zollstockgürtel, Gleis\u00A01")
             lineNumberIn("thenManeuver", "16").assertIsDisplayed()
             // The new connection's times stand again: minutes to its departure and its arrival, 08:33 by the timetable and,
             // like every ride here, a minute late by the live data.
@@ -1077,7 +1078,8 @@ class TransitGuidanceFlowTest {
         val scenario = startGuidance()
         try {
             val palette = paletteOf(scenario)
-            val tram = 0xff000000.toInt() or modeColor("TRAM")
+            // At night the head is the line colour darkened by a quarter.
+            val tram = 0xff000000.toInt() or LineColors(modeColor("TRAM"), 0).asHead(palette.dark).background
             compose.waitUntil(5_000) { asked.isNotEmpty() }
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")

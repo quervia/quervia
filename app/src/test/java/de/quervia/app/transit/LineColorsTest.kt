@@ -113,6 +113,17 @@ class LineColorsTest {
         assertEquals(0x20252B, paletteFor(dark = true).surface.toArgb() and 0xFFFFFF)
     }
 
+    @Test fun `a head in line colour is darkened by a quarter at night and its text keeps 4,5 to 1`() {
+        val tram = LineColors(0xD4007A, 0xFFFFFF)
+        assertEquals(tram, tram.asHead(dark = false))
+        // 0xD4 * 0.75 = 159 = 0x9F
+        assertEquals(0x9F005C, tram.asHead(dark = true).background)
+        listOf(0xFFCB2E, 0x777777, 0x00A651, 0x111418).forEach { colour ->
+            val head = LineColors(colour, readableOn(colour)).asHead(dark = true)
+            assertTrue(contrast(head.content, head.background) >= 4.5)
+        }
+    }
+
     @Test fun `contrast follows the WCAG formula`() {
         assertEquals(21.0, contrast(0x000000, 0xFFFFFF), 1e-9)
         assertEquals(1.0, contrast(0x123456, 0x123456), 1e-9)

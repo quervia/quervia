@@ -143,7 +143,8 @@ private fun FootControls(guidance: GuidanceScreen) {
         FootControl(
             "Ton",
             "muteNavigation",
-            said = if (muted) "Ansagen einschalten" else "Ansagen stummschalten",
+            // The visible word leads the name, so voice control finds it by what it shows.
+            said = if (muted) "Ton, Ansagen einschalten" else "Ton, Ansagen stummschalten",
             state = if (muted) "Ansagen stumm" else "Ansagen an",
             onClick = session::toggleMute
         ) { Icon(if (muted) Glyphs.SpeakerOff else Glyphs.Speaker, contentDescription = null, tint = it, modifier = Modifier.size(24.dp)) }

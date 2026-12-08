@@ -224,7 +224,12 @@ private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String
             val late = connection?.let { transit.lateAtDestination(it) }?.let { laterText(it) }
             late to "noch $minutes Min."
         }
-        else -> null to "noch ${distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)}"
+        else -> {
+            val meters = distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)
+            // By car the time left counts most, jams included; a bicycle's way is told by its length.
+            val seconds = navigation.progress?.remainingSeconds ?: navigation.route.travelSeconds
+            null to if (navigation.pace == Pace.CAR) "noch ${durationLabel(seconds)} · $meters" else "noch $meters"
+        }
     }
 }
 

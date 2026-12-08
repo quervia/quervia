@@ -22,6 +22,7 @@ import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.label
 import de.quervia.app.data.metersPerDegreeLongitude
+import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.planner.PointSelection
@@ -431,7 +432,7 @@ internal fun RouteMap(
             addRouteMarks(style, colors, stopText)
             // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
-            updateMap(style, latestState, colors, context)
+            updateMap(style, latestState, latestState.mapRoute, colors, context)
             updatePlace(style, latestState.placeView)
             showStops(style, latestWalkCenter, latestStartMap, latestMasts.first, latestMasts.second, latestStopText, latestRingLabelSide)
             readyStyle = style
@@ -446,7 +447,9 @@ internal fun RouteMap(
     // Only the rider on the route has a direction of travel; a coarse fix drawn instead of it stays a dot.
     val arrow = state.navigation?.heading?.takeIf { position == null }
     // On board the rider is the vehicle, in the line's colours, instead of the dot.
-    val vehicle = state.mapRoute.vehicle.takeIf { position == null }
+    // Made once per composition: the route, its pills, labels and vehicle all come from it.
+    val route = state.mapRoute
+    val vehicle = route.vehicle.takeIf { position == null }
     LaunchedEffect(readyStyle, dot, position, arrow, vehicle) {
         val style = readyStyle ?: return@LaunchedEffect
         updateVehicle(style, vehicle, colors, resources.displayMetrics.densityDpi)
@@ -584,8 +587,8 @@ internal fun RouteMap(
             900
         )
     }
-    val legs = state.mapLegs
-    LaunchedEffect(readyStyle, state.start, state.destination, legs) { readyStyle?.let { updateMap(it, state, colors, context) } }
+    val legs = route.legs
+    LaunchedEffect(readyStyle, state.start, state.destination, route) { readyStyle?.let { updateMap(it, state, route, colors, context) } }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
     LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey) {
@@ -876,8 +879,8 @@ private fun updatePlace(style: Style, view: PlaceView?) {
     )
 }
 
-private fun updateMap(style: Style, state: PlannerState, colors: Palette, context: Context) {
-    updateRoute(style, state.mapRoute, colors, context)
+private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors: Palette, context: Context) {
+    updateRoute(style, route, colors, context)
     val stops = state.mapStops
     // Each stop carries its number, so that a stop cut in pieces by the tiles is still one stop.
     style.getSourceAs<GeoJsonSource>(RIDE_STOPS)?.setGeoJson(

@@ -72,7 +72,12 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
             else -> drawn += leg.mapLeg(ahead, leg.points)
         }
     }
-    return MapRoute(drawn, routePills(planning = progress == null, current, nextBoarding(stage), gone), vehicle, stopLabels(stage))
+    return MapRoute(
+        drawn,
+        routePills(planning = progress == null, current, nextBoarding(stage, gone), gone),
+        vehicle,
+        stopLabels(stage, gone)
+    )
 }
 
 /** The leg a stage of the guidance is on; past the last one at the destination. */
@@ -89,11 +94,12 @@ private fun TransitConnection.legOf(stage: TransitStage) = when (stage) {
  * ([boarding]) under its stop, as what to do there; a ride out of reach since [gone] carries none.
  */
 private fun TransitConnection.routePills(planning: Boolean, current: Int, boarding: Int?, gone: Int?): List<RoutePill> {
-    val first = legs.indexOfFirst { !it.onStreet && it.points.size >= 2 }
+    // In planning the pill of the first ride that runs stands where it is boarded.
+    val first = legs.indexOfFirst { it.drawnRide && !it.cancelled }
     return legs.mapIndexedNotNull { i, leg ->
         val line = leg.lineColors()
         when {
-            leg.onStreet || leg.points.size < 2 -> null
+            !leg.drawnRide -> null
             leg.cancelled && i >= current -> RoutePill(leg.lineLabel, line, LineState.CANCELLED, middle(leg.points))
             leg.cancelled || (gone != null && i >= gone) -> null
             planning && i != first -> RoutePill(leg.lineLabel, line, LineState.AHEAD, middle(leg.points))
@@ -103,12 +109,15 @@ private fun TransitConnection.routePills(planning: Boolean, current: Int, boardi
     }
 }
 
-/** The ride boarded next: on the way to its stop or waiting there. */
-private fun TransitConnection.nextBoarding(stage: TransitStage?) = when (stage) {
+/** A ride with a course on the map. */
+private val TransitLeg.drawnRide get() = !onStreet && points.size >= 2
+
+/** The ride boarded next: on the way to its stop or waiting there; none once it is gone for sure ([gone]). */
+private fun TransitConnection.nextBoarding(stage: TransitStage?, gone: Int? = null) = when (stage) {
     is TransitStage.Walk -> (stage.leg until legs.size).firstOrNull { !legs[it].onStreet }
     is TransitStage.Wait -> stage.leg
     else -> null
-}
+}?.takeIf { gone == null || it < gone }
 
 /** How a leg is drawn while it lies ahead: walking dotted, cycling in ink, a ride gone for sure thin and grey. */
 private fun TransitLeg.lookAhead(gone: Boolean) = when {
@@ -138,9 +147,9 @@ private fun TransitLeg.mapLeg(look: RouteLook, points: List<MapPoint>) = MapLeg(
  * The names of the stops the trip boards and leaves at, and while riding of the stops on the ride. The stop the rider acts at
  * next stands out: the stop to board at on the way there, the stop to get off at in the vehicle, with "Aussteigen" below it.
  */
-private fun TransitConnection.stopLabels(stage: TransitStage?): List<StopLabel> {
+private fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?): List<StopLabel> {
     val labels = mutableListOf<StopLabel>()
-    val nextBoard = nextBoarding(stage)
+    val nextBoard = nextBoarding(stage, gone)
     val riding = (stage as? TransitStage.Ride)?.leg
     legs.forEachIndexed { i, leg ->
         if (leg.onStreet || leg.points.size < 2) return@forEachIndexed

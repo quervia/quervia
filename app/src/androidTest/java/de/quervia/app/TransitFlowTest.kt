@@ -19,6 +19,8 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.TRANSIT_PREFERENCES
+import de.quervia.app.map.ROUTE_LINE
+import de.quervia.app.map.WALK_ROUTE
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
@@ -855,7 +857,7 @@ class TransitFlowTest {
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
                 drawn.set(
-                    map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), "bicycle-route")
+                    map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), ROUTE_LINE)
                         .map { it.getStringProperty("color") to it.getStringProperty("casing") }.toSet()
                 )
             }
@@ -1145,7 +1147,7 @@ class TransitFlowTest {
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
                 val screen = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
-                val drawn = map.get().queryRenderedFeatures(screen, "bicycle-route", "walk-route")
+                val drawn = map.get().queryRenderedFeatures(screen, ROUTE_LINE, WALK_ROUTE)
                 val bounds = map.get().projection.visibleRegion.latLngBounds
                 shown.set(
                     if (points.isEmpty()) {

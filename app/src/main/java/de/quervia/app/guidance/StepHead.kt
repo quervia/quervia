@@ -27,13 +27,13 @@ import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 
-/** The head's colours: in a vehicle its line's, with a fine edge below a very light one; else the ink banner. */
+/** The head's colours: in a vehicle its line's (darkened at night), with a fine edge below a very light one; else the ink banner. */
 private class HeadTint(val background: Color, val content: Color, val edged: Boolean)
 
 @Composable
 private fun headTint(head: GuidanceTop): HeadTint {
     val colors = Quervia.colors
-    val line = (head as? GuidanceTop.Stage)?.ride?.lineColors()
+    val line = (head as? GuidanceTop.Stage)?.ride?.lineColors()?.asHead(colors.dark)
     return HeadTint(
         background = line?.background?.asColor() ?: colors.banner,
         content = line?.content?.asColor() ?: Color.White,

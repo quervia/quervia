@@ -35,6 +35,9 @@ internal class PlaceLookup(
     /** Whether the search was asked about [chosen]; a hit comes without its nearest stop, which only that answer brings. */
     private var asked = false
 
+    /** The point of the place tapped last whose details the search answered; only then does it know the nearest stop. */
+    private var answered: MapPoint? = null
+
     fun cancel() {
         request.cancel()
         boardRequest.cancel()
@@ -57,9 +60,11 @@ internal class PlaceLookup(
             board = StopBoard.Loading.takeIf { stop }
         )
         state.value = current.copy(search = null, searchOpen = false, placeView = view)
+        answered = null
         if (!view.loading) return
         request.launch({ service().place(name.trim(), point) }) { result ->
             val shown = state.value.placeView?.takeIf { it.place.point == point } ?: return@launch
+            if (result.isSuccess) answered = point
             // A stop stays one, whatever kind the search gives the place.
             val found = result.getOrNull()?.let { if (shown.board != null) it.copy(kind = it.kind ?: STOP_KIND) else it }
             state.value = state.value.copy(placeView = shown.copy(place = found ?: shown.place, loading = false))
@@ -86,7 +91,7 @@ internal class PlaceLookup(
         if (view.planned) return close()
         if (view.target == PointSelection.DESTINATION) {
             chosen = view.place
-            asked = view.tapped && !view.loading
+            asked = view.tapped && view.place.point == answered
         }
         use(view.target, view.place.endpoint())
     }

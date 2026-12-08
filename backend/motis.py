@@ -682,22 +682,21 @@ class MotisRouter:
             meters = distance(location, stop)
             if meters <= NEAREST_STOP_METERS:
                 near.append((meters, stop))
-        if not near:
-            return None
-        meters, stop = min(near, key=lambda item: item[0])
-        try:
-            lines: list[JSON] = self.departures(stop["stopId"], None, 1, False)["lines"]
-        except NotPlannable:
-            lines = []
-        if not lines:
-            return None
-        return {
-            "name": stop_name(stop["name"]),
-            "lat": stop["lat"],
-            "lon": stop["lon"],
-            "meters": round(meters),
-            "lines": lines,
-        }
+        # The nearest pole may serve nothing today (a school bus, a stop out of use): the next ones still help.
+        for meters, stop in sorted(near, key=lambda item: item[0])[:NEAREST_STOPS_TRIED]:
+            try:
+                lines: list[JSON] = self.departures(stop["stopId"], None, 1, False)["lines"]
+            except NotPlannable:
+                continue
+            if lines:
+                return {
+                    "name": stop_name(stop["name"]),
+                    "lat": stop["lat"],
+                    "lon": stop["lon"],
+                    "meters": round(meters),
+                    "lines": lines,
+                }
+        return None
 
     def departures(self, stop: str, time: str | None, limit: int, live: bool) -> JSON:
         """The next departures of a stop and all its platforms, from time (an instant as motis_time gives it) or now, and the
@@ -780,6 +779,8 @@ def motis_trip_status(answer: Any, trip: str, boarding: str, alighting: str) -> 
 STOP_MATCH_METERS = 250
 # The nearest stop of a place: about ten minutes on foot, a straight line being a little shorter than the way.
 NEAREST_STOP_METERS = 700
+# How many of the stops nearest to a place are asked for their lines before a place goes without one.
+NEAREST_STOPS_TRIED = 3
 # Lines serving a stop are the lines of its departures in this window; departures are counted from the time asked.
 STOP_LINES_SECONDS = 7200
 # The order a rider reads lines in: trains first, from long-distance to S-Bahn, then the city's own, then the rest.

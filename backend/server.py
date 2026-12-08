@@ -14,6 +14,7 @@ import time
 import unicodedata
 import urllib.parse
 from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import BaseRequestHandler
@@ -541,41 +542,50 @@ STOP_KINDS = {
     ("public_transport", "station"),
     ("public_transport", "stop_position"),
     ("public_transport", "platform"),
+    ("railway", "stop"),
     ("amenity", "bus_station"),
 }
 # At most this many stop hits of one search are asked for their lines, two short requests to MOTIS each.
 STOP_HITS_WITH_LINES = 4
+# Lines and nearest stops are extras: a search or a place waits at most this long for them, whatever MOTIS does.
+STOP_EXTRAS_SECONDS = 2.0
+# Shared by all requests, so a hanging MOTIS ties up a few threads, never one per search.
+STOP_EXTRAS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="stop-extras")
 
 
 def with_stop_lines(services: Services, release: Release | None, places: list[JSON]) -> list[JSON]:
     """The hits that are stops with the lines that leave there in the next hours ("lines"). The search never fails for them: a
-    stop the timetable does not know, or a timetable that cannot answer, leaves the hit as it was."""
+    stop the timetable does not know, or a timetable that cannot answer in time, leaves the hit as it was."""
     if release is None or not release.transit:
         return places
-    asked = 0
-    for hit in places:
-        if (hit.get("category"), hit.get("type")) not in STOP_KINDS or asked >= STOP_HITS_WITH_LINES:
-            continue
-        asked += 1
-        try:
-            lines = services.transit.lines_at({"lat": hit["lat"], "lon": hit["lon"]}, hit["name"])
-        except Exception:
-            continue
+    stops = [hit for hit in places if (hit.get("category"), hit.get("type")) in STOP_KINDS][:STOP_HITS_WITH_LINES]
+    asked = {id(hit): STOP_EXTRAS.submit(services.transit.lines_at, {"lat": hit["lat"], "lon": hit["lon"]}, hit["name"]) for hit in stops}
+    wait(asked.values(), timeout=STOP_EXTRAS_SECONDS)
+    for hit in stops:
+        lines = answer_of(asked[id(hit)])
         if lines:
             hit["lines"] = lines
     return places
 
 
 def with_nearest_stop(services: Services, release: Release | None, found: JSON | None) -> JSON | None:
-    """A place with the nearest stop within about ten minutes on foot ("nearestStop"); without one, or without an answer of
-    the timetable, the place as it was."""
+    """A place with the nearest stop within about ten minutes on foot ("nearestStop"); without one, for a place that is a stop
+    itself, or without an answer of the timetable in time, the place as it was."""
     if found is None or release is None or not release.transit:
         return found
-    try:
-        stop = services.transit.nearest_stop({"lat": found["lat"], "lon": found["lon"]})
-    except Exception:
+    if (found.get("category"), found.get("type")) in STOP_KINDS:
         return found
+    asked = STOP_EXTRAS.submit(services.transit.nearest_stop, {"lat": found["lat"], "lon": found["lon"]})
+    wait([asked], timeout=STOP_EXTRAS_SECONDS)
+    stop = answer_of(asked)
     return {**found, "nearestStop": stop} if stop else found
+
+
+def answer_of(asked: Future[Any]) -> Any:
+    """What an extra request answered, or None while it still runs or after it failed."""
+    if not asked.done() or asked.exception() is not None:
+        return None
+    return asked.result()
 
 
 def place_at(index: Photon, name: str, near: Location) -> JSON | None:

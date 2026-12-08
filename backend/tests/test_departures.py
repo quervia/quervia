@@ -3,11 +3,14 @@ the production release on 8.12.2026 (recorded through the gateway container; Kö
 02:00)."""
 
 import sys
+import threading
+import time
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import motis
+import server
 from test_planning import GatewayTestCase, local, recorded
 
 KOELN_HBF = {"lat": 50.9430, "lon": 6.9589}
@@ -190,10 +193,6 @@ class LineOrderTest(unittest.TestCase):
         )
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def feature(lon, lat, **properties):
     return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": properties}
 
@@ -247,3 +246,70 @@ class StopsInSearchTest(StopTestCase):
         status, body = self.post({"name": "Domplatte", "point": square}, "/place")
         self.assertEqual(200, status)
         self.assertNotIn("nearestStop", body["place"])
+
+    def test_a_nearest_stop_without_lines_gives_way_to_the_next_one(self):
+        times = recorded("departures_koeln_hbf")
+        square = {"lat": 50.9418, "lon": 6.9578}
+        stops = [
+            {"stopId": "school", "name": "Schulhof", "lat": 50.9419, "lon": 6.9579},
+            {"stopId": "dom", "name": "Köln Dom/Hbf", "lat": 50.9425, "lon": 6.9583},
+        ]
+
+        def answer(path, params):
+            if path == "/api/v6/map/stops":
+                return 200, stops
+            if params["stopId"] == "school":
+                return 200, {"place": {"name": "Schulhof"}, "stopTimes": []}
+            return times["status"], times["body"]
+
+        self.motis_answer = answer
+        self.search_answer = {"features": [feature(square["lon"], square["lat"], name="Domplatte", osm_key="place", osm_value="square")]}
+        status, body = self.post({"name": "Domplatte", "point": square}, "/place")
+        self.assertEqual(200, status)
+        self.assertEqual("Köln Dom/Hbf", body["place"]["nearestStop"]["name"])
+        self.assertEqual(["school", "dom"], [params["stopId"] for params in self.times_asked()])
+
+    def test_a_place_that_is_a_stop_names_no_other_stop(self):
+        self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
+        self.search_answer = {
+            "features": [feature(KOELN_HBF["lon"], KOELN_HBF["lat"], name="Köln Hauptbahnhof", osm_key="railway", osm_value="stop")]
+        }
+        status, body = self.post({"name": "Köln Hauptbahnhof", "point": KOELN_HBF}, "/place")
+        self.assertEqual(200, status)
+        self.assertNotIn("nearestStop", body["place"])
+        self.assertEqual([], self.motis_requests)
+
+    def test_a_hanging_timetable_holds_a_search_and_a_place_only_briefly(self):
+        released = threading.Event()
+        self.addCleanup(released.set)
+
+        def hang(path, params):
+            released.wait(10)
+            return 500, {"error": "late"}
+
+        self.motis_answer = hang
+        original = server.STOP_EXTRAS_SECONDS
+        server.STOP_EXTRAS_SECONDS = 0.3
+        self.addCleanup(setattr, server, "STOP_EXTRAS_SECONDS", original)
+        stations = [
+            feature(KOELN_HBF["lon"] + index / 1000, KOELN_HBF["lat"], name=f"Halt {index}", osm_key="highway", osm_value="bus_stop")
+            for index in range(4)
+        ]
+        self.search_answer = {"features": stations}
+        started = time.monotonic()
+        status, body = self.post({"query": "Halt"}, "/search")
+        self.assertEqual(200, status)
+        self.assertTrue(body["places"])
+        self.assertTrue(all("lines" not in hit for hit in body["places"]))
+        square = {"lat": 50.9418, "lon": 6.9578}
+        self.search_answer = {"features": [feature(square["lon"], square["lat"], name="Domplatte", osm_key="place", osm_value="square")]}
+        status, body = self.post({"name": "Domplatte", "point": square}, "/place")
+        self.assertEqual(200, status)
+        self.assertNotIn("nearestStop", body["place"])
+        # Four stops asked at once and the place each wait once for the deadline, not one after another for MOTIS' 20 s.
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual(5, len([path for path, _ in self.motis_requests if path == "/api/v6/map/stops"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

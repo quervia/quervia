@@ -367,7 +367,7 @@ internal class OpeningHours private constructor(val text: String, private val ru
 
 private val DAY_SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
 
-private fun clock(time: LocalDateTime) = String.format(Locale.GERMANY, "%02d:%02d", time.hour, time.minute)
+internal fun clock(time: LocalDateTime) = String.format(Locale.GERMANY, "%02d:%02d", time.hour, time.minute)
 
 /** How soon before closing the place view warns "Schließt bald". */
 internal const val CLOSING_SOON_MINUTES = 30L

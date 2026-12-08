@@ -64,9 +64,12 @@ internal fun DestinationPlaceLine(destination: Endpoint, arrival: Instant?, band
  * What the planning says about the destination's place: only that it is closed at the arrival or closes soon after it. That it is
  * open says nothing the planning needs.
  */
-internal class PlaceStatus(val text: String, val closed: Boolean) {
+internal class PlaceStatus(val text: String, val closed: Boolean, private val closes: String? = null) {
     /** In few words, where the line is short. */
     val short get() = if (closed) "Bei Ankunft geschlossen" else text
+
+    /** In the fewest words, where even [short] leaves no room for anything beside it. */
+    val shortest get() = closes?.let { "Schließt um $it" } ?: short
 }
 
 @Composable
@@ -77,22 +80,26 @@ internal fun placeStatus(destination: Endpoint, arrival: Instant?): PlaceStatus?
 
 internal fun arrivalStatus(hours: OpeningHours?, arrival: Instant): PlaceStatus? {
     val local = arrival.atZone(PlanningZone).toLocalDateTime()
-    return arrivalLine(hours, local)?.let { PlaceStatus(it, closed = hours?.stateAt(local) is OpenState.Closed) }
+    val line = arrivalLine(hours, local) ?: return null
+    return when (val state = hours?.stateAt(local)) {
+        is OpenState.Open -> PlaceStatus(line, closed = false, closes = state.until?.let(::clock))
+        else -> PlaceStatus(line, closed = state is OpenState.Closed)
+    }
 }
 
 @Composable
-internal fun PlaceStatusText(status: PlaceStatus, style: TextStyle, maxLines: Int = Int.MAX_VALUE, short: Boolean = false) {
+internal fun PlaceStatusText(status: PlaceStatus, style: TextStyle, maxLines: Int = Int.MAX_VALUE, oneLine: String? = null) {
     val colors = Quervia.colors
     val color = if (status.closed) colors.warn else colors.transfer
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (!status.closed) {
             Icon(Glyphs.Alert, contentDescription = null, tint = color, modifier = Modifier.padding(end = 4.dp).size(STATUS_ICON))
         }
-        // In short the text stays whole and unbroken.
+        // On one line the text stays whole and unbroken.
         Text(
-            if (short) status.short else status.text,
+            oneLine ?: status.text,
             style = style,
-            softWrap = !short,
+            softWrap = oneLine == null,
             fontWeight = FontWeight.SemiBold,
             color = color,
             maxLines = maxLines,

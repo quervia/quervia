@@ -112,7 +112,7 @@ internal fun PlaceSheet(
  * What the stop view needs from the planner: asking for the departures again, and the clock the minutes count by; and how a
  * place opens its nearest stop.
  */
-internal class StopActions(val load: () -> Unit, val clock: () -> Instant, val openNear: (NearStop) -> Unit = {})
+internal class StopActions(val load: () -> Unit, val clock: () -> Instant, val openNear: (NearStop) -> Unit)
 
 @Composable
 private fun OpeningHoursBlock(text: String, now: LocalDateTime) {

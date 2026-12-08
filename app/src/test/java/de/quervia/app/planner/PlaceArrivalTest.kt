@@ -39,6 +39,12 @@ internal class PlaceArrivalTest : PlannerTestBase() {
         assertEquals("Bei Ankunft geschlossen" to true, headLine(TravelMode.TRANSIT, "Mo-Su 06:00-09:00"))
     }
 
+    @Test fun `where the head is narrow only the closing time stays`() {
+        val arrival = morning.withHour(9).withMinute(1).toInstant()
+        assertEquals("Schließt um 09:20", arrivalStatus(OpeningHours.parse("Mo-Su 06:00-09:20"), arrival)?.shortest)
+        assertEquals("Bei Ankunft geschlossen", arrivalStatus(OpeningHours.parse("Mo-Su 06:00-09:00"), arrival)?.shortest)
+    }
+
     @Test fun `by bike the ride from now counts`() = runTest(dispatcher) {
         // 300 seconds: there at 08:05; open at 08:00 does not help when it closes before.
         assertNull(headLine(TravelMode.BICYCLE, "Mo-Su 06:00-12:00"))

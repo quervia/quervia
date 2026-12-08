@@ -149,7 +149,7 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
         val dot = "$NBSP· "
         // The start is cut here rather than by the text's own ellipsis, which leaves the cut glyph's room empty and so a gap before
         // " · " (photo at font 1.3).
-        val from = remember(full, dot, status.short, status.closed, constraints.maxWidth, style, density) {
+        val (from, said) = remember(full, dot, status.short, status.shortest, status.closed, constraints.maxWidth, style, density) {
             fun width(text: String, bold: Boolean = false) = measurer.measure(
                 text,
                 if (bold) style.copy(fontWeight = FontWeight.SemiBold) else style,
@@ -157,9 +157,12 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
                 softWrap = false
             ).size.width
             val icon = if (status.closed) 0 else with(density) { (STATUS_ICON + 4.dp).roundToPx() }
-            val room = constraints.maxWidth - width(dot) - width(status.short, bold = true) - icon
+            fun roomBeside(said: String) = constraints.maxWidth - width(dot) - width(said, bold = true) - icon
+            // "von …" at least stays; where the status leaves less, it says only when the place closes.
+            val said = if (roomBeside(status.short) >= width("von …")) status.short else status.shortest
+            val room = roomBeside(said)
             val plain = "von ${start.fieldText().substringBefore(" · ±")}"
-            when {
+            val from = when {
                 width(full) <= room -> full
                 width(plain) <= room -> plain
                 else -> {
@@ -173,6 +176,7 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
                     plain.take("von ".length + low).trimEnd() + "…"
                 }
             }
+            from to said
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -185,7 +189,7 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
                 modifier = Modifier.weight(1f, fill = false).testTag("routeFrom").semantics { if (from != full) contentDescription = full }
             )
             Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
-            PlaceStatusText(status, style, maxLines = 1, short = true)
+            PlaceStatusText(status, style, maxLines = 1, oneLine = said)
         }
     }
 }

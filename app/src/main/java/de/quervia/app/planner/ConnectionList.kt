@@ -199,10 +199,13 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
 /** Where the shown answer comes from and how far to trust it. */
 private fun sourceText(state: PlannerState): String = when {
     state.mode == TravelMode.BICYCLE -> "Entfernung und Fahrzeit sind Schätzungen."
-    state.mode == TravelMode.CAR && state.route?.incidents != null ->
+    state.mode == TravelMode.CAR && state.route?.let { it.incidents != null && it.jams != null } == true ->
         "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: Die Autobahn GmbH des Bundes; Sperrungen, Baustellen " +
             "und Unfälle in NRW: Verkehrsinformationszentrale NRW; verortet mit der Location Code List der BASt (CC BY 4.0). " +
             "Verkehr in der Stadt und Baustellen außerhalb von NRW fehlen."
+    state.mode == TravelMode.CAR && state.route?.incidents != null ->
+        "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Staus. Sperrungen, Baustellen und Unfälle in NRW: " +
+            "Verkehrsinformationszentrale NRW, verortet mit der Location Code List der BASt (CC BY 4.0)."
     state.mode == TravelMode.CAR && state.route?.jams != null ->
         "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: Die Autobahn GmbH des Bundes, verortet mit " +
             "der Location Code List der BASt (CC BY 4.0). Baustellen und Verkehr in der Stadt fehlen."

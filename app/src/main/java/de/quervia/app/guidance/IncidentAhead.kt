@@ -51,3 +51,8 @@ internal fun routeClosuresLabel(incidents: Incidents?): String? {
 
 /** The line while driving: "Baustelle in 4,2 km auf der A1", inside it "Baustelle auf der A1". */
 internal fun incidentLabel(ahead: IncidentAhead) = "${ahead.incident.what()}${inDistance(ahead.meters)}${ahead.incident.onRoad()}"
+
+/** The report shown while driving: a closure coming up within reach before the report the driver is in, else that one. */
+internal fun shownIncident(progress: NavigationProgress): IncidentAhead? =
+    progress.nextIncident?.takeIf { it.incident.closed && it.meters <= TRAFFIC_SHOWN_WITHIN }
+        ?: progress.incident?.takeIf { it.meters <= TRAFFIC_SHOWN_WITHIN }

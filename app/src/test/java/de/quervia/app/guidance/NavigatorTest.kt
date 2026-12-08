@@ -179,6 +179,23 @@ class NavigatorTest {
         assertEquals("Baustelle auf der A 1", incidentLabel(inWorks.incident!!))
         assertEquals("Vollsperrung in 1,0 km auf der A 1", incidentLabel(inWorks.nextIncident!!))
         assertNull(navigator.update(at(3_200.0))!!.nextIncident)
+        assertEquals("the closure ahead is shown over the roadworks", closed, shownIncident(inWorks)!!.incident)
+    }
+
+    @Test fun aClosureBeyondReachDoesNotHideTheReportTheDriverIsIn() {
+        val works = Incident(1_000.0, 5_000.0, "A 1", "roadworks", "A1 Baustelle", closed = false)
+        val far = Incident(30_000.0, 31_000.0, "A 1", "roadClosed", "A1 gesperrt", closed = true)
+        val route = BicycleRoute(
+            listOf(MapPoint(50.7, 7.1), MapPoint(50.7 + 40_000 / 111_226.0, 7.1)),
+            40_000.0,
+            1_800.0,
+            incidents = Incidents(listOf(works, far), emptyList())
+        )
+        val navigator = Navigator(route)
+        fun at(meters: Double) = LocationOutcome.Fix(MapPoint(50.7 + meters / 111_226.0, 7.1), 5f, false)
+        assertEquals(works, shownIncident(navigator.update(at(2_000.0))!!)!!.incident)
+        assertNull("nothing within reach", shownIncident(navigator.update(at(6_000.0))!!))
+        assertEquals(far, shownIncident(navigator.update(at(15_000.0))!!)!!.incident)
     }
 
     @Test fun aKindTheAppDoesNotKnowIsCalledAnObstruction() {

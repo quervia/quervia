@@ -802,6 +802,8 @@ internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
 private fun JSONObject.sign(key: String) =
     if (!has(key) || isNull(key)) null else optString(key).trim().takeIf { it.isNotEmpty() && it.length <= SIGN_MAX_LENGTH }
 
+private fun JSONObject.text() = if (isNull("text")) "" else optString("text").trim()
+
 /** A route's "incidents"; an entry the app cannot read is left out, lists it cannot read mean nothing is known. */
 internal fun incidents(value: JSONObject): Incidents? {
     val closures = value.optJSONArray("closures")
@@ -811,13 +813,13 @@ internal fun incidents(value: JSONObject): Incidents? {
         val entry = list.optJSONObject(index) ?: return@mapNotNull null
         val from = entry.optDouble("from", Double.NaN)
         val to = entry.optDouble("to", Double.NaN)
-        val text = entry.optString("text").trim()
+        val text = entry.text()
         val sensible = from.isFinite() && to.isFinite() && from >= 0 && to >= from && text.isNotEmpty()
         if (sensible) Incident(from, to, entry.sign("road"), entry.sign("kind"), text, closed) else null
     }
     val around = value.optJSONArray("avoided")?.let { avoided ->
         (0 until avoided.length()).mapNotNull { index ->
-            avoided.optJSONObject(index)?.let { AvoidedClosure(it.sign("road"), it.optString("text").trim()) }
+            avoided.optJSONObject(index)?.let { AvoidedClosure(it.sign("road"), it.text()) }
                 ?.takeIf { it.road != null || it.text.isNotEmpty() }
         }
     }.orEmpty()

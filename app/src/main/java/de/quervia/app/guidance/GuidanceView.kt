@@ -292,8 +292,7 @@ private fun warnings(navigation: Navigation, muted: Boolean): List<String> {
     val progress = navigation.progress
     val driving = progress != null && navigation.transit == null && !progress.arrived
     val jam = progress?.jam?.takeIf { driving && it.meters <= TRAFFIC_SHOWN_WITHIN }
-    val incident = (progress?.nextIncident?.takeIf { it.incident.closed } ?: progress?.incident)
-        ?.takeIf { driving && it.meters <= TRAFFIC_SHOWN_WITHIN }
+    val incident = progress?.let(::shownIncident)?.takeIf { driving }
     return listOfNotNull(
         navigation.routeNotice,
         navigation.notice,

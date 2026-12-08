@@ -291,10 +291,12 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val state = planner.state
     val model = planner.model
     val inset = remember(state.trip) { state.trip?.inset() }
-    val insetRoom = with(LocalDensity.current) { insetRoom().toPx() }
+    val density = LocalDensity.current
     // The chosen trip's route is framed beside its inset, which stands in the free map's top left corner.
-    val cover = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
-        ?.let { if (inset != null) it.copy(left = insetRoom) else it }
+    val cover = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)?.let { free ->
+        val room = frame.map?.takeIf { inset != null }?.let { with(density) { insetRoom(it.size, free) } }
+        if (room != null) free.copy(left = room) else free
+    }
     var main by remember { mutableStateOf<MapLibreMap?>(null) }
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalMapReady provides { main = it }) {

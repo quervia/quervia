@@ -955,7 +955,6 @@ private val PLACE_LAYERS = arrayOf("stops-near", "stops", "stops-dot", "poi-majo
 
 private const val WALK_RING = "walk-ring"
 
-/** The room around the points of a [LocalFixedView]. */
 internal const val ENDPOINTS_ROOM = "endpoints-room"
 internal const val RIDER_ROOM = "rider-room"
 private const val RIDE_STOPS = "ride-stops"

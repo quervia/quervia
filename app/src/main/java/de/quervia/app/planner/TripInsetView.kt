@@ -32,7 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -58,8 +58,16 @@ internal fun BoxScope.TripInsetOverlay(state: PlannerState, style: String, inset
     if (main != null) InsetOnMap(state, style, inset, main, cover)
 }
 
-/** The width the inset takes from the free map's left edge, with its margin and the room it keeps from the route's marks. */
-internal fun insetRoom(): Dp = (INSET_MARGIN + INSET_WIDTH + MARK_ROOM).dp
+/**
+ * The width the inset takes from the free map's left edge, with its margin and the room it keeps from the route's marks; null
+ * where the free [map] under [cover] cannot hold the card and still leave the route a card's width beside it.
+ */
+internal fun Density.insetRoom(map: Size, cover: MapCover): Float? {
+    val room = (INSET_MARGIN + INSET_WIDTH + MARK_ROOM).dp.toPx()
+    val high = map.height - cover.top - cover.bottom >= (INSET_HEIGHT + 2 * INSET_MARGIN).dp.toPx()
+    val wide = map.width - cover.right - room >= INSET_WIDTH.dp.toPx()
+    return room.takeIf { high && wide }
+}
 
 @Composable
 private fun BoxScope.InsetOnMap(state: PlannerState, style: String, inset: TripInset, main: MapLibreMap, cover: MapCover?) {

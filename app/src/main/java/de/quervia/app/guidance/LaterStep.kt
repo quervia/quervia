@@ -11,6 +11,7 @@ import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
+import de.quervia.app.transit.stopsLabel
 import de.quervia.app.ui.Quervia
 import java.time.Duration
 
@@ -33,7 +34,7 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
                 leg,
                 listOfNotNull(
                     leg.headsign?.let { "Richtung $it" },
-                    "${leg.stops.size + 1}${NBSP}Halte bis ${leg.to?.name ?: "Ausstieg"} · an ${clock(arrival)}"
+                    "${stopsLabel(leg).replace(' ', NBSP)} bis ${leg.to?.name ?: "Ausstieg"} · an ${clock(arrival)}"
                 ).joinToString(DOT)
             )
             index == legs.lastIndex -> null

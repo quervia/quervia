@@ -28,7 +28,6 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.cssHex
-import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.Palette
 import java.time.Instant
 import java.time.LocalDateTime
@@ -276,8 +275,8 @@ class TransitFlowTest {
             card.performScrollTo().performClick()
             // Bike & Ride opens the same view of the trip; the cycled stretch is a bar in ink before the ride.
             compose.onNodeWithTag("tripView").assertIsDisplayed()
-            val summary = "ab Bonn UN Campus\u00A0· Gleis\u00A01\u00A0· mit dem Rad"
-            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextEquals(summary)
+            // The head carries the trip's band, the cycled stretch before the ride.
+            lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
             compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals("Rad 8 Min. · 3,2 km zu Bonn UN Campus · Gleis 1")
             compose.onNodeWithTag("bicycleParking", useUnmergedTree = true).assertTextEquals("Rad an der Haltestelle abstellen")
             assertTrue(
@@ -486,7 +485,7 @@ class TransitFlowTest {
                 .assertTextContains("19 Min. · mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
-            compose.onNodeWithTag("tripFirstLine", useUnmergedTree = true).assertTextEquals("mit Leihrad")
+            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextContains("mit Leihrad")
             compose.onNodeWithTag(
                 "rentalWhere",
                 useUnmergedTree = true
@@ -643,19 +642,17 @@ class TransitFlowTest {
 
             cards[0].performScrollTo().performClick()
             compose.onAllNodesWithTag("legDetails", useUnmergedTree = true).assertCountEquals(1)
-            // The head in the colours of the first line: times, duration, that line with where it goes; where it leaves begins the next
-            // line, before the transfers, and no line begins with a dot.
+            // The head on the surface, no line colour as a surface: times, duration, the trip's band and when to set off; the
+            // transfer of 9 minutes is not tight, so no mark.
             compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:02 – 09:05")
             compose.onNodeWithTag("tripDuration", useUnmergedTree = true).assertTextEquals("63 Min.")
-            compose.onNodeWithTag("tripFirstLine", useUnmergedTree = true).assertTextEquals("Zug RB 26\u00A0· Richtung Köln-Mülheim")
-            compose.onNodeWithTag(
-                "tripSummary",
-                useUnmergedTree = true
-            ).assertTextEquals("ab Bonn UN Campus\u00A0· Gleis\u00A01\u00A0· 1\u00A0Umstieg")
-            val firstLine = viaHbf.rides.first().lineColors()
+            lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
+            lineNumberIn("tripHead", "18").assertIsDisplayed()
+            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextContains("Los in", substring = true)
+            compose.onNodeWithTag("tripTight", useUnmergedTree = true).assertDoesNotExist()
             assertTrue(
-                "Kopf in der Linienfarbe",
-                sameColour(cornerPixel(compose.onNodeWithTag("tripHead", useUnmergedTree = true)), firstLine.background.opaque())
+                "Kopf auf der Fläche",
+                sameColour(cornerPixel(compose.onNodeWithTag("tripHead", useUnmergedTree = true)), paletteOf(scenario).surface.toArgb())
             )
             // The band names every stop with its time, each ride with its line and the transfer between them, as the details did.
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
@@ -792,19 +789,16 @@ class TransitFlowTest {
                 )
             times[1].assertTextEquals("08:40 08:43 an Köln Hbf · +3 Min.")
             times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) · Gleis 1 · ohne Live-Daten")
-            // One minute left besides the walk: the transfer is tight and stands in the transfer colours.
-            val transfer = compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg 6 Min.")
+            // One minute left besides the walk: the transfer is tight and says why, with the sign, in the transfer colour.
+            compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg knapp: 6 Min. für 5 Min. Fußweg")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
                         listOf("Umstieg in Köln Hbf: 6 Min., davon 5 Min. Fußweg, knapp")
                     )
                 )
-            assertTrue("Knapper Umstieg", sameColour(cornerPixel(transfer), paletteOf(scenario).transferSurface.toArgb()))
-            compose.onNodeWithTag(
-                "tripSummary",
-                useUnmergedTree = true
-            ).assertTextEquals("ab Bonn UN Campus\u00A0· Gleis\u00A01\u00A0· 1\u00A0Umstieg\u00A0· +4\u00A0Min.")
+            compose.onNodeWithTag("tripTight", useUnmergedTree = true).assertTextContains("1\u00A0Umstieg, knapp", substring = true)
+            compose.onNodeWithTag("tripSummary", useUnmergedTree = true).assertTextContains("+4 Min.", substring = true)
         } finally {
             scenario.close()
         }
@@ -853,7 +847,6 @@ class TransitFlowTest {
             times[0].assertTextEquals("08:30 ab Start")
             times[1].assertTextEquals("09:30 an Ziel")
             compose.onNodeWithTag("rideLine", useUnmergedTree = true).assertTextEquals("Zug")
-            compose.onNodeWithTag("tripFirstLine", useUnmergedTree = true).assertTextEquals("Zug")
             compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithText("Richtung", substring = true).assertDoesNotExist()
         } finally {
@@ -910,6 +903,11 @@ class TransitFlowTest {
 
     // Scrolled into view first where it lies in a scrolling list: across the column is low, and a node below its edge has no
     // picture. A fixed node, such as the trip's head upright, is captured where it stands.
+    private fun lineNumberIn(tag: String, line: String) = compose.onNode(
+        hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)) and hasAnyAncestor(hasTestTag(tag)),
+        useUnmergedTree = true
+    )
+
     private fun cornerPixel(node: SemanticsNodeInteraction): Int = inView(node).captureToImage().asAndroidBitmap().getPixel(3, 3)
 
     private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {

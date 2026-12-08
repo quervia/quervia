@@ -315,30 +315,39 @@ private fun LegRows(
         val walk = if (planned.walkSeconds > 0) ", davon ${minutes(planned.walkSeconds)} Fußweg" else ""
         BandRow(Rail(RailStretch.None, node = RailNode.CAPSULE_MIDDLE)) {
             val tight = transfer.tight()
-            Text(
-                "Umstieg ${minutes(seconds)}",
-                style = SmallStyle,
-                fontWeight = FontWeight.Bold,
-                color = if (tight) colors.transfer else colors.text,
-                modifier = Modifier.then(
-                    if (tight) {
-                        Modifier.background(
-                            colors.transferSurface,
-                            RoundedCornerShape(6.dp)
-                        ).padding(horizontal = 6.dp, vertical = 1.dp)
-                    } else {
-                        Modifier
-                    }
+            val said = "Umstieg${planned.at?.let { " in ${it.name}" }.orEmpty()}: ${minutes(seconds)}$walk" + if (tight) ", knapp" else ""
+            // A tight transfer says why: the minutes it leaves against the walk in them, with the sign, never in colour alone.
+            Row(
+                Modifier.testTag("transferTime").clearAndSetSemantics {
+                    text = AnnotatedString(transferText(seconds, planned.walkSeconds, tight))
+                    contentDescription = said
+                },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (tight) Icon(Glyphs.Alert, contentDescription = null, tint = colors.transfer, modifier = Modifier.size(18.dp))
+                Text(
+                    transferText(seconds, planned.walkSeconds, tight),
+                    style = SmallStyle,
+                    fontWeight = FontWeight.Bold,
+                    color = if (tight) colors.transfer else colors.text
                 )
-                    .testTag("transferTime").semantics {
-                        contentDescription = "Umstieg${planned.at?.let { " in ${it.name}" }.orEmpty()}: ${minutes(
-                            seconds
-                        )}$walk" + if (tight) ", knapp" else ""
-                    }
-            )
+            }
         }
     }
 }
+
+private const val NO_LIVE = "ohne Live-Daten"
+
+/** "Umstieg 9 Min."; tight, why: "Umstieg knapp: 11 Min. für 10 Min. Fußweg", or "Umstieg knapp: 2 Min." without a walk. */
+internal fun transferText(seconds: Long, walkSeconds: Long, tight: Boolean) = when {
+    !tight -> "Umstieg ${minutes(seconds)}"
+    walkSeconds > 0 -> "Umstieg knapp: ${minutes(seconds)} für ${minutes(walkSeconds)} Fußweg"
+    else -> "Umstieg knapp: ${minutes(seconds)}"
+}
+
+/** The stops of a ride up to the one to get off at, which counts, as the guidance counts them: "1 Halt", "4 Halte". */
+internal fun stopsLabel(leg: TransitLeg) = (leg.stops.size + 1).let { if (it == 1) "1 Halt" else "$it Halte" }
 
 /**
  * A stop where a ride is boarded ([verb] "ab") or left ("an"): the live time on the left with the timetable time struck through below
@@ -356,7 +365,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         cancelled -> "fällt aus" to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
         late != null -> late.first to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
         delay != null -> "pünktlich" to SpanStyle(color = colors.live)
-        live -> "ohne Live-Daten" to SpanStyle(color = colors.muted)
+        live -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null
     }
     val said = listOfNotNull(late?.second, shown).joinToString(" ") + " $verb $place" + status?.let { " · ${it.first}" }.orEmpty()
@@ -391,14 +400,17 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
             }
         }
     ) {
+        // Without live data that is a note below the stop, not a state beside it.
+        val unknown = status?.first == NO_LIVE
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
-                status?.let { (text, style) -> withStyle(style) { append(" · $text") } }
+                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append(" · $text") } }
             },
             style = StopStyle,
             color = colors.text
         )
+        if (unknown) Text(NO_LIVE, style = Quervia.type.note, color = colors.muted)
     }
 }
 
@@ -548,7 +560,7 @@ private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>
         return
     }
     var open by rememberSaveable(riding != null) { mutableStateOf(riding != null) }
-    val count = if (leg.stops.size == 1) "1 Halt" else "${leg.stops.size} Halte"
+    val count = stopsLabel(leg)
     BandRow(rail) {
         Row(
             Modifier.heightIn(

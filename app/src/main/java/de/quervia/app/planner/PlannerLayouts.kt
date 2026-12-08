@@ -122,10 +122,10 @@ private fun ColumnScope.ColumnSheet(planner: Planner) {
         trip != null -> TripSheet(
             trip,
             state.requestedAt?.toInstant(),
+            minuteNow { model.now().toInstant() },
             guide = planner::guide,
             modifier = rest,
-            scroll = planner.scrolls.trip,
-            headScrolls = true
+            scroll = planner.scrolls.trip
         )
         state.listShown -> ConnectionList(
             state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
@@ -259,6 +259,7 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame) {
         trip != null -> TripSheet(
             trip,
             state.requestedAt?.toInstant(),
+            minuteNow { planner.model.now().toInstant() },
             guide = planner::guide,
             modifier = Modifier.weight(1f),
             scroll = planner.scrolls.trip

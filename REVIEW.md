@@ -1,64 +1,64 @@
-# Review-Regeln
+# Review rules
 
-Worauf ein Review in Quervia achtet. Reviews lesen diese Datei immer aus `main`, nie aus dem geprüften Branch. Findings einstufen als **Important** (Fehler, den der Change einführt oder verschlimmert), **Nit** (klein) oder **Pre-existing** (war schon da).
+What a review in Quervia looks for. Reviews always read this file from `main`, never from the branch under review. Rate findings as **Important** (a bug the change introduces or makes worse), **Nit** (small) or **Pre-existing** (was there before).
 
-## Datenschutz
+## Privacy
 
-- Die App spricht nur den konfigurierten eigenen Endpunkt an: keine fremden Karten-, Such-, Routing-, Schrift- oder Analysedienste, auch nicht als Fallback oder über eine neue Abhängigkeit.
-- Keine Suchtexte, Treffer, Koordinaten oder Favoriten in Logs (`Log.*`, `println`, Exceptions mit Nutzerdaten), in App und Gateway.
-- Suchtexte per POST-Body, nicht in der URL. Koordinaten, die der Gateway weitergibt, vorher runden.
-- Gateway: keine Request-Logs, keine Tracebacks nach außen, Docker-Logging aus; Laufzeitdienste im internen Netz ohne Route nach außen (Ausnahme: Abrufdienst `realtime`).
-- Neue lokal gespeicherte Daten: app-privat, nicht im Backup (`allowBackup=false`, `data_extraction_rules.xml`).
+- The app talks only to the configured endpoint of our own: no third-party map, search, routing, font or analytics services, not as a fallback either, nor through a new dependency.
+- No search texts, results, coordinates or favourites in logs (`Log.*`, `println`, exceptions carrying user data), in app and gateway.
+- Search texts in the POST body, not in the URL. Round coordinates before the gateway passes them on.
+- Gateway: no request logs, no tracebacks to the outside, Docker logging off; runtime services in the internal network without a route to the outside (exception: the fetch services).
+- New locally stored data: app-private, not in backups (`allowBackup=false`, `data_extraction_rules.xml`).
 
-## Standort
+## Location
 
-- Freigabe nur nach einer Nutzeraktion erfragen, nie beim Appstart.
-- Ortung nur im Vordergrund, im Hintergrund nur während einer gestarteten Navigation.
-- Nur Android-`LocationManager`, keine Play-Dienste.
-- Der Standort verlässt das Gerät nur als Startpunkt einer Planung.
+- Ask for permission only after a user action, never at app start.
+- Location only in the foreground, in the background only during a started navigation.
+- Only Android's `LocationManager`, no Play services.
+- The location leaves the device only as the start of a plan.
 
-## Zustand und Nebenläufigkeit
+## State and concurrency
 
-- Jede neue asynchrone Anfrage (Suche, Modus, Zeitwahl, Standort, Route) verwirft späte Antworten der vorigen; ein Test belegt das.
-- Zustand liegt im ViewModel und überlebt eine Activity-Neuerstellung (Drehen); die Kameraposition bleibt.
-- Was in einem offenen Dialog gewählt oder getippt ist, hält `rememberSaveable`, nicht `remember`: auch hell/dunkel baut die Activity neu (#212).
-- Fehler nennen Ursache und nächsten Schritt; Eingaben bleiben; ein allgemeiner Server- oder Netzfehler wird nie als fehlende Abdeckung ausgegeben; nie ein altes Ergebnis als neues.
+- Every new asynchronous request (search, mode, time choice, location, route) discards late answers of the previous one; a test shows it.
+- State lives in the ViewModel and survives an activity recreation (rotation); the camera position stays.
+- What is chosen or typed in an open dialog is held by `rememberSaveable`, not `remember`: switching light/dark also recreates the activity.
+- Errors name the cause and the next step; inputs stay; a general server or network error is never presented as missing coverage; never a stale result as a new one.
 
-## Zeit
+## Time
 
-- Alle Zeiten in Europe/Berlin; Zeitumstellung (fehlende und doppelte Uhrzeiten) und Mitternacht beachten.
-- Logik bekommt die Uhr injiziert; kein `System.currentTimeMillis()` oder `LocalDateTime.now()` direkt in testbarer Logik.
+- All times in Europe/Berlin; mind the clock change (missing and doubled times) and midnight.
+- Logic gets the clock injected; no `System.currentTimeMillis()` or `LocalDateTime.now()` directly in testable logic.
 
-## Compose und Bedienung
+## Compose and interaction
 
-- Jedes antippbare Element hat eine vorlesbare Bezeichnung; Auswahl- und Aufklappzustände werden angesagt.
-- Bei doppelter Systemschrift bleiben alle Schritte erreichbar.
-- Neue Texte deutsch, in derselben Wortwahl wie die bestehende App.
+- Every tappable element has a readable label; selection and expanded states are announced.
+- At double system font size every step stays reachable.
+- New UI texts in German, in the same wording as the existing app.
 
-## Backend und Betrieb
+## Backend and operation
 
-- Eingaben am Gateway validieren; fehlerhafte Upstream-Antworten werden klare Fehler, keine erfundenen Daten.
-- Typangaben, die beim Import laufen (Aliase, Klassenattribute, Signaturen), laufen auch unter Python 3.11 (Ziel der Host-Skripte; `array.array` z. B. erst ab 3.12 subskribierbar, also in Anführungszeichen). mypy findet das nicht.
-- Live-Daten (Verspätung, Ausfall) nur weitergeben, wenn MOTIS sie aus dem frischen Echtzeit-Feed hat; nie raten.
-- `data_release.py` und `backend/pipeline/`: nur validierte Stände aktivieren; ein Fehlschlag nach dem Umschalten führt zurück; Downloads gegen Prüfsummen prüfen.
-- Kein fester Kalendertag und keine feed-eigene ID (Halt- oder Fahrt-ID aus gtfs.de oder DELFI) als Konstante in Code, Werkzeugen oder Fixture-Erzeugern: der Fahrplan beginnt täglich neu, die Feeds vergeben IDs neu. Tage relativ zum Lauf wählen; greift ein Bezug auf Feed-Daten nicht mehr, scheitert die Validierung, statt nur eine Manifest-Zeile zu schreiben (#390, #397).
-- Neue Quellen oder Komponenten: Lizenz im README nachtragen.
+- Validate inputs at the gateway; faulty upstream answers become clear errors, no invented data.
+- Type annotations evaluated at import (aliases, class attributes, signatures) also run under Python 3.11 (the target of the host scripts; `array.array`, for example, is subscriptable only from 3.12, so quote it). mypy does not find this.
+- Pass on live data (delay, cancellation) only when MOTIS has it from the fresh real-time feed; never guess.
+- `data_release.py` and `backend/pipeline/`: activate only validated releases; a failure after the switch leads back; check downloads against checksums.
+- No fixed calendar day and no feed-specific ID (stop or trip ID from gtfs.de or DELFI) as a constant in code, tools or fixture generators: the timetable starts anew every day, and the feeds assign new IDs. Pick days relative to the run; when a reference to feed data no longer holds, validation fails instead of only writing a manifest line.
+- New sources or components: add the licence to the README.
 
-## Lösungsqualität
+## Quality of the solution
 
-- Löst der Change das Problem oder bringt er nur den Check zum Bestehen? Warnsignale: hartkodierte erwartete Werte, Sonderfälle für Testdaten oder feste Testkoordinaten, eine Ersatzquelle (Fake, `testLocation`, Stub-Gateway) genau an der geprüften Stelle, kopierte Antworten statt echter Aufrufe, längere Timeouts statt Ursache. Grüne Checks ersetzen nicht den Blick auf die Lösung.
+- Does the change solve the problem or only make the check pass? Warning signs: hard-coded expected values, special cases for test data or fixed test coordinates, a stand-in (fake, `testLocation`, stub gateway) exactly where the behaviour is checked, copied answers instead of real calls, longer timeouts instead of the cause. Green checks do not replace looking at the solution.
 
-## Lesbarkeit
+## Readability
 
-- Kommentare nur, wo der Code das Wie oder Warum nicht zeigt (Grund, Zwang von außen, Falle). Nacherzählende Kommentare, Geschichte („vorher …“, „seit …“) oder Ticketverweise (`#123`) im Code sind ein **Nit**.
-- Neuer Code hält die Grenzen von detekt, Biome und ruff ein; nichts kommt neu in `config/detekt-baseline.xml`.
+- Comments only where the code does not show the how or why (a reason, an outside constraint, a trap). Comments that retell the code, history ("before …", "since …") or ticket references (`#123`) in code are a **Nit**.
+- New code stays within the limits of detekt, Biome and ruff; nothing new goes into `config/detekt-baseline.xml`.
 
-## Tests und Nachweise
+## Tests and evidence
 
-- Neue Logik hat Tests, die Verhalten prüfen (was angezeigt, gespeichert oder an den Server geschickt wird), nicht die Implementierung (welche Methode wie oft). Ersetzt wird nur die Grenze nach außen (Planungsgrenze, Standortquelle, Docker), nicht die geprüfte Logik. UI-Wege haben einen Bedientest mit echten Touch-Ereignissen.
-- Neue Testklassen sind in `.claude/verify.sh` einem Flow zugeordnet.
-- Gerätetests prüfen Sichtbares mit `assertIsDisplayed`, nicht nur Knoten im Baum (`assertExists`, `fetchSemanticsNodes`): ein unter den Bildschirm geschobenes Blatt behält alle Knoten (#154).
-- Keine neuen `@Ignore`, `assumeTrue`, `Thread.sleep` oder Wiederholungen, um einen Test grün zu bekommen.
-- Test-Änderungen sind **Important**, außer der PR begründet sie: entfernte oder gelockerte Assertions (Wert → `assertNotNull`, `assertIsDisplayed` → `assertExists`, `assertEquals` → `contains`), übersprungene Tests (`@Ignore`, `assumeTrue`, `skipTest`, `test.skip`, `test.fixme`, `.only`), Platzhalter (`assertTrue(true)`, `toBeDefined()`, `toBeTruthy()`).
-- Jede Aussage im Nachweis (PR-Beschreibung oder `docs/evidence/*.md`) ist durch Test, Foto oder Messung belegt; Fotos zeigen nie einen echten Standort. README und Nachweis passen zum Code.
-- Testskripte, die Docker-Container, -Netze oder Host-Ports belegen, laufen parallel zu anderen Checkouts auf demselben Docker (mehrere Checkouts auf einem Rechner): Namen und Ports je Lauf eindeutig (Compose-Projekt mit `$$`, Host-Port `0`), aufgeräumt wird nur der eigene Lauf, unabhängig vom aktuellen Verzeichnis (#141).
+- New logic has tests that check behaviour (what is shown, stored or sent to the server), not the implementation (which method how often). Only the outer boundary is replaced (planning boundary, location source, Docker), never the logic under test. UI flows have an interaction test with real touch events.
+- New test classes are assigned to a flow in `.claude/verify.sh`.
+- Device tests check visible things with `assertIsDisplayed`, not just nodes in the tree (`assertExists`, `fetchSemanticsNodes`): a sheet pushed below the screen keeps all its nodes.
+- No new `@Ignore`, `assumeTrue`, `Thread.sleep` or retries to get a test green.
+- Test changes are **Important** unless the PR justifies them: removed or loosened assertions (value → `assertNotNull`, `assertIsDisplayed` → `assertExists`, `assertEquals` → `contains`), skipped tests (`@Ignore`, `assumeTrue`, `skipTest`, `test.skip`, `test.fixme`, `.only`), placeholders (`assertTrue(true)`, `toBeDefined()`, `toBeTruthy()`).
+- Every claim in the evidence (PR description or `docs/evidence/*.md`) is backed by a test, picture or measurement; pictures never show a real location. README and evidence match the code.
+- Test scripts that occupy Docker containers, networks or host ports run in parallel with other checkouts on the same Docker (several checkouts on one machine): names and ports unique per run (Compose project with `$$`, host port `0`), and only the own run is cleaned up, independent of the current directory.

@@ -86,6 +86,7 @@ internal fun SearchList(
     chooseSaved: (Endpoint, PointSelection) -> Unit,
     remove: (Endpoint) -> Unit,
     clearRecents: () -> Unit,
+    about: () -> Unit,
     useLocation: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -96,7 +97,7 @@ internal fun SearchList(
             if (search != null) {
                 SearchHits(search, state.position?.point, state.dataStatus?.searchArea, choose, retry)
             } else {
-                SavedLists(state, target, chooseSaved, remove, clearRecents, useLocation)
+                SavedLists(state, target, chooseSaved, remove, clearRecents, about, useLocation)
             }
         }
     }
@@ -163,6 +164,7 @@ private fun SavedLists(
     choose: (Endpoint, PointSelection) -> Unit,
     remove: (Endpoint) -> Unit,
     clearRecents: () -> Unit,
+    about: () -> Unit,
     useLocation: () -> Unit
 ) {
     val colors = Quervia.colors
@@ -214,6 +216,8 @@ private fun SavedLists(
                 }
             }
         }
+        HorizontalDivider(color = colors.line)
+        PlaceRow("Über Quervia", "Version, Quellcode, Impressum, Datenquellen", Glyphs.Info, "aboutQuervia", onClick = about)
     }
 }
 

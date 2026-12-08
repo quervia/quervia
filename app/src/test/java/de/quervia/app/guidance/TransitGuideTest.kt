@@ -93,7 +93,10 @@ class TransitGuideTest {
         )
 
         guide.live(mapOf(1 to TripStatus(false, 120, 120), 3 to TripStatus(true, null, null)))
-        assertEquals(TransitProblem("Stadtbahn 18 fällt aus.", certain = true, leg = 3), guide.update(null, at(17, 9)).problem)
+        assertEquals(
+            TransitProblem("Stadtbahn 18 fällt aus.", certain = true, leg = 3, cancelled = true),
+            guide.update(null, at(17, 9)).problem
+        )
         assertEquals(at(17, 49), guide.update(null, at(17, 9)).arrival)
     }
 

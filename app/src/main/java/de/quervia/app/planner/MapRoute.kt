@@ -71,9 +71,18 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
             else -> drawn += leg.mapLeg(ahead, leg.points)
         }
     }
+    // A ride the live data calls off keeps its timetable leg; the problem says it does not run.
+    val calledOff = progress?.problem?.takeIf { it.certain && it.cancelled }?.leg
+    val known = if (calledOff == null) {
+        this
+    } else {
+        copy(
+            legs = legs.mapIndexed { i, leg -> if (i == calledOff) leg.copy(cancelled = true) else leg }
+        )
+    }
     return MapRoute(
         drawn,
-        routePills(planning = progress == null, current, nextBoarding(stage, gone), gone),
+        known.routePills(planning = progress == null, current, nextBoarding(stage, gone), gone),
         vehicle,
         stopLabels(stage, gone)
     )
@@ -89,8 +98,8 @@ private fun TransitConnection.legOf(stage: TransitStage) = when (stage) {
 
 /**
  * The pills on the route: in [planning] each running ride's, the first under the stop where it is boarded, each further one on
- * its own track. In the guidance only the cancelled pill on a cancelled ride ahead, and the pill of the ride boarded next
- * ([boarding]) under its stop, as what to do there; a ride out of reach since [gone] carries none.
+ * its own track. In the guidance only the cancelled pill on a cancelled ride ahead (by timetable or live), and the pill of the
+ * ride boarded next ([boarding]) under its stop, as what to do there; a ride out of reach since [gone] carries none.
  */
 private fun TransitConnection.routePills(planning: Boolean, current: Int, boarding: Int?, gone: Int?): List<RoutePill> {
     // In planning the pill of the first ride that runs stands where it is boarded.

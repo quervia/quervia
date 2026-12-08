@@ -60,7 +60,13 @@ internal sealed interface TransitStage {
  * left without the rider, so the guidance switches to a new connection by itself. Else it is only foreseen, from live data or the
  * walking pace, and a new connection is offered while the old one stays until its departure is really over.
  */
-internal data class TransitProblem(val text: String, val certain: Boolean, val leg: Int)
+internal data class TransitProblem(
+    val text: String,
+    val certain: Boolean,
+    val leg: Int,
+    /** The ride itself does not run, as opposed to being out of reach. */
+    val cancelled: Boolean = false
+)
 
 /**
  * Where a new search for the rest of the way starts: on foot or waiting from [point] at once; in a vehicle from the stop
@@ -293,7 +299,7 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
     private fun problem(now: Instant): TransitProblem? {
         val ahead = (index until legs.size).filter { !legs[it].onStreet }
         ahead.firstOrNull { live[it]?.cancelled == true || (legs[it].cancelled && it > index) }?.let {
-            return TransitProblem("${lineOf(legs[it])} fällt aus.", certain = true, leg = it)
+            return TransitProblem("${lineOf(legs[it])} fällt aus.", certain = true, leg = it, cancelled = true)
         }
         if (!legs[index].onStreet &&
             missed(

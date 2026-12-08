@@ -1,6 +1,8 @@
 package de.quervia.app.guidance
 
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Incident
+import de.quervia.app.data.Incidents
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
@@ -159,6 +161,35 @@ class AnnouncerTest {
                 "In einem Kilometer stockender Verkehr auf der A 59, etwa eine Minute länger."
             ),
             said.filter { "länger" in it }
+        )
+    }
+
+    @Test fun roadworksAndAClosureAheadAreSpokenOnceEachWithoutACost() {
+        val straight = drive.copy(
+            steps = listOf(RouteStep(Turn.DEPART, null, motorway, 10_000.0, ref = "A 59")),
+            incidents = Incidents(
+                listOf(
+                    Incident(4_000.0, 4_500.0, "A 59", "resurfacingWork", "A59 Baustelle", closed = false),
+                    Incident(7_000.0, 7_400.0, "A 59", "roadClosed", "A59 gesperrt", closed = true)
+                ),
+                emptyList()
+            )
+        )
+        var time = 0L
+        val navigator = Navigator(straight)
+        val announcer = Announcer(pace = Pace.CAR) { time }
+        val said = mutableListOf<String>()
+        var along = 0.0
+        while (along <= 10_000) {
+            navigator.update(LocationOutcome.Fix(MapPoint(50.7000 + along / 110_574.0, 7.1000), 5f, false))?.let { progress ->
+                announcer.next(progress)?.let { said += it.text }
+            }
+            along += 33.0
+            time += 1000
+        }
+        assertEquals(
+            listOf("In 2 Kilometern Baustelle auf der A 59.", "In 2 Kilometern Vollsperrung auf der A 59."),
+            said.filter { "auf der A 59." in it }
         )
     }
 

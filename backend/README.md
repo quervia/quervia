@@ -4,7 +4,7 @@ Everything the app and the website talk to, as one Docker Compose stack behind o
 
 | Service | Does | Built on |
 | --- | --- | --- |
-| `gateway` | The API (`/status`, `/search`, `/route`, `/transit`, `/place`, `/locate`, `/tiles/…`), rate limits, no logs | Python (`server.py`) |
+| `gateway` | The API (`/status`, `/search`, `/route`, `/transit`, `/trips`, `/departures`, `/place`, `/locate`, `/tiles/…`), rate limits, no logs | Python (`server.py`) |
 | `tiles` | World vector tiles | Martin, tiles from OpenFreeMap |
 | `search` | Places and addresses in Germany | Photon |
 | `bicycle`, `car` | Routes in Germany | GraphHopper |

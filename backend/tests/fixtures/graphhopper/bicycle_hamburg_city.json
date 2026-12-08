@@ -1,0 +1,1049 @@
+{
+ "request": {
+  "path": "/route",
+  "params": [
+   [
+    "point",
+    "53.553,10.0067"
+   ],
+   [
+    "point",
+    "53.5455,9.9671"
+   ],
+   [
+    "profile",
+    "bike"
+   ],
+   [
+    "locale",
+    "de"
+   ],
+   [
+    "instructions",
+    "true"
+   ],
+   [
+    "points_encoded",
+    "false"
+   ],
+   [
+    "details",
+    "road_class"
+   ],
+   [
+    "details",
+    "car_access"
+   ]
+  ]
+ },
+ "status": 200,
+ "ms": 6,
+ "body": {
+  "hints": {
+   "visited_nodes.sum": 194,
+   "visited_nodes.average": 194.0
+  },
+  "info": {
+   "copyrights": [
+    "GraphHopper",
+    "OpenStreetMap contributors"
+   ],
+   "took": 3,
+   "road_data_timestamp": "2026-11-24T21:21:23Z"
+  },
+  "paths": [
+   {
+    "distance": 3384.513,
+    "weight": 710.421743,
+    "time": 857808,
+    "transfers": 0,
+    "legs": [],
+    "points_encoded": false,
+    "bbox": [
+     9.966867,
+     53.545473,
+     10.006719,
+     53.553353
+    ],
+    "points": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       10.006662,
+       53.55313
+      ],
+      [
+       10.006719,
+       53.553141
+      ],
+      [
+       10.006672,
+       53.553225
+      ],
+      [
+       10.006666,
+       53.553235
+      ],
+      [
+       10.006274,
+       53.553155
+      ],
+      [
+       10.006163,
+       53.553353
+      ],
+      [
+       10.005842,
+       53.553285
+      ],
+      [
+       10.005787,
+       53.553291
+      ],
+      [
+       10.005452,
+       53.553222
+      ],
+      [
+       10.005443,
+       53.552905
+      ],
+      [
+       10.005164,
+       53.552775
+      ],
+      [
+       10.005254,
+       53.552607
+      ],
+      [
+       10.005472,
+       53.551955
+      ],
+      [
+       10.00551,
+       53.551914
+      ],
+      [
+       10.005556,
+       53.551762
+      ],
+      [
+       10.002821,
+       53.551401
+      ],
+      [
+       10.001399,
+       53.551202
+      ],
+      [
+       9.999952,
+       53.550932
+      ],
+      [
+       9.999308,
+       53.550838
+      ],
+      [
+       9.998797,
+       53.55078
+      ],
+      [
+       9.998312,
+       53.550736
+      ],
+      [
+       9.997587,
+       53.550693
+      ],
+      [
+       9.99618,
+       53.550645
+      ],
+      [
+       9.995808,
+       53.550623
+      ],
+      [
+       9.995332,
+       53.550578
+      ],
+      [
+       9.99474,
+       53.550499
+      ],
+      [
+       9.994548,
+       53.550471
+      ],
+      [
+       9.994036,
+       53.550369
+      ],
+      [
+       9.993884,
+       53.550328
+      ],
+      [
+       9.993707,
+       53.550276
+      ],
+      [
+       9.993228,
+       53.550062
+      ],
+      [
+       9.992172,
+       53.54945
+      ],
+      [
+       9.991715,
+       53.549176
+      ],
+      [
+       9.991436,
+       53.549362
+      ],
+      [
+       9.991347,
+       53.549407
+      ],
+      [
+       9.991092,
+       53.54948
+      ],
+      [
+       9.990968,
+       53.549551
+      ],
+      [
+       9.990764,
+       53.549688
+      ],
+      [
+       9.990672,
+       53.549757
+      ],
+      [
+       9.990641,
+       53.549807
+      ],
+      [
+       9.990613,
+       53.549889
+      ],
+      [
+       9.990559,
+       53.549969
+      ],
+      [
+       9.990218,
+       53.550208
+      ],
+      [
+       9.988326,
+       53.549345
+      ],
+      [
+       9.987596,
+       53.549013
+      ],
+      [
+       9.987467,
+       53.548919
+      ],
+      [
+       9.987344,
+       53.548863
+      ],
+      [
+       9.987212,
+       53.548819
+      ],
+      [
+       9.987045,
+       53.548756
+      ],
+      [
+       9.98691,
+       53.548666
+      ],
+      [
+       9.986809,
+       53.548559
+      ],
+      [
+       9.986762,
+       53.548478
+      ],
+      [
+       9.986742,
+       53.548373
+      ],
+      [
+       9.986738,
+       53.548207
+      ],
+      [
+       9.986564,
+       53.547922
+      ],
+      [
+       9.986463,
+       53.547812
+      ],
+      [
+       9.986009,
+       53.547383
+      ],
+      [
+       9.98585,
+       53.54719
+      ],
+      [
+       9.985189,
+       53.546445
+      ],
+      [
+       9.98487,
+       53.546054
+      ],
+      [
+       9.984553,
+       53.545732
+      ],
+      [
+       9.984313,
+       53.54564
+      ],
+      [
+       9.984252,
+       53.545631
+      ],
+      [
+       9.983969,
+       53.545668
+      ],
+      [
+       9.983215,
+       53.545795
+      ],
+      [
+       9.982842,
+       53.545874
+      ],
+      [
+       9.982675,
+       53.545845
+      ],
+      [
+       9.981813,
+       53.545985
+      ],
+      [
+       9.981467,
+       53.546035
+      ],
+      [
+       9.981385,
+       53.546039
+      ],
+      [
+       9.979734,
+       53.546374
+      ],
+      [
+       9.979629,
+       53.546358
+      ],
+      [
+       9.979326,
+       53.546415
+      ],
+      [
+       9.979179,
+       53.546386
+      ],
+      [
+       9.979033,
+       53.546418
+      ],
+      [
+       9.97895,
+       53.546426
+      ],
+      [
+       9.978732,
+       53.546456
+      ],
+      [
+       9.978525,
+       53.546516
+      ],
+      [
+       9.978346,
+       53.546549
+      ],
+      [
+       9.977925,
+       53.546547
+      ],
+      [
+       9.977921,
+       53.546507
+      ],
+      [
+       9.977865,
+       53.54644
+      ],
+      [
+       9.977676,
+       53.54637
+      ],
+      [
+       9.977465,
+       53.546365
+      ],
+      [
+       9.977269,
+       53.54634
+      ],
+      [
+       9.976899,
+       53.546268
+      ],
+      [
+       9.976018,
+       53.546081
+      ],
+      [
+       9.975136,
+       53.545915
+      ],
+      [
+       9.973493,
+       53.545577
+      ],
+      [
+       9.973357,
+       53.545547
+      ],
+      [
+       9.973157,
+       53.545473
+      ],
+      [
+       9.972983,
+       53.545508
+      ],
+      [
+       9.972873,
+       53.545522
+      ],
+      [
+       9.97265,
+       53.545528
+      ],
+      [
+       9.972241,
+       53.545493
+      ],
+      [
+       9.971944,
+       53.545483
+      ],
+      [
+       9.971788,
+       53.545486
+      ],
+      [
+       9.971447,
+       53.545539
+      ],
+      [
+       9.970419,
+       53.545825
+      ],
+      [
+       9.970019,
+       53.54593
+      ],
+      [
+       9.969739,
+       53.545994
+      ],
+      [
+       9.969577,
+       53.546021
+      ],
+      [
+       9.969397,
+       53.546039
+      ],
+      [
+       9.969132,
+       53.546056
+      ],
+      [
+       9.969088,
+       53.545925
+      ],
+      [
+       9.968929,
+       53.545892
+      ],
+      [
+       9.968725,
+       53.545875
+      ],
+      [
+       9.967531,
+       53.546031
+      ],
+      [
+       9.966976,
+       53.546062
+      ],
+      [
+       9.966873,
+       53.546075
+      ],
+      [
+       9.966867,
+       53.54578
+      ],
+      [
+       9.966911,
+       53.545746
+      ],
+      [
+       9.9671,
+       53.545743
+      ],
+      [
+       9.967078,
+       53.545591
+      ]
+     ]
+    },
+    "instructions": [
+     {
+      "distance": 3.957,
+      "heading": 71.49,
+      "sign": 0,
+      "interval": [
+       0,
+       1
+      ],
+      "text": "Dem Straßenverlauf folgen",
+      "time": 3561,
+      "street_name": ""
+     },
+     {
+      "distance": 11.028,
+      "sign": -2,
+      "interval": [
+       1,
+       3
+      ],
+      "text": "Links abbiegen",
+      "time": 18769,
+      "street_name": ""
+     },
+     {
+      "distance": 27.402,
+      "sign": -2,
+      "interval": [
+       3,
+       4
+      ],
+      "text": "Links abbiegen auf Nordsteg",
+      "time": 24662,
+      "street_name": "Nordsteg"
+     },
+     {
+      "distance": 23.258,
+      "sign": 2,
+      "interval": [
+       4,
+       5
+      ],
+      "text": "Rechts abbiegen",
+      "time": 20932,
+      "street_name": ""
+     },
+     {
+      "distance": 49.568,
+      "sign": -2,
+      "interval": [
+       5,
+       8
+      ],
+      "text": "Links abbiegen auf Wandelhalle",
+      "time": 44612,
+      "street_name": "Wandelhalle"
+     },
+     {
+      "distance": 35.243,
+      "sign": -2,
+      "interval": [
+       8,
+       9
+      ],
+      "text": "Links abbiegen",
+      "time": 31719,
+      "street_name": ""
+     },
+     {
+      "distance": 23.459,
+      "sign": 2,
+      "interval": [
+       9,
+       10
+      ],
+      "text": "Rechts abbiegen",
+      "time": 7039,
+      "street_name": ""
+     },
+     {
+      "distance": 115.866,
+      "sign": -2,
+      "interval": [
+       10,
+       14
+      ],
+      "text": "Links abbiegen",
+      "time": 25953,
+      "street_name": ""
+     },
+     {
+      "distance": 842.726,
+      "sign": 2,
+      "interval": [
+       14,
+       30
+      ],
+      "text": "Rechts abbiegen auf Mönckebergstraße",
+      "time": 167153,
+      "street_name": "Mönckebergstraße"
+     },
+     {
+      "distance": 140.306,
+      "sign": 0,
+      "interval": [
+       30,
+       32
+      ],
+      "text": "Dem Straßenverlauf von Große Johannisstraße folgen",
+      "time": 28061,
+      "street_name": "Große Johannisstraße"
+     },
+     {
+      "distance": 155.366,
+      "sign": 2,
+      "interval": [
+       32,
+       42
+      ],
+      "text": "Rechts abbiegen auf Adolphsplatz",
+      "time": 30681,
+      "street_name": "Adolphsplatz"
+     },
+     {
+      "distance": 218.349,
+      "sign": -2,
+      "interval": [
+       42,
+       44
+      ],
+      "text": "Links abbiegen auf Alter Wall",
+      "time": 40519,
+      "street_name": "Alter Wall"
+     },
+     {
+      "distance": 23.714,
+      "sign": -7,
+      "interval": [
+       44,
+       46
+      ],
+      "text": "Links halten auf Altenwallbrücke",
+      "time": 4743,
+      "street_name": "Altenwallbrücke"
+     },
+     {
+      "distance": 401.162,
+      "sign": 0,
+      "interval": [
+       46,
+       60
+      ],
+      "text": "Dem Straßenverlauf von Rödingsmarkt folgen",
+      "time": 80232,
+      "street_name": "Rödingsmarkt"
+     },
+     {
+      "distance": 131.582,
+      "sign": 7,
+      "interval": [
+       60,
+       66
+      ],
+      "text": "Rechts halten",
+      "time": 28039,
+      "street_name": ""
+     },
+     {
+      "distance": 203.298,
+      "sign": 1,
+      "interval": [
+       66,
+       70
+      ],
+      "text": "Leicht rechts abbiegen auf Schaartor",
+      "time": 63786,
+      "street_name": "Schaartor"
+     },
+     {
+      "distance": 38.404,
+      "sign": -7,
+      "interval": [
+       70,
+       73
+      ],
+      "text": "Links halten",
+      "time": 9875,
+      "street_name": ""
+     },
+     {
+      "distance": 10.298,
+      "sign": 7,
+      "interval": [
+       73,
+       74
+      ],
+      "text": "Rechts halten",
+      "time": 2648,
+      "street_name": ""
+     },
+     {
+      "distance": 5.52,
+      "sign": -7,
+      "interval": [
+       74,
+       75
+      ],
+      "text": "Links halten",
+      "time": 1419,
+      "street_name": ""
+     },
+     {
+      "distance": 70.174,
+      "sign": -7,
+      "interval": [
+       75,
+       79
+      ],
+      "text": "Links halten",
+      "time": 18044,
+      "street_name": ""
+     },
+     {
+      "distance": 27.463,
+      "sign": -2,
+      "interval": [
+       79,
+       82
+      ],
+      "text": "Links abbiegen auf Schaarmarkt",
+      "time": 4943,
+      "street_name": "Schaarmarkt"
+     },
+     {
+      "distance": 315.894,
+      "sign": 1,
+      "interval": [
+       82,
+       90
+      ],
+      "text": "Leicht rechts abbiegen auf Ditmar-Koel-Straße",
+      "time": 56861,
+      "street_name": "Ditmar-Koel-Straße"
+     },
+     {
+      "distance": 279.337,
+      "sign": 2,
+      "interval": [
+       90,
+       103
+      ],
+      "text": "Rechts abbiegen auf Johannisbollwerk",
+      "time": 51256,
+      "street_name": "Johannisbollwerk"
+     },
+     {
+      "distance": 14.832,
+      "sign": -2,
+      "interval": [
+       103,
+       104
+      ],
+      "text": "Links abbiegen",
+      "time": 2966,
+      "street_name": ""
+     },
+     {
+      "distance": 11.108,
+      "sign": 2,
+      "interval": [
+       104,
+       105
+      ],
+      "text": "Rechts abbiegen",
+      "time": 2499,
+      "street_name": ""
+     },
+     {
+      "distance": 13.623,
+      "sign": 1,
+      "interval": [
+       105,
+       106
+      ],
+      "text": "Leicht rechts abbiegen",
+      "time": 2725,
+      "street_name": ""
+     },
+     {
+      "distance": 124.546,
+      "sign": 1,
+      "interval": [
+       106,
+       109
+      ],
+      "text": "Leicht rechts abbiegen auf Bei den St. Pauli-Landungsbrücken",
+      "time": 44837,
+      "street_name": "Bei den St. Pauli-Landungsbrücken"
+     },
+     {
+      "distance": 32.751,
+      "sign": -2,
+      "interval": [
+       109,
+       110
+      ],
+      "text": "Links abbiegen",
+      "time": 8422,
+      "street_name": ""
+     },
+     {
+      "distance": 4.833,
+      "sign": -1,
+      "interval": [
+       110,
+       111
+      ],
+      "text": "Leicht links abbiegen",
+      "time": 4350,
+      "street_name": ""
+     },
+     {
+      "distance": 12.464,
+      "sign": -2,
+      "interval": [
+       111,
+       112
+      ],
+      "text": "Links abbiegen",
+      "time": 11218,
+      "street_name": ""
+     },
+     {
+      "distance": 16.982,
+      "sign": 2,
+      "interval": [
+       112,
+       113
+      ],
+      "text": "Rechts abbiegen",
+      "time": 15284,
+      "street_name": ""
+     },
+     {
+      "distance": 0.0,
+      "sign": 4,
+      "last_heading": 184.80180724149574,
+      "interval": [
+       113,
+       113
+      ],
+      "text": "Ziel erreicht",
+      "time": 0,
+      "street_name": ""
+     }
+    ],
+    "details": {
+     "road_class": [
+      [
+       0,
+       1,
+       "footway"
+      ],
+      [
+       1,
+       2,
+       "steps"
+      ],
+      [
+       2,
+       10,
+       "footway"
+      ],
+      [
+       10,
+       14,
+       "path"
+      ],
+      [
+       14,
+       30,
+       "residential"
+      ],
+      [
+       30,
+       32,
+       "unclassified"
+      ],
+      [
+       32,
+       43,
+       "residential"
+      ],
+      [
+       43,
+       47,
+       "unclassified"
+      ],
+      [
+       47,
+       60,
+       "secondary"
+      ],
+      [
+       60,
+       66,
+       "path"
+      ],
+      [
+       66,
+       70,
+       "residential"
+      ],
+      [
+       70,
+       79,
+       "footway"
+      ],
+      [
+       79,
+       90,
+       "residential"
+      ],
+      [
+       90,
+       103,
+       "secondary"
+      ],
+      [
+       103,
+       105,
+       "path"
+      ],
+      [
+       105,
+       106,
+       "footway"
+      ],
+      [
+       106,
+       109,
+       "service"
+      ],
+      [
+       109,
+       110,
+       "path"
+      ],
+      [
+       110,
+       113,
+       "footway"
+      ]
+     ],
+     "car_access": [
+      [
+       0,
+       30,
+       false
+      ],
+      [
+       30,
+       60,
+       true
+      ],
+      [
+       60,
+       66,
+       false
+      ],
+      [
+       66,
+       70,
+       true
+      ],
+      [
+       70,
+       79,
+       false
+      ],
+      [
+       79,
+       103,
+       true
+      ],
+      [
+       103,
+       106,
+       false
+      ],
+      [
+       106,
+       109,
+       true
+      ],
+      [
+       109,
+       113,
+       false
+      ]
+     ]
+    },
+    "ascend": 0.0,
+    "descend": 0.0,
+    "snapped_waypoints": {
+     "type": "LineString",
+     "coordinates": [
+      [
+       10.006662,
+       53.55313
+      ],
+      [
+       9.967078,
+       53.545591
+      ]
+     ]
+    }
+   }
+  ]
+ }
+}

@@ -1,92 +1,92 @@
-# Suche und Fahrrad für ganz Deutschland – Nachweis
+# Search and bike for all of Germany: evidence
 
-Geprüft am 25.11.2026 für [#36](https://github.com/SpLinD/open-maps/issues/36) auf dem gehosteten System aus [hosted-alpha.md](hosted-alpha.md) (`https://api.quervia.de`). Der Server ist ein netcup VPS Lite 4 mit 16 vCores, 31 GiB RAM und 629 GB Platte. Live ist der Datenstand `20261125T193153Z` mit OSM-Stand 24.11.2026 und Fahrplan 21.11. bis 21.12.2026. Suche und Fahrrad decken ganz Deutschland ab, ÖPNV bleibt Köln–Bonn. Code-Stand ist Commit `1a7655b` auf dem Branch von PR #77.
+Checked on 25.11.2026 on the hosted system from [hosted-alpha.md](hosted-alpha.md) (`https://api.quervia.de`). The server is a netcup VPS Lite 4 with 16 vCores, 31 GiB RAM and 629 GB disk. Live is data release `20261125T193153Z` with OSM state 24.11.2026 and timetable 21.11. to 21.12.2026. Search and bike cover all of Germany, transit stays Cologne–Bonn. Code state is commit `1a7655b` (archive repository).
 
-## Router-Wahl: zuerst gemessen
+## Router choice: measured first
 
-Vor dem Bau lief GraphHopper 11.1 in eigenen Containern mit fester Speichergrenze neben dem Betrieb. Gemessen wurden Bau und Betrieb für Deutschland, außerdem der Photon-Import Deutschland:
+Before the build, GraphHopper 11.1 ran in separate containers with a fixed memory limit next to operation. Build and operation for Germany were measured, plus the Photon import for Germany:
 
-| Messung | Ergebnis |
+| Measurement | Result |
 | --- | --- |
-| GraphHopper-Bau Deutschland (Profil `bike`, CH) | 22 min, Spitze 11,6 GiB, Graph 2,7 GB |
-| GraphHopper-Betrieb | 4,1 GiB; Köln–München 0,06–0,08 s, Flensburg–Garmisch 0,13 s |
-| Photon-Import Deutschland | 53 min für 27,6 Mio. Orte, Spitze 5,5 GiB, im Betrieb 754 MiB |
+| GraphHopper build Germany (profile `bike`, CH) | 22 min, peak 11.6 GiB, graph 2.7 GB |
+| GraphHopper operation | 4.1 GiB; Cologne–Munich 0.06–0.08 s, Flensburg–Garmisch 0.13 s |
+| Photon import Germany | 53 min for 27.6 million places, peak 5.5 GiB, 754 MiB in operation |
 
-Ein OTP-Straßengraph für Deutschland hätte beim Bau 24 GB und mehr gebraucht. Deshalb rechnet nun ein eigener GraphHopper-Dienst die Fahrradrouten. OTP plant nur noch ÖPNV und behält dafür das Straßennetz des Regierungsbezirks Köln.
+An OTP street graph for Germany would have needed 24 GB and more to build. That is why a separate GraphHopper service now computes the bike routes. OTP plans only transit and keeps the street network of the Cologne region for it.
 
-## Bau, Prüfen, Umschalten
+## Build, check, switch
 
-| Vorgang | Dauer | Speicherspitze (alle 30 s) |
+| Step | Duration | Memory peak (every 30 s) |
 | --- | --- | --- |
-| `build --new-bicycle-graph`: Fahrradgraph, Suchindex, OTP-ÖPNV-Graph | 2 h 10 min | Fahrradgraph 10,7 GiB, Photon 4,9 GiB, OTP 4,5 GiB; immer mindestens 16 GiB frei |
-| `validate` mit Stichproben aus mehreren Bundesländern | 53 s | Fahrrad 3,8 GiB, OTP 2,2 GiB, Suche 0,7 GiB; mindestens 20 GiB frei |
-| `activate` | 49 s Wartung, kein Rückschalten | Fahrrad 4,2 GiB, OTP 2,4 GiB; mindestens 23 GiB frei |
+| `build --new-bicycle-graph`: bike graph, search index, OTP transit graph | 2 h 10 min | bike graph 10.7 GiB, Photon 4.9 GiB, OTP 4.5 GiB; always at least 16 GiB free |
+| `validate` with samples from several federal states | 53 s | bike 3.8 GiB, OTP 2.2 GiB, search 0.7 GiB; at least 20 GiB free |
+| `activate` | 49 s maintenance, no switch back | bike 4.2 GiB, OTP 2.4 GiB; at least 23 GiB free |
 
-Den stündlichen Fahrplan-Timer haben wir für die Dauer angehalten. Danach lief er sofort einmal und meldete keinen neuen Fahrplan. Der vorige Stand `20261124T184608Z` bleibt für einen `rollback` erhalten. Die Platte stieg von 116 auf 209 GB, frei bleiben 395 GB.
+We paused the hourly timetable timer for the duration. Afterwards it ran once immediately and reported no new timetable. The previous release `20261124T184608Z` stays for a `rollback`. Disk use rose from 116 to 209 GB, 395 GB stay free.
 
-`/status` nach dem Umschalten:
+`/status` after the switch:
 
 ```json
 "planningAreas": {"search": "Deutschland", "bicycle": "Deutschland", "transit": "Köln–Bonn"}
 ```
 
-## Speicher je Dienst im Betrieb
+## Memory per service in operation
 
-| Dienst | nach den Stichproben | Spitze im Lasttest | Grenze |
+| Service | after the samples | peak in the load test | limit |
 | --- | --- | --- | --- |
-| bicycle (GraphHopper) | 4,2 GiB | 5,4 GiB | 8 GiB |
-| otp (nur ÖPNV) | 2,5 GiB | 3,5 GiB | 8 GiB |
-| search (Photon) | 909 MiB | 1,0 GiB | 4 GiB |
+| bicycle (GraphHopper) | 4.2 GiB | 5.4 GiB | 8 GiB |
+| otp (transit only) | 2.5 GiB | 3.5 GiB | 8 GiB |
+| search (Photon) | 909 MiB | 1.0 GiB | 4 GiB |
 | tiles | 44 MiB | 407 MiB | 512 MiB |
-| gateway, edge, realtime, realtime-fetch, proxy | je unter 70 MiB | je unter 70 MiB | – |
+| gateway, edge, realtime, realtime-fetch, proxy | each under 70 MiB | each under 70 MiB | – |
 
-Im Betrieb waren 23 GiB frei.
+23 GiB were free in operation.
 
-## Qualitätsstichproben
+## Quality samples
 
-`quality_samples.py` auf dem Server, Exit 0:
+`quality_samples.py` on the server, exit 0:
 
-- **Suche:** Köln Hbf, Bonn Hbf, Messe/Deutz, Aachen Dom, Gummersbach, Bad Honnef, Leverkusen Mitte, Euskirchen, Berlin Hbf, Hamburg Hbf, München Marienplatz, Freiburg Münster, Unter den Linden, Düsseldorf Hbf und Koblenz Hbf kommen jeweils als erster Treffer, in 21 bis 202 ms. „Bahnhofstraße 10, Siegburg“ passt. Wien und Amsterdam liefern wie gewollt keinen Treffer.
-- **Fahrrad:** 9 von 9 Routen in 12 bis 65 ms, darunter Mainz → Wiesbaden über die Landesgrenze und Köln → Frankfurt mit 189,7 km.
-- **ÖPNV Köln–Bonn:** 5 von 5 Verbindungen mit Umstiegen, in 271 bis 513 ms.
+- **Search:** Köln Hbf, Bonn Hbf, Messe/Deutz, Aachen Dom, Gummersbach, Bad Honnef, Leverkusen Mitte, Euskirchen, Berlin Hbf, Hamburg Hbf, München Marienplatz, Freiburg Münster, Unter den Linden, Düsseldorf Hbf and Koblenz Hbf each come as the first result, in 21 to 202 ms. „Bahnhofstraße 10, Siegburg“ matches. Vienna and Amsterdam return no result, as intended.
+- **Bike:** 9 of 9 routes in 12 to 65 ms, among them Mainz → Wiesbaden across the state border and Cologne → Frankfurt with 189.7 km.
+- **Transit Cologne–Bonn:** 5 of 5 connections with transfers, in 271 to 513 ms.
 
-Offene Schwächen der Suche:
-- „Dresden Frauenkirche“ liefert zuerst ein OSM-Objekt an der Kirche (Brandmeldeanlage), nicht die Kirche selbst.
-- Mehrdeutige Adressen ohne Ort wie „Hauptstraße 1“ oder „Am Hof 1“ landen irgendwo in Deutschland, beim ersten Aufruf in 616 bzw. 323 ms. Die App schickt den Kartenausschnitt mit, damit kommen nahe Treffer zuerst.
+Open weaknesses of search:
+- „Dresden Frauenkirche“ first returns an OSM object at the church (fire alarm system), not the church itself.
+- Ambiguous addresses without a town like „Hauptstraße 1“ or „Am Hof 1“ land anywhere in Germany, on the first call in 616 and 323 ms. The app sends the map view along, so nearby results come first.
 
-## Last
+## Load
 
-`load_test.py --minutes 5` auf dem Server über den Loopback-Port, ohne Neustart, Werte in ms:
+`load_test.py --minutes 5` on the server via the loopback port, without restart, values in ms:
 
-| Art | Anfragen | Fehler | Median | p95 | max |
+| Kind | Requests | Errors | Median | p95 | max |
 | --- | --- | --- | --- | --- | --- |
-| Fahrrad | 1195 | 0 | 13 | 43 | 75 |
-| Kachel | 10884 | 0 | 5 | 11 | 268 |
-| Suche | 2763 | 0 | 17 | 46 | 81 |
-| ÖPNV | 3288 | 0 | 297 | 491 | 821 |
+| Bike | 1195 | 0 | 13 | 43 | 75 |
+| Tile | 10884 | 0 | 5 | 11 | 268 |
+| Search | 2763 | 0 | 17 | 46 | 81 |
+| Transit | 3288 | 0 | 297 | 491 | 821 |
 
-Das sind 4 parallele Nutzer mit 60,4 Anfragen/s. Warm ohne Last lag der Median bei 13 ms für Fahrrad, 23 ms für Suche und 288 ms für ÖPNV.
+That is 4 parallel users at 60.4 requests/s. Warm without load the median was 13 ms for bike, 23 ms for search and 288 ms for transit.
 
-`load_test.py --endpoint https://… --minutes 2` vom Mac durch Internet und TLS lief warm mit einem Median von 29 ms für Fahrrad, 30 ms für Suche und 270 ms für ÖPNV. Unter Last (152 Anfragen/s von einem Absender) griff die Anfragebremse: 1133 von 1197 Fahrrad- und 3276 von 3300 ÖPNV-Anfragen bekamen `429`, kein Fehler.
+`load_test.py --endpoint https://… --minutes 2` from a laptop through the internet and TLS ran warm with a median of 29 ms for bike, 30 ms for search and 270 ms for transit. Under load (152 requests/s from one sender) rate limiting kicked in: 1133 of 1197 bike and 3276 of 3300 transit requests got `429`, no error.
 
-Die kalte Messung nach einem Neustart (`--restart`) steht noch aus, weil sie den Live-Dienst kurz unterbricht.
+The cold measurement after a restart (`--restart`) is still pending, because it briefly interrupts the live service.
 
-### Anfragebremse
+### Rate limiting
 
-Die Grenzwerte in [hosting.md](../hosting.md#anfragebremse) bleiben unverändert. Eine Fahrradroute kostet mit GraphHopper 13 ms statt vorher über OTP, auch über ganz Deutschland. Die Grenze von 20 sofort und danach einer Route alle 2 s lässt dem Dienst also mehr Reserve als vorher. Suche und ÖPNV kosten so viel wie vorher. Die Bremse wirkte im Test wie vorgesehen.
+The limits in [hosting.md](../hosting.md#rate-limiting) stay unchanged. A bike route costs 13 ms with GraphHopper instead of going through OTP before, even across all of Germany. The limit of 20 at once and then one route every 2 s therefore leaves the service more reserve than before. Search and transit cost as much as before. Rate limiting worked as intended in the test.
 
-## Datenschutz
+## Privacy
 
-`privacy_check.py https://api.quervia.de` auf dem Server, Exit 0: keine synthetischen Suchtexte, Koordinaten oder Absenderadressen in Logs, geänderten Container-Dateien oder im Suchindex. Geprüft sind alle Dienste einschließlich `bicycle`, dort `/tmp` und der Graph-Ordner. Unter den 16 Anfragen ist eine Fahrradroute mit Ziel in Wien, die den Fehlerweg von GraphHopper abdeckt (422 `outside_area`). Die Route nach München liefert jetzt 200, weil Fahrrad ganz Deutschland abdeckt.
+`privacy_check.py https://api.quervia.de` on the server, exit 0: no synthetic search texts, coordinates or sender addresses in logs, changed container files or the search index. All services are checked including `bicycle`, there `/tmp` and the graph folder. Among the 16 requests is a bike route with its destination in Vienna, which covers GraphHopper's error path (422 `outside_area`). The route to Munich now returns 200, because bike covers all of Germany.
 
-## Android im Emulator
+## Android on the emulator
 
-Debug-App aus `1a7655b` gegen den gehosteten Server, Emulator `Medium_Phone_API_35` auf dem Mac. Die Standorte sind erfundene Punkte: Berlin 52.5219, 13.4132 und München Hbf 48.1402, 11.5600. Die Screenshots liegen nur lokal beim Betreiber.
+Debug app from `1a7655b` against the hosted server, emulator `Medium_Phone_API_35`. The locations are invented points: Berlin 52.5219, 13.4132 and München Hbf 48.1402, 11.5600. The screenshots are kept only locally by the operator.
 
-- **Planungsgebiet:** Die Routenleiste zeigt „Karte: ganze Welt. Suche und Fahrrad: Deutschland. ÖPNV bisher nur Köln–Bonn.“
-- **Suche:** „Hamburg Hauptbahnhof“ liefert „Hamburg Hauptbahnhof – Historischer Ort · Altstadt, Hamburg“. Die Radroute dorthin vom Berliner Punkt ist 308,4 km lang.
-- **Fahrrad Berlin:** Alexanderplatz → Brandenburger Tor, 3,0 km, 11 Min. Die Navigation zeigt „50 m Links abbiegen“.
-- **Fahrrad München:** Hbf → Marienplatz, 2,1 km, 9 Min. Die Navigation zeigt „50 m Rechts abbiegen“ und danach rechts auf die Bayerstraße.
-- **ÖPNV in Berlin:** Die App sagt klar, dass Start und Ziel außerhalb des Gebiets Köln–Bonn liegen, in dem ÖPNV geplant werden kann.
+- **Planning area:** the route panel shows „Karte: ganze Welt. Suche und Fahrrad: Deutschland. ÖPNV bisher nur Köln–Bonn.“
+- **Search:** „Hamburg Hauptbahnhof“ returns „Hamburg Hauptbahnhof – Historischer Ort · Altstadt, Hamburg“. The bike route there from the Berlin point is 308.4 km long.
+- **Bike Berlin:** Alexanderplatz → Brandenburger Tor, 3.0 km, 11 min. Navigation shows „50 m Links abbiegen“.
+- **Bike Munich:** Hbf → Marienplatz, 2.1 km, 9 min. Navigation shows „50 m Rechts abbiegen“ and then right onto Bayerstraße.
+- **Transit in Berlin:** the app says clearly that start and destination are outside the Cologne–Bonn area in which transit can be planned.
 
-Geräte-Tests (`connectedDebugAndroidTest` mit `realBackend=true`) liefen 38 min: 57 Tests, 54 bestanden, 2 übersprungen, 1 fehlgeschlagen. Der fehlgeschlagene Test erwartete, dass eine Fahrradroute Köln → München außerhalb des Gebiets liegt. Er prüft die Gebietsgrenze jetzt mit einem Ziel in Wien und ist danach im Emulator grün (Commit `a185d47`). `GatewayAnswersTest` ist grün.
+Device tests (`connectedDebugAndroidTest` with `realBackend=true`) ran 38 min: 57 tests, 54 passed, 2 skipped, 1 failed. The failed test expected a bike route Cologne → Munich to be outside the area. It now checks the area limit with a destination in Vienna and is green on the emulator afterwards (commit `a185d47`, archive repository). `GatewayAnswersTest` is green.

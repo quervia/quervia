@@ -41,9 +41,14 @@ internal enum class Turn {
     ARRIVE
 }
 
+/** The kind of way a step without a street name leads onto, as the own service tells it from the map's road class. */
+internal enum class Way { CYCLEWAY, PATH, TRACK, SERVICE, ROAD }
+
 /**
  * One manoeuvre of a route: what to do at [point], then follow [street] for [meters]. By car the step may also name the road
  * number [ref], the destinations on the signs [towards] with their road number [towardsRef], and the motorway [junction].
+ * By bicycle a step without a street name may name the kind of [way] it leads onto; [sameWay] when the step before it was
+ * on the same kind of unnamed way.
  */
 internal data class RouteStep(
     val turn: Turn,
@@ -54,11 +59,31 @@ internal data class RouteStep(
     val ref: String? = null,
     val towards: String? = null,
     val towardsRef: String? = null,
-    val junction: String? = null
+    val junction: String? = null,
+    val way: Way? = null,
+    val sameWay: Boolean = false
 )
 
-/** Where the step leads: the street by name, else the road the signs name ("auf die A 3"). */
-internal fun RouteStep.onto(): String = street?.let { " auf $it" } ?: (towardsRef ?: ref)?.let { " auf die $it" }.orEmpty()
+/** Marks each step that stays on the same kind of unnamed way as the step before it. */
+internal fun List<RouteStep>.withSameWays(): List<RouteStep> = mapIndexed { index, step ->
+    val before = getOrNull(index - 1)
+    step.copy(sameWay = step.street == null && step.way != null && before?.street == null && before?.way == step.way)
+}
+
+/**
+ * Where the step leads: the street by name, else the road the signs name ("auf die A 3"), else the kind of way without a name
+ * („auf den Radweg“, „auf den Weg“, and „, weiter auf dem Radweg“ when the same kind of way goes on after a turn).
+ */
+internal fun RouteStep.onto(): String = street?.let { " auf $it" } ?: (towardsRef ?: ref)?.let { " auf die $it" } ?: wayName()?.let {
+    if (sameWay) ", weiter auf dem $it" else " auf den $it"
+}.orEmpty()
+
+/** The kind of way a rider can tell apart; service roads and other roads without a name are not named. */
+private fun RouteStep.wayName(): String? = when (way) {
+    Way.CYCLEWAY -> "Radweg"
+    Way.PATH, Way.TRACK -> "Weg"
+    Way.SERVICE, Way.ROAD, null -> null
+}
 
 /** Signs list destinations separated by commas or semicolons; a few are enough to recognise the sign. */
 internal fun RouteStep.destinations(limit: Int): List<String> =
@@ -78,7 +103,11 @@ internal fun RouteStep.instruction(): String {
     val on = onto()
     return when (turn) {
         Turn.DEPART -> if (on.isEmpty()) "Losfahren" else "Los$on"
-        Turn.CONTINUE -> if (on.isEmpty()) "Geradeaus weiter" else "Weiter$on"
+        Turn.CONTINUE -> when {
+            on.isEmpty() -> "Geradeaus weiter"
+            sameWay && wayName() != null -> "Weiter auf dem ${wayName()}"
+            else -> "Weiter$on"
+        }
         Turn.SLIGHT_LEFT -> "Leicht links$on"
         Turn.LEFT -> "Links abbiegen$on"
         Turn.SHARP_LEFT -> "Scharf links$on"

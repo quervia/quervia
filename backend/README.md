@@ -4,7 +4,7 @@ Everything the app and the website talk to, as one Docker Compose stack behind o
 
 | Service | Does | Built on |
 | --- | --- | --- |
-| `gateway` | The API (`/status`, `/search`, `/route`, `/transit`, `/place`, `/locate`, `/tiles/…`), rate limits, no logs | Python (`server.py`) |
+| `gateway` | The API (`/status`, `/search`, `/route`, `/transit`, `/trips`, `/departures`, `/place`, `/locate`, `/tiles/…`), rate limits, no logs | Python (`server.py`) |
 | `tiles` | World vector tiles | Martin, tiles from OpenFreeMap |
 | `search` | Places and addresses in Germany | Photon |
 | `bicycle`, `car` | Routes in Germany | GraphHopper |
@@ -13,8 +13,8 @@ Everything the app and the website talk to, as one Docker Compose stack behind o
 | `rental-fetch` | Bike sharing (nextbike, Call a Bike) | Python (`rental.py`) |
 | `edge`, `proxy` | Loopback port and HTTPS with Let's Encrypt | socat, Caddy (`compose.proxy.yaml`) |
 
-Only `realtime-fetch`, `rental-fetch` and the proxy reach the internet; the gateway and everything behind it sit in an
-internal network. No service writes request logs. [docs/operations-privacy.md](../docs/operations-privacy.md) (German)
+Only `realtime-fetch`, `rental-fetch`, `traffic-fetch` and the proxy reach the internet; the gateway and everything behind it sit in an
+internal network. No service writes request logs. [docs/operations-privacy.md](../docs/operations-privacy.md)
 explains logs, backups and the hoster's trust boundary.
 
 ## What you need
@@ -56,6 +56,6 @@ certificates from Let's Encrypt. Build the app with `-PquerviaEndpoint=https://<
 
 ## More
 
-- [docs/hosting.md](../docs/hosting.md) (German): sizing, costs, operation, live data, measuring, rate limits.
+- [docs/hosting.md](../docs/hosting.md): sizing, costs, operation, live data, measuring, rate limits.
 - Tests: `python3 -m unittest discover -s backend/tests`.
 - The service at `api.quervia.de` is run for the Quervia app and website; please run your own for other apps.

@@ -1,104 +1,104 @@
-# Live-Verspätungen im ÖPNV – Nachweis
+# Live delays in public transport: evidence
 
-Für [#39](https://github.com/SpLinD/open-maps/issues/39). Quellen: Fahrpläne `fv_free`, `rv_free`, `nv_free` und der GTFS-RT-Stream von [gtfs.de](https://gtfs.de/de/realtime/). Messungen vom 20.11.2026.
+Sources: timetables `fv_free`, `rv_free`, `nv_free` and the GTFS-RT stream of [gtfs.de](https://gtfs.de/de/realtime/). Measurements from 20.11.2026.
 
-## Quelle
+## Source
 
-| | Fahrpläne | Echtzeit |
+| | Timetables | Real time |
 | --- | --- | --- |
-| Lizenz | Creative Commons 4.0, Daten von DELFI e.V. | CC BY-SA 4.0; für den VRS-Raum über SIRI Rhein/Sieg (CC BY-SA) und eine gesonderte Vereinbarung gtfs.de–VRS |
-| Gewähr | keine | keine, auch nicht für Verfügbarkeit |
-| Aktualisierung | wöchentlich, zuletzt Sa 14.11.2026 09:28 UTC; Zeitraum 30 Tage (hier 14.11.–12.12.2026) | alle 10 s |
-| Größe | 266 MB + 11 MB + 0,3 MB gepackt, Nahverkehr 2,0 GB `stop_times.txt` | 29 MB je Stand ungepackt, 5 MB mit gzip (Freitagabend), ETag und Last-Modified |
-| Inhalt | keine Linienverläufe (`shapes.txt`), keine Umstiegsregeln (`transfers.txt`) | TripUpdates und ServiceAlerts für ganz Deutschland, `FULL_DATASET` |
+| Licence | Creative Commons 4.0, data from DELFI e.V. | CC BY-SA 4.0; for the VRS area via SIRI Rhein/Sieg (CC BY-SA) and a separate agreement gtfs.de–VRS |
+| Warranty | none | none, not even for availability |
+| Updates | weekly, last Sat 14.11.2026 09:28 UTC; period 30 days (here 14.11.–12.12.2026) | every 10 s |
+| Size | 266 MB + 11 MB + 0.3 MB packed, local transport 2.0 GB `stop_times.txt` | 29 MB per snapshot unpacked, 5 MB with gzip (Friday evening), ETag and Last-Modified |
+| Content | no line shapes (`shapes.txt`), no transfer rules (`transfers.txt`) | TripUpdates and ServiceAlerts for all of Germany, `FULL_DATASET` |
 
-Die drei Fahrpläne nutzen dieselben Betreiber-, Linien-, Verkehrstage- und Halte-IDs für verschiedene Dinge (Betreiber `3` ist je nach Datei Dänische Staatsbahnen, Kasbachtalbahn oder Tarifverbund Ortenau); nur die Fahrt-IDs sind über alle drei eindeutig. Deshalb bleiben sie drei getrennte OTP-Feeds (`fv`, `rv`, `nv`), und der Abrufdienst ordnet jede Meldung über die Fahrt-ID ihrem Feed zu.
+The three timetables use the same agency, route, service and stop IDs for different things (agency `3` is, depending on the file, the Danish State Railways, the Kasbachtalbahn or the Ortenau fare association); only the trip IDs are unique across all three. That is why they stay three separate OTP feeds (`fv`, `rv`, `nv`), and the fetch service assigns each message to its feed by trip ID.
 
-**Zuordnung:** Alle 40.027 Fahrtmeldungen eines Stands von Freitag 22:22 passten zu einer Fahrt der Fahrpläne vom 14.11. (fv 168, rv 6.001, nv 33.858). Ausfälle kommen als Fahrten, deren Halte alle ausgelassen sind (`SKIPPED`), im Gebiet 11 Regional- und 88 Nahverkehrsfahrten; Zugausfälle im Ganzen (`CANCELED`) kamen nicht vor.
+**Matching:** all 40,027 trip messages of a snapshot from Friday 22:22 matched a trip in the timetables from 14.11. (fv 168, rv 6,001, nv 33,858). Cancellations come as trips whose stops are all skipped (`SKIPPED`), in the area 11 regional and 88 local trips; whole-trip cancellations (`CANCELED`) did not occur.
 
-## Zuschnitt auf Köln–Bonn
+## Cut to Cologne–Bonn
 
-Rahmen des OSM-Auszugs (5,52–7,79° O, 50,23–51,25° N). Jede Fahrt mit mindestens einem Halt darin bleibt mit allen Halten erhalten, weil Echtzeitmeldungen Halte nach ihrer Position in der ganzen Fahrt benennen.
+Bounds of the OSM extract (5.52–7.79° E, 50.23–51.25° N). Every trip with at least one stop inside keeps all its stops, because real-time messages name stops by their position in the whole trip.
 
-| Feed | Fahrten | Halte | gepackt | Dauer (Mac) |
+| Feed | Trips | Stops | packed | Duration (laptop) |
 | --- | --- | --- | --- | --- |
-| Fernverkehr | 1.411 | 329 | 0,1 MB | < 1 s |
-| Regionalverkehr | 9.662 | 1.710 | 1,2 MB | 2 s |
-| Nahverkehr | 152.788 | 56.849 | 27,9 MB | 56 s |
+| Long distance | 1,411 | 329 | 0.1 MB | < 1 s |
+| Regional | 9,662 | 1,710 | 1.2 MB | 2 s |
+| Local | 152,788 | 56,849 | 27.9 MB | 56 s |
 
-Zum Vergleich: der bisherige VRS-Fahrplan hatte 37,7 MB gepackt. Routinggraph lokal in 1:45 min, 278 MB, 38.094 Halte.
+For comparison: the previous VRS timetable was 37.7 MB packed. Routing graph locally in 1:45 min, 278 MB, 38,094 stops.
 
-## Echtzeit in OTP (lokal)
+## Real time in OTP (local)
 
-Stand Freitag 22:22, nur Fahrten im Gebiet: fv 69, rv 431, nv 3.623 Meldungen, Zuschnitt in 0,1 s. Davon übernahm OTP beim Nahverkehr 3.373 von 3.552 (95 %). Abgelehnt wurden 171 Meldungen mit Ist-Zeiten, die rückwärts laufen (`NEGATIVE_HOP_TIME`), und 8 ohne Zeiten. Diese Fahrten bleiben beim Fahrplan.
+Snapshot Friday 22:22, only trips in the area: fv 69, rv 431, nv 3,623 messages, cut in 0.1 s. Of these OTP accepted 3,373 of 3,552 (95 %) for local transport. Rejected were 171 messages with actual times running backwards (`NEGATIVE_HOP_TIME`) and 8 without times. These trips stay on the timetable.
 
-Beispiele:
-- IC 55 ab Bonn Hbf 22:44 mit +2 Min.
-- RB 48 und RE 5 pünktlich.
-- KVB-Linien 5 und 16 mit Live-Daten.
-- Eine ausgefallene S6 Köln-Dellbrück 00:08 bietet OTP nicht an, stattdessen die S11 um 00:28.
-- Fahrten ohne Meldung (z. B. die S6 um 00:38) erscheinen nach Fahrplan, die App schreibt dort „ohne Live-Daten“.
+Examples:
+- IC 55 from Bonn Hbf 22:44 with +2 min.
+- RB 48 and RE 5 on time.
+- KVB lines 5 and 16 with live data.
+- OTP does not offer a cancelled S6 Köln-Dellbrück 00:08, but the S11 at 00:28 instead.
+- Trips without a message (e.g. the S6 at 00:38) appear by timetable; the app writes „ohne Live-Daten“ there.
 
-## Gehostetes System
+## Hosted system
 
-Datenstand `20261120T214636Z` auf dem Server aus [hosted-alpha.md](hosted-alpha.md), aktiviert am 20.11.2026 um 23:34 per `data_release.py update`. OSM vom 19.11., Fahrpläne gtfs.de vom 14.11., Weltkacheln vom aktiven Stand übernommen.
+Data release `20261120T214636Z` on the server from [hosted-alpha.md](hosted-alpha.md), activated on 20.11.2026 at 23:34 by `data_release.py update`. OSM from 19.11., gtfs.de timetables from 14.11., world tiles taken over from the active release.
 
-| Schritt | Wert |
+| Step | Value |
 | --- | --- |
-| Download (OSM 225 MB, drei Fahrpläne) | 10 s |
-| Zuschnitt der Fahrpläne | 127 s |
-| Routinggraph | 301 s, Spitze 5,8 GB |
-| Suchindex | 2.319 s, Spitze 4,3 GB |
-| Validierung | 58 s |
-| Wartung beim Umschalten | 64 s |
-| Platte | 102 GiB belegt wie vorher; Release-Ordner 0,53 GB plus 6,7 GB Suchvolume |
+| Download (OSM 225 MB, three timetables) | 10 s |
+| Cutting the timetables | 127 s |
+| Routing graph | 301 s, peak 5.8 GB |
+| Search index | 2,319 s, peak 4.3 GB |
+| Validation | 58 s |
+| Maintenance during the switch | 64 s |
+| Disk | 102 GiB used as before; release folder 0.53 GB plus 6.7 GB search volume |
 
-Der erste Versuch scheiterte am Download, weil Geofabrik den Auszug unter einen neuen Pfad verschoben hat und die alte Adresse auf eine 404-Seite umleitet. Der aktive Stand blieb unverändert. `update` versucht eine Veröffentlichung jetzt erneut, wenn schon der Bau scheitert; nur ein gebauter Stand, der die Prüfung nicht besteht, wird nicht stündlich wiederholt.
+The first attempt failed at the download, because Geofabrik had moved the extract to a new path and the old address redirects to a 404 page. The active release stayed unchanged. `update` now retries a publication when the build itself fails; only a built release that fails the check is not retried hourly.
 
-- **Live-Daten:** `/status` meldet `"realtime": true`; der Abrufdienst hielt kurz nach dem Start 3.152 Meldungen im Gebiet (fv 54, rv 332, nv 2.766).
-- **Timer:** `open-maps-update.timer` ist eingeschaltet und sieht stündlich nach.
-- **Datenschutz:** `privacy_check.py https://api.quervia.de` findet keine Kennzeichen, auch nicht im neuen Abrufdienst.
+- **Live data:** `/status` reports `"realtime": true`; shortly after start the fetch service held 3,152 messages in the area (fv 54, rv 332, nv 2,766).
+- **Timer:** `open-maps-update.timer` is on and checks hourly.
+- **Privacy:** `privacy_check.py https://api.quervia.de` finds no markers, also not in the new fetch service.
 
-**Lasttest** mit `load_test.py --minutes 5` (4 pausenlose Nutzer, 35,5 Anfragen/s):
+**Load test** with `load_test.py --minutes 5` (4 users without pauses, 35.5 requests/s):
 
-| Art | Anfragen | Fehler | Median ms | p95 ms | max ms |
+| Kind | Requests | Errors | Median ms | p95 ms | max ms |
 | --- | --- | --- | --- | --- | --- |
-| Kachel | 6.426 | 0 | 7 | 27 | 523 |
-| Suche | 1.577 | 0 | 38 | 160 | 241 |
-| Fahrrad | 445 | 0 | 135 | 750 | 1.040 |
-| ÖPNV | 2.215 | 0 | 386 | 670 | 1.196 |
+| Tile | 6,426 | 0 | 7 | 27 | 523 |
+| Search | 1,577 | 0 | 38 | 160 | 241 |
+| Bike | 445 | 0 | 135 | 750 | 1,040 |
+| Transit | 2,215 | 0 | 386 | 670 | 1,196 |
 
-Spitzen: OTP 3,2 GiB (vorher mit VRS 2,3–3,4 GiB), Abrufdienst 80 MiB. ÖPNV ist unter Last schneller als mit dem VRS-Fahrplan (p95 vorher 2,6 s); die Ursache ist nicht untersucht.
+Peaks: OTP 3.2 GiB (before, with VRS, 2.3–3.4 GiB), fetch service 80 MiB. Transit under load is faster than with the VRS timetable (p95 before 2.6 s); the cause was not investigated.
 
-**Stichproben** (`quality_samples.py 2026-11-25`) liefern dieselben Verbindungen wie mit VRS ([private-alpha.md](private-alpha.md)). Bonn UN Campus → Köln Zoo bietet jetzt zusätzlich den IC 55 an, weil der Fernverkehr dazugekommen ist, und Aachen → Köln nennt den RE1 statt einer unbenannten Fahrt.
+**Samples** (`quality_samples.py 2026-11-25`) return the same connections as with VRS (`private-alpha.md`, removed, see [README](README.md)). Bonn UN Campus → Köln Zoo now also offers the IC 55, because long-distance trains were added, and Aachen → Köln names the RE1 instead of an unnamed trip.
 
-**App:** Emulator gegen den HTTPS-Endpunkt, 39 Tests grün. `connectionsDepartingNowCarryLiveDataFromTheOwnService` verlangt frische Live-Daten und mindestens eine Fahrt mit Live-Zeit; am Abend des 20.11. waren das die RB24 mit +1 Min. bei Ankunft und die Linie 16 pünktlich. Von Hand: Bonn Hbf → Köln Neumarkt um 23:41, die RB26 mit +15 Min., Umstieg in Köln West auf die Linie 4.
+**App:** emulator against the HTTPS endpoint, 39 tests green. `connectionsDepartingNowCarryLiveDataFromTheOwnService` requires fresh live data and at least one trip with a live time; on the evening of 20.11. those were the RB24 with +1 min at arrival and line 16 on time. By hand: Bonn Hbf → Köln Neumarkt at 23:41, the RB26 with +15 min, transfer at Köln West to line 4.
 
-Bildschirmfoto: `realtime-app.png` (siehe [README](README.md)).
+Screenshot: `realtime-app.png` (removed, see [README](README.md)).
 
-## Offene Befunde
+## Open findings
 
-- **Fahrplanwechsel samstags:** gtfs.de vergibt die Fahrt-IDs mit jedem Fahrplan neu. Zwischen den Ständen vom 14.11. und 21.11. blieben im Gebiet 0 von 1.411 Fern-, 0 von 9.662 Regional- und 125 von 152.788 Nahverkehrs-IDs gleich. Bis zum Neubau passen die Live-Meldungen deshalb nicht mehr, und OTP plant nach Fahrplan. Am 21.11. erschien der Fahrplan um 10:42 Uhr. Der Timer bemerkte ihn um 11:03 Uhr, um 11:46 Uhr war der Stand `20261121T100347Z` aktiv. Danach passten wieder 12.030 Meldungen zu Fahrten im Gebiet. Die Lücke dauerte 64 Minuten, schlimmstenfalls rund 100 (bis zu 60 Minuten, bis der Timer den Fahrplan bemerkt, plus etwa 42 Minuten Bau). Seit #42 fragt der Timer samstags alle fünf Minuten, und ein reiner Fahrplanwechsel übernimmt Suchindex und Weltkacheln, statt den Suchindex neu zu importieren. Gemessen auf dem Server am 28.11.2026: Ziel verfehlt, die Lücke betrug 39 Minuten statt unter 20 (Details unten).
+- **Timetable change on Saturdays:** gtfs.de assigns new trip IDs with every timetable. Between the releases of 14.11. and 21.11., 0 of 1,411 long-distance, 0 of 9,662 regional and 125 of 152,788 local IDs in the area stayed the same. Until the rebuild the live messages therefore no longer fit, and OTP plans by timetable. On 21.11. the timetable appeared at 10:42. The timer noticed it at 11:03, and release `20261121T100347Z` was active at 11:46. Afterwards 12,030 messages matched trips in the area again. The gap lasted 64 minutes, in the worst case about 100 (up to 60 minutes until the timer notices the timetable, plus about 42 minutes of build). Since then the timer asks every five minutes on Saturdays, and a pure timetable change takes over the search index and world tiles instead of reimporting the search index. Measured on the server on 28.11.2026: target missed, the gap was 39 minutes instead of under 20 (details below).
 
-  **Messung 28.11.2026** (nur lesend, Zeiten UTC): gtfs.de veröffentlichte schon nachts, `Last-Modified` fv 02:37:41, nv 02:37:55, rv 02:38:13, und nicht wie angenommen gegen 09:30–10:00. Das Fünf-Minuten-Fenster (samstags 08–12 UTC) griff deshalb nicht. Die stündliche Prüfung um 02:00:22 lag vor der Veröffentlichung, die um 03:00:35 bemerkte sie, führte zuerst `prune` aus und baute dann. Gebaut 03:15:05, validiert 03:16:40, Stand `20261128T030035Z` aktiv um 03:17:15. Die Lücke ab nv betrug also 39 min 20 s: 22 min 40 s bis zur Erkennung, 16 min 40 s für Bau, Prüfung und Umschalten. Ab 08:00 lief der Timer wie geplant alle fünf Minuten, fragte gtfs.de aber nicht mehr, weil die Veröffentlichung dieser Woche schon da war.
+  **Measurement 28.11.2026** (read-only, times UTC): gtfs.de published already at night, `Last-Modified` fv 02:37:41, nv 02:37:55, rv 02:38:13, and not around 09:30–10:00 as assumed. So the five-minute window (Saturdays 08–12 UTC) did not apply. The hourly check at 02:00:22 was before the publication, the one at 03:00:35 noticed it, ran `prune` first and then built. Built 03:15:05, validated 03:16:40, release `20261128T030035Z` active at 03:17:15. The gap from nv was therefore 39 min 20 s: 22 min 40 s until detection, 16 min 40 s for build, check and switch. From 08:00 the timer ran every five minutes as planned, but no longer asked gtfs.de, because this week's publication was already there.
 
-  | Schritt | Wert |
+  | Step | Value |
   | --- | --- |
   | Download | 6 s |
-  | Fahrplanzuschnitt | 10 s |
-  | Routinggraph (MOTIS-Import) | 853 s, Spitze Transit 13,7 GB |
-  | Kacheln | 0 s (übernommen) |
-  | Validierung | 95 s, bestanden, `searchProbed: false` |
-  | Wartung beim Umschalten | 35 s |
+  | Timetable cut | 10 s |
+  | Routing graph (MOTIS import) | 853 s, transit peak 13.7 GB |
+  | Tiles | 0 s (taken over) |
+  | Validation | 95 s, passed, `searchProbed: false` |
+  | Maintenance during the switch | 35 s |
 
-  `reusedFrom` ist `20261127T234054Z`; Suchindex, Weltkacheln, Fahrrad- und Autograph wurden übernommen. Fahrplanzeitraum 28.11.–28.12.2026. `/status` um 12:31: `"realtime": true`, keine Wartung. Der interne Status von `realtime` um 12:32 zählte 72.584 Fahrtmeldungen (fv 265, rv 8.504, nv 63.814) und 0 ohne passende Fahrt. Das Gebiet ist inzwischen ganz Deutschland, die Zahl ist deshalb nicht mit den 12.030 vom 21.11. vergleichbar. Wie viele Meldungen direkt nach 03:17 passten, ist nicht gemessen, weil die Dienste nicht loggen.
-  Der nächtliche Vollbau stand noch nicht an: Der OSM-Auszug ist vom 26.11., nach sechs Tagen ist er in der Nacht zum 02.12. zwischen 01 und 04 UTC fällig. Kein Fehler im Journal.
-  Folgerung: Das Prüffenster muss den frühen Samstagmorgen abdecken (diese Woche 02:38) oder den ganzen Samstag. Auch bei sofortiger Erkennung blieben rund 17 Minuten, fast alles MOTIS-Import. Unter 20 Minuten geht es also nur, wenn die Veröffentlichung binnen etwa 3 Minuten bemerkt wird. Seitdem fragt der Timer samstags zusätzlich von 00:00 bis 07:45 UTC alle 15 Minuten. Eine nächtliche Veröffentlichung wie diese ist damit nach höchstens etwa 32 Minuten aktiv; das Ziel von 20 Minuten bleibt nachts bewusst verfehlt, um gtfs.de nicht öfter abzufragen.
-- **Linienverläufe:** gtfs.de liefert keine `shapes.txt`. Bus- und Bahnfahrten erscheinen auf der Karte als gerade Linien von Halt zu Halt, Fußwege weiter entlang der Straßen.
-- **Ausfälle** ([#43](https://github.com/SpLinD/open-maps/issues/43)): gtfs.de meldet einen Ausfall als Fahrt, deren Halte alle `SKIPPED` sind. OTP ließ solche Fahrten weg, nannte sie aber nicht ausgefallen. Der Abrufdienst schreibt eine Fahrt deshalb nur dann als ganze Fahrt `CANCELED` um, wenn die Meldung jeden ihrer Halte auslässt. In einem Stand vom 23.11. nachmittags betraf das 227 Fahrten im Gebiet (fv 2, rv 14, nv 211); 50 weitere Meldungen ließen alle genannten Halte aus, nannten aber nicht alle Halte der Fahrt. Diese blieben unverändert. Hier markiert OTP die Fahrt mit `realTimeTripState.canceled`, etwa den ausgefallenen Bus 420 ab Overath Bf um 20:05.
-  Der Gateway plant mit Live-Daten zuerst einschließlich ausgefallener Fahrten. Ist eine darunter, sucht er ein zweites Mal ohne sie, damit sie keine fahrende Verbindung verdrängt, und setzt die ausgefallenen Verbindungen zwischen die fahrenden. Ohne Ausfall bleibt es bei einer Suche. Die App zeigt „Fällt aus“ und streicht die Zeiten durch. Einzeln ausgelassene Halte zeigt sie nicht, weil OTP sie in der Verbindung nicht ausweist; an solchen Halten steigt niemand ein oder aus.
-  Auf dem Server am 23.11. um 16:45: Der Abrufdienst meldete 224 ausgefallene Fahrten im Gebiet (fv 2, rv 17, nv 205). Köln Zollstock Südfriedhof → Gottesweg „jetzt“ zeigt auf dem Pixel 7a die Stadtbahn 12 um 16:52 als ausgefallen, dahinter die fahrenden Bahnen um 17:01 und 17:11. Bonn Hbf → Stadthaus ab 17:38 liefert die ausgefallene 62 um 17:43 zwischen der 62 um 17:41 und der 61 um 17:46. Wo eine fahrende Verbindung früher ankommt, bietet OTP die ausgefallene nicht an, zum Beispiel Bonn Hbf → Beuel.
+  `reusedFrom` is `20261127T234054Z`; search index, world tiles, bike and car graphs were taken over. Timetable period 28.11.–28.12.2026. `/status` at 12:31: `"realtime": true`, no maintenance. The internal status of `realtime` at 12:32 counted 72,584 trip messages (fv 265, rv 8,504, nv 63,814) and 0 without a matching trip. The area is all of Germany by now, so the number is not comparable with the 12,030 from 21.11. How many messages matched right after 03:17 was not measured, because the services do not log.
+  The nightly full build was not due yet: the OSM extract is from 26.11.; after six days it is due in the night to 02.12. between 01 and 04 UTC. No error in the journal.
+  Conclusion: the check window must cover early Saturday morning (this week 02:38) or the whole Saturday. Even with immediate detection about 17 minutes would remain, almost all MOTIS import. Under 20 minutes is therefore only possible if the publication is noticed within about 3 minutes. Since then the timer also asks every 15 minutes on Saturdays from 00:00 to 07:45 UTC. A night-time publication like this one is thus active after about 32 minutes at most; the 20-minute target is deliberately missed at night so as not to ask gtfs.de more often.
+- **Line shapes:** gtfs.de delivers no `shapes.txt`. Bus and train trips appear on the map as straight lines from stop to stop, walks still along the streets.
+- **Cancellations:** gtfs.de reports a cancellation as a trip whose stops are all `SKIPPED`. OTP left such trips out but did not call them cancelled. So the fetch service rewrites a trip as a whole-trip `CANCELED` only when the message skips every one of its stops. In a snapshot from the afternoon of 23.11. that affected 227 trips in the area (fv 2, rv 14, nv 211); 50 more messages skipped all the stops they named but did not name every stop of the trip. These stayed unchanged. Here OTP marks the trip with `realTimeTripState.canceled`, for example the cancelled bus 420 from Overath Bf at 20:05.
+  With live data the gateway first plans including cancelled trips. If one is among them, it searches a second time without them, so they do not push out a running connection, and puts the cancelled connections between the running ones. Without a cancellation it stays at one search. The app shows „Fällt aus“ and strikes the times through. It does not show single skipped stops, because OTP does not mark them in the connection; nobody boards or alights at such stops.
+  On the server on 23.11. at 16:45: the fetch service reported 224 cancelled trips in the area (fv 2, rv 17, nv 205). A Stadtbahn connection in Cologne searched for „jetzt“ on a real phone showed line 12 at 16:52 as cancelled, followed by the running trains at 17:01 and 17:11. Bonn Hbf → Stadthaus from 17:38 returns the cancelled 62 at 17:43 between the 62 at 17:41 and the 61 at 17:46. Where a running connection arrives earlier, OTP does not offer the cancelled one, for example Bonn Hbf → Beuel.
 
-  Bildschirmfoto: `cancelled-app.png` (siehe [README](README.md)).
-- **Abrufdienst fällt aus** ([#44](https://github.com/SpLinD/open-maps/issues/44)): OTP behält Verspätungen, solange sein Updater keine Antwort bekommt. Deshalb holt `realtime-fetch` nur noch ab und schreibt den Stand in ein Volume, und der interne Dienst `realtime` liefert ihn aus und prüft das Alter selbst. Läuft der Abrufdienst nicht oder hängt er, ist der Stand nach fünf Minuten veraltet: `realtime` liefert OTP einen leeren Stand, OTP plant spätestens 30 s später nach Fahrplan, und `/status` meldet `"realtime": false`. Der Abrufdienst hängt dabei nur noch am äußeren Netz. Fällt `realtime` selbst aus, bleibt die alte Lücke; er liest aber nur eine lokale Datei. Auf dem Server am 23.11. geprüft: Abrufdienst um 16:30:47 gestoppt. Der letzte Stand war von 16:29:44, und um 16:34:45 meldete `/status` `"realtime": false`. Um 16:35:27 hatte OTP bei keiner von 40 vorher live versorgten Stichprobenfahrten mehr Live-Zeiten (vorher 36). Nach dem Neustart um 16:35:33 war der Stand um 16:35:54 wieder frisch, und um 16:36:30 hatten wieder 36 der 40 Fahrten Live-Zeiten.
-- **Pixel:** Am 23.11. liefen auf dem Pixel 7a gegen den Server 35 von 36 Gerätetests grün; der Ausreißer im Weltkarten-Test ist mit [#45](https://github.com/SpLinD/open-maps/issues/45) behoben.
+  Screenshot: `cancelled-app.png` (removed, see [README](README.md)).
+- **Fetch service fails:** OTP keeps delays as long as its updater gets no answer. That is why `realtime-fetch` now only fetches and writes the snapshot into a volume, and the internal service `realtime` serves it and checks the age itself. If the fetch service does not run or hangs, the snapshot is stale after five minutes: `realtime` gives OTP an empty snapshot, OTP plans by timetable at most 30 s later, and `/status` reports `"realtime": false`. Only the fetch service is still attached to the outer network. If `realtime` itself fails, the old gap remains; but it only reads a local file. Checked on the server on 23.11.: fetch service stopped at 16:30:47. The last snapshot was from 16:29:44, and at 16:34:45 `/status` reported `"realtime": false`. At 16:35:27 OTP had live times for none of 40 sample trips that had live data before (36 before). After the restart at 16:35:33 the snapshot was fresh again at 16:35:54, and at 16:36:30 36 of the 40 trips had live times again.
+- **Real phone:** on 23.11. 35 of 36 device tests ran green on a real phone against the server; the outlier in the world map test has since been fixed.

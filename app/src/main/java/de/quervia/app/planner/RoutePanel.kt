@@ -411,7 +411,7 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
                     Text("Route neu berechnen", color = colors.text)
                 }
             }
-            SheetFooter(state, model.now(), settings)
+            SheetFooter(state, model.now(), settings, about = model::openAbout)
         }
     }
 }

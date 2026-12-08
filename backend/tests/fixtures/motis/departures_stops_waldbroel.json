@@ -1,0 +1,77 @@
+{
+ "request": {
+  "path": "/api/v6/map/stops",
+  "params": {
+   "min": "50.87473907066761,7.611440850706572",
+   "max": "50.879260929332396,7.618559149293429"
+  }
+ },
+ "status": 200,
+ "ms": 2,
+ "body": [
+  {
+   "name": "Waldbröl Denkmalstr.",
+   "stopId": "delfi_de:05374:46141:2:21",
+   "lat": 50.879163999999996,
+   "lon": 7.614901999999999,
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Waldbröl Busbf",
+   "stopId": "delfi_de:05374:46131:2:26",
+   "lat": 50.87486699999999,
+   "lon": 7.613375,
+   "scheduledTrack": "6",
+   "track": "6",
+   "description": "Waldbröl Busbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS",
+    "ODM"
+   ]
+  },
+  {
+   "name": "Waldbröl Busbf",
+   "stopId": "delfi_de:05374:46131:2:23",
+   "lat": 50.874776999999995,
+   "lon": 7.613402,
+   "scheduledTrack": "3",
+   "track": "3",
+   "description": "Waldbröl Busbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Waldbröl Busbf",
+   "stopId": "delfi_de:05374:46131:2:27",
+   "lat": 50.874793999999994,
+   "lon": 7.613104999999999,
+   "scheduledTrack": "7",
+   "track": "7",
+   "description": "Waldbröl Busbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS"
+   ]
+  },
+  {
+   "name": "Waldbröl Busbf",
+   "stopId": "delfi_de:05374:46131:2:29",
+   "lat": 50.874849999999995,
+   "lon": 7.6127009999999995,
+   "scheduledTrack": "9",
+   "track": "9",
+   "description": "Waldbröl Busbf",
+   "vertexType": "TRANSIT",
+   "modes": [
+    "BUS",
+    "ODM"
+   ]
+  }
+ ]
+}

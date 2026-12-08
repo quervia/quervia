@@ -131,6 +131,6 @@ Fertig: $TARGET
 Nächste Schritte (docs/release.md):
   1. Im Emulator prüfen: adb install -r $TARGET, Fahrrad- und ÖPNV-Route planen.
   2. Auf quervia.de/app veröffentlichen: scripts/publish-apk.sh
-  3. $BUNDLE in der Play Console hochladen (docs/play.md, „Jede Version“).
+  3. $BUNDLE in der Play Console hochladen (docs/play.md, "Every version").
   4. git tag -a $TAG -m "Version $VERSION_NAME, APK SHA-256 $HASH" && git push origin $TAG
 EOF

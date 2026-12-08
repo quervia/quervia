@@ -171,9 +171,10 @@ async function look(page: Page) {
   }, loaded);
 }
 
-test("imprint and privacy page are one click away from the start view and the download page", async ({ page }) => {
+test("imprint, privacy page and source code are one click away from the start view and the download page", async ({ page }) => {
   await openPage(page);
   const start = page.locator("#legal-links");
+  await expect(start.getByRole("link", { name: "Quellcode" })).toHaveAttribute("href", "https://github.com/quervia/quervia");
   await expect(start.getByRole("link", { name: "Impressum" })).toBeVisible();
   await start.getByRole("link", { name: "Impressum" }).click();
   await expect(page).toHaveURL(/\/impressum$/);
@@ -191,6 +192,10 @@ test("imprint and privacy page are one click away from the start view and the do
   await expect(page).toHaveURL(/\/datenschutz$/);
 
   await page.goto("/app");
+  await expect(page.getByRole("contentinfo").getByRole("link", { name: "Quellcode" })).toHaveAttribute(
+    "href",
+    "https://github.com/quervia/quervia",
+  );
   await page.getByRole("contentinfo").getByRole("link", { name: "Impressum" }).click();
   await expect(page).toHaveURL(/\/impressum$/);
 });

@@ -147,7 +147,10 @@ class SearchFlowTest {
             compose.onNodeWithTag("destinationField").performTextInput("Ne")
             compose.onNodeWithTag("searchResults").assertDoesNotExist()
             for (letter in "umar") compose.onNodeWithTag("destinationField").performTextInput(letter.toString())
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
+            // A slow device may show the answer for "Neum" first; the search for the whole input follows after the pause.
+            compose.waitUntil(5_000) {
+                asked.lastOrNull()?.first == "Neumar" && compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1
+            }
             compose.onNodeWithText("Haltestelle · Altstadt-Süd, Köln").assertIsDisplayed()
             compose.onNodeWithTag("destinationField").assertIsFocused()
             // The pause between requests is covered by the view model test; here each typed letter may take longer than it.

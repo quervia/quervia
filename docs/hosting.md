@@ -149,6 +149,12 @@ cd /opt/open-maps/backend && python3 traffic.py lcl /root/lcl-download.zip data/
 
 If the table is missing, `traffic-fetch` waits for it and writes the reason to `traffic/current.json.error`. A jam applies to a route only if all its location points lie, in order of travel, at most 250 m beside it; the opposite carriageway and roads that only cross the motorway do not get it. A jam ends by disappearing from the snapshot.
 
+### Closures, roadworks and accidents (NRW)
+
+`traffic-fetch` also fetches the Mobilithek subscription "Verkehrsmeldungen" of the traffic information centre NRW (VIZ.NRW, DATEX II 2.2, same certificate) once a minute and writes to `traffic/nrw.json` only what holds now: per situation either a full closure (`closures`) or a notice of roadworks, an accident or an obstruction (`notices`), with the report's German text and its place in the direction of travel (ALERT-C through the same location table, else the TPEG coordinates from start to end). Reports that name only a point (ramps closed after accidents) count as `unplaced`. Jams still come only from the motorway feed, which knows their delay.
+
+Car routes then carry `incidents` (`closures`, `notices`, `avoided`; each with `from`/`to` in metres along the route, `road`, `kind`, `text`), matched like jams. When a route runs through a closure, the gateway plans it again with narrow areas blocked on the closed carriageway only (4 m either side of the route, without the first and last 60 m, for the road class of the closed stretch alone, so bridges over it stay open); the new route is taken when it passes fewer closures, and those it avoids are listed under `avoided`. This needs planning without contraction hierarchies, over the car graph's landmarks: new car graphs are built with them (`car-landmarks.yml`, measured 7.12.2026: 37 minutes and 1.1 GB more, 4 GiB at the peak), and a release with such a graph starts `car` with that config (`OPEN_MAPS_CAR_CONFIG`). Planning around a closure takes under 1.3 s on short trips and over 20 s across Germany; after 8 s the gateway takes the route through the closure and names it under `closures`. Older car graphs without landmarks do not plan again.
+
 ## Measuring
 
 ```sh

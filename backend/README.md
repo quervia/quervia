@@ -13,7 +13,7 @@ Everything the app and the website talk to, as one Docker Compose stack behind o
 | `rental-fetch` | Bike sharing (nextbike, Call a Bike) | Python (`rental.py`) |
 | `edge`, `proxy` | Loopback port and HTTPS with Let's Encrypt | socat, Caddy (`compose.proxy.yaml`) |
 
-Only `realtime-fetch`, `rental-fetch` and the proxy reach the internet; the gateway and everything behind it sit in an
+Only `realtime-fetch`, `rental-fetch`, `traffic-fetch` and the proxy reach the internet; the gateway and everything behind it sit in an
 internal network. No service writes request logs. [docs/operations-privacy.md](../docs/operations-privacy.md)
 explains logs, backups and the hoster's trust boundary.
 

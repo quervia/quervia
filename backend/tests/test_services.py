@@ -34,6 +34,13 @@ class ServiceTestCase(unittest.TestCase):
 
             def do_GET(self):
                 test.asked.append(self.path)
+                self.reply()
+
+            def do_POST(self):
+                test.asked.append(("POST", self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                self.reply()
+
+            def reply(self):
                 status, body = test.answer
                 body = body if isinstance(body, bytes) else json.dumps(body).encode()
                 self.send_response(status)
@@ -115,6 +122,27 @@ class GraphHopperTest(ServiceTestCase):
                 services.GraphHopper(self.url, "bicycle").route(self.release, self.start, self.destination)
         with self.assertRaises(Unavailable):
             services.GraphHopper(closed_port(), "car").route(self.release, self.start, self.destination)
+
+    def test_a_route_around_areas_is_planned_without_contraction_hierarchies_with_those_areas_blocked(self):
+        self.answer = (200, {"paths": [{"distance": 5, "time": 1000, "points": {"coordinates": [[6.96, 50.94], [7.1, 50.73]]}}]})
+        square = [[7.0, 50.8], [7.001, 50.8], [7.001, 50.801], [7.0, 50.801], [7.0, 50.8]]
+        route = services.GraphHopper(self.url, "car").route(
+            self.release, self.start, self.destination, avoid=[(square, "motorway"), (square, None)]
+        )
+        self.assertEqual([[6.96, 50.94], [7.1, 50.73]], route["coordinates"])
+        [(method, path, body)] = self.asked
+        self.assertEqual(("POST", "/route"), (method, path))
+        self.assertEqual([[6.96, 50.94], [7.1, 50.73]], body["points"])
+        self.assertEqual(
+            ("car", True, ["road_class"], False), (body["profile"], body["ch.disable"], body["details"], body["points_encoded"])
+        )
+        model = body["custom_model"]
+        self.assertEqual([square, square], [feature["geometry"]["coordinates"][0] for feature in model["areas"]["features"]])
+        # The motorway area blocks only the motorway, not a bridge crossing it; one of unknown class every road.
+        self.assertEqual(
+            [{"if": "(in_closed0) && road_class == MOTORWAY", "multiply_by": "0"}, {"if": "(in_closed1)", "multiply_by": "0"}],
+            model["priority"],
+        )
 
 
 class RealtimeTest(ServiceTestCase):
@@ -224,8 +252,10 @@ class JamsOnRouteTest(unittest.TestCase):
         self.assertEqual(
             [None, [False, True, True, False]],
             [
-                services.motorway_stretches({}, 4),
-                services.motorway_stretches({"road_class": [[0, 1, "primary"], [1, 3, "motorway"], [3, 9, "motorway_link"], "x"]}, 4),
+                services.motorway_stretches(services.road_classes({}, 4)),
+                services.motorway_stretches(
+                    services.road_classes({"road_class": [[0, 1, "primary"], [1, 3, "motorway"], [3, 9, "motorway_link"], "x"]}, 4)
+                ),
             ],
         )
 
@@ -242,6 +272,59 @@ class JamsOnRouteTest(unittest.TestCase):
         self.assertAlmostEqual(1280 + 6263, jam["to"], delta=40)
 
 
+class IncidentsOnRouteTest(unittest.TestCase):
+    """A closure counts for a car route only when the route drives through it in its direction, like a jam; its area then
+    covers only the closed carriageway."""
+
+    CLOSURE = {
+        "id": "LMS-NW/1",
+        "road": "A5",
+        "kind": "roadClosed",
+        "text": "A5 Basel Richtung Karlsruhe, gesperrt",
+        "points": [[7.81265, 48.0614], [7.7877, 48.1152]],
+        "offsets": [100, 200],
+    }
+
+    def test_a_closure_lies_between_its_points_less_its_offsets_and_only_in_its_direction(self):
+        cells = services.jam_cells([self.CLOSURE])
+        [closure] = services.incidents_on_route(JamsOnRouteTest.NORTHBOUND, [self.CLOSURE], cells, None)
+        self.assertAlmostEqual(1280 + 100, closure["from"], delta=40)
+        self.assertAlmostEqual(1280 + 6263 - 200, closure["to"], delta=40)
+        self.assertEqual(("LMS-NW/1", "A5", "roadClosed"), (closure["id"], closure["road"], closure["kind"]))
+        self.assertEqual("A5 Basel Richtung Karlsruhe, gesperrt", closure["text"])
+        southbound = list(reversed(JamsOnRouteTest.NORTHBOUND))
+        self.assertEqual([], services.incidents_on_route(southbound, [self.CLOSURE], cells, None))
+
+    def test_a_closure_off_the_motorway_counts_on_any_road_and_one_on_it_only_on_the_motorway(self):
+        country_road = {**self.CLOSURE, "road": "L70"}
+        cells = services.jam_cells([country_road])
+        no_motorway = [False, False, False, False]
+        self.assertEqual(
+            ["L70"],
+            [found["road"] for found in services.incidents_on_route(JamsOnRouteTest.NORTHBOUND, [country_road], cells, no_motorway)],
+        )
+        cells = services.jam_cells([self.CLOSURE])
+        self.assertEqual([], services.incidents_on_route(JamsOnRouteTest.NORTHBOUND, [self.CLOSURE], cells, no_motorway))
+
+    def test_the_areas_cover_the_closed_stretch_of_the_route_without_its_ends_and_stay_narrow(self):
+        route = [[7.0, 50.0], [7.001, 50.0], [7.002, 50.0], [7.003, 50.0], [7.004, 50.0], [7.005, 50.0]]
+        # About 71 m per stretch; the closure runs from the middle of the first to the middle of the last stretch.
+        classes = ["primary", "motorway", "motorway", "motorway_link", "motorway"]
+        found = services.closure_areas(route, [{"from": 35, "to": 322}], classes)
+        # Each area blocks only the class of its stretch.
+        self.assertEqual(["motorway", "motorway", "motorway_link"], [road_class for _, road_class in found])
+        areas = [area for area, _ in found]
+        # The margins leave the first and the last stretch out.
+        starts = [[(area[0][0] + area[3][0]) / 2, (area[0][1] + area[3][1]) / 2] for area in areas]
+        for start, expected in zip(starts, route[1:4], strict=True):
+            self.assertAlmostEqual(0, services.metres(start, expected), delta=0.01)
+        for area in areas:
+            self.assertEqual(area[0], area[-1])
+            self.assertAlmostEqual(2 * services.CLOSED_HALF_WIDTH, services.metres(area[0], area[3]), delta=0.01)
+        # A closure shorter than both margins keeps its middle.
+        self.assertEqual(1, len(services.closure_areas(route, [{"from": 80, "to": 120}])))
+
+
 class TrafficTest(unittest.TestCase):
     def test_jams_are_known_only_from_a_fresh_readable_file(self):
         path = temporary.folder(self) / "traffic.json"
@@ -255,6 +338,19 @@ class TrafficTest(unittest.TestCase):
         self.assertIsNone(traffic.on(route))
         path.write_text("{")
         self.assertIsNone(traffic.on(route))
+
+    def test_incidents_are_known_only_from_a_fresh_file_with_both_lists(self):
+        path = temporary.folder(self) / "nrw.json"
+        incidents = services.Incidents(str(path), clock=lambda: 1000.0)
+        route = {"coordinates": JamsOnRouteTest.NORTHBOUND}
+        self.assertIsNone(incidents.on(route))
+        path.write_text(json.dumps({"fetched": 990, "closures": [IncidentsOnRouteTest.CLOSURE]}))
+        self.assertIsNone(incidents.on(route))
+        path.write_text(json.dumps({"fetched": 990, "closures": [IncidentsOnRouteTest.CLOSURE], "notices": []}))
+        found = incidents.on(route)
+        self.assertEqual((["LMS-NW/1"], []), ([closure["id"] for closure in found["closures"]], found["notices"]))
+        path.write_text(json.dumps({"fetched": 600, "closures": [], "notices": []}))
+        self.assertIsNone(incidents.on(route))
 
 
 if __name__ == "__main__":

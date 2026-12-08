@@ -26,7 +26,7 @@ services:
       - ./data/state:/state:ro
       # DB-IP's city table for Germany, built on the host by geoip.py; read only, without it /locate finds nothing.
       - ./data/geoip:/geoip:ro
-      # The motorway jams traffic-fetch writes; read only.
+      # The motorway jams and the closures in NRW traffic-fetch writes; read only.
       - traffic:/traffic:ro
     read_only: true
     cap_drop: [ALL]
@@ -74,9 +74,9 @@ services:
     mem_limit: 256m
     logging:
       driver: none
-  # Motorway jams of Die Autobahn GmbH: fetches the Mobilithek subscription once a minute with the same certificate as
-  # realtime-fetch and writes each jam as a line of points, placed with the BASt's TMC location table (data/traffic/lcl.json,
-  # built once on the host by traffic.py lcl). Like the other fetchers it has no route into the internal network and takes no
+  # Motorway jams of Die Autobahn GmbH and closures, roadworks and accidents of VIZ.NRW: fetches both Mobilithek subscriptions
+  # once a minute with the same certificate as realtime-fetch and writes each as a line of points, placed with the BASt's TMC
+  # location table (data/traffic/lcl.json, built once on the host by traffic.py lcl). Like the other fetchers it has no route into the internal network and takes no
   # requests; the gateway reads its file.
   traffic-fetch:
     restart: unless-stopped
@@ -90,7 +90,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    # The location table (38,000 points) and one publication (about 300 KB) at a time.
+    # The location table (38,000 points) and the two publications (about 300 KB of jams, 5 MB unpacked from NRW).
     mem_limit: 256m
     logging:
       driver: none
@@ -165,7 +165,9 @@ services:
       context: .
       dockerfile: graphhopper.Dockerfile
     image: open-maps-graphhopper:11.1
-    command: ["server", "/opt/car.yml"]
+    # Graphs built with landmarks need their config: one without would leave them unused, and the plain config on such a graph
+    # works but cannot plan around closures.
+    command: ["server", "/opt/${OPEN_MAPS_CAR_CONFIG:-car.yml}"]
     environment:
       JAVA_TOOL_OPTIONS: -Xmx1g -XX:-HeapDumpOnOutOfMemoryError -Ddw.graphhopper.graph.dataaccess.default_type=MMAP_RO
     volumes:

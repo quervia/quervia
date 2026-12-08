@@ -1,6 +1,6 @@
 # 0001: Public transport only with MOTIS, OTP is removed
 
-Date: 4.12.2026 · Decision: Niels · Ticket: quervia/open-maps#325 (architecture check, now #11)
+Date: 4.12.2026 · Decision: Niels · Ticket: #325 in the archive repository, from the architecture check (now #11)
 
 ## Decision
 

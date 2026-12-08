@@ -221,15 +221,21 @@ class SearchFlowTest {
             compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertTextEquals("Geöffnet")
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertHasClickAction().performClick()
             compose.onNodeWithTag("placeName").assertIsDisplayed().assertTextEquals("Bäckerei Schmitz")
+            compose.onNodeWithTag("placeRoute").assertIsDisplayed()
             compose.onNodeWithTag("placeKind").assertTextEquals("Bäckerei · Ehrenfeld, Köln")
             compose.onNodeWithTag("openState").assertIsDisplayed().assertTextEquals("Geöffnet")
             compose.onNodeWithTag(
                 "openingDay"
             ).assertTextContains("Mo–So", substring = true).assertTextContains("24 Stunden", substring = true)
             compose.onNodeWithTag("placeWheelchair").assertTextEquals("Eingeschränkt rollstuhlgerecht")
-            compose.onNodeWithTag("placePhone").assertIsDisplayed().assertTextContains("+49 221 123456", substring = true)
-            compose.onNodeWithTag("placeWebsite").assertIsDisplayed().assertTextContains("baeckerei-schmitz.de", substring = true)
-            compose.onNodeWithTag("placeSource").assertTextEquals("Angaben laut OpenStreetMap, ohne Gewähr.")
+            // In a short window (across at font scale 1.3) the details scroll under the fixed buttons; they must be reachable.
+            compose.onNodeWithTag("placePhone").performScrollTo().assertIsDisplayed()
+                .assertTextContains("+49 221 123456", substring = true)
+            compose.onNodeWithTag("placeWebsite").performScrollTo().assertIsDisplayed()
+                .assertTextContains("baeckerei-schmitz.de", substring = true)
+            compose.onNodeWithTag("placeSource").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("Angaben laut OpenStreetMap, ohne Gewähr.")
+            compose.onNodeWithTag("placeRoute").assertIsDisplayed()
             assertEquals(emptyList<String>(), asked.toList())
             // The name stands once, in the sheet; the bar at the top names what is shown.
             compose.onAllNodesWithText("Bäckerei Schmitz").assertCountEquals(1)
@@ -547,6 +553,40 @@ class SearchFlowTest {
             compose.onNodeWithTag("destinationField").assertIsNotFocused()
             compose.onNodeWithTag("savedRow").assertIsDisplayed()
             compose.onNodeWithTag("map").assertIsDisplayed()
+        } finally {
+            scenario.close()
+            application.testService = null
+            store.save(SavedDestinations())
+            instrumentation.setInTouchMode(true)
+        }
+    }
+
+    /**
+     * Off touch mode a start shows the start screen, not the search. The window hands its focus to the first field when the app
+     * starts without touch mode, and that focus opened the search list with the keyboard over the map.
+     */
+    @Test fun aStartOffTouchModeShowsTheMapAndTabReachesTheSearch() {
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
+        application.testService = searchAndCycle(emptyList())
+        val store = PreferencesDestinationStore(application)
+        store.save(SavedDestinations(favorites = listOf(Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hbf", station = true))))
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        // As after a key on a hardware keyboard, which leaves touch mode for the whole display.
+        instrumentation.setInTouchMode(false)
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            var touch = true
+            scenario.onActivity { touch = it.window.decorView.isInTouchMode }
+            assertFalse("the app starts off touch mode", touch)
+            compose.onNodeWithTag("searchList").assertDoesNotExist()
+            compose.onNodeWithTag("destinationField").assertIsNotFocused()
+            compose.onNodeWithTag("savedRow").assertIsDisplayed()
+            compose.onNodeWithTag("map").assertIsDisplayed()
+
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+            compose.waitForIdle()
+            compose.onNodeWithTag("destinationField").assertIsFocused()
         } finally {
             scenario.close()
             application.testService = null

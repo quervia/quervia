@@ -510,6 +510,13 @@ class StartScreenTest {
         val map = AtomicReference<MapLibreMap>()
         scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
         compose.waitUntil(5_000) { map.get() != null }
+        // Close in on the symbol: the start view depends on where earlier tests left the map, and from afar the stop beside the
+        // café would lie under the same finger.
+        scenario.onActivity {
+            map.get().moveCamera(
+                org.maplibre.android.camera.CameraUpdateFactory.newLatLngZoom(LatLng(point.latitude, point.longitude), TAP_ZOOM)
+            )
+        }
         val symbol = AtomicReference<android.graphics.PointF>()
         compose.waitUntil(10_000) {
             scenario.onActivity { activity ->
@@ -524,3 +531,4 @@ class StartScreenTest {
 }
 
 private const val RELOAD_IN_TEST = 400L
+private const val TAP_ZOOM = 16.0

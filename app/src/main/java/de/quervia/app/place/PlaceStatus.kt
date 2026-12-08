@@ -69,7 +69,7 @@ internal class PlaceStatus(val text: String, val closed: Boolean, private val cl
     val short get() = if (closed) "Bei Ankunft geschlossen" else text
 
     /** In the fewest words, where even [short] leaves no room for anything beside it. */
-    val shortest get() = closes?.let { "Schließt um $it" } ?: short
+    val shortest get() = closes?.let { "Schließt um $it" } ?: if (closed) "Bei Ankunft zu" else short
 }
 
 @Composable

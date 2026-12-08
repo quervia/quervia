@@ -679,7 +679,8 @@ class ModeSwitchFlowTest {
         val state = layout("arrivalNote")
         assertEquals("Start in einer Zeile (Schrift $scale)", 1, from.lineCount)
         assertEquals("Zustand in einer Zeile (Schrift $scale)", 1, state.lineCount)
-        assertEquals("Bei Ankunft geschlossen", textOf("arrivalNote"))
+        // Beside four buttons the full words leave the start no room: then the short form, still whole.
+        assertTrue("Zustand: ${textOf("arrivalNote")}", textOf("arrivalNote") in setOf("Bei Ankunft geschlossen", "Bei Ankunft zu"))
         assertTrue(
             "Zustand gekürzt (Schrift $scale): Platz ${state.size}, Text ${state.multiParagraph.width} × ${state.multiParagraph.height}, " +
                 "zu breit ${state.didOverflowWidth}, zu hoch ${state.didOverflowHeight}, Auslassung ${state.isLineEllipsized(0)}",

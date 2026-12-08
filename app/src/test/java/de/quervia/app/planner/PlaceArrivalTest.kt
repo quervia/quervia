@@ -42,7 +42,7 @@ internal class PlaceArrivalTest : PlannerTestBase() {
     @Test fun `where the head is narrow only the closing time stays`() {
         val arrival = morning.withHour(9).withMinute(1).toInstant()
         assertEquals("Schließt um 09:20", arrivalStatus(OpeningHours.parse("Mo-Su 06:00-09:20"), arrival)?.shortest)
-        assertEquals("Bei Ankunft geschlossen", arrivalStatus(OpeningHours.parse("Mo-Su 06:00-09:00"), arrival)?.shortest)
+        assertEquals("Bei Ankunft zu", arrivalStatus(OpeningHours.parse("Mo-Su 06:00-09:00"), arrival)?.shortest)
     }
 
     @Test fun `by bike the ride from now counts`() = runTest(dispatcher) {

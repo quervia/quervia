@@ -60,12 +60,12 @@ internal fun BoxScope.TripInsetOverlay(state: PlannerState, style: String, inset
 
 /**
  * The width the inset takes from the free map's left edge, with its margin and the room it keeps from the route's marks; null
- * where the free [map] under [cover] cannot hold the card and still leave the route a card's width beside it.
+ * where the free [map] under [cover] cannot hold the card and still leave the route a narrow strip beside it.
  */
 internal fun Density.insetRoom(map: Size, cover: MapCover): Float? {
     val room = (INSET_MARGIN + INSET_WIDTH + MARK_ROOM).dp.toPx()
     val high = map.height - cover.top - cover.bottom >= (INSET_HEIGHT + 2 * INSET_MARGIN).dp.toPx()
-    val wide = map.width - cover.right - room >= INSET_WIDTH.dp.toPx()
+    val wide = map.width - cover.right - room >= ROUTE_BESIDE.dp.toPx()
     return room.takeIf { high && wide }
 }
 
@@ -190,3 +190,6 @@ private const val INSET_WIDTH = 240
 private const val INSET_HEIGHT = 186
 private const val INSET_MARGIN = 12
 private const val MARK_ROOM = 24
+
+// A phone upright keeps about 135 dp beside the card; less than this would squeeze the route into a line.
+private const val ROUTE_BESIDE = 96

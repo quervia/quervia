@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import de.quervia.app.map.RouteMap
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
@@ -39,10 +40,10 @@ internal fun WidePlanner(planner: Planner, style: String, frame: MapFrame) {
     val columnWidth = COLUMN_WIDTH + startSide.asPaddingValues().calculateStartPadding(LocalLayoutDirection.current)
     Box(Modifier.fillMaxSize()) {
         RestingPlace(planner.resting)
-        WideMap(planner, style, frame, Modifier.fillMaxSize().padding(start = columnWidth))
+        // Before the map, so Tab goes from the resting place to the field first, as upright; drawn over the map all the same.
         // The search stays a list over the whole width: the column widens, so the field keeps its place and its focus.
         Row(
-            Modifier.fillMaxHeight().then(if (searching) Modifier.fillMaxWidth() else Modifier.width(columnWidth))
+            Modifier.zIndex(1f).fillMaxHeight().then(if (searching) Modifier.fillMaxWidth() else Modifier.width(columnWidth))
                 .background(colors.surface).testTag("planColumn")
         ) {
             Column(
@@ -55,6 +56,7 @@ internal fun WidePlanner(planner: Planner, style: String, frame: MapFrame) {
             }
             if (!searching) VerticalDivider(color = colors.line)
         }
+        WideMap(planner, style, frame, Modifier.fillMaxSize().padding(start = columnWidth))
     }
 }
 

@@ -679,11 +679,13 @@ class ModeSwitchFlowTest {
         val state = layout("arrivalNote")
         assertEquals("Bei Ankunft geschlossen", textOf("arrivalNote"))
         for ((name, text) in listOf("Start" to from, "Zustand" to state)) {
+            // Not hasVisualOverflow: an ellipsized one-line text is laid out at the full width it may take, so a text shorter than
+            // that counts as overflowing although it stands whole.
             assertTrue(
                 "$name gekürzt (Schrift $scale): „${text.layoutInput.text}“, Platz ${text.size}, Zeilen ${text.lineCount}, " +
                     "Ende ${text.getLineRight(0)}, gekürzt ${text.isLineEllipsized(0)}, Überlauf ${text.hasVisualOverflow}, " +
                     "Absatz ${text.multiParagraph.width} x ${text.multiParagraph.height}, ${text.layoutInput.constraints}",
-                text.lineCount == 1 && !text.isLineEllipsized(0) && !text.hasVisualOverflow
+                text.lineCount == 1 && !text.isLineEllipsized(0) && text.getLineRight(0) <= text.size.width
             )
         }
         val fromText = textOf("routeFrom")

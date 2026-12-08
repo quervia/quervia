@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,7 +135,7 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val colors = Quervia.colors
     val style = MaterialTheme.typography.bodySmall
     val full = "von ${start.fieldText()}"
-    val fromText = @Composable { text: String, modifier: Modifier ->
+    val fromText = @Composable { text: String, modifier: Modifier, laidOut: (TextLayoutResult) -> Unit ->
         Text(
             text,
             style = style,
@@ -142,10 +143,13 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = laidOut,
             modifier = modifier.testTag("routeFrom").semantics { if (text != full) contentDescription = full }
         )
     }
-    if (status == null) return fromText(full, Modifier)
+    if (status == null) return fromText(full, Modifier) {}
+    // Without the own position's accuracy ("± 10 m").
+    val plain = "von ${start.fieldText().substringBefore(" · ±")}"
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -167,29 +171,42 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
                 softWrap = false
             ).size.width
             val icon = if (status.closed) 0 else with(density) { (STATUS_ICON + 4.dp).roundToPx() }
-            val room = constraints.maxWidth - width(dot) - width(status.short, bold = true) - icon
-            val plain = "von ${start.fieldText().substringBefore(" · ±")}"
-            val alone = if (width(full) <= constraints.maxWidth) full else plain
-            when {
-                width(full) <= room -> Triple(full, true, status.short)
-                width(plain) <= room -> Triple(plain, true, status.short)
-                width(status.short, bold = true) + icon <= constraints.maxWidth -> Triple(alone, false, status.short)
-                else -> Triple(alone, false, status.shortest)
-            }
+            val besideRoom = constraints.maxWidth - width(dot) - icon
+            val (beside, said) = fromBeside(listOf(full, plain), status, besideRoom, constraints.maxWidth - icon, ::width)
+            Triple(beside ?: if (width(full) <= constraints.maxWidth) full else plain, beside != null, said)
         }
         if (beside) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                fromText(shown, Modifier)
+                fromText(shown, Modifier) {}
                 Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         } else {
+            // The measure above can differ from the laid-out text by a few pixels; a start the line still cuts drops its accuracy.
+            var cut by remember(shown) { mutableStateOf(false) }
             Column {
-                fromText(shown, Modifier)
+                fromText(if (cut) plain else shown, Modifier) { if (it.hasVisualOverflow) cut = true }
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         }
     }
+}
+
+/**
+ * The start to show beside the [status] and the status's words: the first of [starts] (whole, then shorter) that fits in
+ * [besideRoom] next to the short status; null where none fits and the status takes its own line, where only a status wider
+ * than [lineRoom] drops to its shortest words.
+ */
+private fun fromBeside(
+    starts: List<String>,
+    status: PlaceStatus,
+    besideRoom: Int,
+    lineRoom: Int,
+    width: (String, Boolean) -> Int
+): Pair<String?, String> {
+    val room = besideRoom - width(status.short, true)
+    val beside = starts.firstOrNull { width(it, false) <= room }
+    return beside to if (beside != null || width(status.short, true) <= lineRoom) status.short else status.shortest
 }
 
 /**

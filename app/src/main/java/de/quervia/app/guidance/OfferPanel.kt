@@ -105,14 +105,14 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
         main = offer.take,
         mainTag = "takeOffer",
         onMain = {
-            layout.othersOpen = false
+            layout.closeOthers()
             guidance.actions.session.takeOffer()
         },
         side = "Andere",
         sideTag = "otherOffers",
         sideEnabled = offer.others.isNotEmpty(),
-        sideState = if (layout.othersOpen) "offen" else "zu",
-        onSide = { layout.othersOpen = !layout.othersOpen }
+        sideState = if (layout.othersOpen(offer)) "offen" else "zu",
+        onSide = { layout.toggleOthers(offer) }
     )
 }
 

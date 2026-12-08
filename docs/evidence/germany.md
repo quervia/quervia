@@ -73,7 +73,7 @@ Die kalte Messung nach einem Neustart (`--restart`) steht noch aus, weil sie den
 
 ### Anfragebremse
 
-Die Grenzwerte in [hosting.md](../hosting.md#anfragebremse) bleiben unverändert. Eine Fahrradroute kostet mit GraphHopper 13 ms statt vorher über OTP, auch über ganz Deutschland. Die Grenze von 20 sofort und danach einer Route alle 2 s lässt dem Dienst also mehr Reserve als vorher. Suche und ÖPNV kosten so viel wie vorher. Die Bremse wirkte im Test wie vorgesehen.
+Die Grenzwerte in [hosting.md](../hosting.md#rate-limiting) bleiben unverändert. Eine Fahrradroute kostet mit GraphHopper 13 ms statt vorher über OTP, auch über ganz Deutschland. Die Grenze von 20 sofort und danach einer Route alle 2 s lässt dem Dienst also mehr Reserve als vorher. Suche und ÖPNV kosten so viel wie vorher. Die Bremse wirkte im Test wie vorgesehen.
 
 ## Datenschutz
 

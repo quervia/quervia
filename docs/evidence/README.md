@@ -1,34 +1,26 @@
-# Nachweise
+# Evidence
 
-Hier liegen nur noch Nachweise mit Messwerten, auf die sich Betrieb und offene Tickets stützen (verlinkt aus `docs/hosting.md`). Neue Nachweise stehen in der PR-Beschreibung, Fotos im Projektordner (siehe verify-Skill).
+This folder keeps only evidence with measurements that operations and open tickets rely on (linked from `docs/hosting.md`). New evidence goes into the PR description, pictures into the project folder (see the verify skill).
 
-Abnahmen abgeschlossener Features und alle Bildschirmfotos wurden am 26.11.2026 entfernt. Sie liegen in der Git-Historie, letzter Stand `1c4fda6`:
+Acceptance records of finished features and all screenshots were removed on 26.11.2026. They are in the history of the private archive repository (commit `1c4fda6`), not in this repository's history:
 
-```sh
-git show 1c4fda6:docs/evidence/<datei>          # einzelne Datei
-git checkout 1c4fda6 -- docs/evidence/<datei>   # wiederherstellen
-git ls-tree --name-only 1c4fda6 docs/evidence/  # alle Dateien
-```
-
-Entfernte Nachweise:
-
-- `access-protection.md`: Anfragebremse
-- `android-bicycle-route.md`: Erster nativer Fahrrad-Durchstich
-- `android-place-search.md`: Ortssuche für Start und Ziel
-- `android-planning-failures.md`: Fehlgeschlagene Planung verständlich anzeigen und erneut versuchen
-- `android-saved-destinations.md`: Favoriten und letzte Ziele
-- `data-releases.md`: Datenwechsel und veraltete Fahrpläne
-- `design-a.md`: Design-Richtung A „Karte zuerst“
-- `endpoints.md`: Start und Ziel auf der Karte
-- `map-framing.md`: Kartenausschnitt bei langer Route und Designwechsel
-- `navigation-background.md`: Navigation bei ausgeschaltetem Bildschirm
-- `navigation-offline.md`: Navigation ohne Netz
-- `navigation-reroute.md`: Neuberechnung beim Verlassen der Route
-- `navigation-voice.md`: Ansagen und Vibration
-- `navigation.md`: Fahrradnavigation mit Abbiegehinweisen
-- `own-position.md`: Eigene Position immer als Punkt
-- `own-runtime-services.md`: Eigene Karten und Planung ohne fremde Laufzeitdienste
-- `private-alpha.md`: Private Android-Alpha – Gesamtabnahme
-- `search-suggestions.md`: Suchvorschläge beim Tippen
-- `tester-apk.md`: Tester-APK mit eigenem Schlüssel
-- `transit-guidance.md`: ÖPNV-Verbindung unterwegs begleiten
+- `access-protection.md`: request throttling
+- `android-bicycle-route.md`: first native bike route end to end
+- `android-place-search.md`: place search for start and destination
+- `android-planning-failures.md`: show failed planning clearly and retry
+- `android-saved-destinations.md`: favourites and recent destinations
+- `data-releases.md`: data switch and outdated timetables
+- `design-a.md`: design direction A "map first"
+- `endpoints.md`: start and destination on the map
+- `map-framing.md`: map framing for long routes and theme switch
+- `navigation-background.md`: navigation with the screen off
+- `navigation-offline.md`: navigation without network
+- `navigation-reroute.md`: recalculation when leaving the route
+- `navigation-voice.md`: announcements and vibration
+- `navigation.md`: bike navigation with turn instructions
+- `own-position.md`: own position always as a dot
+- `own-runtime-services.md`: own maps and planning without third-party runtime services
+- `private-alpha.md`: private Android alpha, overall acceptance
+- `search-suggestions.md`: search suggestions while typing
+- `tester-apk.md`: tester APK with its own key
+- `transit-guidance.md`: guiding a public-transport connection on the way

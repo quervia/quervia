@@ -7,12 +7,12 @@ their own server.
 - **Own services only.** The app and the website talk to one gateway, which answers from its own map tiles, search
   index and routers. No Google services, no analytics, no accounts, no third-party fallbacks.
 - **Nothing kept.** The server writes no access logs and stores no searches or routes; favourites and recent places stay
-  on the device. Details: [docs/operations-privacy.md](docs/operations-privacy.md) (German).
+  on the device. Details: [docs/operations-privacy.md](docs/operations-privacy.md).
 - **Open data.** OpenStreetMap, the national timetable data of DELFI e.V., realtime feeds and bike sharing data, see
   [Data](#data).
 
-Quervia is a non-commercial project, free of charge and without ads. Most documentation and all user-facing text are
-German; code, comments and this README are English.
+Quervia is a non-commercial project, free of charge and without ads. All user-facing text is German; code, comments
+and documentation are English (some older measurement records are still being translated).
 
 ## Repository
 
@@ -22,7 +22,7 @@ German; code, comments and this README are English.
 | [`backend/`](backend) | Gateway, data builds and the Docker Compose stack: tiles, search, bicycle, car and transit routing, realtime, bike sharing | Python, Docker, Caddy, Martin, Photon, GraphHopper, MOTIS |
 | [`web/`](web) | Website: map, search, routes, imprint and privacy page | TypeScript, Vite, MapLibre GL JS |
 | [`tools/`](tools) | Scripts that record MOTIS answers for the backend tests and measure bike sharing | Python |
-| [`docs/`](docs) | Hosting, privacy in operation, critical flows and their tests, brand | Markdown (German) |
+| [`docs/`](docs) | Hosting, privacy in operation, critical flows and their tests, brand | Markdown |
 
 App, website and gateway share one API and usually change together, which is why they live in one repository. The
 backend runs on its own; see [backend/README.md](backend/README.md).

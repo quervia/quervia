@@ -1,6 +1,6 @@
 ---
 name: Quervia
-description: Ein Liniennetzplan, der erst Farbe bekommt, wenn etwas fährt
+description: A transit network map that only takes on colour once something runs
 colors:
   accent: "#111418"
   on-accent: "#ffffff"
@@ -271,228 +271,228 @@ components:
 
 # Design System: Quervia
 
-<!-- Aus dem ausgelieferten Stand gelesen am 02.12.2026 mit `/impeccable document`. Diese Datei ersetzt die Bestandsaufnahme des alten Aussehens (grüner Akzent, Systemschrift) vom 01.12.2026 vollständig. Die Quelle der Werte sind `app/src/main/java/de/quervia/app/ui/Theme.kt` und `LineColors.kt`, für die Website `web/src/theme.css`. Alle px-Angaben im Kopf sind in der App dp bzw. sp. Die Farben mit `-dark` sind die dunklen Gegenstücke derselben Rolle. Die Kartenfarben stehen nur im Kotlin-Code (`WorldStyle.kt`) und im daraus erzeugten `web/src/generated/map-style.json` und deshalb im Text. Am 03.12.2026 mit dem freigegebenen Stand (main d0e74d4) abgeglichen: Schriftstufen, Spalte quer, Begleitung quer, ausgefallene Fahrt, Karte. -->
+<!-- Read from the shipped state on 02.12.2026 with `/impeccable document`. This file fully replaces the inventory of the old look (green accent, system font) from 01.12.2026. The values come from `app/src/main/java/de/quervia/app/ui/Theme.kt` and `LineColors.kt`, for the website from `web/src/theme.css`. All px values in the front matter are dp or sp in the app. Colours ending in `-dark` are the dark counterparts of the same role. The map colours live only in the Kotlin code (`WorldStyle.kt`) and in the `web/src/generated/map-style.json` generated from it, so they are listed in the text. Checked against the released state (main d0e74d4) on 03.12.2026: type steps, landscape column, landscape guidance, cancelled trip, map. Quoted UI texts („…“) are the app's German wording. -->
 
 ## Overview
 
-**Creative North Star: "Der Liniennetzplan, der erst Farbe bekommt, wenn du fährst"**
+**Creative North Star: "The transit network map that only takes on colour once you ride"**
 
-Quervia sieht aus wie ein Netzplan an der Haltestelle: Kartengrau, weiße Flächen, Tinte. Eine Markenfarbe gibt es nicht. Farbe gehört allein dem, was fährt. Solange kein Weg gewählt ist, schweigt die Karte und zeigt nur den eigenen Standort, den Ring für fünf Minuten zu Fuß und die Haltestellen darin als gelbes Schild mit grünem H. Erst die gewählte Verbindung bringt ihre Linienfarben mit, und zwar überall gleich: als Band in der Liste, als Schiene im Verlauf, als Strecke auf der Karte und als Kopf der Begleitung.
+Quervia looks like the network map at a stop: map grey, white surfaces, ink. There is no brand colour. Colour belongs only to what runs. Until a route is chosen the map stays quiet and shows only your own position, the ring for five minutes on foot and the stops inside it as a yellow sign with a green H. Only the chosen connection brings its line colours, and it brings them the same everywhere: as a band in the list, as a rail in the itinerary, as a track on the map and as the head of the guidance.
 
-Die Flächen liegen nicht über der Karte, sie stehen neben ihr. Oben eine Leiste, unten Liste oder Tafel und der Schalter für die drei Verkehrsmittel am Daumen. Die Karte bekommt den Platz dazwischen und wird nie von einer Fläche verdeckt. Schichten unterscheiden sich durch den Ton und eine Haarlinie, nie durch einen Schatten.
+Surfaces do not lie on top of the map, they stand next to it. A bar at the top, the list or panel at the bottom and the switch for the three modes under the thumb. The map gets the space in between and is never covered by a surface. Layers differ by tone and a hairline, never by a shadow.
 
-Die Stimmung ist nüchtern und verlässlich wie ein Fahrplanaushang. Zeiten stehen fett und in Tabellenziffern untereinander, Liniennummern in der schmalen fetten Schrift der Schilder. Was nicht fährt und nichts meldet, bleibt Tinte oder Grau.
+The mood is plain and dependable like a printed timetable. Times are bold and in tabular figures, one under the other; line numbers in the narrow bold face of the signs. Whatever does not run and reports nothing stays ink or grey.
 
 **Key Characteristics:**
-- Kein Markenakzent: `accent` ist die Tinte, in der Bedienelemente gezeichnet sind.
-- Farbe nur für Linien, das Haltestellen-H und drei Zustände (pünktlich, Störung, Umstieg).
-- Dieselbe Verbindung sieht in Liste, Verlauf, Karte und Begleitung gleich aus.
-- Zeilen mit Haarlinien statt Karten, Flächen ohne Schatten.
-- Barlow für alles, Barlow Semi Condensed für Liniennummern, Tabellenziffern überall.
-- Die Karte liegt neben den Flächen, hochkant dazwischen, quer rechts von einer Spalte.
-- Hell und dunkel sind gleichwertig; die Linienfarben bleiben in beiden dieselben.
+- No brand accent: `accent` is the ink the controls are drawn in.
+- Colour only for lines, the stop H and three states (on time, disruption, transfer).
+- The same connection looks the same in the list, itinerary, map and guidance.
+- Rows with hairlines instead of cards, surfaces without shadows.
+- Barlow for everything, Barlow Semi Condensed for line numbers, tabular figures everywhere.
+- The map sits next to the surfaces: between them in portrait, right of a column in landscape.
+- Light and dark are equal; the line colours stay the same in both.
 
 ## Colors
 
-Kartengrau, Weiß und Tinte; dazu kommen nur die Farben der Linien, das Gelb und Grün des Haltestellenschilds und drei Zustandsfarben.
+Map grey, white and ink; added to them only the line colours, the yellow and green of the stop sign and three state colours.
 
 ### Primary
-- **Tinte** (`accent`, `text`, dunkel `accent-dark`): die Farbe aller Bedienelemente. Trägt den Hauptknopf „Begleiten“, das gewählte Feld im Verkehrsmittel-Schalter, Textknöpfe, Fokus und Cursor, den eigenen Standort und seinen Pfeil, die Radstrecke und den Fußweg. Darauf steht `on-accent`. Im dunklen Design kehrt sich das Paar um: helle Tinte, dunkle Schrift.
-- **Kopf** (`banner`, dunkel `banner-dark`): die Fläche des Kopfes, wenn keine Linie ihn färbt, also zu Fuß und mit dem Rad in der Begleitung und über einer Fahrt ohne Fahrzeug. Hell ist sie Tinte, dunkel ein gedämpftes Grau, damit sie nachts nicht blendet. Die Schrift darauf ist immer weiß.
+- **Ink** (`accent`, `text`, dark `accent-dark`): the colour of every control. It carries the main button „Begleiten“, the selected field in the mode switch, text buttons, focus and cursor, your own position and its arrow, the bike track and the walking path. `on-accent` goes on top of it. In the dark theme the pair inverts: light ink, dark text.
+- **Head** (`banner`, dark `banner-dark`): the surface of the head when no line colours it, that is on foot and by bike in the guidance and above a trip without a vehicle. In light it is ink, in dark a muted grey so it does not glare at night. Text on it is always white.
 
 ### Secondary
-- **Linienfarben**: Wo die Fahrplandaten eine Farbe liefern, gilt diese. Sonst eine Farbe je Fahrzeugart, jede mit weißer Schrift lesbar: Fernverkehr `line-long-distance`, S-Bahn `line-suburban`, übrige Bahn `line-rail`, U-Bahn `line-subway`, Straßenbahn `line-tram`, Bus `line-bus`, Fähre `line-ferry`, alles andere `line-other`. Die Schrift auf einer Linienfarbe ist Weiß oder Tinte, je nachdem, was besser absticht, und hält 4,5:1.
-- **Haltestellen-H** (`stop-disc`, `stop-glyph`): gelbe Scheibe mit grünem Rand und grünem H auf der Karte. Tag und Nacht gleich, wie das Schild selbst.
+- **Line colours**: where the timetable data supplies a colour, it applies. Otherwise one colour per vehicle type, each legible with white text: long distance `line-long-distance`, S-Bahn `line-suburban`, other rail `line-rail`, U-Bahn `line-subway`, tram `line-tram`, bus `line-bus`, ferry `line-ferry`, everything else `line-other`. Text on a line colour is white or ink, whichever contrasts better, and keeps 4.5:1.
+- **Stop H** (`stop-disc`, `stop-glyph`): yellow disc with green border and green H on the map. The same by day and night, like the sign itself.
 
 ### Tertiary
-- **Pünktlich-Grün** (`live`): „pünktlich“ in Liste, Verlauf und Begleitung und der Punkt vor dem Live-Hinweis.
-- **Warn-Rot** (`warn` auf `warn-surface`): Verspätung, Ausfall, gestörte Begleitung, abgelaufener Fahrplan. Als Fläche nur hinter einer gescheiterten Planung und hinter einer Störung der Begleitung, die sicher ist (Fahrt fällt aus oder ist verpasst).
-- **Umstiegs-Bernstein** (`transfer` auf `transfer-surface`): der knappe oder gefährdete Umstieg und die Umstiegszeile der Begleitung.
+- **On-time green** (`live`): „pünktlich“ in the list, itinerary and guidance, and the dot in front of the live notice.
+- **Warning red** (`warn` on `warn-surface`): delay, cancellation, disrupted guidance, expired timetable. As a surface only behind a failed plan and behind a guidance disruption that is certain (trip cancelled or missed).
+- **Transfer amber** (`transfer` on `transfer-surface`): the tight or endangered transfer and the transfer row of the guidance.
 
 ### Neutral
-- **Kartengrau** (`ground`): der Grund der Karte und der Hintergrund hinter allem.
-- **Fläche** (`surface`): Leisten, Listen, Tafeln, die Spalte. Dieselbe Farbe umrandet Strecke, Standort und Halte auf der Karte.
-- **Gedämpft** (`muted`): Nebenangaben, Hinweise, Quellen, nicht gewählte Felder, vergangene Halte.
-- **Linie** (`line`): die Haarlinie zwischen Zeilen und unter Leisten (1 dp), der Griff des Verlaufs.
-- **Kante** (`edge`): der Umriss einer Fläche, die doch einmal auf der Karte liegt (Hinweis, Verlauf), und der feine Rand um eine sehr helle Linienfarbe.
-- **Bedienkante** (`control`): der Rand von allem, was man antippt und das nicht gefüllt ist: Felder des Schalters, gespeicherte Ziele, Chips, umrandete Knöpfe, runde Knöpfe. Mindestens 3:1 gegen die Fläche, anders als `line` und `edge`, die nur gliedern.
-- **Spur** (`track`): die ruhige Tönung der Zeile, deren Verbindung der Kartenstreifen zeigt, und die Spur der Fortschrittsanzeige.
-- **Fußweg-Grau** (`walk`): der Punkt vor dem Hinweis „keine Live-Daten“.
+- **Map grey** (`ground`): the ground of the map and the background behind everything.
+- **Surface** (`surface`): bars, lists, panels, the column. The same colour outlines track, position and stops on the map.
+- **Muted** (`muted`): secondary details, notes, sources, unselected fields, past stops.
+- **Line** (`line`): the hairline between rows and under bars (1 dp), the handle of the itinerary.
+- **Edge** (`edge`): the outline of a surface that does sit on the map (notice, itinerary), and the fine border around a very light line colour.
+- **Control edge** (`control`): the border of everything you tap that is not filled: switch fields, saved places, chips, outlined buttons, round buttons. At least 3:1 against the surface, unlike `line` and `edge`, which only structure.
+- **Track** (`track`): the quiet tint of the row whose connection the map strip shows, and the track of the progress indicator.
+- **Walk grey** (`walk`): the dot in front of the notice „keine Live-Daten“.
 
-### Karte
-Die Karte bleibt nahe an einem Grau (`WorldStyle.kt`): Grund wie `ground`, Gebäude #dddfd9, Straßen fast weiß (#fdfdfc, Hauptstraßen #fafaf6 mit Kante #c6c9c3), Wasser #b8d2e1, Parks #dde6d5, Wald #e0e6d9. Ortsnamen stehen in Tinte mit weißem Hof, Schrift Noto Sans. Ortssymbole sind alle im selben Grau (#737980, Name #4f555c); das Symbol unterscheidet die Art, nicht die Farbe. Blaue Namen gehören Wasser, das als Fläche zu sehen ist; der Name eines Brunnens kommt erst ab Zoom 17 und im Grau der Ortsnamen. Für die Nacht wird jede Farbe einzeln durch ihr dunkles Gegenstück ersetzt (`NIGHT`). Die Website nutzt denselben Stil, erzeugt aus der App.
+### Map
+The map stays close to grey (`WorldStyle.kt`): ground like `ground`, buildings #dddfd9, roads almost white (#fdfdfc, main roads #fafaf6 with edge #c6c9c3), water #b8d2e1, parks #dde6d5, forest #e0e6d9. Place names are ink with a white halo, in Noto Sans. Place symbols all share the same grey (#737980, name #4f555c); the symbol tells the kind, not the colour. Blue names belong to water that is visible as an area; a fountain's name appears only from zoom 17 and in the grey of place names. For night every colour is replaced one by one with its dark counterpart (`NIGHT`). The website uses the same style, generated from the app.
 
 ### Named Rules
-**Die Fahr-Farbe-Regel.** Bunt ist nur, was fährt: eine Linie in ihrer Farbe. Dazu das Haltestellen-H und die drei Zustände. Ein Knopf, eine Überschrift oder eine Zierfläche ist nie bunt.
+**The Riding-Colour Rule.** Only what runs is colourful: a line in its colour. Add the stop H and the three states. A button, a heading or a decorative surface is never colourful.
 
-**Die Kanten-Regel.** Eine Linienfarbe, die auf der Fläche verschwinden würde, bekommt eine feine Kante in `edge`: hell unter 3:1 gegen Weiß, dunkel unter 1,5:1 gegen `surface-dark`. Als Schiene oder Halt wird sie dann in Tinte gezeichnet.
+**The Edge Rule.** A line colour that would disappear on the surface gets a fine border in `edge`: light ones below 3:1 against white, dark ones below 1.5:1 against `surface-dark`. As a rail or stop it is then drawn in ink.
 
-**Die Zustand-neben-Linie-Regel.** Auf einer Linienfarbe gibt es kein Rot: Dort wäre es nur eine weitere Linienfarbe. Im farbigen Kopf steht eine Verspätung fett, nicht rot. Rot, Bernstein und Grün stehen auf der Fläche, in einer eigenen Zeile.
+**The State-Beside-Line Rule.** There is no red on a line colour: there it would just be another line colour. In a coloured head a delay is bold, not red. Red, amber and green stand on the surface, in a row of their own.
 
-**Die Zwei-Designs-Regel.** Jede Rolle hat ein helles und ein dunkles Gegenstück. Farben kommen nur über die Palette (`Quervia.colors` in der App, `var(--…)` im Web), nie als fester Wert im Bauteil. Ausnahmen sind die Linienfarben aus den Daten und das Haltestellen-H.
+**The Two-Themes Rule.** Every role has a light and a dark counterpart. Colours come only from the palette (`Quervia.colors` in the app, `var(--…)` on the web), never as a fixed value in a component. Exceptions are the line colours from the data and the stop H.
 
 ## Typography
 
-**Display Font:** Barlow (mit der App ausgeliefert, im Web vom eigenen Ursprung; Rückfall `system-ui`)
-**Body Font:** Barlow, Schnitte 400, 500, 600, 700
-**Label/Mono Font:** Barlow Semi Condensed Bold, nur für Liniennummern
-**Kartenbeschriftung:** Noto Sans, als Glyphen mit der App ausgeliefert
+**Display Font:** Barlow (shipped with the app, served from our own origin on the web; fallback `system-ui`)
+**Body Font:** Barlow, weights 400, 500, 600, 700
+**Label/Mono Font:** Barlow Semi Condensed Bold, only for line numbers
+**Map labels:** Noto Sans, shipped with the app as glyphs
 
-**Character:** Die Schrift der Verkehrsschilder: schmal, klar, mit Ziffern, die untereinander stehen. Der Ausdruck kommt aus Gewicht und Größe, nicht aus einer zweiten Schriftart.
+**Character:** The type of traffic signs: narrow, clear, with figures that line up. Expression comes from weight and size, not from a second typeface.
 
 ### Hierarchy
-Die Stufen heißen wie in `Theme.kt` (`Quervia.type`). Eine Stufe bringt Schrift und Größe; das Gewicht setzt das Bauteil.
-- **Display** (`display`, 700, 36 sp; `displayWide`, 45 sp, in der Spalte quer, wo es in eine Zeile passt): die eine Angabe, die jetzt zählt. Dauer der Rad- oder Autoroute, im Kopf der Begleitung die Entfernung bis zur Abbiegung, „in 4 Min.“, „Noch 3 Halte“, „Jetzt aussteigen“.
-- **Headline** (`headline`, 700, 28 sp mit 30 sp Zeilenhöhe; `headlineSmall`, 24 sp): Ankunftszeit im Fuß der Begleitung und „Ziel erreicht“ (28 sp), die Zeiten im Kopf der gewählten Fahrt (24 sp).
-- **Place name** (`placeName`, 700, 22 sp mit 26 sp Zeilenhöhe): der Name eines Ortes auf seiner Tafel.
-- **Time** (`time`, 18 sp): Abfahrt und Ankunft einer Verbindung in der Liste (700); die Zeile unter der großen Angabe im Kopf der Begleitung (500); „Verlauf“; „Ankunft offen“ im Fuß (600, gedämpft).
-- **Title** (`title`, 16 sp): die Beschriftung der großen Knöpfe, „Früher“ und „Später“ (600), Halt und Zeit im Verlauf (Zeit 600, Zeilenhöhe 22 sp), die Meldung einer sicheren Störung in der Begleitung (600). Das Ziel in der oberen Leiste hat dieselbe Größe über die Material-Rolle.
-- **Body** (`body`, 15 sp, 400 bis 700): Zeilen der Begleitung (500), Ortsnamen in der Suche (600), die erste Linie im Kopf der Fahrt (600), die Meldung einer nur absehbaren Störung (600). Entfernung und Ankunft unter der Dauer auf der Tafel stehen in 16 sp, gedämpft, über die Material-Rolle.
-- **Body small** (`bodySmall`, 14 sp): die Arbeitsgröße für Dichtes. Dauer rechts in der Zeile (600), „pünktlich“ und „+12 Min.“ (700), Chips (500), kleine Knöpfe (600), „noch 12 Min.“.
-- **Note** (`note`, 13 sp): Hinweise und Warnungen unter einer Zeile, Listenüberschriften, Art und Entfernung eines Treffers.
-- **Label** (`label`, 12 sp): Quellen und Fahrplanstand, die Namen im kurzen Halteband. Das Wort im Feld des Schalters („Bahn“, 600, gedämpft) über seiner Dauer (14 sp, 700) und „von Mein Standort“ haben diese Größe über die Material-Rollen. Die Quellenangabe auf der Karte ist mit 10 sp die kleinste Schrift und die einzige Größe, die an der Stelle steht.
-- **Line number** (`lineNumber`, Barlow Semi Condensed 700, 13 sp; `lineBadge`, 14 sp im Abzeichen): die Nummer einer Linie auf ihrer Farbe.
+The steps are named as in `Theme.kt` (`Quervia.type`). A step brings face and size; the component sets the weight.
+- **Display** (`display`, 700, 36 sp; `displayWide`, 45 sp, in the landscape column where it fits on one line): the one figure that matters now. Duration of the bike or car route, in the guidance head the distance to the turn, „in 4 Min.“, „Noch 3 Halte“, „Jetzt aussteigen“.
+- **Headline** (`headline`, 700, 28 sp with 30 sp line height; `headlineSmall`, 24 sp): arrival time in the guidance footer and „Ziel erreicht“ (28 sp), the times in the head of the chosen trip (24 sp).
+- **Place name** (`placeName`, 700, 22 sp with 26 sp line height): the name of a place on its panel.
+- **Time** (`time`, 18 sp): departure and arrival of a connection in the list (700); the line under the big figure in the guidance head (500); „Verlauf“; „Ankunft offen“ in the footer (600, muted).
+- **Title** (`title`, 16 sp): labels of the big buttons, „Früher“ and „Später“ (600), stop and time in the itinerary (time 600, line height 22 sp), the message of a certain disruption in the guidance (600). The destination in the top bar has the same size through the Material role.
+- **Body** (`body`, 15 sp, 400 to 700): guidance rows (500), place names in search (600), the first line in the trip head (600), the message of a merely likely disruption (600). Distance and arrival under the duration on the panel are 16 sp, muted, through the Material role.
+- **Body small** (`bodySmall`, 14 sp): the working size for dense content. Duration at the right of a row (600), „pünktlich“ and „+12 Min.“ (700), chips (500), small buttons (600), „noch 12 Min.“.
+- **Note** (`note`, 13 sp): notes and warnings under a row, list headings, kind and distance of a search result.
+- **Label** (`label`, 12 sp): sources and timetable date, the names in the short stop band. The word in a switch field („Bahn“, 600, muted) above its duration (14 sp, 700) and „von Mein Standort“ have this size through the Material roles. The attribution on the map, at 10 sp, is the smallest type and the only size set in place.
+- **Line number** (`lineNumber`, Barlow Semi Condensed 700, 13 sp; `lineBadge`, 14 sp in the badge): the number of a line on its colour.
 
 ### Named Rules
-**Die Tabellenziffern-Regel.** Ziffern sind überall gleich breit (`tnum`), denn Zeiten stehen in Listen untereinander. Die Laufweite ist überall 0.
+**The Tabular-Figures Rule.** Figures have equal width everywhere (`tnum`), because times line up in lists. Letter spacing is 0 everywhere.
 
-**Die Schild-Regel.** Barlow Semi Condensed steht nur auf einer Linienfarbe oder der Rad-Pille. Kein Fließtext, keine Überschrift, kein Knopf.
+**The Sign Rule.** Barlow Semi Condensed appears only on a line colour or the bike pill. No body text, no heading, no button.
 
-**Die Mitwachsen-Regel.** Größen sind sp in der App und rem im Web. Feste Spalten für Zeiten und „pünktlich“ werden in der eigenen Schrift gemessen, nicht in sp oder dp gesetzt, weil Android große Schrift nicht linear vergrößert. Bis Schriftgröße 1,3 bricht alles um oder scrollt; nichts wird abgeschnitten.
+**The Grow-Along Rule.** Sizes are sp in the app and rem on the web. Fixed columns for times and „pünktlich“ are measured in the actual font, not set in sp or dp, because Android does not scale large text linearly. Up to font scale 1.3 everything wraps or scrolls; nothing is clipped.
 
-**Die Kein-Punkt-am-Zeilenanfang-Regel.** Teile einer Zeile trennt „ · “. Der Leerraum vor dem Punkt bricht nie um, also beginnt keine Zeile mit einem Trennpunkt. Auch „Gleis 2“, „in 6 Min.“, „+1 Min.“ und „1 Umstieg“ brechen nicht in sich um.
+**The No-Dot-At-Line-Start Rule.** Parts of a row are separated by „ · “. The space before the dot never breaks, so no line starts with a separator dot. „Gleis 2“, „in 6 Min.“, „+1 Min.“ and „1 Umstieg“ do not break internally either.
 
-Stand heute (#285): Die Stufen stehen als benannte Stile in `Theme.kt` (`Quervia.type`: `display`, `displayWide`, `headline`, `headlineSmall`, `placeName` für den Namen auf der Tafel mit 22 sp, `time`, `title`, `body`, `bodySmall` für 14 sp, `note` für 13 sp, `label`, `lineNumber`, `lineBadge`). Leisten, Tafel, Schalter und die Wartezustände im Kopf der Begleitung lesen die Material-Rollen, die `Theme.kt` ebenfalls auf Barlow setzt. Eine Größe an der Stelle steht nur noch in der Quellenangabe der Karte; `TypeStepsTest` hält das fest.
+Current state: the steps are named styles in `Theme.kt` (`Quervia.type`: `display`, `displayWide`, `headline`, `headlineSmall`, `placeName` for the name on the panel at 22 sp, `time`, `title`, `body`, `bodySmall` for 14 sp, `note` for 13 sp, `label`, `lineNumber`, `lineBadge`). Bars, panel, switch and the waiting states in the guidance head read the Material roles, which `Theme.kt` also sets to Barlow. A size set in place remains only in the map attribution; `TypeStepsTest` enforces this.
 
 ## Layout
 
-Hochkant stehen die Teile übereinander und teilen sich die Höhe, statt sich zu überdecken:
+In portrait the parts stack and share the height instead of overlapping:
 
-- **Oben** eine Leiste auf `surface`, mindestens 64 dp, mit Haarlinie darunter. Am Start die Suche „Wohin?“ mit Lupe. Nach der Wahl eines Ziels am selben Platz: zurück, das Ziel mit „von …“ darunter, Stern, Tauschen.
-- **Dazwischen** die Karte. Am Start und bei Rad und Auto nimmt sie die ganze freie Höhe. Bei Bus und Bahn führt die Liste, und die Karte ist ein Streifen von 160 dp über ihr. Über der gewählten Fahrt bekommt sie etwa 40 % der Höhe.
-- **Darunter** die Antwort: die Liste der Verbindungen, oder für Rad und Auto eine Tafel mit Dauer, Entfernung, Ankunft und „Begleiten“ (höchstens 55 % der Höhe).
-- **Ganz unten** der Schalter mit drei Feldern, Bahn, Rad, Auto, jedes mit seiner Dauer. Am Start steht an seiner Stelle die Reihe der gespeicherten Ziele in derselben Form.
-- **Auf der Karte** liegt nur wenig: rechts unten „Zur Position“ (16 dp vom Rand), links unten die Quellenangabe, am Start eine Zeile Chips.
+- **Top** a bar on `surface`, at least 64 dp, with a hairline below. At start the search „Wohin?“ with a magnifier. After choosing a destination, in the same place: back, the destination with „von …“ under it, star, swap.
+- **In between** the map. At start and for bike and car it takes the whole free height. For bus and rail the list leads, and the map is a 160 dp strip above it. Above the chosen trip it gets about 40 % of the height.
+- **Below** the answer: the list of connections, or for bike and car a panel with duration, distance, arrival and „Begleiten“ (at most 55 % of the height).
+- **At the very bottom** the switch with three fields, Bahn, Rad, Auto, each with its duration. At start its place holds the row of saved places in the same form.
+- **On the map** sits very little: „Zur Position“ at the bottom right (16 dp from the edge), the attribution at the bottom left, at start one row of chips.
 
-Quer und breit (ab 600 dp Fensterbreite) steht alles in einer Spalte von 360 dp links, mit senkrechter Haarlinie, und die Karte rechts behält die volle Höhe. Die Spalte hat denselben Aufbau wie das Handy hochkant: Leiste, Inhalt, Schalter. Nur die Suche öffnet sich über die ganze Breite. In der Spalte ist die Höhe knapp, deshalb gilt dort: Die obere Leiste hat genau zwei Zeilen, bei jeder Schriftgröße, das Ziel und darunter „von … · Zustand“ des Ortes; eine eigene Zeile für den Ort gibt es nicht, ein „i“ vor dem Stern öffnet ihn. Die Zeile mit Zeit, „Nur Nahverkehr“ und „Früher“ bleibt eine Zeile und rückt dicht unter die Leiste. Zugesagt ist quer: zwei ganze Verbindungen und die dritte angeschnitten, damit man sieht, dass es weitergeht. Auf einem niedrigen Bildschirm ohne Spalte schrumpft der Kartenstreifen auf 96 dp und die Tafel auf ein Viertel der Höhe.
+In landscape and on wide screens (window width from 600 dp) everything stands in a 360 dp column on the left with a vertical hairline, and the map on the right keeps the full height. The column has the same structure as the phone in portrait: bar, content, switch. Only search opens across the full width. Height is scarce in the column, so there: the top bar has exactly two lines at every font size, the destination and under it „von … · state“ of the place; there is no separate row for the place, an „i“ before the star opens it. The row with time, „Nur Nahverkehr“ and „Früher“ stays one row and moves up close under the bar. The landscape promise: two whole connections and the third cut off, so you see there is more. On a low screen without a column the map strip shrinks to 96 dp and the panel to a quarter of the height.
 
-Die Begleitung hat dieselben drei Zonen: Kopf oben, Zeilen darunter, Fuß unten, die Karte dazwischen. Quer stehen Kopf, Zeilen und Fuß in der Spalte, die Zeilen scrollen zwischen Kopf und Fuß. Kopf und Fuß werden zuerst gemessen und stehen immer ganz; eine Meldung steht fest unter dem Kopf und schiebt den Fuß nie vom Bildschirm. Was dazwischen keinen Platz hat, weicht ganz: keine Zeile bleibt halb zu sehen.
+Guidance has the same three zones: head at the top, rows below it, footer at the bottom, the map in between. In landscape head, rows and footer stand in the column, and the rows scroll between head and footer. Head and footer are measured first and are always whole; a message sits fixed under the head and never pushes the footer off screen. Whatever has no room in between gives way completely: no row stays half visible.
 
-Abstände: 16 dp zum Rand, in Zeilen 10 dp oben und 12 dp unten, 8 dp zwischen Nachbarn, 6 dp zwischen den Feldern des Schalters, 3 dp zwischen den Stücken eines Linienbands. Tippflächen sind mindestens 44 dp hoch, Felder und runde Knöpfe 48 dp, die Hauptknöpfe 52 dp. Eine Zeile, die später lädt (Rad + Bahn), hält ihren Platz in voller Höhe frei, damit die Liste nicht springt. Was auf Antippen aufklappt („Hinweise“), scrollt sich selbst ins Bild, auch quer in der niedrigen Tafel.
+Spacing: 16 dp to the edge, in rows 10 dp top and 12 dp bottom, 8 dp between neighbours, 6 dp between the switch fields, 3 dp between the pieces of a line band. Touch targets are at least 44 dp tall, fields and round buttons 48 dp, the main buttons 52 dp. A row that loads later (Rad + Bahn) keeps its place at full height so the list does not jump. Whatever expands on tap („Hinweise“) scrolls itself into view, in landscape too, in the low panel.
 
-Im Web ist es derselbe Aufbau: ab 700 px eine feste Spalte links (23,75 rem, höchstens die halbe Breite) mit der Karte daneben, darunter wie die App hochkant mit Leiste oben, Inhalt und Schalter unten und einem Kartenstreifen von 160 px über den Verbindungen.
+The web has the same structure: from 700 px a fixed column on the left (23.75 rem, at most half the width) with the map next to it; below that, like the app in portrait, a bar at the top, content and switch at the bottom, and a 160 px map strip above the connections.
 
 ## Elevation & Depth
 
-Es gibt keine Schatten, weder in der App noch im Web. Tiefe hat nur zwei Mittel: den Ton (Kartengrau gegen weiße Fläche, `track` für die gezeigte Zeile) und die Linie. Eine Fläche am Bildschirmrand trennt eine Haarlinie in `line` von dem, was an sie grenzt. Eine Fläche, die doch auf der Karte liegt, bekommt einen Umriss von 1 dp in `edge`. Ein Bedienelement auf der Karte bekommt den Rand in `control`.
+There are no shadows, neither in the app nor on the web. Depth has only two means: tone (map grey against white surface, `track` for the shown row) and line. A surface at the screen edge is separated by a hairline in `line` from what borders it. A surface that does sit on the map gets a 1 dp outline in `edge`. A control on the map gets its border in `control`.
 
 ### Named Rules
-**Die Ton-und-Haarlinie-Regel.** Schichten trennen sich durch Ton und eine Linie von 1 dp. Ein Schatten, ein Farbverlauf als Fläche oder eine Unschärfe kommt nicht vor. Die einzige Blende ist das Ausblenden einer Reihe, die seitlich weiterscrollt (die Chips vor „Früher“, 24 dp): Sie zeigt, dass es weitergeht, und trennt keine Schichten. Auch die Zoom-Knöpfe von MapLibre im Web sind dafür auf `box-shadow: none` gesetzt.
+**The Tone-and-Hairline Rule.** Layers separate by tone and a 1 dp line. A shadow, a gradient as a surface or a blur never appears. The only fade is the fade-out of a row that scrolls on sideways (the chips before „Früher“, 24 dp): it shows that there is more and does not separate layers. MapLibre's zoom buttons on the web are set to `box-shadow: none` for this reason.
 
-**Die Neben-statt-über-Regel.** Inhalt bekommt eine eigene Zone neben der Karte. Auf der Karte liegen nur der Knopf „Zur Position“, die Quellenangabe, am Start die Chips und ein kurzer Hinweis.
+**The Beside-Not-Over Rule.** Content gets its own zone next to the map. On the map sit only the „Zur Position“ button, the attribution, the chips at start and a short notice.
 
 ## Shapes
 
-Zwei Formen tragen das System. Was fährt, ist eine Pille mit ganz runden Enden: das Stück im Linienband, die Nummer im Kopf. Was man antippt, ist entweder ein Feld mit 12 dp Rundung und Rand (Schalter, gespeicherte Ziele) oder ein Knopf mit ganz runden Enden (Hauptknopf 26 dp bei 52 dp Höhe, Chips und kleine Knöpfe 20 dp bei 40 bis 44 dp, runde Knöpfe 48 und 52 dp). Leisten, Zeilen, Köpfe und die Zeilen der Begleitung sind eckig und reichen über die volle Breite.
+Two shapes carry the system. What runs is a pill with fully round ends: the piece in the line band, the number in the head. What you tap is either a field with 12 dp radius and border (switch, saved places) or a button with fully round ends (main button 26 dp at 52 dp height, chips and small buttons 20 dp at 40 to 44 dp, round buttons 48 and 52 dp). Bars, rows, heads and the guidance rows are square and span the full width.
 
-Rundungen an Flächen sind die Ausnahme: der Hinweis auf der Karte (18 dp), die Marke „Du bist hier“ (14 dp), das Linienabzeichen und die Quellenangabe (6 dp), der Verlauf in der Begleitung (oben 24 dp, mit Griff 36 × 4 dp).
+Rounded surfaces are the exception: the notice on the map (18 dp), the „Du bist hier“ marker (14 dp), the line badge and the attribution (6 dp), the itinerary in the guidance (24 dp at the top, with a 36 × 4 dp handle).
 
-Symbole sind eigene Linienzeichnungen auf einem 24er-Raster mit 2 Einheiten Strichstärke und runden Enden und Ecken (`Glyphs.kt`), ohne Füllung. Gefüllt ist nur der Stern eines Favoriten. Die App lädt keine Symbolschrift und keine Symbolbibliothek. Die Ortssymbole der Karte liegen auf demselben Raster.
+Icons are our own line drawings on a 24 grid with a stroke of 2 units and round caps and joins (`Glyphs.kt`), without fill. Only a favourite's star is filled. The app loads no icon font and no icon library. The map's place symbols sit on the same grid.
 
 ### Named Rules
-**Die Band-Regel.** Eine Fahrt ist eine Pille oder ein Balken in ihrer Linienfarbe, eine Radstrecke dasselbe in Tinte, ein Fußweg eine Reihe runder Tintenpunkte. Das gilt im Band der Liste, in der Schiene des Verlaufs (Balken 6 dp) und auf der Karte (Strecke 6 breit mit Rand in Flächenfarbe 10 breit, Fußweg gestrichelt 4 breit).
+**The Band Rule.** A ride is a pill or a bar in its line colour, a bike leg the same in ink, a walk a row of round ink dots. This holds in the list band, in the itinerary rail (6 dp bar) and on the map (track 6 wide with a surface-colour border 10 wide, walk dashed 4 wide).
 
-**Die Halt-Regel.** Ein Halt ist ein weißer Punkt mit Ring: auf der Karte in der Linienfarbe, im Verlauf in Tinte. Ein Umstieg ist eine weiße Kapsel mit Tintenrand um den Halt der Ankunft und den der Abfahrt, auf der Karte wie im Verlauf.
+**The Stop Rule.** A stop is a white dot with a ring: in the line colour on the map, in ink in the itinerary. A transfer is a white capsule with an ink border around the arrival stop and the departure stop, on the map as in the itinerary.
 
-**Die Ring-und-Punkt-Regel.** Der Start ist ein hohler Ring, das Ziel ein gefüllter Punkt, in den Eingabefeldern wie auf der Karte und im Web.
+**The Ring-and-Dot Rule.** The start is a hollow ring, the destination a filled dot, in the input fields as on the map and on the web.
 
-**Die Pfeil-Regel.** Der eigene Standort ist ein Punkt in Tinte mit Rand in Flächenfarbe und durchscheinendem Hof. Sobald es eine Fahrtrichtung gibt, wird daraus ein Pfeil in derselben Farbe mit demselben Rand, flach auf der Karte in Fahrtrichtung gedreht.
+**The Arrow Rule.** Your own position is an ink dot with a surface-colour border and a translucent halo. As soon as there is a heading it becomes an arrow in the same colour with the same border, flat on the map and turned to the heading.
 
-**Die Weg-Regel.** Was nicht mehr fährt, ist durchgestrichen und auf 45 % gedämpft (`GONE_ALPHA`): eine ausgefallene Verbindung in der Liste, in der Begleitung die sicher ausgefallene oder verpasste Fahrt samt allem danach, im Band, in der Abfahrtszeile und auf der Karte gleich.
+**The Gone Rule.** Whatever no longer runs is struck through and dimmed to 45 % (`GONE_ALPHA`): a cancelled connection in the list, in the guidance the certainly cancelled or missed ride and everything after it, the same in the band, the departure row and on the map.
 
 ## Components
 
 ### Buttons
-Ein gefüllter Knopf je Fläche, alles andere hat nur einen Rand.
-- **Shape:** ganz runde Enden (26 dp bei mindestens 52 dp Höhe).
-- **Primary:** Tinte mit `on-accent`, volle Breite, Symbol 20 dp und Beschriftung 16 sp halbfett („Begleiten“, „Route hierhin“). Er steht am unteren Rand seiner Fläche, von einer Haarlinie abgesetzt.
-- **Outlined:** Fläche mit 1 dp Rand in `control`, Text in Tinte („Verbindungen aktualisieren“, „Route neu berechnen“).
-- **Edge:** die kleine Form neben einer Meldung, 40 dp hoch, Rundung 20 dp, 14 sp halbfett („Neu berechnen“, „Erneut suchen“). Mehrere stehen nebeneinander, wo sie passen, sonst untereinander über die volle Breite.
-- **Text:** nur Tinte, 16 sp halbfett, für Nebenwege („Früher“, „Später“, „Übernehmen“). „Hinweise“ ist gedämpft und klappt Quellen und Stände auf; aufgeklappt scrollen sie ins Bild.
-- **Rund:** Kreis mit 1 dp Rand in `control`, 48 dp im Fuß der Begleitung, 52 dp auf der Karte und neben „Route hierhin“. Ist er eingeschaltet (Verlauf offen), werden Rand und Symbol Tinte.
-- **Beenden:** ein umrandeter Knopf wie die anderen (48 dp hoch, Rundung 24 dp), nicht rot. Beenden ist keine Gefahr.
-- **Focus (Web):** überall ein sichtbarer Umriss von 2 px in Tinte mit 2 px Abstand; `:hover` tönt in `track`.
+One filled button per surface, everything else has only a border.
+- **Shape:** fully round ends (26 dp at a height of at least 52 dp).
+- **Primary:** ink with `on-accent`, full width, 20 dp icon and 16 sp semibold label („Begleiten“, „Route hierhin“). It sits at the bottom edge of its surface, set off by a hairline.
+- **Outlined:** surface with a 1 dp border in `control`, text in ink („Verbindungen aktualisieren“, „Route neu berechnen“).
+- **Edge:** the small form next to a message, 40 dp tall, radius 20 dp, 14 sp semibold („Neu berechnen“, „Erneut suchen“). Several stand side by side where they fit, otherwise stacked at full width.
+- **Text:** ink only, 16 sp semibold, for secondary paths („Früher“, „Später“, „Übernehmen“). „Hinweise“ is muted and expands sources and data dates; once expanded they scroll into view.
+- **Round:** circle with a 1 dp border in `control`, 48 dp in the guidance footer, 52 dp on the map and next to „Route hierhin“. When switched on (itinerary open), border and icon turn ink.
+- **End:** an outlined button like the others (48 dp tall, radius 24 dp), not red. Ending is not a danger.
+- **Focus (web):** everywhere a visible 2 px ink outline with 2 px offset; `:hover` tints in `track`.
 
 ### Chips
-- **Style:** Fläche mit Rand in `control`, Rundung 20 dp, mindestens 44 dp hoch, Symbol 16 dp in Tinte, Text 14 sp mittel. Als Vorschläge am Start („Mein Standort als Start“, Favoriten) und als Zeitwahl („Ab jetzt“ mit Pfeil nach unten). In der Spalte quer stehen Zeitwahl und „Nur Nahverkehr“ in einer Zeile, die seitlich scrollt und vor „Früher“ ausblendet; „Früher“ bleibt rechts stehen.
-- **State:** „Nur Nahverkehr“ hat dieselbe Form und zeigt eingeschaltet ein Häkchen; im Web dazu Rand in Tinte auf `track`.
+- **Style:** surface with a `control` border, radius 20 dp, at least 44 dp tall, 16 dp icon in ink, 14 sp medium text. As suggestions at start („Mein Standort als Start“, favourites) and as time choice („Ab jetzt“ with a down arrow). In the landscape column the time choice and „Nur Nahverkehr“ share one row that scrolls sideways and fades out before „Früher“; „Früher“ stays on the right.
+- **State:** „Nur Nahverkehr“ has the same shape and shows a check mark when on; on the web also an ink border on `track`.
 
-### Verkehrsmittel-Schalter
-Drei gleich breite Felder am unteren Rand auf einer Leiste mit Haarlinie (innen 10 dp, Abstand 6 dp). Jedes Feld: Rundung 12 dp, mindestens 48 dp hoch, Rand in `control`, oben das Wort (12 sp, 600, gedämpft), darunter die Dauer (14 sp, 700). Das gewählte Feld ist ganz in Tinte mit `on-accent`. Bis die Antwort da ist, steht „…“, ohne Route „–“; die Dauern dürfen nacheinander erscheinen. Die gespeicherten Ziele am Start haben dieselbe Form, je höchstens 160 dp breit, in einer Reihe, die seitlich scrollt.
+### Mode switch
+Three equally wide fields at the bottom edge on a bar with a hairline (10 dp inside, 6 dp gap). Each field: radius 12 dp, at least 48 dp tall, border in `control`, the word on top (12 sp, 600, muted), the duration below (14 sp, 700). The selected field is solid ink with `on-accent`. Until the answer arrives it shows „…“, without a route „–“; durations may appear one after another. The saved places at start have the same form, each at most 160 dp wide, in a row that scrolls sideways.
 
 ### Cards / Containers
-- **Leiste:** eckig, `surface`, volle Breite, Haarlinie zur Karte. Oben mindestens 64 dp. Zeile 1 das Ziel (16 sp halbfett), Zeile 2 „von …“ (12 sp, gedämpft). In der Spalte folgt dort nach „ · “ der Zustand des Ortes („Geöffnet“ in `live`, „Bei Ankunft geschlossen“ in `warn`, halbfett) und bleibt immer ganz; wird es eng, verliert zuerst der Start seine Genauigkeit, dann wird er mit „…“ gekürzt. Rechts „i“ (nur in der Spalte, bei einem Ort), Stern, Tauschen.
-- **Zeile statt Karte:** Verbindungen, Suchtreffer, gespeicherte Ziele und die Zeilen der Begleitung sind Zeilen über die volle Breite, getrennt durch Haarlinien. In der Suche beginnt die Linie dort, wo der Text beginnt (52 dp).
-- **Hinweis auf der Karte:** Fläche, Rundung 18 dp, Umriss in `edge`, Text 13 sp, rechts „OK“.
-- **Gescheiterte Planung:** `warn-surface`, Rundung 16 dp, innen 16 dp, Text in `warn`, darunter genau die eine Handlung, die den nächsten Versuch gelingen lässt.
-- **Verlauf in der Begleitung:** das einzige Blatt. Oben 24 dp gerundet, Umriss in `edge`, Griff, „Verlauf“ und Schließen-Kreuz, höchstens 55 % der Höhe.
+- **Bar:** square, `surface`, full width, hairline towards the map. Top at least 64 dp. Line 1 the destination (16 sp semibold), line 2 „von …“ (12 sp, muted). In the column the place's state follows after „ · “ („Geöffnet“ in `live`, „Bei Ankunft geschlossen“ in `warn`, semibold) and always stays whole; when space is tight the start first loses its precision, then is shortened with „…“. On the right „i“ (only in the column, for a place), star, swap.
+- **Row instead of card:** connections, search results, saved places and guidance rows are full-width rows separated by hairlines. In search the line starts where the text starts (52 dp).
+- **Notice on the map:** surface, radius 18 dp, outline in `edge`, 13 sp text, „OK“ on the right.
+- **Failed plan:** `warn-surface`, radius 16 dp, 16 dp inside, text in `warn`, below it exactly the one action that makes the next attempt succeed.
+- **Itinerary in the guidance:** the only sheet. Top rounded 24 dp, outline in `edge`, handle, „Verlauf“ and a close cross, at most 55 % of the height.
 
 ### Inputs / Fields
-- **Style:** ohne Rand und ohne Unterstrich in der oberen Leiste; die Beschriftung wandert nach oben („Wohin?“, „Start“, „Ziel · Suche oder Karte“). Vorn Ring für den Start oder Punkt für das Ziel (12 dp), hinten die Lupe. Zwischen den beiden Feldern eine Haarlinie.
-- **Focus:** Beschriftung, Cursor und Marke werden Tinte; die Suche öffnet sich als Liste über der Karte.
-- **Leer:** Platzhalter „Adresse, Ort oder Haltestelle“; die Lupe ist ausgegraut, bis zwei Zeichen da sind.
-- **Über einer Ortsansicht:** Das Feld steht leer („Wohin?“), auch wenn vorher gesucht wurde. Der Name steht einmal, auf der Tafel. Zurück bringt die Suche mit ihren Treffern wieder.
-- **Web:** Felder mit Rand in `control` und 12 px Rundung, wo sie nicht in der Leiste stehen.
+- **Style:** no border and no underline in the top bar; the label floats up („Wohin?“, „Start“, „Ziel · Suche oder Karte“). In front a ring for the start or a dot for the destination (12 dp), at the end the magnifier. A hairline between the two fields.
+- **Focus:** label, cursor and handle turn ink; search opens as a list over the map.
+- **Empty:** placeholder „Adresse, Ort oder Haltestelle“; the magnifier is greyed out until there are two characters.
+- **Above a place view:** the field is empty („Wohin?“), even after a search. The name appears once, on the panel. Back brings search back with its results.
+- **Web:** fields with a `control` border and 12 px radius where they are not in the bar.
 
 ### Navigation
-Es gibt keine Reiterleiste und kein Menü. Zwischen den Verkehrsmitteln wechselt der Schalter am Daumen. Zurück schließt Schicht für Schicht: Ortsansicht, Suche, Felder, Fahrt, Planung, erst dann die App. Der Pfeil zurück steht immer links in der oberen Leiste.
+There is no tab bar and no menu. The switch under the thumb changes modes. Back closes layer by layer: place view, search, fields, trip, planning, only then the app. The back arrow always sits at the left of the top bar.
 
-### Verbindungszeile und Linienband
-Die Zeile: oben links die Zeiten (18 sp fett), rechts die Dauer (14 sp halbfett); darunter das Linienband und rechts in fester Spalte „pünktlich“ in `live` oder „+12 Min.“ in `warn` (14 sp fett). Darunter bei Bedarf eine Warnung in 13 sp fett: Ausfall in `warn`, gefährdeter Anschluss in `transfer`. Eine ausgefallene Verbindung ist durchgestrichen, ihre Pillen auf 45 % gedämpft. Die Zeile, die der Kartenstreifen zeigt, liegt auf `track`.
+### Connection row and line band
+The row: top left the times (18 sp bold), right the duration (14 sp semibold); below the line band and on the right in a fixed column „pünktlich“ in `live` or „+12 Min.“ in `warn` (14 sp bold). Below, when needed, a 13 sp bold warning: cancellation in `warn`, endangered connection in `transfer`. A cancelled connection is struck through, its pills dimmed to 45 %. The row the map strip shows lies on `track`.
 
-Das Band: jede Fahrt eine Pille in ihrer Linienfarbe mit ihrer Nummer (mindestens 22 dp hoch, innen 8 dp), eine Radstrecke eine Tintenpille „Rad“, ein Fußweg runde Tintenpunkte (2,6 dp). Jedes Stück ist so breit wie sein Anteil an der Zeit, eine Pille nie schmaler als ihre Nummer, ein Fußweg nie schmaler als 10 dp, dazwischen 3 dp. Sobald eine Zeile Live-Daten hat, behalten alle die rechte Spalte, damit alle Bänder an derselben Stelle enden. In der Begleitung sitzt auf demselben Band ein Punkt in Tinte mit weißem Ring (16 dp), wo man gerade ist.
+The band: each ride a pill in its line colour with its number (at least 22 dp tall, 8 dp inside), a bike leg an ink pill „Rad“, a walk round ink dots (2.6 dp). Each piece is as wide as its share of the time, a pill never narrower than its number, a walk never narrower than 10 dp, 3 dp between them. As soon as one row has live data, all keep the right column so every band ends at the same place. In the guidance the same band carries an ink dot with a white ring (16 dp) where you are.
 
-### Gewählte Fahrt
-Unter der Karte ein Kopf in der Farbe der ersten Linie, eckig, innen 16 dp: die Zeiten (24 sp fett), rechts die Dauer (18 sp fett), darunter „Linie · Richtung“ (15 sp halbfett, hochkant höchstens drei Zeilen, in der Spalte zwei) und eine Zeile, die mit dem Einstieg beginnt: „ab … · 1 Umstieg · pünktlich“ (14 sp). Keine Zeile des Kopfes beginnt mit einem Trennpunkt. Ohne Fahrzeug ist der Kopf `banner`. Darunter der Verlauf als senkrechtes Band: links die Zeiten in einer gemessenen Spalte, in der Mitte die Schiene (28 dp breit, Balken 6 dp, Halt mit Radius 6 dp, Umstiegskapsel), rechts Halt, Gleis und Pünktlichkeit, die Linie als dieselbe Pille wie im Band, Zwischenhalte aufklappbar hinter „3 Halte“. Ein knapper Umstieg steht als Bernstein-Abzeichen (Rundung 6 dp). „Begleiten“ steht fest am unteren Rand. Quer und bei großer Schrift scrollt der Kopf mit dem Band.
+### Chosen trip
+Under the map a head in the colour of the first line, square, 16 dp inside: the times (24 sp bold), the duration on the right (18 sp bold), below „line · direction“ (15 sp semibold, at most three lines in portrait, two in the column) and a line that starts with boarding: „ab … · 1 Umstieg · pünktlich“ (14 sp). No line of the head starts with a separator dot. Without a vehicle the head is `banner`. Below it the itinerary as a vertical band: on the left the times in a measured column, in the middle the rail (28 dp wide, 6 dp bar, stop radius 6 dp, transfer capsule), on the right stop, platform and punctuality, the line as the same pill as in the band, intermediate stops expandable behind „3 Halte“. A tight transfer shows as an amber badge (radius 6 dp). „Begleiten“ sits fixed at the bottom. In landscape and at large font sizes the head scrolls with the band.
 
-### Begleitung
-- **Kopf:** eckig über die volle Breite, bis unter die Statusleiste. Zu Fuß und mit dem Rad in `banner` mit einem Symbol (40 dp): die Abbiegung, auf dem Fußweg zur Haltestelle ein gehender Mensch, auf dem Rad das Fahrrad; im Fahrzeug in der Linienfarbe ohne Symbol, denn Farbe und Nummer sagen genug. Groß steht das Eine, das jetzt zählt, darunter in 18 sp, 500 das Wo und Wann, im Fahrzeug mit der Liniennummer als Pille in vertauschten Farben davor. Unter einer sehr hellen Linienfarbe eine Kante in `edge`.
-- **Zeilen:** direkt unter dem Kopf, auf der Fläche, mindestens 40 dp, innen 16 × 8 dp, je mit Haarlinie. Was dann kommt („Dann … nach 200 m“, Abfahrt mit Pille und Pünktlichkeit), im Fahrzeug ein kurzes Band der nächsten Halte bis zum Ausstieg (vergangen gefüllt und auf 55 % gedämpft, Ausstieg fett), vor dem Aussteigen die Umstiegszeile auf `transfer-surface`. Eine Fahrt, die sicher ausfällt oder verpasst ist, steht in ihrer Zeile durchgestrichen und gedämpft, ohne Minuten und ohne Pünktlichkeit; ihr Umstieg steht dann auf der Fläche, nicht mehr in Bernstein.
-- **Probleme:** stehen immer als eigene Zeile unter dem Kopf, nie im Kopf, mit „Neu berechnen“ daneben. Der Kopf sagt weiter, was zu tun ist. Zwei Stufen: Was sicher ist (Fahrt fällt aus, Anschluss verpasst), steht über die volle Breite auf `warn-surface`, Text in `warn`, 16 sp halbfett; der Knopf daneben bleibt auf der Fläche. Was nur absehbar ist (Verspätung am Ziel, knapper Anschluss), steht auf der Fläche in `warn`, 15 sp halbfett.
-- **Fuß:** fest am unteren Rand mit Haarlinie. Über allem das Linienband der ganzen Verbindung mit dem Standort-Punkt, darunter links die Ankunft (28 sp fett) mit „noch 12 Min.“ (14 sp, gedämpft), rechts die runden Knöpfe (Verlauf, Neu berechnen, Ton) und „Beenden“, 8 dp auseinander. Reicht der Platz nicht, brechen die Knöpfe unter die Ankunft um. Solange eine Meldung ihr eigenes „Neu berechnen“ anbietet, lässt der Fuß seines weg: die Handlung steht einmal. Ist eine Fahrt sicher weg, steht statt der Ankunft „Ankunft offen“ (18 sp halbfett, gedämpft, zwei Zeilen), bis eine neue Verbindung übernommen ist, und im Band sind diese Fahrt durchgestrichen und alles danach gedämpft.
-- **Karte:** folgt dem Pfeil, geneigt und in Fahrtrichtung gedreht; der Pfeil sitzt im unteren Drittel zwischen Kopf und Fuß. Nach einer Berührung folgt sie erst wieder über „Zur Position“. Solange geführt wird, ist die Karte still: Ortssymbole erscheinen erst ab Zoom 18, Haltestellen bleiben.
-- **Quer:** Kopf, Zeilen und Fuß in der Spalte. Eine Meldung steht fest unter dem Kopf, außerhalb der Zeilen, die scrollen; nur wenn sie allein höher ist als ihr Platz, scrollt sie in sich. Wird es eng, weicht zuerst das Linienband im Fuß, wenn dadurch die erste Zeile ganz stehen kann, sonst diese Zeile; Ankunft und „Beenden“ bleiben immer. Die Halte im Fahrzeug stehen dort untereinander an der Schiene mit ihren Zeiten; passen nicht alle, fällt zuerst der vergangene Halt weg, dann falten sich die mittleren zu „4 weitere Halte“, damit nächster Halt und Ausstieg sichtbar bleiben. Eine Haltezeile steht ganz zwischen Kopf (bzw. Meldung) und Fuß oder gar nicht: Bei wenig Platz fallen erst die Halte dazwischen, dann der nächste Halt, zuletzt der Ausstieg weg; der Kopf nennt Ausstieg und Zeit ohnehin.
+### Guidance
+- **Head:** square across the full width, up under the status bar. On foot and by bike in `banner` with an icon (40 dp): the turn, on the walk to the stop a walking person, on the bike the bicycle; in a vehicle in the line colour without an icon, because colour and number say enough. Large is the one thing that matters now, below it in 18 sp, 500 the where and when, in a vehicle preceded by the line number as a pill in inverted colours. Under a very light line colour an edge in `edge`.
+- **Rows:** directly under the head, on the surface, at least 40 dp, 16 × 8 dp inside, each with a hairline. What comes next („Dann … nach 200 m“, departure with pill and punctuality), in a vehicle a short band of the next stops up to the exit (past ones filled and dimmed to 55 %, exit bold), before getting off the transfer row on `transfer-surface`. A ride that is certainly cancelled or missed is struck through and dimmed in its row, without minutes and without punctuality; its transfer then sits on the surface, no longer in amber.
+- **Problems:** always a row of their own under the head, never in the head, with „Neu berechnen“ next to it. The head keeps saying what to do. Two levels: what is certain (ride cancelled, connection missed) spans the full width on `warn-surface`, text in `warn`, 16 sp semibold; the button next to it stays on the surface. What is only likely (delay at the destination, tight connection) stands on the surface in `warn`, 15 sp semibold.
+- **Footer:** fixed at the bottom with a hairline. Above everything the line band of the whole connection with the position dot, below on the left the arrival (28 sp bold) with „noch 12 Min.“ (14 sp, muted), on the right the round buttons (itinerary, recalculate, sound) and „Beenden“, 8 dp apart. When space runs out the buttons wrap below the arrival. While a message offers its own „Neu berechnen“, the footer drops its own: the action appears once. When a ride is certainly gone, „Ankunft offen“ (18 sp semibold, muted, two lines) replaces the arrival until a new connection is taken over, and in the band that ride is struck through and everything after it dimmed.
+- **Map:** follows the arrow, tilted and turned to the heading; the arrow sits in the lower third between head and footer. After a touch it follows again only via „Zur Position“. While guiding the map is quiet: place symbols appear only from zoom 18, stops stay.
+- **Landscape:** head, rows and footer in the column. A message sits fixed under the head, outside the scrolling rows; only if it alone is taller than its space does it scroll within itself. When space is tight the line band in the footer gives way first if that lets the first row stand whole, otherwise that row; arrival and „Beenden“ always stay. The stops in a vehicle stand there one under another along the rail with their times; if not all fit, the past stop goes first, then the middle ones fold into „4 weitere Halte“ so the next stop and the exit stay visible. A stop row stands whole between head (or message) and footer or not at all: with little space the stops in between go first, then the next stop, last the exit; the head names exit and time anyway.
 
-### Kartenzeichen
-Strecke: 6 breit, im Fahrzeug in der Linienfarbe, mit dem Rad und dem Auto in Tinte, mit Rand in Flächenfarbe (10 breit) und runden Enden; Fußwege gestrichelt in Tinte (4 breit). Strecke, Halte und Umstiege liegen unter den Namen der Karte, damit ein Name seine Buchstaben über der Linie behält. Start, Ziel und eigener Standort liegen über allem und halten 12 dp um ihre Mitte frei: Ein Ortsname rückt neben den Punkt oder weicht, statt von ihm angeschnitten zu werden. In der Begleitung stehen eine sicher ausgefallene Fahrt und alles danach mit 45 % Deckkraft, wie im Linienband; der Weg davor bleibt voll. Halte einer Fahrt: weißer Punkt mit Ring in der Linienfarbe. Haltestellen: ab Zoom 14 ein kleiner gelber Punkt, ab Zoom 16 das H (22 dp) mit Namen daneben; die in Gehweite schon ab Zoom 14. Je Haltestelle ein H: Masten, die nach ihrem Steig heißen („Hauptbahnhof A1“), stehen unter dem gemeinsamen Namen. Fünf-Minuten-Ring: 1,5 breit in Tinte bei 35 % Deckkraft, beschriftet „5 Min.“. Ungenauer Standort: Fläche in Tinte bei 12 % statt eines scharfen Punkts.
+### Map marks
+Track: 6 wide, in a vehicle in the line colour, by bike and car in ink, with a surface-colour border (10 wide) and round caps; walks dashed in ink (4 wide). Track, stops and transfers lie below the map's labels so a name keeps its letters above the line. Start, destination and your own position lie above everything and keep 12 dp around their centre clear: a place name moves beside the dot or gives way instead of being cut by it. In the guidance a certainly cancelled ride and everything after it are at 45 % opacity, as in the line band; the way before it stays full. Stops of a ride: white dot with a ring in the line colour. Stops: from zoom 14 a small yellow dot, from zoom 16 the H (22 dp) with the name beside it; those within walking distance already from zoom 14. One H per stop: poles named after their bay („Hauptbahnhof A1“) stand under the shared name. Five-minute ring: 1.5 wide in ink at 35 % opacity, labelled „5 Min.“. Imprecise position: an ink area at 12 % instead of a sharp dot.
 
-### Website und Android Auto
-- **Website:** dieselbe Palette als `var(--…)`, dieselbe Schrift vom eigenen Ursprung, derselbe Kartenstil, dieselben Bauteile (Schalter, Zeile, Band, Kopf der Fahrt, senkrechtes Band mit Kapsel). Rundungen sind 12 px für Felder und Kästen und ganz rund für Knöpfe und Pillen. Die Website führt nicht, also gibt es dort keinen Kopf und keinen Fuß der Begleitung.
-- **Android Auto:** derselbe Kartenstil und dieselbe Palette. Strecke 8 breit mit Rand 12, Ziel als Punkt in Tinte, das Auto als Punkt oder als Pfeil, um die Hälfte größer als auf dem Handy. Haltestellen sind ausgeblendet und Ortssymbole erscheinen erst ab Zoom 18 (dieselbe Schwelle wie in der Begleitung auf dem Handy), damit Straße und Route allein sprechen.
+### Website and Android Auto
+- **Website:** the same palette as `var(--…)`, the same font from our own origin, the same map style, the same components (switch, row, band, trip head, vertical band with capsule). Radii are 12 px for fields and boxes and fully round for buttons and pills. The website does not guide, so there is no guidance head or footer there.
+- **Android Auto:** the same map style and palette. Track 8 wide with a 12 border, destination as an ink dot, the car as a dot or an arrow, half again as large as on the phone. Stops are hidden and place symbols appear only from zoom 18 (the same threshold as in the guidance on the phone), so road and route speak alone.
 
 ## Do's and Don'ts
 
 ### Do:
-- **Do** Farbe allein dem geben, was fährt, und sie überall gleich zeigen: Band, Schiene, Strecke, Kopf.
-- **Do** Farben nur über die Palette benutzen und jede Fläche hell und dunkel prüfen.
-- **Do** Flächen mit Ton und Haarlinie trennen: `line` zwischen Zeilen, `edge` um eine Fläche auf der Karte, `control` um alles, was man antippt.
-- **Do** einer sehr hellen oder sehr dunklen Linienfarbe die feine Kante geben und ihre Schrift nach dem besseren Kontrast wählen.
-- **Do** neue Inhalte als Zeile, als Zone neben der Karte oder quer in der Spalte unterbringen.
-- **Do** je Fläche genau einen gefüllten Knopf in Tinte vorsehen, fest am unteren Rand.
-- **Do** Probleme in der Begleitung als eigene Zeile unter den Kopf setzen, mit der einen Handlung daneben.
-- **Do** Liniennummern in Barlow Semi Condensed Bold setzen und alle Ziffern als Tabellenziffern.
-- **Do** feste Spalten in der eigenen Schrift messen und Platzhalter in voller Zeilenhöhe halten, damit nichts springt und bis Schriftgröße 1,3 nichts abgeschnitten wird.
-- **Do** quer jede Zeile ganz zeigen oder gar nicht, und Kopf und Fuß der Begleitung immer ganz.
-- **Do** was nicht mehr fährt durchstreichen und auf 45 % dämpfen, in Band, Zeile und Karte gleich.
-- **Do** den Leerraum vor einem Trennpunkt und in „Gleis 2“ oder „in 6 Min.“ geschützt setzen.
-- **Do** neue Symbole als Linie auf dem 24er-Raster mit 2 Einheiten Strichstärke und runden Enden in `Glyphs.kt` zeichnen.
+- **Do** give colour only to what runs, and show it the same everywhere: band, rail, track, head.
+- **Do** use colours only through the palette and check every surface in light and dark.
+- **Do** separate surfaces with tone and hairline: `line` between rows, `edge` around a surface on the map, `control` around everything you tap.
+- **Do** give a very light or very dark line colour the fine edge and choose its text by the better contrast.
+- **Do** place new content as a row, as a zone next to the map, or in the column in landscape.
+- **Do** plan exactly one filled ink button per surface, fixed at the bottom edge.
+- **Do** put problems in the guidance in their own row under the head, with the one action next to them.
+- **Do** set line numbers in Barlow Semi Condensed Bold and all figures as tabular figures.
+- **Do** measure fixed columns in the actual font and keep placeholders at full row height, so nothing jumps and nothing is clipped up to font scale 1.3.
+- **Do** show every row whole or not at all in landscape, and the guidance head and footer always whole.
+- **Do** strike through and dim to 45 % whatever no longer runs, the same in band, row and map.
+- **Do** use a non-breaking space before a separator dot and in „Gleis 2“ or „in 6 Min.“.
+- **Do** draw new icons as lines on the 24 grid with a 2-unit stroke and round caps in `Glyphs.kt`.
 
 ### Don't:
-- **Don't** eine Markenfarbe oder einen bunten Akzent für Knöpfe, Links oder Überschriften einführen.
-- **Don't** Schatten, Farbverläufe als Fläche oder Unschärfe verwenden.
-- **Don't** Rot, Bernstein oder Pünktlich-Grün auf eine Linienfarbe setzen oder für etwas anderes als ihren Zustand benutzen. „Beenden“ ist nicht rot.
-- **Don't** eine Störung in den Kopf der Begleitung schreiben oder eine Ankunftszeit zeigen, die es nicht mehr gibt.
-- **Don't** Listen als Karten mit Rundung und Rand bauen.
-- **Don't** die Karte mit einer Fläche verdecken oder die Antwort in einer Leiste verstecken, die erst hochgezogen werden muss.
-- **Don't** Ortssymbole oder Kartenflächen bunt machen: Die Karte bleibt nahe einem Grau.
-- **Don't** Schriften, Symbole, Bilder oder Stile von fremden Servern laden; im Web auch keine Inline-Skripte und Inline-Styles.
+- **Don't** introduce a brand colour or a colourful accent for buttons, links or headings.
+- **Don't** use shadows, gradients as surfaces or blur.
+- **Don't** put red, amber or on-time green on a line colour or use them for anything other than their state. „Beenden“ is not red.
+- **Don't** write a disruption into the guidance head or show an arrival time that no longer exists.
+- **Don't** build lists as cards with radius and border.
+- **Don't** cover the map with a surface or hide the answer in a sheet that has to be pulled up first.
+- **Don't** make place symbols or map areas colourful: the map stays close to grey.
+- **Don't** load fonts, icons, images or styles from third-party servers; on the web also no inline scripts and inline styles.

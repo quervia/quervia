@@ -943,7 +943,10 @@ private const val RIDE_STOPS = "ride-stops"
 private const val TRANSFERS = "transfers"
 private const val WALK_RING_LABEL = "walk-ring-label"
 
-/** Which side of its point the ring's label stands on: "top" hangs it below the ring's top, "right" puts it left of its side. */
+/**
+ * Which edge of the ring's label sits on its point: "top" at the ring's northern point, so the label hangs inside below it; "right"
+ * at its eastern point, so the label stands inside to the left of it.
+ */
 private const val RING_LABEL_ANCHOR = "anchor"
 private const val WALK_RING_TEXT = "5 Min. zu Fuß"
 
@@ -1064,7 +1067,8 @@ private fun tappedPlace(map: MapLibreMap, tap: LatLng, density: Float): TappedPl
     val reach = TAP_REACH_DP * density
     val area = RectF(screen.x - reach, screen.y - reach, screen.x + reach, screen.y + reach)
     // Stops first, as they lie above the other places; asked apart, so a hit there is known to be a stop.
-    return listOf(STOP_LAYERS to true, PLACE_LAYERS.filter { it !in STOP_LAYERS } to false).firstNotNullOfOrNull { (ids, stop) ->
+    val (stops, places) = PLACE_LAYERS.partition { it in STOP_LAYERS }
+    return listOf(stops to true, places to false).firstNotNullOfOrNull { (ids, stop) ->
         val layers = ids.filter { map.style?.getLayer(it) != null }.takeIf { it.isNotEmpty() } ?: return@firstNotNullOfOrNull null
         layers.flatMap { map.queryRenderedFeatures(area, it) }.firstNotNullOfOrNull { feature ->
             val name = listOf("name", "name:de", "name:latin").firstNotNullOfOrNull { key ->

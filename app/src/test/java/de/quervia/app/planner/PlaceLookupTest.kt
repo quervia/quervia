@@ -110,6 +110,42 @@ internal class PlaceLookupTest : PlannerTestBase() {
         assertEquals(2, service.asked.size)
     }
 
+    @Test fun `a stop keeps the point it was tapped at, where the search knows it a platform away`() = runTest(dispatcher) {
+        val state = MutableStateFlow(PlannerState())
+        val shifted = MapPoint(end.latitude + 0.0004, end.longitude)
+        val service = object : FakeService() {
+            override suspend fun place(name: String, point: MapPoint) = Place(name, null, "Straßenbahnhaltestelle", shifted)
+        }
+        val search = PlaceSearch(state, { service }, this, {}) {}
+        val helper = PlaceLookup(state, { service }, this, search) { _, _ -> }
+        helper.showMapPlace("Barbarossaplatz", end, stop = true)
+        advanceUntilIdle()
+        assertEquals(end, state.value.placeView?.place?.point)
+        assertEquals("Straßenbahnhaltestelle", state.value.placeView?.place?.kind)
+    }
+
+    @Test fun `the departures of a stop tapped first do not land on the stop tapped after it`() = runTest(dispatcher) {
+        val state = MutableStateFlow(PlannerState())
+        val other = MapPoint(50.95, 6.97)
+        val service = object : FakeService() {
+            override suspend fun place(name: String, point: MapPoint): Place? = null
+
+            override suspend fun departures(stop: StopRef, limit: Int, time: java.time.ZonedDateTime?): StopDepartures {
+                if ((stop as StopRef.Named).name == "Barbarossaplatz") delay(1_000)
+                return board.copy(name = stop.name)
+            }
+        }
+        val search = PlaceSearch(state, { service }, this, {}) {}
+        val helper = PlaceLookup(state, { service }, this, search) { _, _ -> }
+        helper.showMapPlace("Barbarossaplatz", end, stop = true)
+        helper.loadDepartures()
+        helper.showMapPlace("Ebertplatz", other, stop = true)
+        helper.loadDepartures()
+        advanceUntilIdle()
+        assertEquals("Ebertplatz", state.value.placeView?.place?.name)
+        assertEquals("Ebertplatz", (state.value.placeView?.board as StopBoard.Shown).departures.name)
+    }
+
     @Test fun `an answer for a stop closed meanwhile is dropped`() = runTest(dispatcher) {
         val state = MutableStateFlow(PlannerState())
         val service = BoardService()

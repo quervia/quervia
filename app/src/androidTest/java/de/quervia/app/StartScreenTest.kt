@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.PatternMatcher
+import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsNode
@@ -39,6 +40,7 @@ import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.endpointHint
 import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.place.STOP_RELOAD_MILLIS
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.Departure
 import de.quervia.app.transit.PlanningZone
@@ -81,6 +83,7 @@ class StartScreenTest {
     @After fun reset() {
         application.testService = null
         application.testClock = null
+        application.stopReloadMillis = STOP_RELOAD_MILLIS
     }
 
     private fun assertSearchOnly(saved: Boolean) {
@@ -393,7 +396,30 @@ class StartScreenTest {
         }
     }
 
-    @Test fun theDeparturesAreAskedAgainInFrontNotInTheBackgroundAndAFailureKeepsTheLines() {
+    @Test fun theDeparturesAreAskedAgainInFrontButNotInTheBackground() {
+        application.testClock = { now }
+        application.testService = service
+        // Every 400 ms instead of every minute, so the test sees the reloads come and stop.
+        application.stopReloadMillis = RELOAD_IN_TEST
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            tapStop(scenario)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
+            compose.waitUntil(5_000) { asked.size >= 3 }
+            scenario.moveToState(Lifecycle.State.CREATED)
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            val inBackground = asked.size
+            // The absence of requests over several intervals is what is checked, so that time has to pass.
+            SystemClock.sleep(RELOAD_IN_TEST * 4)
+            assertEquals("im Hintergrund gefragt", inBackground, asked.size)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            compose.waitUntil(5_000) { asked.size > inBackground }
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun aFailedReloadKeepsTheLinesAndOffersToTryAgain() {
         application.testClock = { now }
         application.testService = service
         val scenario = ActivityScenario.launch(MainActivity::class.java)
@@ -402,9 +428,8 @@ class StartScreenTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
             assertEquals(1, asked.size)
             failing.set(true)
+            // Coming back to the front asks again, well before the next minute.
             scenario.moveToState(Lifecycle.State.CREATED)
-            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
-            assertEquals(1, asked.size)
             scenario.moveToState(Lifecycle.State.RESUMED)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departuresFailed").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(2, asked.size)
@@ -436,3 +461,5 @@ class StartScreenTest {
         compose.onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }
     }
 }
+
+private const val RELOAD_IN_TEST = 400L

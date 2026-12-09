@@ -5,7 +5,7 @@ description: Verifies a change to Quervia with evidence, using verify.sh, the An
 
 # Verify a change to Quervia
 
-Goal: the maintainer reviews evidence instead of diffs. The end report says what was checked, with what result, and what was not.
+Goal: the maintainer reviews evidence instead of diffs.
 
 ## 1. Find the affected flows
 
@@ -15,7 +15,7 @@ Goal: the maintainer reviews evidence instead of diffs. The end report says what
 
 ## 2. verify.sh
 
-- While iterating `.claude/verify-fast.sh` (changed files only, never replaces the full run); before the commit `.claude/verify.sh`: no FAIL.
+- `.claude/verify-fast.sh` while iterating; `.claude/verify.sh` without FAIL before the commit.
 - Cloud sessions run Android unit tests, lint and build where the environment has the Android SDK; without it `android` is SKIP and has to run on a device-test machine, otherwise it is not verified. Never device tests in the cloud (no KVM).
 - WARN on `pruefungen-unveraendert`: the diff changes checks or weakens tests. Explain every message in the PR.
 - One run per checkout (`.claude/verify-out/verify.lock`); a second one waits. Exit 75 means "nothing checked": repeat once the other run is done.
@@ -69,4 +69,3 @@ Always with these three parts:
 2. **Not verified:** every SKIP line and every flow without a run, with the reason.
 3. **Reliability:** which entries of `.claude/reliability.md` applied and how they were checked.
 
-A check still failing after 3 fix attempts: stop and report with an excerpt of the log.

@@ -482,6 +482,19 @@ keep_reports() {
 
 # Counts from the JUnit XML, so "green" also says how many tests ran and how many were skipped.
 suite_attr() { local v; v=$(sed -n "s/.*<testsuite[^>]* $1=\"\([0-9]*\)\".*/\1/p" "$2" | head -n 1); echo "${v:-0}"; }
+# Each failed test with the start of its message: CI keeps no reports, and the tail of the Gradle log names only some.
+list_failures() {
+  find "$1" -name 'TEST-*.xml' -print0 2>/dev/null | xargs -0 python3 -c '
+import sys, xml.etree.ElementTree as ET
+for path in sys.argv[1:]:
+    for case in ET.parse(path).iter("testcase"):
+        for bad in list(case.findall("failure")) + list(case.findall("error")):
+            text = (bad.text or bad.get("message") or "").strip().splitlines()
+            print("  x %s.%s" % (case.get("classname", "").split(".")[-1], case.get("name")))
+            for line in text[:8]:
+                print("      " + line)
+'
+}
 summarize_instrumented() {
   local t=0 f=0 s=0 x serial
   # AGP names the files after the device, e.g. "TEST-Medium_Phone_API_35(AVD) - 15-_app-.xml".
@@ -494,6 +507,7 @@ summarize_instrumented() {
     record FAIL "$1" "keine Testergebnisse gefunden (app/build/outputs/androidTest-results/connected)"
     return
   fi
+  [ "$f" -gt 0 ] && list_failures app/build/outputs/androidTest-results/connected
   serial=$(sed -n 's/^emulator-lock: Gerät \(emulator-[0-9]*\).*/\1/p' "$OUT/$1.log" | head -n 1)
   echo "$1: $t Tests, $f fehlgeschlagen, $s übersprungen${serial:+ auf $serial}" >> "$OUT/$1.log"
   RESULTS="$RESULTS""INFO|$1|$t Tests, $f fehlgeschlagen, $s übersprungen${serial:+ auf $serial} (Berichte: app/build/reports/androidTests/connected)

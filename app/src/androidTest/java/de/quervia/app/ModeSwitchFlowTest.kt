@@ -339,13 +339,11 @@ class ModeSwitchFlowTest {
             }
             compose.onNodeWithTag("connection").performScrollTo().assertIsDisplayed()
             // The way to the destination's place view is no band that takes the map's height: in the column it is the "i" in
-            // the header, which stands fixed above the list and the panel.
-            compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertContentDescriptionEquals("Ort ansehen")
-            assertWithinVertically("routeBar", "destinationPlace")
+            // the header (at large type in its "⋮"), which stands fixed above the list and the panel.
+            assertTheWayToThePlace(compose.headerHasMenu())
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
-            compose.onNodeWithTag("destinationPlace").assertIsDisplayed()
-            assertWithinVertically("routeBar", "destinationPlace")
+            assertTheWayToThePlace(compose.headerHasMenu())
         } finally {
             scenario.closeUpright()
         }
@@ -408,12 +406,14 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertColumnBesideTheMap(scenario)
-            for (tag in listOf("routeBar", "destinationPlace", "routeDuration", "startNavigation", "modeSwitch")) {
+            // At large type the way to the place is in the header's "⋮".
+            val placeWay = if (compose.headerHasMenu()) "headerMore" else "destinationPlace"
+            for (tag in listOf("routeBar", placeWay, "routeDuration", "startNavigation", "modeSwitch")) {
                 // Header (with the way to the place), "Begleiten" and switch stand fixed; what lies between scrolls in the panel.
                 (
                     if (tag in listOf(
                             "routeBar",
-                            "destinationPlace",
+                            placeWay,
                             "startNavigation",
                             "modeSwitch"
                         )
@@ -462,7 +462,7 @@ class ModeSwitchFlowTest {
 
             // The place view: the sheet becomes the column, "Zurück zur Route" and the star fixed at its foot.
             compose.onNodeWithTag("closeConnection").performClick()
-            compose.onNodeWithTag("destinationPlace").performClick()
+            compose.headerEntry("destinationPlace").performClick()
             compose.onNodeWithTag("placeView").assertIsDisplayed()
             compose.assertColumnBesideTheMap(scenario)
             assertWithin("planColumn", "placeView")

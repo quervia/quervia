@@ -320,7 +320,7 @@ class StartScreenTest {
             compose.onNodeWithTag("closeSearch").performClick()
 
             chooseZoo()
-            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("aboutFromNotes").performScrollTo().performClick()
             compose.onNodeWithTag("aboutScreen").assertIsDisplayed()
             compose.onNodeWithTag("closeAbout").performClick()
@@ -340,7 +340,7 @@ class StartScreenTest {
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             chooseZoo()
-            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("endpointSettings").performScrollTo().performClick()
             compose.onNodeWithText("Eigener Dienstendpunkt").assertIsDisplayed()
             val hint = compose.onNodeWithTag("endpointHint")

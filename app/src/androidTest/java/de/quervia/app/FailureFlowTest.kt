@@ -192,8 +192,8 @@ class FailureFlowTest {
 
             compose.onNodeWithTag("changeTime").assertIsDisplayed().performClick()
             compose.onNodeWithTag("timeDialog").assertExists()
-            compose.onNodeWithTag("timeDepart").performClick()
-            compose.onNodeWithTag("dayTomorrow").performClick()
+            compose.onNodeWithTag("timeDepart").performScrollTo().performClick()
+            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
             compose.onNodeWithTag("confirmTime").performClick()
             waitFor("connection")
             compose.onNodeWithTag("routeError").assertDoesNotExist()

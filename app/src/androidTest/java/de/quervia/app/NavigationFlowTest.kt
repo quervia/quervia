@@ -805,10 +805,20 @@ class NavigationFlowTest {
     }
 }
 
-/** The first two steps from the start, the second one 500 m on: only in the column across, upright they are left out. */
+/**
+ * The first two steps from the start, the second one 500 m on: only in the column across at the usual font; upright and with
+ * large type they are left out. Turned upright first, since the suite may run across.
+ */
 private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnlyAcross(scenario: ActivityScenario<MainActivity>) {
+    turnTo(scenario, across = false)
     onNodeWithTag("firstSteps").assertDoesNotExist()
     turnTo(scenario, across = true)
+    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale > de.quervia.app.planner.LARGE_TYPE) {
+        onNodeWithTag("startNavigation").assertIsDisplayed()
+        onNodeWithTag("firstSteps").assertDoesNotExist()
+        turnTo(scenario, across = false)
+        return
+    }
     waitUntil(5_000) { onAllNodesWithTag("firstSteps").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("firstSteps").performScrollTo().assertIsDisplayed()
     onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
@@ -889,4 +899,26 @@ private fun awaitConfiguration(what: String, arrived: (String) -> Boolean) {
         check(SystemClock.uptimeMillis() < deadline) { "$what kam im System nicht an: ${globalConfiguration()}" }
         SystemClock.sleep(100)
     }
+}
+
+/** Whether the route's header keeps the "i", the star and "Nur Nahverkehr" in "⋮": in the column beside the map at large type. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerHasMenu(): Boolean =
+    onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()
+
+/** [tag] in the route's header: beside the destination, or as an entry of "⋮", which this then opens. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerEntry(tag: String): SemanticsNodeInteraction {
+    if (headerHasMenu() && onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()) onNodeWithTag("headerMore").performClick()
+    return onNodeWithTag(tag)
+}
+
+/**
+ * Checks that the star says [label] ("Ziel merken" or "Favorit entfernen"): its content description beside the destination, or
+ * the text of its entry in "⋮", which is closed again after.
+ */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFavoriteSays(label: String) {
+    val inMenu = headerHasMenu()
+    headerEntry("toggleFavorite").assertIsDisplayed()
+        .assert(if (inMenu) hasText(label, substring = true) else hasContentDescription(label, substring = true))
+    if (inMenu) androidx.test.espresso.Espresso.pressBack()
+    onNodeWithTag("toggleFavorite").let { if (inMenu) it.assertDoesNotExist() else it.assertIsDisplayed() }
 }

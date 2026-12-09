@@ -58,6 +58,10 @@ internal fun assertLayoutWhole(activity: Activity) {
 internal fun layoutFaults(activity: Activity): List<String> {
     val decor = activity.window.decorView
     if (decor.width == 0 || decor.height == 0) return emptyList()
+    // Closed across, the activity may pause after the display has turned back to the upright launcher: its window is upright
+    // already, its layout still the one for its last configuration, which a closing or recreated activity never gets to redo.
+    // That screen is never shown.
+    if ((decor.width > decor.height) != activity.resources.configuration.isLandscape()) return emptyList()
     val bars = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.tappableElement())
     val free = Rect(
         bars?.left?.toFloat() ?: 0f,
@@ -180,3 +184,5 @@ private fun describe(layout: TextLayoutResult) =
 
 /** A line may end after a space (but not a no-break space), a line break or a hyphen, dash or slash; elsewhere a word was broken. */
 private fun breaksAfter(char: Char) = (char.isWhitespace() && char != '\u00A0' && char != '\u202F') || char in "-/–\u00AD"
+
+private fun android.content.res.Configuration.isLandscape() = orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE

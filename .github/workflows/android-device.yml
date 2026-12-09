@@ -76,4 +76,5 @@ jobs:
           disable-animations: true
           # The emulator runner runs each script line in a shell of its own, so the live log is followed on the same line:
           # verify.sh writes the Gradle run only to its log, and a run cut off by the job's time limit would show nothing.
-          script: (tail -n +1 -F .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }}
+          # --pid ends tail with that line's shell; otherwise it holds the step's output open and the step never ends.
+          script: (tail -n +1 -F --pid=$$ .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }}

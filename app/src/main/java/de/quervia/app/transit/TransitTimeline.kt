@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.quervia.app.guidance.LegTimes
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.distanceLabel
@@ -406,7 +407,8 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
-                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append(" · $text") } }
+                // The dot never begins a line and "4 Min. später" never breaks within; the line breaks after the dot or in the stop's name.
+                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$NBSP· ${text.replace(' ', NBSP)}") } }
             },
             style = StopStyle,
             color = colors.text

@@ -332,7 +332,7 @@ class TransitGuidanceFlowTest {
             marker().assertIsDisplayed()
             // Live times from the guidance, not the planned ones: the tram leaves a minute late.
             compose.onAllNodes(
-                hasTestTag("stopTime") and hasText("08:04 ab Zollstockgürtel · Gleis 1 · +1 Min.", substring = true),
+                hasTestTag("stopTime") and hasText("08:04 ab Zollstockgürtel · Gleis 1 · 1 Min. später", substring = true),
                 useUnmergedTree = true
             )
                 .assertCountEquals(1)

@@ -51,6 +51,8 @@ private val BAND_GAP = 3.dp
 /** A walk is at least a few dots wide, so even a short one reads as walking. */
 private val WALK_MIN = 10.dp
 
+private val PunctualitySamples = listOf("pünktlich", "88 Min. später", "88 Min. früher")
+
 private val PunctualityStyle = Quervia.type.bodySmall.copy(fontWeight = FontWeight.Bold)
 
 /**
@@ -63,7 +65,7 @@ private fun punctualityWidth(): Dp {
     val style = LocalTextStyle.current.merge(PunctualityStyle)
     val density = LocalDensity.current
     return remember(measurer, style, density) {
-        with(density) { listOf("pünktlich", "88 Min. später", "88 Min. früher").maxOf { measurer.measure(it, style).size.width }.toDp() + 2.dp }
+        with(density) { PunctualitySamples.maxOf { measurer.measure(it, style).size.width }.toDp() + 2.dp }
     }
 }
 

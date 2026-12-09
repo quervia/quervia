@@ -45,7 +45,6 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
-import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl

@@ -65,6 +65,9 @@ jobs:
       - run: ./gradlew --console=plain assembleDebug assembleDebugAndroidTest
       # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi.
       - uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # Ends a hung run with the name of its test, before the job's own limit ends it without a trace.
+          VERIFY_VARIANT_LIMIT: '3000'
         with:
           api-level: 35
           target: google_apis

@@ -1,8 +1,11 @@
 package de.quervia.app
 
 import android.graphics.RectF
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -342,11 +345,6 @@ class TransitFlowTest {
             chooseEndpointsAndSwitchToTransit()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("bikeAndRidePending").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Bahn wird gesucht …")
-            // Measured whole, not cut to what the list shows: across the low column shows fewer rows at once.
-            fun whole(node: androidx.compose.ui.semantics.SemanticsNode) = androidx.compose.ui.geometry.Rect(
-                node.positionInRoot,
-                androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat())
-            )
             val rows = { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map(::whole) }
             val before = rows()
             assertEquals(3, before.size)
@@ -369,14 +367,41 @@ class TransitFlowTest {
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
-            // Upright all four rows fit without scrolling. Across, the column beside the map is as low as the screen and
-            // shows what upright stands below the map, scrolling.
-            if (compose.besideColumn() == null) {
-                val list = compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot
-                assertTrue("vierte Zeile endet bei ${after[3].bottom}, Liste bei ${list.bottom}", after[3].bottom <= list.bottom)
-            }
+            assertRowsWholeAtFontScale(scenario, after)
         } finally {
             scenario.close()
+        }
+    }
+
+    /** A node measured whole, not cut to what the list shows: across the low column shows fewer rows at once. */
+    private fun whole(node: SemanticsNode) = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+
+    /**
+     * Upright at the default font all four rows fit without scrolling. At larger fonts the first rows stand whole (three up to
+     * font 1.3, two beyond) and the next may be cut; across the column is as low as the screen. Wherever a row may be cut, the
+     * last one scrolls whole into view.
+     */
+    private fun assertRowsWholeAtFontScale(scenario: ActivityScenario<MainActivity>, rows: List<Rect>) {
+        var fontScale = 1f
+        scenario.onActivity { fontScale = it.resources.configuration.fontScale }
+        val list = { compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot }
+        val wholeUpright = when {
+            compose.besideColumn() != null -> 0
+            fontScale <= 1f -> 4
+            fontScale <= 1.3f -> 3
+            else -> 2
+        }
+        val bottom = list().bottom
+        rows.take(wholeUpright).forEachIndexed { index, row ->
+            assertTrue("Zeile ${index + 1} endet bei ${row.bottom}, Liste bei $bottom", row.bottom <= bottom)
+        }
+        if (wholeUpright < rows.size) {
+            val last = compose.onAllNodesWithTag("connection")[rows.size - 1]
+            last.performScrollTo()
+            compose.waitForIdle()
+            val shown = whole(last.fetchSemanticsNode())
+            val shownIn = list()
+            assertTrue("letzte Zeile $shown ganz in der Liste $shownIn", shown.top >= shownIn.top && shown.bottom <= shownIn.bottom)
         }
     }
 
@@ -770,10 +795,10 @@ class TransitFlowTest {
     private fun assertRouteNamesWhole(
         scenario: ActivityScenario<MainActivity>,
         shown: org.maplibre.android.maps.MapLibreMap,
-        mapBounds: androidx.compose.ui.geometry.Rect,
-        inset: androidx.compose.ui.geometry.Rect
+        mapBounds: Rect,
+        inset: Rect
     ) {
-        val card = androidx.compose.ui.geometry.Rect(
+        val card = Rect(
             inset.left - mapBounds.left,
             inset.top - mapBounds.top,
             inset.right - mapBounds.left,

@@ -19,6 +19,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.TRANSIT_PREFERENCES
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.map.WALK_ROUTE
 import de.quervia.app.planner.Endpoint
@@ -277,7 +278,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripView").assertIsDisplayed()
             // The head carries the trip's band, the cycled stretch before the ride.
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
-            compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals("Rad 8 Min. · 3,2 km zu Bonn UN Campus · Gleis 1")
+            compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals(CYCLED_TO_THE_STOP)
             compose.onNodeWithTag("bicycleParking", useUnmergedTree = true).assertTextEquals("Rad an der Haltestelle abstellen")
             assertTrue(
                 "Radabschnitt in Tinte",
@@ -311,7 +312,7 @@ class TransitFlowTest {
     }
 
     /**
-     * Three connections and Bike & Ride fit on one screen as rows; while Bike & Ride is asked a quiet row as high as a connection
+     * Three connections and Bike & Ride fit on one screen as rows; while Bike & Ride is asked a quiet row as high as its answer
      * holds its place, and its answer moves none of the rows above. The bands follow the durations: RB 26 (30 min) is wider than
      * tram 18 (9 min).
      */
@@ -350,7 +351,9 @@ class TransitFlowTest {
             val before = rows()
             assertEquals(3, before.size)
             val pending = whole(compose.onNodeWithTag("bikeAndRidePending").fetchSemanticsNode())
-            assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
+            // Upright every head here fits one line. In the narrow column across, "62 Min. · mit dem Rad" leaves no room for
+            // "Los in 3 Min." beside it: that head takes two lines, and so does the placeholder's, unlike the rows above.
+            if (compose.besideColumn() == null) assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
             val band = { line: String ->
                 compose.onAllNodes(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)), useUnmergedTree = true)[0]
                     .fetchSemanticsNode().size.width.toFloat()
@@ -364,7 +367,7 @@ class TransitFlowTest {
             assertEquals(4, after.size)
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
-            after[3].let { assertEquals(pending.height, it.height, 2f) }
+            assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. · mit dem Rad", substring = true)
             // Upright all four rows fit without scrolling. Across, the column beside the map is as low as the screen and
             // shows what upright stands below the map, scrolling.
@@ -424,7 +427,10 @@ class TransitFlowTest {
                 .assertTextContains("60 Min. · mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
-            compose.onNodeWithText("Fußweg 2 Min. · 300 m zur Leihradstation UN Campus Nord", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText(
+                "Fußweg 2${NBSP}Min. · 300${NBSP}m zur Leihradstation UN Campus Nord",
+                useUnmergedTree = true
+            ).assertIsDisplayed()
             compose.onNodeWithTag(
                 "rentalWhere",
                 useUnmergedTree = true
@@ -1260,3 +1266,6 @@ internal fun ComposeTestRule.transitTimeInView(): SemanticsNodeInteraction {
     onNodeWithTag("transitHeaderLine").performScrollTo()
     return onNodeWithTag("transitTime").performScrollTo()
 }
+
+/** The cycled stretch of the Bike & Ride trip: numbers kept with their units. */
+private const val CYCLED_TO_THE_STOP = "Rad 8${NBSP}Min. · 3,2${NBSP}km zu Bonn UN Campus · Gleis 1"

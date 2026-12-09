@@ -301,10 +301,13 @@ internal fun TransitConnection.endangeredConnection(): TransitLeg? {
     return null
 }
 
+internal const val BIKE_WAY = "mit dem Rad"
+internal const val RENTAL_WAY = "mit Leihrad"
+
 /** What follows the duration in a connection row: how it is travelled when that is not plain bus and train with a transfer. */
 internal fun TransitConnection.wayNote(): String? = when {
-    rented -> "mit Leihrad"
-    legs.any { it.cycling } -> "mit dem Rad"
+    rented -> RENTAL_WAY
+    legs.any { it.cycling } -> BIKE_WAY
     rides.isEmpty() -> "zu Fuß"
     rides.size == 1 -> "direkt"
     else -> null

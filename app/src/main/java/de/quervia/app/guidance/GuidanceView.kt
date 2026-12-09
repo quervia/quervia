@@ -87,22 +87,16 @@ internal sealed interface GuidanceMessage {
     /** A break and nothing found to replace it: [failure] says so, with "Erneut suchen" and "Beenden". */
     data class Stranded(val failure: String) : GuidanceMessage
 
-    /** The connection arrives [seconds] later than planned at the destination; "Neu berechnen" beside it. */
+    /** The connection arrives [seconds] later than planned at the destination; "Andere Verbindungen" beside it. */
     data class Delay(val seconds: Long) : GuidanceMessage
 
     /**
      * A connection that no longer works, or the new search for the rest of the way: [headline] what went wrong, none for a break,
-     * which stands in the head; [certain] for a ride gone or missed, [alarm] in the colour of a warning. [offerReplan] while
+     * which stands in the head; [certain] for a ride gone or missed. [offerReplan] while
      * nothing was searched yet; then [searching], or a [failure] with its two ways on. What a search found is an [Offer].
      */
-    data class Replan(
-        val headline: String?,
-        val certain: Boolean,
-        val alarm: Boolean,
-        val offerReplan: Boolean,
-        val searching: Boolean,
-        val failure: String?
-    ) : GuidanceMessage {
+    data class Replan(val headline: String?, val certain: Boolean, val offerReplan: Boolean, val searching: Boolean, val failure: String?) :
+        GuidanceMessage {
         /** Nothing found: a cross closes the message at its top right. */
         val closable get() = failure != null && !searching
     }
@@ -125,7 +119,7 @@ internal data class GuidanceFoot(
     /** "Andere Verbindungen" in the steps of a connection on its way. */
     val replan: Boolean,
     val replanEnabled: Boolean,
-    /** "Fertig" at the destination, else "Beenden". */
+    /** [DONE] at the destination, else [FINISH]. */
     val finish: String,
     /** The arrival is that of an offer not taken yet: muted, and [remaining] names it ("mit Linie 3 · statt 10:54"). */
     val offered: Boolean = false
@@ -160,7 +154,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
             remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,
-            finish = if (arrived) "Fertig" else "Beenden"
+            finish = if (arrived) DONE else FINISH
         ),
         notification = notification(navigation, at),
         chip = statusChip(navigation, now)
@@ -307,3 +301,7 @@ private fun warnings(navigation: Navigation, muted: Boolean): List<String> {
         navigation.speechProblem.takeIf { !muted }
     )
 }
+
+/** The word of the foot's first control while guiding, and once arrived. */
+internal const val FINISH = "Beenden"
+internal const val DONE = "Fertig"

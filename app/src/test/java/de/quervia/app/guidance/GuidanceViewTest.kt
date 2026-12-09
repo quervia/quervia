@@ -154,7 +154,6 @@ class GuidanceViewTest {
         val message = gone.message as GuidanceMessage.Replan
         assertNull(message.headline)
         assertTrue(message.certain)
-        assertTrue(message.alarm)
         assertTrue(message.offerReplan)
         assertNull(gone.chip)
         assertEquals("Tram 12 fällt aus" to "Ankunft ca. 17:49 · Slabystr.", gone.notification)
@@ -187,7 +186,6 @@ class GuidanceViewTest {
         val shown = searching.message as GuidanceMessage.Replan
         assertEquals("Neue Verbindungen ab Ebertplatz", shown.headline)
         assertTrue(shown.searching)
-        assertFalse(shown.alarm)
         assertFalse(shown.offerReplan)
         assertFalse(searching.foot.replanEnabled)
 

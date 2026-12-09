@@ -481,7 +481,9 @@ internal class NavigationSession(
                     latest.transit?.arrival ?: previous.arrival,
                     previous.rides.mapNotNull { it.trip }.toSet()
                 )
-                val spoken = listOfNotNull(problem.text, offerSpoken(options.first(), replaced.trips, Instant.ofEpochMilli(clock())))
+                val riding = start.ride?.let { previous.legs[it].trip }
+                val spoken =
+                    listOfNotNull(problem.text, offerSpoken(options.first(), replaced.trips, Instant.ofEpochMilli(clock()), riding))
                 val kept = switchTo(options.first(), start, spoken.joinToString(" "))
                 // The other options start where this search did; the ride kept ahead is now the first leg of the guidance.
                 mutable.value = mutable.value?.copy(
@@ -505,11 +507,10 @@ internal class NavigationSession(
                     )
                 )
                 if (problem != null) {
-                    say(
-                        "${problem.text} Andere Verbindung möglich: ${options.first().firstRideText() ?: "zu Fuß"}, Ankunft ${clockText(
-                            options.first().arrival
-                        )}."
-                    )
+                    // Going on in the vehicle the rider sits in, the ride to catch is the news, not the one already taken.
+                    val first = options.first()
+                    val what = stayThen(first, start.ride?.let { guide.connection.legs[it].trip }) ?: first.firstRideText() ?: "zu Fuß"
+                    say("${problem.text} Andere Verbindung möglich: $what, Ankunft ${clockText(first.arrival)}.")
                 }
             }
         }

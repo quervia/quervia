@@ -38,15 +38,22 @@ internal class StageRoom(
  * The row below the head for the stage of a connection: on the way to a stop the departure strip of the ride there, at the stop
  * its departure, in the vehicle the next stops, before getting off the walk to and the departure of the next ride. A ride gone for
  * sure is shown as gone: struck through and muted, without minutes to its departure or how punctual it runs. Below the strip, the
- * notice when a delay touches a transfer that still holds.
+ * notice when a delay touches a transfer that still holds. The ride of leg [offered], a replacement the rider has not taken yet, has
+ * no strip: the offer below is its countdown, and a strip in its line colour would say it was taken.
  */
 @Composable
-internal fun TransitStageRow(connection: TransitConnection, transit: TransitProgress, now: Instant, room: StageRoom = StageRoom()) {
+internal fun TransitStageRow(
+    connection: TransitConnection,
+    transit: TransitProgress,
+    now: Instant,
+    room: StageRoom = StageRoom(),
+    offered: Int? = null
+) {
     when (val stage = transit.stage) {
-        is TransitStage.Walk -> if (stage.progress?.arrived != true) WalkStageRow(connection, transit, stage, now, room)
-        is TransitStage.Wait -> WaitStageRow(connection, transit, stage)
+        is TransitStage.Walk -> if (stage.progress?.arrived != true) WalkStageRow(connection, transit, stage, now, room, offered)
+        is TransitStage.Wait -> if (stage.leg != offered) WaitStageRow(connection, transit, stage)
         is TransitStage.Ride -> {
-            if (stage.getOffNext) GetOffRow(connection, transit, stage, now)
+            if (stage.getOffNext) GetOffRow(connection, transit, stage, now, offered)
             if (stage.leg != transit.goneRide()) holdNotice(connection, transit.times, stage.leg)?.let { HoldRow(it) }
             if (room.vertical) {
                 StopColumn(stage, now, room.stopsRoom, room.stopsHeight)
@@ -59,7 +66,14 @@ internal fun TransitStageRow(connection: TransitConnection, transit: TransitProg
 }
 
 @Composable
-private fun WalkStageRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Walk, now: Instant, room: StageRoom) {
+private fun WalkStageRow(
+    connection: TransitConnection,
+    transit: TransitProgress,
+    stage: TransitStage.Walk,
+    now: Instant,
+    room: StageRoom,
+    offered: Int?
+) {
     val legs = connection.legs
     val ride = stage.ride
     val rideLeg = (stage.leg until legs.size).firstOrNull { !legs[it].onStreet }
@@ -75,6 +89,7 @@ private fun WalkStageRow(connection: TransitConnection, transit: TransitProgress
             ).joinToString(DOT)
             DepartureRow(ride, text, null, why)
         }
+        rideLeg == offered -> Unit
         else -> {
             // Without a live walk the planned ways on foot up to the ride stand for it.
             val walk = stage.progress?.remainingSeconds?.roundToLong()
@@ -116,9 +131,9 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
 
 /** Before getting off with a ride ahead: the walk to it and its departure, or that it is gone. */
 @Composable
-private fun GetOffRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Ride, now: Instant) {
+private fun GetOffRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Ride, now: Instant, offered: Int?) {
     val legs = connection.legs
-    val next = (stage.leg + 1 until legs.size).firstOrNull { !legs[it].onStreet } ?: return
+    val next = (stage.leg + 1 until legs.size).firstOrNull { !legs[it].onStreet }?.takeIf { it != offered } ?: return
     if (next == transit.goneRide()) {
         GoneTransferRow(stage, legs[next], transit.times.getOrNull(next)?.departure ?: legs[next].departure, transit.problem?.text)
         return
@@ -160,7 +175,7 @@ private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: St
                 late ?: ON_TIME,
                 style = Quervia.type.bodySmall,
                 fontWeight = FontWeight.Bold,
-                color = if (late != null) colors.warn else colors.live,
+                color = if (late != null) colors.text else colors.live,
                 maxLines = 1,
                 modifier = Modifier.testTag("departurePunctuality")
             )

@@ -74,6 +74,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** The buttons of an offer or of nothing found, at the top of the foot, which always stay. */
     var buttons by mutableIntStateOf(0)
 
+    /** The top of the open course: its title and "Andere Verbindungen", which must stand whole above the course. */
+    var sheetTop by mutableIntStateOf(0)
+
     private var column by mutableStateOf<Any?>(null)
     private var uprightHeadFor by mutableStateOf<Any?>(null)
     private var compactMessageFor by mutableStateOf<Any?>(null)
@@ -110,16 +113,19 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 /**
  * The column of the guidance across, [total] pixels high: [least] is about one row, [hairline] the line above the foot.
  * Head, message with its buttons, arrival and "Beenden" always stay in view; where the height does not hold everything, the band
- * above the controls gives way where that lets the first row (the departure) stand whole, else that row gives way and the band
- * stays where it fits. No row is left half in view.
+ * above the controls gives way where that lets the first row (the departure) stand whole, also without a message (at large
+ * fonts); else, with a message, that row gives way and the band stays where it fits. No row is left half in view.
  */
 internal class ColumnSpace(private val total: Int, private val least: Float, private val hairline: Int) {
     fun fit(layout: GuidanceLayout, ride: Boolean, hasMessage: Boolean): ColumnFit {
         val messageShown = hasMessage && !layout.timelineOpen
         val bareFoot = layout.controls + layout.buttons + hairline
-        val firstRow = if (ride) (least * 2).toInt() else layout.firstRow.takeIf { it > 0 } ?: least.toInt()
-        val fixed = layout.head + layout.message + bareFoot
-        val band = !messageShown ||
+        // The first row at its least: without the strip's second line, which gives way before the row does.
+        val firstRow = if (ride) (least * 2).toInt() else (layout.firstRow - layout.detail).takeIf { it > 0 } ?: least.toInt()
+        // The message's height stays measured after it leaves; only a message shown counts.
+        val fixed = layout.head + (if (messageShown) layout.message else 0) + bareFoot
+        // With or without a message: the open course stands in the rows' place, else the first row must stand whole.
+        val band = layout.timelineOpen ||
             fixed + layout.band + firstRow <= total ||
             (fixed + firstRow > total && fixed + layout.band <= total)
         val shownMessage = if (messageShown) minOf(layout.message, (total - layout.head - layout.foot).coerceAtLeast(0)) else 0
@@ -129,7 +135,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
             band = band,
             rowsGiveWay = messageShown && fixed + (if (band) layout.band else 0) + firstRow > total,
             room = room,
-            tight = !hasMessage && room < least,
+            // The open course needs its top whole: where the rows leave less, it scrolls with the head as well.
+            tight = (!hasMessage && room < least) || (layout.timelineOpen && room < layout.sheetTop),
             short = room < least * 2,
             messageCut = layout.head + layout.foot + layout.message > total
         )
@@ -138,7 +145,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
 
 /**
  * How the column shares its height: whether the message stands below the head, whether the band stays in the foot, whether the
- * rows give way to the message, and the [room] left to them. [tight]: less than about a row, so the head scrolls with the rows.
+ * rows give way to the message, and the [room] left to them. [tight]: less than about a row, or than the open course's top, so
+ * the head scrolls with the rows.
  * [short]: less than about two rows, so the head first gives up its larger size. [messageCut]: the message is cut short.
  */
 internal data class ColumnFit(

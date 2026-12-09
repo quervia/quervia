@@ -218,7 +218,9 @@ private fun LegRows(
             leg.cycling -> BandRow(rail, railTag = "streetRail") {
                 val to = leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
                 Text(
-                    "Rad ${minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))} · ${distanceLabel(leg.meters)}$to",
+                    "Rad ${unbroken(
+                        minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))
+                    )} · ${unbroken(distanceLabel(leg.meters))}$to",
                     style = SmallStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.text,
@@ -243,7 +245,7 @@ private fun LegRows(
                 )?.let { " zu $it" } ?: pickUp?.let { r -> r.pickUp?.let { " zur Leihradstation $it" } ?: " zum Leihrad" }
                     ?: if (last) " zum Ziel" else ""
                 Text(
-                    "Fußweg ${minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))} · ${leg.meters.roundToInt()} m$to",
+                    walkLine(leg.departure.until(leg.arrival, ChronoUnit.SECONDS), leg.meters, to),
                     style = SmallStyle,
                     color = colors.muted
                 )
@@ -366,8 +368,9 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
     // Without live data that is a note below the stop, not a state beside it.
     val unknown = !cancelled && late == null && delay == null && live
     val status: Pair<String, SpanStyle>? = when {
-        cancelled -> "fällt aus" to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
-        late != null -> late.first to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
+        // State is a word; the red stays for the head of a break.
+        cancelled -> "fällt aus" to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
+        late != null -> late.first to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
         delay != null -> ON_TIME to SpanStyle(color = colors.live)
         unknown -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null
@@ -649,3 +652,10 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
         }
     }
 }
+
+/** "Fußweg 5 Min. · 111 m zu Zollstockgürtel": a number never breaks from its unit. */
+internal fun walkLine(seconds: Long, meters: Double, to: String) =
+    "Fußweg ${unbroken(minutes(seconds))} · ${meters.roundToInt()}${NBSP}m$to"
+
+/** "5 Min.", "2,3 km": a number with its unit, never broken apart. */
+private fun unbroken(amount: String) = amount.replace(' ', NBSP)

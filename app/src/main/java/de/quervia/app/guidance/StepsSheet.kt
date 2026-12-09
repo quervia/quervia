@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -29,10 +30,11 @@ import de.quervia.app.ui.windowSize
  * What "Schritte" opens above the bar at the bottom: on a connection its course with live times, what lies behind dimmed and
  * where the rider is, with "Andere Verbindungen" above it to search the rest of the way by hand while under way; on a street
  * route the turns still to come. At most a bit over half the screen high and, through [modifier], never over the current step,
- * so the map and the step stay in view; dragging its handle down or the close button shuts it.
+ * so the map and the step stay in view; dragging its handle down or the close button shuts it. Not [bounded], where it scrolls with
+ * the head, the course takes its own height up to that.
  */
 @Composable
-internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
+internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier, bounded: Boolean = true) {
     val colors = Quervia.colors
     val navigation = guidance.navigation
     val connection = navigation.connection
@@ -46,21 +48,22 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
         border = BorderStroke(1.dp, colors.edge)
     ) {
         Column(Modifier.testTag("timelineSheet")) {
-            StepsSheetHead(close)
-            if (connection != null && foot.replan) {
-                Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
-                    // The search shows its result where a new connection is offered, so the steps make way for it.
-                    EdgeButton("Andere Verbindungen", "replanTransit", enabled = foot.replanEnabled) {
-                        close()
-                        guidance.actions.replan()
+            // Measured at its whole height, also where the column cuts it, so the column knows to let it scroll with the head.
+            Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { guidance.layout.sheetTop = it.height }) {
+                StepsSheetHead(close)
+                if (connection != null && foot.replan) {
+                    Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
+                        // The search shows its result where a new connection is offered, so the steps make way for it.
+                        EdgeButton(REPLAN, "replanTransit", enabled = foot.replanEnabled) {
+                            close()
+                            guidance.actions.replan()
+                        }
                     }
                 }
             }
+            // Scrolling with the head the sheet has no height to share out: a weight there would leave the course none.
             Column(
-                Modifier.weight(
-                    1f,
-                    fill = false
-                ).heightIn(
+                (if (bounded) Modifier.weight(1f, fill = false) else Modifier).heightIn(
                     max = height
                 ).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 4.dp).testTag("timeline")
             ) {

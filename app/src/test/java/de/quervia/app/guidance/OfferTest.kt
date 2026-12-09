@@ -32,7 +32,7 @@ class OfferTest {
         // The tram 12 as planned, then on foot, then a new tram 16 instead of the 18.
         val sixteen = tram18.copy(line = "16", trip = "nv:t9", departure = at(17, 35), arrival = at(17, 50))
         val replacement = TransitConnection(at(16, 58), at(17, 58), connection.legs.take(3) + sixteen + connection.legs[4])
-        val offer = offerView(replacement, base, at(17, 0), emptyList(), keepOld = false)
+        val offer = offerView(replacement, base, OfferRider(at(17, 0)), emptyList(), keepOld = false)
         assertEquals("Stattdessen", offer.label)
         assertEquals(sixteen, offer.ride)
         assertEquals("um 17:35", offer.countdown)
@@ -50,7 +50,7 @@ class OfferTest {
         val late = tram18.copy(line = "RE5", trip = "nv:t9", departure = at(18, 20), arrival = at(18, 40))
         val walk = connection.legs[0].copy(departure = at(18, 5), arrival = at(18, 15))
         val replacement = TransitConnection(at(18, 5), at(18, 40), listOf(walk, late))
-        val offer = offerView(replacement, base, at(17, 20), emptyList(), keepOld = false)
+        val offer = offerView(replacement, base, OfferRider(at(17, 20)), emptyList(), keepOld = false)
         assertEquals("Stattdessen · nichts fährt früher", offer.label)
         assertEquals("um 18:20", offer.countdown)
         assertEquals("Losgehen spätestens 18:10${DOT}10${NBSP}Min. Fußweg", offer.leaveBy)
@@ -63,7 +63,14 @@ class OfferTest {
     @Test fun aSoonReplacementCountsDownWithItsState() {
         val three = tram18.copy(line = "3", trip = "nv:t9", departure = at(17, 10), arrival = at(17, 40))
         val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 2))
-        val offer = offerView(TransitConnection(at(17, 0), at(17, 45), listOf(walk, three)), base, at(17, 0), emptyList(), keepOld = true)
+        val offer =
+            offerView(
+                TransitConnection(at(17, 0), at(17, 45), listOf(walk, three)),
+                base,
+                OfferRider(at(17, 0)),
+                emptyList(),
+                keepOld = true
+            )
         assertEquals("in${NBSP}10${NBSP}Min.", offer.countdown)
         assertEquals(false, offer.tight)
         assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${DOT}2${NBSP}Min. Fußweg", offer.where)
@@ -73,6 +80,54 @@ class OfferTest {
             "Stattdessen Linie 3 in 10 Minuten ab Gleis 2.",
             offerSpoken(TransitConnection(at(17, 0), at(17, 45), listOf(walk, three)), trips, at(17, 0))
         )
+    }
+
+    @Test fun theWalkUnderWayGivesTheOfferItsOneWalkingTime() {
+        val three = tram18.copy(line = "3", trip = "nv:t9", departure = at(17, 10), arrival = at(17, 40))
+        val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 2))
+        val replacement = TransitConnection(at(17, 0), at(17, 45), listOf(walk, three))
+        // The plan says 2 minutes; the rider's way on foot knows 3 are left, as the strip would have said.
+        val offer = offerView(replacement, base, OfferRider(at(17, 0), walkLeft = 180), emptyList(), keepOld = false)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${DOT}3${NBSP}Min. Fußweg", offer.where)
+        assertEquals("3${NBSP}Min. zu Fuß", offer.chip!!.how)
+    }
+
+    @Test fun anOfferGoingOnInTheRideTheRiderSitsInNamesTheRideToCatch() {
+        // In the tram 12, which now goes on to Slabystr.; there the RE5 is the ride to catch.
+        val twelve = tram12.copy(to = EbertplatzTransfer.stopD, arrival = at(17, 30))
+        val re5 = tram18.copy(line = "RE5", mode = "RAIL", trip = "nv:t9", departure = at(17, 36), arrival = at(17, 50))
+        val connection = TransitConnection(at(17, 3), at(17, 55), listOf(twelve, re5, EbertplatzTransfer.connection.legs.last()))
+        val offer = offerView(connection, base, OfferRider(at(17, 20), riding = "nv:t1"), emptyList(), keepOld = false)
+        assertEquals(re5, offer.ride)
+        assertEquals("Bleib in der 12 bis Slabystr.", offer.keep)
+        assertEquals("RE5 nehmen", offer.take)
+        assertEquals("mit der 12", offer.chip!!.how)
+        assertEquals(
+            "Bleib in der 12 bis Slabystr., dann RE5 in 16 Minuten ab Gleis 2.",
+            offerSpoken(connection, trips, at(17, 20), riding = "nv:t1")
+        )
+        // Not sitting in it: what stays reads as planned.
+        assertEquals(
+            "Erst wie geplant: 12 bis Slabystr.",
+            offerView(connection, base, OfferRider(at(17, 0)), emptyList(), keepOld = false).keep
+        )
+    }
+
+    @Test fun anotherVehicleOfTheSameLineIsNamedOnceOnTheChip() {
+        val sixteen = tram18.copy(line = "16", trip = "nv:t9", departure = at(17, 35), arrival = at(17, 50))
+        val twelve = tram12.copy(line = "16")
+        val legs = connection.legs
+        val offer =
+            offerView(
+                TransitConnection(at(16, 58), at(17, 58), listOf(twelve, legs[2], sixteen, legs[4])),
+                base,
+                OfferRider(at(17, 20), riding = "nv:t1"),
+                emptyList(),
+                keepOld = false
+            )
+        assertEquals("Linie 16 nehmen", offer.take)
+        assertEquals("ab Ebertplatz", offer.chip!!.stop)
+        assertNull(offer.chip!!.how)
     }
 
     @Test fun theChipStandsAtTheEdgeTowardsAStopOutOfView() {
@@ -90,5 +145,13 @@ class OfferTest {
         assertEquals(400f - 12f - 50f, right.x, .5f)
         assertEquals(90f, right.angle, .5f)
         assertFalse(right.y < 100f)
+    }
+
+    @Test fun stayingInNamesTheVehicleWithItsArticle() {
+        val to = tram12.to?.name
+        assertEquals("Bleib in der 12 bis $to", stayIn(tram12))
+        assertEquals("Bleib in der S6 bis $to", stayIn(tram12.copy(mode = "SUBURBAN", line = "S6")))
+        assertEquals("Bleib in der U18 bis $to", stayIn(tram12.copy(mode = "SUBWAY", line = "U18")))
+        assertEquals("Bleib im RE5 bis $to", stayIn(tram12.copy(mode = "REGIONAL_RAIL", line = "RE5")))
     }
 }

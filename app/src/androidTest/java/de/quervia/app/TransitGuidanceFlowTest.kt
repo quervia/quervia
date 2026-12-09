@@ -306,17 +306,18 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * Waits until the vehicle and [also] lie in the free map, [FREE_MAP_EDGE_DP] clear of its edges: not under the head or the
-     * foot upright, beside the column across; fails with where they are.
+     * Waits until the vehicle and [also] lie in the free map, [FREE_MAP_EDGE_DP] clear of its edges: not under the head, its rows
+     * or the foot upright, beside the column across; fails with where they are.
      */
     private fun assertInFreeMap(scenario: ActivityScenario<MainActivity>, vararg also: MapPoint) {
         val map = compose.loadedMap(scenario)
-        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
-        val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
         val across = across()
         val seen = java.util.concurrent.atomic.AtomicReference("")
         val inside = runCatching {
             compose.waitUntil(5_000) {
+                // Upright the head and the rows below it lie over the map, as they stand now.
+                val head = if (across) null else compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInRoot
+                val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
                 var ok = false
                 scenario.onActivity { activity ->
                     val view = findMapView(activity.window.decorView)!!
@@ -324,7 +325,7 @@ class TransitGuidanceFlowTest {
                     val edge = FREE_MAP_EDGE_DP * activity.resources.displayMetrics.density
                     val free = android.graphics.RectF(
                         origin[0] + edge,
-                        (if (across) origin[1].toFloat() else head.bottom) + edge,
+                        (head?.bottom ?: origin[1].toFloat()) + edge,
                         origin[0] + view.width - edge,
                         (if (across) origin[1] + view.height.toFloat() else foot.top) - edge
                     )
@@ -928,7 +929,8 @@ class TransitGuidanceFlowTest {
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
         }
         compose.waitForIdle()
-        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
+        // Upright the head and the rows below it lie over the map.
+        val head = compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInRoot
         val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
         val foot = compose.onNodeWithTag("navigationArrival").fetchSemanticsNode().boundsInRoot.top
         // Head, the message with both buttons, arrival and "Beenden": all whole in view at once, without scrolling.

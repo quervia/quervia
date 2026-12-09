@@ -14,14 +14,13 @@ class RideFrameTest {
 
     @Test fun `on the way the camera holds the vehicle and the track ahead of it, not all of it`() {
         val shown = rideFrame(Vehicle(track[0], 0.0, line, track, getOff = false, walk = walk), ahead = 250.0)
-        assertEquals(track[0], shown.first())
         // 250 m along the track end between its third and fourth point: up to the fourth; nothing of the walk.
-        assertEquals(track.take(4), shown.drop(1))
+        assertEquals(track.take(4), shown)
     }
 
     @Test fun `from getting off next the camera holds the stop to get off at and where the walk leaves it`() {
         val ahead = track.drop(15)
         val shown = rideFrame(Vehicle(ahead[0], 0.0, line, ahead, getOff = true, walk = walk), ahead = 300.0, walk = 150.0)
-        assertEquals(listOf(ahead[0]) + ahead + walk.take(3), shown)
+        assertEquals(ahead + walk.take(3), shown)
     }
 }

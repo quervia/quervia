@@ -154,6 +154,8 @@ internal fun RouteMap(
     // The free part of the map once the controls around it have been measured; the whole map if they never are.
     suspend fun freeMap(): MapCover? = withTimeoutOrNull(2_000) { snapshotFlow { latestCover }.filterNotNull().first() }
     var readyStyle by remember { mutableStateOf<Style?>(null) }
+    // Which way the stop names lean as last set, so a camera at rest sets them only when that changes.
+    val leaned = remember { mutableListOf<Boolean>() }
     fun saveCamera(loaded: MapLibreMap) {
         val position = loaded.cameraPosition
         // Framing leaves a padding in the camera, so its target is the middle of the free area, not of the view.
@@ -202,6 +204,7 @@ internal fun RouteMap(
                         .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
                     startCamera = loaded.cameraPosition
                     loaded.addOnCameraIdleListener {
+                        readyStyle?.let { leanToMiddle(it, loaded, latestState.mapRoute, view.width, leaned) }
                         saveCamera(loaded)
                         loaded.cameraPosition.target?.let { latestOnCenter(MapPoint(it.latitude, it.longitude)) }
                     }
@@ -570,7 +573,12 @@ internal fun RouteMap(
         )
     }
     val legs = route.legs
-    LaunchedEffect(readyStyle, state.start, state.destination, route) { readyStyle?.let { updateMap(it, state, route, colors, context) } }
+    LaunchedEffect(readyStyle, state.start, state.destination, route) {
+        val style = readyStyle ?: return@LaunchedEffect
+        updateMap(style, state, route, colors, context)
+        leaned.clear()
+        map?.let { leanToMiddle(style, it, route, view.width, leaned) }
+    }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
     LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey) {
@@ -640,7 +648,7 @@ private fun MapPoint.latLng() = LatLng(latitude, longitude)
  * [RIDE_EDGE_DP] to its edges; no closer than street level. False where there is nothing ahead to frame.
  */
 private fun followVehicle(map: MapLibreMap, vehicle: Vehicle, cover: MapCover?, density: Float): Boolean {
-    val points = rideFrame(vehicle).distinct().takeIf { it.size >= 2 }
+    val points = rideFrame(vehicle).takeIf { it.size >= 2 }
     val edge = RIDE_EDGE_DP * density
     val padding = intArrayOf(
         (edge + (cover?.left ?: 0f)).toInt(),
@@ -661,6 +669,19 @@ private const val RIDE_EDGE_DP = 48f
 
 /** As long as the camera takes to follow the rider on foot. */
 private const val RIDE_MOVE_MS = 900
+
+/**
+ * The stop names of [route] set again where the map now stands, each leaning towards the middle of the view of [width] pixels,
+ * so none runs off its edge; only where that differs from what [leaned] holds, which it then holds.
+ */
+private fun leanToMiddle(style: Style, map: MapLibreMap, route: MapRoute, width: Int, leaned: MutableList<Boolean>) {
+    if (width <= 0) return
+    val leans = route.labels.map { map.projection.toScreenLocation(it.at.latLng()).x > width / 2f }
+    if (leans == leaned) return
+    leaned.clear()
+    leaned += leans
+    setLabels(style, route, leans)
+}
 
 /**
  * Where the following camera puts the rider between the overlays: the middle of the padded view, which starts this share of the

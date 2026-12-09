@@ -148,7 +148,8 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
             // Room around a stop's name, so a street name close to it gives way instead of touching it.
             textPadding(LABEL_PADDING),
             textJustify(Property.TEXT_JUSTIFY_AUTO),
-            symbolSortKey(Expression.get(ORDER))
+            // The name to act at next first, then the trip's order: where two would overlap, the earlier one stays.
+            symbolSortKey(Expression.switchCase(Expression.get("next"), Expression.literal(-1), Expression.get(ORDER)))
         )
     )
     style.addSource(GeoJsonSource(ROUTE_PILLS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
@@ -196,37 +197,8 @@ private const val OFFER_SHARE = .5f
 private const val PILL_BELOW = 26f
 private const val LABEL_HALO = 1.5f
 
-/** How far a stop's name stands from its ring, in ems. */
-private const val LABEL_OFFSET = .9f
-
 /** Room kept clear around a stop's name, in dp. */
 private const val LABEL_PADDING = 6f
-
-/** A stop name's place in the trip: where two would overlap, the earlier one stays. */
-private const val ORDER = "order"
-
-/** Whether a stop's name stands west of its ring, towards the middle of the route, which keeps it off the map's edges. */
-private const val LEANS_WEST = "leansWest"
-
-/**
- * The sides a stop's name tries, towards the middle of the route first, then away from it, then below and above its ring.
- * The names of MapLibre's anchors are the side of the text that touches the ring: "right" puts the name west of it.
- */
-private fun leaningAnchors(): Expression {
-    fun side(anchor: String, x: Float, y: Float) = "\"$anchor\", [$x, $y]"
-    val west = side("right", -LABEL_OFFSET, 0f)
-    val east = side("left", LABEL_OFFSET, 0f)
-    val rest = side("top", 0f, LABEL_OFFSET) + ", " + side("bottom", 0f, -LABEL_OFFSET)
-    return Expression.raw(
-        """["case", ["get", "$LEANS_WEST"], ["literal", [$west, $east, $rest]], ["literal", [$east, $west, $rest]]]"""
-    )
-}
-
-/** The longitude halfway between the route's westernmost and easternmost points. */
-private fun MapRoute.middleLongitude(): Double {
-    val points = legs.flatMap { it.points }.ifEmpty { labels.map { it.at } }
-    return (points.minOf { it.longitude } + points.maxOf { it.longitude }) / 2
-}
 
 /** The stretches of the route as features: their look, their colour and the halo they lie on. */
 internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollection = FeatureCollection.fromFeatures(
@@ -263,18 +235,8 @@ internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context
             }.toTypedArray()
         )
     )
-    style.getSourceAs<GeoJsonSource>(ROUTE_LABELS)?.setGeoJson(
-        FeatureCollection.fromFeatures(
-            route.labels.mapIndexed { i, label ->
-                Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
-                    it.addStringProperty("text", listOfNotNull(label.text, label.action).joinToString("\n"))
-                    it.addBooleanProperty("next", label.next)
-                    it.addNumberProperty(ORDER, i)
-                    it.addBooleanProperty(LEANS_WEST, label.at.longitude > route.middleLongitude())
-                }
-            }.toTypedArray()
-        )
-    )
+    val middle = route.middleLongitude()
+    setLabels(style, route, route.labels.map { it.at.longitude > middle })
 }
 
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */

@@ -92,7 +92,11 @@ class RouteLinkFlowTest {
         val scenario = ActivityScenario.launch<MainActivity>(link(zooToDom).setClass(application, MainActivity::class.java))
         try {
             waitForMap()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            try {
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            } catch (e: Throwable) {
+                throw AssertionError("DIAG121 " + compose.onRoot(useUnmergedTree = true).printToString(), e)
+            }
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Kölner Zoo")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Kölner Dom")
             compose.onNodeWithTag("modeBicycle").assertIsSelected().assertIsDisplayed()

@@ -401,7 +401,11 @@ class TransitGuidanceFlowTest {
         arrivalDelays = mapOf("nv:t1" to 300L)
         return startGuidance().also {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().isNotEmpty() }
+            try {
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().isNotEmpty() }
+            } catch (e: Throwable) {
+                throw AssertionError("DIAG121 " + compose.onRoot(useUnmergedTree = true).printToString(), e)
+            }
         }
     }
 

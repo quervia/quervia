@@ -960,6 +960,13 @@ class TransitGuidanceFlowTest {
             // Across the band above the controls gives way to the message where the column is short; upright it always stands.
             val bands = compose.onAllNodes(hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")))
             if (!across()) bands.assertCountEquals(1)
+            // Its pill in the band is the cancelled one, struck as in the head and on the map, not the plain outline of a lost ride.
+            if (!across()) {
+                compose.onAllNodes(
+                    hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag("guidanceBand")),
+                    useUnmergedTree = true
+                ).assertCountEquals(1)
+            }
             bands.fetchSemanticsNodes().forEach { node ->
                 assertTrue(
                     "Band sagt nicht „fällt aus“",
@@ -1505,8 +1512,8 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * A delay at the destination stands as a warning row below the head, not in it, with "Neu berechnen", which searches the rest
-     * of the way again; the ride walked to shows the same delay beside its departure.
+     * A delay at the destination stands as a row in ink below the head, not in it, with "Andere Verbindungen", which searches the
+     * rest of the way again; the ride walked to shows the same delay beside its departure.
      */
     @Test fun aDelayStandsBelowTheHeadWithANewSearch() {
         delays = mapOf("nv:t1" to 300L)
@@ -1516,6 +1523,14 @@ class TransitGuidanceFlowTest {
             val palette = paletteOf(scenario)
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("transitDelay", "Ankunft 5\u00A0Min. später")
+            compose.onNodeWithTag("replanDelay").assertTextEquals("Andere Verbindungen")
+            // A delay is no break: its words stay in ink, the red is for the head of a break.
+            val delayColor = compose.onNodeWithTag("transitDelay").fetchSemanticsNode().let { node ->
+                val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+                layout.first().layoutInput.style.color
+            }
+            assertEquals(palette.text, delayColor)
             // In view with its button, also across in the short column.
             assertWholeInView("replanDelay")
             compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("·\u00A05\u00A0Min. später")

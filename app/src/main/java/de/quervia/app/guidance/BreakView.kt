@@ -117,7 +117,6 @@ private fun replanMessage(navigation: Navigation): GuidanceMessage.Replan {
     return GuidanceMessage.Replan(
         headline = headline,
         certain = problem?.certain == true && !manual,
-        alarm = !manual,
         offerReplan = search == null,
         searching = search?.searching == true,
         failure = search?.failure?.takeIf { !search.searching }

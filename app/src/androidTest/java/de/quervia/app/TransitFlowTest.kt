@@ -1,6 +1,8 @@
 package de.quervia.app
 
 import android.graphics.RectF
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -369,28 +371,38 @@ class TransitFlowTest {
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
-            // Upright at the default font all four rows fit without scrolling. Larger fonts make the same promise as the column
-            // across: the first rows whole (three up to font 1.3, two beyond), the next one may be cut and scrolls whole into view.
-            var fontScale = 1f
-            scenario.onActivity { fontScale = it.resources.configuration.fontScale }
-            val list = { compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot }
-            val wholeUpright = when {
-                compose.besideColumn() != null -> 0
-                fontScale <= 1f -> 4
-                fontScale <= 1.3f -> 3
-                else -> 2
-            }
-            after.take(wholeUpright).forEachIndexed { index, row ->
-                assertTrue("Zeile ${index + 1} endet bei ${row.bottom}, Liste bei ${list().bottom}", row.bottom <= list().bottom)
-            }
-            if (wholeUpright < 4) {
-                compose.onAllNodesWithTag("connection")[3].performScrollTo()
-                compose.waitForIdle()
-                val shown = whole(compose.onAllNodesWithTag("connection")[3].fetchSemanticsNode())
-                assertTrue("Rad + Bahn ${shown.top}–${shown.bottom} ganz in der Liste ${list()}", shown.top >= list().top && shown.bottom <= list().bottom)
-            }
+            assertRowsWholeAtFontScale(scenario, after)
         } finally {
             scenario.close()
+        }
+    }
+
+    /**
+     * Upright at the default font all four rows fit without scrolling. Larger fonts make the same promise as the column across:
+     * the first rows whole (three up to font 1.3, two beyond), the next one may be cut and scrolls whole into view.
+     */
+    private fun assertRowsWholeAtFontScale(scenario: ActivityScenario<MainActivity>, rows: List<Rect>) {
+        var fontScale = 1f
+        scenario.onActivity { fontScale = it.resources.configuration.fontScale }
+        val list = { compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot }
+        val wholeUpright = when {
+            compose.besideColumn() != null -> 0
+            fontScale <= 1f -> 4
+            fontScale <= 1.3f -> 3
+            else -> 2
+        }
+        rows.take(wholeUpright).forEachIndexed { index, row ->
+            assertTrue("Zeile ${index + 1} endet bei ${row.bottom}, Liste bei ${list().bottom}", row.bottom <= list().bottom)
+        }
+        if (wholeUpright < rows.size) {
+            val last = compose.onAllNodesWithTag("connection")[rows.size - 1]
+            last.performScrollTo()
+            compose.waitForIdle()
+            val shown = last.fetchSemanticsNode().run { Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat())) }
+            assertTrue(
+                "letzte Zeile ${shown.top}–${shown.bottom} ganz in der Liste ${list()}",
+                shown.top >= list().top && shown.bottom <= list().bottom
+            )
         }
     }
 

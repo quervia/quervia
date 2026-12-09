@@ -189,14 +189,23 @@ internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onCl
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, colors.control),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+        border = BorderStroke(1.dp, edgeOf(enabled)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, disabledContainerColor = colors.surface),
         contentPadding = PaddingValues(horizontal = 14.dp),
         modifier = Modifier.height(40.dp).testTag(tag)
     ) {
-        Text(text, style = Quervia.type.bodySmall.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1)
+        Text(text, style = Quervia.type.bodySmall.inControl(), fontWeight = FontWeight.SemiBold, color = labelOf(enabled), maxLines = 1)
     }
 }
+
+// A fixed colour on an edged button overrides Material's disabled colours, so one that cannot be pressed has to choose its own.
+/** The edge of a button with an edge: faint while it cannot be pressed. */
+@Composable
+internal fun edgeOf(enabled: Boolean): Color = if (enabled) Quervia.colors.control else Quervia.colors.line
+
+/** The label of a button with an edge: in the edge's grey while it cannot be pressed. */
+@Composable
+internal fun labelOf(enabled: Boolean): Color = if (enabled) Quervia.colors.text else Quervia.colors.control
 
 /**
  * Buttons side by side from the start with a gap of 8 dp where they all fit, else one below the other over the full width.

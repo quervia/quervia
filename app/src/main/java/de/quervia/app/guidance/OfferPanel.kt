@@ -178,9 +178,17 @@ private fun ThumbButtons(
             onClick = onSide,
             enabled = sideEnabled,
             shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(1.dp, colors.control),
+            border = BorderStroke(1.dp, edgeOf(sideEnabled)),
             modifier = Modifier.heightIn(min = 56.dp).testTag(sideTag)
                 .then(if (sideState != null) Modifier.semantics { stateDescription = sideState } else Modifier)
-        ) { Text(side, style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1) }
+        ) {
+            Text(
+                side,
+                style = Quervia.type.title.inControl(),
+                fontWeight = FontWeight.SemiBold,
+                color = labelOf(sideEnabled),
+                maxLines = 1
+            )
+        }
     }
 }

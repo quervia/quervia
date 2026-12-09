@@ -75,9 +75,10 @@ import org.maplibre.geojson.Polygon
  * How far, in pixels, controls cover the map from its top and bottom edge: the search card with its chips above,
  * the sheet with the map attribution and the button to the own position below. Framing keeps start and destination
  * with their symbols between them. Across, the map beside the column also runs under the navigation buttons on its [right].
- * On its [left] a card over the map, such as the chosen trip's inset, keeps the framed route clear of it.
+ * On its [left] a card over the map, such as the chosen trip's inset, keeps the framed route clear of it; a card at its top
+ * keeps the route below [held], which framing keeps whole however much of the map it takes.
  */
-internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f, val left: Float = 0f)
+internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f, val left: Float = 0f, val held: Float = 0f)
 
 @Composable
 internal fun RouteMap(
@@ -152,6 +153,8 @@ internal fun RouteMap(
     // The free part of the map once the controls around it have been measured; the whole map if they never are.
     suspend fun freeMap(): MapCover? = withTimeoutOrNull(2_000) { snapshotFlow { latestCover }.filterNotNull().first() }
     var readyStyle by remember { mutableStateOf<Style?>(null) }
+    // Which way the stop names lean as last set, so a camera at rest sets them only when that changes.
+    val leaned = remember { mutableListOf<Boolean>() }
     fun saveCamera(loaded: MapLibreMap) {
         val position = loaded.cameraPosition
         // Framing leaves a padding in the camera, so its target is the middle of the free area, not of the view.
@@ -200,6 +203,7 @@ internal fun RouteMap(
                         .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
                     startCamera = loaded.cameraPosition
                     loaded.addOnCameraIdleListener {
+                        readyStyle?.let { leanToMiddle(it, loaded, latestState.mapRoute, view.width, leaned) }
                         saveCamera(loaded)
                         loaded.cameraPosition.target?.let { latestOnCenter(MapPoint(it.latitude, it.longitude)) }
                     }
@@ -566,7 +570,12 @@ internal fun RouteMap(
         )
     }
     val legs = route.legs
-    LaunchedEffect(readyStyle, state.start, state.destination, route) { readyStyle?.let { updateMap(it, state, route, colors, context) } }
+    LaunchedEffect(readyStyle, state.start, state.destination, route) {
+        val style = readyStyle ?: return@LaunchedEffect
+        updateMap(style, state, route, colors, context)
+        leaned.clear()
+        map?.let { leanToMiddle(style, it, route, view.width, leaned) }
+    }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
     LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey) {
@@ -630,6 +639,19 @@ internal fun RouteMap(
 }
 
 private fun MapPoint.latLng() = LatLng(latitude, longitude)
+
+/**
+ * The stop names of [route] set again where the map now stands, each leaning towards the middle of the view of [width] pixels,
+ * so none runs off its edge; only where that differs from what [leaned] holds, which it then holds.
+ */
+private fun leanToMiddle(style: Style, map: MapLibreMap, route: MapRoute, width: Int, leaned: MutableList<Boolean>) {
+    if (width <= 0) return
+    val leans = route.labels.map { map.projection.toScreenLocation(it.at.latLng()).x > width / 2f }
+    if (leans == leaned) return
+    leaned.clear()
+    leaned += leans
+    setLabels(style, route, leans)
+}
 
 /**
  * Where the following camera puts the rider between the overlays: the middle of the padded view, which starts this share of the
@@ -743,10 +765,11 @@ private fun keepVisibleBetweenOverlays(
     // The bounds hold the points' centres; the symbols and a small gap must fit as well: the own position as the start is the widest,
     // with its halo of 20 dp.
     val symbol = FRAME_SYMBOL_DP * density
-    val top = minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE)
+    val top = maxOf(minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE), cover?.held ?: 0f)
     val bottom = minOf((cover?.bottom ?: (UNMEASURED_BOTTOM_DP * density)) + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     val right = side + (cover?.right ?: 0f)
-    val left = side + (cover?.left ?: 0f)
+    // A card beside the route brings its own gap.
+    val left = cover?.left?.takeIf { it > 0f } ?: side
     val screen = points.map { map.projection.toScreenLocation(it.latLng()).let { at -> at.x to at.y } }
     val zoom = map.cameraPosition.zoom
     // Back from the strip to the large map a route filling the strip looks lost, so it is framed anew below half the free map.

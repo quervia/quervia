@@ -31,6 +31,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.linePattern
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
@@ -38,9 +39,8 @@ import org.maplibre.android.style.layers.PropertyFactory.textFont
 import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
 import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textJustify
-import org.maplibre.android.style.layers.PropertyFactory.textRadialOffset
 import org.maplibre.android.style.layers.PropertyFactory.textSize
-import org.maplibre.android.style.layers.PropertyFactory.textVariableAnchor
+import org.maplibre.android.style.layers.PropertyFactory.textVariableAnchorOffset
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
@@ -143,9 +143,10 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
             textColor(Expression.switchCase(next, Expression.color(colors.text.toArgb()), Expression.color(colors.muted.toArgb()))),
             textHaloColor(colors.surface.toArgb()),
             textHaloWidth(LABEL_HALO),
-            textVariableAnchor(arrayOf("left", "right", "top", "bottom")),
-            textRadialOffset(LABEL_OFFSET),
-            textJustify(Property.TEXT_JUSTIFY_AUTO)
+            textVariableAnchorOffset(leaningAnchors()),
+            textJustify(Property.TEXT_JUSTIFY_AUTO),
+            // The name to act at next first, then the trip's order: where two would overlap, the earlier one stays.
+            symbolSortKey(Expression.switchCase(Expression.get("next"), Expression.literal(-1), Expression.get(ORDER)))
         )
     )
     style.addSource(GeoJsonSource(ROUTE_PILLS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
@@ -193,9 +194,6 @@ private const val OFFER_SHARE = .5f
 private const val PILL_BELOW = 26f
 private const val LABEL_HALO = 1.5f
 
-/** How far a stop's name stands from its ring, in ems. */
-private const val LABEL_OFFSET = .9f
-
 /** The stretches of the route as features: their look, their colour and the halo they lie on. */
 internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollection = FeatureCollection.fromFeatures(
     legs.filter { it.points.size >= 2 }.map { leg ->
@@ -231,16 +229,7 @@ internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context
             }.toTypedArray()
         )
     )
-    style.getSourceAs<GeoJsonSource>(ROUTE_LABELS)?.setGeoJson(
-        FeatureCollection.fromFeatures(
-            route.labels.map { label ->
-                Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
-                    it.addStringProperty("text", listOfNotNull(label.text, label.action).joinToString("\n"))
-                    it.addBooleanProperty("next", label.next)
-                }
-            }.toTypedArray()
-        )
-    )
+    setLabels(style, route, route.leaningWest())
 }
 
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */

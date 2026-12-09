@@ -39,6 +39,7 @@ import org.maplibre.android.style.layers.PropertyFactory.textFont
 import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
 import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textJustify
+import org.maplibre.android.style.layers.PropertyFactory.textPadding
 import org.maplibre.android.style.layers.PropertyFactory.textSize
 import org.maplibre.android.style.layers.PropertyFactory.textVariableAnchorOffset
 import org.maplibre.android.style.layers.SymbolLayer
@@ -144,6 +145,8 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
             textHaloColor(colors.surface.toArgb()),
             textHaloWidth(LABEL_HALO),
             textVariableAnchorOffset(leaningAnchors()),
+            // Room around a stop's name, so a street name close to it gives way instead of touching it.
+            textPadding(LABEL_PADDING),
             textJustify(Property.TEXT_JUSTIFY_AUTO),
             symbolSortKey(Expression.get(ORDER))
         )
@@ -195,6 +198,9 @@ private const val LABEL_HALO = 1.5f
 
 /** How far a stop's name stands from its ring, in ems. */
 private const val LABEL_OFFSET = .9f
+
+/** Room kept clear around a stop's name, in dp. */
+private const val LABEL_PADDING = 6f
 
 /** A stop name's place in the trip: where two would overlap, the earlier one stays. */
 private const val ORDER = "order"

@@ -38,6 +38,7 @@ import de.quervia.app.map.LOOK
 import de.quervia.app.map.ROUTE_CASING
 import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.map.ROUTE_PILLS
+import de.quervia.app.map.VEHICLE
 import de.quervia.app.map.WALKED_ROUTE
 import de.quervia.app.map.WALK_ROUTE
 import de.quervia.app.planner.RouteLook
@@ -66,6 +67,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.geojson.Point
 
 /**
  * Accompanying a connection: walk to the stop, wait, count the stops, get off. A break offers a replacement until it is taken,
@@ -268,6 +271,7 @@ class TransitGuidanceFlowTest {
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Noch 3 Halte")
+            assertInFreeMap(scenario)
             // On the last ride the second line names the end of the trip.
             compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz · 08:23 · dein Ziel")
             // The next stops up to the one to get off at, after the stop left.
@@ -277,6 +281,8 @@ class TransitGuidanceFlowTest {
             now = at(8, 17)
             fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
             waitForText("maneuverDistance", "Gleich aussteigen")
+            // From here on the map holds the stop to get off at beside the vehicle.
+            assertInFreeMap(scenario, end)
             // Still the last ride: the line names the end of the trip.
             compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz · 08:23 · dein Ziel")
             // Large stands what to do, in one line at normal font size, so the head does not grow and jump; TalkBack hears the sentence.
@@ -291,11 +297,50 @@ class TransitGuidanceFlowTest {
             now = at(8, 21)
             fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
             waitForText("maneuverDistance", "Jetzt aussteigen")
+            assertInFreeMap(scenario, end)
             compose.onNodeWithTag("maneuverDistance").assertIsDisplayed()
             assertEquals(1, said.count { it == Announcement("Gleich aussteigen: Ebertplatz.", Haptic.ARRIVE) })
         } finally {
             scenario.close()
         }
+    }
+
+    /**
+     * Waits until the vehicle and [also] lie in the free map, [FREE_MAP_EDGE_DP] clear of its edges: not under the head or the
+     * foot upright, beside the column across; fails with where they are.
+     */
+    private fun assertInFreeMap(scenario: ActivityScenario<MainActivity>, vararg also: MapPoint) {
+        val map = compose.loadedMap(scenario)
+        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
+        val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
+        val across = across()
+        val seen = java.util.concurrent.atomic.AtomicReference("")
+        val inside = runCatching {
+            compose.waitUntil(5_000) {
+                var ok = false
+                scenario.onActivity { activity ->
+                    val view = findMapView(activity.window.decorView)!!
+                    val origin = IntArray(2).also(view::getLocationInWindow)
+                    val edge = FREE_MAP_EDGE_DP * activity.resources.displayMetrics.density
+                    val free = android.graphics.RectF(
+                        origin[0] + edge,
+                        (if (across) origin[1].toFloat() else head.bottom) + edge,
+                        origin[0] + view.width - edge,
+                        (if (across) origin[1] + view.height.toFloat() else foot.top) - edge
+                    )
+                    val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+                    val vehicles = map.queryRenderedFeatures(screen, VEHICLE).mapNotNull { it.geometry() as? Point }
+                        .map { MapPoint(it.latitude(), it.longitude()) }
+                    val points = (vehicles + also).map { p ->
+                        map.projection.toScreenLocation(LatLng(p.latitude, p.longitude)).let { it.x + origin[0] to it.y + origin[1] }
+                    }
+                    seen.set("frei $free, Fahrzeug und Halt $points")
+                    ok = vehicles.size == 1 && points.all { (x, y) -> free.contains(x, y) }
+                }
+                ok
+            }
+        }
+        assertTrue("Nicht in der freien Karte: ${seen.get()}", inside.isSuccess)
     }
 
     private fun marker() = compose.onNodeWithTag("hereMarker", useUnmergedTree = true)
@@ -1318,3 +1363,6 @@ class TransitGuidanceFlowTest {
         }
     }
 }
+
+/** On board, how far the vehicle and the stop to get off at keep from the edges of the free map at least. */
+private const val FREE_MAP_EDGE_DP = 40f

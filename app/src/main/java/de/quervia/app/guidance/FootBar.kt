@@ -43,7 +43,7 @@ internal fun FootBar(guidance: GuidanceScreen, band: Boolean) {
     val connection = guidance.navigation.connection
     val transit = guidance.navigation.transit
     Surface(
-        Modifier.fillMaxWidth().onSizeChanged { layout.foot = it.height },
+        Modifier.fillMaxWidth().onSizeChanged { layout.foot = it.height }.testTag("guidanceFoot"),
         shape = RectangleShape,
         color = colors.surface,
         contentColor = colors.text

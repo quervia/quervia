@@ -25,12 +25,6 @@ internal enum class RouteLook { RIDE, RIDDEN, OFFERED, CANCELLED, SCHEMATIC, WAL
 internal data class RoutePill(val label: String, val line: LineColors, val state: LineState, val at: MapPoint, val atStop: Boolean = false)
 
 /**
- * The vehicle while the rider is on board: a disc in the line's colours at [at], its chevron turned to [heading], the bearing of
- * the track there in degrees from north.
- */
-internal data class Vehicle(val at: MapPoint, val heading: Double, val line: LineColors)
-
-/**
  * A stop's name on the route: [next] is the stop the rider acts at next, in bold with its [action] below it; the others are
  * quiet.
  */
@@ -67,7 +61,7 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
                 val (before, after, heading) = splitAt(leg.points, rider, progress?.rideMeters)
                 drawn += leg.mapLeg(behind(ahead), before)
                 drawn += leg.mapLeg(ahead, after)
-                if (stage is TransitStage.Ride) vehicle = Vehicle(after.first(), heading, leg.lineColors())
+                if (stage is TransitStage.Ride) vehicle = vehicleOn(stage, after, heading)
             }
             else -> drawn += leg.mapLeg(ahead, leg.points)
         }

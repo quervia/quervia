@@ -564,8 +564,21 @@ class TransitGuidanceFlowTest {
                     ).getUnclippedBoundsInRoot().bottom <= compose.onNodeWithTag("timelineSheet").getUnclippedBoundsInRoot().top
                 )
                 assertEquals(1, lineCount("navigationArrival"))
-                listOf("showTimeline", "muteNavigation", "stopNavigation").forEach {
-                    compose.onNodeWithTag(it).inColumn().assertIsDisplayed()
+                cutShort("navigationArrival")?.let { fail("Ankunft gekürzt: $it") }
+                compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
+                // Where the controls' words leave no room for the time, the signs stay and the word names the control.
+                mapOf("showTimeline" to "Schritte", "muteNavigation" to "Ton", "stopNavigation" to "Beenden").forEach { (tag, word) ->
+                    compose.onNodeWithTag(tag).inColumn().assertIsDisplayed()
+                    val node = compose.onNodeWithTag(tag).fetchSemanticsNode().config
+                    assertTrue(
+                        "$tag: $node",
+                        (
+                            node.getOrNull(
+                                SemanticsProperties.ContentDescription
+                            ).orEmpty() + node.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                            )
+                            .any { it.startsWith(word) }
+                    )
                 }
                 // The search by hand stands at the top of the open steps, and the course below it keeps a height of its own.
                 compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()

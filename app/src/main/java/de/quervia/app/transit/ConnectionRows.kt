@@ -234,15 +234,17 @@ internal fun LineBand(
 ) {
     val colors = Quervia.colors
     val pieces = remember(connection) { connection.bandPieces() }
-    val lost = gone ?: pieces.indexOfFirst { it.leg?.cancelled == true }.takeIf { it >= 0 }
+    val states = bandStates(pieces, here, gone, kept, goneCancelled)
     Layout(
         content = {
             pieces.forEachIndexed { index, piece ->
                 val leg = piece.leg
-                val behind = here != null && index < here.piece
-                when {
-                    leg == null -> BandWalk(if (behind) colors.control else colors.text)
-                    else -> LinePill(leg, state = bandState(leg, index, behind, lost, kept, cancelled = goneCancelled && index == gone))
+                if (leg == null) {
+                    BandWalk(
+                        if (states[index] == LineState.BEHIND) colors.control else colors.text
+                    )
+                } else {
+                    LinePill(leg, state = states[index])
                 }
             }
             if (here != null) BandHere(colors.text, colors.surface)
@@ -286,15 +288,25 @@ internal fun LineBand(
     }
 }
 
+/** The state of each of the band's [pieces], with [here], [gone], [kept] and [goneCancelled] as in [LineBand]. */
+private fun bandStates(pieces: List<BandPiece>, here: BandSpot?, gone: Int?, kept: Set<String>?, goneCancelled: Boolean): List<LineState> {
+    val lost = gone ?: pieces.indexOfFirst { it.leg?.cancelled == true }.takeIf { it >= 0 }
+    return pieces.mapIndexed { index, piece ->
+        val behind = here != null && index < here.piece
+        bandState(piece.leg, behind, lost != null && index >= lost, kept, cancelled = goneCancelled && index == gone)
+    }
+}
+
 /**
- * The state of the ride at [index] of the band: behind the rider, gone for sure or after that, else its own; [cancelled] where the
- * live data cancelled it.
+ * The state of a piece of the band, a ride or, without [leg], a walk: [behind] the rider, [lost] as the ride gone for sure or one
+ * after it, else its own; [cancelled] where the live data cancelled it.
  */
-private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?, kept: Set<String>?, cancelled: Boolean): LineState = when {
+private fun bandState(leg: TransitLeg?, behind: Boolean, lost: Boolean, kept: Set<String>?, cancelled: Boolean): LineState = when {
     behind -> LineState.BEHIND
+    leg == null -> LineState.AHEAD
     kept != null && !leg.onStreet && leg.trip !in kept -> LineState.OFFERED
     leg.cancelled || cancelled -> LineState.CANCELLED
-    gone != null && index >= gone -> LineState.LOST
+    lost -> LineState.LOST
     else -> LineState.AHEAD
 }
 

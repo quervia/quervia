@@ -124,7 +124,7 @@ internal data class GuidanceFoot(
     /** "Andere Verbindungen" in the steps of a connection on its way. */
     val replan: Boolean,
     val replanEnabled: Boolean,
-    /** "Fertig" at the destination, else "Beenden". */
+    /** [DONE] at the destination, else [FINISH]. */
     val finish: String,
     /** The arrival is that of an offer not taken yet: muted, and [remaining] names it ("mit Linie 3 · statt 10:54"). */
     val offered: Boolean = false
@@ -159,7 +159,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
             remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,
-            finish = if (arrived) "Fertig" else "Beenden"
+            finish = if (arrived) DONE else FINISH
         ),
         notification = notification(navigation, at),
         chip = statusChip(navigation, now)
@@ -306,3 +306,7 @@ private fun warnings(navigation: Navigation, muted: Boolean): List<String> {
         navigation.speechProblem.takeIf { !muted }
     )
 }
+
+/** The word of the foot's first control while guiding, and once arrived. */
+internal const val FINISH = "Beenden"
+internal const val DONE = "Fertig"

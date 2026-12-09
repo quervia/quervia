@@ -1135,8 +1135,7 @@ class TransitGuidanceFlowTest {
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
         }
         compose.waitForIdle()
-        // Upright the head and the rows below it lie over the map.
-        val head = compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInRoot
+        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
         val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
         val foot = compose.onNodeWithTag("navigationArrival").fetchSemanticsNode().boundsInRoot.top
         // Head, the message with both buttons, arrival and "Beenden": all whole in view at once, without scrolling.

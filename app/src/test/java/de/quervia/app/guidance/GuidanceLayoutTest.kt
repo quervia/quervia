@@ -122,6 +122,11 @@ class GuidanceLayoutTest {
         assertTrue(space.fit(measured(firstRow = 600), ride = false, hasMessage = false).band)
     }
 
+    @Test fun aMessageGoneNoLongerCountsAgainstTheBand() {
+        // A message of 300 px was measured and has left: 451 + 40 + 500 fits.
+        assertTrue(space.fit(measured(message = 300, firstRow = 500), ride = false, hasMessage = false).band)
+    }
+
     @Test fun withTheCourseOpenTheBandStaysWhateverTheFirstRow() {
         val layout = measured(firstRow = 520).apply { timelineOpen = true }
         assertTrue(space.fit(layout, ride = false, hasMessage = false).band)

@@ -122,7 +122,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
         val bareFoot = layout.controls + layout.buttons + hairline
         // The first row at its least: without the strip's second line, which gives way before the row does.
         val firstRow = if (ride) (least * 2).toInt() else (layout.firstRow - layout.detail).takeIf { it > 0 } ?: least.toInt()
-        val fixed = layout.head + layout.message + bareFoot
+        // The message's height stays measured after it leaves; only a message shown counts.
+        val fixed = layout.head + (if (messageShown) layout.message else 0) + bareFoot
         // With or without a message: the open course stands in the rows' place, else the first row must stand whole.
         val band = layout.timelineOpen ||
             fixed + layout.band + firstRow <= total ||

@@ -922,26 +922,29 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * Across at twice the font size the offered ride's time stands whole; its state goes below it where the line holds no more.
-     * The offer itself is taller than its room there and scrolls within itself.
+     * Across at twice the font size the offered ride's time stands whole; the offer itself is taller than its room there and
+     * scrolls within itself.
      */
     @Test fun acrossAtTwiceTheFontSizeTheOfferedTimeStandsWhole() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         setFontScale("2.0", ::shell)
-        cancelled = setOf("nv:t1")
-        replacement = later()
-        val scenario = startGuidance()
         try {
-            compose.turnTo(scenario, across = true)
-            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
-            compose.waitUntil(
-                5_000
-            ) { compose.onAllNodesWithTag("offerCountdown", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
-            compose.waitForIdle()
-            cutShort("offerCountdown")?.let { fail("Abfahrt gekürzt: $it") }
+            cancelled = setOf("nv:t1")
+            replacement = later()
+            val scenario = startGuidance()
+            try {
+                compose.turnTo(scenario, across = true)
+                fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+                compose.waitUntil(5_000) {
+                    compose.onAllNodesWithTag("offerCountdown", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.onNodeWithTag("offerDeparture").assertIsDisplayed()
+                cutShort("offerCountdown")?.let { fail("Abfahrt gekürzt: $it") }
+            } finally {
+                application.navigation.stop()
+                scenario.closeUpright()
+            }
         } finally {
-            application.navigation.stop()
-            scenario.closeUpright()
             setFontScale(fontScale, ::shell)
         }
     }

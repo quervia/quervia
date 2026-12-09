@@ -41,8 +41,8 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
         times = {
             TimesText(
                 times,
-                struck,
-                if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier
+                decoration = struck,
+                modifier = if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier
             )
         },
         leave = {
@@ -51,7 +51,7 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
                 if (tight) TightMark()
             }
         },
-        duration = { DurationText(durationText(connection.seconds, connection.wayNote()), struck, Modifier.testTag("connectionDuration")) }
+        duration = { DurationText(durationText(connection.seconds, connection.wayNote()), Modifier.testTag("connectionDuration"), struck) }
     )
 }
 
@@ -79,12 +79,12 @@ private fun durationText(seconds: Long, wayNote: String?) = listOfNotNull(minute
 
 // The parts of a head, shared with its stand-in so both measure alike.
 @Composable
-private fun TimesText(text: String, decoration: TextDecoration? = null, modifier: Modifier = Modifier) {
+private fun TimesText(text: String, modifier: Modifier = Modifier, decoration: TextDecoration? = null) {
     Text(text, fontWeight = FontWeight.Bold, style = Quervia.type.time, textDecoration = decoration, modifier = modifier)
 }
 
 @Composable
-private fun DurationText(text: String, decoration: TextDecoration? = null, modifier: Modifier = Modifier) {
+private fun DurationText(text: String, modifier: Modifier = Modifier, decoration: TextDecoration? = null) {
     Text(text, fontWeight = FontWeight.Bold, style = Quervia.type.title, textDecoration = decoration, modifier = modifier)
 }
 

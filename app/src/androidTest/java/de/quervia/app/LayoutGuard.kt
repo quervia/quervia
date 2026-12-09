@@ -21,8 +21,9 @@ import org.junit.runners.model.Statement
 
 /**
  * Checks the screen each time an activity of the test goes into the background (the test closes it, turns it, opens another
- * screen) and fails the test when a text there is cut short, clipped by a box that does not scroll, under a system bar, or on
- * top of another text. `assertIsDisplayed` passes for all of these.
+ * screen) and fails the test when a text there runs out of its room without an ellipsis, is clipped by a box that does not
+ * scroll, lies under a status or navigation bar one can tap, or on top of another text. `assertIsDisplayed` passes for all of
+ * these.
  *
  * A test thus checks its last screen in whatever orientation and font scale it runs: `verify.sh --device --variant` runs the
  * suite upright, across and at large fonts. A test that means to check a screen in the middle calls [assertLayoutWhole].
@@ -57,7 +58,7 @@ internal fun assertLayoutWhole(activity: Activity) {
 internal fun layoutFaults(activity: Activity): List<String> {
     val decor = activity.window.decorView
     if (decor.width == 0 || decor.height == 0) return emptyList()
-    val bars = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.systemBars())
+    val bars = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.tappableElement())
     val free = Rect(
         bars?.left?.toFloat() ?: 0f,
         bars?.top?.toFloat() ?: 0f,
@@ -107,7 +108,7 @@ private fun textsOf(root: SemanticsNode): List<ShownText> {
 private fun faultsOf(text: ShownText, free: Rect): List<String> {
     val faults = mutableListOf<String>()
     val name = "„${text.text}“"
-    text.layout?.let { cutShort(it) }?.let { faults += "$name gekürzt: $it" }
+    text.layout?.let { runsOut(it) }?.let { faults += "$name läuft aus seinem Feld: $it" }
     val full = text.node.positionInWindow.let { Rect(it.x, it.y, it.x + text.node.size.width, it.y + text.node.size.height) }
     if (!text.scrolls && (text.shown.width < full.width - 1f || text.shown.height < full.height - 1f)) {
         faults += "$name angeschnitten: sichtbar ${text.shown}, ganz $full, ohne scrollenden Vorfahren"
@@ -149,23 +150,33 @@ private fun related(a: SemanticsNode, b: SemanticsNode): Boolean {
  * How [layout] is cut short, for the failure message; null when it stands whole. Cut short is: ellipsized, too high, a line
  * wider than the room the text was given, or a word broken in two.
  */
-internal fun cutShort(layout: TextLayoutResult): String? {
+internal fun cutShort(layout: TextLayoutResult): String? =
+    if (layout.lineEllipsized().isNotEmpty() || layout.didOverflowHeight) describe(layout) else runsOut(layout)
+
+/**
+ * How [layout] runs out of the room it was given, for the failure message; null when it fits. Unlike [cutShort] an ellipsis is
+ * no fault here: the app chose it for names of any length (places, stops), while a time or unit cut without one ("08:2") is.
+ */
+private fun runsOut(layout: TextLayoutResult): String? {
     val lines = 0 until layout.lineCount
-    val ellipsized = lines.filter { layout.isLineEllipsized(it) }
-    val width = { line: Int -> layout.getLineRight(line) - layout.getLineLeft(line) }
+    val lastBottom = if (layout.lineCount == 0) 0f else layout.getLineBottom(layout.lineCount - 1)
     // Not hasVisualOverflow: centred text is laid out over the full width, so its paragraph is always wider than its box. Nor
     // a line against the text's own width, which is its intrinsic width rounded and may be a pixel under the line's glyphs.
-    val cut = ellipsized.isNotEmpty() ||
-        layout.didOverflowHeight ||
-        lines.any { width(it) > layout.layoutInput.constraints.maxWidth + .5f } ||
+    // Nor didOverflowHeight alone: it is also set when maxLines cut lines that an ellipsis already stands for.
+    val out = lastBottom > layout.size.height + .5f ||
+        lines.any { layout.lineWidth(it) > layout.layoutInput.constraints.maxWidth + .5f } ||
         (0 until layout.lineCount - 1).any { line -> !breaksAfter(layout.layoutInput.text.text[layout.getLineEnd(line) - 1]) }
-    return if (!cut) {
-        null
-    } else {
-        "„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, ${layout.lineCount} Zeilen, " +
-            "gekürzt in $ellipsized, zu hoch ${layout.didOverflowHeight}, Zeilenbreiten ${lines.map(width)}"
-    }
+    return if (out) describe(layout) else null
 }
+
+private fun TextLayoutResult.lineEllipsized() = (0 until lineCount).filter { isLineEllipsized(it) }
+
+private fun TextLayoutResult.lineWidth(line: Int) = getLineRight(line) - getLineLeft(line)
+
+private fun describe(layout: TextLayoutResult) =
+    "„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, ${layout.lineCount} Zeilen, " +
+        "gekürzt in ${layout.lineEllipsized()}, zu hoch ${layout.didOverflowHeight}, " +
+        "Zeilenbreiten ${(0 until layout.lineCount).map { layout.lineWidth(it) }}"
 
 /** A line may end after a space (but not a no-break space), a line break or a hyphen, dash or slash; elsewhere a word was broken. */
 private fun breaksAfter(char: Char) = (char.isWhitespace() && char != '\u00A0' && char != '\u202F') || char in "-/–\u00AD"

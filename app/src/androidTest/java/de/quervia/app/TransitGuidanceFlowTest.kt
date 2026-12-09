@@ -934,7 +934,9 @@ class TransitGuidanceFlowTest {
         try {
             compose.turnTo(scenario, across = true)
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("offerCountdown").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodesWithTag("offerCountdown", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
             compose.waitForIdle()
             cutShort("offerCountdown")?.let { fail("Abfahrt gekürzt: $it") }
         } finally {

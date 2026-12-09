@@ -40,6 +40,8 @@ import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.endpointHint
 import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.map.STOPS_SOURCE
+import de.quervia.app.map.metersBetween
 import de.quervia.app.place.STOP_RELOAD_MILLIS
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.Departure
@@ -63,6 +65,9 @@ import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Point
 
 /**
  * The start screen asks only "Wohin?", fixed at the top, with the saved destinations at the thumb; start, mode and route
@@ -407,6 +412,7 @@ class StartScreenTest {
             tapStop(scenario)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
             compose.onNodeWithTag("placeName").assertTextEquals("Barbarossaplatz")
+            assertPinWithTheStopsH(scenario)
             compose.onNodeWithTag("placeKind").assertTextContains("Haltestelle", substring = true)
             compose.onNodeWithTag("stopLines").assertIsDisplayed().onChildren().assertCountEquals(1)
             val rows = compose.onAllNodesWithTag("departureRow")
@@ -508,6 +514,40 @@ class StartScreenTest {
     }
 
     private fun tapStop(scenario: ActivityScenario<MainActivity>) = tapSymbol(scenario, "stops-dot", stopPoint)
+
+    /**
+     * The tapped stop is marked by the pin that carries the H, standing on the stop; its own H on the map is gone (the stop is
+     * the one selected), so the H appears once.
+     */
+    private fun assertPinWithTheStopsH(scenario: ActivityScenario<MainActivity>) {
+        val map = AtomicReference<MapLibreMap>()
+        scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
+        compose.waitUntil(5_000) { map.get() != null }
+        val seen = AtomicReference("")
+        val ok = runCatching {
+            compose.waitUntil(5_000) {
+                var done = false
+                scenario.onActivity { activity ->
+                    val view = findMapView(activity.window.decorView)!!
+                    val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+                    val pins = map.get().queryRenderedFeatures(screen, "place")
+                    val style = map.get().style!!
+                    val selected = style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)!!
+                        .querySourceFeatures(Expression.eq(Expression.get("selected"), Expression.literal(true)))
+                    val pin = pins.singleOrNull()?.let { it.getBooleanProperty("stop") to (it.geometry() as Point) }
+                    seen.set("Nadeln ${pins.size} $pin, ausgewählte Haltestellen ${selected.map { it.geometry() }}")
+                    fun Point.near(meters: Double) = metersBetween(MapPoint(latitude(), longitude()), stopPoint) < meters
+                    done = pin != null &&
+                        pin.first &&
+                        pin.second.near(1.0) &&
+                        selected.size == 1 &&
+                        (selected[0].geometry() as Point).near(50.0)
+                }
+                done
+            }
+        }
+        assertTrue("Nadel mit H auf der Haltestelle: ${seen.get()}", ok.isSuccess)
+    }
 
     /** Taps the symbol at [point] in [layer] once the map draws it on screen. */
     private fun tapSymbol(scenario: ActivityScenario<MainActivity>, layer: String, point: MapPoint) {

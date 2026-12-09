@@ -76,3 +76,8 @@ internal fun metersBetween(a: MapPoint, b: MapPoint): Double {
     val east = (b.longitude - a.longitude) * METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR * cos(Math.toRadians(a.latitude))
     return hypot(north, east)
 }
+
+/** Of [stops], the one a stop selected [at] stands for: the nearest within one stop's spread, or none. */
+internal fun selectedStop(stops: List<ShownStop>, at: MapPoint?): ShownStop? = at?.let { point ->
+    stops.filter { metersBetween(it.point, point) <= STOP_GROUP_METERS }.minByOrNull { metersBetween(it.point, point) }
+}

@@ -102,4 +102,14 @@ class StopsTest {
         // An abbreviation is part of the name, not a platform.
         assertEquals("Bonn-Beuel Bf", stopName("Bonn-Beuel Bf"))
     }
+
+    @Test fun theSelectedStopIsTheNearestWithinOneStopsSpread() {
+        val neumarkt = ShownStop("Neumarkt", "Neumarkt", north(0.0), near = true)
+        val church = ShownStop("Mauritiuskirche", "Mauritiuskirche", north(180.0), near = true)
+        val stops = listOf(church, neumarkt)
+        assertTrue(selectedStop(stops, north(20.0)) === neumarkt)
+        assertTrue(selectedStop(stops, north(150.0)) === church)
+        assertEquals(null, selectedStop(stops, north(600.0)))
+        assertEquals(null, selectedStop(stops, null))
+    }
 }

@@ -23,6 +23,8 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.map.PIN_BOX_HEIGHT_DP
+import de.quervia.app.map.PIN_EDGE_DP
 import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.planner.Endpoint
 import java.util.Collections
@@ -777,7 +779,8 @@ class SearchFlowTest {
         )
         val screen = AtomicReference<android.graphics.PointF>()
         val inWindow = AtomicReference<Float>()
-        val radius = AtomicReference<Float>()
+        val above = AtomicReference<Float>()
+        val below = AtomicReference<Float>()
         val marked = AtomicBoolean(false)
         scenario.onActivity { activity ->
             val view = findMapView(activity.window.decorView)!!
@@ -785,15 +788,18 @@ class SearchFlowTest {
             val at = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
             screen.set(at)
             inWindow.set(origin[1] + at.y)
-            // The mark's halo is 18 dp around the point.
-            radius.set(18 * activity.resources.displayMetrics.density)
-            marked.set(map.queryRenderedFeatures(at, "place").isNotEmpty() && at.x in 0f..view.width.toFloat())
+            // The pin stands on its tip at the point, its edge just below it.
+            above.set(PIN_BOX_HEIGHT_DP * activity.resources.displayMetrics.density)
+            below.set(PIN_EDGE_DP * activity.resources.displayMetrics.density)
+            // A place from the search is no stop: its pin has the dot, not the H.
+            val pins = map.queryRenderedFeatures(at, "place")
+            marked.set(pins.isNotEmpty() && pins.none { it.getBooleanProperty("stop") } && at.x in 0f..view.width.toFloat())
         }
         val problems = listOfNotNull(
             "nicht markiert bei ${screen.get()}".takeIf { !marked.get() },
-            "oben ${inWindow.get() - radius.get()} unter der Leiste bis $barEnd".takeIf { inWindow.get() - radius.get() < barEnd },
-            "unten ${inWindow.get() + radius.get()} unter Tafel/Hinweis/Standortknopf ab $controlsTop".takeIf {
-                inWindow.get() + radius.get() > controlsTop
+            "oben ${inWindow.get() - above.get()} unter der Leiste bis $barEnd".takeIf { inWindow.get() - above.get() < barEnd },
+            "unten ${inWindow.get() + below.get()} unter Tafel/Hinweis/Standortknopf ab $controlsTop".takeIf {
+                inWindow.get() + below.get() > controlsTop
             }
         )
         if (problems.isNotEmpty()) fail("Ort nicht frei sichtbar: " + problems.joinToString("; "))

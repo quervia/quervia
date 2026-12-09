@@ -25,7 +25,6 @@ import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PlannerState
-import de.quervia.app.planner.PointSelection
 import de.quervia.app.planner.Vehicle
 import de.quervia.app.planner.label
 import de.quervia.app.transit.TravelMode
@@ -276,9 +275,10 @@ internal fun RouteMap(
     val latestMasts by rememberUpdatedState(masts)
     // Only the stops' names grow with the device's font size, up to 1.3 like the rest of the map's text would crowd it.
     val stopText = STOP_TEXT_SP * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
-    val latestStopText by rememberUpdatedState(stopText)
-    LaunchedEffect(readyStyle, walkCenter, startMap, masts, stopText) {
-        readyStyle?.let { showStops(it, walkCenter, startMap, masts, stopText) }
+    val stopLook = StopLook(stopText, state.placeView?.takeIf { it.isStop }?.place?.point)
+    val latestStopLook by rememberUpdatedState(stopLook)
+    LaunchedEffect(readyStyle, walkCenter, startMap, masts, stopLook) {
+        readyStyle?.let { showStops(it, walkCenter, startMap, masts, stopLook) }
     }
     DisposableEffect(view, map) {
         val loaded = map
@@ -309,6 +309,9 @@ internal fun RouteMap(
             riderArrow(resources.displayMetrics.densityDpi, colors.accent.toArgb(), colors.surface.toArgb())
         )
         symbols.withImage(DOT_ROOM, dotRoom(resources.displayMetrics.densityDpi))
+        val dpi = resources.displayMetrics.densityDpi
+        symbols.withImage(PLACE_PIN, placePin(dpi, colors.text.toArgb(), colors.surface.toArgb()))
+        symbols.withImage(PLACE_PIN_STOP, placePin(dpi, colors.text.toArgb(), colors.surface.toArgb(), pinStopSign(dpi, colors.dark)))
         map?.setStyle(symbols) { style ->
             // The route with its stops and transfers lies below the map's names: a name keeps its letters over the route, while
             // start, destination and the own position stay on top of everything and the names move aside for them.
@@ -362,28 +365,16 @@ internal fun RouteMap(
                     circleStrokeWidth(Expression.switchCase(start, Expression.literal(3f), Expression.literal(2f)))
                 )
             )
-            // The place view's place: a soft halo around a symbol drawn like the field it is opened for.
+            // The place view's place: a pin with its tip on it, unlike the own position's disc; a stop's pin carries its H. The
+            // names move aside for it.
             style.addSource(GeoJsonSource("place", FeatureCollection.fromFeatures(emptyArray<Feature>())))
-            val placeStart = Expression.eq(Expression.get("kind"), Expression.literal(PointKind.START.key))
-            style.addLayer(CircleLayer("place-halo", "place").withProperties(circleRadius(18f), circleColor(accent), circleOpacity(.22f)))
+            val pin = Expression.switchCase(Expression.get("stop"), Expression.literal(PLACE_PIN_STOP), Expression.literal(PLACE_PIN))
             style.addLayer(
-                CircleLayer("place", "place").withProperties(
-                    circleRadius(8f),
-                    circleColor(
-                        Expression.switchCase(
-                            placeStart,
-                            Expression.color(colors.surface.toArgb()),
-                            Expression.color(colors.accent.toArgb())
-                        )
-                    ),
-                    circleStrokeColor(
-                        Expression.switchCase(
-                            placeStart,
-                            Expression.color(colors.accent.toArgb()),
-                            Expression.color(colors.surface.toArgb())
-                        )
-                    ),
-                    circleStrokeWidth(Expression.switchCase(placeStart, Expression.literal(3f), Expression.literal(2f)))
+                SymbolLayer("place", "place").withProperties(
+                    iconImage(pin),
+                    iconAnchor(Property.ICON_ANCHOR_BOTTOM),
+                    iconOffset(arrayOf(0f, PIN_EDGE_DP)),
+                    iconAllowOverlap(true)
                 )
             )
             style.addSource(GeoJsonSource("accuracy", FeatureCollection.fromFeatures(emptyArray<Feature>())))
@@ -425,7 +416,7 @@ internal fun RouteMap(
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             updateMap(style, latestState, latestState.mapRoute, colors, context)
             updatePlace(style, latestState.placeView)
-            showStops(style, latestWalkCenter, latestStartMap, latestMasts, latestStopText)
+            showStops(style, latestWalkCenter, latestStartMap, latestMasts, latestStopLook)
             readyStyle = style
         }
     }
@@ -463,7 +454,7 @@ internal fun RouteMap(
         )?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(area).map(Feature::fromGeometry).toTypedArray()))
     }
     val placeView = state.placeView
-    LaunchedEffect(readyStyle, placeView?.place?.point, placeView?.target) { readyStyle?.let { updatePlace(it, placeView) } }
+    LaunchedEffect(readyStyle, placeView?.place?.point, placeView?.isStop) { readyStyle?.let { updatePlace(it, placeView) } }
     // A place opened from the search may lie anywhere; the map moves to it once, unless it is already on free map.
     val placePoint = placeView?.place?.point
     LaunchedEffect(map, placePoint, placeCover) {
@@ -867,7 +858,7 @@ private const val FRAME_TOP_MAX_SHARE = .35f
 private const val FRAME_BOTTOM_MAX_SHARE = .45f
 private const val CAMERA_MOVE_MS = 600
 
-/** A place's symbol, which must fit on the free map with it. */
+/** Room below a place on the free map, as for a place symbol drawn around it. */
 private const val PLACE_SYMBOL_DP = 20f
 
 /** About a finger's width around a tap. */
@@ -882,9 +873,11 @@ private fun showPlace(map: MapLibreMap, width: Float, height: Float, density: Fl
     if (width <= 0f || height <= 0f) return
     val side = FRAME_SIDE_DP * density
     val symbol = PLACE_SYMBOL_DP * density
+    // The pin stands above its place.
+    val pin = PIN_BOX_HEIGHT_DP * density
     val bottom = minOf(cover.bottom + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     // A tall place card (large system fonts) still leaves a strip of map for the place above the controls below.
-    val top = minOf(cover.top + symbol, height - bottom - 2 * symbol).coerceAtLeast(0f)
+    val top = minOf(cover.top + pin, height - bottom - symbol - pin).coerceAtLeast(0f)
     val right = side + cover.right
     val screen = map.projection.toScreenLocation(point.latLng())
     val seen = tapped || map.cameraPosition.zoom >= PLACE_SYMBOL_ZOOM
@@ -901,18 +894,19 @@ private const val PLACE_ZOOM = 15.0
 private const val PLACE_SYMBOL_ZOOM = 13.0
 
 private fun updatePlace(style: Style, view: PlaceView?) {
-    val point = view?.place?.point
-    val kind = if (view?.target == PointSelection.START) PointKind.START else PointKind.DESTINATION
     style.getSourceAs<GeoJsonSource>("place")?.setGeoJson(
         FeatureCollection.fromFeatures(
-            listOfNotNull(point).map {
+            listOfNotNull(view).map {
                 Feature.fromGeometry(
-                    Point.fromLngLat(it.longitude, it.latitude)
-                ).also { feature -> feature.addStringProperty("kind", kind.key) }
+                    Point.fromLngLat(it.place.point.longitude, it.place.point.latitude)
+                ).also { feature -> feature.addBooleanProperty("stop", it.isStop) }
             }.toTypedArray()
         )
     )
 }
+
+/** A stop tapped on the map, which the place view shows with its departures. */
+private val PlaceView.isStop get() = board != null
 
 private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors: Palette, context: Context) {
     updateRoute(style, route, colors, context)
@@ -988,6 +982,12 @@ private const val STOP_ZOOM = 14.0
 private const val START_STOP_DOT_MAX_ZOOM = 16f
 private const val MAP_MAX_ZOOM = 24f
 
+/** The size of the stops' names, and where a stop is selected in the place view, whose H then stands in the pin. */
+internal data class StopLook(val nameSize: Float = STOP_TEXT_SP, val selected: MapPoint? = null)
+
+/** Marks the stop the place view shows. */
+private const val SELECTED = "selected"
+
 /** The stop masts in the tiles loaded last, and the free part of the map they were read for. */
 internal data class StopsRead(val masts: List<StopMast>, val area: MapArea?)
 
@@ -998,21 +998,30 @@ internal data class StopsRead(val masts: List<StopMast>, val area: MapArea?)
  * out where H are drawn. Once a destination is chosen the stops step back to dots, so the route is the only thing
  * in colour.
  */
-internal fun showStops(style: Style, center: MapPoint?, startMap: Boolean, read: StopsRead, nameSize: Float = STOP_TEXT_SP) {
+internal fun showStops(style: Style, center: MapPoint?, startMap: Boolean, read: StopsRead, look: StopLook = StopLook()) {
     val walkCenter = center?.takeIf { startMap }
+    val stops = groupStops(read.masts, walkCenter, area = read.area)
+    val selected = selectedStop(stops, look.selected)
     style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.setGeoJson(
         FeatureCollection.fromFeatures(
-            groupStops(read.masts, walkCenter, area = read.area).map { stop ->
+            stops.map { stop ->
                 Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
                     stop.name?.let { feature.addStringProperty("name", it) }
                     stop.label?.let { feature.addStringProperty("name:de", it) }
                     feature.addBooleanProperty("near", stop.near)
+                    feature.addBooleanProperty(SELECTED, stop === selected)
                 }
             }.toTypedArray()
         )
     )
-    style.getLayer("stops-near")?.setProperties(visibility(if (walkCenter != null) Property.VISIBLE else Property.NONE), textSize(nameSize))
-    style.getLayer("stops")?.setProperties(visibility(if (startMap) Property.VISIBLE else Property.NONE), textSize(nameSize))
+    // The selected stop's H stands in the place pin's head; on the map only its name stays.
+    val sign = iconImage(Expression.switchCase(Expression.get(SELECTED), Expression.literal(""), Expression.literal(STOP_IMAGE)))
+    style.getLayer("stops-near")?.setProperties(
+        visibility(if (walkCenter != null) Property.VISIBLE else Property.NONE),
+        textSize(look.nameSize),
+        sign
+    )
+    style.getLayer("stops")?.setProperties(visibility(if (startMap) Property.VISIBLE else Property.NONE), textSize(look.nameSize), sign)
     // Dots only where no H stands: beyond walking distance, and on the start map below zoom 16.
     style.getLayer("stops-dot")?.maxZoom = if (startMap) START_STOP_DOT_MAX_ZOOM else MAP_MAX_ZOOM
 }

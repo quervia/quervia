@@ -57,25 +57,23 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
 
 /**
  * Where a connection head stands while its row is still asked for: laid out with stand-ins of the same kind, invisible and
- * silent, so it takes the height the arriving head will take. [leave] says whether a "Los in …" is to be expected, [wayNote]
- * what follows the duration. Takes what [shown] covers on top, at the start of the first line.
+ * silent, so it takes the height the arriving head will take. [leave] is the "Los in …" to expect, [seconds] the duration and
+ * [wayNote] what follows it; near the width where a head breaks into two lines, a real one that differs from them may still
+ * break otherwise. Takes what [shown] covers on top, at the start of the first line.
  */
 @Composable
-internal fun PendingHead(leave: Boolean, wayNote: String, shown: @Composable () -> Unit) {
+internal fun PendingHead(leave: String?, seconds: Long, wayNote: String, shown: @Composable () -> Unit) {
     Box {
         Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
             HeadLayout(
                 times = { TimesText("00:00 – 00:00") },
-                leave = { Row { if (leave) LeaveText("Los in 00 Min.") } },
-                duration = { DurationText(durationText(STAND_IN_SECONDS, wayNote)) }
+                leave = { Row { leave?.let { LeaveText(it) } } },
+                duration = { DurationText(durationText(seconds, wayNote)) }
             )
         }
         shown()
     }
 }
-
-/** A stand-in duration with two digits of minutes, as most rows have. */
-private const val STAND_IN_SECONDS = 50L * 60
 
 private fun durationText(seconds: Long, wayNote: String?) = listOfNotNull(minutes(seconds), wayNote).joinToString(" · ")
 

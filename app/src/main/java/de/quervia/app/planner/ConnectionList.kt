@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.Recovery
+import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.data.coverageText
 import de.quervia.app.data.label
 import de.quervia.app.map.JAM_ATTRIBUTION
@@ -161,10 +162,15 @@ private fun BikeRows(state: PlannerState, model: PlannerViewModel, times: RowTim
             }
         }
     }
-    // A suggestion leaves about when the connections do: when they say "Los in …", so will it.
-    val leave = asked && state.connections.orEmpty().any { leaveLabel(it.departure, times.now) != null }
-    if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn, leave, BIKE_WAY)
-    if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn, leave, RENTAL_WAY)
+    if (!asked) return
+    // A suggestion leaves about when the first running connection does and is shown only when at least a minute faster
+    // than all of them: its head is expected alike.
+    val running = state.connections.orEmpty().filterNot { it.cancelled }
+    val leave = running.minByOrNull { it.departure }?.let { leaveLabel(it.departure, times.now) }
+    val minute = SECONDS_PER_MINUTE.toLong()
+    val seconds = ((running.minOfOrNull { it.seconds } ?: 0L) - minute).coerceAtLeast(minute)
+    if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn, leave, seconds, BIKE_WAY)
+    if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn, leave, seconds, RENTAL_WAY)
 }
 
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */

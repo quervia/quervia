@@ -36,7 +36,6 @@
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List&lt;Instant&gt;?, day: Instant, here: TimelineHere?, behind: Boolean)</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb: String, place: String, live: Boolean, cancelled: Boolean)</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$internal fun TransitProgress.here(): TimelineHere?</ID>
-    <ID>CyclomaticComplexMethod:TripView.kt$@Composable private fun TripHead(connection: TransitConnection, day: Instant?, directionLines: Int)</ID>
     <ID>CyclomaticComplexMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>DestructuringDeclarationWithTooManyEntries:GatewayAnswersTest.kt$GatewayAnswersTest$val (walk, rented, ride, free) = connection.legs</ID>
     <ID>LargeClass:TransitFlowTest.kt$TransitFlowTest</ID>
@@ -45,7 +44,6 @@
     <ID>LongMethod:GatewayAnswersTest.kt$GatewayAnswersTest$@Test fun bikeAndRideAsksForTheBicycleAndCyclesToTheStopAsSent()</ID>
     <ID>LongMethod:GatewayAnswersTest.kt$GatewayAnswersTest$@Test fun rentalBicyclesAreAskedForAndTheirStationsAndLinkArriveAsSent()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
-    <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheHeaderShowsTheStartAndWhetherThePlaceIsOpenOnTwoLines()</ID>
     <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
     <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheMapStandsBesideTheColumnInFullHeightAndFramesTheRouteInItsOwnArea()</ID>
     <ID>LongMethod:NavigationFlowTest.kt$NavigationFlowTest$@Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns()</ID>
@@ -59,7 +57,6 @@
     <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse()</ID>
     <ID>LongMethod:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun aCancelledRideWithoutANewConnectionNoLongerStandsAsIfItRan()</ID>
     <ID>LongMethod:TransitTimeline.kt$@Composable private fun LegRows( connection: TransitConnection, index: Int, rides: List&lt;Int&gt;, times: List&lt;LegTimes&gt;?, here: TimelineHere?, behind: Boolean )</ID>
-    <ID>LongMethod:TripView.kt$@Composable private fun TripHead(connection: TransitConnection, day: Instant?, directionLines: Int)</ID>
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun everyContinentShowsALabelledMapFromTheOwnEndpoint()</ID>
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>LongParameterList:Announcer.kt$Pace$( val defaultSpeed: Double, val maxSpeed: Double, val early: ClosedFloatingPointRange&lt;Double&gt;, val now: ClosedFloatingPointRange&lt;Double&gt;, val nowSeconds: Double, val thenWithin: Double, /** From this speed on a first heads-up comes at [farMeters]; null never. */ val farFrom: Double?, val farMeters: Double = 2000.0 )</ID>
@@ -77,7 +74,6 @@
     <ID>LoopWithTooManyJumpStatements:TransitGuide.kt$TransitGuide$for</ID>
     <ID>MatchingDeclarationName:PoiSymbols.kt$PoiKind</ID>
     <ID>NestedBlockDepth:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
-    <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheHeaderShowsTheStartAndWhetherThePlaceIsOpenOnTwoLines()</ID>
     <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
     <ID>NestedBlockDepth:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
     <ID>NestedBlockDepth:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun acrossAtLargeFontsEachStopRowStandsWholeOrNotAtAll()</ID>

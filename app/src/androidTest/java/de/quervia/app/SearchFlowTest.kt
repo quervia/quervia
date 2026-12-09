@@ -217,8 +217,10 @@ class SearchFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(listOf(closed.point to bakery.point), routes.toList())
 
-            // The line to the place: open now, and the place view with all the hit brought, without asking the search again.
-            compose.onNodeWithTag("destinationOpenState", useUnmergedTree = true).assertTextEquals("Geöffnet")
+            // The line to the place: a place open at arrival says nothing about it in the head; the place view brings all the hit
+            // brought.
+            compose.onAllNodes(hasAnyAncestor(hasTestTag("routeBar")) and hasText("Geöffnet", substring = true), useUnmergedTree = true)
+                .assertCountEquals(0)
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertHasClickAction().performClick()
             compose.onNodeWithTag("placeName").assertIsDisplayed().assertTextEquals("Bäckerei Schmitz")
             compose.onNodeWithTag("placeRoute").assertIsDisplayed()
@@ -236,7 +238,9 @@ class SearchFlowTest {
             compose.onNodeWithTag("placeSource").performScrollTo().assertIsDisplayed()
                 .assertTextEquals("Angaben laut OpenStreetMap, ohne Gewähr.")
             compose.onNodeWithTag("placeRoute").assertIsDisplayed()
-            assertEquals(emptyList<String>(), asked.toList())
+            // The hit brought everything but its nearest stop: the search is asked for that once, quietly.
+            compose.waitUntil(5_000) { asked.isNotEmpty() }
+            assertEquals(listOf("Bäckerei Schmitz"), asked.toList())
             // The name stands once, in the sheet; the bar at the top names what is shown.
             compose.onAllNodesWithText("Bäckerei Schmitz").assertCountEquals(1)
             compose.onNodeWithTag("barCaption").assertTextEquals("Ziel der Route")

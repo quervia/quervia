@@ -135,12 +135,8 @@ internal class Planner(
     /** Starts the guidance along the shown route or connection. */
     fun guide() = exits.navigate(state.expanded)
 
-    /** Whether the place is open when the shown route or connection gets there; the place line then says it, as the only note. */
-    fun arrival(): Instant? = if (state.mode == TravelMode.TRANSIT) {
-        state.shownConnection?.arrival
-    } else {
-        state.route?.let { model.now().plusSeconds(it.travelSeconds.toLong()).toInstant() }
-    }
+    /** When the shown route or connection gets there; the place line says whether the place is closed then, as the only note. */
+    fun arrival(): Instant? = state.arrival(model.now())
 }
 
 /**
@@ -166,7 +162,7 @@ internal fun PlannerBars(planner: Planner, wide: Boolean) {
             edit = model::edit,
             toggleFavorite = model::toggleFavorite,
             swap = model::swapEndpoints,
-            // In the column the header says whether the destination's place is open, an "i" opens it.
+            // In the column the header says whether the destination's place is closed at the arrival, an "i" opens it.
             place = if (state.placeLineShown && wide) {
                 HeaderPlace(
                     planner.arrival(),
@@ -175,7 +171,6 @@ internal fun PlannerBars(planner: Planner, wide: Boolean) {
             } else {
                 null
             },
-            now = model.now(),
             column = wide,
             regional = RegionalChoice(state.regionalOnly, model::setRegionalOnly)
                 .takeIf { state.mode == TravelMode.TRANSIT && state.offersRegionalOnly }
@@ -276,11 +271,11 @@ internal fun PlannerSearch(planner: Planner, modifier: Modifier) {
     )
 }
 
-/** The destination's place, at hand in the planning: whether it is open when the route gets there, and the way to its view. */
+/** The destination's place, at hand in the planning: whether it is closed when the route gets there, and the way to its view. */
 @Composable
 internal fun PlaceLine(planner: Planner, band: Boolean) {
     planner.state.destination?.let {
-        DestinationPlaceLine(it, planner.model.now(), planner.arrival(), band, open = planner.released(planner.model::showDestinationPlace))
+        DestinationPlaceLine(it, planner.arrival(), band, open = planner.released(planner.model::showDestinationPlace))
     }
 }
 
@@ -298,7 +293,10 @@ internal fun PlannerPlace(planner: Planner, view: PlaceView, column: Boolean, mo
         toggleFavorite = model::togglePlaceFavorite,
         column = column,
         modifier = modifier,
-        stop = StopActions(model::loadDepartures) { model.now().toInstant() }
+        stop = StopActions(model::loadDepartures, { model.now().toInstant() }) { near ->
+            planner.releaseFocus()
+            model.showNearStop(near)
+        }
     )
 }
 

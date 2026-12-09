@@ -24,6 +24,7 @@ import de.quervia.app.data.UnknownLocation
 import de.quervia.app.data.label
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.Pace
+import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TimeKind
@@ -111,6 +112,8 @@ internal class PlannerViewModel(
     fun showMapPlace(name: String, point: MapPoint, stop: Boolean = false) = placeLookup.showMapPlace(name, point, stop)
 
     fun loadDepartures() = placeLookup.loadDepartures()
+
+    fun showNearStop(stop: NearStop) = placeLookup.showNearStop(stop)
 
     fun usePlace() = placeLookup.usePlace()
 

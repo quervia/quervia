@@ -38,4 +38,27 @@ class ConnectionHeadTest {
         assertFalse(enough.tightTransfer())
         assertFalse(TransitConnection(now, now.plusSeconds(20 * 60), listOf(ride("16", 0, 20, "a"))).tightTransfer())
     }
+
+    @Test fun `the trip's head names how many transfers there are and how many of them are tight`() {
+        val one = TransitConnection(now, now.plusSeconds(40 * 60), listOf(ride("16", 0, 20, "a"), walk(20, 21), ride("RE5", 22, 40, "b")))
+        assertEquals("1\u00A0Umstieg, knapp", tightTransfers(one))
+        val two = TransitConnection(
+            now,
+            now.plusSeconds(60 * 60),
+            listOf(ride("16", 0, 20, "a"), walk(20, 21), ride("RE5", 22, 40, "b"), ride("3", 50, 60, "c"))
+        )
+        assertEquals("2\u00A0Umstiege, einer knapp", tightTransfers(two))
+        val both = two.copy(legs = listOf(ride("16", 0, 20, "a"), walk(20, 21), ride("RE5", 22, 40, "b"), ride("3", 41, 60, "c")))
+        assertEquals("2\u00A0Umstiege, 2 knapp", tightTransfers(both))
+        assertNull(tightTransfers(two.copy(legs = listOf(ride("16", 0, 20, "a"), ride("RE5", 30, 40, "b")))))
+    }
+
+    @Test fun `a tight transfer says why and a ride counts its stops up to the exit`() {
+        assertEquals("Umstieg 9 Min.", transferText(9 * 60, 5 * 60, tight = false))
+        assertEquals("Umstieg knapp: 11 Min. für 10 Min. Fußweg", transferText(11 * 60, 10 * 60, tight = true))
+        assertEquals("Umstieg knapp: 2 Min.", transferText(2 * 60, 0, tight = true))
+        val stop = PassedStop("Poststr.", de.quervia.app.data.MapPoint(50.93, 6.94), now)
+        assertEquals("1 Halt", stopsLabel(ride("16", 0, 5, "a")))
+        assertEquals("3 Halte", stopsLabel(ride("16", 0, 5, "a").copy(stops = listOf(stop, stop))))
+    }
 }

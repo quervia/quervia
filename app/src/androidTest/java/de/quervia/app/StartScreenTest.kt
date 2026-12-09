@@ -43,6 +43,7 @@ import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.place.STOP_RELOAD_MILLIS
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.Departure
+import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.StopDepartures
 import de.quervia.app.transit.StopLine
@@ -59,6 +60,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 
@@ -76,6 +78,7 @@ class StartScreenTest {
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
 
     @Before fun setUp() {
+        touchModeAgain()
         application.clearSavedDestinations()
         application.testService = searchAndCycle(listOf(zoo), 3_000.0, 700.0)
     }
@@ -359,14 +362,35 @@ class StartScreenTest {
     private val asked = Collections.synchronizedList(mutableListOf<StopRef>())
     private val failing = AtomicBoolean(false)
 
-    /** One stop symbol in the middle of the start view, in the layer the map draws stops in, as a circle so no glyphs are needed. */
+    private val cafe = MapPoint(50.94, 6.965)
+    private val stopPoint = MapPoint(50.94, 6.96)
+
+    /**
+     * One stop symbol in the middle of the start view, in the layer the map draws stops in, and a café beside it, as circles so no
+     * glyphs are needed. The search knows the stop with six lines; the café's place answer names the stop as its nearest.
+     */
     private val service = object : PlanningService {
         override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
-            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz"}}]}}},
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz"}}]}},
+            "pois":{"type":"geojson","data":{"type":"FeatureCollection","features":[
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.965,50.94]},"properties":{"name":"Café Reichard"}}]}}},
             "layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}},
-            {"id":"stops-dot","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#5c5c5c"}}]}"""
-        override suspend fun search(query: String) = emptyList<Place>()
-        override suspend fun place(name: String, point: MapPoint) = Place(name, "Neustadt-Süd, Köln", null, point)
+            {"id":"stops-dot","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#5c5c5c"}},
+            {"id":"poi","type":"circle","source":"pois","paint":{"circle-radius":12,"circle-color":"#8a4b00"}}]}"""
+        override suspend fun search(query: String) = listOf(
+            Place(
+                "Barbarossaplatz",
+                "Neustadt-Süd, Köln",
+                "Haltestelle",
+                stopPoint,
+                lines = listOf("12", "15", "16", "18", "E", "N").map { StopLine(it, "TRAM", null, null, null) }
+            )
+        )
+        override suspend fun place(name: String, point: MapPoint) = if (name == "Café Reichard") {
+            Place(name, "Altstadt-Nord, Köln", "Café", point, nearStop = NearStop("Barbarossaplatz", stopPoint, 240, listOf(line)))
+        } else {
+            Place(name, "Neustadt-Süd, Köln", null, point)
+        }
         override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), 1.0, 1.0)
         override suspend fun departures(stop: StopRef, limit: Int, time: ZonedDateTime?): StopDepartures {
             asked += stop
@@ -447,17 +471,66 @@ class StartScreenTest {
         }
     }
 
-    private fun tapStop(scenario: ActivityScenario<MainActivity>) {
+    @Test fun aStopHitShowsItsLinesAndAPlaceNamesItsNearestStopWhichOpensAsTheStop() {
+        application.testClock = { now }
+        application.testService = service
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            waitForMap()
+            compose.onNodeWithTag("destinationField").performClick()
+            compose.onNodeWithTag("destinationField").performTextInput("Barbarossa")
+            compose.onNodeWithTag("destinationField").performImeAction()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
+            // Four lines, then "+2" for the rest.
+            val pills = compose.onNodeWithTag("stopLinePills", useUnmergedTree = true).assertIsDisplayed().onChildren()
+            pills.assertCountEquals(5)
+            pills.onLast().assertTextEquals("+2")
+            compose.onNodeWithTag("searchResult").assertTextContains("Haltestelle", substring = true)
+        } finally {
+            scenario.close()
+        }
+        val again = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            tapSymbol(again, "poi", cafe)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("nearStop").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("placeName").assertTextEquals("Café Reichard")
+            compose.onNodeWithTag("nearStop").assertTextContains("Barbarossaplatz", substring = true)
+                .assertTextContains("zu Fuß", substring = true).performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
+            compose.onNodeWithTag("placeName").assertTextEquals("Barbarossaplatz")
+            // Back returns to the café, not to the map.
+            Espresso.pressBack()
+            compose.onNodeWithTag("placeName").assertTextEquals("Café Reichard")
+            compose.onNodeWithTag("nearStop").assertIsDisplayed()
+        } finally {
+            again.close()
+        }
+    }
+
+    private fun tapStop(scenario: ActivityScenario<MainActivity>) = tapSymbol(scenario, "stops-dot", stopPoint)
+
+    /** Taps the symbol at [point] in [layer] once the map draws it on screen. */
+    private fun tapSymbol(scenario: ActivityScenario<MainActivity>, layer: String, point: MapPoint) {
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         val map = AtomicReference<MapLibreMap>()
         scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
         compose.waitUntil(5_000) { map.get() != null }
+        // Close in on the symbol where it stands: the start view depends on where earlier tests left the map, and from afar the
+        // stop beside the café would lie under the same finger. Zooming around the symbol keeps it clear of the search card.
+        compose.waitForStillCamera(scenario, map.get())
+        scenario.onActivity {
+            val camera = map.get()
+            val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+            val closer = TAP_ZOOM - camera.cameraPosition.zoom
+            if (closer > 0) camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
+        }
+        compose.waitForStillCamera(scenario, map.get())
         val symbol = AtomicReference<android.graphics.PointF>()
         compose.waitUntil(10_000) {
             scenario.onActivity { activity ->
                 val view = findMapView(activity.window.decorView)!!
-                val at = map.get().projection.toScreenLocation(LatLng(50.94, 6.96))
-                if (map.get().queryRenderedFeatures(at, "stops-dot").isNotEmpty() && at.x in 0f..view.width.toFloat()) symbol.set(at)
+                val at = map.get().projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+                if (map.get().queryRenderedFeatures(at, layer).isNotEmpty() && at.x in 0f..view.width.toFloat()) symbol.set(at)
             }
             symbol.get() != null
         }
@@ -466,3 +539,6 @@ class StartScreenTest {
 }
 
 private const val RELOAD_IN_TEST = 400L
+
+// Below zoom 16, where the stops beyond walking distance turn from dots into H.
+private const val TAP_ZOOM = 15.5

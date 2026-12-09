@@ -657,6 +657,47 @@ class MotisRouter:
             raise Unavailable("transit")
         return matching_stop(stops, location, name)
 
+    def lines_at(self, location: Location, name: str | None) -> list[JSON]:
+        """The lines that leave in the next hours from the MOTIS stop a stop of the map or the search means; none without one."""
+        stop = self.stop_at(location, name)
+        if stop is None:
+            return []
+        try:
+            lines: list[JSON] = self.departures(stop, None, 1, False)["lines"]
+        except NotPlannable:
+            return []
+        return lines
+
+    def nearest_stop(self, location: Location) -> JSON | None:
+        """The nearest MOTIS stop within NEAREST_STOP_METERS of a place, with its point, its distance and its lines; None without."""
+        status, stops = self.get("/api/v6/map/stops", around(location, NEAREST_STOP_METERS))
+        if status != 200 or not isinstance(stops, list):
+            raise Unavailable("transit")
+        near = []
+        for stop in stops:
+            if not isinstance(stop, dict) or not text(stop.get("stopId")) or not text(stop.get("name")):
+                continue
+            if not all(type(stop.get(key)) in (int, float) and math.isfinite(stop[key]) for key in ("lat", "lon")):
+                continue
+            meters = distance(location, stop)
+            if meters <= NEAREST_STOP_METERS:
+                near.append((meters, stop))
+        # The nearest pole may serve nothing today (a school bus, a stop out of use): the next ones still help.
+        for meters, stop in sorted(near, key=lambda item: item[0])[:NEAREST_STOPS_TRIED]:
+            try:
+                lines: list[JSON] = self.departures(stop["stopId"], None, 1, False)["lines"]
+            except NotPlannable:
+                continue
+            if lines:
+                return {
+                    "name": stop_name(stop["name"]),
+                    "lat": stop["lat"],
+                    "lon": stop["lon"],
+                    "meters": round(meters),
+                    "lines": lines,
+                }
+        return None
+
     def departures(self, stop: str, time: str | None, limit: int, live: bool) -> JSON:
         """The next departures of a stop and all its platforms, from time (an instant as motis_time gives it) or now, and the
         lines that leave there in the STOP_LINES_SECONDS after it. MOTIS groups a stop's platforms and stops of the same name
@@ -736,6 +777,10 @@ def motis_trip_status(answer: Any, trip: str, boarding: str, alighting: str) -> 
 # How far MOTIS' stop may lie from the point of a stop on the map or in the search, which come from OpenStreetMap: a platform
 # of a large station can be 200 m from the station's point.
 STOP_MATCH_METERS = 250
+# The nearest stop of a place: about ten minutes on foot, a straight line being a little shorter than the way.
+NEAREST_STOP_METERS = 700
+# How many of the stops nearest to a place are asked for their lines before a place goes without one.
+NEAREST_STOPS_TRIED = 3
 # Lines serving a stop are the lines of its departures in this window; departures are counted from the time asked.
 STOP_LINES_SECONDS = 7200
 # The order a rider reads lines in: trains first, from long-distance to S-Bahn, then the city's own, then the rest.

@@ -3,11 +3,14 @@ the production release on 8.12.2026 (recorded through the gateway container; Kö
 02:00)."""
 
 import sys
+import threading
+import time
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import motis
+import server
 from test_planning import GatewayTestCase, local, recorded
 
 KOELN_HBF = {"lat": 50.9430, "lon": 6.9589}
@@ -17,7 +20,9 @@ WALDBROEL = {"lat": 50.877, "lon": 7.614}
 BONN_HBF_BUS = {"lat": 50.731853, "lon": 7.099997}
 
 
-class DeparturesTest(GatewayTestCase):
+class StopTestCase(GatewayTestCase):
+    """MOTIS answers as recorded, by path."""
+
     def setUp(self):
         super().setUp()
         self.manifest = {"transitRouter": "motis", "osm": {"bounds": [5.8, 47.2, 15.1, 55.1]}, "planningAreas": {"transit": "Deutschland"}}
@@ -37,6 +42,8 @@ class DeparturesTest(GatewayTestCase):
     def times_asked(self):
         return [params for path, params in self.motis_requests if path == "/api/v6/stoptimes"]
 
+
+class DeparturesTest(StopTestCase):
     def test_a_station_with_several_platforms_is_one_stop_with_its_trains_from_both_timetables(self):
         self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
         status, answer = self.departures({"point": KOELN_HBF, "name": "Köln Hauptbahnhof", "limit": 3})
@@ -184,6 +191,160 @@ class LineOrderTest(unittest.TestCase):
             ["ICE", "RE1", "S12", "U2", "5", "16", "133", "N6"],
             [line["line"] for line in motis.stop_lines(lines)],
         )
+
+
+def feature(lon, lat, **properties):
+    return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": properties}
+
+
+class StopsInSearchTest(StopTestCase):
+    """A stop among the search hits carries its lines, and a place names the nearest stop with its lines (/search, /place)."""
+
+    def test_a_stop_hit_carries_its_lines_and_other_hits_stay_as_they_were(self):
+        self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
+        self.search_answer = {
+            "features": [
+                feature(KOELN_HBF["lon"], KOELN_HBF["lat"], name="Köln Hauptbahnhof", osm_key="railway", osm_value="station", city="Köln"),
+                feature(6.9583, 50.9413, name="Domplatte", osm_key="place", osm_value="square", city="Köln"),
+            ]
+        }
+        status, body = self.post({"query": "Köln Hbf"}, "/search")
+        self.assertEqual(200, status)
+        station, square = body["places"]
+        self.assertIn({"line": "RE1", "mode": "RAIL", "service": "REGIONAL", "color": "#c00000", "textColor": "#ffffff"}, station["lines"])
+        self.assertNotIn("lines", square)
+        # Only the stop was looked up, as planned (no realtime), and only the public place's own point went to the timetable.
+        (asked,) = self.times_asked()
+        self.assertEqual("OFF", asked["realtimeMode"])
+        self.assertEqual(1, len([path for path, _ in self.motis_requests if path == "/api/v6/map/stops"]))
+
+    def test_without_an_answer_of_the_timetable_the_search_still_answers(self):
+        self.search_answer = {
+            "features": [feature(KOELN_HBF["lon"], KOELN_HBF["lat"], name="Köln Hauptbahnhof", osm_key="railway", osm_value="station")]
+        }
+        status, body = self.post({"query": "Köln Hbf"}, "/search")
+        self.assertEqual(200, status)
+        self.assertEqual("Köln Hauptbahnhof", body["places"][0]["name"])
+        self.assertNotIn("lines", body["places"][0])
+
+    def test_a_place_names_its_nearest_stop_with_lines(self):
+        self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
+        # The Dom's square, about 150 m from the station's stops.
+        square = {"lat": 50.9418, "lon": 6.9578}
+        self.search_answer = {"features": [feature(square["lon"], square["lat"], name="Domplatte", osm_key="place", osm_value="square")]}
+        status, body = self.post({"name": "Domplatte", "point": square}, "/place")
+        self.assertEqual(200, status)
+        stop = body["place"]["nearestStop"]
+        self.assertEqual("Köln Dom/Hbf", stop["name"])
+        self.assertLess(stop["meters"], 400)
+        self.assertIn("RE1", [line["line"] for line in stop["lines"]])
+
+    def test_a_place_far_from_any_stop_names_none(self):
+        self.answers["/api/v6/map/stops"] = (200, [])
+        square = {"lat": 50.9418, "lon": 6.9578}
+        self.search_answer = {"features": [feature(square["lon"], square["lat"], name="Domplatte", osm_key="place", osm_value="square")]}
+        status, body = self.post({"name": "Domplatte", "point": square}, "/place")
+        self.assertEqual(200, status)
+        self.assertNotIn("nearestStop", body["place"])
+
+    def test_a_nearest_stop_without_lines_gives_way_to_the_next_one(self):
+        times = recorded("departures_koeln_hbf")
+        square = {"lat": 50.9418, "lon": 6.9578}
+        stops = [
+            {"stopId": "school", "name": "Schulhof", "lat": 50.9419, "lon": 6.9579},
+            {"stopId": "dom", "name": "Köln Dom/Hbf", "lat": 50.9425, "lon": 6.9583},
+        ]
+
+        def answer(path, params):
+            if path == "/api/v6/map/stops":
+                return 200, stops
+            if params["stopId"] == "school":
+                return 200, {"place": {"name": "Schulhof"}, "stopTimes": []}
+            return times["status"], times["body"]
+
+        self.motis_answer = answer
+        self.search_answer = {"features": [feature(square["lon"], square["lat"], name="Domplatte", osm_key="place", osm_value="square")]}
+        status, body = self.post({"name": "Domplatte", "point": square}, "/place")
+        self.assertEqual(200, status)
+        self.assertEqual("Köln Dom/Hbf", body["place"]["nearestStop"]["name"])
+        self.assertEqual(["school", "dom"], [params["stopId"] for params in self.times_asked()])
+
+    def test_a_place_that_is_a_stop_names_no_other_stop(self):
+        self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
+        self.search_answer = {
+            "features": [feature(KOELN_HBF["lon"], KOELN_HBF["lat"], name="Köln Hauptbahnhof", osm_key="railway", osm_value="stop")]
+        }
+        status, body = self.post({"name": "Köln Hauptbahnhof", "point": KOELN_HBF}, "/place")
+        self.assertEqual(200, status)
+        self.assertNotIn("nearestStop", body["place"])
+        self.assertEqual([], self.motis_requests)
+
+    def test_a_hanging_timetable_holds_a_search_and_a_place_only_briefly(self):
+        released = threading.Event()
+        self.addCleanup(released.set)
+
+        def hang(path, params):
+            released.wait(10)
+            return 500, {"error": "late"}
+
+        self.motis_answer = hang
+        original = server.STOP_EXTRAS_SECONDS
+        server.STOP_EXTRAS_SECONDS = 0.3
+        self.addCleanup(setattr, server, "STOP_EXTRAS_SECONDS", original)
+        stations = [
+            feature(KOELN_HBF["lon"] + index / 1000, KOELN_HBF["lat"], name=f"Halt {index}", osm_key="highway", osm_value="bus_stop")
+            for index in range(4)
+        ]
+        self.search_answer = {"features": stations}
+        started = time.monotonic()
+        status, body = self.post({"query": "Halt"}, "/search")
+        self.assertEqual(200, status)
+        self.assertTrue(body["places"])
+        self.assertTrue(all("lines" not in hit for hit in body["places"]))
+        square = {"lat": 50.9418, "lon": 6.9578}
+        self.search_answer = {"features": [feature(square["lon"], square["lat"], name="Domplatte", osm_key="place", osm_value="square")]}
+        status, body = self.post({"name": "Domplatte", "point": square}, "/place")
+        self.assertEqual(200, status)
+        self.assertNotIn("nearestStop", body["place"])
+        # Four stops asked at once and the place each wait once for the deadline, not one after another for MOTIS' 20 s.
+        self.assertLess(time.monotonic() - started, 2.0)
+        self.assertEqual(5, len([path for path, _ in self.motis_requests if path == "/api/v6/map/stops"]))
+
+    def test_after_a_hanging_timetable_the_next_search_gets_its_lines_again(self):
+        released = threading.Event()
+        self.addCleanup(released.set)
+        hanging = True
+
+        def answer(path, params):
+            if hanging:
+                released.wait(10)
+                return 500, {"error": "late"}
+            return self.answers.get(path, (500, {"error": "unexpected"}))
+
+        self.motis_answer = answer
+        original = server.STOP_EXTRAS_SECONDS
+        server.STOP_EXTRAS_SECONDS = 0.2
+        self.addCleanup(setattr, server, "STOP_EXTRAS_SECONDS", original)
+        stops = [
+            feature(KOELN_HBF["lon"] + index / 1000, KOELN_HBF["lat"], name=f"Halt {index}", osm_key="highway", osm_value="bus_stop")
+            for index in range(4)
+        ]
+        self.search_answer = {"features": stops}
+        # Three searches while typing: more requests than workers, of which only the started ones run on.
+        for _ in range(3):
+            self.assertEqual(200, self.post({"query": "Halt"}, "/search")[0])
+        hanging = False
+        released.set()
+        self.record("departures_stops_koeln_hbf", "departures_koeln_hbf")
+        self.search_answer = {
+            "features": [feature(KOELN_HBF["lon"], KOELN_HBF["lat"], name="Köln Hauptbahnhof", osm_key="railway", osm_value="station")]
+        }
+        server.STOP_EXTRAS_SECONDS = 2.0
+        status, body = self.post({"query": "Köln Hbf"}, "/search")
+        self.assertEqual(200, status)
+        self.assertIn("RE1", [line["line"] for line in body["places"][0]["lines"]])
+        # The requests nobody waited for any more were dropped before they reached MOTIS.
+        self.assertLess(len([path for path, _ in self.motis_requests if path == "/api/v6/map/stops"]), 3 * 4 + 1)
 
 
 if __name__ == "__main__":

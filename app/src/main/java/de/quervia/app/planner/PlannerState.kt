@@ -27,6 +27,7 @@ import de.quervia.app.transit.fasterBikeAndRide
 import de.quervia.app.transit.lineColors
 import de.quervia.app.transit.mapStops
 import de.quervia.app.transit.planned
+import java.time.Instant
 import java.time.ZonedDateTime
 
 internal enum class PointSelection { START, DESTINATION }
@@ -59,7 +60,9 @@ internal data class PlaceView(
     val planned: Boolean = false,
     val returnTo: SearchState? = null,
     /** A stop tapped on the map: its lines and next departures as last asked; null for any other place. */
-    val board: StopBoard? = null
+    val board: StopBoard? = null,
+    /** The place this stop was opened from as its nearest; back returns to it. */
+    val from: PlaceView? = null
 )
 
 /** What the stop view knows of a stop's departures: still asked, [Shown], or [Failed] with the lines known before. */
@@ -236,6 +239,13 @@ internal data class PlannerState(
 
     /** The bicycle or car route of the shown mode; none for transit. */
     val route get() = routeAnswer(mode)?.route
+
+    /** When the shown connection, or the route leaving [now], gets to the destination. */
+    fun arrival(now: ZonedDateTime): Instant? = if (mode == TravelMode.TRANSIT) {
+        shownConnection?.arrival
+    } else {
+        route?.let { now.plusSeconds(it.travelSeconds.toLong()).toInstant() }
+    }
 
     /** Whether the shown mode's answer is on its way. */
     val loading get() = loading(mode)

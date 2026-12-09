@@ -365,8 +365,9 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
     // Without live data that is a note below the stop, not a state beside it.
     val unknown = !cancelled && late == null && delay == null && live
     val status: Pair<String, SpanStyle>? = when {
-        cancelled -> "fällt aus" to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
-        late != null -> late.first to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
+        // State is a word; the red stays for the head of a break.
+        cancelled -> "fällt aus" to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
+        late != null -> late.first to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
         delay != null -> "pünktlich" to SpanStyle(color = colors.live)
         unknown -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null

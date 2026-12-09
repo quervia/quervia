@@ -120,7 +120,8 @@ internal fun ConnectionRow(
                         textAlign = TextAlign.End,
                         maxLines = 1,
                         softWrap = false,
-                        color = if (punctuality?.late == true) colors.warn else colors.live,
+                        // A delay is a word, not an alarm: the red is for a break in the guidance's head.
+                        color = if (punctuality?.late == true) colors.text else colors.live,
                         modifier = Modifier.padding(start = 10.dp).width(punctualityWidth()).testTag("punctuality")
                             // Read out in full: which rides the live data cover.
                             .semantics { connection.liveSummary()?.let { contentDescription = it } }
@@ -150,7 +151,8 @@ internal fun ConnectionWarnings(connection: TransitConnection) {
                 gone,
                 style = Quervia.type.note,
                 fontWeight = FontWeight.Bold,
-                color = colors.warn,
+                // The struck pill and times carry the state; the words say which ride.
+                color = colors.text,
                 modifier = Modifier.padding(top = 6.dp).testTag("cancelledRides")
             )
         }
@@ -217,6 +219,7 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
  * its share of the time, a pill at least as wide as its number. During guidance [here] puts a dot in ink where the rider is; the
  * pieces before it are behind the rider, grey pills and grey dots. [gone]: the piece of a ride that is gone for sure during guidance,
  * the cancelled pill if it was cancelled, else the lost one, as every ride after it; [goneText] says why, after the band's summary.
+ * [goneCancelled]: the ride at [gone] is cancelled, not only out of reach. Without [gone], the rides after a cancelled one are lost.
  * [kept]: while a replacement is only offered, the trips it keeps as planned; its other rides are offered.
  */
 @Composable
@@ -226,10 +229,12 @@ internal fun LineBand(
     here: BandSpot? = null,
     gone: Int? = null,
     goneText: String? = null,
-    kept: Set<String>? = null
+    kept: Set<String>? = null,
+    goneCancelled: Boolean = false
 ) {
     val colors = Quervia.colors
     val pieces = remember(connection) { connection.bandPieces() }
+    val lost = gone ?: pieces.indexOfFirst { it.leg?.cancelled == true }.takeIf { it >= 0 }
     Layout(
         content = {
             pieces.forEachIndexed { index, piece ->
@@ -237,7 +242,7 @@ internal fun LineBand(
                 val behind = here != null && index < here.piece
                 when {
                     leg == null -> BandWalk(if (behind) colors.control else colors.text)
-                    else -> LinePill(leg, state = bandState(leg, index, behind, gone, kept))
+                    else -> LinePill(leg, state = bandState(leg, index, behind, lost, kept, cancelled = goneCancelled && index == gone))
                 }
             }
             if (here != null) BandHere(colors.text, colors.surface)
@@ -281,11 +286,14 @@ internal fun LineBand(
     }
 }
 
-/** The state of the ride at [index] of the band: behind the rider, gone for sure or after that, else its own. */
-private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?, kept: Set<String>?): LineState = when {
+/**
+ * The state of the ride at [index] of the band: behind the rider, gone for sure or after that, else its own; [cancelled] where the
+ * live data cancelled it.
+ */
+private fun bandState(leg: TransitLeg, index: Int, behind: Boolean, gone: Int?, kept: Set<String>?, cancelled: Boolean): LineState = when {
     behind -> LineState.BEHIND
     kept != null && !leg.onStreet && leg.trip !in kept -> LineState.OFFERED
-    leg.cancelled -> LineState.CANCELLED
+    leg.cancelled || cancelled -> LineState.CANCELLED
     gone != null && index >= gone -> LineState.LOST
     else -> LineState.AHEAD
 }

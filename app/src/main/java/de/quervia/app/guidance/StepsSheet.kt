@@ -54,7 +54,7 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier, bounded: B
                 if (connection != null && foot.replan) {
                     Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
                         // The search shows its result where a new connection is offered, so the steps make way for it.
-                        EdgeButton("Andere Verbindungen", "replanTransit", enabled = foot.replanEnabled) {
+                        EdgeButton(REPLAN, "replanTransit", enabled = foot.replanEnabled) {
                             close()
                             guidance.actions.replan()
                         }

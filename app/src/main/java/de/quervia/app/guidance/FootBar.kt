@@ -81,7 +81,8 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
             connection.bandSpot(transit, guidance.now),
             gone = gone?.let { connection.bandPieceOfLegs().getOrNull(it) },
             goneText = transit.problem?.text,
-            kept = guidance.navigation.replan?.takeIf { it.pending }?.replaced?.trips
+            kept = guidance.navigation.replan?.takeIf { it.pending }?.replaced?.trips,
+            goneCancelled = transit.problem?.cancelled == true
         )
     }
 }

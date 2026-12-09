@@ -86,7 +86,7 @@ internal sealed interface GuidanceMessage {
     /** A break and nothing found to replace it: [failure] says so, with "Erneut suchen" and "Beenden". */
     data class Stranded(val failure: String) : GuidanceMessage
 
-    /** The connection arrives [seconds] later than planned at the destination; "Neu berechnen" beside it. */
+    /** The connection arrives [seconds] later than planned at the destination; "Andere Verbindungen" beside it. */
     data class Delay(val seconds: Long) : GuidanceMessage
 
     /**

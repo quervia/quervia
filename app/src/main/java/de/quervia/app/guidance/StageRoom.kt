@@ -173,7 +173,7 @@ private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: St
                 late ?: "pünktlich",
                 style = Quervia.type.bodySmall,
                 fontWeight = FontWeight.Bold,
-                color = if (late != null) colors.warn else colors.live,
+                color = if (late != null) colors.text else colors.live,
                 maxLines = 1,
                 modifier = Modifier.testTag("departurePunctuality")
             )

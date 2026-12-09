@@ -217,7 +217,7 @@ private fun PlaceTitle(place: Place, here: MapPoint?) {
             }
             distance?.let {
                 Text(
-                    if (kind != null) " · $it" else it,
+                    if (kind != null) " ·\u00A0$it" else it,
                     style = Quervia.type.note,
                     color = colors.muted,
                     modifier = Modifier.testTag("placeDistance")

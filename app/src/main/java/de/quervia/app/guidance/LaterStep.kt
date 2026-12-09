@@ -34,7 +34,7 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
                 leg,
                 listOfNotNull(
                     leg.headsign?.let { "Richtung $it" },
-                    "${stopsLabel(leg).replace(' ', NBSP)} bis ${leg.to?.name ?: "Ausstieg"} · an ${clock(arrival)}"
+                    "${stopsLabel(leg).replace(' ', NBSP)} bis ${leg.to?.name ?: "Ausstieg"}${DOT}an ${clock(arrival)}"
                 ).joinToString(DOT)
             )
             index == legs.lastIndex -> null
@@ -42,14 +42,14 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
             else -> LaterStep(
                 clock(departure),
                 null,
-                "Zu Fuß zu ${legs.getOrNull(index + 1)?.from?.name ?: leg.to?.name ?: "Haltestelle"} · " +
+                "Zu Fuß zu ${legs.getOrNull(index + 1)?.from?.name ?: leg.to?.name ?: "Haltestelle"}$DOT" +
                     minutes(Duration.between(leg.departure, leg.arrival).seconds)
             )
         }
     }
     val end = legs.lastOrNull()?.let { last ->
         val arrival = times.getOrNull(legs.lastIndex)?.arrival ?: last.arrival
-        LaterStep(clock(arrival), null, listOfNotNull(last.to?.name, "dein Ziel").joinToString(" · "))
+        LaterStep(clock(arrival), null, listOfNotNull(last.to?.name, "dein Ziel").joinToString(DOT))
     }
     return steps.take(MAX_LATER - 1) + listOfNotNull(end)
 }

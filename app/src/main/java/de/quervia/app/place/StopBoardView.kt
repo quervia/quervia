@@ -120,18 +120,20 @@ internal fun StopDepartureRows(board: StopBoard, now: Instant, retry: () -> Unit
 @Composable
 private fun DepartureRow(departure: Departure, now: Instant) {
     val colors = Quervia.colors
+    // A long direction wraps to a second line instead of being cut; line and minutes stay on the first.
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("departureRow").semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp).testTag("departureRow")
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         NeutralPill(departure.line, if (departure.cancelled) LineState.CANCELLED else LineState.NEUTRAL)
         Text(
             departure.headsign.orEmpty(),
             style = Quervia.type.body,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).testTag("departureHeadsign")
         )
         Text(
             if (departure.cancelled) "fällt aus" else untilLabel(departure.time, now),

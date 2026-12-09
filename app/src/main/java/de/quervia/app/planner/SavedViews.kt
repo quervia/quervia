@@ -109,7 +109,8 @@ private fun SavedField(kind: String, name: String, tag: String, action: String, 
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,
             color = colors.text,
-            maxLines = 1,
+            // Large fonts wrap the name to a second line before cutting it.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
     }

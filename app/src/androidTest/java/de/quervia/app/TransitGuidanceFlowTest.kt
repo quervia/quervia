@@ -313,8 +313,9 @@ class TransitGuidanceFlowTest {
      */
     @Test fun theCourseOfTheConnectionShowsWhereTheRiderIs() {
         val scenario = startGuidance {
-            // In the planner the stops of a ride are folded behind their number.
-            compose.onNodeWithTag("stopsToggle").performScrollTo().assertTextContains("2 Halte", substring = true)
+            // In the planner the stops of a ride are folded behind their number, counted as the guidance counts them: up to the
+            // stop to get off at, which counts ("Noch 3 Halte" on board, below).
+            compose.onNodeWithTag("stopsToggle").performScrollTo().assertTextContains("3 Halte", substring = true)
             compose.onNodeWithTag("passedStops", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("stopsToggle").performClick()
             stop("stopAhead", "08:06 Gottesweg").performScrollTo().assertIsDisplayed()

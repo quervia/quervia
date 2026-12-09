@@ -1,10 +1,9 @@
 package de.quervia.app.transit
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,22 +26,16 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
-import de.quervia.app.ui.landscape
 import java.time.Instant
 
 /**
@@ -85,31 +78,26 @@ internal fun TripBar(destination: String, start: String, back: () -> Unit) {
 }
 
 /**
- * The chosen trip below the map: a head in the colours of its first line with the times, the duration and that line, then
- * the vertical line band of all its legs, and "Begleiten" fixed at the bottom edge as in the panel for bicycle and car.
- * A cancelled trip says so and cannot be accompanied.
+ * The chosen trip below the map: a neutral head with the times, the duration, the trip's line band, when to set off and a tight
+ * transfer, then the vertical line band of all its legs scrolling under "Begleiten", fixed at the bottom edge as in the panel for
+ * bicycle and car. A full surface in a line's colour means riding it, so the head stays on the surface. A cancelled trip says so
+ * and cannot be accompanied.
  */
 @Composable
 internal fun TripSheet(
     connection: TransitConnection,
     day: Instant?,
+    now: Instant,
     guide: () -> Unit,
     modifier: Modifier = Modifier,
-    scroll: ScrollState = rememberScrollState(),
-    headScrolls: Boolean? = null
+    scroll: ScrollState = rememberScrollState()
 ) {
     val colors = Quervia.colors
-    // Across, or with large fonts, a fixed head would leave the band a sliver; there it scrolls away with the band. In the column
-    // beside the map head and band always scroll together.
-    // In the column the head keeps the direction to two lines; the band below names it in full beside the line.
-    val directionLines = if (headScrolls == true) 2 else 3
-    val headScrolls = headScrolls
-        ?: (landscape() || LocalDensity.current.fontScale > 1.15f)
     Surface(modifier.fillMaxWidth().testTag("tripView"), color = colors.surface, contentColor = colors.text) {
         Column {
-            if (!headScrolls) TripHead(connection, day, directionLines)
+            TripHead(connection, day, now)
+            HorizontalDivider(color = colors.line)
             Column(Modifier.weight(1f).verticalScroll(scroll)) {
-                if (headScrolls) TripHead(connection, day, directionLines)
                 Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection) }
                 // The times line up with the head's text.
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).testTag("legDetails")) {
@@ -138,29 +126,20 @@ internal fun TripSheet(
 }
 
 /**
- * The head of the trip, in the colours of its first line (pairs from LineColors): a light line colour gets a fine edge, its text
- * is dark. Without a ride, a walk only, it is in the colour of the banner.
+ * The head of the trip on the surface: "10:20 – 10:54" and the duration, the line band as in the list, then "Los in 20 Min.",
+ * a tight transfer ("⚠ 1 Umstieg, knapp") and how late it runs. Without a ride, a walk only, how the way is made.
  */
 @Composable
-private fun TripHead(connection: TransitConnection, day: Instant?, directionLines: Int) {
-    val colors = Quervia.colors
-    val first = connection.rides.firstOrNull()
-    val line = first?.lineColors()
-    val background = line?.background?.asColor() ?: colors.banner
-    val content = line?.content?.asColor() ?: Color.White
-    val edge = colors.edge.takeIf { line?.edged(colors.dark) == true }
+private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant) {
     val struck = if (connection.cancelled) TextDecoration.LineThrough else null
     Column(
-        Modifier.fillMaxWidth().background(background).then(if (edge != null) Modifier.border(1.dp, edge) else Modifier)
-            .padding(
-                horizontal = 16.dp
-            ).padding(top = 12.dp, bottom = 14.dp).testTag("tripHead").semantics(mergeDescendants = true) { heading() }
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 12.dp).testTag("tripHead")
+            .semantics(mergeDescendants = true) { heading() }
     ) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             // Marks relate to the requested day, as in the list.
             Text(
                 "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}",
-                color = content,
                 style = Quervia.type.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 textDecoration = struck,
@@ -168,77 +147,63 @@ private fun TripHead(connection: TransitConnection, day: Instant?, directionLine
             )
             Text(
                 minutes(connection.seconds),
-                color = content,
                 style = Quervia.type.time,
                 fontWeight = FontWeight.Bold,
                 textDecoration = struck,
                 modifier = Modifier.testTag("tripDuration")
             )
         }
-        // The first line with where it goes; without a ride, how the way is made. Where it leaves from begins the next line, before
-        // the transfers and how punctual it runs, so no line of the head begins with a separating dot.
-        val ride = first?.let { leg ->
-            val vehicle = modeLabel(leg.mode)
-            listOfNotNull(
-                if (leg.lineLabel == vehicle) vehicle else "$vehicle ${leg.lineLabel}",
-                leg.headsign?.let {
-                    "Richtung $it"
-                }
-            ).joinToString(" · ")
-        } ?: connection.wayNote()
-        // Upright three lines: a long direction ends whole or nearly so, also at large fonts.
-        ride?.let {
-            Text(
-                it.keptBeforeDots(),
-                color = content,
-                style = Quervia.type.body,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = directionLines,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 4.dp).testTag("tripFirstLine")
-            )
-        }
-        val transfers = when (connection.transfers) {
-            0 -> null
-            1 -> "1 Umstieg"
-            else -> "${connection.transfers} Umstiege"
-        }
-        // "ab Köln Neumarkt · 1 Umstieg · mit dem Rad", then how punctual it runs; a walk only already said "zu Fuß" above.
-        val summary =
-            listOfNotNull(
-                first?.from?.let { "ab ${it.label(first.mode)}" },
-                transfers,
-                connection.wayNote().takeIf { first != null },
-                connection.punctuality()?.text
-            )
-        // A delay stands out by its weight: on a line colour, red would be one more line colour.
-        val late = connection.punctuality()?.late == true
-        if (summary.isNotEmpty()) {
-            Text(
-                buildAnnotatedString {
-                    summary.forEachIndexed { i, part ->
-                        if (i > 0) append("$NBSP· ")
-                        if (late && i == summary.lastIndex) {
-                            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                                append(part.keptBeforeDots())
-                            }
-                        } else {
-                            append(part.keptBeforeDots())
-                        }
-                    }
-                },
-                color = content,
-                style = Quervia.type.bodySmall,
-                modifier = Modifier.padding(top = 2.dp).testTag("tripSummary")
-            )
-        }
+        LineBand(connection, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        TripFacts(connection, now)
     }
 }
 
-/**
- * A separating dot never begins a line: the space before it does not break; nor do the spaces in "Gleis 2", "1 Umstieg"
- * and "+26 Min.", so a line breaks only between the parts.
- */
-private fun String.keptBeforeDots() = replace(" · ", "$NBSP· ").replace(Unbroken) { it.value.replace(' ', NBSP) }
+/** "Los in 20 Min.", a tight transfer and how late the trip runs, in one line that wraps between them; a walk says how it goes. */
+@Composable
+private fun TripFacts(connection: TransitConnection, now: Instant) {
+    val colors = Quervia.colors
+    val leave = leaveLabel(connection.departure, now).takeIf { !connection.cancelled }
+    val tight = tightTransfers(connection).takeIf { !connection.cancelled }
+    val punctuality = connection.punctuality()
+    val way = connection.wayNote().takeIf { connection.rides.isEmpty() }
+    if (listOfNotNull(leave, tight, punctuality, way).isEmpty()) return
+    FlowRow(
+        Modifier.testTag("tripSummary"),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
+    ) {
+        leave?.let { Text(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1) }
+        tight?.let {
+            Row(
+                Modifier.testTag("tripTight"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(Glyphs.Alert, contentDescription = null, tint = colors.transfer, modifier = Modifier.size(18.dp))
+                Text(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, color = colors.transfer, maxLines = 1)
+            }
+        }
+        punctuality?.let {
+            Text(
+                it.text,
+                style = Quervia.type.bodySmall,
+                fontWeight = if (it.late) FontWeight.Bold else FontWeight.Normal,
+                color = if (it.late) colors.warn else colors.live,
+                maxLines = 1
+            )
+        }
+        way?.let { Text(it, style = Quervia.type.bodySmall, color = colors.muted) }
+    }
+}
 
-private val Unbroken = Regex("""Gleis \S|\d+ (Min\.|Umstiege?)""")
+/** "1 Umstieg, knapp", "2 Umstiege, einer knapp" or "3 Umstiege, 2 knapp"; null without a tight transfer. */
+internal fun tightTransfers(connection: TransitConnection): String? {
+    val transfers = connection.rides.mapNotNull { connection.transferAfter(it) }
+    val tight = transfers.count { it.tight() }
+    return when {
+        tight == 0 -> null
+        transfers.size == 1 -> "1${NBSP}Umstieg, knapp"
+        tight == 1 -> "${transfers.size}${NBSP}Umstiege, einer knapp"
+        else -> "${transfers.size}${NBSP}Umstiege, $tight knapp"
+    }
+}

@@ -84,41 +84,46 @@ class GuidanceLayoutTest {
         assertTrue(fit.tight)
     }
 
-    @Test fun theOpenCourseScrollsWithTheHeadWhereItsTopDoesNotFit() {
-        // Rows get 1000 - 300 - 200 = 500 px: a top of 380 leaves the course its two rows of 50, one of 520 not even its top.
+    @Test fun theOpenCourseStaysBelowTheHeadWhereItsTopAndTwoRowsFit() {
+        // Rows get 1000 - 300 - 200 = 500 px: a top of 380 leaves the course its two rows of 50.
         val fits = measured().apply {
             timelineOpen = true
             sheetTop = 380
         }
-        assertFalse(space.fit(fits, ride = false, hasMessage = false).tight)
-        val cut = measured().apply {
-            timelineOpen = true
-            sheetTop = 520
-        }
-        assertTrue(space.fit(cut, ride = false, hasMessage = false).tight)
-        assertTrue("also with a message, which gives way to the course", space.fit(cut, ride = false, hasMessage = true).tight)
-        assertFalse(
-            "closed, the course's top does not count",
-            space.fit(
-                measured().apply {
-                    sheetTop = 520
-                },
-                ride = false,
-                hasMessage = false
-            ).tight
-        )
+        val fit = space.fit(fits, ride = true, hasMessage = false)
+        assertFalse(fit.pinned)
+        assertFalse(fit.tight)
     }
 
-    @Test fun theOpenCourseScrollsWithTheHeadWhereItsTopLeavesNoRoomForWhereTheRiderIs() {
-        // Across at the usual font the title and "Andere Verbindungen" fit, but "Du bist hier" and the step after it, two rows of
-        // 50 px, would not: 500 - 420 = 80 px. The head then scrolls with the course rather than cut it to its top.
+    @Test fun theOpenCourseTakesTheHeadsPlaceWhereItsTopLeavesNoRoomForWhereTheRiderIs() {
+        // Across at the usual font the title and "Andere Verbindungen" fit below the head, but "Du bist hier" and the step after
+        // it would not: 500 - 420 = 80 px. Without the head, 1000 - 200 - 420 = 380 px hold them: the course takes the column.
         val topOnly = measured().apply {
             timelineOpen = true
             sheetTop = 420
         }
-        assertTrue(space.fit(topOnly, ride = true, hasMessage = false).tight)
+        val fit = space.fit(topOnly, ride = true, hasMessage = false)
+        assertTrue(fit.pinned)
+        assertFalse(fit.tight)
+        assertTrue("also with a message, which gives way to the course", space.fit(topOnly, ride = true, hasMessage = true).pinned)
         val withRoom = ColumnSpace(total = 1000, least = 50f, hairline = 1, course = 80f)
-        assertFalse("where the course needs less, the head stays", withRoom.fit(topOnly, ride = true, hasMessage = false).tight)
+        assertFalse("where the course needs less, the head stays", withRoom.fit(topOnly, ride = true, hasMessage = false).pinned)
+        assertFalse(
+            "closed, the course's top does not count",
+            space.fit(measured().apply { sheetTop = 420 }, ride = true, hasMessage = false).pinned
+        )
+    }
+
+    @Test fun theOpenCourseScrollsWithTheHeadWhereEvenTheWholeColumnLeavesItLessThanARow() {
+        // A top of 760 px leaves 1000 - 200 - 760 = 40 px, less than a row even without the head.
+        val large = measured().apply {
+            timelineOpen = true
+            sheetTop = 760
+        }
+        val fit = space.fit(large, ride = true, hasMessage = false)
+        assertTrue(fit.tight)
+        assertFalse(fit.pinned)
+        assertTrue("also with a message", space.fit(large, ride = true, hasMessage = true).tight)
     }
 
     @Test fun withoutAMessageTheBandGivesWaySoTheFirstRowStandsWhole() {

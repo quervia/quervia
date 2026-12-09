@@ -31,7 +31,7 @@ import de.quervia.app.ui.windowSize
  * where the rider is, with "Andere Verbindungen" above it to search the rest of the way by hand while under way; on a street
  * route the turns still to come. At most a bit over half the screen high and, through [modifier], never over the current step,
  * so the map and the step stay in view; dragging its handle down or the close button shuts it. Not [bounded], where it scrolls with
- * the head, the course takes its whole height and scrolls with the column.
+ * the head, the course takes its own height up to that.
  */
 @Composable
 internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier, bounded: Boolean = true) {
@@ -61,12 +61,11 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier, bounded: B
                     }
                 }
             }
-            // Scrolling with the head the sheet has no height to share out: a weight there would leave the course none, and a
-            // scroll of its own inside the column's would stop where the column is cut by the foot, not where the rider sees it.
-            val scroll = rememberScrollState()
-            val room = if (bounded) Modifier.weight(1f, fill = false).heightIn(max = height).verticalScroll(scroll) else Modifier
+            // Scrolling with the head the sheet has no height to share out: a weight there would leave the course none.
             Column(
-                room.padding(horizontal = 20.dp).padding(top = 4.dp).testTag("timeline")
+                (if (bounded) Modifier.weight(1f, fill = false) else Modifier).heightIn(
+                    max = height
+                ).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 4.dp).testTag("timeline")
             ) {
                 if (connection != null) {
                     val transit = navigation.transit

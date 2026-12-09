@@ -200,6 +200,10 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val compact = layout.compactMessage
     SideEffect { layout.settle(key, fit) }
     val inset = guidance.startInset()
+    if (fit.pinned) {
+        CourseOverColumn(guidance, fit, inset)
+        return
+    }
     // Where the rows would get less than about a row, e.g. at twice the font size, the head scrolls with them; the foot with
     // arrival and "Beenden" always stays. With a message the head stays and the rows give way instead.
     if (fit.tight) {
@@ -245,6 +249,15 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         },
         foot = { FootBar(guidance, fit.band) }
     )
+}
+
+/** The open course over the whole column: its title, "Andere Verbindungen" and where the rider is stay in view together. */
+@Composable
+private fun CourseOverColumn(guidance: GuidanceScreen, fit: ColumnFit, inset: Dp) {
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).padding(start = inset)) { StepsSheet(guidance, Modifier.weight(1f, fill = false)) }
+        FootBar(guidance, fit.band)
+    }
 }
 
 /** The rows of the column, or the course in their place while it is open. */

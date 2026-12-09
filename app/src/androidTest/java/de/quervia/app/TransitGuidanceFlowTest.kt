@@ -602,14 +602,17 @@ class TransitGuidanceFlowTest {
 
     /**
      * The part of the screen, top to bottom, where the rows between head and foot show: from below the head (across with a large font,
-     * where the head scrolls with the rows, from the top of the column) to the top of the foot, which begins with the line band.
-     * Measured at the fixed parts, not at the scrolling rows, whose bounds may be those of their whole content.
+     * where the head scrolls with the rows, from the top of the column; where the open course takes the head's place, from its top)
+     * to the top of the foot, which begins with the line band. Measured at the fixed parts, not at the scrolling rows, whose bounds
+     * may be those of their whole content.
      */
     private fun rowsArea(): Pair<Float, Float> {
-        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode()
-        var parent = head.parent
+        val head = compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().firstOrNull()
+        var parent = head?.parent
         while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-        val from = if (parent != null) {
+        val from = if (head == null) {
+            compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot.top
+        } else if (parent != null) {
             compose.onNodeWithTag(
                 "guidanceColumn"
             ).fetchSemanticsNode().boundsInRoot.top

@@ -379,8 +379,9 @@ class StartScreenTest {
 
     /**
      * One stop symbol in the middle of the start view, in the layer the map draws stops in, and a café beside it, as circles so no
-     * glyphs are needed. The map reads the stops from the world source only where a layer draws it; as in the real style, one does at
-     * every zoom (`world-read`, invisible), as the stops' dots end at zoom 16. The search knows the stop with six lines; the café's place answer names the stop as its nearest.
+     * glyphs are needed. The map reads the stops from the world source only where a layer draws it; as in the real style, one
+     * does at every zoom (`world-read`, invisible), as the stops' dots end at zoom 16. The search knows the stop with six lines;
+     * the café's place answer names the stop as its nearest.
      */
     private val service = object : PlanningService {
         override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[

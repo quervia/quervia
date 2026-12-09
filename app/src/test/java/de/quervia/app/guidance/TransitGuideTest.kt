@@ -12,6 +12,8 @@ import de.quervia.app.guidance.EbertplatzTransfer.goal
 import de.quervia.app.guidance.EbertplatzTransfer.home
 import de.quervia.app.guidance.EbertplatzTransfer.stopA
 import de.quervia.app.guidance.EbertplatzTransfer.stopB
+import de.quervia.app.guidance.EbertplatzTransfer.stopD
+import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
@@ -242,6 +244,46 @@ class TransitGuideTest {
         // Once off the tram there is no ride left to keep.
         guide.update(null, at(17, 26))
         assertNull(guide.continueWith(1, fresh))
+    }
+
+    @Test fun aConnectionGoingOnInTheSameVehicleKeepsItAsOneRide() {
+        val guide = TransitGuide(connection)
+        guide.update(fix(a), at(17, 1))
+        guide.update(fix(MapPoint(50.93, 6.95)), at(17, 12))
+        // The tram 12 itself on beyond Ebertplatz to the Slabystr., then the bus 140 on.
+        val on = tram12.copy(
+            from = stopB,
+            to = stopD,
+            departure = at(17, 23),
+            arrival = at(17, 30),
+            points = listOf(b, d),
+            stops = listOf(PassedStop("Zoo/Flora", c, at(17, 26)))
+        )
+        val bus = TransitLeg(
+            "BUS", "140", null, null, "Ostheim", stopD, TransitStop("Ostheim", null, "nv:o"),
+            at(17, 35), at(17, 45), 2_000.0, listOf(d, goal), trip = "nv:t3", serviceDate = "2026-11-24"
+        )
+        val next = guide.continueWith(1, TransitConnection(at(17, 23), at(17, 45), listOf(on, bus)))!!
+        val ride = next.connection.legs.first()
+        assertEquals(listOf("12", "140"), next.connection.rides.map { it.line })
+        assertEquals(stopA, ride.from)
+        assertEquals(stopD, ride.to)
+        assertEquals(at(17, 30), ride.arrival)
+        assertEquals(listOf(a, b, d), ride.points)
+        // Ebertplatz, where the rider meant to get off, is now a stop passed on the way.
+        assertEquals(listOf("Gottesweg", "Rudolfplatz", "Friesenplatz", "Ebertplatz", "Zoo/Flora"), ride.stops.map { it.name })
+        // What the fixes showed on the line stays: still in the tram, the stops behind are not counted again.
+        val riding = next.update(null, at(17, 13)).stage as TransitStage.Ride
+        assertEquals(0, riding.leg)
+        assertEquals(at(17, 30), riding.arrival)
+        // Another of the connections found, taken now, starts at Ebertplatz, where the search did: the tram ends there again.
+        val fromEbertplatz = bus.copy(from = stopB, departure = at(17, 25), points = listOf(b, goal))
+        val other = next.continueWith(0, TransitConnection(at(17, 25), at(17, 45), listOf(fromEbertplatz)))!!
+        assertEquals(stopB, other.connection.legs.first().to)
+        assertEquals(listOf(a, b), other.connection.legs.first().points)
+        // Taking the one going on in the tram again joins it once, not twice over the same track.
+        val again = next.continueWith(0, TransitConnection(at(17, 23), at(17, 45), listOf(on, bus)))!!
+        assertEquals(listOf(a, b, d), again.connection.legs.first().points)
     }
 
     @Test fun aNewConnectionIsSaidInOneGoWithWhatToDoNow() {

@@ -170,8 +170,8 @@ internal fun TransitConnection.transferAfter(ride: TransitLeg): Transfer? {
 }
 
 /**
- * The stops the map marks on a connection: each ride boarded and left, where it is not a transfer, and each transfer as a
- * capsule from the end of one ride to the start of the next. Rides without a course on the map are left out.
+ * The stops the map marks on a connection: each ride boarded and left, where it is not a transfer, and each transfer from the
+ * end of one ride to the start of the next. Rides without a course on the map are left out.
  */
 internal fun TransitConnection.mapStops(gone: Int? = null): List<MapStop> {
     val drawn = legs.indices.filter { !legs[it].onStreet && legs[it].points.isNotEmpty() }
@@ -181,11 +181,13 @@ internal fun TransitConnection.mapStops(gone: Int? = null): List<MapStop> {
         val line = ride.lineColors()
         val grey = ride.cancelled || (gone != null && index >= gone)
         if (i == 0) stops += MapStop(ride.points.first(), line, ridden = grey)
-        val next = drawn.getOrNull(i + 1)?.let { legs[it] }
+        val nextIndex = drawn.getOrNull(i + 1)
+        val next = nextIndex?.let { legs[it] }
         stops += if (next == null) {
             MapStop(ride.points.last(), line, ridden = grey)
         } else {
-            MapStop(ride.points.last(), transfer = next.points.first())
+            val nextGrey = next.cancelled || (gone != null && nextIndex >= gone)
+            MapStop(ride.points.last(), line, transfer = MapStop(next.points.first(), next.lineColors(), ridden = nextGrey), ridden = grey)
         }
     }
     return stops
@@ -429,11 +431,17 @@ internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant)
     }
 }
 
+/**
+ * The separator in a row of facts: a line may break before the dot, never after it, so "· 10:27" stays together and no line
+ * ends with "·".
+ */
+internal const val SEP = " ·\u00A0"
+
 /** Stop with its platform, unless the feed already put the platform into the stop name. */
 internal fun TransitStop.label(mode: String): String {
     val platform = platform ?: return name
     if (name.contains("($platform)") || name.contains("Gleis $platform") || name.contains("Steig $platform")) return name
-    return "$name · ${if (mode == "BUS" || mode == "COACH") "Steig" else "Gleis"} $platform"
+    return "$name$SEP${if (mode == "BUS" || mode == "COACH") "Steig" else "Gleis"} $platform"
 }
 
 internal fun departureNow(): ZonedDateTime = ZonedDateTime.now(PlanningZone)

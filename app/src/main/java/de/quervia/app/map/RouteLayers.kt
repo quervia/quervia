@@ -31,6 +31,7 @@ import org.maplibre.android.style.layers.PropertyFactory.lineColor
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.linePattern
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
+import org.maplibre.android.style.layers.PropertyFactory.symbolSortKey
 import org.maplibre.android.style.layers.PropertyFactory.textAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.textColor
 import org.maplibre.android.style.layers.PropertyFactory.textField
@@ -38,9 +39,9 @@ import org.maplibre.android.style.layers.PropertyFactory.textFont
 import org.maplibre.android.style.layers.PropertyFactory.textHaloColor
 import org.maplibre.android.style.layers.PropertyFactory.textHaloWidth
 import org.maplibre.android.style.layers.PropertyFactory.textJustify
-import org.maplibre.android.style.layers.PropertyFactory.textRadialOffset
+import org.maplibre.android.style.layers.PropertyFactory.textPadding
 import org.maplibre.android.style.layers.PropertyFactory.textSize
-import org.maplibre.android.style.layers.PropertyFactory.textVariableAnchor
+import org.maplibre.android.style.layers.PropertyFactory.textVariableAnchorOffset
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
@@ -143,9 +144,12 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
             textColor(Expression.switchCase(next, Expression.color(colors.text.toArgb()), Expression.color(colors.muted.toArgb()))),
             textHaloColor(colors.surface.toArgb()),
             textHaloWidth(LABEL_HALO),
-            textVariableAnchor(arrayOf("left", "right", "top", "bottom")),
-            textRadialOffset(LABEL_OFFSET),
-            textJustify(Property.TEXT_JUSTIFY_AUTO)
+            textVariableAnchorOffset(labelAnchors()),
+            // Room around a stop's name, so a street name close to it gives way instead of touching it.
+            textPadding(LABEL_PADDING),
+            textJustify(Property.TEXT_JUSTIFY_AUTO),
+            // The name to act at next first, then the trip's order: where two would overlap, the earlier one stays.
+            symbolSortKey(Expression.switchCase(Expression.get("next"), Expression.literal(-1), Expression.get(ORDER)))
         )
     )
     style.addSource(GeoJsonSource(ROUTE_PILLS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
@@ -193,8 +197,8 @@ private const val OFFER_SHARE = .5f
 private const val PILL_BELOW = 26f
 private const val LABEL_HALO = 1.5f
 
-/** How far a stop's name stands from its ring, in ems. */
-private const val LABEL_OFFSET = .9f
+/** Room kept clear around a stop's name, in dp. */
+private const val LABEL_PADDING = 6f
 
 /** The stretches of the route as features: their look, their colour and the halo they lie on. */
 internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollection = FeatureCollection.fromFeatures(
@@ -208,7 +212,7 @@ internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollecti
     }.toTypedArray()
 )
 
-/** Sets the route, its pills and its stop names; images of pills are made once per line and state. */
+/** Sets the route and its pills; images of pills are made once per line and state. The map sets the stop names where they fit. */
 internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context: Context) {
     style.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(routeFeatures(route.legs, colors))
     val densityDpi = context.resources.displayMetrics.densityDpi
@@ -227,16 +231,6 @@ internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context
                     it.addStringProperty("label", pill.label)
                     it.addStringProperty("state", pill.state.name)
                     it.addBooleanProperty("atStop", pill.atStop)
-                }
-            }.toTypedArray()
-        )
-    )
-    style.getSourceAs<GeoJsonSource>(ROUTE_LABELS)?.setGeoJson(
-        FeatureCollection.fromFeatures(
-            route.labels.map { label ->
-                Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
-                    it.addStringProperty("text", listOfNotNull(label.text, label.action).joinToString("\n"))
-                    it.addBooleanProperty("next", label.next)
                 }
             }.toTypedArray()
         )

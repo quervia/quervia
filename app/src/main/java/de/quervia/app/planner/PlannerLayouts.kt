@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -20,7 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.LocalMapReady
+import de.quervia.app.map.LocalNameCover
 import de.quervia.app.map.LocalStopTap
+import de.quervia.app.map.NameCover
 import de.quervia.app.map.RouteMap
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
@@ -45,20 +48,16 @@ internal fun WidePlanner(planner: Planner, style: String, frame: MapFrame) {
     Box(Modifier.fillMaxSize()) {
         RestingPlace(planner.resting)
         // Before the map, so Tab goes from the resting place to the field first, as upright; drawn over the map all the same.
-        // The search stays a list over the whole width: the column widens, so the field keeps its place and its focus.
-        Row(
-            Modifier.zIndex(1f).fillMaxHeight().then(if (searching) Modifier.fillMaxWidth() else Modifier.width(columnWidth))
-                .background(colors.surface).testTag("planColumn")
-        ) {
+        // The search stays in the column like everything else across: the field keeps its place and the map stays beside it.
+        Row(Modifier.zIndex(1f).fillMaxHeight().width(columnWidth).background(colors.surface).testTag("planColumn")) {
             Column(
-                Modifier.weight(1f).fillMaxHeight()
-                    .windowInsetsPadding(if (searching) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else startSide)
-                    .then(if (searching) Modifier else Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)))
+                Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(startSide)
+                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
             ) {
                 PlannerBars(planner, wide = true)
                 if (searching) PlannerSearch(planner, Modifier.weight(1f).fillMaxWidth()) else PlannerColumn(planner)
             }
-            if (!searching) VerticalDivider(color = colors.line)
+            VerticalDivider(color = colors.line)
         }
         WideMap(planner, style, frame, Modifier.fillMaxSize().padding(start = columnWidth))
     }
@@ -296,18 +295,27 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val model = planner.model
     val inset = remember(state.trip) { state.trip?.inset() }
     val density = LocalDensity.current
-    // The chosen trip's route is framed beside its inset, which stands in the free map's top left corner.
-    val cover = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)?.let { free ->
-        val room = frame.map?.takeIf { inset != null }?.let { with(density) { insetRoom(it.size, free) } }
-        if (room != null) free.copy(left = room) else free
+    // The chosen trip's route is framed beside its inset, on the side of the free map that leaves the route the larger scale.
+    val free = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
+    val mapSize = frame.map?.size
+    val route = state.mapRoute
+    val place = remember(free, inset, mapSize, route) {
+        free?.takeIf { inset != null }?.let { base ->
+            mapSize?.let { with(density) { routeInsetPlace(it, base, route.legs.flatMap { leg -> leg.points }) } }
+        }
     }
+    val cover = place?.cover ?: free
     var main by remember { mutableStateOf<MapLibreMap?>(null) }
+    // Where the inset's card stands over the map: the route's stop names keep clear of it.
+    var card by remember { mutableStateOf<Rect?>(null) }
     val stopTap: (String, MapPoint) -> Unit = { name, point ->
         planner.releaseFocus()
         model.showMapPlace(name, point, stop = true)
     }
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap) {
+        // The route's stop names keep to the free map beside the inset's card, not to the band the route is framed beside.
+        val names = NameCover(free, card.takeIf { inset != null })
+        CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap, LocalNameCover provides names) {
             RouteMap(
                 style,
                 state,
@@ -324,11 +332,11 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
                 onTouched = model::mapTouched,
                 strip = strip,
                 trip = state.trip != null,
-                frameKey = beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0
+                frameKey = 31 * (beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0) + (place?.side?.ordinal?.plus(1) ?: 0)
             )
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
-        if (inset != null) TripInsetOverlay(state, style, inset, main, cover)
+        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place?.side) { card = it }
     }
 }
 

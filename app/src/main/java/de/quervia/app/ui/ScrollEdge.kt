@@ -1,0 +1,28 @@
+package de.quervia.app.ui
+
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+
+/**
+ * Over the end of a scrolling column a fade of 16 dp to [color] while more lies below, so a row cut by the button or bar under
+ * it reads as "more below", not as a broken layout. Goes before the scroll modifier, so it lies over the viewport.
+ */
+internal fun Modifier.moreBelow(scroll: ScrollState, color: Color) = drawWithContent {
+    drawContent()
+    if (scroll.canScrollForward) {
+        val fade = MORE_BELOW.toPx()
+        drawRect(
+            Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), startY = size.height - fade, endY = size.height),
+            Offset(0f, size.height - fade),
+            Size(size.width, fade)
+        )
+    }
+}
+
+internal val MORE_BELOW = 16.dp

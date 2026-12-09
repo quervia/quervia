@@ -1,0 +1,97 @@
+package de.quervia.app.map
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import de.quervia.app.data.MapPoint
+import de.quervia.app.planner.MapRoute
+import de.quervia.app.planner.StopLabel
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class StopNamesTest {
+    private val map = Rect(0f, 0f, 1080f, 1600f)
+    private val name = Size(300f, 80f)
+    private val offset = 30f
+
+    @Test fun aNameLeansTowardsTheMiddleFirst() {
+        assertEquals(LabelSide.WEST, sideOrder(leansWest = true).first())
+        assertEquals(LabelSide.EAST, sideOrder(leansWest = false).first())
+    }
+
+    @Test fun aNameThatWouldRunOffTheRightEdgeStandsWestOfItsRing() {
+        // A boarding stop near the right edge, as in the guidance map: east the name would be cut.
+        val at = Offset(980f, 1150f)
+        val sides = fittingSides(PlacedName(at, name, offset), sideOrder(leansWest = false), NameRoom(map))
+        assertEquals(listOf(LabelSide.WEST), sides)
+        assertTrue(map.contains(PlacedName(at, name, offset).box(LabelSide.WEST).topLeft))
+    }
+
+    @Test fun aNameThatWouldTouchTheCardStandsOnTheSideAwayFromIt() {
+        // The inset's card on the left; a stop just right of it.
+        val card = Rect(36f, 36f, 666f, 524f)
+        val at = Offset(700f, 300f)
+        val sides = fittingSides(PlacedName(at, name, offset), sideOrder(leansWest = true), NameRoom(map, card))
+        assertEquals(listOf(LabelSide.EAST), sides)
+        assertFalse(PlacedName(at, name, offset).box(LabelSide.EAST).overlaps(card))
+    }
+
+    @Test fun theRoomIsTheMapLessItsCover() {
+        val room = NameCover(MapCover(top = 400f, bottom = 100f, right = 48f, left = 12f)).room(1080, 1600)!!
+        assertEquals(Rect(12f, 400f, 1032f, 1500f), room.free)
+        assertEquals(null, NameCover(null).room(0, 0))
+    }
+
+    @Test fun aNameThatFitsNowhereIsLeftOut() {
+        // Under the card's edge, with the map's edge beside it: no side keeps the name whole and clear of the card.
+        val card = Rect(36f, 36f, 666f, 524f)
+        val narrow = Rect(0f, 0f, 800f, 1600f)
+        assertEquals(
+            emptyList<LabelSide>(),
+            fittingSides(PlacedName(Offset(680f, 560f), name, offset), sideOrder(true), NameRoom(narrow, card))
+        )
+    }
+
+    @Test fun theFreeMapEndsAboveTheFootAndBelowTheHead() {
+        val free = Rect(0f, 400f, 1080f, 1500f)
+        val sides = fittingSides(PlacedName(Offset(540f, 1450f), name, offset), sideOrder(leansWest = false), NameRoom(free))
+        assertEquals(listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.ABOVE), sides)
+    }
+
+    @Test fun eachNameOfTheRouteGetsItsOwnSides() {
+        val route = MapRoute(
+            emptyList(),
+            labels = listOf(StopLabel(MapPoint(0.0, 0.0), "West"), StopLabel(MapPoint(0.0, 1.0), "Ost"))
+        )
+        val screen = mapOf("West" to Offset(100f, 800f), "Ost" to Offset(1000f, 800f))
+        val sides = route.labelSides({ PlacedName(screen.getValue(it.text), name, offset) }, NameRoom(map))
+        assertEquals(listOf(listOf(LabelSide.EAST), listOf(LabelSide.WEST)), sides)
+    }
+
+    // Each letter 10 px wide.
+    private val measure = { text: String -> text.length * 10f }
+
+    @Test fun aShortNameIsOneLine() {
+        assertEquals(Size(130f, 24f), wrappedSize(listOf("Köln Neumarkt"), measure, maxWidth = 200f, lineHeight = 24f))
+    }
+
+    @Test fun aLongNameBreaksIntoEvenLinesWhereMapLibreMayBreak() {
+        // 23 letters over 200 px: two lines, broken after the middle dot's space rather than in a word.
+        val size = wrappedSize(listOf("Köln Neumarkt · Gleis 2"), measure, maxWidth = 200f, lineHeight = 24f)
+        assertEquals(48f, size.height)
+        assertEquals(150f, size.width)
+    }
+
+    @Test fun aHyphenatedNameBreaksAfterItsHyphen() {
+        val size = wrappedSize(listOf("Köln Hans-Böckler-Platz/Bf West"), measure, maxWidth = 200f, lineHeight = 24f)
+        assertEquals(48f, size.height)
+        assertTrue("width ${size.width}", size.width <= 200f)
+    }
+
+    @Test fun theActionIsALineOfItsOwn() {
+        val size = wrappedSize(listOf("Köln Neumarkt", "Einsteigen"), measure, maxWidth = 200f, lineHeight = 24f)
+        assertEquals(Size(130f, 48f), size)
+    }
+}

@@ -53,6 +53,7 @@ import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
+import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
 import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
@@ -309,7 +310,7 @@ internal fun RoutePanel(
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).onSizeChanged {
                     panelHeight = it.height
-                }.verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
+                }.moreBelow(scroll, colors.surface).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
                     .testTag("routePanel")
             ) {
                 top?.invoke()
@@ -366,7 +367,7 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
         )
         // Long car routes can end the next day.
         Text(
-            " · an ${clock(arrival.toInstant(), now.toInstant())}",
+            " ·\u00A0an ${clock(arrival.toInstant(), now.toInstant())}",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.muted,
             modifier = Modifier.testTag("routeArrival")
@@ -374,7 +375,7 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
         // Said until the time of a car route takes in the traffic; with jams known, their line says what it does take in.
         if (state.mode == TravelMode.CAR && route.jams == null) {
             Text(
-                " · ohne Verkehrslage",
+                " ·\u00A0ohne Verkehrslage",
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.muted,
                 modifier = Modifier.testTag("routeTraffic")

@@ -1,8 +1,11 @@
 package de.quervia.app
 
 import android.graphics.RectF
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -29,6 +32,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.cssHex
+import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.Palette
 import java.time.Instant
 import java.time.LocalDateTime
@@ -272,7 +276,7 @@ class TransitFlowTest {
             cards[0].assertTextContains("08:00 – 09:25", substring = true)
             val card = cards[1]
             card.assertTextContains("07:58 – 09:00", substring = true)
-                .assertTextContains("62 Min. · mit dem Rad", substring = false)
+                .assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = false)
                 .assertTextContains("Rad", substring = false)
                 .assertTextContains("RB 26", substring = true)
             card.performScrollTo().performClick()
@@ -289,7 +293,7 @@ class TransitFlowTest {
                     paletteOf(scenario).text.toArgb()
                 )
             )
-            compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)[0].assertTextEquals("08:10 ab Bonn UN Campus · Gleis 1")
+            compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)[0].assertTextEquals("08:10 ab Bonn UN Campus ·\u00A0Gleis 1")
             compose.onNodeWithTag("rideLine", useUnmergedTree = true).assertTextEquals("Zug RB 26 · Richtung Köln-Mülheim")
             compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
@@ -344,11 +348,6 @@ class TransitFlowTest {
             chooseEndpointsAndSwitchToTransit()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("bikeAndRidePending").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Bahn wird gesucht …")
-            // Measured whole, not cut to what the list shows: across the low column shows fewer rows at once.
-            fun whole(node: androidx.compose.ui.semantics.SemanticsNode) = androidx.compose.ui.geometry.Rect(
-                node.positionInRoot,
-                androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat())
-            )
             val rows = { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map(::whole) }
             val before = rows()
             assertEquals(3, before.size)
@@ -370,15 +369,42 @@ class TransitFlowTest {
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
-            compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. · mit dem Rad", substring = true)
-            // Upright all four rows fit without scrolling. Across, the column beside the map is as low as the screen and
-            // shows what upright stands below the map, scrolling.
-            if (compose.besideColumn() == null) {
-                val list = compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot
-                assertTrue("vierte Zeile endet bei ${after[3].bottom}, Liste bei ${list.bottom}", after[3].bottom <= list.bottom)
-            }
+            compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
+            assertRowsWholeAtFontScale(scenario, after)
         } finally {
             scenario.close()
+        }
+    }
+
+    /** A node measured whole, not cut to what the list shows: across the low column shows fewer rows at once. */
+    private fun whole(node: SemanticsNode) = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+
+    /**
+     * Upright at the default font all four rows fit without scrolling. At larger fonts the first rows stand whole (three up to
+     * font 1.3, two beyond) and the next may be cut; across the column is as low as the screen. Wherever a row may be cut, the
+     * last one scrolls whole into view.
+     */
+    private fun assertRowsWholeAtFontScale(scenario: ActivityScenario<MainActivity>, rows: List<Rect>) {
+        var fontScale = 1f
+        scenario.onActivity { fontScale = it.resources.configuration.fontScale }
+        val list = { compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot }
+        val wholeUpright = when {
+            compose.besideColumn() != null -> 0
+            fontScale <= 1f -> 4
+            fontScale <= 1.3f -> 3
+            else -> 2
+        }
+        val bottom = list().bottom
+        rows.take(wholeUpright).forEachIndexed { index, row ->
+            assertTrue("Zeile ${index + 1} endet bei ${row.bottom}, Liste bei $bottom", row.bottom <= bottom)
+        }
+        if (wholeUpright < rows.size) {
+            val last = compose.onAllNodesWithTag("connection")[rows.size - 1]
+            last.performScrollTo()
+            compose.waitForIdle()
+            val shown = whole(last.fetchSemanticsNode())
+            val shownIn = list()
+            assertTrue("letzte Zeile $shown ganz in der Liste $shownIn", shown.top >= shownIn.top && shown.bottom <= shownIn.bottom)
         }
     }
 
@@ -426,18 +452,21 @@ class TransitFlowTest {
             cards.assertCountEquals(2)
             val card = cards[1]
             card.assertTextContains("08:00 – 09:00", substring = true)
-                .assertTextContains("60 Min. · mit Leihrad", substring = false)
+                .assertTextContains("60 Min. ·\u00A0mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
             compose.onNodeWithText(
-                "Fußweg 2${NBSP}Min. · 300${NBSP}m zur Leihradstation UN Campus Nord",
+                "Fußweg 2${NBSP}Min. ·${NBSP}300${NBSP}m zur Leihradstation UN Campus Nord",
                 useUnmergedTree = true
             ).assertIsDisplayed()
             compose.onNodeWithTag(
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("KVB Rad: an UN Campus Nord ausleihen, an Bonn UN Campus zurückgeben")
-            compose.onNodeWithText("Leihrad 6 Min. · 1,9 km zur Station Bonn UN Campus", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText(
+                "Leihrad 6 Min. ·\u00A01,9 km zur Station Bonn UN Campus",
+                useUnmergedTree = true
+            ).performScrollTo().assertIsDisplayed()
             // Across, the band of the trip is low and the link may lie below its edge.
             compose.onNodeWithTag("rentalLink", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             // The own bicycle stays at the stop; a rental one is returned, so nothing says to leave it there.
@@ -490,7 +519,7 @@ class TransitFlowTest {
             cards.assertCountEquals(2)
             val card = cards[1]
             card.assertTextContains("08:00 – 08:19", substring = true)
-                .assertTextContains("19 Min. · mit Leihrad", substring = false)
+                .assertTextContains("19 Min. ·\u00A0mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
             // The facts below the band are texts of their own; the last says how the way goes.
@@ -499,7 +528,7 @@ class TransitFlowTest {
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("welo: ausleihen, abstellen, wo es das System erlaubt")
-            compose.onNodeWithText("Leihrad 17 Min. · 4,4 km", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Leihrad 17 Min. ·\u00A04,4 km", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
         } finally {
             scenario.close()
@@ -547,13 +576,13 @@ class TransitFlowTest {
         try {
             chooseEndpointsAndSwitchToTransit()
             compose.onNodeWithTag("connection").assertTextContains("ICE 512", substring = true)
-            compose.onNodeWithTag("regionalOnly").assertIsNotSelected().assertTextEquals("Nur Nahverkehr")
+            assertRegionalOnly(on = false)
             compose.onNodeWithTag("regionalOnlyNote").assertDoesNotExist()
             compose.waitUntil(5_000) { asked.size == 2 }
-            compose.onNodeWithTag("regionalOnly").performClick()
+            regionalOnly().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("RB 26", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("ICE 512", substring = true).assertDoesNotExist()
-            compose.onNodeWithTag("regionalOnly").assertIsSelected()
+            assertRegionalOnly(on = true)
             compose.onNodeWithTag(
                 "regionalOnlyNote"
             ).assertTextEquals("Ohne Fernverkehr wie ICE, EC, FlixTrain und Nachtzüge – für das Deutschlandticket.")
@@ -564,7 +593,7 @@ class TransitFlowTest {
             asked.clear()
             scenario = ActivityScenario.launch(MainActivity::class.java)
             chooseEndpointsAndSwitchToTransit()
-            compose.onNodeWithTag("regionalOnly").assertIsSelected()
+            assertRegionalOnly(on = true)
             compose.onNodeWithTag("connection").assertTextContains("RB 26", substring = true)
             assertEquals("transit" to true, asked.first())
         } finally {
@@ -592,11 +621,36 @@ class TransitFlowTest {
         }
     }
 
+    /**
+     * "Nur Nahverkehr": a chip beside the time, or with large type in the column an entry of the header's "⋮", which this
+     * opens.
+     */
+    private fun regionalOnly(): SemanticsNodeInteraction {
+        if (compose.onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("headerMore").performClick()
+        return compose.onNodeWithTag("regionalOnly")
+    }
+
+    /** The chip is selected; the entry in "⋮" is a switch, and the menu is closed again after reading it. */
+    private fun assertRegionalOnly(on: Boolean) {
+        val inMenu = compose.onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()
+        val node = regionalOnly().assertIsDisplayed().assertTextEquals("Nur Nahverkehr")
+        if (inMenu) {
+            if (on) node.assertIsOn() else node.assertIsOff()
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithTag("regionalOnly").assertDoesNotExist()
+        } else if (on) {
+            node.assertIsSelected()
+        } else {
+            node.assertIsNotSelected()
+        }
+    }
+
+    // Across with large type the dialog is higher than the screen and its content scrolls: each choice is scrolled to first.
     private fun chooseTime(kind: String, day: String?) {
         compose.transitTimeInView().performClick()
         compose.onNodeWithTag("timeDialog").assertExists()
-        compose.onNodeWithTag(kind).performClick()
-        day?.let { compose.onNodeWithTag(it).performClick() }
+        compose.onNodeWithTag(kind).performScrollTo().performClick()
+        day?.let { compose.onNodeWithTag(it).performScrollTo().performClick() }
         compose.onNodeWithTag("confirmTime").performClick()
     }
 
@@ -624,7 +678,7 @@ class TransitFlowTest {
             compose.onAllNodesWithTag("lineBand", useUnmergedTree = true)[0]
                 .assert(hasContentDescription("1 Umstieg · 600 m Fußweg (13 Min.)"))
             compose.onAllNodesWithTag("bandWalk", useUnmergedTree = true).assertCountEquals(2)
-            cards[1].assertTextContains("61 Min. · direkt", substring = true)
+            cards[1].assertTextContains("61 Min. ·\u00A0direkt", substring = true)
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
             // The transit field stands for the quickest, the train at 08:30: its row is marked, the map draws it.
             assertMarked("08:30 – 09:30", "1:00 Std.")
@@ -669,9 +723,9 @@ class TransitFlowTest {
             // The band names every stop with its time, each ride with its line and the transfer between them, as the details did.
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
             times.assertCountEquals(4)
-            times[0].assertTextEquals("08:10 ab Bonn UN Campus · Gleis 1")
+            times[0].assertTextEquals("08:10 ab Bonn UN Campus ·\u00A0Gleis 1")
             times[1].assertTextEquals("08:40 an Köln Hbf")
-            times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) · Gleis 1")
+            times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) ·\u00A0Gleis 1")
             val lines = compose.onAllNodesWithTag("rideLine", useUnmergedTree = true)
             lines[0].assertTextEquals("Zug RB 26 · Richtung Köln-Mülheim")
             lines[1].assertTextEquals("Stadtbahn 18 · Richtung Thielenbruch")
@@ -689,7 +743,17 @@ class TransitFlowTest {
             compose.assertEndpointsLikeTheFields(scenario, compose.loadedMap(scenario), bonn.point, zoo.point)
             // Where the rides are boarded and left white dots ringed in their line colours, the transfer a capsule.
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
-            assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn")
+            assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
+            // Zoomed in to the streets the transfer's two stops, about 180 m apart, are two dots and no bar; back out, one capsule.
+            val tripMap = compose.loadedMap(scenario)
+            val overview = AtomicReference<org.maplibre.android.camera.CameraPosition>()
+            scenario.onActivity {
+                overview.set(tripMap.cameraPosition)
+                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.5))
+            }
+            compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
+            scenario.onActivity { tripMap.moveCamera(CameraUpdateFactory.newCameraPosition(overview.get())) }
+            compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
 
             // Back in the list the mark has not moved, and the map draws the marked connection again.
             compose.onNodeWithTag("closeConnection").performClick()
@@ -710,9 +774,9 @@ class TransitFlowTest {
 
     /**
      * The walk to the first stop is too small to read beside 25 km of rail: it stands enlarged in a card named by its town,
-     * which leaves the destination free.
+     * which leaves the destination free, and the overview of the whole [route] is framed in the map beside it.
      */
-    private fun assertInsetLeavesTheDestinationFree(scenario: ActivityScenario<MainActivity>, named: String) {
+    private fun assertInsetLeavesTheDestinationFree(scenario: ActivityScenario<MainActivity>, named: String, route: List<MapPoint>) {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
         val inset = compose.onNodeWithTag("tripInset").assertIsDisplayed().assertContentDescriptionEquals(named)
             .fetchSemanticsNode().boundsInRoot
@@ -722,6 +786,28 @@ class TransitFlowTest {
         scenario.onActivity { destination.set(shown.projection.toScreenLocation(LatLng(zoo.point.latitude, zoo.point.longitude))) }
         val pin = androidx.compose.ui.geometry.Offset(mapBounds.left + destination.get().x, mapBounds.top + destination.get().y)
         assertTrue("Ausschnitt $inset deckt das Ziel $pin", !inset.contains(pin))
+        // Once the camera has come to rest beside the card, no point of the route lies under it or off the map.
+        val astray = AtomicReference<List<androidx.compose.ui.geometry.Offset>>()
+        val rested = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity {
+                    astray.set(
+                        route.map { point ->
+                            val at = shown.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+                            androidx.compose.ui.geometry.Offset(mapBounds.left + at.x, mapBounds.top + at.y)
+                        }.filter { inset.contains(it) || !mapBounds.contains(it) }
+                    )
+                }
+                astray.get().isEmpty()
+            }
+        }
+        assertTrue("Route unter dem Ausschnitt $inset oder neben der Karte: ${astray.get()}", rested.isSuccess)
+        // MapLibre took the sides the stop names try: a property it cannot read it drops, and the names would sit on their rings.
+        scenario.onActivity {
+            val names = shown.style!!.getLayer(de.quervia.app.map.ROUTE_LABELS) as org.maplibre.android.style.layers.SymbolLayer
+            assertTrue("Seiten der Haltestellennamen: ${names.textVariableAnchorOffset}", names.textVariableAnchorOffset.isExpression)
+        }
+        assertRouteNamesWhole(scenario, shown, mapBounds, inset)
         // The card's own map shows where the trip begins.
         val region = java.util.concurrent.atomic.AtomicReference<org.maplibre.android.geometry.LatLngBounds?>()
         compose.waitUntil(5_000) {
@@ -730,6 +816,64 @@ class TransitFlowTest {
             }
             region.get()?.contains(LatLng(bonn.point.latitude, bonn.point.longitude)) == true
         }
+    }
+
+    /**
+     * The route's stop names stand whole on the map, none under the [inset] card: beside it, or left out. MapLibre does not report
+     * names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is worked out from the side it was
+     * given first and its size, as the map measures it.
+     */
+    private fun assertRouteNamesWhole(
+        scenario: ActivityScenario<MainActivity>,
+        shown: org.maplibre.android.maps.MapLibreMap,
+        mapBounds: Rect,
+        inset: Rect
+    ) {
+        val card = Rect(
+            inset.left - mapBounds.left,
+            inset.top - mapBounds.top,
+            inset.right - mapBounds.left,
+            inset.bottom - mapBounds.top
+        )
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val metrics = context.resources.displayMetrics
+        val textPx = de.quervia.app.map.stopTextSize(context.resources.configuration.fontScale) * metrics.density
+        val regular = android.graphics.Paint().apply { typeface = android.graphics.Typeface.DEFAULT }
+        val bold = android.graphics.Paint().apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val astrayNames = AtomicReference<List<String>>()
+        val placed = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity {
+                    val features = shown.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(
+                        de.quervia.app.map.ROUTE_LABELS
+                    )!!
+                        .querySourceFeatures(null)
+                    astrayNames.set(
+                        features.mapNotNull { feature ->
+                            val text = feature.getStringProperty("text").split("\n")
+                            val label = de.quervia.app.planner.StopLabel(
+                                MapPoint(0.0, 0.0),
+                                text[0],
+                                next = feature.getBooleanProperty("next"),
+                                action = text.getOrNull(1)
+                            )
+                            val point = feature.geometry() as org.maplibre.geojson.Point
+                            val at = shown.projection.toScreenLocation(LatLng(point.latitude(), point.longitude()))
+                            val side = de.quervia.app.map.firstSide(feature.getStringProperty(de.quervia.app.map.SIDES))!!
+                            val box = de.quervia.app.map.PlacedName(
+                                androidx.compose.ui.geometry.Offset(at.x, at.y),
+                                de.quervia.app.map.labelSize(label, textPx, regular, bold),
+                                de.quervia.app.map.LABEL_OFFSET * textPx
+                            ).box(side)
+                            val whole = box.left >= 0f && box.top >= 0f && box.right <= mapBounds.width && box.bottom <= mapBounds.height
+                            text[0].takeIf { !whole || box.overlaps(card) }
+                        }
+                    )
+                }
+                astrayNames.get().isEmpty()
+            }
+        }
+        assertTrue("Haltestellennamen angeschnitten oder unter dem Ausschnitt: ${astrayNames.get()}", placed.isSuccess)
     }
 
     private fun fixedMapIn(view: android.view.View): org.maplibre.android.maps.MapView? =
@@ -827,15 +971,15 @@ class TransitFlowTest {
                 )
             card.performScrollTo().performClick()
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
-            times[0].assertTextEquals("08:10 08:14 ab Bonn UN Campus · Gleis 1 · 4\u00A0Min. später")
+            times[0].assertTextEquals("08:10 08:14 ab Bonn UN Campus ·\u00A0Gleis 1 ·\u00A04\u00A0Min. später")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("08:14 ab Bonn UN Campus · Gleis 1, 4\u00A0Min. später, laut Fahrplan 08:10")
+                        listOf("08:14 ab Bonn UN Campus ·\u00A0Gleis 1, 4\u00A0Min. später, laut Fahrplan 08:10")
                     )
                 )
-            times[1].assertTextEquals("08:40 08:43 an Köln Hbf · 3\u00A0Min. später")
-            times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) · Gleis 1 · ohne Live-Daten")
+            times[1].assertTextEquals("08:40 08:43 an Köln Hbf ·\u00A03\u00A0Min. später")
+            times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) ·\u00A0Gleis 1 ·\u00A0ohne Live-Daten")
             // One minute left besides the walk: the transfer is tight and says why, with the sign, in the transfer colour.
             compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg knapp: 6 Min. für 5 Min. Fußweg")
                 .assert(
@@ -867,14 +1011,14 @@ class TransitFlowTest {
             compose.onAllNodesWithTag("connection")[3].assertTextContains("08:30", substring = true)
             card.performScrollTo().performClick()
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
-            times[0].assertTextEquals("08:10 ab Bonn UN Campus · Gleis 1 · fällt aus")
+            times[0].assertTextEquals("08:10 ab Bonn UN Campus ·\u00A0Gleis 1 ·\u00A0fällt aus")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("ab Bonn UN Campus · Gleis 1, fällt aus, laut Fahrplan 08:10")
+                        listOf("ab Bonn UN Campus ·\u00A0Gleis 1, fällt aus, laut Fahrplan 08:10")
                     )
                 )
-            times[1].assertTextEquals("08:40 an Köln Hbf · fällt aus")
+            times[1].assertTextEquals("08:40 an Köln Hbf ·\u00A0fällt aus")
             // The trip says what is cancelled and offers no guidance.
             compose.onNodeWithTag("cancelledRides", useUnmergedTree = true).assertTextEquals("Fällt aus: RB 26")
             compose.onNodeWithTag("guideConnection").assertDoesNotExist()
@@ -966,7 +1110,16 @@ class TransitFlowTest {
     private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
         var parent = node.fetchSemanticsNode().parent
         while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-        return if (parent != null) node.performScrollTo() else node
+        val scroller = parent ?: return node
+        node.performScrollTo()
+        // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
+        val fade = MORE_BELOW.value * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val under = node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade)
+        if (under > 0) {
+            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, under) }
+            compose.waitForIdle()
+        }
+        return node
     }
 
     /** Waits until the map draws [rings] stops where rides are boarded or left and [transfers] transfer capsules or rings. */
@@ -1086,8 +1239,8 @@ class TransitFlowTest {
             chooseEndpointsAndSwitchToTransit()
             val before = requests.size
             compose.transitTimeInView().performClick()
-            compose.onNodeWithTag("timeArrive").performClick()
-            compose.onNodeWithTag("dayTomorrow").performClick()
+            compose.onNodeWithTag("timeArrive").performScrollTo().performClick()
+            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
             val hour = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))[0]
             hour.performTextReplacement("09")
 
@@ -1121,7 +1274,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("timeError").assertTextContains("Sommerzeit nicht", substring = true)
             compose.onNodeWithTag("timeDialog").assertExists()
             assertEquals(before, requests.size)
-            compose.onNodeWithTag("dayToday").performClick()
+            compose.onNodeWithTag("dayToday").performScrollTo().performClick()
             compose.onNodeWithTag("timeError").assertDoesNotExist()
             compose.onNodeWithTag("confirmTime").performClick()
             compose.onNodeWithTag("timeDialog").assertDoesNotExist()
@@ -1270,4 +1423,4 @@ internal fun ComposeTestRule.transitTimeInView(): SemanticsNodeInteraction {
 }
 
 /** The cycled stretch of the Bike & Ride trip: numbers kept with their units. */
-private const val CYCLED_TO_THE_STOP = "Rad 8${NBSP}Min. · 3,2${NBSP}km zu Bonn UN Campus · Gleis 1"
+private const val CYCLED_TO_THE_STOP = "Rad 8${NBSP}Min. ·${NBSP}3,2${NBSP}km zu Bonn UN Campus ·${NBSP}Gleis 1"

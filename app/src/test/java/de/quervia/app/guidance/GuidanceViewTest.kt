@@ -150,7 +150,7 @@ class GuidanceViewTest {
         // The break stands in the head, on the banner with the warning sign; the message below it only searches.
         val head = gone.head as GuidanceTop.Break
         assertEquals("fällt aus", head.words)
-        assertEquals("Stadtbahn 12 · 17:03 ab Zollstockgürtel", head.line)
+        assertEquals("Stadtbahn 12 ·\u00A017:03 ab Zollstockgürtel", head.line)
         val message = gone.message as GuidanceMessage.Replan
         assertNull(message.headline)
         assertTrue(message.certain)
@@ -236,9 +236,10 @@ class GuidanceViewTest {
         val offer = (pending.message as GuidanceMessage.Offer).offer
         assertEquals("Stattdessen", offer.label)
         assertFalse(offer.keepOld)
-        assertEquals(listOf("an 17:55 · 6${NBSP}Min. später"), offer.others.map { it.detail })
+        assertEquals(listOf("an 17:55${DOT}6${NBSP}Min. später"), offer.others.map { it.detail })
         assertTrue(pending.foot.offered)
-        assertEquals("mit Linie 18 · statt 17:49", pending.foot.remaining)
+        assertEquals("mit Linie 18${DOT}statt 17:49", pending.foot.remaining)
+        assertEquals("statt 17:49", pending.foot.remainingShort)
         assertEquals("17:55", pending.foot.arrivalText)
     }
 

@@ -201,7 +201,7 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
         assertEquals(noName.legs.map { it.points to it.onStreet }, model.state.value.mapLegs.map { it.points to it.street })
     }
 
-    @Test fun `the map marks where rides are boarded and left and each transfer as a capsule`() = runTest(dispatcher) {
+    @Test fun `the map marks where rides are boarded and left and each transfer from one stop to the next`() = runTest(dispatcher) {
         val model = PlannerViewModel(TransitService(listOf(withTransfer, direct))) { morning }
         model.selectMode(TravelMode.TRANSIT)
         model.place(end)
@@ -213,7 +213,7 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
         assertEquals(
             listOf(
                 MapStop(rail.points.first(), rail.lineColors()),
-                MapStop(rail.points.last(), transfer = tram.points.first()),
+                MapStop(rail.points.last(), rail.lineColors(), transfer = MapStop(tram.points.first(), tram.lineColors())),
                 MapStop(tram.points.last(), tram.lineColors())
             ),
             model.state.value.mapStops

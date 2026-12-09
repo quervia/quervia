@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -40,6 +41,12 @@ import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.endpointHint
 import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.map.PIN_EDGE_DP
+import de.quervia.app.map.PIN_HEAD_ABOVE_TIP_DP
+import de.quervia.app.map.STOPS_SOURCE
+import de.quervia.app.map.STOP_DISC
+import de.quervia.app.map.STOP_IMAGE
+import de.quervia.app.map.metersBetween
 import de.quervia.app.place.STOP_RELOAD_MILLIS
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.Departure
@@ -63,6 +70,9 @@ import org.junit.runner.RunWith
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.geojson.Point
 
 /**
  * The start screen asks only "Wohin?", fixed at the top, with the saved destinations at the thumb; start, mode and route
@@ -361,6 +371,8 @@ class StartScreenTest {
         ),
         lines = listOf(line)
     )
+
+    @Volatile private var shownBoard = board
     private val asked = Collections.synchronizedList(mutableListOf<StopRef>())
     private val failing = AtomicBoolean(false)
 
@@ -369,16 +381,22 @@ class StartScreenTest {
 
     /**
      * One stop symbol in the middle of the start view, in the layer the map draws stops in, and a café beside it, as circles so no
-     * glyphs are needed. The search knows the stop with six lines; the café's place answer names the stop as its nearest.
+     * glyphs are needed. The map reads the stops from the world source only where a layer draws it; as in the real style, one
+     * does at every zoom (`world-read`, invisible), as the stops' dots end at zoom 16. The search knows the stop with six lines;
+     * the café's place answer names the stop as its nearest.
      */
     private val service = object : PlanningService {
         override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
-            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz"}}]}},
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz","class":"bus"}}]}},
             "pois":{"type":"geojson","data":{"type":"FeatureCollection","features":[
-            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.965,50.94]},"properties":{"name":"Café Reichard"}}]}}},
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.965,50.94]},"properties":{"name":"Café Reichard"}}]}},
+            "$STOPS_SOURCE":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}},
             "layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}},
             {"id":"stops-dot","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#5c5c5c"}},
-            {"id":"poi","type":"circle","source":"pois","paint":{"circle-radius":12,"circle-color":"#8a4b00"}}]}"""
+            {"id":"world-read","type":"circle","source":"world","paint":{"circle-radius":1,"circle-opacity":0}},
+            {"id":"poi","type":"circle","source":"pois","paint":{"circle-radius":12,"circle-color":"#8a4b00"}},
+            {"id":"stops","type":"symbol","source":"$STOPS_SOURCE","minzoom":16,
+             "layout":{"icon-image":"$STOP_IMAGE","icon-allow-overlap":true}}]}"""
         override suspend fun search(query: String) = listOf(
             Place(
                 "Barbarossaplatz",
@@ -397,7 +415,7 @@ class StartScreenTest {
         override suspend fun departures(stop: StopRef, limit: Int, time: ZonedDateTime?): StopDepartures {
             asked += stop
             if (failing.get()) throw PlanningException("Keine Verbindung")
-            return board
+            return shownBoard
         }
     }
 
@@ -419,6 +437,57 @@ class StartScreenTest {
             assertEquals("Barbarossaplatz", named.name)
             assertEquals(50.94, named.point.latitude, 0.0001)
             assertEquals(6.96, named.point.longitude, 0.0001)
+            assertPinWithTheStopsH(scenario)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * A busy stop: across, its many lines stay in one row that scrolls sideways, so at least two whole departures stand above
+     * "Route hierhin"; upright the lines wrap. A direction too long for its row wraps instead of being cut.
+     */
+    @Test fun aBusyStopKeepsTwoWholeDeparturesInView() {
+        application.testClock = { now }
+        application.testService = service
+        val lines = (1..14).map { StopLine("${100 + it}", "BUS", null, null, null) }
+        shownBoard = board.copy(
+            lines = lines,
+            departures = (0 until 4).map { k ->
+                val at = now.plusMinutes(3L + 5 * k).toInstant()
+                val direction = if (k == 0) "Köln Bocklemünd Görlinger-Zentrum" else "Sürth"
+                Departure(lines[k], direction, at, at, true, null, false, "b$k", "stop-1")
+            }
+        )
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            tapStop(scenario)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 4 }
+            var across = false
+            scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+            val pill = compose.onAllNodesWithTag("lineBadge", useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
+            val row = compose.onNodeWithTag("stopLines").getUnclippedBoundsInRoot()
+            if (across) {
+                assertTrue(
+                    "Linien quer in mehr als einer Reihe: $row, Pille $pill",
+                    row.bottom - row.top < (pill.bottom - pill.top) * 2
+                )
+            }
+            val button = compose.onNodeWithTag("placeRoute").getUnclippedBoundsInRoot()
+            val rows = compose.onAllNodesWithTag("departureRow")
+            for (k in 0..1) {
+                val bounds = rows[k].assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue("Abfahrt $k nicht ganz zu sehen: $bounds über $button", bounds.bottom <= button.top)
+            }
+            // The long direction stands whole on two lines, the minutes on the first.
+            compose.onNode(hasTestTag("departureHeadsign") and hasText("Görlinger-Zentrum", substring = true), useUnmergedTree = true)
+                .assert(
+                    SemanticsMatcher("ganz, ohne Auslassung") { node ->
+                        val result = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                        node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(result)
+                        result.first().let { it.lineCount <= 2 && !it.isLineEllipsized(it.lineCount - 1) }
+                    }
+                )
         } finally {
             scenario.close()
         }
@@ -511,6 +580,118 @@ class StartScreenTest {
 
     private fun tapStop(scenario: ActivityScenario<MainActivity>) = tapSymbol(scenario, "stops-dot", stopPoint)
 
+    /**
+     * The tapped stop is marked by the pin that carries the H, standing on the stop; its own H on the map is gone (the stop is
+     * the one selected), so the H appears once.
+     */
+    private fun assertPinWithTheStopsH(scenario: ActivityScenario<MainActivity>) {
+        val map = AtomicReference<MapLibreMap>()
+        scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
+        compose.waitUntil(5_000) { map.get() != null }
+        // Close enough in for the stops' H, whose source the map only reads where a layer draws it.
+        closeInOnTheStop(scenario, map.get())
+        val seen = AtomicReference("")
+        val ok = runCatching {
+            compose.waitUntil(5_000) {
+                var done = false
+                scenario.onActivity { activity ->
+                    val view = findMapView(activity.window.decorView)!!
+                    val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+                    val pins = map.get().queryRenderedFeatures(screen, "place")
+                    val style = map.get().style!!
+                    val selected = style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)
+                        ?.querySourceFeatures(Expression.eq(Expression.get("selected"), Expression.literal(true))).orEmpty()
+                    val pin = pins.singleOrNull()?.let { it.getBooleanProperty("stop") to (it.geometry() as Point) }
+                    seen.set("Nadeln ${pins.size} $pin, ausgewählte Haltestellen ${selected.map { it.geometry() }}")
+                    fun Point.near(meters: Double) = metersBetween(MapPoint(latitude(), longitude()), stopPoint) < meters
+                    // A feature spanning tiles comes once per tile: all of them must be the one stop.
+                    done = pin != null &&
+                        pin.first &&
+                        pin.second.near(1.0) &&
+                        selected.isNotEmpty() &&
+                        selected.all { (it.geometry() as Point).near(50.0) }
+                }
+                done
+            }
+        }
+        assertTrue("Nadel mit H auf der Haltestelle: ${seen.get()}", ok.isSuccess)
+        assertOnlyThePinShowsTheH(scenario, map.get())
+    }
+
+    /**
+     * Zoomed in to the stop's H (zoom 16 and more), the H's yellow is only in the pin's head, none below the pin where the
+     * stop's own H stands; once the place view is closed, the stop's own H is drawn there again.
+     */
+    private fun assertOnlyThePinShowsTheH(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+        val (inPin, below) = yellowAtTheStop(scenario, map)
+        assertTrue("kein Gelb im Kopf der Nadel", inPin > 0)
+        assertEquals("Gelb des eigenen H unter der Nadel", 0, below)
+        Espresso.pressBack()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("placeView").fetchSemanticsNodes().isEmpty() }
+        // Closing may move the map (across the column changes): close in on the stop again, where its own H now stands.
+        compose.waitForStillCamera(scenario, map)
+        closeInOnTheStop(scenario, map)
+        val drawn = runCatching { compose.waitUntil(5_000) { yellowAtTheStop(scenario, map).second > 0 } }
+        assertTrue("eigenes H nach dem Schließen nicht gezeichnet, ${whereIsTheStop(scenario, map)}", drawn.isSuccess)
+    }
+
+    /** Zooms to [H_ZOOM] around the stop, where it stands on screen, and waits for the camera to stand still. */
+    private fun closeInOnTheStop(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+        scenario.onActivity {
+            val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+            val pivot = android.graphics.Point(at.x.toInt(), at.y.toInt())
+            map.moveCamera(CameraUpdateFactory.zoomBy(H_ZOOM - map.cameraPosition.zoom, pivot))
+        }
+        compose.waitForStillCamera(scenario, map)
+    }
+
+    private fun whereIsTheStop(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): String {
+        val where = AtomicReference("")
+        scenario.onActivity { activity ->
+            val view = findMapView(activity.window.decorView)!!
+            val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+            val stops = map.style?.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.querySourceFeatures(null).orEmpty()
+            val source = stops.map { it.properties() }
+            where.set("Zoom ${map.cameraPosition.zoom}, Haltestelle bei $at in ${view.width}x${view.height}, Quelle $source")
+        }
+        return where.get()
+    }
+
+    /** Yellow pixels of a stop sign in the pin's head over the stop, and in the lower half of the stop's own H below the pin. */
+    private fun yellowAtTheStop(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): Pair<Int, Int> {
+        val yellow = STOP_DISC.toColorInt()
+        val counted = AtomicReference(0 to 0)
+        val snapped = java.util.concurrent.CountDownLatch(1)
+        scenario.onActivity { activity ->
+            val dp = activity.resources.displayMetrics.density
+            val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+            map.snapshot { bitmap ->
+                fun yellowIn(left: Float, top: Float, right: Float, bottom: Float): Int {
+                    var n = 0
+                    for (y in top.toInt().coerceAtLeast(0) until bottom.toInt().coerceAtMost(bitmap.height)) {
+                        for (x in left.toInt().coerceAtLeast(0) until right.toInt().coerceAtMost(bitmap.width)) {
+                            if (near(bitmap.getPixel(x, y), yellow)) n++
+                        }
+                    }
+                    return n
+                }
+                val head = at.y - PIN_HEAD_ABOVE_TIP_DP * dp
+                counted.set(
+                    yellowIn(at.x - 8 * dp, head - 8 * dp, at.x + 8 * dp, head + 8 * dp) to
+                        yellowIn(at.x - 11 * dp, at.y + (PIN_EDGE_DP + 1) * dp, at.x + 11 * dp, at.y + 11 * dp)
+                )
+                snapped.countDown()
+            }
+        }
+        assertTrue("kein Kartenbild", snapped.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        return counted.get()
+    }
+
+    private fun near(a: Int, b: Int) = android.graphics.Color.alpha(a) == 255 &&
+        kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
+        kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
+        kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b)) < 40
+
     /** Taps the symbol at [point] in [layer] once the map draws it on screen. */
     private fun tapSymbol(scenario: ActivityScenario<MainActivity>, layer: String, point: MapPoint) {
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
@@ -544,3 +725,6 @@ private const val RELOAD_IN_TEST = 400L
 
 // Below zoom 16, where the stops beyond walking distance turn from dots into H.
 private const val TAP_ZOOM = 15.5
+
+/** Where the stops are drawn as H, not as dots. */
+private const val H_ZOOM = 16.5

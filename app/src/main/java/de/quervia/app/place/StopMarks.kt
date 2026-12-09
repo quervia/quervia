@@ -31,6 +31,7 @@ import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.Pill
+import de.quervia.app.transit.SEP
 import de.quervia.app.transit.StopLine
 import de.quervia.app.transit.modeColor
 import de.quervia.app.transit.pillLook
@@ -94,7 +95,7 @@ internal fun NearStopRow(stop: NearStop, open: () -> Unit) {
     ) {
         StopSign()
         Column(Modifier.weight(1f)) {
-            Text("${stop.name} · ${walkMinutes(stop.meters)}${NBSP}Min. zu Fuß", style = Quervia.type.body, color = Quervia.colors.text)
+            Text("${stop.name}$SEP${walkMinutes(stop.meters)}${NBSP}Min. zu Fuß", style = Quervia.type.body, color = Quervia.colors.text)
             StopLinePills(stop.lines, Modifier.padding(top = 4.dp))
         }
         Icon(Glyphs.ChevronRight, contentDescription = null, tint = Quervia.colors.muted, modifier = Modifier.size(18.dp))

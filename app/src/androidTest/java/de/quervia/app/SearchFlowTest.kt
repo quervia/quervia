@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +24,8 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.map.PIN_BOX_HEIGHT_DP
+import de.quervia.app.map.PIN_EDGE_DP
 import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.planner.Endpoint
 import java.util.Collections
@@ -75,6 +78,7 @@ class SearchFlowTest {
             compose.onNodeWithText("Bahnhof · Zentrum, Bonn").assertIsDisplayed()
             compose.onNodeWithText("Bahnsteig · Zentrum, Bonn").assertIsDisplayed()
             compose.onNodeWithText("Gebäude · Zentrum, Bonn").assertIsDisplayed()
+            assertSearchStaysInTheColumn(scenario)
             compose.onNodeWithTag("routeDuration").assertDoesNotExist()
             assertEquals(emptyList<Pair<MapPoint, MapPoint>>(), routes.toList())
 
@@ -779,7 +783,8 @@ class SearchFlowTest {
         )
         val screen = AtomicReference<android.graphics.PointF>()
         val inWindow = AtomicReference<Float>()
-        val radius = AtomicReference<Float>()
+        val above = AtomicReference<Float>()
+        val below = AtomicReference<Float>()
         val marked = AtomicBoolean(false)
         scenario.onActivity { activity ->
             val view = findMapView(activity.window.decorView)!!
@@ -787,18 +792,32 @@ class SearchFlowTest {
             val at = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
             screen.set(at)
             inWindow.set(origin[1] + at.y)
-            // The mark's halo is 18 dp around the point.
-            radius.set(18 * activity.resources.displayMetrics.density)
-            marked.set(map.queryRenderedFeatures(at, "place").isNotEmpty() && at.x in 0f..view.width.toFloat())
+            // The pin stands on its tip at the point, its edge just below it.
+            above.set(PIN_BOX_HEIGHT_DP * activity.resources.displayMetrics.density)
+            below.set(PIN_EDGE_DP * activity.resources.displayMetrics.density)
+            // A place from the search is no stop: its pin has the dot, not the H.
+            val pins = map.queryRenderedFeatures(at, "place")
+            marked.set(pins.isNotEmpty() && pins.none { it.getBooleanProperty("stop") } && at.x in 0f..view.width.toFloat())
         }
         val problems = listOfNotNull(
             "nicht markiert bei ${screen.get()}".takeIf { !marked.get() },
-            "oben ${inWindow.get() - radius.get()} unter der Leiste bis $barEnd".takeIf { inWindow.get() - radius.get() < barEnd },
-            "unten ${inWindow.get() + radius.get()} unter Tafel/Hinweis/Standortknopf ab $controlsTop".takeIf {
-                inWindow.get() + radius.get() > controlsTop
+            "oben ${inWindow.get() - above.get()} unter der Leiste bis $barEnd".takeIf { inWindow.get() - above.get() < barEnd },
+            "unten ${inWindow.get() + below.get()} unter Tafel/Hinweis/Standortknopf ab $controlsTop".takeIf {
+                inWindow.get() + below.get() > controlsTop
             }
         )
         if (problems.isNotEmpty()) fail("Ort nicht frei sichtbar: " + problems.joinToString("; "))
         return screen.get()
+    }
+
+    /** Across the search stays in the column like everything else, with the map beside it. */
+    private fun assertSearchStaysInTheColumn(scenario: ActivityScenario<MainActivity>) {
+        var across = false
+        scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+        if (!across) return
+        val column = compose.onNodeWithTag("planColumn").getUnclippedBoundsInRoot()
+        val list = compose.onNodeWithTag("searchResults").getUnclippedBoundsInRoot()
+        assertTrue("Suchliste breiter als die Spalte: $list, Spalte $column", list.right <= column.right)
+        assertTrue("Spalte über die ganze Breite: $column", column.right < 400.dp)
     }
 }

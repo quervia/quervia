@@ -71,13 +71,36 @@ class DepartureStripTest {
         assertNull(holdNotice(connection, live, 1))
     }
 
+    @Test fun aRowOfFactsNeverBreaksAfterItsDot() {
+        val strip = departureStrip(tram12, times(1, departureDelay = 300), at(16, 59), at(16, 59), 180)
+        val rows = listOf(strip.detail, strip.brief, departureStrip(tram12, times(1), at(16, 59), at(16, 59), 180).detail) +
+            laterSteps(connection, emptyList(), 1).map { it.text } +
+            listOf(
+                TransitProgress(
+                    TransitStage.Ride(1, tram12, 4, at(17, 22)),
+                    null,
+                    at(17, 49)
+                ).head(null, at(17, 4), "Ziel", connection)!!.line,
+                TransitProgress(
+                    TransitStage.Ride(3, tram18, 2, at(17, 41)),
+                    null,
+                    at(17, 49)
+                ).head(null, at(17, 35), "Ziel", connection)!!.line
+            )
+        rows.forEach { row ->
+            // A dot is followed by a no-break space: a line may break before "·", never after it.
+            assertFalse("Umbruch nach „·“ möglich: $row", Regex("·[ \\t]").containsMatchIn(row))
+            assertFalse("Endet auf „·“: $row", row.trimEnd().endsWith("·"))
+        }
+    }
+
     @Test fun laterStepsNameRidesWalksAndTheDestinationLast() {
         val steps = laterSteps(connection, emptyList(), 1)
         assertEquals(
             listOf(
-                LaterStep("17:03", tram12, "Richtung Merkenich${DOT}4${NBSP}Halte bis Ebertplatz · an 17:22"),
-                LaterStep("17:22", null, "Zu Fuß zu Ebertplatz · 1 Min."),
-                LaterStep("17:34", tram18, "Richtung Thielenbruch${DOT}2${NBSP}Halte bis Slabystr. · an 17:41"),
+                LaterStep("17:03", tram12, "Richtung Merkenich${DOT}4${NBSP}Halte bis Ebertplatz${DOT}an 17:22"),
+                LaterStep("17:22", null, "Zu Fuß zu Ebertplatz${DOT}1 Min."),
+                LaterStep("17:34", tram18, "Richtung Thielenbruch${DOT}2${NBSP}Halte bis Slabystr.${DOT}an 17:41"),
                 LaterStep("17:49", null, "dein Ziel")
             ),
             steps
@@ -110,8 +133,11 @@ class DepartureStripTest {
 
     @Test fun theLastRideNamesTheEndOfTheTrip() {
         val last = TransitProgress(TransitStage.Ride(3, tram18, 2, at(17, 41)), null, at(17, 49))
-        assertEquals(GuidanceHead("Noch 2 Halte", "Slabystr. · 17:41 · dein Ziel", tram18), last.head(null, at(17, 35), "Ziel", connection))
+        assertEquals(
+            GuidanceHead("Noch 2 Halte", "Slabystr.${DOT}17:41${DOT}dein Ziel", tram18),
+            last.head(null, at(17, 35), "Ziel", connection)
+        )
         val first = TransitProgress(TransitStage.Ride(1, tram12, 4, at(17, 22)), null, at(17, 49))
-        assertEquals("Aussteigen: Ebertplatz · 17:22", first.head(null, at(17, 4), "Ziel", connection)!!.line)
+        assertEquals("Aussteigen: Ebertplatz${DOT}17:22", first.head(null, at(17, 4), "Ziel", connection)!!.line)
     }
 }

@@ -1,12 +1,9 @@
 package de.quervia.app.transit
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -15,7 +12,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +52,7 @@ import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.goal
+import de.quervia.app.guidance.inViewWhenPlaced
 import de.quervia.app.guidance.lineOf
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Palette
@@ -543,14 +540,11 @@ private fun DrawScope.drawStretch(stretch: RailStretch, from: Float, to: Float, 
 }
 
 /** "Du bist hier": a filled dot like the position on the map, with what is next. The sheet scrolls it into view when it opens. */
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HereMarker(here: TimelineHere) {
     val colors = Quervia.colors
-    val bringIntoView = remember { BringIntoViewRequester() }
-    LaunchedEffect(Unit) { bringIntoView.bringIntoView() }
     Row(
-        Modifier.padding(vertical = 4.dp).bringIntoViewRequester(bringIntoView).background(colors.accent, RoundedCornerShape(14.dp))
+        Modifier.padding(vertical = 4.dp).inViewWhenPlaced(Unit).background(colors.accent, RoundedCornerShape(14.dp))
             .padding(
                 horizontal = 10.dp,
                 vertical = 6.dp

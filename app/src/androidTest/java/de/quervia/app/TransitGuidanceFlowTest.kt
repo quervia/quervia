@@ -936,6 +936,8 @@ class TransitGuidanceFlowTest {
             // The search by hand sits at the top of the steps, not in the foot.
             compose.onNodeWithTag("replanTransit").assertDoesNotExist()
             compose.onNodeWithText("Schritte", useUnmergedTree = true).performClick()
+            // The course opens where the rider is: "Du bist hier" whole between head and foot, upright and across.
+            assertWholeInView("hereMarker")
             compose.onNodeWithTag("replanTransit").assertIsDisplayed().assertTextEquals("Andere Verbindungen").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("timelineSheet").assertDoesNotExist()

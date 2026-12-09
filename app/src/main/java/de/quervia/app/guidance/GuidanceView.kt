@@ -124,7 +124,7 @@ internal data class GuidanceFoot(
     /** "Andere Verbindungen" in the steps of a connection on its way. */
     val replan: Boolean,
     val replanEnabled: Boolean,
-    /** "Fertig" at the destination, else "Beenden". */
+    /** [DONE] at the destination, else [FINISH]. */
     val finish: String,
     /** The arrival is that of an offer not taken yet: muted, and [remaining] names it ("mit Linie 3 · statt 10:54"). */
     val offered: Boolean = false

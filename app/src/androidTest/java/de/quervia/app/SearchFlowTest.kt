@@ -297,8 +297,7 @@ class SearchFlowTest {
             compose.onNodeWithText("Adresse · Altstadt-Nord, Köln").performClick()
             compose.waitUntil(5_000) { routes.size == 3 }
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Am Hof 1")
-            compose.headerEntry("destinationPlace").assertDoesNotExist()
-            if (compose.headerHasMenu()) Espresso.pressBack()
+            compose.assertNoHeaderEntry("destinationPlace")
         } finally {
             scenario.close()
             application.testService = null

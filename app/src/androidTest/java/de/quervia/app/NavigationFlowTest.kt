@@ -911,6 +911,12 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerEntry(tag: St
     return onNodeWithTag(tag)
 }
 
+/** Checks that the route's header offers no [tag], neither beside the destination nor in "⋮", which is closed again after. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertNoHeaderEntry(tag: String) {
+    headerEntry(tag).assertDoesNotExist()
+    if (headerHasMenu()) androidx.test.espresso.Espresso.pressBack()
+}
+
 /**
  * Checks that the star says [label] ("Ziel merken" or "Favorit entfernen"): its content description beside the destination, or
  * the text of its entry in "⋮", which is closed again after.

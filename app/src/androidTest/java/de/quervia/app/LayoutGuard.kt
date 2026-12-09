@@ -57,11 +57,11 @@ internal fun assertLayoutWhole(activity: Activity) {
 /** What is wrong with the texts on the screen of [activity]; empty when every text stands whole. Runs on the main thread. */
 internal fun layoutFaults(activity: Activity): List<String> {
     val decor = activity.window.decorView
-    if (decor.width == 0 || decor.height == 0) return emptyList()
     // Closed across, the activity may pause after the display has turned back to the upright launcher: its window is upright
     // already, its layout still the one for its last configuration, which a closing or recreated activity never gets to redo.
     // That screen is never shown.
-    if ((decor.width > decor.height) != activity.resources.configuration.isLandscape()) return emptyList()
+    val stale = (decor.width > decor.height) != activity.resources.configuration.isLandscape()
+    if (decor.width == 0 || decor.height == 0 || stale) return emptyList()
     val bars = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.tappableElement())
     val free = Rect(
         bars?.left?.toFloat() ?: 0f,

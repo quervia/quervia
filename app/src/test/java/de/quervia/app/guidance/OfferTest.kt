@@ -146,4 +146,12 @@ class OfferTest {
         assertEquals(90f, right.angle, .5f)
         assertFalse(right.y < 100f)
     }
+
+    @Test fun stayingInNamesTheVehicleWithItsArticle() {
+        val to = tram12.to?.name
+        assertEquals("Bleib in der 12 bis $to", stayIn(tram12))
+        assertEquals("Bleib in der S6 bis $to", stayIn(tram12.copy(mode = "SUBURBAN", line = "S6")))
+        assertEquals("Bleib in der U18 bis $to", stayIn(tram12.copy(mode = "SUBWAY", line = "U18")))
+        assertEquals("Bleib im RE5 bis $to", stayIn(tram12.copy(mode = "REGIONAL_RAIL", line = "RE5")))
+    }
 }

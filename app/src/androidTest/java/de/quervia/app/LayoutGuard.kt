@@ -97,7 +97,8 @@ private fun textsOf(root: SemanticsNode): List<ShownText> {
                 found += ShownText(node, text, shown, layout.singleOrNull(), scroller)
             }
         }
-        node.children.forEach { visit(it, scroller) }
+        // Below clearAndSetSemantics stand only stand-ins (an invisible text holding a height) and parts read as one.
+        if (!config.isClearingSemantics) node.children.forEach { visit(it, scroller) }
     }
     visit(root, false)
     return found

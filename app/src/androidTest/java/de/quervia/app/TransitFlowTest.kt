@@ -763,9 +763,9 @@ class TransitFlowTest {
     }
 
     /**
-     * The route's stop names stand whole on the map, none under the [inset] card: beside it, or left out. MapLibre does not report
-     * names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is worked out from the side it was
-     * given first and its size, as the map measures it.
+     * The route's stop names stand whole on the map, none under the [inset] card or across its hairline: beside them, or left
+     * out. MapLibre does not report names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is
+     * worked out from the side it was given first and its size, as the map measures it.
      */
     private fun assertRouteNamesWhole(
         scenario: ActivityScenario<MainActivity>,
@@ -779,6 +779,14 @@ class TransitFlowTest {
             inset.right - mapBounds.left,
             inset.bottom - mapBounds.top
         )
+        // The hairline from the card to the area it shows, drawn over the map as the card is.
+        val pointer = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetPointer))
+            .fetchSemanticsNodes().singleOrNull()?.let { node ->
+                val line = node.config[de.quervia.app.planner.InsetPointer]
+                val shift = node.boundsInRoot.topLeft - mapBounds.topLeft
+                de.quervia.app.map.Segment(line.from + shift, line.to + shift)
+            }
+        assertTrue("Hinweislinie des Ausschnitts fehlt", pointer != null)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val metrics = context.resources.displayMetrics
         val textPx = de.quervia.app.map.stopTextSize(context.resources.configuration.fontScale) * metrics.density
@@ -810,7 +818,7 @@ class TransitFlowTest {
                                 de.quervia.app.map.LABEL_OFFSET * textPx
                             ).box(side)
                             val whole = box.left >= 0f && box.top >= 0f && box.right <= mapBounds.width && box.bottom <= mapBounds.height
-                            text[0].takeIf { !whole || box.overlaps(card) }
+                            text[0].takeIf { !whole || box.overlaps(card) || pointer?.crosses(box) == true }
                         }
                     )
                 }

@@ -44,6 +44,28 @@ class StopNamesTest {
         assertEquals(null, NameCover(null).room(0, 0))
     }
 
+    @Test fun aNameThePointerLineWouldCrossTakesAnotherSide() {
+        // The inset's hairline runs from the card's corner down to the right, past the stop's west side.
+        val pointer = Segment(Offset(600f, 300f), Offset(900f, 900f))
+        val at = Offset(900f, 700f)
+        val name = PlacedName(at, Size(200f, 60f), offset)
+        assertTrue(pointer.crosses(name.box(LabelSide.WEST)))
+        val sides = fittingSides(name, sideOrder(leansWest = true), NameRoom(map, lines = listOf(pointer)))
+        assertFalse(LabelSide.WEST in sides)
+        sides.forEach { assertFalse(pointer.crosses(name.box(it))) }
+        assertEquals(listOf(LabelSide.ABOVE), sides)
+    }
+
+    @Test fun aLineCrossesABoxOnlyWhereItRunsThroughIt() {
+        val box = Rect(100f, 100f, 200f, 200f)
+        assertTrue(Segment(Offset(0f, 150f), Offset(300f, 150f)).crosses(box))
+        assertTrue(Segment(Offset(150f, 150f), Offset(400f, 400f)).crosses(box))
+        assertFalse(Segment(Offset(0f, 0f), Offset(90f, 300f)).crosses(box))
+        assertFalse(Segment(Offset(0f, 250f), Offset(300f, 250f)).crosses(box))
+        // Past the corner, diagonally beside it.
+        assertFalse(Segment(Offset(210f, 0f), Offset(300f, 190f)).crosses(box))
+    }
+
     @Test fun aNameThatFitsNowhereIsLeftOut() {
         // Under the card's edge, with the map's edge beside it: no side keeps the name whole and clear of the card.
         val card = Rect(36f, 36f, 666f, 524f)

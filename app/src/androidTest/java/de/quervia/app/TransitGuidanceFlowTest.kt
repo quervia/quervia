@@ -514,8 +514,9 @@ class TransitGuidanceFlowTest {
                 compose.onNodeWithTag("${band}Exit", useUnmergedTree = true).assertTextEquals("Ebertplatz")
                 cutShort("${band}Exit")?.let { fail("Ausstieg gekürzt: $it") }
                 // In the order they stand: the row holding the vehicle is drawn over its neighbours, which also moves it last among them.
+                val down = across()
                 val between = compose.onAllNodesWithTag("${band}Stop", useUnmergedTree = true).fetchSemanticsNodes()
-                    .sortedBy { if (across()) it.positionInRoot.y else it.positionInRoot.x }
+                    .sortedBy { if (down) it.positionInRoot.y else it.positionInRoot.x }
                 assertEquals("Gottesweg", between.first().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString())
                 cutShort(between.first())?.let { fail("Nächster Halt gekürzt: $it") }
                 // The passed stop is either gone or whole, never "Zollstockgü…".
@@ -620,12 +621,11 @@ class TransitGuidanceFlowTest {
             waitForHead(palette.banner.toArgb(), "beim Ausfall")
             lineNumberIn("maneuver", "12").assertIsDisplayed()
             // Across at a large font the second line drops the line's name, which the pill above gives.
-            val headLine = compose.onNodeWithTag("maneuverText").assertTextContains("ab Zollstockgürtel", substring = true)
-            if (across() && fontScaleOf(scenario) >= LARGE_FONT) {
-                headLine.assertTextContains("08:0", substring = true)
-            } else {
-                headLine.assertTextContains("Stadtbahn 12 · 08:0", substring = true)
-            }
+            val large = fontScaleOf(scenario) >= LARGE_FONT
+            compose.onNodeWithTag(
+                "maneuverText"
+            ).assertTextContains(if (across() && large) "08:0" else "Stadtbahn 12 · 08:0", substring = true)
+                .assertTextContains("ab Zollstockgürtel", substring = true)
             // Searched again from the own position, and said in one go: the break, then the offer.
             assertEquals(home, searches.last())
             assertTrue(
@@ -638,11 +638,14 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("dismissReplan").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assertTextEquals("Andere")
             // Until it is taken the arrival is the offered one, named as such; across and at large fonts without what it replaces.
-            val remaining = compose.onNodeWithTag("navigationRemaining")
-            if (across() || fontScaleOf(scenario) >= LARGE_FONT) {
-                remaining.assertTextEquals("mit Linie 16")
-            } else {
-                remaining.assertTextContains("mit Linie 16 · statt 08:2", substring = true)
+            compose.onNodeWithTag("navigationRemaining").let {
+                if (across() || large) {
+                    it.assertTextEquals(
+                        "mit Linie 16"
+                    )
+                } else {
+                    it.assertTextContains("mit Linie 16 · statt 08:2", substring = true)
+                }
             }
             // The boarding stop lies in view: no chip at the map's edge.
             compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()

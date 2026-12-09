@@ -31,10 +31,15 @@ internal fun leaningAnchors(): Expression {
     )
 }
 
-/** The longitude halfway between the route's westernmost and easternmost points. */
-internal fun MapRoute.middleLongitude(): Double {
+/**
+ * For each of the route's names, by their order, whether it stands east of the middle between the route's westernmost and
+ * easternmost points, so it leans west towards that middle; a route with nothing drawn yet has no names to lean.
+ */
+internal fun MapRoute.leaningWest(): List<Boolean> {
     val points = legs.flatMap { it.points }.ifEmpty { labels.map { it.at } }
-    return (points.minOf { it.longitude } + points.maxOf { it.longitude }) / 2
+    val west = points.minOfOrNull { it.longitude } ?: return emptyList()
+    val middle = (west + points.maxOf { it.longitude }) / 2
+    return labels.map { it.at.longitude > middle }
 }
 
 /**

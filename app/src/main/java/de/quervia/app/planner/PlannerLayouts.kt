@@ -45,20 +45,16 @@ internal fun WidePlanner(planner: Planner, style: String, frame: MapFrame) {
     Box(Modifier.fillMaxSize()) {
         RestingPlace(planner.resting)
         // Before the map, so Tab goes from the resting place to the field first, as upright; drawn over the map all the same.
-        // The search stays a list over the whole width: the column widens, so the field keeps its place and its focus.
-        Row(
-            Modifier.zIndex(1f).fillMaxHeight().then(if (searching) Modifier.fillMaxWidth() else Modifier.width(columnWidth))
-                .background(colors.surface).testTag("planColumn")
-        ) {
+        // The search stays in the column like everything else across: the field keeps its place and the map stays beside it.
+        Row(Modifier.zIndex(1f).fillMaxHeight().width(columnWidth).background(colors.surface).testTag("planColumn")) {
             Column(
-                Modifier.weight(1f).fillMaxHeight()
-                    .windowInsetsPadding(if (searching) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else startSide)
-                    .then(if (searching) Modifier else Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)))
+                Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(startSide)
+                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
             ) {
                 PlannerBars(planner, wide = true)
                 if (searching) PlannerSearch(planner, Modifier.weight(1f).fillMaxWidth()) else PlannerColumn(planner)
             }
-            if (!searching) VerticalDivider(color = colors.line)
+            VerticalDivider(color = colors.line)
         }
         WideMap(planner, style, frame, Modifier.fillMaxSize().padding(start = columnWidth))
     }

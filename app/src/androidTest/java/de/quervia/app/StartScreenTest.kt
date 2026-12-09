@@ -359,6 +359,8 @@ class StartScreenTest {
         ),
         lines = listOf(line)
     )
+
+    @Volatile private var shownBoard = board
     private val asked = Collections.synchronizedList(mutableListOf<StopRef>())
     private val failing = AtomicBoolean(false)
 
@@ -395,7 +397,7 @@ class StartScreenTest {
         override suspend fun departures(stop: StopRef, limit: Int, time: ZonedDateTime?): StopDepartures {
             asked += stop
             if (failing.get()) throw PlanningException("Keine Verbindung")
-            return board
+            return shownBoard
         }
     }
 
@@ -417,6 +419,56 @@ class StartScreenTest {
             assertEquals("Barbarossaplatz", named.name)
             assertEquals(50.94, named.point.latitude, 0.0001)
             assertEquals(6.96, named.point.longitude, 0.0001)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * A busy stop: across, its many lines stay in one row that scrolls sideways, so at least two whole departures stand above
+     * "Route hierhin"; upright the lines wrap. A direction too long for its row wraps instead of being cut.
+     */
+    @Test fun aBusyStopKeepsTwoWholeDeparturesInView() {
+        application.testClock = { now }
+        application.testService = service
+        val lines = (1..14).map { StopLine("${100 + it}", "BUS", null, null, null) }
+        shownBoard = board.copy(
+            lines = lines,
+            departures = (0 until 4).map { k ->
+                val at = now.plusMinutes(3L + 5 * k).toInstant()
+                val direction = if (k == 0) "Köln Bocklemünd Görlinger-Zentrum" else "Sürth"
+                Departure(lines[k], direction, at, at, true, null, false, "b$k", "stop-1")
+            }
+        )
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            tapStop(scenario)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 4 }
+            var across = false
+            scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+            val pill = compose.onAllNodesWithTag("lineBadge", useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
+            val row = compose.onNodeWithTag("stopLines").getUnclippedBoundsInRoot()
+            if (across) {
+                assertTrue(
+                    "Linien quer in mehr als einer Reihe: $row, Pille $pill",
+                    row.bottom - row.top < (pill.bottom - pill.top) * 2
+                )
+            }
+            val button = compose.onNodeWithTag("placeRoute").getUnclippedBoundsInRoot()
+            val rows = compose.onAllNodesWithTag("departureRow")
+            for (k in 0..1) {
+                val bounds = rows[k].assertIsDisplayed().getUnclippedBoundsInRoot()
+                assertTrue("Abfahrt $k nicht ganz zu sehen: $bounds über $button", bounds.bottom <= button.top)
+            }
+            // The long direction stands whole on two lines, the minutes on the first.
+            compose.onNode(hasTestTag("departureHeadsign") and hasText("Görlinger-Zentrum", substring = true), useUnmergedTree = true)
+                .assert(
+                    SemanticsMatcher("ganz, ohne Auslassung") { node ->
+                        val result = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                        node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(result)
+                        result.first().let { it.lineCount <= 2 && !it.isLineEllipsized(it.lineCount - 1) }
+                    }
+                )
         } finally {
             scenario.close()
         }

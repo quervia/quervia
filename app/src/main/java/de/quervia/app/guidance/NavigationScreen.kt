@@ -37,6 +37,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.wideWindow
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -207,7 +208,13 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         // Only where even the message alone is higher than its room does it scroll, within itself.
         message = {
             if (fit.messageShown) {
-                Column(Modifier.verticalScroll(rememberScrollState()).padding(start = inset).testTag("guidanceMessage")) {
+                val scroll = rememberScrollState()
+                Column(
+                    Modifier.moreBelow(
+                        scroll,
+                        Quervia.colors.surface
+                    ).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")
+                ) {
                     Column(Modifier.onSizeChanged { layout.message = it.height }) { GuidanceMessageBlock(guidance, compact) }
                 }
             }
@@ -218,7 +225,11 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
             if (layout.timelineOpen) {
                 ColumnRows(guidance, fit, Modifier.fillMaxSize().padding(start = inset))
             } else {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = inset).testTag("guidanceRows")) {
+                val scroll = rememberScrollState()
+                Column(
+                    Modifier.fillMaxSize().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset)
+                        .testTag("guidanceRows")
+                ) {
                     if (!fit.rowsGiveWay) ColumnRows(guidance, fit, Modifier)
                 }
             }

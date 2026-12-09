@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.moreBelow
 import java.time.Instant
 
 /**
@@ -97,7 +98,7 @@ internal fun TripSheet(
         Column {
             TripHead(connection, day, now)
             HorizontalDivider(color = colors.line)
-            Column(Modifier.weight(1f).verticalScroll(scroll)) {
+            Column(Modifier.weight(1f).moreBelow(scroll, colors.surface).verticalScroll(scroll)) {
                 Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection) }
                 // The times line up with the head's text.
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).testTag("legDetails")) {

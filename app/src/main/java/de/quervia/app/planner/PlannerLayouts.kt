@@ -298,8 +298,12 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val density = LocalDensity.current
     // The chosen trip's route is framed beside its inset, on the side of the free map that leaves the route the larger scale.
     val free = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
-    val place = free?.takeIf { inset != null }?.let { base ->
-        frame.map?.let { with(density) { routeInsetPlace(it.size, base, state.mapRoute.legs.flatMap { leg -> leg.points }) } }
+    val mapSize = frame.map?.size
+    val route = state.mapRoute
+    val place = remember(free, inset, mapSize, route) {
+        free?.takeIf { inset != null }?.let { base ->
+            mapSize?.let { with(density) { routeInsetPlace(it, base, route.legs.flatMap { leg -> leg.points }) } }
+        }
     }
     val cover = place?.cover ?: free
     var main by remember { mutableStateOf<MapLibreMap?>(null) }
@@ -325,7 +329,7 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
                 onTouched = model::mapTouched,
                 strip = strip,
                 trip = state.trip != null,
-                frameKey = 31 * (beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0) + place.hashCode()
+                frameKey = 31 * (beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0) + (place?.side?.ordinal?.plus(1) ?: 0)
             )
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.

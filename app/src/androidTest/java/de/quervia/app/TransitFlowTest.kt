@@ -730,6 +730,11 @@ class TransitFlowTest {
             }
         }
         assertTrue("Route unter dem Ausschnitt $inset oder neben der Karte: ${astray.get()}", rested.isSuccess)
+        // MapLibre took the sides the stop names try: a property it cannot read it drops, and the names would sit on their rings.
+        scenario.onActivity {
+            val names = shown.style!!.getLayer(de.quervia.app.map.ROUTE_LABELS) as org.maplibre.android.style.layers.SymbolLayer
+            assertTrue("Seiten der Haltestellennamen: ${names.textVariableAnchorOffset}", names.textVariableAnchorOffset.isExpression)
+        }
         // The card's own map shows where the trip begins.
         val region = java.util.concurrent.atomic.AtomicReference<org.maplibre.android.geometry.LatLngBounds?>()
         compose.waitUntil(5_000) {

@@ -92,6 +92,44 @@ class OfferTest {
         assertEquals("3${NBSP}Min. zu Fuß", offer.chip!!.how)
     }
 
+    @Test fun anOfferGoingOnInTheRideTheRiderSitsInNamesTheRideToCatch() {
+        // In the tram 12, which now goes on to Slabystr.; there the RE5 is the ride to catch.
+        val twelve = tram12.copy(to = EbertplatzTransfer.stopD, arrival = at(17, 30))
+        val re5 = tram18.copy(line = "RE5", mode = "RAIL", trip = "nv:t9", departure = at(17, 36), arrival = at(17, 50))
+        val connection = TransitConnection(at(17, 3), at(17, 55), listOf(twelve, re5, EbertplatzTransfer.connection.legs.last()))
+        val offer = offerView(connection, base, OfferRider(at(17, 20), riding = "nv:t1"), emptyList(), keepOld = false)
+        assertEquals(re5, offer.ride)
+        assertEquals("Bleib in der 12 bis Slabystr.", offer.keep)
+        assertEquals("RE5 nehmen", offer.take)
+        assertEquals("mit der 12", offer.chip!!.how)
+        assertEquals(
+            "Bleib in der 12 bis Slabystr., dann RE5 in 16 Minuten ab Gleis 2.",
+            offerSpoken(connection, trips, at(17, 20), riding = "nv:t1")
+        )
+        // Not sitting in it: what stays reads as planned.
+        assertEquals(
+            "Erst wie geplant: 12 bis Slabystr.",
+            offerView(connection, base, OfferRider(at(17, 0)), emptyList(), keepOld = false).keep
+        )
+    }
+
+    @Test fun anotherVehicleOfTheSameLineIsNamedOnceOnTheChip() {
+        val sixteen = tram18.copy(line = "16", trip = "nv:t9", departure = at(17, 35), arrival = at(17, 50))
+        val twelve = tram12.copy(line = "16")
+        val legs = connection.legs
+        val offer =
+            offerView(
+                TransitConnection(at(16, 58), at(17, 58), listOf(twelve, legs[2], sixteen, legs[4])),
+                base,
+                OfferRider(at(17, 20), riding = "nv:t1"),
+                emptyList(),
+                keepOld = false
+            )
+        assertEquals("Linie 16 nehmen", offer.take)
+        assertEquals("ab Ebertplatz", offer.chip!!.stop)
+        assertNull(offer.chip!!.how)
+    }
+
     @Test fun theChipStandsAtTheEdgeTowardsAStopOutOfView() {
         val half = IntSize(50, 20)
         val area = EdgeArea(400f, 800f, 100f, 100f, 12f)
@@ -107,5 +145,13 @@ class OfferTest {
         assertEquals(400f - 12f - 50f, right.x, .5f)
         assertEquals(90f, right.angle, .5f)
         assertFalse(right.y < 100f)
+    }
+
+    @Test fun stayingInNamesTheVehicleWithItsArticle() {
+        val to = tram12.to?.name
+        assertEquals("Bleib in der 12 bis $to", stayIn(tram12))
+        assertEquals("Bleib in der S6 bis $to", stayIn(tram12.copy(mode = "SUBURBAN", line = "S6")))
+        assertEquals("Bleib in der U18 bis $to", stayIn(tram12.copy(mode = "SUBWAY", line = "U18")))
+        assertEquals("Bleib im RE5 bis $to", stayIn(tram12.copy(mode = "REGIONAL_RAIL", line = "RE5")))
     }
 }

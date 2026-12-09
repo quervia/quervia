@@ -189,7 +189,7 @@ private fun TripFacts(connection: TransitConnection, now: Instant) {
                 it.text,
                 style = Quervia.type.bodySmall,
                 fontWeight = if (it.late) FontWeight.Bold else FontWeight.Normal,
-                color = if (it.late) colors.warn else colors.live,
+                color = if (it.late) colors.text else colors.live,
                 maxLines = 1
             )
         }

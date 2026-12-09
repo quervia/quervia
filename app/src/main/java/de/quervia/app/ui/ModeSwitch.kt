@@ -11,6 +11,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -73,13 +79,11 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
         seconds != null -> switchDuration(seconds, transit = mode == TravelMode.TRANSIT)
         else -> "–"
     }
-    val shape = RoundedCornerShape(12.dp)
     FlowRow(
-        Modifier.weight(1f).fillMaxHeight().heightIn(min = if (spec.flat) 44.dp else 48.dp).clip(shape)
-            .background(if (selected) colors.accent else colors.surface)
-            .border(1.dp, if (selected) colors.accent else colors.control, shape)
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = if (spec.flat) 44.dp else 48.dp).fieldLook(selected, colors)
             .selectable(selected = selected, role = Role.Tab) { select(mode) }.testTag(tag)
-            .padding(horizontal = 4.dp, vertical = 6.dp),
+            // The thick bottom edge of the selected field takes its room from the padding: both are as high.
+            .padding(start = 4.dp, end = 4.dp, top = if (selected) 4.dp else 6.dp, bottom = if (selected) 8.dp else 6.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.Center,
         itemVerticalAlignment = Alignment.CenterVertically,
@@ -89,9 +93,9 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
         Text(
             name,
             style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,
-            color = if (selected) colors.onAccent else colors.muted,
+            color = if (selected) colors.text else colors.muted,
             modifier = if (mode == TravelMode.TRANSIT) Modifier.semantics { contentDescription = "Bus und Bahn" } else Modifier
         )
         Text(
@@ -100,7 +104,7 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             textAlign = TextAlign.Center,
-            color = if (selected) colors.onAccent else colors.text,
+            color = colors.text,
             modifier = Modifier.testTag("${tag}Duration").semantics {
                 if (loading) {
                     contentDescription = "wird berechnet"
@@ -111,3 +115,35 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
         )
     }
 }
+
+/** A field's shape: the [selected] one framed in ink, the others on the surface with a thin edge. */
+private fun Modifier.fieldLook(selected: Boolean, colors: Palette): Modifier {
+    val shape = RoundedCornerShape(FIELD_CORNER)
+    return clip(shape).then(
+        if (selected) {
+            Modifier.selectedFrame(
+                colors.ground,
+                colors.text
+            )
+        } else {
+            Modifier.background(colors.surface).border(1.dp, colors.control, shape)
+        }
+    )
+}
+
+/**
+ * The selected field as a frame in ink, not a second filled black part beside the one filled button of the screen: on [ground],
+ * edged 2 dp in [ink] with the bottom edge 5 dp, inside the field's clip.
+ */
+private fun Modifier.selectedFrame(ground: Color, ink: Color) = background(ground).drawWithContent {
+    drawContent()
+    val edge = SELECTED_EDGE.toPx()
+    val corner = CornerRadius(FIELD_CORNER.toPx() - edge / 2)
+    drawRoundRect(ink, Offset(edge / 2, edge / 2), Size(size.width - edge, size.height - edge), corner, Stroke(edge))
+    val bottom = SELECTED_BOTTOM.toPx()
+    drawRect(ink, Offset(0f, size.height - bottom), Size(size.width, bottom))
+}
+
+private val FIELD_CORNER = 12.dp
+private val SELECTED_EDGE = 2.dp
+private val SELECTED_BOTTOM = 5.dp

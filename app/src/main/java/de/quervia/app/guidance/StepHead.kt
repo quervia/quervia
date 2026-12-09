@@ -253,7 +253,6 @@ private fun WarningRow(text: String, tag: String) {
             text,
             style = Quervia.type.bodySmall,
             fontWeight = FontWeight.SemiBold,
-            color = Quervia.colors.warn,
             modifier = Modifier.testTag(tag)
         )
     }

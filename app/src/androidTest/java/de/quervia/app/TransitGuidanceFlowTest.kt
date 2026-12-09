@@ -1269,14 +1269,9 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * Across, the stops up to the one to get off at stand one below the other in the column, in their order, instead of the
-     * short band; the head is a size larger than upright, and turning the phone keeps the stage. At the usual font and at 1.3
-     * times its size the next stop and the exit are whole in view; where only two rows fit, the stop between gives way.
-     */
-    /**
      * Across, at the usual font and at 1.3, the open steps show where the rider is and the stop after it whole between head (or
-     * the top of the column, where the head scrolls with the course) and foot. Before, at 1.0 the title and "Andere Verbindungen"
-     * took the room and the course showed nothing.
+     * the top of the column, where the head scrolls with the course) and foot, also where the title and "Andere Verbindungen"
+     * alone would fill the room between head and foot.
      */
     @Test fun acrossTheOpenStepsShowWhereTheRiderIsAndTheNextStop() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
@@ -1320,6 +1315,11 @@ class TransitGuidanceFlowTest {
         assertWholeInView("stopAhead", next)
     }
 
+    /**
+     * Across, the stops up to the one to get off at stand one below the other in the column, in their order, instead of the
+     * short band; the head is a size larger than upright, and turning the phone keeps the stage. At the usual font and at 1.3
+     * times its size the next stop and the exit are whole in view; where only two rows fit, the stop between gives way.
+     */
     @Test fun acrossTheStopsInTheVehicleStandOneBelowTheOther() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {

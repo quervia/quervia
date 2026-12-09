@@ -6,7 +6,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuidanceLayoutTest {
-    // A column of 1000 px: head 300, foot 200 of which 150 are the controls and 40 the band, rows of 50 px.
+    // A column of 1000 px: head 300, foot 200 of which 150 are the controls and 40 the band, rows of 50 px; the open course needs
+    // two of them below its top.
     private fun measured(message: Int = 0, firstRow: Int = 0) = GuidanceLayout().apply {
         head = 300
         foot = 200
@@ -16,7 +17,7 @@ class GuidanceLayoutTest {
         this.firstRow = firstRow
     }
 
-    private val space = ColumnSpace(total = 1000, least = 50f, hairline = 1)
+    private val space = ColumnSpace(total = 1000, least = 50f, hairline = 1, course = 100f)
 
     @Test fun withoutAMessageTheRowsGetWhatHeadAndFootLeave() {
         val fit = space.fit(measured(), ride = false, hasMessage = false)
@@ -78,7 +79,7 @@ class GuidanceLayoutTest {
     }
 
     @Test fun lessThanARowLetsTheHeadScrollWithTheRows() {
-        val fit = ColumnSpace(total = 540, least = 50f, hairline = 1).fit(measured(), ride = false, hasMessage = false)
+        val fit = ColumnSpace(total = 540, least = 50f, hairline = 1, course = 100f).fit(measured(), ride = false, hasMessage = false)
         assertEquals(40, fit.room)
         assertTrue(fit.tight)
     }
@@ -154,7 +155,7 @@ class GuidanceLayoutTest {
 
     @Test fun aColumnSettlesOnTheUprightHeadOnceAndKeepsIt() {
         val layout = measured()
-        val short = ColumnSpace(total = 580, least = 50f, hairline = 1).fit(measured(), ride = false, hasMessage = false)
+        val short = ColumnSpace(total = 580, least = 50f, hairline = 1, course = 100f).fit(measured(), ride = false, hasMessage = false)
         assertTrue(layout.largerHead)
         layout.settle("column", short)
         assertTrue("the first pass only learns the column", layout.largerHead)

@@ -258,8 +258,7 @@ class AccessibilityFlowTest {
 
     /**
      * Across at twice the font size the column still shows one whole connection between its head and the switch, and no field
-     * of the switch breaks its duration: the fields stay at 1.3 there. Before they took a third of the column and "1:34 Std."
-     * broke into two lines.
+     * of the switch breaks its duration: the fields stay at 1.3 there.
      */
     @Test fun acrossAtTwiceTheFontSizeTheListKeepsAWholeConnectionAndTheDurationsWhole() {
         setFontScale("2.0", ::shell)

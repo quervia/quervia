@@ -109,15 +109,14 @@ private fun FootRow(guidance: GuidanceScreen) {
             .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar)
     ) {
         // Measured as text, not as a composed copy of the controls, which tests and TalkBack would find a second time. Measured
-        // for the widest time and word the foot can show, so the controls do not move when the minute or the state changes; the
-        // short phrase below the time ("noch 30 Min.") for its widest digits, so it is never cut short beside the words either.
-        // The long one at the usual font may be cut: it begins with what matters, and the words stay.
+        // for the widest time and word the foot can show, so the controls do not move when the minute or the state changes.
+        // Above 1.3 also for the widest short phrase below the time ("noch 30 Min."), so it is never cut short beside the words.
         val room = constraints.maxWidth
-        val phrase = foot.remainingShort?.takeIf { short }?.replace(DIGIT, "0")
-        val withWords = remember(measurer, density, room, headline, open, note, small, phrase) {
+        val phrases = if (density.fontScale > LARGE_FONT) SHORT_PHRASES else emptyList()
+        val withWords = remember(measurer, density, room, headline, open, note, small, phrases) {
             with(density) {
                 val times = ('0'..'9').map { "$it$it:$it$it" to headline } + OPEN_ARRIVAL.map { it to open } +
-                    phrase?.let { shape -> ('0'..'9').map { shape.replace('0', it) to small } }.orEmpty()
+                    phrases.flatMap { shape -> ('0'..'9').map { shape.replace('0', it) to small } }
                 val time = times.maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }
                 val worded = listOf(listOf(FINISH, DONE), listOf(SOUND), listOf(STEPS)).sumOf { choices ->
                     val word = choices.maxOf { measurer.measure(it, note, maxLines = 1).size.width }
@@ -267,7 +266,9 @@ private fun StopSquare(color: Color) {
 private const val SOUND = "Ton"
 private const val STEPS = "Schritte"
 private val OPEN_ARRIVAL = listOf("Ankunft", "offen")
-private val DIGIT = Regex("[0-9]")
+
+/** The widest forms of the short phrase below the arrival: what remains, a delay at the destination, an offer's old arrival. */
+private val SHORT_PHRASES = listOf("noch 000 Min.", "00${NBSP}Min. später", "statt 00:00")
 
 private val CONTROL_WORDED = 64.dp
 private val CONTROL_BARE = 56.dp

@@ -19,6 +19,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.TRANSIT_PREFERENCES
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.map.WALK_ROUTE
 import de.quervia.app.planner.Endpoint
@@ -277,7 +278,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripView").assertIsDisplayed()
             // The head carries the trip's band, the cycled stretch before the ride.
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
-            compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals("Rad 8 Min. · 3,2 km zu Bonn UN Campus · Gleis 1")
+            compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals(CYCLED_TO_THE_STOP)
             compose.onNodeWithTag("bicycleParking", useUnmergedTree = true).assertTextEquals("Rad an der Haltestelle abstellen")
             assertTrue(
                 "Radabschnitt in Tinte",
@@ -424,7 +425,10 @@ class TransitFlowTest {
                 .assertTextContains("60 Min. · mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
-            compose.onNodeWithText("Fußweg 2 Min. · 300 m zur Leihradstation UN Campus Nord", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText(
+                "Fußweg 2${NBSP}Min. · 300${NBSP}m zur Leihradstation UN Campus Nord",
+                useUnmergedTree = true
+            ).assertIsDisplayed()
             compose.onNodeWithTag(
                 "rentalWhere",
                 useUnmergedTree = true
@@ -1281,3 +1285,6 @@ internal fun ComposeTestRule.transitTimeInView(): SemanticsNodeInteraction {
     onNodeWithTag("transitHeaderLine").performScrollTo()
     return onNodeWithTag("transitTime").performScrollTo()
 }
+
+/** The cycled stretch of the Bike & Ride trip: numbers kept with their units. */
+private const val CYCLED_TO_THE_STOP = "Rad 8${NBSP}Min. · 3,2${NBSP}km zu Bonn UN Campus · Gleis 1"

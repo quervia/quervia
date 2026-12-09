@@ -217,7 +217,8 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                     stopsHeight = { layout.stops = it },
                     detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
                     detailHeight = { layout.detail = it }
-                )
+                ),
+                offered = guidance.navigation.replan?.takeIf { it.pending }?.replaced?.let { connection.firstNewRide(it.trips) }
             )
         }
         // With a ride ahead gone for sure the steps after it would not happen at their times: no "Danach" until a new connection.

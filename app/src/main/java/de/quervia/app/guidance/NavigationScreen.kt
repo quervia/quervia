@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.MapCover
@@ -49,6 +50,12 @@ import org.maplibre.android.maps.MapLibreMap
  * them: with less, e.g. at twice the font size, nothing of the rows would show. Above it the head stays and the rows scroll.
  */
 private val GUIDANCE_ROWS_LEAST = 48.dp
+
+/**
+ * Across, what the open course needs below its title and "Andere Verbindungen": "Du bist hier" and the step after it, two rows of
+ * text that grow with the font. With less the head scrolls with the course, which then scrolls them into view.
+ */
+private val COURSE_LEAST = 96.sp
 
 /** Guidance along the shown route or connection; the screen stays on while it runs. */
 @Composable
@@ -183,7 +190,9 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
 private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val layout = guidance.layout
     val density = LocalDensity.current
-    val space = ColumnSpace(total, least = with(density) { GUIDANCE_ROWS_LEAST.toPx() }, hairline = with(density) { 1.dp.roundToPx() })
+    val space = with(density) {
+        ColumnSpace(total, least = GUIDANCE_ROWS_LEAST.toPx(), hairline = 1.dp.roundToPx(), course = COURSE_LEAST.toPx())
+    }
     val fit = space.fit(layout, ride = guidance.navigation.transit?.stage is TransitStage.Ride, hasMessage = guidance.guide.message != null)
     val key = total to density.fontScale
     // Read here, so that each step of settling composes the column again and the next step follows in the same frame.

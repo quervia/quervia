@@ -673,7 +673,7 @@ class TransitFlowTest {
             val lines = compose.onAllNodesWithTag("rideLine", useUnmergedTree = true)
             lines[0].assertTextEquals("Zug RB 26 · Richtung Köln-Mülheim")
             lines[1].assertTextEquals("Stadtbahn 18 · Richtung Thielenbruch")
-            compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg 9 Min.")
+            compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg 9\u00A0Min.")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
@@ -856,7 +856,10 @@ class TransitFlowTest {
             times[1].assertTextEquals("08:40 08:43 an Köln Hbf ·\u00A03\u00A0Min. später")
             times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) ·\u00A0Gleis 1 ·\u00A0ohne Live-Daten")
             // One minute left besides the walk: the transfer is tight and says why, with the sign, in the transfer colour.
-            compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg knapp: 6 Min. für 5 Min. Fußweg")
+            compose.onNodeWithTag(
+                "transferTime",
+                useUnmergedTree = true
+            ).assertTextEquals("Umstieg knapp: 6\u00A0Min. für 5\u00A0Min. Fußweg")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,

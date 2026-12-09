@@ -25,10 +25,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -37,7 +39,9 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import de.quervia.app.transit.LinePill
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PillGround
@@ -248,17 +252,20 @@ internal fun struckPart(text: String, part: String, color: Color): AnnotatedStri
 
 /**
  * Scrolls this into view in the scrolling rows across once it is laid out and placed, and again when [key] changes: asked
- * before that, e.g. from an effect as it comes up, the request finds no bounds yet and nothing scrolls.
+ * before that, e.g. from an effect as it comes up, the request finds no bounds yet and nothing scrolls. [below] is brought into
+ * view with it, e.g. the row after it, where the room holds both.
  */
 @Composable
-internal fun Modifier.inViewWhenPlaced(key: Any?): Modifier {
+internal fun Modifier.inViewWhenPlaced(key: Any?, below: TextUnit = TextUnit.Unspecified): Modifier {
     val requester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     val asked = remember(key) { booleanArrayOf(false) }
-    return bringIntoViewRequester(requester).onPlaced {
+    val extra = with(LocalDensity.current) { if (below.isSpecified) below.toPx() else 0f }
+    return bringIntoViewRequester(requester).onPlaced { placed ->
         if (!asked[0]) {
             asked[0] = true
-            scope.launch { requester.bringIntoView() }
+            val size = placed.size
+            scope.launch { requester.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + extra)) }
         }
     }
 }

@@ -111,12 +111,18 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 }
 
 /**
- * The column of the guidance across, [total] pixels high: [least] is about one row, [hairline] the line above the foot.
+ * The column of the guidance across, [total] pixels high: [least] is about one row, [hairline] the line above the foot, [course]
+ * what the open course needs below its top to show "Du bist hier" and the step after it.
  * Head, message with its buttons, arrival and "Beenden" always stay in view; where the height does not hold everything, the band
  * above the controls gives way where that lets the first row (the departure) stand whole, also without a message (at large
  * fonts); else, with a message, that row gives way and the band stays where it fits. No row is left half in view.
  */
-internal class ColumnSpace(private val total: Int, private val least: Float, private val hairline: Int) {
+internal class ColumnSpace(
+    private val total: Int,
+    private val least: Float,
+    private val hairline: Int,
+    private val course: Float = least * 2
+) {
     fun fit(layout: GuidanceLayout, ride: Boolean, hasMessage: Boolean): ColumnFit {
         val messageShown = hasMessage && !layout.timelineOpen
         val bareFoot = layout.controls + layout.buttons + hairline
@@ -135,8 +141,9 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
             band = band,
             rowsGiveWay = messageShown && fixed + (if (band) layout.band else 0) + firstRow > total,
             room = room,
-            // The open course needs its top whole: where the rows leave less, it scrolls with the head as well.
-            tight = (!hasMessage && room < least) || (layout.timelineOpen && room < layout.sheetTop),
+            // The open course needs its top whole and room below it for where the rider is and what comes next: where the rows
+            // leave less, it scrolls with the head as well.
+            tight = (!hasMessage && room < least) || (layout.timelineOpen && room < layout.sheetTop + course),
             short = room < least * 2,
             messageCut = layout.head + layout.foot + layout.message > total
         )
@@ -145,8 +152,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
 
 /**
  * How the column shares its height: whether the message stands below the head, whether the band stays in the foot, whether the
- * rows give way to the message, and the [room] left to them. [tight]: less than about a row, or than the open course's top, so
- * the head scrolls with the rows.
+ * rows give way to the message, and the [room] left to them. [tight]: less than about a row, or than the open course's top with
+ * where the rider is and the step after it, so the head scrolls with the rows.
  * [short]: less than about two rows, so the head first gives up its larger size. [messageCut]: the message is cut short.
  */
 internal data class ColumnFit(

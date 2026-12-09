@@ -372,7 +372,7 @@ class TransitGuidanceFlowTest {
         try {
             compose.onNodeWithTag("transferHolds").inColumn()
                 .assertTextContains("Anschluss 16 wird knapp.")
-                .assertTextContains("16 fährt selbst später: 08:31 statt 08:28. 4 Min. für 2 Min. Fußweg.")
+                .assertTextContains("16 fährt selbst später: 08:31 statt 08:28. 4\u00A0Min. für 2\u00A0Min. Fußweg.")
             compose.onAllNodes(hasTestTag("transferHolds") and hasText("erreichbar", substring = true)).assertCountEquals(0)
         } finally {
             scenario.close()
@@ -765,6 +765,9 @@ class TransitGuidanceFlowTest {
                 assertEquals(1, lineCount("navigationArrival"))
                 cutShort("navigationArrival")?.let { fail("Ankunft gekürzt: $it") }
                 compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
+                // What remains below the arrival stands whole; the controls' words give way for it, not the minutes.
+                compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).assertTextContains("Min.", substring = true)
+                cutShort("navigationRemaining")?.let { fail("Restzeit gekürzt: $it") }
                 // Where the controls' words leave no room for the time, the signs stay and the word names the control.
                 mapOf("showTimeline" to "Schritte", "muteNavigation" to "Ton", "stopNavigation" to "Beenden").forEach { (tag, word) ->
                     compose.onNodeWithTag(tag).inColumn().assertIsDisplayed()
@@ -1270,6 +1273,53 @@ class TransitGuidanceFlowTest {
      * short band; the head is a size larger than upright, and turning the phone keeps the stage. At the usual font and at 1.3
      * times its size the next stop and the exit are whole in view; where only two rows fit, the stop between gives way.
      */
+    /**
+     * Across, at the usual font and at 1.3, the open steps show where the rider is and the stop after it whole between head (or
+     * the top of the column, where the head scrolls with the course) and foot. Before, at 1.0 the title and "Andere Verbindungen"
+     * took the room and the course showed nothing.
+     */
+    @Test fun acrossTheOpenStepsShowWhereTheRiderIsAndTheNextStop() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        try {
+            for (scale in listOf("1.0", "1.3")) {
+                setFontScale(scale, ::shell)
+                now = at(7, 58)
+                asked.clear()
+                val scenario = startGuidance()
+                try {
+                    stepsAcrossShowWhereTheRiderIs(scenario)
+                } finally {
+                    application.navigation.stop()
+                    scenario.closeUpright()
+                }
+            }
+        } finally {
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun stepsAcrossShowWhereTheRiderIs(scenario: ActivityScenario<MainActivity>) {
+        compose.waitUntil(5_000) { asked.isNotEmpty() }
+        now = at(8, 5)
+        fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+        waitForText("maneuverDistance", "Noch 3 Halte")
+        compose.turnTo(scenario, across = true)
+        waitForText("maneuverDistance", "Noch 3 Halte")
+        compose.onNodeWithTag("showTimeline").performClick()
+        markerSays("Aktuell: Fahrt mit Stadtbahn 12, noch 3 Halte bis Ebertplatz")
+        assertWholeInView("hereMarker")
+        // The stop after the marker: the first one ahead, below it.
+        val ahead = compose.onAllNodesWithTag("stopAhead", useUnmergedTree = true).fetchSemanticsNodes()
+        val next = ahead.indices.minBy { ahead[it].positionInRoot.y }
+        val here = marker().fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
+        assertTrue(
+            "nach „Du bist hier“ (bis $here) kommt Gottesweg: ${ahead[next].config}",
+            ahead[next].config[SemanticsProperties.Text].joinToString().contains("Gottesweg") &&
+                ahead[next].positionInRoot.y >= here - 1
+        )
+        assertWholeInView("stopAhead", next)
+    }
+
     @Test fun acrossTheStopsInTheVehicleStandOneBelowTheOther() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {

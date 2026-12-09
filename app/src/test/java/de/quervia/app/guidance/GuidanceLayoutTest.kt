@@ -84,10 +84,10 @@ class GuidanceLayoutTest {
     }
 
     @Test fun theOpenCourseScrollsWithTheHeadWhereItsTopDoesNotFit() {
-        // Rows get 1000 - 300 - 200 = 500 px: a top of 480 fits, one of 520 does not.
+        // Rows get 1000 - 300 - 200 = 500 px: a top of 380 leaves the course its two rows of 50, one of 520 not even its top.
         val fits = measured().apply {
             timelineOpen = true
-            sheetTop = 480
+            sheetTop = 380
         }
         assertFalse(space.fit(fits, ride = false, hasMessage = false).tight)
         val cut = measured().apply {
@@ -106,6 +106,18 @@ class GuidanceLayoutTest {
                 hasMessage = false
             ).tight
         )
+    }
+
+    @Test fun theOpenCourseScrollsWithTheHeadWhereItsTopLeavesNoRoomForWhereTheRiderIs() {
+        // Across at the usual font the title and "Andere Verbindungen" fit, but "Du bist hier" and the step after it, two rows of
+        // 50 px, would not: 500 - 420 = 80 px. The head then scrolls with the course rather than cut it to its top.
+        val topOnly = measured().apply {
+            timelineOpen = true
+            sheetTop = 420
+        }
+        assertTrue(space.fit(topOnly, ride = true, hasMessage = false).tight)
+        val withRoom = ColumnSpace(total = 1000, least = 50f, hairline = 1, course = 80f)
+        assertFalse("where the course needs less, the head stays", withRoom.fit(topOnly, ride = true, hasMessage = false).tight)
     }
 
     @Test fun withoutAMessageTheBandGivesWaySoTheFirstRowStandsWhole() {

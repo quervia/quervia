@@ -90,8 +90,8 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
 
 /**
  * The time of arrival and the three controls, in one row of the same height in every state: the arrival never wraps, its phrase
- * is shortened instead. Where the time would not stand whole beside the controls' words (large fonts), the words give way and
- * the signs stay.
+ * is shortened instead. Where the time or its phrase would not stand whole beside the controls' words (large fonts), the words
+ * give way and the signs stay.
  */
 @Composable
 private fun FootRow(guidance: GuidanceScreen) {
@@ -103,16 +103,21 @@ private fun FootRow(guidance: GuidanceScreen) {
     val headline = Quervia.type.headline.copy(fontWeight = FontWeight.Bold)
     val open = Quervia.type.time.copy(fontWeight = FontWeight.SemiBold)
     val note = Quervia.type.note
+    val small = Quervia.type.bodySmall
     BoxWithConstraints(
         Modifier.fillMaxWidth().onSizeChanged { guidance.layout.controls = it.height }
             .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar)
     ) {
         // Measured as text, not as a composed copy of the controls, which tests and TalkBack would find a second time. Measured
-        // for the widest time and word the foot can show, so the controls do not move when the minute or the state changes.
+        // for the widest time and word the foot can show, so the controls do not move when the minute or the state changes; the
+        // short phrase below the time ("noch 30 Min.") for its widest digits, so it is never cut short beside the words either.
+        // The long one at the usual font may be cut: it begins with what matters, and the words stay.
         val room = constraints.maxWidth
-        val withWords = remember(measurer, density, room, headline, open, note) {
+        val phrase = foot.remainingShort?.takeIf { short }?.replace(DIGIT, "0")
+        val withWords = remember(measurer, density, room, headline, open, note, small, phrase) {
             with(density) {
-                val times = ('0'..'9').map { "$it$it:$it$it" to headline } + OPEN_ARRIVAL.map { it to open }
+                val times = ('0'..'9').map { "$it$it:$it$it" to headline } + OPEN_ARRIVAL.map { it to open } +
+                    phrase?.let { shape -> ('0'..'9').map { shape.replace('0', it) to small } }.orEmpty()
                 val time = times.maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }
                 val worded = listOf(listOf(FINISH, DONE), listOf(SOUND), listOf(STEPS)).sumOf { choices ->
                     val word = choices.maxOf { measurer.measure(it, note, maxLines = 1).size.width }
@@ -262,6 +267,7 @@ private fun StopSquare(color: Color) {
 private const val SOUND = "Ton"
 private const val STEPS = "Schritte"
 private val OPEN_ARRIVAL = listOf("Ankunft", "offen")
+private val DIGIT = Regex("[0-9]")
 
 private val CONTROL_WORDED = 64.dp
 private val CONTROL_BARE = 56.dp

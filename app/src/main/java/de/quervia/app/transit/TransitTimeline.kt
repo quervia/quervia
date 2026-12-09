@@ -142,6 +142,10 @@ private val RAIL_WIDTH = 28.dp
 private val BAR = 6.dp
 private val STOP_RADIUS = 6.dp
 private val CAPSULE_RADIUS = 8.dp
+
+/** About one stop row of the course, which grows with the font: the step after "Du bist hier" is scrolled into view with it. */
+private val NEXT_ROW = 44.sp
+
 private val ROW_TOP = 6.dp
 private val ROW_BOTTOM = 8.dp
 
@@ -357,11 +361,14 @@ private fun LegRows(
 
 private const val NO_LIVE = "ohne Live-Daten"
 
-/** "Umstieg 9 Min."; tight, why: "Umstieg knapp: 11 Min. für 10 Min. Fußweg", or "Umstieg knapp: 2 Min." without a walk. */
+/**
+ * "Umstieg 9 Min."; tight, why: "Umstieg knapp: 11 Min. für 10 Min. Fußweg", or "Umstieg knapp: 2 Min." without a walk. Each
+ * number stays with its unit.
+ */
 internal fun transferText(seconds: Long, walkSeconds: Long, tight: Boolean) = when {
-    !tight -> "Umstieg ${minutes(seconds)}"
-    walkSeconds > 0 -> "Umstieg knapp: ${minutes(seconds)} für ${minutes(walkSeconds)} Fußweg"
-    else -> "Umstieg knapp: ${minutes(seconds)}"
+    !tight -> "Umstieg ${unbroken(minutes(seconds))}"
+    walkSeconds > 0 -> "Umstieg knapp: ${unbroken(minutes(seconds))} für ${unbroken(minutes(walkSeconds))} Fußweg"
+    else -> "Umstieg knapp: ${unbroken(minutes(seconds))}"
 }
 
 /** The stops of a ride up to the one to get off at, which counts, as the guidance counts them: "1 Halt", "4 Halte". */
@@ -547,12 +554,15 @@ private fun DrawScope.drawStretch(stretch: RailStretch, from: Float, to: Float, 
     }
 }
 
-/** "Du bist hier": a filled dot like the position on the map, with what is next. The sheet scrolls it into view when it opens. */
+/**
+ * "Du bist hier": a filled dot like the position on the map, with what is next. The sheet scrolls it into view when it opens,
+ * with about a row below it, so the step after it shows as well.
+ */
 @Composable
 private fun HereMarker(here: TimelineHere) {
     val colors = Quervia.colors
     Row(
-        Modifier.padding(vertical = 4.dp).inViewWhenPlaced(Unit).background(colors.accent, RoundedCornerShape(14.dp))
+        Modifier.padding(vertical = 4.dp).inViewWhenPlaced(Unit, below = NEXT_ROW).background(colors.accent, RoundedCornerShape(14.dp))
             .padding(
                 horizontal = 10.dp,
                 vertical = 6.dp
@@ -669,6 +679,3 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
 /** "Fußweg 5 Min. · 111 m zu Zollstockgürtel": a number never breaks from its unit. */
 internal fun walkLine(seconds: Long, meters: Double, to: String) =
     "Fußweg ${unbroken(minutes(seconds))}$SEP${meters.roundToInt()}${NBSP}m$to"
-
-/** "5 Min.", "2,3 km": a number with its unit, never broken apart. */
-private fun unbroken(amount: String) = amount.replace(' ', NBSP)

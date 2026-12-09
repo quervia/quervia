@@ -4,6 +4,7 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.endpointHint
 import de.quervia.app.data.label
 import de.quervia.app.data.validateEndpoint
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.switchDuration
@@ -52,11 +53,11 @@ internal class PlannerLabelsTest : PlannerTestBase() {
     }
 
     @Test fun `the switch shows minutes and from an hour on hours with minutes`() {
-        assertEquals("34 Min.", switchDuration(34 * 60.0, transit = true))
-        assertEquals("6 Min.", switchDuration(5 * 60.0 + 1, transit = false))
-        assertEquals("59 Min.", switchDuration(59 * 60.0 + 20, transit = true))
-        assertEquals("1:32 Std.", switchDuration(92 * 60.0, transit = true))
-        assertEquals("2:00 Std.", switchDuration(119 * 60.0 + 30, transit = false))
+        assertEquals("34${NBSP}Min.", switchDuration(34 * 60.0, transit = true))
+        assertEquals("6${NBSP}Min.", switchDuration(5 * 60.0 + 1, transit = false))
+        assertEquals("59${NBSP}Min.", switchDuration(59 * 60.0 + 20, transit = true))
+        assertEquals("1:32${NBSP}Std.", switchDuration(92 * 60.0, transit = true))
+        assertEquals("2:00${NBSP}Std.", switchDuration(119 * 60.0 + 30, transit = false))
     }
 
     @Test fun `a time chosen before both points is used for the transit answer asked beside the route`() = runTest(dispatcher) {

@@ -248,11 +248,46 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("swapEndpoints").assertIsDisplayed()
             // The switch grows with the font instead of cutting the durations.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) compose.onNodeWithTag(tag).assertIsDisplayed()
-            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34 Std.")
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34\u00A0Std.")
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
         } finally {
             scenario.close()
+        }
+    }
+
+    /**
+     * Across at twice the font size the column still shows one whole connection between its head and the switch, and no field
+     * of the switch breaks its duration: the fields stay at 1.3 there. Before they took a third of the column and "1:34 Std."
+     * broke into two lines.
+     */
+    @Test fun acrossAtTwiceTheFontSizeTheListKeepsAWholeConnectionAndTheDurationsWhole() {
+        setFontScale("2.0", ::shell)
+        val scenario = launchAndPlan()
+        try {
+            compose.turnTo(scenario, across = true)
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            val list = compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot
+            val switch = compose.onNodeWithTag("modeSwitch").fetchSemanticsNode().boundsInRoot
+            val first = compose.onAllNodesWithTag("connection").fetchSemanticsNodes().first()
+            val top = first.positionInRoot.y
+            val bottom = top + first.size.height
+            assertTrue(
+                "erste Verbindung $top..$bottom, Liste ${list.top}..${list.bottom}, Umschalter ab ${switch.top}",
+                top >= list.top - 1 && bottom <= switch.top + 1
+            )
+            for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
+                val lines = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
+                    compose.onNodeWithTag("${tag}Duration", useUnmergedTree = true).fetchSemanticsNode()
+                        .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+                }.single().lineCount
+                assertEquals("$tag: Dauer in einer Zeile", 1, lines)
+            }
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34\u00A0Std.")
+        } finally {
+            scenario.closeUpright()
         }
     }
 

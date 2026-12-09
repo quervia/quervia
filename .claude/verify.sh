@@ -59,6 +59,7 @@ while [ $# -gt 0 ]; do
     --server) SERVER=1 ;;
     --scope) shift; SCOPE="${1:-all}" ;;
     --variant) shift; VARIANTS=$(echo "${1:-}" | tr ',' ' ')
+       [ -n "$VARIANTS" ] || { echo "--variant braucht eine Liste, z. B. hoch,quer,quer13" >&2; exit 2; }
        for v in $VARIANTS; do
          echo "$v" | grep -qE '^(hoch|quer)(13|20)?$' || { echo "Unbekannte Variante: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
        done ;;

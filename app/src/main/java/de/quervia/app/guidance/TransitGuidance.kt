@@ -41,7 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import de.quervia.app.transit.LinePill
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PillGround
@@ -256,11 +256,11 @@ internal fun struckPart(text: String, part: String, color: Color): AnnotatedStri
  * view with it, e.g. the row after it, where the room holds both.
  */
 @Composable
-internal fun Modifier.inViewWhenPlaced(key: Any?, below: TextUnit = TextUnit.Unspecified): Modifier {
+internal fun Modifier.inViewWhenPlaced(key: Any?, below: TextUnit = 0.sp): Modifier {
     val requester = remember { BringIntoViewRequester() }
     val scope = rememberCoroutineScope()
     val asked = remember(key) { booleanArrayOf(false) }
-    val extra = with(LocalDensity.current) { if (below.isSpecified) below.toPx() else 0f }
+    val extra = with(LocalDensity.current) { below.toPx() }
     return bringIntoViewRequester(requester).onPlaced { placed ->
         if (!asked[0]) {
             asked[0] = true

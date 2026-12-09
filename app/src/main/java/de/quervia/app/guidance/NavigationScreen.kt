@@ -201,7 +201,7 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     SideEffect { layout.settle(key, fit) }
     val inset = guidance.startInset()
     if (fit.pinned) {
-        CourseOverColumn(guidance, fit, inset)
+        CourseOverColumn(guidance, fit.band, inset)
         return
     }
     // Where the rows would get less than about a row, e.g. at twice the font size, the head scrolls with them; the foot with
@@ -253,10 +253,10 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
 
 /** The open course over the whole column: its title, "Andere Verbindungen" and where the rider is stay in view together. */
 @Composable
-private fun CourseOverColumn(guidance: GuidanceScreen, fit: ColumnFit, inset: Dp) {
+private fun CourseOverColumn(guidance: GuidanceScreen, band: Boolean, inset: Dp) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).padding(start = inset)) { StepsSheet(guidance, Modifier.weight(1f, fill = false)) }
-        FootBar(guidance, fit.band)
+        FootBar(guidance, band)
     }
 }
 

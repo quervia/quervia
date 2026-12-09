@@ -53,6 +53,7 @@ import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
+import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
 import java.time.ZonedDateTime
 import kotlinx.coroutines.launch
@@ -309,7 +310,7 @@ internal fun RoutePanel(
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = false).onSizeChanged {
                     panelHeight = it.height
-                }.verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
+                }.moreBelow(scroll, colors.surface).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
                     .testTag("routePanel")
             ) {
                 top?.invoke()

@@ -6,6 +6,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -73,6 +74,15 @@ class SearchFlowTest {
             compose.onNodeWithText("Bahnhof · Zentrum, Bonn").assertIsDisplayed()
             compose.onNodeWithText("Bahnsteig · Zentrum, Bonn").assertIsDisplayed()
             compose.onNodeWithText("Gebäude · Zentrum, Bonn").assertIsDisplayed()
+            // Across the search stays in the column like everything else, with the map beside it.
+            var across = false
+            scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+            if (across) {
+                val column = compose.onNodeWithTag("planColumn").getUnclippedBoundsInRoot()
+                val list = compose.onNodeWithTag("searchResults").getUnclippedBoundsInRoot()
+                assertTrue("Suchliste breiter als die Spalte: $list, Spalte $column", list.right <= column.right)
+                assertTrue("Spalte über die ganze Breite: $column", column.right < 400.dp)
+            }
             compose.onNodeWithTag("routeDuration").assertDoesNotExist()
             assertEquals(emptyList<Pair<MapPoint, MapPoint>>(), routes.toList())
 

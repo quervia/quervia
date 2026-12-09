@@ -37,6 +37,7 @@ import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
+import de.quervia.app.ui.moreBelow
 import java.time.ZonedDateTime
 
 /**
@@ -64,7 +65,10 @@ internal fun ConnectionList(
             // Parts the list from the map strip above it; in the column beside the map the header's own line does.
             if (divider) HorizontalDivider(color = colors.line)
             // In the column the line with the time keeps close to the header, so the list shows a third connection.
-            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")) {
+            Column(
+                Modifier.fillMaxSize().moreBelow(scroll, colors.surface).verticalScroll(scroll)
+                    .padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")
+            ) {
                 val connections = state.connections
                 val listed = connections != null && !state.loading && state.error == null
                 Column(Modifier.padding(horizontal = 16.dp)) {

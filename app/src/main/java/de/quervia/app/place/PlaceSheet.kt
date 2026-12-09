@@ -33,6 +33,7 @@ import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
+import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
 import java.net.URI
 import java.time.Instant
@@ -89,9 +90,13 @@ internal fun PlaceSheet(
                 val ticking = departuresTicking(place.point, stop.load, stop.clock)
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
                     PlaceTitle(place, here)
-                    StopLines(board)
+                    StopLines(board, wrap = !column)
                 }
-                Column(Modifier.weight(1f, fill = column).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                val departures = rememberScrollState()
+                Column(
+                    Modifier.weight(1f, fill = column).moreBelow(departures, colors.surface).verticalScroll(departures)
+                        .padding(horizontal = 16.dp)
+                ) {
                     StopDepartureRows(board, ticking, stop.load)
                 }
             } else {

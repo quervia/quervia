@@ -54,7 +54,7 @@ internal fun TransitStageRow(
         is TransitStage.Wait -> if (stage.leg != offered) WaitStageRow(connection, transit, stage)
         is TransitStage.Ride -> {
             if (stage.getOffNext) GetOffRow(connection, transit, stage, now, offered)
-            if (stage.leg != transit.goneRide()) holdNotice(connection, transit.times, stage.leg)?.let { HoldRow(it) }
+            stageHoldNotice(connection, transit, offered)?.let { HoldRow(it) }
             if (room.vertical) {
                 StopColumn(stage, now, room.stopsRoom, room.stopsHeight)
             } else if (!stage.getOffNext) {
@@ -95,7 +95,7 @@ private fun WalkStageRow(
             val walk = stage.progress?.remainingSeconds?.roundToLong()
                 ?: (stage.leg until rideLeg).sumOf { Duration.between(legs[it].departure, legs[it].arrival).seconds }
             DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), room.detailRoom, room.detailHeight)
-            holdNotice(connection, transit.times, rideLeg)?.let { HoldRow(it) }
+            stageHoldNotice(connection, transit, offered)?.let { HoldRow(it) }
         }
     }
 }
@@ -126,7 +126,7 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
     val planned = stage.departure.minusSeconds(delay ?: 0L)
     val instead = delay?.let(::delayLabel)?.let { " statt ${clock(planned)}" }.orEmpty()
     DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
-    if (!gone) holdNotice(connection, transit.times, stage.leg)?.let { HoldRow(it) }
+    stageHoldNotice(connection, transit, offered = null)?.let { HoldRow(it) }
 }
 
 /** Before getting off with a ride ahead: the walk to it and its departure, or that it is gone. */
@@ -200,4 +200,27 @@ private fun GoneTransferRow(stage: TransitStage.Ride, next: TransitLeg, departur
             modifier = Modifier.weight(1f).semantics { contentDescription = "$text. ${gone.orEmpty()}" }
         )
     }
+}
+
+/** [stageHoldNotice] for the connection guided along, with its offered replacement. */
+internal fun Navigation.heldTransfer(): HoldNotice? =
+    connection?.let { connection -> transit?.let { stageHoldNotice(connection, it, offeredRide()) } }
+
+/** The first ride of a replacement offered but not taken yet, which has no strip of its own; null without one. */
+internal fun Navigation.offeredRide(): Int? = replan?.takeIf { it.pending }?.replaced?.let { connection?.firstNewRide(it.trips) }
+
+/**
+ * The notice on a delayed transfer that still holds, for the stage the rows show it at: the ride walked to, waited for or sat
+ * in. None for a ride gone for sure, an offered one, or while cycling or fetching a rental bicycle.
+ */
+internal fun stageHoldNotice(connection: TransitConnection, transit: TransitProgress, offered: Int?): HoldNotice? {
+    val gone = transit.goneRide()
+    val leg = when (val stage = transit.stage) {
+        is TransitStage.Walk -> (stage.leg until connection.legs.size).firstOrNull { !connection.legs[it].onStreet }
+            ?.takeIf { stage.progress?.arrived != true && stage.ride != null && !stage.cycling && stage.pickUp == null && it != offered }
+        is TransitStage.Wait -> stage.leg.takeIf { it != offered }
+        is TransitStage.Ride -> stage.leg
+        TransitStage.Arrived -> null
+    }
+    return leg?.takeIf { it != gone }?.let { holdNotice(connection, transit.times, it) }
 }

@@ -115,7 +115,6 @@ class NavigationFlowTest {
             }
         }
         if (application.navigation.muted.value) application.navigation.toggleMute()
-        awaitSettledConfiguration()
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = LocationOutcome.NoFix
@@ -805,10 +804,20 @@ class NavigationFlowTest {
     }
 }
 
-/** The first two steps from the start, the second one 500 m on: only in the column across, upright they are left out. */
+/**
+ * The first two steps from the start, the second one 500 m on: only in the column across at the usual font; upright and with
+ * large type they are left out. Turned upright first, since the suite may run across.
+ */
 private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnlyAcross(scenario: ActivityScenario<MainActivity>) {
+    turnTo(scenario, across = false)
     onNodeWithTag("firstSteps").assertDoesNotExist()
     turnTo(scenario, across = true)
+    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale > de.quervia.app.planner.LARGE_TYPE) {
+        onNodeWithTag("startNavigation").assertIsDisplayed()
+        onNodeWithTag("firstSteps").assertDoesNotExist()
+        turnTo(scenario, across = false)
+        return
+    }
     waitUntil(5_000) { onAllNodesWithTag("firstSteps").fetchSemanticsNodes().isNotEmpty() }
     onNodeWithTag("firstSteps").performScrollTo().assertIsDisplayed()
     onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
@@ -889,4 +898,50 @@ private fun awaitConfiguration(what: String, arrived: (String) -> Boolean) {
         check(SystemClock.uptimeMillis() < deadline) { "$what kam im System nicht an: ${globalConfiguration()}" }
         SystemClock.sleep(100)
     }
+}
+
+/**
+ * Whether the route's header keeps the "i", the star and "Nur Nahverkehr" in "⋮": in the column beside the map (a window of
+ * 600 dp and wider) at large type. Read from the window and the font, so a menu shown or left out at the wrong time fails.
+ */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerHasMenu(): Boolean {
+    waitForIdle()
+    val menu = java.util.concurrent.atomic.AtomicBoolean()
+    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+        val activity = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+            .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED).single()
+        val configuration = activity.resources.configuration
+        menu.set(configuration.screenWidthDp >= 600 && configuration.fontScale > de.quervia.app.planner.LARGE_TYPE)
+    }
+    return menu.get()
+}
+
+/** [tag] in the route's header: beside the destination, or as an entry of "⋮", which this then opens. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerEntry(tag: String): SemanticsNodeInteraction {
+    if (headerHasMenu() &&
+        onAllNodesWithTag(
+            tag
+        ).fetchSemanticsNodes().isEmpty()
+    ) {
+        onNodeWithTag("headerMore").assertIsDisplayed().performClick()
+    }
+    return onNodeWithTag(tag)
+}
+
+/** Checks that the route's header offers no [tag], neither beside the destination nor in "⋮", which is closed again after. */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertNoHeaderEntry(tag: String) {
+    headerEntry(tag).assertDoesNotExist()
+    if (headerHasMenu()) androidx.test.espresso.Espresso.pressBack()
+}
+
+/**
+ * Checks that the star says [label] ("Ziel merken" or "Favorit entfernen"): its content description beside the destination, or
+ * the text of its entry in "⋮", which is closed again after.
+ */
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFavoriteSays(label: String) {
+    val inMenu = headerHasMenu()
+    headerEntry("toggleFavorite").assertIsDisplayed()
+        .assert(if (inMenu) hasText(label, substring = true) else hasContentDescription(label, substring = true))
+    if (inMenu) androidx.test.espresso.Espresso.pressBack()
+    onNodeWithTag("toggleFavorite").let { if (inMenu) it.assertDoesNotExist() else it.assertIsDisplayed() }
 }

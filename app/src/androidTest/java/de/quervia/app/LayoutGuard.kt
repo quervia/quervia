@@ -28,20 +28,40 @@ import org.junit.runners.model.Statement
  *
  * A test thus checks its last screen in whatever orientation and font scale it runs: `verify.sh --device --variant` runs the
  * suite upright, across and at large fonts. A test that means to check a screen in the middle calls [assertLayoutWhole].
+ *
+ * Before each test it waits until the system's configuration has settled: run across, the display turns back to the upright
+ * launcher after every test, and an activity launched into that turn can stall its window (no frames, the test hangs).
  */
 class LayoutGuard : TestRule {
     private val findings = mutableListOf<String>()
+    private val createdAcross = java.util.WeakHashMap<Activity, Boolean>()
     private val onPause = ActivityLifecycleCallback { activity, stage ->
-        if (stage == Stage.PAUSED) {
-            // The lifecycle monitor only logs what a callback throws; the test must not pass unchecked.
-            val found = runCatching { layoutFaults(activity) }.getOrElse { listOf("Layout nicht prüfbar: $it") }
-            synchronized(findings) { findings += found }
+        when (stage) {
+            Stage.CREATED -> createdAcross[activity] = activity.resources.configuration.isLandscape()
+            Stage.PAUSED -> if (!turnedAway(activity)) {
+                // The lifecycle monitor only logs what a callback throws; the test must not pass unchecked.
+                val found = runCatching { layoutFaults(activity) }.getOrElse { listOf("Layout nicht prüfbar: $it") }
+                synchronized(findings) { findings += found }
+            }
+            else -> Unit
         }
+    }
+
+    /**
+     * Whether [activity] pauses to be recreated or closed in a window that has already turned, for instance back to the upright
+     * launcher: its layout is still the one for the configuration it was created with, which it never redoes. That screen is
+     * never shown.
+     */
+    private fun turnedAway(activity: Activity): Boolean {
+        val decor = activity.window.decorView
+        val across = createdAcross[activity] ?: return false
+        return (activity.isChangingConfigurations || activity.isFinishing) && across != decor.width > decor.height
     }
 
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() {
             synchronized(findings) { findings.clear() }
+            awaitSettledConfiguration()
             val registry = ActivityLifecycleMonitorRegistry.getInstance()
             registry.addLifecycleCallback(onPause)
             val outcome = runCatching { base.evaluate() }
@@ -186,3 +206,5 @@ private fun describe(layout: TextLayoutResult) =
 
 /** A line may end after a space (but not a no-break space), a line break or a hyphen, dash or slash; elsewhere a word was broken. */
 private fun breaksAfter(char: Char) = (char.isWhitespace() && char != '\u00A0' && char != '\u202F') || char in "-/–\u00AD"
+
+private fun android.content.res.Configuration.isLandscape() = orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE

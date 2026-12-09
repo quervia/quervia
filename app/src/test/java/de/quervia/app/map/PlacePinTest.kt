@@ -50,8 +50,13 @@ class PlacePinTest {
 
     @Test fun thePinStandsOnItsTipAndIsAsLargeAsDrawn() {
         val pin = placePin(dpi, ink, surface)
-        assertEquals(((24f + 2 * PIN_EDGE_DP) * scale).toInt(), pin.width)
-        assertEquals((PIN_BOX_HEIGHT_DP * scale).toInt(), pin.height)
+        assertEquals(kotlin.math.ceil(27 * scale).toInt(), pin.width)
+        // Ink from the head's top to the tip: 35 dp, the head 24 dp wide (each within a pixel of antialiasing).
+        val inked = (0 until pin.height).filter { y -> (0 until pin.width).any { close(pin.getPixel(it, y), ink) } }
+        assertEquals(35 * scale, (inked.last() - inked.first() + 1).toFloat(), 2f)
+        val row = (head(pin).second).toInt()
+        val across = (0 until pin.width).filter { close(pin.getPixel(it, row), ink) || close(pin.getPixel(it, row), surface) }
+        assertEquals(24 * scale, (across.last() - across.first() + 1).toFloat() - 2 * PIN_EDGE_DP * scale, 2f)
         // The tip: ink in the middle column just above the edge, nothing beside it at that height.
         val tipRow = ((PIN_EDGE_DP + PIN_HEIGHT_DP) * scale).toInt() - 2
         assertTrue(Color.alpha(pin.getPixel(pin.width / 2, tipRow)) > 0)
@@ -66,8 +71,12 @@ class PlacePinTest {
         assertEquals(cy, y, .5f)
     }
 
-    @Test fun theStopsHSitsInTheMiddleOfTheHead() {
-        val pin = placePin(dpi, ink, surface, pinStopSign(dpi, dark = false))
+    @Test fun theStopsHSitsInTheMiddleOfTheHeadByDayAndAtNight() {
+        for (dark in listOf(false, true)) assertHCentred(dark)
+    }
+
+    private fun assertHCentred(dark: Boolean) {
+        val pin = placePin(dpi, ink, surface, pinStopSign(dpi, dark))
         val (x, y) = middleOf(pin, STOP_DISC.toColorInt(), reach = 10f)
         val (cx, cy) = head(pin)
         assertEquals(cx, x, .5f)

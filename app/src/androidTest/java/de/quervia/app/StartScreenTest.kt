@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -40,7 +41,10 @@ import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.endpointHint
 import de.quervia.app.map.MAP_ATTRIBUTION
+import de.quervia.app.map.PIN_EDGE_DP
+import de.quervia.app.map.PIN_HEAD_ABOVE_TIP_DP
 import de.quervia.app.map.STOPS_SOURCE
+import de.quervia.app.map.STOP_DISC
 import de.quervia.app.map.metersBetween
 import de.quervia.app.place.STOP_RELOAD_MILLIS
 import de.quervia.app.planner.Endpoint
@@ -537,17 +541,71 @@ class StartScreenTest {
                     val pin = pins.singleOrNull()?.let { it.getBooleanProperty("stop") to (it.geometry() as Point) }
                     seen.set("Nadeln ${pins.size} $pin, ausgewählte Haltestellen ${selected.map { it.geometry() }}")
                     fun Point.near(meters: Double) = metersBetween(MapPoint(latitude(), longitude()), stopPoint) < meters
+                    // A feature spanning tiles comes once per tile: all of them must be the one stop.
                     done = pin != null &&
                         pin.first &&
                         pin.second.near(1.0) &&
-                        selected.size == 1 &&
-                        (selected[0].geometry() as Point).near(50.0)
+                        selected.isNotEmpty() &&
+                        selected.all { (it.geometry() as Point).near(50.0) }
                 }
                 done
             }
         }
         assertTrue("Nadel mit H auf der Haltestelle: ${seen.get()}", ok.isSuccess)
+        assertOnlyThePinShowsTheH(scenario, map.get())
     }
+
+    /**
+     * Close enough in for the stop's H (zoom 16 and more): the map draws the stop's name, but the H's yellow is only in the pin's
+     * head, none in the lower half of where the stop's own H would stand, below the pin.
+     */
+    private fun assertOnlyThePinShowsTheH(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+        scenario.onActivity {
+            val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+            map.moveCamera(CameraUpdateFactory.zoomBy(H_ZOOM - map.cameraPosition.zoom, android.graphics.Point(at.x.toInt(), at.y.toInt())))
+        }
+        compose.waitForStillCamera(scenario, map)
+        val yellow = STOP_DISC.toColorInt()
+        val counted = AtomicReference<Pair<Int, Int>>()
+        val named = java.util.concurrent.atomic.AtomicBoolean(false)
+        compose.waitUntil(5_000) {
+            val snapped = java.util.concurrent.CountDownLatch(1)
+            scenario.onActivity { activity ->
+                val dp = activity.resources.displayMetrics.density
+                val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+                val around = android.graphics.RectF(at.x - 40 * dp, at.y - 40 * dp, at.x + 40 * dp, at.y + 40 * dp)
+                named.set(map.queryRenderedFeatures(around, "stops").isNotEmpty())
+                map.snapshot { bitmap ->
+                    fun yellowIn(left: Float, top: Float, right: Float, bottom: Float): Int {
+                        var n = 0
+                        for (y in top.toInt().coerceAtLeast(0) until bottom.toInt().coerceAtMost(bitmap.height)) {
+                            for (x in left.toInt().coerceAtLeast(0) until right.toInt().coerceAtMost(bitmap.width)) {
+                                if (near(bitmap.getPixel(x, y), yellow)) n++
+                            }
+                        }
+                        return n
+                    }
+                    val head = at.y - PIN_HEAD_ABOVE_TIP_DP * dp
+                    counted.set(
+                        yellowIn(at.x - 8 * dp, head - 8 * dp, at.x + 8 * dp, head + 8 * dp) to
+                            yellowIn(at.x - 11 * dp, at.y + (PIN_EDGE_DP + 1) * dp, at.x + 11 * dp, at.y + 11 * dp)
+                    )
+                    snapped.countDown()
+                }
+            }
+            snapped.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            counted.get() != null
+        }
+        val (inPin, below) = counted.get()
+        assertTrue("Name der Haltestelle nicht gezeichnet", named.get())
+        assertTrue("kein Gelb im Kopf der Nadel", inPin > 0)
+        assertEquals("Gelb des eigenen H unter der Nadel", 0, below)
+    }
+
+    private fun near(a: Int, b: Int) = android.graphics.Color.alpha(a) == 255 &&
+        kotlin.math.abs(android.graphics.Color.red(a) - android.graphics.Color.red(b)) +
+        kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) +
+        kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b)) < 40
 
     /** Taps the symbol at [point] in [layer] once the map draws it on screen. */
     private fun tapSymbol(scenario: ActivityScenario<MainActivity>, layer: String, point: MapPoint) {
@@ -582,3 +640,6 @@ private const val RELOAD_IN_TEST = 400L
 
 // Below zoom 16, where the stops beyond walking distance turn from dots into H.
 private const val TAP_ZOOM = 15.5
+
+/** Where the stops are drawn as H, not as dots. */
+private const val H_ZOOM = 16.5

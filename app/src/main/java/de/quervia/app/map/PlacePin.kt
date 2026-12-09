@@ -9,6 +9,7 @@ import android.util.DisplayMetrics
 import androidx.core.graphics.createBitmap
 import kotlin.math.acos
 import kotlin.math.atan2
+import kotlin.math.ceil
 
 /** The pin of the place the place view shows; with [PLACE_PIN_STOP] for a stop, which carries the stop's H in its head. */
 internal const val PLACE_PIN = "place-pin"
@@ -36,11 +37,12 @@ internal const val PIN_HEAD_ABOVE_TIP_DP = PIN_HEIGHT_DP - PIN_HEAD_DP / 2
 internal fun placePin(densityDpi: Int, ink: Int, edge: Int, inside: Bitmap? = null): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val width = PIN_HEAD_DP + 2 * PIN_EDGE_DP
-    val bitmap = createBitmap((width * scale).toInt(), (PIN_BOX_HEIGHT_DP * scale).toInt(), Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(ceil(width * scale).toInt(), ceil(PIN_BOX_HEIGHT_DP * scale).toInt(), Bitmap.Config.ARGB_8888)
         .apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val r = PIN_HEAD_DP / 2 * scale
-    val cx = width / 2 * scale
+    // On the bitmap's middle, where the map anchors it.
+    val cx = bitmap.width / 2f
     val cy = (PIN_EDGE_DP + PIN_HEAD_DP / 2) * scale
     val tip = (PIN_EDGE_DP + PIN_HEIGHT_DP) * scale
     val shape = pinShape(cx, cy, r, tip)

@@ -988,6 +988,10 @@ internal data class StopLook(val nameSize: Float = STOP_TEXT_SP, val selected: M
 /** Marks the stop the place view shows. */
 private const val SELECTED = "selected"
 
+/** How far a stop's name stands from its point, in its text size: beside the H as in the style, or beside the wider pin. */
+private const val BESIDE_H_EM = 1.1f
+private const val BESIDE_PIN_EM = 1.8f
+
 /** The stop masts in the tiles loaded last, and the free part of the map they were read for. */
 internal data class StopsRead(val masts: List<StopMast>, val area: MapArea?)
 
@@ -1014,14 +1018,23 @@ internal fun showStops(style: Style, center: MapPoint?, startMap: Boolean, read:
             }.toTypedArray()
         )
     )
-    // The selected stop's H stands in the place pin's head; on the map only its name stays.
+    // The selected stop's H stands in the place pin's head; on the map only its name stays, beside the pin, which is wider than the H.
     val sign = iconImage(Expression.switchCase(Expression.get(SELECTED), Expression.literal(""), Expression.literal(STOP_IMAGE)))
+    val beside = textRadialOffset(
+        Expression.switchCase(Expression.get(SELECTED), Expression.literal(BESIDE_PIN_EM), Expression.literal(BESIDE_H_EM))
+    )
     style.getLayer("stops-near")?.setProperties(
         visibility(if (walkCenter != null) Property.VISIBLE else Property.NONE),
         textSize(look.nameSize),
-        sign
+        sign,
+        beside
     )
-    style.getLayer("stops")?.setProperties(visibility(if (startMap) Property.VISIBLE else Property.NONE), textSize(look.nameSize), sign)
+    style.getLayer("stops")?.setProperties(
+        visibility(if (startMap) Property.VISIBLE else Property.NONE),
+        textSize(look.nameSize),
+        sign,
+        beside
+    )
     // Dots only where no H stands: beyond walking distance, and on the start map below zoom 16.
     style.getLayer("stops-dot")?.maxZoom = if (startMap) START_STOP_DOT_MAX_ZOOM else MAP_MAX_ZOOM
 }

@@ -371,7 +371,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         // State is a word; the red stays for the head of a break.
         cancelled -> "fällt aus" to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
         late != null -> late.first to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
-        delay != null -> "pünktlich" to SpanStyle(color = colors.live)
+        delay != null -> ON_TIME to SpanStyle(color = colors.live)
         unknown -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null
     }
@@ -410,7 +410,8 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
-                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append(" · $text") } }
+                // The dot never stands alone at a line's end or start.
+                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$NBSP·$NBSP$text") } }
             },
             style = StopStyle,
             color = colors.text

@@ -113,8 +113,8 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 /**
  * The column of the guidance across, [total] pixels high: [least] is about one row, [hairline] the line above the foot.
  * Head, message with its buttons, arrival and "Beenden" always stay in view; where the height does not hold everything, the band
- * above the controls gives way where that lets the first row (the departure) stand whole, else that row gives way and the band
- * stays where it fits. No row is left half in view.
+ * above the controls gives way where that lets the first row (the departure) stand whole, also without a message (at large
+ * fonts); else, with a message, that row gives way and the band stays where it fits. No row is left half in view.
  */
 internal class ColumnSpace(private val total: Int, private val least: Float, private val hairline: Int) {
     fun fit(layout: GuidanceLayout, ride: Boolean, hasMessage: Boolean): ColumnFit {
@@ -122,8 +122,10 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
         val bareFoot = layout.controls + layout.buttons + hairline
         // The first row at its least: without the strip's second line, which gives way before the row does.
         val firstRow = if (ride) (least * 2).toInt() else (layout.firstRow - layout.detail).takeIf { it > 0 } ?: least.toInt()
-        val fixed = layout.head + layout.message + bareFoot
-        val band = !messageShown ||
+        // The message's height stays measured after it leaves; only a message shown counts.
+        val fixed = layout.head + (if (messageShown) layout.message else 0) + bareFoot
+        // With or without a message: the open course stands in the rows' place, else the first row must stand whole.
+        val band = layout.timelineOpen ||
             fixed + layout.band + firstRow <= total ||
             (fixed + firstRow > total && fixed + layout.band <= total)
         val shownMessage = if (messageShown) minOf(layout.message, (total - layout.head - layout.foot).coerceAtLeast(0)) else 0

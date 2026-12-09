@@ -531,6 +531,15 @@ class StartScreenTest {
         val map = AtomicReference<MapLibreMap>()
         scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
         compose.waitUntil(5_000) { map.get() != null }
+        // Close enough in for the stops' H, whose source the map only reads where a layer draws it.
+        scenario.onActivity {
+            val camera = map.get()
+            val at = camera.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+            camera.moveCamera(
+                CameraUpdateFactory.zoomBy(H_ZOOM - camera.cameraPosition.zoom, android.graphics.Point(at.x.toInt(), at.y.toInt()))
+            )
+        }
+        compose.waitForStillCamera(scenario, map.get())
         val seen = AtomicReference("")
         val ok = runCatching {
             compose.waitUntil(5_000) {
@@ -560,15 +569,10 @@ class StartScreenTest {
     }
 
     /**
-     * Close enough in for the stop's H (zoom 16 and more), the H's yellow is only in the pin's head, none below the pin where the
+     * Zoomed in to the stop's H (zoom 16 and more), the H's yellow is only in the pin's head, none below the pin where the
      * stop's own H stands; once the place view is closed, the stop's own H is drawn there again.
      */
     private fun assertOnlyThePinShowsTheH(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
-        scenario.onActivity {
-            val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
-            map.moveCamera(CameraUpdateFactory.zoomBy(H_ZOOM - map.cameraPosition.zoom, android.graphics.Point(at.x.toInt(), at.y.toInt())))
-        }
-        compose.waitForStillCamera(scenario, map)
         val (inPin, below) = yellowAtTheStop(scenario, map)
         assertTrue("kein Gelb im Kopf der Nadel", inPin > 0)
         assertEquals("Gelb des eigenen H unter der Nadel", 0, below)

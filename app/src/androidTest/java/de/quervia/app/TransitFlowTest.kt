@@ -369,11 +369,18 @@ class TransitFlowTest {
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
-            // Upright all four rows fit without scrolling. Across, the column beside the map is as low as the screen and
-            // shows what upright stands below the map, scrolling.
-            if (compose.besideColumn() == null) {
-                val list = compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot
-                assertTrue("vierte Zeile endet bei ${after[3].bottom}, Liste bei ${list.bottom}", after[3].bottom <= list.bottom)
+            // Upright at the default font all four rows fit without scrolling. Larger fonts grow the rows and the list scrolls
+            // (DESIGN.md, Grow-Along Rule), as does the column beside the map across: there Rad + Bahn must come whole into view.
+            var fontScale = 1f
+            scenario.onActivity { fontScale = it.resources.configuration.fontScale }
+            val list = { compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot }
+            if (compose.besideColumn() == null && fontScale <= 1f) {
+                assertTrue("vierte Zeile endet bei ${after[3].bottom}, Liste bei ${list().bottom}", after[3].bottom <= list().bottom)
+            } else {
+                compose.onAllNodesWithTag("connection")[3].performScrollTo()
+                compose.waitForIdle()
+                val shown = whole(compose.onAllNodesWithTag("connection")[3].fetchSemanticsNode())
+                assertTrue("Rad + Bahn ${shown.top}–${shown.bottom} ganz in der Liste ${list()}", shown.top >= list().top && shown.bottom <= list().bottom)
             }
         } finally {
             scenario.close()

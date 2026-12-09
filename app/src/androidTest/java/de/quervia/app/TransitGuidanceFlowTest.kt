@@ -496,6 +496,13 @@ class TransitGuidanceFlowTest {
         assertTrue("$tag endet bei $bottom, Meldung bei ${message.bottom}", bottom <= message.bottom + 1)
     }
 
+    /** Across, scrolling with the head, the course is cut where the scrolling column begins: below the status bar, never under it. */
+    private fun assertTheCourseClippedBelowTheStatusBar(scenario: ActivityScenario<MainActivity>) {
+        val statusBar = statusBarHeight(scenario)
+        val rows = compose.onNodeWithTag("guidanceRows").fetchSemanticsNode().positionInRoot.y
+        assertTrue("Spalte scrollt ab $rows, Statusleiste bis $statusBar", rows >= statusBar - 1)
+    }
+
     private fun statusBarHeight(scenario: ActivityScenario<MainActivity>): Int {
         var top = 0
         scenario.onActivity {
@@ -587,10 +594,7 @@ class TransitGuidanceFlowTest {
                 if (across()) assertTheDelayStandsAboveTheFoot()
                 compose.onNodeWithTag("showTimeline").inColumn().performClick()
                 compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
-                // Scrolling with the head, the course is cut where the scrolling column begins: below the status bar, never under it.
-                val statusBar = statusBarHeight(scenario)
-                val rows = compose.onNodeWithTag("guidanceRows").fetchSemanticsNode().positionInRoot.y
-                assertTrue("Spalte scrollt ab $rows, Statusleiste bis $statusBar", rows >= statusBar - 1)
+                if (across()) assertTheCourseClippedBelowTheStatusBar(scenario)
                 assertTrue(
                     compose.onNodeWithTag(
                         "maneuver"

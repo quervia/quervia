@@ -75,25 +75,6 @@ import org.junit.runner.RunWith
 class TransitGuidanceFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
-    @get:Rule val testName = org.junit.rules.TestName()
-
-    // DIAG70: temporary, dumps screen and semantics at a failure; never merged.
-    private fun diag70(e: Throwable) {
-        val dir = java.io.File("/sdcard/Download/diag70")
-        val name = testName.methodName + "-" + shell("settings get system font_scale") + "-" + shell("settings get system user_rotation")
-        runCatching {
-            val roots = compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true)
-            val tree = (0 until roots.fetchSemanticsNodes().size).joinToString("\n\n") { roots[it].printToString(Int.MAX_VALUE) }
-            android.util.Log.i("DIAG70", "tree $name")
-            tree.chunked(3000).forEach { android.util.Log.i("DIAG70", it) }
-        }.onFailure { android.util.Log.e("DIAG70", "tree failed", it) }
-        runCatching {
-            shell("mkdir -p ${dir.path}")
-            shell("screencap -p ${dir.path}/$name.png")
-        }.onFailure { android.util.Log.e("DIAG70", "screen failed", it) }
-        android.util.Log.i("DIAG70", "failed $name: $e")
-    }
-
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private fun at(hour: Int, minute: Int): ZonedDateTime = LocalDateTime.of(2026, 11, 18, hour, minute).atZone(PlanningZone)
 
@@ -312,9 +293,6 @@ class TransitGuidanceFlowTest {
             waitForText("maneuverDistance", "Jetzt aussteigen")
             compose.onNodeWithTag("maneuverDistance").assertIsDisplayed()
             assertEquals(1, said.count { it == Announcement("Gleich aussteigen: Ebertplatz.", Haptic.ARRIVE) })
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -393,9 +371,6 @@ class TransitGuidanceFlowTest {
             androidx.test.espresso.Espresso.pressBack()
             compose.onNodeWithTag("timelineSheet").assertDoesNotExist()
             compose.onNodeWithTag("maneuver").assertIsDisplayed()
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -562,9 +537,6 @@ class TransitGuidanceFlowTest {
                     // At 1.3 times the font size the head still stands whole above the rows, at the upright size where needed.
                     assertWholeOnScreen("maneuverDistance")
                 }
-            } catch (e: Throwable) {
-                diag70(e)
-                throw e
             } finally {
                 scenario.close()
             }
@@ -597,9 +569,6 @@ class TransitGuidanceFlowTest {
                 // The search by hand stands at the top of the open steps, and the course below it keeps a height of its own.
                 compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
                 compose.onNodeWithTag("timeline").inColumn().assertIsDisplayed()
-            } catch (e: Throwable) {
-                diag70(e)
-                throw e
             } finally {
                 scenario.close()
             }
@@ -630,9 +599,6 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
             waitForNotification("Stadtbahn 12 um 08:04")
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -698,9 +664,6 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch", substring = true)
             assertEquals(listOf("16"), application.navigation.state.value!!.connection!!.rides.map { it.line })
             assertEquals(null, application.navigation.state.value!!.replan)
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -751,9 +714,6 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch", substring = true)
             assertEquals(listOf("16"), application.navigation.state.value!!.connection!!.rides.map { it.line })
             assertEquals(listOf("nv:t10"), application.navigation.state.value!!.connection!!.rides.map { it.trip })
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -791,9 +751,6 @@ class TransitGuidanceFlowTest {
             compose.onAllNodes(hasTestTag("maneuverDistance") and hasText("fällt aus", substring = true)).assertCountEquals(0)
             compose.onNodeWithTag("navigationArrival").assertTextContains("09:0", substring = true)
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch", substring = true)
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -878,9 +835,6 @@ class TransitGuidanceFlowTest {
                     assertTrue("$id gestrichelt: ${dashes?.toList()}", dashes == null || dashes.isEmpty())
                 }
             }
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -1009,9 +963,6 @@ class TransitGuidanceFlowTest {
             lineNumberIn("transferNext", "16").assertIsDisplayed()
             // The transfer is in view whole, also across in the short column.
             assertWholeInView("transferNext")
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -1044,9 +995,6 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("strandedStop").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty() }
             assertEquals(null, application.navigation.state.value)
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -1330,9 +1278,6 @@ class TransitGuidanceFlowTest {
                 "Punkt vor dem Ausstieg ${bandDot()} im letzten Drittel der 12 $pill",
                 bandDot() >= pill.left + (pill.right - pill.left) * 2 / 3 - 1.dp
             )
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }
@@ -1365,9 +1310,6 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
             // While the offer shows, the delay row gives way to it.
             compose.onNodeWithTag("transitDelay").assertDoesNotExist()
-        } catch (e: Throwable) {
-            diag70(e)
-            throw e
         } finally {
             scenario.close()
         }

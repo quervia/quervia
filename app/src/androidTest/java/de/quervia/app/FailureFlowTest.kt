@@ -192,8 +192,8 @@ class FailureFlowTest {
 
             compose.onNodeWithTag("changeTime").assertIsDisplayed().performClick()
             compose.onNodeWithTag("timeDialog").assertExists()
-            compose.onNodeWithTag("timeDepart").performClick()
-            compose.onNodeWithTag("dayTomorrow").performClick()
+            compose.onNodeWithTag("timeDepart").performScrollTo().performClick()
+            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
             compose.onNodeWithTag("confirmTime").performClick()
             waitFor("connection")
             compose.onNodeWithTag("routeError").assertDoesNotExist()
@@ -382,7 +382,14 @@ class FailureFlowTest {
             compose.onNodeWithTag("selectionHint").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             // Opened by a tap, the notes come into view below "Hinweise" without scrolling, instead of folding out below the edge.
-            compose.onNodeWithTag("routeNotes").assertIsDisplayed()
+            // Where "Hinweise" would take more than half of the panel (across at a large font), the notes come first instead.
+            val toggle = compose.onNodeWithTag("routeNotes")
+            if (2 * toggle.fetchSemanticsNode().size.height <= compose.onNodeWithTag(
+                    "routePanel"
+                ).fetchSemanticsNode().boundsInWindow.height
+            ) {
+                toggle.assertIsDisplayed()
+            }
             // Measured unclipped: the whole first note within the panel's window.
             val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchSemanticsNode().let {
                 it.positionInRoot.y to it.positionInRoot.y + it.size.height

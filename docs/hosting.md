@@ -71,7 +71,7 @@ curl https://api.quervia.de/status
 
 The same Caddy serves the website at `quervia.de`; `www.quervia.de` redirects there. The built files live on the server under `/opt/open-maps/web/dist` (next to `backend/`, so the backend's `rsync` does not delete them), and the gateway is reachable for the website under `/api/` on the same origin, so without CORS. `api.quervia.de` stays unchanged for the app. DNS: A records `@` and `www` to the server's IPv4.
 
-Since 04.12.2026 the website is public and open to search engines. Only the tester page `/app` and `/downloads/` are still behind a password and turn search engines away with `X-Robots-Tag` and `robots.txt` (Niels: the tester APK is not for everyone yet); meanwhile the map hides the notice about the app (`APP_PAGE_PUBLIC` in `web/src/main.ts`). The password hash is only in `proxy.env` on the server, in single quotes, because Docker Compose otherwise reads `$` as a variable. `compose.proxy.yaml` requires all three values; if one is missing, `up -d` stops before touching the running proxy.
+Since 04.12.2026 the website is public and open to search engines. Only the tester page `/app` and `/downloads/` are still behind a password and turn search engines away with `X-Robots-Tag` and `robots.txt` (maintainer: the tester APK is not for everyone yet); meanwhile the map hides the notice about the app (`APP_PAGE_PUBLIC` in `web/src/main.ts`). The password hash is only in `proxy.env` on the server, in single quotes, because Docker Compose otherwise reads `$` as a variable. `compose.proxy.yaml` requires all three values; if one is missing, `up -d` stops before touching the running proxy.
 
 ```sh
 docker run --rm caddy:2.11.9-alpine caddy hash-password --plaintext 'PASSWORD'

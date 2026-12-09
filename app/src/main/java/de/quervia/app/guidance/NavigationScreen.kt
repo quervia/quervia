@@ -229,6 +229,8 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
                     ).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")
                 ) {
                     Column(Modifier.onSizeChanged { layout.message = it.height }) { GuidanceMessageBlock(guidance, compact) }
+                    // Outside the message's measure, which decides whether the rows give way: the notice would hold them off.
+                    if (fit.rowsGiveWay) guidance.navigation.heldTransfer()?.let { HoldRow(it) }
                 }
             }
         },

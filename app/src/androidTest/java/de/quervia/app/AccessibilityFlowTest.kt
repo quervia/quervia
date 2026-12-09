@@ -135,9 +135,14 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("closeConnection").assertContentDescriptionEquals("Zurück zu den Verbindungen")
             assertEquals(emptyList<String>(), unnamedControls())
             compose.onNodeWithTag("closeConnection").performClick()
-            compose.onNodeWithTag(
-                "toggleFavorite"
-            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "kein Favorit"))
+            // Beside the destination the star says its state; at large type across it is an entry in "⋮" that names it.
+            if (compose.headerHasMenu()) {
+                compose.assertFavoriteSays("Ziel merken")
+            } else {
+                compose.onNodeWithTag(
+                    "toggleFavorite"
+                ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "kein Favorit"))
+            }
             // The saved destinations are part of editing start and destination, which the header opens.
             compose.onNodeWithTag("routeHeader").performClick()
             assertEquals(emptyList<String>(), unnamedControls())
@@ -246,7 +251,7 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("confirmTime").assertIsDisplayed().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("transitTime").performScrollTo().assert(hasContentDescription("Abfahrt Do 19.11.", substring = true))
-            compose.onNodeWithTag("toggleFavorite").assertIsDisplayed()
+            compose.assertFavoriteSays("Ziel merken")
             compose.onNodeWithTag("swapEndpoints").assertIsDisplayed()
             // The switch grows with the font instead of cutting the durations.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) compose.onNodeWithTag(tag).assertIsDisplayed()

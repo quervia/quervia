@@ -57,6 +57,8 @@ class OwnPositionFlowTest {
         // by an earlier test must not move the start map's edge.
         application.clearSavedDestinations()
         application.testService = searchAndCycle(emptyList())
+        // Across, the display turns back to the upright launcher after each test; a launch into that turn can stall its window.
+        awaitSettledConfiguration()
     }
 
     @After fun reset() {

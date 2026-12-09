@@ -73,13 +73,14 @@ internal fun offeredArrival(navigation: Navigation): OfferedArrival? {
     }
 }
 
-/** The foot while an offer is not taken: its arrival muted, named "mit Linie 3 · statt 10:54". */
+/** The foot while an offer is not taken: its arrival muted, named "mit Linie 3 · statt 10:54", short "statt 10:54". */
 internal fun offeredFoot(offered: OfferedArrival, arrived: Boolean): GuidanceFoot {
     val phrase = "mit ${offered.name}"
     return GuidanceFoot(
         arrival = offered.connection.arrival.atZone(PlanningZone),
-        remaining = listOfNotNull(phrase, offered.instead?.let { "statt ${clock(it)}" }).joinToString(" · "),
-        remainingShort = phrase,
+        remaining = listOfNotNull(phrase, offered.instead?.let { "statt ${clock(it)}" }).joinToString(DOT),
+        // Shortened it keeps what the change costs; the line stands in the button and the offer already.
+        remainingShort = offered.instead?.let { "statt ${clock(it)}" } ?: phrase,
         replan = !arrived,
         replanEnabled = true,
         finish = if (arrived) DONE else FINISH,
@@ -125,12 +126,12 @@ private fun replanMessage(navigation: Navigation): GuidanceMessage.Replan {
 
 internal fun choice(option: TransitConnection, followed: Instant?): ReplanChoice {
     val later = followed?.let { Duration.between(it, option.arrival).seconds }
-    val compared = later?.let { " · ${compareText(it)}" }.orEmpty()
+    val compared = later?.let { "$DOT${compareText(it)}" }.orEmpty()
     val ride = option.firstRideText() ?: "Zu Fuß"
     return ReplanChoice(
         option,
         ride,
-        "an ${clock(option.arrival)}$compared${if (option.transfers > 0) " · ${option.transfers}× umsteigen" else ""}",
+        "an ${clock(option.arrival)}$compared${if (option.transfers > 0) "$DOT${option.transfers}× umsteigen" else ""}",
         "Übernehmen: $ride, Ankunft ${clock(option.arrival)}"
     )
 }

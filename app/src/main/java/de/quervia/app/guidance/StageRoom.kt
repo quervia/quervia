@@ -105,8 +105,8 @@ private fun WalkStageRow(
 private fun ThenRow(stage: TransitStage.Walk, ride: TransitLeg?, gone: String?) {
     GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
         val departure = ride?.let {
-            val platform = it.from?.platform?.let { p -> " · ${platformLabel(p)}" }.orEmpty()
-            "${lineOf(it)}$platform · ${clock(stage.departure ?: it.departure)}"
+            val platform = it.from?.platform?.let { p -> "$DOT${platformLabel(p)}" }.orEmpty()
+            "${lineOf(it)}$platform$DOT${clock(stage.departure ?: it.departure)}"
         }
         val text = stage.then { departure.orEmpty() }
         // Only the ride is struck through; leaving the bicycle stays to do.

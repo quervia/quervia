@@ -101,7 +101,7 @@ class RouteLinkColdStartTest {
         ActivityScenario.launch<MainActivity>(link).use {
             // The header names start and destination, and the connections sit in a list under the map strip.
             assertTrue("Start from the link in the header", onScreen("von Köln Hbf"))
-            assertTrue("Connection on screen", onScreen("10 Min. · zu Fuß"))
+            assertTrue("Connection on screen", onScreen("10 Min. ·\u00A0zu Fuß"))
             assertTrue("Transit chosen in the switch", onScreen("Bus und Bahn", selected = true))
         }
     }

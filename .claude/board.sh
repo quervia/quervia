@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Keeps the GitHub project board (github.com/users/SpLinD/projects/8) in step with the issues.
+# Keeps the GitHub project board (github.com/orgs/quervia/projects/1) in step with the issues.
 #
 #   .claude/board.sh set ISSUE... STATUS   add the issues to the board (if missing) and move them to STATUS
 #   .claude/board.sh sync                  add open issues missing from the board, move closed ones to Done
 #   .claude/board.sh show                  every board item with its status
 #
-# STATUS: offen | arbeit | niels, or a column name as on the board. Done closes the issue (board
+# STATUS: offen | arbeit | mensch | review, or a column name as on the board. Done closes the issue (board
 # workflow "Auto-close issue"), so set never moves there: close the issue with a comment instead.
 # Needs a gh login with the `project` scope (gh auth refresh -h github.com -s project).
 
 set -uo pipefail
-OWNER=SpLinD
-NUMBER=8
+OWNER=quervia
+NUMBER=1
 REPO=quervia/quervia
 FAILED=0
 
@@ -34,7 +34,8 @@ alias_for() {
   case "$(echo "$1" | tr '[:upper:]' '[:lower:]')" in
     offen|todo|neu) echo "Todo" ;;
     arbeit|in-arbeit|start|doing) echo "In Progress" ;;
-    niels|review|wartet) echo "Review" ;;
+    mensch|human|wartet) echo "Needs human" ;;
+    review|pruefen) echo "Review" ;;
     fertig|done|zu|closed) echo "Done" ;;
     *) echo "$1" ;;
   esac
@@ -61,7 +62,6 @@ set_status() {
   echo "#$issue -> $(alias_for "$status")"
 }
 
-# The board also holds the archived tracker's issues, whose numbers overlap ours: match by URL, not by number.
 items() {
   gh project item-list "$NUMBER" --owner "$OWNER" --limit 1000 --format json \
     --jq ".items[] | select(.content.type == \"Issue\" and (.content.url | startswith(\"https://github.com/$REPO/issues/\"))) | \"\\(.content.number)\\t\\(.status // \"\")\""
@@ -91,7 +91,7 @@ case "$cmd" in
       [ -n "$n" ] || continue
       if st=$(status_of "$n"); then
         [ "$st" = "$done_name" ] && set_status "$n" offen
-      elif [ "$human" = true ]; then set_status "$n" niels
+      elif [ "$human" = true ]; then set_status "$n" mensch
       else set_status "$n" offen
       fi
     done <<EOF_OPEN

@@ -689,11 +689,12 @@ class TransitFlowTest {
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
             assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
             // Zoomed in to the streets the transfer's two stops, about 180 m apart, are two dots and no bar; back out, one capsule.
+            // Zoom 16 keeps both on the free map also in landscape, where it is lowest.
             val tripMap = compose.loadedMap(scenario)
             val overview = AtomicReference<org.maplibre.android.camera.CameraPosition>()
             scenario.onActivity {
                 overview.set(tripMap.cameraPosition)
-                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.5))
+                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.0))
             }
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
             // Close to the streets there is room: the transfer's names are drawn, still whole and clear of the card and its line.

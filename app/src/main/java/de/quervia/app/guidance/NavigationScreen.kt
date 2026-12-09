@@ -264,10 +264,11 @@ private fun UprightGuidance(guidance: GuidanceScreen, state: PlannerState, style
             guidance,
             state,
             style,
-            MapCover(layout.head.toFloat(), layout.foot.toFloat()).takeIf { layout.head > 0 && layout.foot > 0 },
+            // The rows below the head lie over the map as well: the free map begins under them.
+            MapCover(layout.overlay.toFloat(), layout.foot.toFloat()).takeIf { layout.head > 0 && layout.foot > 0 },
             chipTop = layout.overlay.toFloat()
         )
-        Column(Modifier.fillMaxWidth().onSizeChanged { layout.overlay = it.height }) {
+        Column(Modifier.fillMaxWidth().onSizeChanged { layout.overlay = it.height }.testTag("guidanceOverlay")) {
             StepHead(guidance, larger = false)
             GuidanceRows(guidance, Int.MAX_VALUE, withMessage = true)
         }

@@ -26,6 +26,7 @@ import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.planner.PointSelection
+import de.quervia.app.planner.Vehicle
 import de.quervia.app.planner.label
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.cssHex
@@ -550,11 +551,13 @@ internal fun RouteMap(
     }
     // A finger on the map stops the following until "Zur Position": no jerk back while looking around.
     val following = navigating && follow
-    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover) {
+    val riding = route.vehicle
+    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding) {
         val loaded = map ?: return@LaunchedEffect
         // The compass would sit under the instruction banner; the map turns with the rider anyway.
         loaded.uiSettings.isCompassEnabled = !navigating
         if (!following) return@LaunchedEffect
+        if (riding != null && followVehicle(loaded, riding, cover, density)) return@LaunchedEffect
         val target = rider ?: state.navigation?.route?.points?.firstOrNull() ?: return@LaunchedEffect
         // The rider sits in the lower third of the map between the step at the top and the bar at the bottom, so more of
         // the road ahead shows; also in landscape, where little map is left between them.
@@ -639,6 +642,33 @@ internal fun RouteMap(
 }
 
 private fun MapPoint.latLng() = LatLng(latitude, longitude)
+
+/**
+ * On board the camera holds what [rideFrame] names, turned the way the vehicle goes, inside the free map under [cover] with
+ * [RIDE_EDGE_DP] to its edges; no closer than street level. False where there is nothing ahead to frame.
+ */
+private fun followVehicle(map: MapLibreMap, vehicle: Vehicle, cover: MapCover?, density: Float): Boolean {
+    val points = rideFrame(vehicle).takeIf { it.size >= 2 }
+    val edge = RIDE_EDGE_DP * density
+    val padding = intArrayOf(
+        (edge + (cover?.left ?: 0f)).toInt(),
+        (edge + (cover?.top ?: 0f)).toInt(),
+        (edge + (cover?.right ?: 0f)).toInt(),
+        (edge + (cover?.bottom ?: 0f)).toInt()
+    )
+    val line = points?.let { LineString.fromLngLats(it.map { p -> Point.fromLngLat(p.longitude, p.latitude) }) }
+    val fit = line?.let { map.getCameraForGeometry(it, padding, vehicle.heading, 0.0) } ?: return false
+    val camera = CameraPosition.Builder().target(fit.target).zoom(minOf(fit.zoom, FRAME_MAX_ZOOM)).tilt(0.0)
+        .bearing(vehicle.heading).padding(padding.map(Int::toDouble).toDoubleArray()).build()
+    map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), RIDE_MOVE_MS)
+    return true
+}
+
+/** On board, the least room between what the camera holds and the edges of the free map. */
+private const val RIDE_EDGE_DP = 48f
+
+/** As long as the camera takes to follow the rider on foot. */
+private const val RIDE_MOVE_MS = 900
 
 /**
  * The stop names of [route] set again where the map now stands, each leaning towards the middle of the view of [width] pixels,

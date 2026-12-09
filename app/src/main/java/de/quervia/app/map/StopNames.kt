@@ -205,7 +205,10 @@ internal class RouteNames {
  * MapLibre turns a name to another of them only where it would cover another name; a name with no side is not set at all.
  */
 internal fun labelAnchors(): Expression {
-    fun offsets(sides: List<LabelSide>) = sides.joinToString(", ") { "\"${it.anchor}\", [${it.x * LABEL_OFFSET}, ${it.y * LABEL_OFFSET}]" }
+    // Every branch of a "match" must have the same type, and a literal array's type holds its length: each list of sides is
+    // filled up to all four with its last side, which MapLibre then only tries again.
+    fun offsets(sides: List<LabelSide>) = (sides + List(LabelSide.entries.size - sides.size) { sides.last() })
+        .joinToString(", ") { "\"${it.anchor}\", [${it.x * LABEL_OFFSET}, ${it.y * LABEL_OFFSET}]" }
     val orders = listOf(sideOrder(true), sideOrder(false))
     val keys = orders.flatMap { order ->
         (1 until (1 shl order.size)).map { mask -> order.filterIndexed { i, _ -> mask and (1 shl i) != 0 } }

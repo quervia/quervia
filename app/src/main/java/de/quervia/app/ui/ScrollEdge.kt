@@ -25,4 +25,4 @@ internal fun Modifier.moreBelow(scroll: ScrollState, color: Color) = drawWithCon
     }
 }
 
-private val MORE_BELOW = 16.dp
+internal val MORE_BELOW = 16.dp

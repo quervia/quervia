@@ -32,6 +32,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.cssHex
+import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.Palette
 import java.time.Instant
 import java.time.LocalDateTime
@@ -1110,7 +1111,7 @@ class TransitFlowTest {
         val scroller = parent ?: return node
         node.performScrollTo()
         // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
-        val fade = 16 * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val fade = MORE_BELOW.value * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         val under = node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade)
         if (under > 0) {
             compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, under) }

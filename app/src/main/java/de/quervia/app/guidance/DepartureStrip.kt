@@ -23,6 +23,7 @@ import de.quervia.app.transit.TIGHT_TRANSFER_SECONDS
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
 import de.quervia.app.transit.tightTransfer
 import de.quervia.app.ui.Glyphs
@@ -70,8 +71,14 @@ internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, fr
 
 private fun walkMinutes(seconds: Long) = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToLong().takeIf { it > 0 }
 
-/** A delay of the ride before a transfer that the next ride's own delay makes up for: [line] stays reachable, [why] says how. */
-internal data class HoldNotice(val line: String, val why: String)
+/**
+ * A delay of the ride before a transfer that the next ride's own delay makes up for: [line] stays reachable, [why] says how.
+ * [tight] when what is left besides the walk is less than the transfer rule's margin, as the trip and the list judge it: then the
+ * transfer is "knapp", never confirmed with a check mark.
+ */
+internal data class HoldNotice(val line: String, val why: String, val tight: Boolean) {
+    val headline get() = if (tight) "Anschluss $line wird knapp." else "Anschluss $line bleibt erreichbar."
+}
 
 /**
  * The notice for the transfer after the ride of leg [ride], when its delay touches the next ride and the next ride runs late
@@ -85,15 +92,21 @@ internal fun holdNotice(connection: TransitConnection, times: List<LegTimes>, ri
     if (next == null || arrival == null || departure == null) return null
     val walk = (ride + 1 until next).sumOf { Duration.between(legs[it].departure, legs[it].arrival).seconds }
     val planned = departure.departure.minusSeconds(departure.departureDelay ?: 0)
-    val left = Duration.between(arrival.arrival, departure.departure).seconds - walk
+    val between = Duration.between(arrival.arrival, departure.departure).seconds
+    val left = between - walk
     val touched = tightTransfer(Duration.between(arrival.arrival, planned).seconds, walk)
+    if (!touched || left < 0) return null
     val line = legs[next].lineLabel
-    val wait = if (legs[next].from?.platform != null) "Am Gleis" else "An der Haltestelle"
-    return HoldNotice(
-        line,
-        "$line fährt selbst später: ${clock(departure.departure)} statt ${clock(planned)}. " +
-            "$wait bleiben dir ${left / SECONDS_PER_MINUTE}${NBSP}Min."
-    ).takeIf { touched && left >= 0 }
+    val later = "$line fährt selbst später: ${clock(departure.departure)} statt ${clock(planned)}."
+    val tight = tightTransfer(between, walk)
+    val why = when {
+        // In the words of the chosen trip's "Umstieg knapp".
+        tight && walk > 0 -> "${minutes(between)} für ${minutes(walk)} Fußweg."
+        tight -> "${minutes(between)} zum Umsteigen."
+        else -> "${if (legs[next].from?.platform != null) "Am Gleis" else "An der Haltestelle"} bleiben dir " +
+            "${left / SECONDS_PER_MINUTE}${NBSP}Min."
+    }
+    return HoldNotice(line, "$later $why", tight)
 }
 
 /**
@@ -164,13 +177,22 @@ internal fun StripState(tight: Boolean) {
     }
 }
 
-/** "✓ Anschluss RE5 bleibt erreichbar." and below it, muted, why. */
+/**
+ * "✓ Anschluss RE5 bleibt erreichbar." and below it, muted, why; a transfer left tight is "⚠ Anschluss RE5 wird knapp." in the
+ * colour "knapp" has everywhere, so a check mark never stands beside no minute to spare. TalkBack reads the words.
+ */
 @Composable
 internal fun HoldRow(notice: HoldNotice) {
+    val color = if (notice.tight) Quervia.colors.transfer else Quervia.colors.text
     GuidanceRow(Modifier.testTag("transferHolds").semantics(mergeDescendants = true) {}) {
-        Icon(Glyphs.Check, contentDescription = null, modifier = Modifier.size(20.dp).align(Alignment.Top))
+        Icon(
+            if (notice.tight) Glyphs.Alert else Glyphs.Check,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(20.dp).align(Alignment.Top)
+        )
         Column(Modifier.weight(1f)) {
-            Text("Anschluss ${notice.line} bleibt erreichbar.", style = Quervia.type.body, fontWeight = FontWeight.SemiBold)
+            Text(notice.headline, style = Quervia.type.body, fontWeight = FontWeight.SemiBold, color = color)
             Text(notice.why, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
         }
     }

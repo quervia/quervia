@@ -357,7 +357,7 @@ class ModeSwitchFlowTest {
 
     /**
      * The phone across: from 600 dp width the app stands as a column of 360 dp at the left, the map beside it in the full
-     * height. Start, planning, the chosen trip and the place view live in the column; the search widens to the whole width; the map
+     * height. Start, planning, the chosen trip and the place view live in the column, the search too; the map
      * frames the route in its own area, not under the column.
      */
     @Test fun acrossTheMapStandsBesideTheColumnInFullHeightAndFramesTheRouteInItsOwnArea() {
@@ -372,11 +372,11 @@ class ModeSwitchFlowTest {
             compose.assertColumnBesideTheMap(scenario)
             compose.onNodeWithTag("startHint").assertIsDisplayed()
 
-            // The search widens to the whole width; the field keeps its focus and its text while it does.
+            // The search stays in the column with the map beside it; the field keeps its focus.
             compose.onNodeWithTag("destinationField").performClick()
             compose.waitForIdle()
-            val window = windowSize(scenario)
-            assertEquals("Suche über die ganze Breite", window[0].toFloat(), bounds("searchList").right, 2f)
+            assertWithin("planColumn", "searchList")
+            compose.assertColumnBesideTheMap(scenario)
             compose.onNodeWithTag("destinationField").assertIsFocused()
             choose("destinationField", "Köln Zoo")
             choose("startField", "Bonn UN Campus")
@@ -787,12 +787,6 @@ class ModeSwitchFlowTest {
             height.set(findMapView(activity.window.decorView)!!.height.toFloat())
         }
         assertTrue("Strecke nur ${span.get()} von ${height.get()} px hoch", span.get() >= height.get() / 2)
-    }
-
-    private fun windowSize(scenario: ActivityScenario<MainActivity>): IntArray {
-        val size = AtomicReference<IntArray>()
-        scenario.onActivity { size.set(intArrayOf(it.window.decorView.width, it.window.decorView.height)) }
-        return size.get()
     }
 
     private fun density(scenario: ActivityScenario<MainActivity>): Float {

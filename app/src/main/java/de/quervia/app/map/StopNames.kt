@@ -3,7 +3,7 @@ package de.quervia.app.map
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -122,21 +122,22 @@ private fun balanced(line: String, measure: (String) -> Float, maxWidth: Float):
 }
 
 /**
- * The size of [label]'s name at [textPx], measured with the system's sans serif. MapLibre draws it in Noto Sans, which runs a
- * little wider: [NOTO_WIDER] makes room for that. MapLibre breaks lines at ten ems and sets them 1.2 ems apart.
+ * The size of [label]'s name at [textPx], measured with the system's sans serif in [regular] or, for the next stop, [bold]. MapLibre
+ * draws it in Noto Sans, which runs a little wider: [NOTO_WIDER] makes room for that, and [NAME_EDGE_EM] around it for the halo and
+ * a little to spare. MapLibre breaks lines at ten ems and sets them 1.2 ems apart.
  */
-internal fun labelSize(label: StopLabel, textPx: Float): Size {
-    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = if (label.next) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-        textSize = textPx
-    }
+internal fun labelSize(label: StopLabel, textPx: Float, regular: Paint, bold: Paint): Size {
+    val paint = (if (label.next) bold else regular).apply { textSize = textPx }
     val lines = listOfNotNull(label.text, label.action)
-    return wrappedSize(lines, { paint.measureText(it) * NOTO_WIDER }, MAX_WIDTH_EM * textPx, LINE_HEIGHT_EM * textPx)
+    val text = wrappedSize(lines, { paint.measureText(it) * NOTO_WIDER }, MAX_WIDTH_EM * textPx, LINE_HEIGHT_EM * textPx)
+    val edge = 2 * NAME_EDGE_EM * textPx
+    return Size(text.width + edge, text.height + edge)
 }
 
 private const val NOTO_WIDER = 1.1f
 private const val MAX_WIDTH_EM = 10f
 private const val LINE_HEIGHT_EM = 1.2f
+private const val NAME_EDGE_EM = .25f
 
 /**
  * The sides each name of the route may take in the [room], by the names' order, each leaning towards the free map's middle
@@ -161,8 +162,11 @@ internal data class NameCover(val cover: MapCover?, val keepClear: Rect? = null)
     }
 }
 
-/** The room a map's caller gives the route's stop names; without it they keep to the map's free part under its cover. */
-internal val LocalNameCover = staticCompositionLocalOf<NameCover?> { null }
+/**
+ * The room a map's caller gives the route's stop names; without it they keep to the map's free part under its cover. It changes
+ * with the controls and the card, so it is read where it is used.
+ */
+internal val LocalNameCover = compositionLocalOf<NameCover?> { null }
 
 /**
  * Sets each stop name of the route on a side of its ring where it lies whole in the map's room, or leaves it out: MapLibre itself
@@ -170,6 +174,8 @@ internal val LocalNameCover = staticCompositionLocalOf<NameCover?> { null }
  */
 internal class RouteNames {
     private var fitted: List<List<LabelSide>>? = null
+    private val regular = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
+    private val bold = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
 
     /** The next [fit] sets the names whatever they were: the route has changed. */
     fun reset() {
@@ -183,7 +189,7 @@ internal class RouteNames {
             route.labelSides(
                 { label ->
                     val at = map.projection.toScreenLocation(LatLng(label.at.latitude, label.at.longitude))
-                    PlacedName(Offset(at.x, at.y), labelSize(label, textPx), LABEL_OFFSET * textPx)
+                    PlacedName(Offset(at.x, at.y), labelSize(label, textPx, regular, bold), LABEL_OFFSET * textPx)
                 },
                 room
             )
@@ -198,7 +204,6 @@ internal class RouteNames {
  * The sides a stop's name tries, by the letters of [SIDES] each name carries: only those on which it lies whole on the free map.
  * MapLibre turns a name to another of them only where it would cover another name; a name with no side is not set at all.
  */
-@Suppress("SpreadOperator") // Built once per style.
 internal fun labelAnchors(): Expression {
     fun offsets(sides: List<LabelSide>) = sides.joinToString(", ") { "\"${it.anchor}\", [${it.x * LABEL_OFFSET}, ${it.y * LABEL_OFFSET}]" }
     val orders = listOf(sideOrder(true), sideOrder(false))

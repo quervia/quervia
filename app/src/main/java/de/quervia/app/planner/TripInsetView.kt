@@ -14,7 +14,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -156,8 +155,10 @@ private fun BoxScope.InsetOnMap(
     val at = insetCorner(free, spot, marks, frame, InsetBeside(side, route)).takeIf { size != IntSize.Zero }
     val card = at?.let { Rect(it, spot.card) }
     val latestOnCard by rememberUpdatedState(onCard)
-    LaunchedEffect(card) { latestOnCard(card) }
-    DisposableEffect(Unit) { onDispose { latestOnCard(null) } }
+    DisposableEffect(card) {
+        latestOnCard(card)
+        onDispose { latestOnCard(null) }
+    }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         if (at != null) {
             InsetFrame(frame, Rect(at, spot.card))

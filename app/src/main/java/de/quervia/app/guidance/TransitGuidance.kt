@@ -125,7 +125,7 @@ internal fun laterText(seconds: Long): String? {
 }
 
 /**
- * The delay at the destination shown as its own row with "Neu berechnen", in seconds behind the timetable: that of the last
+ * The delay at the destination shown as its own row with "Andere Verbindungen", in seconds behind the timetable: that of the last
  * ride, as the live data and the way along its line know it. Null while it is less than [DELAY_ROW_SECONDS], or nothing live is known.
  */
 internal fun TransitProgress.lateAtDestination(connection: TransitConnection): Long? {
@@ -180,7 +180,7 @@ internal fun GuidanceBlock(modifier: Modifier = Modifier, background: Color? = n
     }
 }
 
-/** A button with an edge in the role `control`, as in the bar at the bottom, for "Neu berechnen" beside a warning. */
+/** A button with an edge in the role `control`, as in the bar at the bottom, for "Andere Verbindungen" beside a delay. */
 @Composable
 internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
     val colors = Quervia.colors
@@ -205,17 +205,23 @@ internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onCl
 }
 
 /**
- * Buttons side by side from the start with a gap of 8 dp where they all fit, else one below the other over the full width.
+ * Buttons side by side from the start with a gap of 8 dp where they all fit, the last at the end where [lastAtEnd], else one below
+ * the other, over the full width where [stretch].
  */
 @Composable
-internal fun SideBySideOrStacked(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun SideBySideOrStacked(
+    modifier: Modifier = Modifier,
+    stretch: Boolean = true,
+    lastAtEnd: Boolean = false,
+    content: @Composable () -> Unit
+) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = 8.dp.roundToPx()
         val fits = measurables.sumOf {
             it.maxIntrinsicWidth(constraints.maxHeight)
         } + gap * (measurables.size - 1).coerceAtLeast(0) <= constraints.maxWidth
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val placeables = measurables.map { it.measure(if (fits) loose else loose.copy(minWidth = constraints.maxWidth)) }
+        val placeables = measurables.map { it.measure(if (fits || !stretch) loose else loose.copy(minWidth = constraints.maxWidth)) }
         val height = if (fits) {
             placeables.maxOfOrNull {
                 it.height
@@ -228,7 +234,8 @@ internal fun SideBySideOrStacked(modifier: Modifier = Modifier, content: @Compos
             var y = 0
             placeables.forEach {
                 if (fits) {
-                    it.placeRelative(x, (height - it.height) / 2)
+                    val end = lastAtEnd && it === placeables.last()
+                    it.placeRelative(if (end) constraints.maxWidth - it.width else x, (height - it.height) / 2)
                     x += it.width + gap
                 } else {
                     it.placeRelative(0, y)
@@ -350,23 +357,32 @@ internal fun bandColumns(stops: List<BandStop>, total: Float, least: Float): Lis
     return others.zip(widths) + (exit to (if (others.isEmpty()) total else exitWidth))
 }
 
-/** The delay at the destination as a warning with "Neu berechnen" beside it. */
+/**
+ * The delay at the destination in words, with "Andere Verbindungen" beside it, or below it where the two do not fit one row. A delay
+ * is no break: the text stays in ink.
+ */
 @Composable
 internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
-    val colors = Quervia.colors
     // Across, where the column is short, it is scrolled into view when it comes up.
-    GuidanceRow(Modifier.inViewWhenPlaced(Unit)) {
-        // Only foreseen: on the surface, a step below a problem that is certain.
-        Text(
-            "Ankunft ${laterText(seconds).orEmpty()}",
-            style = Quervia.type.body,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.warn,
-            modifier = Modifier.weight(1f).testTag("transitDelay")
-        )
-        EdgeButton("Neu berechnen", "replanDelay", enabled = !searching, onClick = replan)
+    GuidanceBlock(Modifier.inViewWhenPlaced(Unit)) {
+        SideBySideOrStacked(
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            stretch = false,
+            lastAtEnd = true
+        ) {
+            Text(
+                "Ankunft ${laterText(seconds).orEmpty()}",
+                style = Quervia.type.body,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag("transitDelay")
+            )
+            EdgeButton(REPLAN, "replanDelay", enabled = !searching, onClick = replan)
+        }
     }
 }
+
+/** The search for other connections, by one name beside a delay, a problem and in "Schritte". */
+internal const val REPLAN = "Andere Verbindungen"
 
 /** The pill in the head of its own line colour, read out as the vehicle and its line. */
 @Composable

@@ -2,6 +2,7 @@ package de.quervia.app.guidance
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -114,23 +115,28 @@ private fun OfferLabel(offer: OfferView) {
     Text(offer.label, style = Quervia.type.label, color = Quervia.colors.muted, modifier = Modifier.testTag("offerLabel"))
 }
 
-/** The offered ride's pill, when it leaves as the largest text, and the state at the right edge. */
+/**
+ * The offered ride's pill, when it leaves as the largest text, and the state at the right edge; where the line holds no more
+ * (large fonts), the state goes below it, so the time stands whole.
+ */
 @Composable
 private fun OfferDeparture(offer: OfferView) {
-    Row(
-        Modifier.testTag("offerDeparture").semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    FlowRow(
+        Modifier.fillMaxWidth().testTag("offerDeparture").semantics(mergeDescendants = true) {},
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        offer.ride?.let { RidePill(it, LineState.OFFERED) }
-        Text(
-            offer.countdown ?: "Zu Fuß",
-            style = Quervia.type.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            maxLines = 1,
-            modifier = Modifier.weight(1f)
-        )
-        offer.tight?.let { StripState(it) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            offer.ride?.let { RidePill(it, LineState.OFFERED) }
+            Text(
+                offer.countdown ?: "Zu Fuß",
+                style = Quervia.type.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.testTag("offerCountdown")
+            )
+        }
+        offer.tight?.let { Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) { StripState(it) } }
     }
 }
 

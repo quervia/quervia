@@ -312,7 +312,7 @@ class TransitFlowTest {
     }
 
     /**
-     * Three connections and Bike & Ride fit on one screen as rows; while Bike & Ride is asked a quiet row as high as a connection
+     * Three connections and Bike & Ride fit on one screen as rows; while Bike & Ride is asked a quiet row as high as its answer
      * holds its place, and its answer moves none of the rows above. The bands follow the durations: RB 26 (30 min) is wider than
      * tram 18 (9 min).
      */
@@ -351,7 +351,9 @@ class TransitFlowTest {
             val before = rows()
             assertEquals(3, before.size)
             val pending = whole(compose.onNodeWithTag("bikeAndRidePending").fetchSemanticsNode())
-            assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
+            // Upright every head here fits one line. In the narrow column across, "62 Min. · mit dem Rad" leaves no room for
+            // "Los in 3 Min." beside it: that head takes two lines, and so does the placeholder's, unlike the rows above.
+            if (compose.besideColumn() == null) assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
             val band = { line: String ->
                 compose.onAllNodes(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)), useUnmergedTree = true)[0]
                     .fetchSemanticsNode().size.width.toFloat()
@@ -365,7 +367,7 @@ class TransitFlowTest {
             assertEquals(4, after.size)
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
-            after[3].let { assertEquals(pending.height, it.height, 2f) }
+            assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
             // Upright all four rows fit without scrolling. Across, the column beside the map is as low as the screen and
             // shows what upright stands below the map, scrolling.
@@ -814,23 +816,23 @@ class TransitFlowTest {
             compose.onNodeWithTag("scheduleNotice").assertTextContains("Mit Live-Daten", substring = true)
             val card = compose.onNodeWithTag("connection")
             // The right column names the largest delay, read out with what it covers.
-            compose.onNodeWithTag("punctuality", useUnmergedTree = true).assertTextEquals("+4 Min.")
+            compose.onNodeWithTag("punctuality", useUnmergedTree = true).assertTextEquals("4\u00A0Min. später")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("Live: bis +4 Min. (nicht für alle Fahrten)")
+                        listOf("Live: bis 4\u00A0Min. später (nicht für alle Fahrten)")
                     )
                 )
             card.performScrollTo().performClick()
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
-            times[0].assertTextEquals("08:10 08:14 ab Bonn UN Campus ·\u00A0Gleis 1 ·\u00A0+4 Min.")
+            times[0].assertTextEquals("08:10 08:14 ab Bonn UN Campus ·\u00A0Gleis 1 ·\u00A04\u00A0Min. später")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("08:14 ab Bonn UN Campus ·\u00A0Gleis 1, +4 Min., laut Fahrplan 08:10")
+                        listOf("08:14 ab Bonn UN Campus ·\u00A0Gleis 1, 4\u00A0Min. später, laut Fahrplan 08:10")
                     )
                 )
-            times[1].assertTextEquals("08:40 08:43 an Köln Hbf ·\u00A0+3 Min.")
+            times[1].assertTextEquals("08:40 08:43 an Köln Hbf ·\u00A03\u00A0Min. später")
             times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) ·\u00A0Gleis 1 ·\u00A0ohne Live-Daten")
             // One minute left besides the walk: the transfer is tight and says why, with the sign, in the transfer colour.
             compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg knapp: 6 Min. für 5 Min. Fußweg")
@@ -841,7 +843,7 @@ class TransitFlowTest {
                     )
                 )
             assertEquals(listOf("1\u00A0Umstieg, knapp"), textsIn("tripTight"))
-            assertEquals("+4 Min.", textsIn("tripSummary").last())
+            assertEquals("4\u00A0Min. später", textsIn("tripSummary").last())
         } finally {
             scenario.close()
         }

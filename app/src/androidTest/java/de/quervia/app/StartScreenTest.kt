@@ -584,14 +584,7 @@ class StartScreenTest {
         scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
         compose.waitUntil(5_000) { map.get() != null }
         // Close enough in for the stops' H, whose source the map only reads where a layer draws it.
-        scenario.onActivity {
-            val camera = map.get()
-            val at = camera.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
-            camera.moveCamera(
-                CameraUpdateFactory.zoomBy(H_ZOOM - camera.cameraPosition.zoom, android.graphics.Point(at.x.toInt(), at.y.toInt()))
-            )
-        }
-        compose.waitForStillCamera(scenario, map.get())
+        closeInOnTheStop(scenario, map.get())
         val seen = AtomicReference("")
         val ok = runCatching {
             compose.waitUntil(5_000) {
@@ -630,7 +623,34 @@ class StartScreenTest {
         assertEquals("Gelb des eigenen H unter der Nadel", 0, below)
         Espresso.pressBack()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("placeView").fetchSemanticsNodes().isEmpty() }
-        compose.waitUntil(5_000) { yellowAtTheStop(scenario, map).second > 0 }
+        // Closing may move the map (across the column changes): close in on the stop again, where its own H now stands.
+        compose.waitForStillCamera(scenario, map)
+        closeInOnTheStop(scenario, map)
+        val drawn = runCatching { compose.waitUntil(5_000) { yellowAtTheStop(scenario, map).second > 0 } }
+        assertTrue("eigenes H nach dem Schließen nicht gezeichnet, ${whereIsTheStop(scenario, map)}", drawn.isSuccess)
+    }
+
+    /** Zooms to [H_ZOOM] around the stop, where it stands on screen, and waits for the camera to stand still. */
+    private fun closeInOnTheStop(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+        scenario.onActivity {
+            val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+            val pivot = android.graphics.Point(at.x.toInt(), at.y.toInt())
+            map.moveCamera(CameraUpdateFactory.zoomBy(H_ZOOM - map.cameraPosition.zoom, pivot))
+        }
+        compose.waitForStillCamera(scenario, map)
+    }
+
+    private fun whereIsTheStop(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): String {
+        val where = AtomicReference("")
+        scenario.onActivity { activity ->
+            val view = findMapView(activity.window.decorView)!!
+            val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+            val stops = map.style?.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.querySourceFeatures(null).orEmpty()
+            where.set(
+                "Zoom ${map.cameraPosition.zoom}, Haltestelle bei $at in ${view.width}x${view.height}, Quelle ${stops.map { it.properties() }}"
+            )
+        }
+        return where.get()
     }
 
     /** Yellow pixels of a stop sign in the pin's head over the stop, and in the lower half of the stop's own H below the pin. */

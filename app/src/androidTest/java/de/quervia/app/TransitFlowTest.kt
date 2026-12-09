@@ -460,7 +460,10 @@ class TransitFlowTest {
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("KVB Rad: an UN Campus Nord ausleihen, an Bonn UN Campus zurückgeben")
-            compose.onNodeWithText("Leihrad 6 Min. ·\u00A01,9 km zur Station Bonn UN Campus", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText(
+                "Leihrad 6 Min. ·\u00A01,9 km zur Station Bonn UN Campus",
+                useUnmergedTree = true
+            ).performScrollTo().assertIsDisplayed()
             // Across, the band of the trip is low and the link may lie below its edge.
             compose.onNodeWithTag("rentalLink", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             // The own bicycle stays at the stop; a rental one is returned, so nothing says to leave it there.
@@ -570,13 +573,13 @@ class TransitFlowTest {
         try {
             chooseEndpointsAndSwitchToTransit()
             compose.onNodeWithTag("connection").assertTextContains("ICE 512", substring = true)
-            compose.onNodeWithTag("regionalOnly").assertIsNotSelected().assertTextEquals("Nur Nahverkehr")
+            assertRegionalOnly(on = false)
             compose.onNodeWithTag("regionalOnlyNote").assertDoesNotExist()
             compose.waitUntil(5_000) { asked.size == 2 }
-            compose.onNodeWithTag("regionalOnly").performClick()
+            regionalOnly().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("RB 26", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("ICE 512", substring = true).assertDoesNotExist()
-            compose.onNodeWithTag("regionalOnly").assertIsSelected()
+            assertRegionalOnly(on = true)
             compose.onNodeWithTag(
                 "regionalOnlyNote"
             ).assertTextEquals("Ohne Fernverkehr wie ICE, EC, FlixTrain und Nachtzüge – für das Deutschlandticket.")
@@ -587,7 +590,7 @@ class TransitFlowTest {
             asked.clear()
             scenario = ActivityScenario.launch(MainActivity::class.java)
             chooseEndpointsAndSwitchToTransit()
-            compose.onNodeWithTag("regionalOnly").assertIsSelected()
+            assertRegionalOnly(on = true)
             compose.onNodeWithTag("connection").assertTextContains("RB 26", substring = true)
             assertEquals("transit" to true, asked.first())
         } finally {
@@ -615,11 +618,36 @@ class TransitFlowTest {
         }
     }
 
+    /**
+     * "Nur Nahverkehr": a chip beside the time, or with large type in the column an entry of the header's "⋮", which this
+     * opens.
+     */
+    private fun regionalOnly(): SemanticsNodeInteraction {
+        if (compose.onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("headerMore").performClick()
+        return compose.onNodeWithTag("regionalOnly")
+    }
+
+    /** The chip is selected; the entry in "⋮" is a switch, and the menu is closed again after reading it. */
+    private fun assertRegionalOnly(on: Boolean) {
+        val inMenu = compose.onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()
+        val node = regionalOnly().assertIsDisplayed().assertTextEquals("Nur Nahverkehr")
+        if (inMenu) {
+            if (on) node.assertIsOn() else node.assertIsOff()
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithTag("regionalOnly").assertDoesNotExist()
+        } else if (on) {
+            node.assertIsSelected()
+        } else {
+            node.assertIsNotSelected()
+        }
+    }
+
+    // Across with large type the dialog is higher than the screen and its content scrolls: each choice is scrolled to first.
     private fun chooseTime(kind: String, day: String?) {
         compose.transitTimeInView().performClick()
         compose.onNodeWithTag("timeDialog").assertExists()
-        compose.onNodeWithTag(kind).performClick()
-        day?.let { compose.onNodeWithTag(it).performClick() }
+        compose.onNodeWithTag(kind).performScrollTo().performClick()
+        day?.let { compose.onNodeWithTag(it).performScrollTo().performClick() }
         compose.onNodeWithTag("confirmTime").performClick()
     }
 
@@ -1079,7 +1107,16 @@ class TransitFlowTest {
     private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
         var parent = node.fetchSemanticsNode().parent
         while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-        return if (parent != null) node.performScrollTo() else node
+        val scroller = parent ?: return node
+        node.performScrollTo()
+        // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
+        val fade = 16 * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val under = node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade)
+        if (under > 0) {
+            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, under) }
+            compose.waitForIdle()
+        }
+        return node
     }
 
     /** Waits until the map draws [rings] stops where rides are boarded or left and [transfers] transfer capsules or rings. */
@@ -1199,8 +1236,8 @@ class TransitFlowTest {
             chooseEndpointsAndSwitchToTransit()
             val before = requests.size
             compose.transitTimeInView().performClick()
-            compose.onNodeWithTag("timeArrive").performClick()
-            compose.onNodeWithTag("dayTomorrow").performClick()
+            compose.onNodeWithTag("timeArrive").performScrollTo().performClick()
+            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
             val hour = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))[0]
             hour.performTextReplacement("09")
 
@@ -1234,7 +1271,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("timeError").assertTextContains("Sommerzeit nicht", substring = true)
             compose.onNodeWithTag("timeDialog").assertExists()
             assertEquals(before, requests.size)
-            compose.onNodeWithTag("dayToday").performClick()
+            compose.onNodeWithTag("dayToday").performScrollTo().performClick()
             compose.onNodeWithTag("timeError").assertDoesNotExist()
             compose.onNodeWithTag("confirmTime").performClick()
             compose.onNodeWithTag("timeDialog").assertDoesNotExist()

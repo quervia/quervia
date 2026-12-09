@@ -113,9 +113,6 @@ internal const val NBSP = '\u00A0'
 /** "Gleis 1" that never breaks within. */
 internal fun platformLabel(platform: String) = "Gleis$NBSP$platform"
 
-/** [delayLabel] with the number held to "Min.": "5 Min. später" breaks, if at all, only before "später". */
-internal fun laterText(seconds: Long): String? = delayLabel(seconds)?.replaceFirst(' ', NBSP)
-
 /**
  * The delay at the destination shown as its own row with "Neu berechnen", in seconds behind the timetable: that of the last
  * ride, as the live data and the way along its line know it. Null while it is less than [DELAY_ROW_SECONDS], or nothing live is known.
@@ -344,7 +341,7 @@ internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
     GuidanceRow(Modifier.inViewWhenPlaced(Unit)) {
         // Only foreseen: on the surface, a step below a problem that is certain.
         Text(
-            "Ankunft ${laterText(seconds).orEmpty()}",
+            "Ankunft ${delayLabel(seconds).orEmpty()}",
             style = Quervia.type.body,
             fontWeight = FontWeight.SemiBold,
             color = colors.warn,

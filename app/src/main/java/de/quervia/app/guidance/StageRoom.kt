@@ -8,9 +8,11 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import de.quervia.app.transit.ON_TIME
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.goneState
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
@@ -107,7 +109,7 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
     val gone = stage.leg == transit.goneRide()
     val delay = transit.times.getOrNull(stage.leg)?.departureDelay
     val planned = stage.departure.minusSeconds(delay ?: 0L)
-    val instead = delay?.let(::laterText)?.let { " statt ${clock(planned)}" }.orEmpty()
+    val instead = delay?.let(::delayLabel)?.let { " statt ${clock(planned)}" }.orEmpty()
     DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
     if (!gone) holdNotice(connection, transit.times, stage.leg)?.let { HoldRow(it) }
 }
@@ -153,9 +155,9 @@ private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: St
         }
         Text(text, style = Quervia.type.body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         delay?.let {
-            val late = laterText(it)
+            val late = delayLabel(it)
             Text(
-                late ?: "pünktlich",
+                late ?: ON_TIME,
                 style = Quervia.type.bodySmall,
                 fontWeight = FontWeight.Bold,
                 color = if (late != null) colors.warn else colors.live,

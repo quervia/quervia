@@ -810,23 +810,23 @@ class TransitFlowTest {
             compose.onNodeWithTag("scheduleNotice").assertTextContains("Mit Live-Daten", substring = true)
             val card = compose.onNodeWithTag("connection")
             // The right column names the largest delay, read out with what it covers.
-            compose.onNodeWithTag("punctuality", useUnmergedTree = true).assertTextEquals("4 Min. später")
+            compose.onNodeWithTag("punctuality", useUnmergedTree = true).assertTextEquals("4\u00A0Min. später")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("Live: bis 4 Min. später (nicht für alle Fahrten)")
+                        listOf("Live: bis 4\u00A0Min. später (nicht für alle Fahrten)")
                     )
                 )
             card.performScrollTo().performClick()
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
-            times[0].assertTextEquals("08:10 08:14 ab Bonn UN Campus · Gleis 1 · 4 Min. später")
+            times[0].assertTextEquals("08:10 08:14 ab Bonn UN Campus · Gleis 1 · 4\u00A0Min. später")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("08:14 ab Bonn UN Campus · Gleis 1, 4 Min. später, laut Fahrplan 08:10")
+                        listOf("08:14 ab Bonn UN Campus · Gleis 1, 4\u00A0Min. später, laut Fahrplan 08:10")
                     )
                 )
-            times[1].assertTextEquals("08:40 08:43 an Köln Hbf · 3 Min. später")
+            times[1].assertTextEquals("08:40 08:43 an Köln Hbf · 3\u00A0Min. später")
             times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) · Gleis 1 · ohne Live-Daten")
             // One minute left besides the walk: the transfer is tight and says why, with the sign, in the transfer colour.
             compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg knapp: 6 Min. für 5 Min. Fußweg")
@@ -837,7 +837,7 @@ class TransitFlowTest {
                     )
                 )
             assertEquals(listOf("1\u00A0Umstieg, knapp"), textsIn("tripTight"))
-            assertEquals("4 Min. später", textsIn("tripSummary").last())
+            assertEquals("4\u00A0Min. später", textsIn("tripSummary").last())
         } finally {
             scenario.close()
         }

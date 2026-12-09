@@ -368,7 +368,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
     val status: Pair<String, SpanStyle>? = when {
         cancelled -> "fällt aus" to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
         late != null -> late.first to SpanStyle(color = colors.warn, fontWeight = FontWeight.Bold)
-        delay != null -> "pünktlich" to SpanStyle(color = colors.live)
+        delay != null -> ON_TIME to SpanStyle(color = colors.live)
         unknown -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null
     }
@@ -407,8 +407,8 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
-                // "· 4 Min. später" never breaks within, so neither a lone dot nor half of it ends a line; the stop's name wraps instead.
-                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$NBSP·$NBSP${text.replace(' ', NBSP)}") } }
+                // The dot never stands alone at a line's end or start.
+                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$NBSP·$NBSP$text") } }
             },
             style = StopStyle,
             color = colors.text

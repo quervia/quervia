@@ -58,7 +58,7 @@ internal data class LiveColumn(val labels: List<String>)
 
 /** Null while no connection has live data, so the bands take the whole width. */
 internal fun liveColumnOf(connections: List<TransitConnection>): LiveColumn? =
-    connections.mapNotNull { it.punctuality()?.text }.takeIf { it.isNotEmpty() }?.let { LiveColumn(listOf("pünktlich") + it) }
+    connections.mapNotNull { it.punctuality()?.text }.takeIf { it.isNotEmpty() }?.let { LiveColumn((listOf(ON_TIME) + it).distinct()) }
 
 /**
  * The column's width: its widest label in the row's own type, so "12 Min. später" or "120 Min. später" stays whole and the

@@ -23,6 +23,7 @@ import de.quervia.app.transit.TIGHT_TRANSFER_SECONDS
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.ownState
 import de.quervia.app.transit.tightTransfer
 import de.quervia.app.ui.Glyphs
@@ -52,7 +53,7 @@ internal data class DepartureStrip(
 internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, from: Instant, walkSeconds: Long): DepartureStrip {
     val departure = times?.departure ?: ride.departure
     val delay = times?.departureDelay ?: 0L
-    val later = laterText(delay)
+    val later = delayLabel(delay)
     val planned = departure.minusSeconds(delay)
     val platform = ride.from?.platform?.let(::platformLabel)
     val where = listOfNotNull(ride.from?.name?.let { "ab $it" }, platform).joinToString(", ")

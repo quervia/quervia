@@ -211,7 +211,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
 
     @Test fun `a row says how punctual it runs, how it is travelled and which connection the live times endanger`() {
         assertNull(withTransfer.punctuality())
-        assertEquals(Punctuality("2 Min. später", late = true), delayed.punctuality())
+        assertEquals(Punctuality("2\u00A0Min. später", late = true), delayed.punctuality())
         assertEquals(Punctuality("pünktlich", late = false), onTime.punctuality())
         val cancelled = onTime.copy(legs = onTime.legs.mapIndexed { index, leg -> if (index == 3) leg.copy(cancelled = true) else leg })
         assertNull(cancelled.punctuality())
@@ -312,13 +312,13 @@ internal class PlannerLabelsTest : PlannerTestBase() {
     }
 
     @Test fun `live delays are rounded to minutes in words and the card names the largest one`() {
-        assertEquals("4 Min. später", delayLabel(240))
-        assertEquals("5 Min. später", delayLabel(270))
-        assertEquals("1 Min. früher", delayLabel(-60))
+        assertEquals("4\u00A0Min. später", delayLabel(240))
+        assertEquals("5\u00A0Min. später", delayLabel(270))
+        assertEquals("1\u00A0Min. früher", delayLabel(-60))
         assertNull(delayLabel(29))
         assertNull(delayLabel(-29))
         assertNull(withTransfer.liveSummary())
-        assertEquals("Live: bis 2 Min. später", delayed.liveSummary())
+        assertEquals("Live: bis 2\u00A0Min. später", delayed.liveSummary())
         assertEquals("Live: pünktlich (nicht für alle Fahrten)", onTime.liveSummary())
         assertTrue(onTime.legs[1].live)
         assertFalse(onTime.legs[3].live)
@@ -383,7 +383,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertNull(liveColumnOf(listOf(withTransfer)))
         val veryLate = withTransfer.copy(legs = withTransfer.legs.map { if (it.walking) it else it.copy(arrivalDelay = 7200) }, live = true)
         assertEquals(
-            LiveColumn(listOf("pünktlich", "2 Min. später", "120 Min. später")),
+            LiveColumn(listOf("pünktlich", "2\u00A0Min. später", "120\u00A0Min. später")),
             liveColumnOf(listOf(withTransfer, delayed, veryLate))
         )
     }

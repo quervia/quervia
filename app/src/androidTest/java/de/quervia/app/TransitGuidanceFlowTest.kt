@@ -15,6 +15,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -51,6 +53,7 @@ import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.modeColor
+import de.quervia.app.ui.Palette
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -601,6 +604,29 @@ class TransitGuidanceFlowTest {
         )
     }
 
+    /** Fails where [tag] is cut by the bottom of the message below the head, which then scrolls within itself. */
+    private fun assertWholeInMessage(tag: String) {
+        val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode().boundsInRoot
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        val bottom = node.positionInRoot.y + node.size.height
+        assertTrue("$tag endet bei $bottom, Meldung bei ${message.bottom}", bottom <= message.bottom + 1)
+    }
+
+    /** Across, scrolling with the head, the course is cut where the scrolling column begins: below the status bar, never under it. */
+    private fun assertTheCourseClippedBelowTheStatusBar(scenario: ActivityScenario<MainActivity>) {
+        val statusBar = statusBarHeight(scenario)
+        val rows = compose.onNodeWithTag("guidanceRows").fetchSemanticsNode().positionInRoot.y
+        assertTrue("Spalte scrollt ab $rows, Statusleiste bis $statusBar", rows >= statusBar - 1)
+    }
+
+    private fun statusBarHeight(scenario: ActivityScenario<MainActivity>): Int {
+        var top = 0
+        scenario.onActivity {
+            top = ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(WindowInsetsCompat.Type.statusBars()).top
+        }
+        return top
+    }
+
     /** Waits until [tag] lies whole in view, e.g. once scrolled there, and fails with what is cut off where it does not. */
     private fun assertWholeInView(tag: String, index: Int = 0) {
         runCatching { compose.waitUntil(3_000) { cutOff(tag, index) == null } }
@@ -662,6 +688,15 @@ class TransitGuidanceFlowTest {
         }
     }
 
+    /** Across, the departure strip stands whole above the foot, its delay included: the band in the foot gives way for it. */
+    private fun assertTheDelayStandsAboveTheFoot() {
+        compose.waitForIdle()
+        val later = compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val foot = compose.onNodeWithTag("guidanceFoot").getUnclippedBoundsInRoot()
+        assertTrue("„später“ $later, Fuß $foot", later.bottom <= foot.top)
+        cutShort("departurePunctuality")?.let { fail("Verspätung gekürzt: $it") }
+    }
+
     /** At twice the font size the open course leaves the current step in view, and the time of arrival stays on one line. */
     @Test fun atTwiceTheFontSizeTheCourseLeavesTheStepAndTheArrivalReadable() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
@@ -672,16 +707,31 @@ class TransitGuidanceFlowTest {
                 compose.waitUntil(5_000) { asked.isNotEmpty() }
                 fixes.trySend(LocationOutcome.Fix(home, 8f, false))
                 waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+                if (across()) assertTheDelayStandsAboveTheFoot()
                 compose.onNodeWithTag("showTimeline").inColumn().performClick()
                 compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
+                if (across()) assertTheCourseClippedBelowTheStatusBar(scenario)
                 assertTrue(
                     compose.onNodeWithTag(
                         "maneuver"
                     ).getUnclippedBoundsInRoot().bottom <= compose.onNodeWithTag("timelineSheet").getUnclippedBoundsInRoot().top
                 )
                 assertEquals(1, lineCount("navigationArrival"))
-                listOf("showTimeline", "muteNavigation", "stopNavigation").forEach {
-                    compose.onNodeWithTag(it).inColumn().assertIsDisplayed()
+                cutShort("navigationArrival")?.let { fail("Ankunft gekürzt: $it") }
+                compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
+                // Where the controls' words leave no room for the time, the signs stay and the word names the control.
+                mapOf("showTimeline" to "Schritte", "muteNavigation" to "Ton", "stopNavigation" to "Beenden").forEach { (tag, word) ->
+                    compose.onNodeWithTag(tag).inColumn().assertIsDisplayed()
+                    val node = compose.onNodeWithTag(tag).fetchSemanticsNode().config
+                    assertTrue(
+                        "$tag: $node",
+                        (
+                            node.getOrNull(
+                                SemanticsProperties.ContentDescription
+                            ).orEmpty() + node.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+                            )
+                            .any { it.startsWith(word) }
+                    )
                 }
                 // The search by hand stands at the top of the open steps, and the course below it keeps a height of its own.
                 compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
@@ -825,6 +875,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
             compose.onNodeWithTag("replanOption").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
+            assertEdgedButtonLooks("otherOffers", enabled = true, paletteOf(scenario))
 
             compose.onNodeWithTag("otherOffers").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().isNotEmpty() }
@@ -1064,7 +1115,10 @@ class TransitGuidanceFlowTest {
             assertEquals(end, searches.last())
             compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
             compose.onNodeWithTag("dismissReplan").assertTextEquals("Alte behalten")
+            if (across()) assertWholeInMessage("dismissReplan")
             compose.onNodeWithTag("otherOffers").assertIsNotEnabled()
+            // With no others it also looks like it cannot be pressed: a faint edge and no label in the ink of one that can.
+            assertEdgedButtonLooks("otherOffers", enabled = false, paletteOf(scenario))
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
             // The tram 12 stays ahead; the guidance counts its stops on.
@@ -1339,6 +1393,21 @@ class TransitGuidanceFlowTest {
     /** The colour of the head beside its text, at its right edge halfway down. */
     private fun headColour(): Int = compose.onNodeWithTag("maneuver").captureToImage().asAndroidBitmap().let {
         it.getPixel(it.width - 3, it.height / 2)
+    }
+
+    /**
+     * The button [tag] with an edge is drawn as one that can be pressed (edge `control`, label in `text`) or as one that cannot
+     * (edge `line`, no pixel in `text`). The edge is read at its left end halfway down, where the round end stands upright.
+     */
+    private fun assertEdgedButtonLooks(tag: String, enabled: Boolean, palette: Palette) {
+        val image = compose.onNodeWithTag(tag).inColumn().captureToImage().asAndroidBitmap()
+        val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
+        val rim = image.getPixel((.5f * density).toInt(), image.height / 2)
+        val edge = if (enabled) palette.control else palette.line
+        assertTrue("$tag: Rand ${Integer.toHexString(rim)}", sameColour(rim, edge.toArgb()))
+        val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
+        val ink = palette.text.toArgb()
+        assertEquals("$tag: Beschriftung in Schriftfarbe", enabled, pixels.any { sameColour(it, ink) })
     }
 
     private fun sameColour(a: Int, b: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 0xff) - (b shr it and 0xff)) <= 3 }

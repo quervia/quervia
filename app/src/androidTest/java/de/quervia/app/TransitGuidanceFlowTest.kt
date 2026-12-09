@@ -29,6 +29,7 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.guidance.Announcement
 import de.quervia.app.guidance.Guidance
 import de.quervia.app.guidance.Haptic
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
@@ -417,6 +418,12 @@ class TransitGuidanceFlowTest {
             }
     }
 
+    private fun fontScaleOf(scenario: ActivityScenario<MainActivity>): Float {
+        var scale = 1f
+        scenario.onActivity { scale = it.resources.configuration.fontScale }
+        return scale
+    }
+
     /** Across, the guidance stands as a column beside the map. */
     private fun across() = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().isNotEmpty()
 
@@ -506,7 +513,10 @@ class TransitGuidanceFlowTest {
                 val band = if (across()) "stopColumn" else "nextStops"
                 compose.onNodeWithTag("${band}Exit", useUnmergedTree = true).assertTextEquals("Ebertplatz")
                 cutShort("${band}Exit")?.let { fail("Ausstieg gekürzt: $it") }
+                // In the order they stand: the row holding the vehicle is drawn over its neighbours, which also moves it last among them.
+                val down = across()
                 val between = compose.onAllNodesWithTag("${band}Stop", useUnmergedTree = true).fetchSemanticsNodes()
+                    .sortedBy { if (down) it.positionInRoot.y else it.positionInRoot.x }
                 assertEquals("Gottesweg", between.first().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString())
                 cutShort(between.first())?.let { fail("Nächster Halt gekürzt: $it") }
                 // The passed stop is either gone or whole, never "Zollstockgü…".
@@ -557,8 +567,9 @@ class TransitGuidanceFlowTest {
                 listOf("showTimeline", "muteNavigation", "stopNavigation").forEach {
                     compose.onNodeWithTag(it).inColumn().assertIsDisplayed()
                 }
-                // The search by hand stands at the top of the open steps.
+                // The search by hand stands at the top of the open steps, and the course below it keeps a height of its own.
                 compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
+                compose.onNodeWithTag("timeline").inColumn().assertIsDisplayed()
             } finally {
                 scenario.close()
             }
@@ -609,7 +620,11 @@ class TransitGuidanceFlowTest {
             waitForText("maneuverDistance", "fällt aus")
             waitForHead(palette.banner.toArgb(), "beim Ausfall")
             lineNumberIn("maneuver", "12").assertIsDisplayed()
-            compose.onNodeWithTag("maneuverText").assertTextContains("Stadtbahn 12 · 08:0", substring = true)
+            // Across at a large font the second line drops the line's name, which the pill above gives.
+            val large = fontScaleOf(scenario) >= LARGE_FONT
+            compose.onNodeWithTag(
+                "maneuverText"
+            ).assertTextContains(if (across() && large) "08:0" else "Stadtbahn 12 · 08:0", substring = true)
                 .assertTextContains("ab Zollstockgürtel", substring = true)
             // Searched again from the own position, and said in one go: the break, then the offer.
             assertEquals(home, searches.last())
@@ -622,8 +637,16 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("offerWhere").assertTextContains("ab Zollstockgürtel, Gleis", substring = true)
             compose.onNodeWithTag("dismissReplan").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assertTextEquals("Andere")
-            // Until it is taken the arrival is the offered one, named as such.
-            compose.onNodeWithTag("navigationRemaining").assertTextContains("mit Linie 16 · statt 08:2", substring = true)
+            // Until it is taken the arrival is the offered one, named as such; across and at large fonts without what it replaces.
+            compose.onNodeWithTag("navigationRemaining").let {
+                if (across() || large) {
+                    it.assertTextEquals(
+                        "mit Linie 16"
+                    )
+                } else {
+                    it.assertTextContains("mit Linie 16 · statt 08:2", substring = true)
+                }
+            }
             // The boarding stop lies in view: no chip at the map's edge.
             compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
             assertEquals(

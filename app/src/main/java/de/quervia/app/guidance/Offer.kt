@@ -107,7 +107,7 @@ internal fun offerView(
     val parts = OfferParts(connection, base, rider)
     val ride = parts.ride
     return OfferView(
-        label = (if (base.cancelled) "Stattdessen" else "Neu:") + if (parts.nothingSooner) " · nichts fährt früher" else "",
+        label = (if (base.cancelled) "Stattdessen" else "Neu:") + if (parts.nothingSooner) "${DOT}nichts fährt früher" else "",
         ride = ride,
         countdown = ride?.let { if (parts.far) "um ${clock(it.departure)}" else parts.strip?.countdown },
         tight = parts.strip?.tight?.takeIf { !parts.far },

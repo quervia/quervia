@@ -12,6 +12,7 @@ import de.quervia.app.transit.BandPiece
 import de.quervia.app.transit.LiveColumn
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Punctuality
+import de.quervia.app.transit.SEP
 import de.quervia.app.transit.TimeKind
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitStop
@@ -306,8 +307,8 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals("18", withTransfer.legs[3].lineLabel)
         assertEquals("Rhein-Express", leg("RAIL", null, null, at(8, 0)..at(9, 0)).copy(lineName = "Rhein-Express").lineLabel)
         assertEquals("Zug", noName.legs[0].lineLabel)
-        assertEquals("Bonn UN Campus · Gleis 1", unCampus.label("RAIL"))
-        assertEquals("Bonn ZOB · Steig C3", TransitStop("Bonn ZOB", "C3").label("BUS"))
+        assertEquals("Bonn UN Campus${SEP}Gleis 1", unCampus.label("RAIL"))
+        assertEquals("Bonn ZOB${SEP}Steig C3", TransitStop("Bonn ZOB", "C3").label("BUS"))
         assertEquals("Köln Hbf (Gleis 9)", TransitStop("Köln Hbf (Gleis 9)", "9").label("RAIL"))
     }
 

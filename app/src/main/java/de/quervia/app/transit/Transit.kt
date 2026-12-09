@@ -429,11 +429,17 @@ internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant)
     }
 }
 
+/**
+ * The separator in a row of facts: a line may break before the dot, never after it, so "· 10:27" stays together and no line
+ * ends with "·".
+ */
+internal const val SEP = " ·\u00A0"
+
 /** Stop with its platform, unless the feed already put the platform into the stop name. */
 internal fun TransitStop.label(mode: String): String {
     val platform = platform ?: return name
     if (name.contains("($platform)") || name.contains("Gleis $platform") || name.contains("Steig $platform")) return name
-    return "$name · ${if (mode == "BUS" || mode == "COACH") "Steig" else "Gleis"} $platform"
+    return "$name$SEP${if (mode == "BUS" || mode == "COACH") "Steig" else "Gleis"} $platform"
 }
 
 internal fun departureNow(): ZonedDateTime = ZonedDateTime.now(PlanningZone)

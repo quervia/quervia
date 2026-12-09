@@ -1,5 +1,6 @@
 package de.quervia.app.place
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -7,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,20 +64,30 @@ internal fun departuresTicking(stop: MapPoint, load: () -> Unit, clock: () -> In
     return now
 }
 
-/** The stop's lines as neutral pills in one row that wraps: line colour is for the trip one takes. */
+/**
+ * The stop's lines as neutral pills in one row: line colour is for the trip one takes. The row wraps where it may ([wrap]); in the
+ * short column across it scrolls sideways, so the departures keep their room.
+ */
 @Composable
-internal fun StopLines(board: StopBoard) {
+internal fun StopLines(board: StopBoard, wrap: Boolean = true) {
     val lines = when (board) {
         is StopBoard.Shown -> board.departures.lines
         is StopBoard.Failed -> board.lines
         StopBoard.Loading -> emptyList()
     }
     if (lines.isEmpty()) return
-    FlowRow(
-        Modifier.padding(top = 10.dp).testTag("stopLines"),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) { lines.forEach { NeutralPill(it, LineState.NEUTRAL) } }
+    if (wrap) {
+        FlowRow(
+            Modifier.padding(top = 10.dp).testTag("stopLines"),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) { lines.forEach { NeutralPill(it, LineState.NEUTRAL) } }
+    } else {
+        Row(
+            Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()).testTag("stopLines"),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) { lines.forEach { NeutralPill(it, LineState.NEUTRAL) } }
+    }
 }
 
 /**
@@ -120,18 +132,20 @@ internal fun StopDepartureRows(board: StopBoard, now: Instant, retry: () -> Unit
 @Composable
 private fun DepartureRow(departure: Departure, now: Instant) {
     val colors = Quervia.colors
+    // A long direction wraps to a second line instead of being cut; line and minutes stay on the first.
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("departureRow").semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp).testTag("departureRow")
+            .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         NeutralPill(departure.line, if (departure.cancelled) LineState.CANCELLED else LineState.NEUTRAL)
         Text(
             departure.headsign.orEmpty(),
             style = Quervia.type.body,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.weight(1f).testTag("departureHeadsign")
         )
         Text(
             if (departure.cancelled) "fällt aus" else untilLabel(departure.time, now),

@@ -86,24 +86,24 @@ class TransitGuidanceHeadTest {
 
         val waiting = guide.update(fix(a), at(17, 1))
         assertEquals(
-            GuidanceHead("in\u00A02\u00A0Min.", "Richtung Merkenich · Gleis\u00A01", tram12),
+            GuidanceHead("in\u00A02\u00A0Min.", "Richtung Merkenich${DOT}Gleis\u00A01", tram12),
             waiting.head(null, at(17, 1), "Slabystr.")
         )
-        assertEquals(GuidanceHead("jetzt", "Richtung Merkenich · Gleis\u00A01", tram12), waiting.head(null, at(17, 2, 30), "Slabystr."))
+        assertEquals(GuidanceHead("jetzt", "Richtung Merkenich${DOT}Gleis\u00A01", tram12), waiting.head(null, at(17, 2, 30), "Slabystr."))
 
         val riding = guide.update(null, at(17, 4))
-        assertEquals(GuidanceHead("Noch 4 Halte", "Aussteigen: Ebertplatz · 17:22", tram12), riding.head(null, at(17, 4), "Slabystr."))
+        assertEquals(GuidanceHead("Noch 4 Halte", "Aussteigen: Ebertplatz${DOT}17:22", tram12), riding.head(null, at(17, 4), "Slabystr."))
         assertEquals(
             GuidanceHead(
                 "Gleich aussteigen",
-                "Nächster Halt: Ebertplatz · 17:22",
+                "Nächster Halt: Ebertplatz${DOT}17:22",
                 tram12,
                 spoken = "Nächster Halt Ebertplatz, dort aussteigen"
             ),
             guide.update(null, at(17, 16)).head(null, at(17, 16), "Slabystr.")
         )
         assertEquals(
-            GuidanceHead("Jetzt aussteigen", "Ebertplatz · 17:22", tram12),
+            GuidanceHead("Jetzt aussteigen", "Ebertplatz${DOT}17:22", tram12),
             guide.update(null, at(17, 21, 30)).head(null, at(17, 21, 30), "Slabystr.")
         )
 

@@ -106,15 +106,19 @@ private fun FootRow(guidance: GuidanceScreen) {
         Modifier.fillMaxWidth().onSizeChanged { guidance.layout.controls = it.height }
             .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar)
     ) {
-        // Measured as text, not as a composed copy of the controls, which tests and TalkBack would find a second time.
-        val words = with(density) {
-            val time = (foot.arrivalText?.let { listOf(it to headline) } ?: listOf("Ankunft", "offen").map { it to open })
-                .maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }.toDp()
-            val worded = listOf(foot.finish, "Ton", "Schritte").sumOf { word ->
-                val wordWidth = measurer.measure(word, note, maxLines = 1).size.width.toDp()
-                maxOf(CONTROL_WORDED, maxOf(CONTROL_SIGN, wordWidth) + CONTROL_PADDING * 2).value.toDouble()
+        // Measured as text, not as a composed copy of the controls, which tests and TalkBack would find a second time. Measured
+        // for the widest time and word the foot can show, so the controls do not move when the minute or the state changes.
+        val room = constraints.maxWidth
+        val words = remember(measurer, density, room, headline, open, note) {
+            with(density) {
+                val times = ('0'..'9').map { "$it$it:$it$it" to headline } + listOf("Ankunft", "offen").map { it to open }
+                val time = times.maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }
+                val worded = listOf(listOf(FINISH, DONE), listOf("Ton"), listOf("Schritte")).sumOf { choices ->
+                    val word = choices.maxOf { measurer.measure(it, note, maxLines = 1).size.width }
+                    maxOf(CONTROL_WORDED.roundToPx(), maxOf(CONTROL_SIGN.roundToPx(), word) + CONTROL_PADDING.roundToPx() * 2)
+                }
+                time + worded <= room
             }
-            time.value + worded <= maxWidth.value
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {

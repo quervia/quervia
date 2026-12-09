@@ -62,7 +62,7 @@ internal fun offeredFoot(offered: OfferedArrival, arrived: Boolean): GuidanceFoo
         remainingShort = phrase,
         replan = !arrived,
         replanEnabled = true,
-        finish = if (arrived) "Fertig" else "Beenden",
+        finish = if (arrived) DONE else FINISH,
         offered = true
     )
 }

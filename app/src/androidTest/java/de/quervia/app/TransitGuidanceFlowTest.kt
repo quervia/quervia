@@ -357,6 +357,66 @@ class TransitGuidanceFlowTest {
         }
     }
 
+    /**
+     * In the tram 12, a quarter of an hour late, the transfer to the 16 at Ebertplatz is lost. The new search finds the 12 itself
+     * going on to Zoo/Flora and the 18 from there: the offer names the 18 as the ride to catch and says to stay in the 12, the
+     * band holds the 12 once, and the announcement says so too.
+     */
+    @Test fun anOfferGoingOnInTheTramTheRiderSitsInNamesTheRideToCatch() {
+        fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
+        val zooStop = TransitStop("Zoo/Flora", null, "nv:z")
+        val zooPoint = MapPoint(50.9530, 6.9620)
+        planned = { withTransfer() }
+        delays = mapOf("nv:t1" to 60L)
+        arrivalDelays = mapOf("nv:t1" to 900L)
+        replacement = TransitConnection(
+            i(8, 37),
+            i(8, 55),
+            listOf(
+                // The same trip, as the planner gives it with what it knows live: 15 minutes late.
+                TransitLeg(
+                    "TRAM", "12", null, null, "Merkenich", alight, zooStop, i(8, 37), i(8, 40), 800.0, listOf(end, zooPoint),
+                    departureDelay = 900L, arrivalDelay = 900L, trip = "nv:t1", serviceDate = "2026-11-18"
+                ),
+                TransitLeg(
+                    "TRAM", "18", null, null, "Thielenbruch", zooStop, TransitStop("Slabystr.", null, "nv:s"), i(8, 44), i(8, 50),
+                    1_500.0, listOf(zooPoint, MapPoint(50.9600, 6.9850)), trip = "nv:t18", serviceDate = "2026-11-18"
+                ),
+                TransitLeg(
+                    "WALK", null, null, null, null, TransitStop("Slabystr.", null, "nv:s"), null, i(8, 50), i(8, 55), 300.0,
+                    listOf(MapPoint(50.9600, 6.9850), MapPoint(50.9513, 6.9597))
+                )
+            )
+        )
+        val scenario = startGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            waitForText("maneuverText", "Richtung Merkenich")
+            // In the tram: the lost transfer is only foreseen, and the offer found on the way already names the ride to catch.
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals("Bleib in der 12 bis Zoo/Flora.")
+            lineNumberIn("offerDeparture", "18").assertIsDisplayed()
+            compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 18 nehmen")
+
+            // The 16 has left: the transfer is lost for sure, and the guidance goes on in the 12 as one ride.
+            now = at(8, 35)
+            fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
+            waitForText("maneuverDistance", "schaffst du nicht")
+            compose.waitUntil(5_000) {
+                application.navigation.state.value?.connection?.rides?.map { it.line } == listOf("12", "18")
+            }
+            compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals("Bleib in der 12 bis Zoo/Flora.")
+            compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 18 nehmen")
+            compose.onAllNodes(hasTestTag("takeOffer") and hasText("12", substring = true)).assertCountEquals(0)
+            assertTrue(said.joinToString { it.text }, said.any { "Bleib in der 12 bis Zoo/Flora, dann Linie 18 in" in it.text })
+        } finally {
+            scenario.close()
+        }
+    }
+
     private fun marker() = compose.onNodeWithTag("hereMarker", useUnmergedTree = true)
     private fun markerSays(text: String) = compose.waitUntil(5_000) {
         compose.onAllNodes(

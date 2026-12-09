@@ -5,6 +5,7 @@ import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR
 import de.quervia.app.data.MapPoint
+import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
 import de.quervia.app.transit.TransitConnection
@@ -116,7 +117,12 @@ internal data class TransitProgress(
  * delay observed on the line or, before any, the one from the live data, so stops are counted even underground. Live states
  * from the own service move departures, arrivals and passed stops.
  */
-internal class TransitGuide private constructor(val connection: TransitConnection, firstTrack: RideTrack?, firstLive: TripStatus?) {
+internal class TransitGuide private constructor(
+    val connection: TransitConnection,
+    firstTrack: RideTrack?,
+    firstLive: TripStatus?,
+    private val unjoined: TransitLeg? = null
+) {
     constructor(connection: TransitConnection) : this(connection, null, null)
 
     private val legs = connection.legs
@@ -242,9 +248,15 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
      * known about it: its live state and the rider's way along its line. Null once the rider is past that ride.
      */
     fun continueWith(ride: Int, fresh: TransitConnection): TransitGuide? {
-        if (index != ride || legs[ride].onStreet) return null
-        val leg = legs[ride]
-        return TransitGuide(TransitConnection(leg.departure, fresh.arrival, listOf(leg) + fresh.legs, fresh.live), tracks[ride], live[ride])
+        val current = legs[ride].takeIf { index == ride && !it.onStreet } ?: return null
+        // A first ride joined with the next one's goes on from where it was joined: the other connections start there.
+        val leg = unjoined?.takeIf { ride == 0 } ?: current
+        val track = tracks[ride]?.let { if (leg === current) it else RideTrack(leg, it) }
+        // A new connection that stays in this very vehicle goes on with it as one ride, not as the same trip boarded twice.
+        val merged = fresh.legs.firstOrNull()?.takeIf { !it.onStreet && it.trip != null && it.trip == leg.trip }?.let(leg::through)
+        val rest = if (merged != null) listOf(merged) + fresh.legs.drop(1) else listOf(leg) + fresh.legs
+        val kept = track?.let { if (merged != null) RideTrack(merged, it) else it }
+        return TransitGuide(TransitConnection(leg.departure, fresh.arrival, rest, fresh.live), kept, live[ride], merged?.let { leg })
     }
 
     private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean {
@@ -539,4 +551,22 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
         }
         TransitStage.Arrived -> Announcement("Ziel erreicht.", Haptic.ARRIVE)
     }
+}
+
+/**
+ * This ride and its own trip on beyond where it was to end, [on], as one ride: the old stop to get off at becomes a stop passed.
+ * The times on from there are set back by the delay [on] already includes beyond this ride's, so live delays and the delay seen
+ * on the line count once over the whole ride.
+ */
+internal fun TransitLeg.through(on: TransitLeg): TransitLeg {
+    val end = points.lastOrNull()
+    val back = (on.arrivalDelay ?: on.departureDelay ?: 0L) - (arrivalDelay ?: 0L)
+    return copy(
+        to = on.to,
+        arrival = on.arrival.minusSeconds(back),
+        meters = meters + on.meters,
+        points = points + on.points.dropWhile { it == end },
+        stops = stops + listOfNotNull(end?.let { PassedStop(to?.name, it, arrival) }) +
+            on.stops.map { it.copy(arrival = it.arrival.minusSeconds(back)) }
+    )
 }

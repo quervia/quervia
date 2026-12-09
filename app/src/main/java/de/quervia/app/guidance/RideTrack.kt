@@ -90,6 +90,19 @@ internal class RideTrack(private val leg: TransitLeg) {
         if (!now.isBefore(leg.departure)) observe(now)
     }
 
+    /**
+     * The ride [shown] on a longer [leg] that starts with its line, as when the rider stays in the vehicle past the stop
+     * they meant to get off at: what the fixes have shown so far stays.
+     */
+    constructor(leg: TransitLeg, shown: RideTrack) : this(leg) {
+        traveled = shown.traveled
+        lastOnLine = shown.lastOnLine
+        delay = shown.delay
+        lastFix = shown.lastFix
+        awaySince = shown.awaySince
+        lastPoint = shown.lastPoint
+    }
+
     /** A precise fix on the line came in lately: the position decides, not the clock. */
     fun onLine(now: Instant) = lastOnLine?.let { Duration.between(it, now).seconds <= FRESH_SECONDS } == true
 

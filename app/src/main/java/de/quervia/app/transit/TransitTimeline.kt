@@ -407,8 +407,8 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
-                // The dot never begins a line and "4 Min. später" never breaks within; the line breaks after the dot or in the stop's name.
-                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$NBSP· ${text.replace(' ', NBSP)}") } }
+                // "· 4 Min. später" never breaks within, so neither a lone dot nor half of it ends a line; the stop's name wraps instead.
+                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$NBSP·$NBSP${text.replace(' ', NBSP)}") } }
             },
             style = StopStyle,
             color = colors.text

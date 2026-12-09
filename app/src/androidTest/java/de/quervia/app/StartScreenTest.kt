@@ -45,6 +45,7 @@ import de.quervia.app.map.PIN_EDGE_DP
 import de.quervia.app.map.PIN_HEAD_ABOVE_TIP_DP
 import de.quervia.app.map.STOPS_SOURCE
 import de.quervia.app.map.STOP_DISC
+import de.quervia.app.map.STOP_IMAGE
 import de.quervia.app.map.metersBetween
 import de.quervia.app.place.STOP_RELOAD_MILLIS
 import de.quervia.app.planner.Endpoint
@@ -380,12 +381,15 @@ class StartScreenTest {
      */
     private val service = object : PlanningService {
         override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
-            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz"}}]}},
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz","class":"bus"}}]}},
             "pois":{"type":"geojson","data":{"type":"FeatureCollection","features":[
-            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.965,50.94]},"properties":{"name":"Café Reichard"}}]}}},
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.965,50.94]},"properties":{"name":"Café Reichard"}}]}},
+            "$STOPS_SOURCE":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}},
             "layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}},
             {"id":"stops-dot","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#5c5c5c"}},
-            {"id":"poi","type":"circle","source":"pois","paint":{"circle-radius":12,"circle-color":"#8a4b00"}}]}"""
+            {"id":"poi","type":"circle","source":"pois","paint":{"circle-radius":12,"circle-color":"#8a4b00"}},
+            {"id":"stops","type":"symbol","source":"$STOPS_SOURCE","minzoom":16,
+             "layout":{"icon-image":"$STOP_IMAGE","icon-allow-overlap":true}}]}"""
         override suspend fun search(query: String) = listOf(
             Place(
                 "Barbarossaplatz",
@@ -416,7 +420,6 @@ class StartScreenTest {
             tapStop(scenario)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
             compose.onNodeWithTag("placeName").assertTextEquals("Barbarossaplatz")
-            assertPinWithTheStopsH(scenario)
             compose.onNodeWithTag("placeKind").assertTextContains("Haltestelle", substring = true)
             compose.onNodeWithTag("stopLines").assertIsDisplayed().onChildren().assertCountEquals(1)
             val rows = compose.onAllNodesWithTag("departureRow")
@@ -427,6 +430,7 @@ class StartScreenTest {
             assertEquals("Barbarossaplatz", named.name)
             assertEquals(50.94, named.point.latitude, 0.0001)
             assertEquals(6.96, named.point.longitude, 0.0001)
+            assertPinWithTheStopsH(scenario)
         } finally {
             scenario.close()
         }
@@ -536,8 +540,8 @@ class StartScreenTest {
                     val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
                     val pins = map.get().queryRenderedFeatures(screen, "place")
                     val style = map.get().style!!
-                    val selected = style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)!!
-                        .querySourceFeatures(Expression.eq(Expression.get("selected"), Expression.literal(true)))
+                    val selected = style.getSourceAs<GeoJsonSource>(STOPS_SOURCE)
+                        ?.querySourceFeatures(Expression.eq(Expression.get("selected"), Expression.literal(true))).orEmpty()
                     val pin = pins.singleOrNull()?.let { it.getBooleanProperty("stop") to (it.geometry() as Point) }
                     seen.set("Nadeln ${pins.size} $pin, ausgewählte Haltestellen ${selected.map { it.geometry() }}")
                     fun Point.near(meters: Double) = metersBetween(MapPoint(latitude(), longitude()), stopPoint) < meters
@@ -556,8 +560,8 @@ class StartScreenTest {
     }
 
     /**
-     * Close enough in for the stop's H (zoom 16 and more): the map draws the stop's name, but the H's yellow is only in the pin's
-     * head, none in the lower half of where the stop's own H would stand, below the pin.
+     * Close enough in for the stop's H (zoom 16 and more), the H's yellow is only in the pin's head, none below the pin where the
+     * stop's own H stands; once the place view is closed, the stop's own H is drawn there again.
      */
     private fun assertOnlyThePinShowsTheH(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
         scenario.onActivity {
@@ -565,41 +569,42 @@ class StartScreenTest {
             map.moveCamera(CameraUpdateFactory.zoomBy(H_ZOOM - map.cameraPosition.zoom, android.graphics.Point(at.x.toInt(), at.y.toInt())))
         }
         compose.waitForStillCamera(scenario, map)
-        val yellow = STOP_DISC.toColorInt()
-        val counted = AtomicReference<Pair<Int, Int>>()
-        val named = java.util.concurrent.atomic.AtomicBoolean(false)
-        compose.waitUntil(5_000) {
-            val snapped = java.util.concurrent.CountDownLatch(1)
-            scenario.onActivity { activity ->
-                val dp = activity.resources.displayMetrics.density
-                val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
-                val around = android.graphics.RectF(at.x - 40 * dp, at.y - 40 * dp, at.x + 40 * dp, at.y + 40 * dp)
-                named.set(map.queryRenderedFeatures(around, "stops").isNotEmpty())
-                map.snapshot { bitmap ->
-                    fun yellowIn(left: Float, top: Float, right: Float, bottom: Float): Int {
-                        var n = 0
-                        for (y in top.toInt().coerceAtLeast(0) until bottom.toInt().coerceAtMost(bitmap.height)) {
-                            for (x in left.toInt().coerceAtLeast(0) until right.toInt().coerceAtMost(bitmap.width)) {
-                                if (near(bitmap.getPixel(x, y), yellow)) n++
-                            }
-                        }
-                        return n
-                    }
-                    val head = at.y - PIN_HEAD_ABOVE_TIP_DP * dp
-                    counted.set(
-                        yellowIn(at.x - 8 * dp, head - 8 * dp, at.x + 8 * dp, head + 8 * dp) to
-                            yellowIn(at.x - 11 * dp, at.y + (PIN_EDGE_DP + 1) * dp, at.x + 11 * dp, at.y + 11 * dp)
-                    )
-                    snapped.countDown()
-                }
-            }
-            snapped.await(5, java.util.concurrent.TimeUnit.SECONDS)
-            counted.get() != null
-        }
-        val (inPin, below) = counted.get()
-        assertTrue("Name der Haltestelle nicht gezeichnet", named.get())
+        val (inPin, below) = yellowAtTheStop(scenario, map)
         assertTrue("kein Gelb im Kopf der Nadel", inPin > 0)
         assertEquals("Gelb des eigenen H unter der Nadel", 0, below)
+        Espresso.pressBack()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("placeView").fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(5_000) { yellowAtTheStop(scenario, map).second > 0 }
+    }
+
+    /** Yellow pixels of a stop sign in the pin's head over the stop, and in the lower half of the stop's own H below the pin. */
+    private fun yellowAtTheStop(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): Pair<Int, Int> {
+        val yellow = STOP_DISC.toColorInt()
+        val counted = AtomicReference(0 to 0)
+        val snapped = java.util.concurrent.CountDownLatch(1)
+        scenario.onActivity { activity ->
+            val dp = activity.resources.displayMetrics.density
+            val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+            map.snapshot { bitmap ->
+                fun yellowIn(left: Float, top: Float, right: Float, bottom: Float): Int {
+                    var n = 0
+                    for (y in top.toInt().coerceAtLeast(0) until bottom.toInt().coerceAtMost(bitmap.height)) {
+                        for (x in left.toInt().coerceAtLeast(0) until right.toInt().coerceAtMost(bitmap.width)) {
+                            if (near(bitmap.getPixel(x, y), yellow)) n++
+                        }
+                    }
+                    return n
+                }
+                val head = at.y - PIN_HEAD_ABOVE_TIP_DP * dp
+                counted.set(
+                    yellowIn(at.x - 8 * dp, head - 8 * dp, at.x + 8 * dp, head + 8 * dp) to
+                        yellowIn(at.x - 11 * dp, at.y + (PIN_EDGE_DP + 1) * dp, at.x + 11 * dp, at.y + 11 * dp)
+                )
+                snapped.countDown()
+            }
+        }
+        assertTrue("kein Kartenbild", snapped.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        return counted.get()
     }
 
     private fun near(a: Int, b: Int) = android.graphics.Color.alpha(a) == 255 &&

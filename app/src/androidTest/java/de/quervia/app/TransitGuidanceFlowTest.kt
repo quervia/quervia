@@ -594,8 +594,9 @@ class TransitGuidanceFlowTest {
                 listOf("showTimeline", "muteNavigation", "stopNavigation").forEach {
                     compose.onNodeWithTag(it).inColumn().assertIsDisplayed()
                 }
-                // The search by hand stands at the top of the open steps.
+                // The search by hand stands at the top of the open steps, and the course below it keeps a height of its own.
                 compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
+                compose.onNodeWithTag("timeline").inColumn().assertIsDisplayed()
             } catch (e: Throwable) {
                 diag70(e)
                 throw e

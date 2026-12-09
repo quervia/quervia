@@ -236,7 +236,7 @@ private fun ColumnRows(guidance: GuidanceScreen, fit: ColumnFit, modifier: Modif
     if (layout.timelineOpen) {
         Column(modifier) {
             // In the stack the course takes what the rows leave; scrolling with the head it takes its own height.
-            StepsSheet(guidance, if (fit.tight) Modifier else Modifier.weight(1f, fill = false))
+            StepsSheet(guidance, if (fit.tight) Modifier else Modifier.weight(1f, fill = false), bounded = !fit.tight)
         }
     } else {
         Column(modifier.onSizeChanged { layout.rows = it.height }) { GuidanceRows(guidance, fit.room, withMessage = false) }

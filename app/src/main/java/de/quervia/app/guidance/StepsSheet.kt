@@ -30,10 +30,11 @@ import de.quervia.app.ui.windowSize
  * What "Schritte" opens above the bar at the bottom: on a connection its course with live times, what lies behind dimmed and
  * where the rider is, with "Andere Verbindungen" above it to search the rest of the way by hand while under way; on a street
  * route the turns still to come. At most a bit over half the screen high and, through [modifier], never over the current step,
- * so the map and the step stay in view; dragging its handle down or the close button shuts it.
+ * so the map and the step stay in view; dragging its handle down or the close button shuts it. Not [bounded], where it scrolls with
+ * the head, the course takes its own height up to that.
  */
 @Composable
-internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
+internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier, bounded: Boolean = true) {
     val colors = Quervia.colors
     val navigation = guidance.navigation
     val connection = navigation.connection
@@ -59,11 +60,9 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
                     }
                 }
             }
+            // Scrolling with the head the sheet has no height to share out: a weight there would leave the course none.
             Column(
-                Modifier.weight(
-                    1f,
-                    fill = false
-                ).heightIn(
+                (if (bounded) Modifier.weight(1f, fill = false) else Modifier).heightIn(
                     max = height
                 ).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 4.dp).testTag("timeline")
             ) {

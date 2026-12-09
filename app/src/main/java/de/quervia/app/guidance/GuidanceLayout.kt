@@ -120,7 +120,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
     fun fit(layout: GuidanceLayout, ride: Boolean, hasMessage: Boolean): ColumnFit {
         val messageShown = hasMessage && !layout.timelineOpen
         val bareFoot = layout.controls + layout.buttons + hairline
-        val firstRow = if (ride) (least * 2).toInt() else layout.firstRow.takeIf { it > 0 } ?: least.toInt()
+        // The first row at its least: without the strip's second line, which gives way before the row does.
+        val firstRow = if (ride) (least * 2).toInt() else (layout.firstRow - layout.detail).takeIf { it > 0 } ?: least.toInt()
         val fixed = layout.head + layout.message + bareFoot
         val band = !messageShown ||
             fixed + layout.band + firstRow <= total ||
@@ -132,8 +133,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
             band = band,
             rowsGiveWay = messageShown && fixed + (if (band) layout.band else 0) + firstRow > total,
             room = room,
-            // The open course needs its top whole above it: where the rows leave less, it scrolls with the head as well.
-            tight = (!hasMessage && room < least) || (layout.timelineOpen && room < layout.sheetTop + least),
+            // The open course needs its top whole: where the rows leave less, it scrolls with the head as well.
+            tight = (!hasMessage && room < least) || (layout.timelineOpen && room < layout.sheetTop),
             short = room < least * 2,
             messageCut = layout.head + layout.foot + layout.message > total
         )
@@ -142,8 +143,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
 
 /**
  * How the column shares its height: whether the message stands below the head, whether the band stays in the foot, whether the
- * rows give way to the message, and the [room] left to them. [tight]: less than about a row, or the open course's top and a row,
- * so the head scrolls with the rows.
+ * rows give way to the message, and the [room] left to them. [tight]: less than about a row, or than the open course's top, so
+ * the head scrolls with the rows.
  * [short]: less than about two rows, so the head first gives up its larger size. [messageCut]: the message is cut short.
  */
 internal data class ColumnFit(

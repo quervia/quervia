@@ -203,20 +203,23 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
 private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection, transit: TransitProgress, room: Int) {
     val layout = guidance.layout
     val wide = guidance.wide
-    Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
-        TransitStageRow(
-            connection,
-            transit,
-            guidance.now,
-            // The stops and the strip's second line may take all the room but the other rows': the steps after them give way first.
-            StageRoom(
-                vertical = wide,
-                stopsRoom = room - (layout.rows - layout.stops - layout.later),
-                stopsHeight = { layout.stops = it },
-                detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
-                detailHeight = { layout.detail = it }
+    Column {
+        // Only the stage's row: the "Danach" rows below it give way before it does.
+        Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
+            TransitStageRow(
+                connection,
+                transit,
+                guidance.now,
+                // The stops and the strip's second line may take all the room but the other rows': the steps after them give way first.
+                StageRoom(
+                    vertical = wide,
+                    stopsRoom = room - (layout.rows - layout.stops - layout.later),
+                    stopsHeight = { layout.stops = it },
+                    detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
+                    detailHeight = { layout.detail = it }
+                )
             )
-        )
+        }
         if (wide) {
             transit.stage.laterFrom(connection)?.let { from ->
                 WholeOrNothing(room - (layout.rows - layout.later), { layout.later = it }) {

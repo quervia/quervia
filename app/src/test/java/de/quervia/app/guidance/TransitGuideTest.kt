@@ -276,6 +276,14 @@ class TransitGuideTest {
         val riding = next.update(null, at(17, 13)).stage as TransitStage.Ride
         assertEquals(0, riding.leg)
         assertEquals(at(17, 30), riding.arrival)
+        // Another of the connections found, taken now, starts at Ebertplatz, where the search did: the tram ends there again.
+        val fromEbertplatz = bus.copy(from = stopB, departure = at(17, 25), points = listOf(b, goal))
+        val other = next.continueWith(0, TransitConnection(at(17, 25), at(17, 45), listOf(fromEbertplatz)))!!
+        assertEquals(stopB, other.connection.legs.first().to)
+        assertEquals(listOf(a, b), other.connection.legs.first().points)
+        // Taking the one going on in the tram again joins it once, not twice over the same track.
+        val again = next.continueWith(0, TransitConnection(at(17, 23), at(17, 45), listOf(on, bus)))!!
+        assertEquals(listOf(a, b, d), again.connection.legs.first().points)
     }
 
     @Test fun aNewConnectionIsSaidInOneGoWithWhatToDoNow() {

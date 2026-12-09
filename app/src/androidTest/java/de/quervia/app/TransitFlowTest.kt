@@ -73,9 +73,6 @@ class TransitFlowTest {
             .edit().clear().commit()
     }
 
-    // Across, the display turns back to the upright launcher after each test; a launch into that turn can stall its window.
-    @Before fun settled() = awaitSettledConfiguration()
-
     @After fun locationBack() {
         ApplicationProvider.getApplicationContext<QuerviaApplication>().testLocation = null
     }

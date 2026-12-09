@@ -28,6 +28,9 @@ import org.junit.runners.model.Statement
  *
  * A test thus checks its last screen in whatever orientation and font scale it runs: `verify.sh --device --variant` runs the
  * suite upright, across and at large fonts. A test that means to check a screen in the middle calls [assertLayoutWhole].
+ *
+ * Before each test it waits until the system's configuration has settled: run across, the display turns back to the upright
+ * launcher after every test, and an activity launched into that turn can stall its window (no frames, the test hangs).
  */
 class LayoutGuard : TestRule {
     private val findings = mutableListOf<String>()
@@ -58,6 +61,7 @@ class LayoutGuard : TestRule {
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() {
             synchronized(findings) { findings.clear() }
+            awaitSettledConfiguration()
             val registry = ActivityLifecycleMonitorRegistry.getInstance()
             registry.addLifecycleCallback(onPause)
             val outcome = runCatching { base.evaluate() }

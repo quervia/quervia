@@ -115,7 +115,6 @@ class NavigationFlowTest {
             }
         }
         if (application.navigation.muted.value) application.navigation.toggleMute()
-        awaitSettledConfiguration()
         application.testLocation = object : LocationSource {
             override fun access() = LocationAccess.PRECISE
             override suspend fun currentFix() = LocationOutcome.NoFix

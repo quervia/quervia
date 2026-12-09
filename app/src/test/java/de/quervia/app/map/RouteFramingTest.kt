@@ -38,28 +38,28 @@ class RouteFramingTest {
         assertFalse(framing())
     }
 
-    // The ring of five minutes on foot (400 m) fits the free map at its shorter side, with 16 dp (here 42 px) to spare.
-    @Test fun theWalkRingFitsTheShorterSideOfTheFreeMap() {
-        // At zoom 15 the ring is 400 m × 1.5 px = 600 px wide in radius: upright on 1080 px wide free map it needs to zoom out,
+    // Five minutes on foot (400 m) around the position fit the free map at its shorter side, with 16 dp (here 42 px) to spare.
+    @Test fun fiveMinutesOnFootFitTheShorterSideOfTheFreeMap() {
+        // At zoom 15 the circle is 400 m × 1.5 px = 600 px wide in radius: upright on 1080 px wide free map it needs to zoom out,
         // to a radius of 540 − 42 = 498 px.
-        val upright = ringZoom(15.0, 1.5, 1080f, 1400f, 42f)!!
-        assertEquals(498.0, 1.5 * WALK_RING_METERS * Math.pow(2.0, upright - 15.0), .01)
+        val upright = walkZoom(15.0, 1.5, 1080f, 1400f, 42f)!!
+        assertEquals(498.0, 1.5 * WALK_METERS * Math.pow(2.0, upright - 15.0), .01)
         // Across the height is the shorter side.
-        val across = ringZoom(15.0, 1.5, 1700f, 800f, 42f)!!
-        assertEquals(358.0, 1.5 * WALK_RING_METERS * Math.pow(2.0, across - 15.0), .01)
+        val across = walkZoom(15.0, 1.5, 1700f, 800f, 42f)!!
+        assertEquals(358.0, 1.5 * WALK_METERS * Math.pow(2.0, across - 15.0), .01)
         assertTrue(across < upright)
         // A large free map allows zooming in further; the caller keeps street level as the closest view.
-        assertTrue(ringZoom(15.0, 1.5, 3000f, 3000f, 42f)!! > 15.0)
+        assertTrue(walkZoom(15.0, 1.5, 3000f, 3000f, 42f)!! > 15.0)
         // Without room or measure there is nothing to fit.
-        assertNull(ringZoom(15.0, 1.5, 80f, 800f, 42f))
-        assertNull(ringZoom(15.0, 0.0, 1080f, 1400f, 42f))
+        assertNull(walkZoom(15.0, 1.5, 80f, 800f, 42f))
+        assertNull(walkZoom(15.0, 0.0, 1080f, 1400f, 42f))
         // The view on the own position stays between zoom 14 and 15: below 14 the map loses its names and stops.
-        assertEquals(14.5, ringStartZoom(14.5, 15.0), 0.0)
-        assertEquals(15.0, ringStartZoom(15.6, 15.0), 0.0)
-        assertEquals(14.0, ringStartZoom(13.8, 15.0), 0.0)
-        assertEquals(15.0, ringStartZoom(null, 15.0), 0.0)
+        assertEquals(14.5, walkStartZoom(14.5, 15.0), 0.0)
+        assertEquals(15.0, walkStartZoom(15.6, 15.0), 0.0)
+        assertEquals(14.0, walkStartZoom(13.8, 15.0), 0.0)
+        assertEquals(15.0, walkStartZoom(null, 15.0), 0.0)
         // A view the user had closer than street level is kept as the upper end.
-        assertEquals(16.0, ringStartZoom(17.0, 16.0), 0.0)
+        assertEquals(16.0, walkStartZoom(17.0, 16.0), 0.0)
         // MapLibre's world is 512 dp wide at zoom 0: at the equator a metre is 512 / 40 075 km dp there, in Köln 1 / cos(51°) as much.
         assertEquals(2.625 * 512 * 32768 / 40_075_016.686, pixelsPerMeter(15.0, 0.0, 2.625f), 1e-9)
         assertEquals(pixelsPerMeter(15.0, 0.0, 1f) / Math.cos(Math.toRadians(50.94)), pixelsPerMeter(15.0, 50.94, 1f), 1e-9)

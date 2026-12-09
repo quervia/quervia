@@ -79,13 +79,13 @@ internal sealed interface StopBoard {
  * The map reports it carried out with [PlannerViewModel.recentered], so a recreated map does not repeat it.
  * [zoom] null keeps a closer zoom, at least street level. A [start] view is dropped by a map the user already moved.
  */
-/** A request to move the map to [point]; with [ring] the view shows the ring of five minutes on foot around it whole. */
+/** A request to move the map to [point]; with [walk] the view shows five minutes on foot around it whole. */
 internal data class Recenter(
     val point: MapPoint,
     val id: Int,
     val zoom: Double? = null,
     val start: Boolean = false,
-    val ring: Boolean = false
+    val walk: Boolean = false
 )
 
 internal data class SearchState(

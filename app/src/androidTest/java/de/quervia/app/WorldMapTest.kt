@@ -339,7 +339,7 @@ class WorldMapTest {
         }
         try {
             val map = compose.loadedMap(scenario)
-            // The start map with its ring, as the app opens it on the own position.
+            // The start map as the app opens it on the own position.
             compose.waitUntil(15_000) { names(map, "stops-near").isNotEmpty() }
             awaitRenderedLabels(scenario, map, "start")
             File(

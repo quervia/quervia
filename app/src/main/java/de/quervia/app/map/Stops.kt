@@ -23,12 +23,7 @@ private const val SAME_SPOT = 1e5
  * the name is written once; with an [area] on screen, at the mast in it nearest to their middle. A stop is [ShownStop.near] when
  * one of its masts is within [radius] of [center]. Masts without a name stay apart; the same mast from two tiles counts once.
  */
-internal fun groupStops(
-    masts: List<StopMast>,
-    center: MapPoint?,
-    radius: Double = WALK_RING_METERS,
-    area: MapArea? = null
-): List<ShownStop> {
+internal fun groupStops(masts: List<StopMast>, center: MapPoint?, radius: Double = WALK_METERS, area: MapArea? = null): List<ShownStop> {
     val groups = mutableListOf<MutableList<StopMast>>()
     masts.distinctBy { Triple(it.label, Math.round(it.point.latitude * SAME_SPOT), Math.round(it.point.longitude * SAME_SPOT)) }
         .sortedWith(compareBy<StopMast>({ it.label ?: "" }, { it.point.latitude }, { it.point.longitude }))

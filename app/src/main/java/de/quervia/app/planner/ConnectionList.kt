@@ -23,15 +23,18 @@ import de.quervia.app.data.label
 import de.quervia.app.map.JAM_ATTRIBUTION
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
 import de.quervia.app.place.ArrivalNote
+import de.quervia.app.transit.BIKE_WAY
 import de.quervia.app.transit.ConnectionRow
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PendingRow
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.RENTAL_WAY
 import de.quervia.app.transit.RowTimes
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.label
+import de.quervia.app.transit.leaveLabel
 import de.quervia.app.transit.punctuality
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
@@ -158,8 +161,10 @@ private fun BikeRows(state: PlannerState, model: PlannerViewModel, times: RowTim
             }
         }
     }
-    if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn)
-    if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn)
+    // A suggestion leaves about when the connections do: when they say "Los in …", so will it.
+    val leave = state.connections.orEmpty().any { leaveLabel(it.departure, times.now) != null }
+    if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn, leave, BIKE_WAY)
+    if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn, leave, RENTAL_WAY)
 }
 
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */

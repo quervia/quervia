@@ -312,7 +312,7 @@ class TransitFlowTest {
     }
 
     /**
-     * Three connections and Bike & Ride fit on one screen as rows; while Bike & Ride is asked a quiet row as high as a connection
+     * Three connections and Bike & Ride fit on one screen as rows; while Bike & Ride is asked a quiet row as high as its answer
      * holds its place, and its answer moves none of the rows above. The bands follow the durations: RB 26 (30 min) is wider than
      * tram 18 (9 min).
      */
@@ -351,7 +351,9 @@ class TransitFlowTest {
             val before = rows()
             assertEquals(3, before.size)
             val pending = whole(compose.onNodeWithTag("bikeAndRidePending").fetchSemanticsNode())
-            assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
+            // Upright every head here fits one line. In the narrow column across, "62 Min. · mit dem Rad" leaves no room for
+            // "Los in 3 Min." beside it: that head takes two lines, and so does the placeholder's, unlike the rows above.
+            if (compose.besideColumn() == null) assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
             val band = { line: String ->
                 compose.onAllNodes(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)), useUnmergedTree = true)[0]
                     .fetchSemanticsNode().size.width.toFloat()
@@ -365,7 +367,7 @@ class TransitFlowTest {
             assertEquals(4, after.size)
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
-            after[3].let { assertEquals(pending.height, it.height, 2f) }
+            assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. · mit dem Rad", substring = true)
             // Upright all four rows fit without scrolling. Across, the column beside the map is as low as the screen and
             // shows what upright stands below the map, scrolling.

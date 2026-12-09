@@ -424,7 +424,10 @@ class TransitFlowTest {
                 .assertTextContains("60 Min. · mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
-            compose.onNodeWithText("Fußweg 2 Min. · 300 m zur Leihradstation UN Campus Nord", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText(
+                "Fußweg 2\u00A0Min. · 300\u00A0m zur Leihradstation UN Campus Nord",
+                useUnmergedTree = true
+            ).assertIsDisplayed()
             compose.onNodeWithTag(
                 "rentalWhere",
                 useUnmergedTree = true

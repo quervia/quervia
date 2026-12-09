@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.quervia.app.guidance.LegTimes
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.distanceLabel
@@ -242,7 +243,7 @@ private fun LegRows(
                 )?.let { " zu $it" } ?: pickUp?.let { r -> r.pickUp?.let { " zur Leihradstation $it" } ?: " zum Leihrad" }
                     ?: if (last) " zum Ziel" else ""
                 Text(
-                    "Fußweg ${minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))} · ${leg.meters.roundToInt()} m$to",
+                    walkLine(leg.departure.until(leg.arrival, ChronoUnit.SECONDS), leg.meters, to),
                     style = SmallStyle,
                     color = colors.muted
                 )
@@ -647,3 +648,7 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
         }
     }
 }
+
+/** "Fußweg 5 Min. · 111 m zu Zollstockgürtel": a number never breaks from its unit. */
+internal fun walkLine(seconds: Long, meters: Double, to: String) =
+    "Fußweg ${minutes(seconds).replace(' ', NBSP)} · ${meters.roundToInt()}${NBSP}m$to"

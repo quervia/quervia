@@ -159,7 +159,7 @@ internal fun RouteMap(
     val nameCover = LocalNameCover.current ?: NameCover(cover)
     val latestNameCover by rememberUpdatedState(nameCover)
     // Only the stops' names grow with the device's font size, up to 1.3 like the rest of the map's text would crowd it.
-    val stopText = STOP_TEXT_SP * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    val stopText = stopTextSize(LocalDensity.current.fontScale)
     val latestStopText by rememberUpdatedState(stopText)
     val routeNames = remember { RouteNames() }
     fun fitLabels(style: Style, loaded: MapLibreMap) =
@@ -999,6 +999,11 @@ private const val WALK_STEP_METERS = 50.0
 
 /** The size of the stops' names at the device's normal font size, as in [STOPS_NEAR_LAYER]. */
 private const val STOP_TEXT_SP = 12f
+
+/** The size of the stops' names at the device's [fontScale]: they grow with it up to 1.3. */
+internal fun stopTextSize(fontScale: Float) = STOP_TEXT_SP * fontScale.coerceIn(1f, STOP_TEXT_MAX_SCALE)
+
+private const val STOP_TEXT_MAX_SCALE = 1.3f
 
 /** From this zoom on the tiles hold every stop. */
 private const val STOP_ZOOM = 14.0

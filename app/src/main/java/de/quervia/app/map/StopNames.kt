@@ -26,7 +26,7 @@ internal const val LABEL_OFFSET = .9f
 internal const val ORDER = "order"
 
 /** The sides a stop's name may take, as letters of [LabelSide] in the order MapLibre tries them. */
-private const val SIDES = "sides"
+internal const val SIDES = "sides"
 
 /**
  * The side of its ring a stop's name stands on. MapLibre names its [anchor] by the side of the text that touches the ring: "right"
@@ -218,6 +218,9 @@ internal fun labelAnchors(): Expression {
 }
 
 private fun List<LabelSide>.key() = joinToString("") { it.letter.toString() }
+
+/** The side a [SIDES] key names first. */
+internal fun firstSide(key: String): LabelSide? = LabelSide.entries.firstOrNull { it.letter == key.firstOrNull() }
 
 /** Sets the stop names of [route], each with the sides in [sides] by the names' order; a name with none is left out. */
 internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide>>) {

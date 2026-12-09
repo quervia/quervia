@@ -71,6 +71,7 @@ import org.maplibre.android.maps.MapLibreMap
 @RunWith(AndroidJUnit4::class)
 class StartScreenTest {
     @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val layout = LayoutGuard()
 
     @get:Rule val withoutLocation = WithoutLocation()
 

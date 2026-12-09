@@ -29,6 +29,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class LocationFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val layout = LayoutGuard()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
 

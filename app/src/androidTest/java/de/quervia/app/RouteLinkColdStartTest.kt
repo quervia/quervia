@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RouteLinkColdStartTest {
     @get:Rule val withoutLocation = WithoutLocation()
+    @get:Rule val layout = LayoutGuard()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
 

@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class RouteLinkFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val layout = LayoutGuard()
 
     @get:Rule val withoutLocation = WithoutLocation()
 

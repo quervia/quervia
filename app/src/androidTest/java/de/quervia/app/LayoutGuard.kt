@@ -1,0 +1,165 @@
+package de.quervia.app
+
+import android.app.Activity
+import android.view.View
+import android.view.ViewGroup
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
+import org.junit.rules.TestRule
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
+
+/**
+ * Checks the screen each time an activity of the test goes into the background (the test closes it, turns it, opens another
+ * screen) and fails the test when a text there is cut short, clipped by a box that does not scroll, under a system bar, or on
+ * top of another text. `assertIsDisplayed` passes for all of these.
+ *
+ * A test thus checks its last screen in whatever orientation and font scale it runs: `verify.sh --device --variant` runs the
+ * suite upright, across and at large fonts. A test that means to check a screen in the middle calls [assertLayoutWhole].
+ */
+class LayoutGuard : TestRule {
+    private val findings = mutableListOf<String>()
+    private val onPause = ActivityLifecycleCallback { activity, stage ->
+        if (stage == Stage.PAUSED) synchronized(findings) { findings += layoutFaults(activity) }
+    }
+
+    override fun apply(base: Statement, description: Description) = object : Statement() {
+        override fun evaluate() {
+            synchronized(findings) { findings.clear() }
+            val registry = ActivityLifecycleMonitorRegistry.getInstance()
+            registry.addLifecycleCallback(onPause)
+            val outcome = runCatching { base.evaluate() }
+            registry.removeLifecycleCallback(onPause)
+            outcome.getOrThrow()
+            val found = synchronized(findings) { findings.distinct() }
+            if (found.isNotEmpty()) throw AssertionError("Layout nicht ganz:\n" + found.joinToString("\n"))
+        }
+    }
+}
+
+/** Fails at once when the screen of [activity] shows a text cut short, clipped, under a system bar or on another text. */
+internal fun assertLayoutWhole(activity: Activity) {
+    val found = layoutFaults(activity)
+    if (found.isNotEmpty()) throw AssertionError("Layout nicht ganz:\n" + found.joinToString("\n"))
+}
+
+/** What is wrong with the texts on the screen of [activity]; empty when every text stands whole. Runs on the main thread. */
+internal fun layoutFaults(activity: Activity): List<String> {
+    val decor = activity.window.decorView
+    if (decor.width == 0 || decor.height == 0) return emptyList()
+    val bars = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.systemBars())
+    val free = Rect(
+        bars?.left?.toFloat() ?: 0f,
+        bars?.top?.toFloat() ?: 0f,
+        decor.width - (bars?.right ?: 0).toFloat(),
+        decor.height - (bars?.bottom ?: 0).toFloat(),
+    )
+    val where = "${activity.javaClass.simpleName} ${decor.width}×${decor.height}, " +
+        "Schrift ${activity.resources.configuration.fontScale}"
+    return composeRoots(decor).flatMap { root ->
+        val texts = textsOf(root.semanticsOwner.unmergedRootSemanticsNode)
+        texts.flatMap { faultsOf(it, free) } + overlaps(texts)
+    }.map { "$it ($where)" }
+}
+
+private class ShownText(val node: SemanticsNode, val text: String, val shown: Rect, val layout: TextLayoutResult?, val scrolls: Boolean)
+
+private fun composeRoots(view: View): List<ViewRootForTest> = when {
+    view is ViewRootForTest -> listOf(view)
+    view is ViewGroup -> (0 until view.childCount).flatMap { composeRoots(view.getChildAt(it)) }
+    else -> emptyList()
+}
+
+private fun textsOf(root: SemanticsNode): List<ShownText> {
+    val found = mutableListOf<ShownText>()
+    fun visit(node: SemanticsNode, scrolls: Boolean) {
+        val config = node.config
+        val scroller = scrolls || SemanticsActions.ScrollBy in config ||
+            SemanticsProperties.VerticalScrollAxisRange in config || SemanticsProperties.HorizontalScrollAxisRange in config
+        val text = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
+        if (text != null && text.isNotBlank() && SemanticsActions.GetTextLayoutResult in config &&
+            SemanticsProperties.InvisibleToUser !in config && node.layoutInfo.isPlaced
+        ) {
+            val shown = node.boundsInWindow
+            if (shown.width > 0f && shown.height > 0f) {
+                val layout = mutableListOf<TextLayoutResult>().also { config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
+                found += ShownText(node, text, shown, layout.singleOrNull(), scroller)
+            }
+        }
+        node.children.forEach { visit(it, scroller) }
+    }
+    visit(root, false)
+    return found
+}
+
+private fun faultsOf(text: ShownText, free: Rect): List<String> {
+    val faults = mutableListOf<String>()
+    val name = "„${text.text}“"
+    text.layout?.let { cutShort(it) }?.let { faults += "$name gekürzt: $it" }
+    val full = text.node.positionInWindow.let { Rect(it.x, it.y, it.x + text.node.size.width, it.y + text.node.size.height) }
+    if (!text.scrolls && (text.shown.width < full.width - 1f || text.shown.height < full.height - 1f)) {
+        faults += "$name angeschnitten: sichtbar ${text.shown}, ganz $full, ohne scrollenden Vorfahren"
+    }
+    val under = listOfNotNull(
+        "Statusleiste".takeIf { text.shown.top < free.top - .5f },
+        "Navigationsleiste".takeIf { text.shown.bottom > free.bottom + .5f || text.shown.left < free.left - .5f || text.shown.right > free.right + .5f },
+    )
+    if (under.isNotEmpty()) faults += "$name unter ${under.joinToString(" und ")}: ${text.shown}, frei $free"
+    return faults
+}
+
+/** Texts that share more than a sliver: one is drawn over the other. */
+private fun overlaps(texts: List<ShownText>): List<String> {
+    val faults = mutableListOf<String>()
+    for (i in texts.indices) {
+        for (j in i + 1 until texts.size) {
+            val a = texts[i]
+            val b = texts[j]
+            val common = a.shown.intersect(b.shown)
+            if (common.width > 2f && common.height > 2f && !related(a.node, b.node)) {
+                faults += "„${a.text}“ ${a.shown} liegt auf „${b.text}“ ${b.shown}"
+            }
+        }
+    }
+    return faults
+}
+
+private fun related(a: SemanticsNode, b: SemanticsNode): Boolean {
+    fun SemanticsNode.ancestors() = generateSequence(parent) { it.parent }
+    return a.ancestors().any { it.id == b.id } || b.ancestors().any { it.id == a.id }
+}
+
+/**
+ * How [layout] is cut short, for the failure message; null when it stands whole. Cut short is: ellipsized, too high, a line
+ * wider than the room the text was given, or a word broken in two.
+ */
+internal fun cutShort(layout: TextLayoutResult): String? {
+    val lines = 0 until layout.lineCount
+    val ellipsized = lines.filter { layout.isLineEllipsized(it) }
+    val width = { line: Int -> layout.getLineRight(line) - layout.getLineLeft(line) }
+    // Not hasVisualOverflow: centred text is laid out over the full width, so its paragraph is always wider than its box. Nor
+    // a line against the text's own width, which is its intrinsic width rounded and may be a pixel under the line's glyphs.
+    val cut = ellipsized.isNotEmpty() ||
+        layout.didOverflowHeight ||
+        lines.any { width(it) > layout.layoutInput.constraints.maxWidth + .5f } ||
+        (0 until layout.lineCount - 1).any { line -> !breaksAfter(layout.layoutInput.text.text[layout.getLineEnd(line) - 1]) }
+    return if (!cut) {
+        null
+    } else {
+        "„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, ${layout.lineCount} Zeilen, " +
+            "gekürzt in $ellipsized, zu hoch ${layout.didOverflowHeight}, Zeilenbreiten ${lines.map(width)}"
+    }
+}
+
+/** A line may end after a space (but not a no-break space), a line break or a hyphen, dash or slash; elsewhere a word was broken. */
+private fun breaksAfter(char: Char) = (char.isWhitespace() && char != '\u00A0' && char != '\u202F') || char in "-/–\u00AD"

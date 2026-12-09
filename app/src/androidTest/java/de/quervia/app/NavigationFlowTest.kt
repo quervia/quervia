@@ -67,6 +67,7 @@ import org.maplibre.android.maps.MapLibreMap
 @RunWith(AndroidJUnit4::class)
 class NavigationFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val layout = LayoutGuard()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val start = Place("Gottesweg", "Zollstock, Köln", "Straße", MapPoint(50.9300, 6.9300))

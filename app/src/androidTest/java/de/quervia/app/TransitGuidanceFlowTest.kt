@@ -922,6 +922,29 @@ class TransitGuidanceFlowTest {
     }
 
     /**
+     * Across at twice the font size the offered ride's time stands whole; its state goes below it where the line holds no more.
+     * The offer itself is taller than its room there and scrolls within itself.
+     */
+    @Test fun acrossAtTwiceTheFontSizeTheOfferedTimeStandsWhole() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        setFontScale("2.0", ::shell)
+        cancelled = setOf("nv:t1")
+        replacement = later()
+        val scenario = startGuidance()
+        try {
+            compose.turnTo(scenario, across = true)
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("offerCountdown").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            cutShort("offerCountdown")?.let { fail("Abfahrt gekürzt: $it") }
+        } finally {
+            application.navigation.stop()
+            scenario.closeUpright()
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    /**
      * Across at [scale]: head, the break's message (the offer when [offered], else "nothing found") with both buttons, arrival
      * and "Beenden" all whole in view at once, without scrolling.
      */
@@ -951,6 +974,7 @@ class TransitGuidanceFlowTest {
                 top >= head.bottom - 1 && top + node.size.height <= foot + 1
             )
         }
+        if (offered) cutShort("offerCountdown")?.let { fail("$scale: Abfahrt gekürzt: $it") }
         assertWholeOnScreen("maneuverDistance")
         listOf("navigationArrival", "stopNavigation").forEach { tag ->
             val node = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

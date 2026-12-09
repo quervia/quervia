@@ -4,7 +4,7 @@ Android app (`de.quervia.app`, debug `de.quervia.app.dev`) with a self-hosted ba
 
 ## Docs to read when they apply
 
-- Tickets: GitHub Issues in `quervia/quervia`, see `docs/agents/issue-tracker.md` (also the board on github.com/users/SpLinD/projects/8: move an issue with `.claude/board.sh set <n> arbeit|niels|offen` when you start, when it waits on Niels and when you hand it back; never to Done yourself, that closes it). Triage labels: `docs/agents/triage-labels.md`. Domain terms and decisions: `docs/agents/domain.md`.
+- Tickets: GitHub Issues in `quervia/quervia`, see `docs/agents/issue-tracker.md` (also the board on github.com/orgs/quervia/projects/1: move an issue with `.claude/board.sh set <n> arbeit|mensch|review|offen` when you start, when it waits on a human, when its PR waits for review and when you hand it back; never to Done yourself, that closes it). Triage labels: `docs/agents/triage-labels.md`. Domain terms and decisions: `docs/agents/domain.md`.
 - Production server `root@api.quervia.de`: agents may deploy, build/check/activate/roll back data releases, measure, clean up their own test files and restart services without asking. Use only the command forms in `docs/agents/server.md`; it also lists what still needs Niels.
 - Checking a change: `.claude/verify.sh --help`, the `verify` skill (`.claude/skills/verify/SKILL.md`) and the flows in `docs/feature-map.md`.
 

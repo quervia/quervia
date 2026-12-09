@@ -75,7 +75,7 @@ internal fun PendingHead(leave: String?, seconds: Long, wayNote: String, shown: 
     }
 }
 
-private fun durationText(seconds: Long, wayNote: String?) = listOfNotNull(minutes(seconds), wayNote).joinToString(" · ")
+private fun durationText(seconds: Long, wayNote: String?) = listOfNotNull(minutes(seconds), wayNote).joinToString(SEP)
 
 // The parts of a head, shared with its stand-in so both measure alike.
 @Composable

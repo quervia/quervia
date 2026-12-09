@@ -266,7 +266,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("·\u00A01\u00A0Min. später")
 
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
             lineNumberIn("maneuver", "12").assertIsDisplayed()
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("in\u00A06\u00A0Min.")
             compose.onNodeWithTag("thenManeuver").assertTextContains("Abfahrt 08:04", substring = true)
@@ -275,7 +275,7 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Noch 3 Halte")
             // On the last ride the second line names the end of the trip.
-            compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz · 08:23 · dein Ziel")
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
             // The next stops up to the one to get off at, after the stop left.
             stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
 
@@ -284,7 +284,7 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
             waitForText("maneuverDistance", "Gleich aussteigen")
             // Still the last ride: the line names the end of the trip.
-            compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz · 08:23 · dein Ziel")
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
             // Large stands what to do, in one line at normal font size, so the head does not grow and jump; TalkBack hears the sentence.
             assertEquals(1, lineCount("maneuverDistance"))
             compose.onNodeWithTag("maneuverDistance").assertContentDescriptionEquals("Nächster Halt Ebertplatz, dort aussteigen")
@@ -452,7 +452,7 @@ class TransitGuidanceFlowTest {
             marker().assertIsDisplayed()
             // Live times from the guidance, not the planned ones: the tram leaves a minute late.
             compose.onAllNodes(
-                hasTestTag("stopTime") and hasText("08:04 ab Zollstockgürtel · Gleis 1 · 1\u00A0Min. später", substring = true),
+                hasTestTag("stopTime") and hasText("08:04 ab Zollstockgürtel ·\u00A0Gleis 1 ·\u00A01\u00A0Min. später", substring = true),
                 useUnmergedTree = true
             )
                 .assertCountEquals(1)
@@ -764,7 +764,7 @@ class TransitGuidanceFlowTest {
             // The service reads the state on the main thread; sent at once, the next fix conflates this state away before it looks.
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
             waitForNotification("Stadtbahn 12 um 08:04")
         } finally {
             scenario.close()
@@ -790,7 +790,7 @@ class TransitGuidanceFlowTest {
             val large = fontScaleOf(scenario) >= LARGE_FONT
             compose.onNodeWithTag(
                 "maneuverText"
-            ).assertTextContains(if (across() && large) "08:0" else "Stadtbahn 12 · 08:0", substring = true)
+            ).assertTextContains(if (across() && large) "08:0" else "Stadtbahn 12 ·\u00A008:0", substring = true)
                 .assertTextContains("ab Zollstockgürtel", substring = true)
             // Searched again from the own position, and said in one go: the break, then the offer.
             assertEquals(home, searches.last())
@@ -803,14 +803,18 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("offerWhere").assertTextContains("ab Zollstockgürtel, Gleis", substring = true)
             compose.onNodeWithTag("dismissReplan").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assertTextEquals("Andere")
-            // Until it is taken the arrival is the offered one, named as such; across and at large fonts without what it replaces.
+            // Until it is taken the arrival is the offered one, named as such; across and at large fonts shortened to what the
+            // change costs, as the line stands in the button and the offer already.
             compose.onNodeWithTag("navigationRemaining").let {
                 if (across() || large) {
-                    it.assertTextEquals(
-                        "mit Linie 16"
+                    it.assert(
+                        SemanticsMatcher("statt 08:2x, nothing more") { node ->
+                            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { t -> t.text }
+                                ?.matches(Regex("statt 08:2\\d")) == true
+                        }
                     )
                 } else {
-                    it.assertTextContains("mit Linie 16 · statt 08:2", substring = true)
+                    it.assertTextContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
                 }
             }
             // The boarding stop lies in view: no chip at the map's edge.
@@ -865,7 +869,7 @@ class TransitGuidanceFlowTest {
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
             now = at(8, 10)
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverDistance", "schaffst du nicht")
@@ -915,7 +919,7 @@ class TransitGuidanceFlowTest {
         try {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("maneuverDistance", "fällt aus")
-            compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen · nichts fährt früher")
+            compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen ·\u00A0nichts fährt früher")
             compose.onNodeWithTag("offerDeparture").assertTextContains("um 08:4", substring = true)
             compose.onNodeWithTag("offerLeaveBy").assertTextContains("Losgehen spätestens 08:4", substring = true)
             assertTrue(said.joinToString { it.text }, said.any { "Stattdessen Linie 16 um 08:4" in it.text })
@@ -1136,13 +1140,15 @@ class TransitGuidanceFlowTest {
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Noch 3 Halte")
             // The search by hand sits at the top of the steps, not in the foot.
             compose.onNodeWithTag("replanTransit").assertDoesNotExist()
             compose.onNodeWithText("Schritte", useUnmergedTree = true).performClick()
+            // The course opens where the rider is: "Du bist hier" whole between head and foot, upright and across.
+            assertWholeInView("hereMarker")
             compose.onNodeWithTag("replanTransit").assertIsDisplayed().assertTextEquals("Andere Verbindungen").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("timelineSheet").assertDoesNotExist()
@@ -1479,7 +1485,7 @@ class TransitGuidanceFlowTest {
             assertTrue("Punkt zu Fuß $walking vor der 12 ${bandPill("12")}", walking < bandPill("12").left)
 
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverText", "Richtung Merkenich · Gleis\u00A01")
+            waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
             waitForHead(tram, "an der Haltestelle")
             compose.waitUntil(5_000) { bandDot() > walking }
             val waiting = bandDot()

@@ -162,7 +162,7 @@ private fun BikeRows(state: PlannerState, model: PlannerViewModel, times: RowTim
         }
     }
     // A suggestion leaves about when the connections do: when they say "Los in …", so will it.
-    val leave = state.connections.orEmpty().any { leaveLabel(it.departure, times.now) != null }
+    val leave = asked && state.connections.orEmpty().any { leaveLabel(it.departure, times.now) != null }
     if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn, leave, BIKE_WAY)
     if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn, leave, RENTAL_WAY)
 }

@@ -39,12 +39,10 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
     val tight = connection.tightTransfer() && !connection.cancelled
     HeadLayout(
         times = {
-            Text(
+            TimesText(
                 times,
-                fontWeight = FontWeight.Bold,
-                style = Quervia.type.time,
-                textDecoration = struck,
-                modifier = if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier
+                struck,
+                if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier
             )
         },
         leave = {
@@ -53,15 +51,7 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
                 if (tight) TightMark()
             }
         },
-        duration = {
-            Text(
-                durationText(connection.seconds, connection.wayNote()),
-                fontWeight = FontWeight.Bold,
-                style = Quervia.type.title,
-                textDecoration = struck,
-                modifier = Modifier.testTag("connectionDuration")
-            )
-        }
+        duration = { DurationText(durationText(connection.seconds, connection.wayNote()), struck, Modifier.testTag("connectionDuration")) }
     )
 }
 
@@ -71,13 +61,13 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
  * what follows the duration. Takes what [shown] covers on top, at the start of the first line.
  */
 @Composable
-internal fun PendingHead(leave: Boolean, wayNote: String?, shown: @Composable () -> Unit) {
+internal fun PendingHead(leave: Boolean, wayNote: String, shown: @Composable () -> Unit) {
     Box {
         Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
             HeadLayout(
-                times = { Text("00:00 – 00:00", fontWeight = FontWeight.Bold, style = Quervia.type.time) },
+                times = { TimesText("00:00 – 00:00") },
                 leave = { Row { if (leave) LeaveText("Los in 00 Min.") } },
-                duration = { Text(durationText(STAND_IN_SECONDS, wayNote), fontWeight = FontWeight.Bold, style = Quervia.type.title) }
+                duration = { DurationText(durationText(STAND_IN_SECONDS, wayNote)) }
             )
         }
         shown()
@@ -88,6 +78,17 @@ internal fun PendingHead(leave: Boolean, wayNote: String?, shown: @Composable ()
 private const val STAND_IN_SECONDS = 50L * 60
 
 private fun durationText(seconds: Long, wayNote: String?) = listOfNotNull(minutes(seconds), wayNote).joinToString(" · ")
+
+// The parts of a head, shared with its stand-in so both measure alike.
+@Composable
+private fun TimesText(text: String, decoration: TextDecoration? = null, modifier: Modifier = Modifier) {
+    Text(text, fontWeight = FontWeight.Bold, style = Quervia.type.time, textDecoration = decoration, modifier = modifier)
+}
+
+@Composable
+private fun DurationText(text: String, decoration: TextDecoration? = null, modifier: Modifier = Modifier) {
+    Text(text, fontWeight = FontWeight.Bold, style = Quervia.type.title, textDecoration = decoration, modifier = modifier)
+}
 
 @Composable
 private fun LeaveText(text: String, modifier: Modifier = Modifier) {

@@ -454,6 +454,9 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   filter=$(class_filter)
   [ -n "$filter" ] && set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.class=$filter"
   [ -n "${VERIFY_TRANSIT_DATE:-}" ] && set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.transitDate=$VERIFY_TRANSIT_DATE"
+  # A test stuck in waitForIdle (Compose never idle) would otherwise eat the whole run's time limit without a name; with a
+  # limit per test it fails by its name and the others still run. Override with VERIFY_TEST_TIMEOUT (seconds).
+  set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.timeout_msec=$(( ${VERIFY_TEST_TIMEOUT:-300} * 1000 ))"
   # Several agents share a pool of emulators. The lock takes a free one and sets ANDROID_SERIAL for Gradle, so
   # runs, installs and adb input of different threads stay apart; it refuses a pinned ANDROID_SERIAL that is no emulator.
   # A variant turns the emulator and sets the font scale inside that lock and puts both back after (device-variant.sh).

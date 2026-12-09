@@ -1,0 +1,49 @@
+package de.quervia.app.planner
+
+import de.quervia.app.data.MAX_LATITUDE
+import de.quervia.app.data.MAX_LONGITUDE
+import de.quervia.app.data.MapPoint
+import java.net.URLDecoder
+
+/**
+ * What another app, or the driver's voice through the Assistant, asks Quervia to navigate to: a point, or a place to search
+ * for, ranked near [Search.near] when the request names a position.
+ */
+internal sealed interface NavigationRequest {
+    data class Point(val endpoint: Endpoint) : NavigationRequest
+    data class Search(val query: String, val near: MapPoint? = null) : NavigationRequest
+}
+
+/** Android Auto's action for navigation requests; the phone's own is [PHONE_NAVIGATE]. */
+internal const val CAR_NAVIGATE = "androidx.car.app.action.NAVIGATE"
+internal const val PHONE_NAVIGATE = "android.intent.action.NAVIGATE"
+
+/**
+ * Reads a navigation request (Android's geo URI, as the Assistant sends it): `geo:lat,lon`, `geo:0,0?q=lat,lon(Name)`,
+ * `geo:0,0?q=Adresse` or `geo:lat,lon?q=Adresse`, the last searched near lat,lon. Further parameters (`mode`, `intent`,
+ * `avoid`, `entry`) change nothing: Quervia shows the car route to one destination. Anything else is not a destination.
+ */
+internal fun navigationRequest(uri: String?): NavigationRequest? {
+    val body = uri?.takeIf { it.startsWith("geo:", ignoreCase = true) }?.substring("geo:".length) ?: return null
+    val position = point(body.substringBefore('?').substringBefore(';'))?.takeIf { it != MapPoint(0.0, 0.0) }
+    val query = body.substringAfter('?', "").split('&').firstOrNull { it.startsWith("q=") }?.substring(2)
+        ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
+    return when (query) {
+        null -> position?.let { NavigationRequest.Point(Endpoint(it)) }
+        else -> point(query.substringBefore('(').trim())
+            ?.let {
+                NavigationRequest.Point(
+                    Endpoint(it, Regex("""\((.*)\)\s*$""").find(query)?.groupValues?.get(1)?.trim()?.ifEmpty { null })
+                )
+            }
+            ?: NavigationRequest.Search(query, position)
+    }
+}
+
+private fun point(text: String): MapPoint? {
+    val parts = text.split(',').map { it.trim().toDoubleOrNull() }
+    if (parts.size != 2) return null
+    val lat = parts[0]?.takeIf { it in -MAX_LATITUDE..MAX_LATITUDE }
+    val lon = parts[1]?.takeIf { it in -MAX_LONGITUDE..MAX_LONGITUDE }
+    return if (lat != null && lon != null) MapPoint(lat, lon) else null
+}

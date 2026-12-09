@@ -364,4 +364,24 @@ internal class PlannerSearchTest : PlannerTestBase() {
         advanceUntilIdle()
         assertEquals("Am Hof" to start, asked.last())
     }
+
+    @Test fun `a navigation request from another app plans its point or searches its place as the destination`() = runTest(dispatcher) {
+        val service = FakeService()
+        val model = PlannerViewModel(service)
+        model.select(PointSelection.START)
+        model.place(start)
+        advanceUntilIdle()
+        model.openRequest(NavigationRequest.Search("Bonn Hauptbahnhof"))
+        assertTrue("the search opens over the screen", model.state.value.searchOpen)
+        assertEquals(PointSelection.DESTINATION, model.state.value.search!!.target)
+        assertEquals("Bonn Hauptbahnhof", model.state.value.search!!.query)
+        advanceUntilIdle()
+        assertEquals(listOf("Bonn Hauptbahnhof"), service.searches)
+        assertEquals(listOf(station, platform, building), model.state.value.search!!.places)
+
+        model.openRequest(NavigationRequest.Point(Endpoint(end, "Ziel")))
+        assertNull(model.state.value.search)
+        assertFalse(model.state.value.searchOpen)
+        assertEquals(Endpoint(end, "Ziel"), model.state.value.destination)
+    }
 }

@@ -51,21 +51,27 @@ private val BAND_GAP = 3.dp
 /** A walk is at least a few dots wide, so even a short one reads as walking. */
 private val WALK_MIN = 10.dp
 
-private val PunctualitySamples = listOf("pünktlich", "88 Min. später", "88 Min. früher")
-
 private val PunctualityStyle = Quervia.type.bodySmall.copy(fontWeight = FontWeight.Bold)
 
+/** The right column of a list once any of its rows has live data, holding every label it shows, "pünktlich" among them. */
+internal data class LiveColumn(val labels: List<String>)
+
+/** Null while no connection has live data, so the bands take the whole width. */
+internal fun liveColumnOf(connections: List<TransitConnection>): LiveColumn? =
+    connections.mapNotNull { it.punctuality()?.text }.takeIf { it.isNotEmpty() }?.let { LiveColumn(listOf("pünktlich") + it) }
+
 /**
- * The fixed column for "pünktlich" or "12 Min. später": measured in the row's own type, so it grows with the font. A width in sp would not:
- * Android scales large sp values less than small ones (non-linear font scaling), and at 1.3 the text no longer fitted.
+ * The column's width: its widest label in the row's own type, so "12 Min. später" or "120 Min. später" stays whole and the
+ * bands keep what a shorter label leaves. A width in sp would not grow with the font: Android scales large sp values less than
+ * small ones (non-linear font scaling), and at 1.3 the text no longer fitted.
  */
 @Composable
-private fun punctualityWidth(): Dp {
+private fun punctualityWidth(column: LiveColumn): Dp {
     val measurer = rememberTextMeasurer()
     val style = LocalTextStyle.current.merge(PunctualityStyle)
     val density = LocalDensity.current
-    return remember(measurer, style, density) {
-        with(density) { PunctualitySamples.maxOf { measurer.measure(it, style).size.width }.toDp() + 2.dp }
+    return remember(measurer, style, density, column) {
+        with(density) { column.labels.maxOf { measurer.measure(it, style).size.width }.toDp() + 2.dp }
     }
 }
 
@@ -89,7 +95,8 @@ private fun TransitConnection.bandSummary() = buildList {
  * punctual it runs. Rows are parted by fine lines, not drawn as cards; the row the transit field stands for is [marked] with an
  * ink rule at its left edge. Tapping opens the connection as the view of the chosen trip.
  *
- * [liveColumn] keeps the right column in every row once any row has live data, so the bands of all rows end at the same place.
+ * [liveColumn] keeps the right column in every row once any row has live data, so the bands of all rows end at the same place;
+ * null without live data.
  * [note] is an extra quiet line below the band, such as the rental system a connection needs.
  */
 @Composable
@@ -97,7 +104,7 @@ internal fun ConnectionRow(
     connection: TransitConnection,
     times: RowTimes,
     marked: Boolean,
-    liveColumn: Boolean,
+    liveColumn: LiveColumn?,
     note: String? = null,
     noteTag: String? = null,
     open: () -> Unit
@@ -114,7 +121,7 @@ internal fun ConnectionRow(
             ConnectionHead(connection, times.day, times.now)
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LineBand(connection, Modifier.weight(1f))
-                if (liveColumn) {
+                liveColumn?.let { column ->
                     val punctuality = connection.punctuality()
                     Text(
                         punctuality?.text.orEmpty(),
@@ -123,7 +130,7 @@ internal fun ConnectionRow(
                         maxLines = 1,
                         softWrap = false,
                         color = if (punctuality?.late == true) colors.warn else colors.live,
-                        modifier = Modifier.padding(start = 10.dp).width(punctualityWidth()).testTag("punctuality")
+                        modifier = Modifier.padding(start = 10.dp).width(punctualityWidth(column)).testTag("punctuality")
                             // Read out in full: which rides the live data cover.
                             .semantics { connection.liveSummary()?.let { contentDescription = it } }
                     )
@@ -173,7 +180,7 @@ internal fun ConnectionWarnings(connection: TransitConnection) {
  * that replaces it moves nothing, and when no suggestion comes its place simply closes below everything else.
  */
 @Composable
-internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
+internal fun PendingRow(text: String, tag: String, liveColumn: LiveColumn?) {
     val colors = Quervia.colors
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = colors.line)
@@ -199,13 +206,13 @@ internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
                         Text("", style = Quervia.type.lineNumber, modifier = Modifier.clearAndSetSemantics {})
                     }
                 }
-                if (liveColumn) {
+                liveColumn?.let { column ->
                     Text(
                         "",
                         style = PunctualityStyle,
                         modifier = Modifier.padding(
                             start = 10.dp
-                        ).width(punctualityWidth()).clearAndSetSemantics {
+                        ).width(punctualityWidth(column)).clearAndSetSemantics {
                         }
                     )
                 }

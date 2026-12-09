@@ -9,6 +9,7 @@ import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.switchDuration
 import de.quervia.app.place.placeKind
 import de.quervia.app.transit.BandPiece
+import de.quervia.app.transit.LiveColumn
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Punctuality
 import de.quervia.app.transit.TimeKind
@@ -25,6 +26,7 @@ import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.description
 import de.quervia.app.transit.endangeredConnection
 import de.quervia.app.transit.label
+import de.quervia.app.transit.liveColumnOf
 import de.quervia.app.transit.liveSummary
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.punctuality
@@ -375,6 +377,15 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertFalse("adb" in endpointHint(debug = false))
         assertFalse("127.0.0.1" in endpointHint(debug = false))
         assertTrue("HTTPS" in endpointHint(debug = false))
+    }
+
+    @Test fun `the live column holds every label it shows, three-digit delays included`() {
+        assertNull(liveColumnOf(listOf(withTransfer)))
+        val veryLate = withTransfer.copy(legs = withTransfer.legs.map { if (it.walking) it else it.copy(arrivalDelay = 7200) }, live = true)
+        assertEquals(
+            LiveColumn(listOf("pünktlich", "2 Min. später", "120 Min. später")),
+            liveColumnOf(listOf(withTransfer, delayed, veryLate))
+        )
     }
 
     /** Every ride two minutes late. */

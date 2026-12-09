@@ -173,10 +173,10 @@ private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: (
                 onClick = model::retry,
                 enabled = !state.loading,
                 shape = RoundedCornerShape(26.dp),
-                border = BorderStroke(1.dp, colors.control),
+                border = BorderStroke(1.dp, colors.edgeOf(!state.loading)),
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("planRoute")
             ) {
-                Text("Verbindungen aktualisieren", color = colors.text)
+                Text("Verbindungen aktualisieren", color = colors.labelOf(!state.loading))
             }
         }
         SheetFooter(state, model.now(), settings, about = model::openAbout)

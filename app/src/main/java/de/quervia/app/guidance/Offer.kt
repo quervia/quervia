@@ -66,29 +66,40 @@ internal fun compareText(seconds: Long): String {
     }
 }
 
+/**
+ * Where the rider stands when the offer is made: the time [now], and [walkLeft], the seconds of the walk to the offered ride as
+ * the rider's way on foot knows them, where that walk is under way.
+ */
+internal class OfferRider(val now: Instant, val walkLeft: Long? = null)
+
 /** The parts of a connection an offer is made of: its first new ride, what comes before it, and the walk right before boarding. */
-private class OfferParts(connection: TransitConnection, base: OfferBase, now: Instant) {
+private class OfferParts(connection: TransitConnection, base: OfferBase, rider: OfferRider) {
+    private val now = rider.now
     val legs = connection.legs
     val first = connection.firstNewRide(base.trips)
     val ride = first?.let { legs[it] }
     val before = legs.take(first ?: legs.size)
     val kept = before.filter { !it.onStreet }
-    val walk = before.drop(before.indexOfLast { !it.onStreet } + 1).sumOf { Duration.between(it.departure, it.arrival).seconds }
+    val walk = rider.walkLeft ?: before.drop(
+        before.indexOfLast {
+            !it.onStreet
+        } + 1
+    ).sumOf { Duration.between(it.departure, it.arrival).seconds }
     val far = ride != null && Duration.between(now, ride.departure).seconds > FAR_SECONDS
     val nothingSooner = ride != null && base.departure != null && Duration.between(base.departure, ride.departure).seconds > FAR_SECONDS
     val strip = ride?.let { departureStrip(it, null, now, kept.lastOrNull()?.arrival ?: now, walk) }
     val walkText = walkMinutes(walk)?.let { "$it${NBSP}Min. Fußweg" }
 }
 
-/** The offer of [connection] against [base], seen at [now]. */
+/** The offer of [connection] against [base], as the [rider] sees it. */
 internal fun offerView(
     connection: TransitConnection,
     base: OfferBase,
-    now: Instant,
+    rider: OfferRider,
     others: List<ReplanChoice>,
     keepOld: Boolean
 ): OfferView {
-    val parts = OfferParts(connection, base, now)
+    val parts = OfferParts(connection, base, rider)
     val ride = parts.ride
     return OfferView(
         label = (if (base.cancelled) "Stattdessen" else "Neu:") + if (parts.nothingSooner) "${DOT}nichts fährt früher" else "",

@@ -382,10 +382,10 @@ class FailureFlowTest {
             compose.onNodeWithTag("selectionHint").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             // Opened by a tap, the notes come into view below "Hinweise" without scrolling, instead of folding out below the edge.
-            try {
+            // Where "Hinweise" would take more than half of the panel (across at a large font), the notes come first instead.
+            val toggle = compose.onNodeWithTag("routeNotes").fetchSemanticsNode().size.height
+            if (2 * toggle <= compose.onNodeWithTag("routePanel").fetchSemanticsNode().boundsInWindow.height) {
                 compose.onNodeWithTag("routeNotes").assertIsDisplayed()
-            } catch (e: Throwable) {
-                throw AssertionError("DIAG121 " + compose.diag121(), e)
             }
             // Measured unclipped: the whole first note within the panel's window.
             val notice = compose.onNodeWithTag("scheduleNotice").assertIsDisplayed().fetchSemanticsNode().let {

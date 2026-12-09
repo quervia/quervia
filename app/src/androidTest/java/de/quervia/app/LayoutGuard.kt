@@ -30,8 +30,25 @@ import org.junit.runners.model.Statement
  */
 class LayoutGuard : TestRule {
     private val findings = mutableListOf<String>()
+    private val acrossWhenResumed = java.util.WeakHashMap<Activity, Boolean>()
     private val onPause = ActivityLifecycleCallback { activity, stage ->
-        if (stage == Stage.PAUSED) synchronized(findings) { findings += layoutFaults(activity) }
+        when (stage) {
+            // Posted, so the window has its size by then.
+            Stage.RESUMED -> activity.window.decorView.run { post { if (width > 0) acrossWhenResumed[activity] = width > height } }
+            Stage.PAUSED -> if (!turnedAway(activity)) synchronized(findings) { findings += layoutFaults(activity) }
+            else -> Unit
+        }
+    }
+
+    /**
+     * Whether [activity] pauses to be recreated or closed after the display has already turned, for instance back to the upright
+     * launcher: its window has the new shape while its layout is still the one for its old configuration, which it never redoes.
+     * That screen is never shown.
+     */
+    private fun turnedAway(activity: Activity): Boolean {
+        val decor = activity.window.decorView
+        val across = acrossWhenResumed[activity] ?: return false
+        return (activity.isChangingConfigurations || activity.isFinishing) && across != decor.width > decor.height
     }
 
     override fun apply(base: Statement, description: Description) = object : Statement() {
@@ -57,11 +74,7 @@ internal fun assertLayoutWhole(activity: Activity) {
 /** What is wrong with the texts on the screen of [activity]; empty when every text stands whole. Runs on the main thread. */
 internal fun layoutFaults(activity: Activity): List<String> {
     val decor = activity.window.decorView
-    // Closed across, the activity may pause after the display has turned back to the upright launcher: its window is upright
-    // already, its layout still the one for its last configuration, which a closing or recreated activity never gets to redo.
-    // That screen is never shown.
-    val stale = (decor.width > decor.height) != activity.resources.configuration.isLandscape()
-    if (decor.width == 0 || decor.height == 0 || stale) return emptyList()
+    if (decor.width == 0 || decor.height == 0) return emptyList()
     val bars = ViewCompat.getRootWindowInsets(decor)?.getInsets(WindowInsetsCompat.Type.tappableElement())
     val free = Rect(
         bars?.left?.toFloat() ?: 0f,
@@ -185,5 +198,3 @@ private fun describe(layout: TextLayoutResult) =
 
 /** A line may end after a space (but not a no-break space), a line break or a hyphen, dash or slash; elsewhere a word was broken. */
 private fun breaksAfter(char: Char) = (char.isWhitespace() && char != '\u00A0' && char != '\u202F') || char in "-/–\u00AD"
-
-private fun android.content.res.Configuration.isLandscape() = orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE

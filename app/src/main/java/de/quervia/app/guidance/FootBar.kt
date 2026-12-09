@@ -12,7 +12,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -22,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -96,21 +96,28 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
 private fun FootRow(guidance: GuidanceScreen) {
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val foot = guidance.guide.foot
-    val short = guidance.wide || LocalDensity.current.fontScale >= LARGE_FONT
-    SubcomposeLayout(
+    val density = LocalDensity.current
+    val short = guidance.wide || density.fontScale >= LARGE_FONT
+    val measurer = rememberTextMeasurer()
+    val headline = Quervia.type.headline.copy(fontWeight = FontWeight.Bold)
+    val open = Quervia.type.time.copy(fontWeight = FontWeight.SemiBold)
+    val note = Quervia.type.note
+    BoxWithConstraints(
         Modifier.fillMaxWidth().onSizeChanged { guidance.layout.controls = it.height }
             .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar)
-    ) { constraints ->
-        // Measured only, never placed; without semantics, so the controls are not found twice.
-        val (time, worded) = subcompose(FootSlot.Probe) {
-            Box(Modifier.clearAndSetSemantics {}) { ArrivalTime(foot) }
-            Box(Modifier.clearAndSetSemantics {}) { FootControls(guidance, words = true) }
-        }.map { it.maxIntrinsicWidth(constraints.maxHeight) }
-        val words = time + worded <= constraints.maxWidth
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val controls = subcompose(FootSlot.Controls) { FootControls(guidance, words) }.single().measure(loose)
-        val arrival = subcompose(FootSlot.Arrival) {
-            Box {
+    ) {
+        // Measured as text, not as a composed copy of the controls, which tests and TalkBack would find a second time.
+        val words = with(density) {
+            val time = (foot.arrivalText?.let { listOf(it to headline) } ?: listOf("Ankunft", "offen").map { it to open })
+                .maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }.toDp()
+            val worded = listOf(foot.finish, "Ton", "Schritte").sumOf { word ->
+                val wordWidth = measurer.measure(word, note, maxLines = 1).size.width.toDp()
+                maxOf(CONTROL_WORDED, maxOf(CONTROL_SIGN, wordWidth) + CONTROL_PADDING * 2).value.toDouble()
+            }
+            time.value + worded <= maxWidth.value
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
                 // Holds the height of a time with its phrase, so a state without the phrase or "Ankunft offen" does not move the foot.
                 Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
                     Text("00:00", style = Quervia.type.headline, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -118,16 +125,10 @@ private fun FootRow(guidance: GuidanceScreen) {
                 }
                 FootArrival(foot, short)
             }
-        }.single().measure(loose.copy(maxWidth = (constraints.maxWidth - controls.width).coerceAtLeast(0)))
-        val height = maxOf(arrival.height, controls.height)
-        layout(constraints.maxWidth, height) {
-            arrival.place(0, (height - arrival.height) / 2)
-            controls.place(constraints.maxWidth - controls.width, (height - controls.height) / 2)
+            FootControls(guidance, words)
         }
     }
 }
-
-private enum class FootSlot { Probe, Controls, Arrival }
 
 /**
  * The time of arrival with one phrase below it: what remains, with a delay first. Where room is short (across, large fonts) the
@@ -199,7 +200,14 @@ private fun FootControls(guidance: GuidanceScreen, words: Boolean) {
             said = if (muted) "Ton, Ansagen einschalten" else "Ton, Ansagen stummschalten",
             state = if (muted) "Ansagen stumm" else "Ansagen an",
             onClick = session::toggleMute
-        ) { Icon(if (muted) Glyphs.SpeakerOff else Glyphs.Speaker, contentDescription = null, tint = it, modifier = Modifier.size(24.dp)) }
+        ) {
+            Icon(
+                if (muted) Glyphs.SpeakerOff else Glyphs.Speaker,
+                contentDescription = null,
+                tint = it,
+                modifier = Modifier.size(CONTROL_SIGN)
+            )
+        }
         FootControl(
             "Schritte",
             "showTimeline",
@@ -207,7 +215,7 @@ private fun FootControls(guidance: GuidanceScreen, words: Boolean) {
             said = if (open) "Schritte schließen" else "Schritte zeigen",
             state = if (open) "Schritte offen" else "Schritte zu",
             onClick = { layout.timelineOpen = !open }
-        ) { Icon(Glyphs.Timeline, contentDescription = null, tint = it, modifier = Modifier.size(24.dp)) }
+        ) { Icon(Glyphs.Timeline, contentDescription = null, tint = it, modifier = Modifier.size(CONTROL_SIGN)) }
     }
 }
 
@@ -232,7 +240,8 @@ private fun FootControl(
                 (said ?: word.takeUnless { shown })?.let { contentDescription = it }
                 state?.let { stateDescription = it }
             }
-            .widthIn(min = if (shown) 64.dp else 56.dp).heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 4.dp),
+            .widthIn(min = if (shown) CONTROL_WORDED else CONTROL_BARE).heightIn(min = 48.dp)
+            .padding(horizontal = CONTROL_PADDING, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -244,10 +253,15 @@ private fun FootControl(
 /** The sign of "Beenden": a filled square with rounded corners, as the stop of a player. */
 @Composable
 private fun StopSquare(color: Color) {
-    Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(CONTROL_SIGN), contentAlignment = Alignment.Center) {
         Box(Modifier.size(15.dp).background(color, RoundedCornerShape(3.dp)))
     }
 }
+
+private val CONTROL_WORDED = 64.dp
+private val CONTROL_BARE = 56.dp
+private val CONTROL_PADDING = 4.dp
+private val CONTROL_SIGN = 24.dp
 
 /** From this font scale on the phrase below the arrival is the short one. */
 internal const val LARGE_FONT = 1.3f

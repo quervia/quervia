@@ -13,6 +13,8 @@ import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.car.app.navigation.model.RoutingInfo
 import androidx.core.graphics.drawable.IconCompat
 import de.quervia.app.R
+import de.quervia.app.guidance.DONE
+import de.quervia.app.guidance.FINISH
 import de.quervia.app.guidance.Navigation
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.Pace
@@ -91,7 +93,7 @@ internal class NavigationCarScreen(
                 }
                 if (car != null) {
                     addAction(
-                        Action.Builder().setTitle(if (car.arrived) "Fertig" else "Beenden").setOnClickListener {
+                        Action.Builder().setTitle(if (car.arrived) DONE else FINISH).setOnClickListener {
                             session.stop()
                         }.build()
                     )

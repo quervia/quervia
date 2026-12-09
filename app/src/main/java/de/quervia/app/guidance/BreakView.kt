@@ -5,6 +5,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.clock
 import java.time.Duration
 import java.time.Instant
+import kotlin.math.roundToLong
 
 /**
  * The head of a break: the replacement not yet taken, or a ride gone for sure while a replacement is searched or none was found.
@@ -24,15 +25,35 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
     val replaced = search.replaced
     return if (search.pending && replaced != null) {
         val base = OfferBase(replaced.trips, replaced.arrival, replaced.ride.departure, replaced.cancelled)
-        offerView(followed, base, now, search.options.map { choice(it, replaced.arrival) }, keepOld = false)
+        offerView(
+            followed,
+            base,
+            OfferRider(now, walkLeft(navigation, replaced)),
+            search.options.map {
+                choice(it, replaced.arrival)
+            },
+            keepOld = false
+        )
     } else {
         search.options.firstOrNull()?.takeIf { !search.switched }?.let { option ->
             val arrival = navigation.transit?.arrival
             val broken = navigation.transit?.problem?.let { followed.legs.getOrNull(it.leg) }
             val base = OfferBase(followed.rides.mapNotNull { it.trip }.toSet(), arrival, broken?.departure, cancelled = false)
-            offerView(option, base, now, search.options.drop(1).map { choice(it, arrival) }, keepOld = true)
+            offerView(option, base, OfferRider(now), search.options.drop(1).map { choice(it, arrival) }, keepOld = true)
         }
     }
+}
+
+/**
+ * The rest of the walk under way to the offered ride, as the guidance on foot knows it: one walk has one time on screen.
+ * Null where the rider is not on foot to that ride.
+ */
+private fun walkLeft(navigation: Navigation, replaced: Replaced): Long? {
+    val connection = navigation.connection
+    val stage = navigation.transit?.stage as? TransitStage.Walk
+    if (connection == null || stage == null) return null
+    val next = (stage.leg until connection.legs.size).firstOrNull { !connection.legs[it].onStreet }
+    return stage.progress?.remainingSeconds?.roundToLong()?.takeIf { next != null && next == connection.firstNewRide(replaced.trips) }
 }
 
 /** The connection the offer arrives with and the time it replaces. */
@@ -62,7 +83,7 @@ internal fun offeredFoot(offered: OfferedArrival, arrived: Boolean): GuidanceFoo
         remainingShort = phrase,
         replan = !arrived,
         replanEnabled = true,
-        finish = if (arrived) "Fertig" else "Beenden",
+        finish = if (arrived) DONE else FINISH,
         offered = true
     )
 }

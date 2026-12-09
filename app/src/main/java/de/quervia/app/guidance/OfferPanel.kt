@@ -69,17 +69,10 @@ internal fun OfferPanel(
 @Composable
 private fun OfferFacts(offer: OfferView, othersOpen: Boolean, adopt: (TransitConnection) -> Unit, dismiss: () -> Unit, compact: Boolean) {
     val colors = Quervia.colors
-    val keepOld: (@Composable () -> Unit)? = if (offer.keepOld) {
-        {
-            TextButton(
-                onClick = dismiss,
-                modifier = Modifier.testTag("dismissReplan")
-            ) { Text("Alte behalten", color = colors.text) }
-        }
-    } else {
-        null
+    val keepOld: @Composable () -> Unit = {
+        TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissReplan")) { Text("Alte behalten", color = colors.text) }
     }
-    val trailing = keepOld.takeIf { compact && !othersOpen }
+    val trailing = keepOld.takeIf { offer.keepOld && compact }
     val last = when {
         offer.leaveBy != null -> OfferLine.LeaveBy
         offer.keep != null -> OfferLine.Keep
@@ -98,7 +91,7 @@ private fun OfferFacts(offer: OfferView, othersOpen: Boolean, adopt: (TransitCon
         }
     }
     if (othersOpen) offer.others.forEach { ReplanOption(it, adopt) }
-    if (trailing == null) keepOld?.invoke()
+    if (offer.keepOld && !compact) keepOld()
 }
 
 private enum class OfferLine { Cost, Keep, LeaveBy }

@@ -488,7 +488,6 @@ class TransitGuidanceFlowTest {
         )
     }
 
-    /** Waits until [tag] lies whole in view, e.g. once scrolled there, and fails with what is cut off where it does not. */
     /** Fails where [tag] is cut by the bottom of the message below the head, which then scrolls within itself. */
     private fun assertWholeInMessage(tag: String) {
         val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode().boundsInRoot
@@ -505,6 +504,7 @@ class TransitGuidanceFlowTest {
         return top
     }
 
+    /** Waits until [tag] lies whole in view, e.g. once scrolled there, and fails with what is cut off where it does not. */
     private fun assertWholeInView(tag: String, index: Int = 0) {
         runCatching { compose.waitUntil(3_000) { cutOff(tag, index) == null } }
         cutOff(tag, index)?.let { fail("Nicht ganz zu sehen: $it") }
@@ -587,10 +587,10 @@ class TransitGuidanceFlowTest {
                 if (across()) assertTheDelayStandsAboveTheFoot()
                 compose.onNodeWithTag("showTimeline").inColumn().performClick()
                 compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
-                // Scrolling with the head, the course is cut at the status bar, never drawn under it.
+                // Scrolling with the head, the course is cut where the scrolling column begins: below the status bar, never under it.
                 val statusBar = statusBarHeight(scenario)
-                val sheet = compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot
-                assertTrue("Schritte ab ${sheet.top}, Statusleiste bis $statusBar", sheet.top >= statusBar - 1)
+                val rows = compose.onNodeWithTag("guidanceRows").fetchSemanticsNode().positionInRoot.y
+                assertTrue("Spalte scrollt ab $rows, Statusleiste bis $statusBar", rows >= statusBar - 1)
                 assertTrue(
                     compose.onNodeWithTag(
                         "maneuver"

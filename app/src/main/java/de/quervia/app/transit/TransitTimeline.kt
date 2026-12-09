@@ -218,7 +218,9 @@ private fun LegRows(
             leg.cycling -> BandRow(rail, railTag = "streetRail") {
                 val to = leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
                 Text(
-                    "Rad ${minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))} · ${distanceLabel(leg.meters)}$to",
+                    "Rad ${unbroken(
+                        minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))
+                    )} · ${unbroken(distanceLabel(leg.meters))}$to",
                     style = SmallStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.text,
@@ -651,4 +653,7 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
 
 /** "Fußweg 5 Min. · 111 m zu Zollstockgürtel": a number never breaks from its unit. */
 internal fun walkLine(seconds: Long, meters: Double, to: String) =
-    "Fußweg ${minutes(seconds).replace(' ', NBSP)} · ${meters.roundToInt()}${NBSP}m$to"
+    "Fußweg ${unbroken(minutes(seconds))} · ${meters.roundToInt()}${NBSP}m$to"
+
+/** "5 Min.", "2,3 km": a number with its unit, never broken apart. */
+private fun unbroken(amount: String) = amount.replace(' ', NBSP)

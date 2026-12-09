@@ -48,9 +48,10 @@ old_auto=$(setting accelerometer_rotation)
 old_font=$(setting font_scale)
 samples=$(mktemp)
 events=$(mktemp)
-sampler=""; logger=""; watchdog=""
+sampler=""; logger=""; watchdog=""; command=""
 restore() {
-  for p in $sampler $logger $watchdog; do kill "$p" 2>/dev/null; done
+  # The run itself too: a background job ignores Ctrl-C, and the lock is released when this script ends.
+  for p in $command $sampler $logger $watchdog; do kill "$p" 2>/dev/null; done
   dev emu sensor set acceleration "$upright_sensor" >/dev/null 2>&1
   case "$old_auto" in 0|1) dev shell settings put system accelerometer_rotation "$old_auto" ;; esac
   case "$old_font" in ''|null) dev shell settings put system font_scale 1.0 ;; *) dev shell settings put system font_scale "$old_font" ;; esac
@@ -83,6 +84,7 @@ if [ "${VERIFY_VARIANT_LIMIT:-0}" -gt 0 ]; then
 fi
 wait "$command"
 rc=$?
+command=""
 
 for p in $sampler $logger $watchdog; do kill "$p" 2>/dev/null; done; sampler=""; logger=""; watchdog=""
 running=$(sed -n 's/.*TestRunner.*: started: \(.*\)/\1/p' "$events" | while IFS= read -r t; do

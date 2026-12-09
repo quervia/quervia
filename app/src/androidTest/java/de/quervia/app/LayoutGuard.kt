@@ -12,6 +12,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
@@ -34,7 +35,11 @@ class LayoutGuard : TestRule {
     private val onPause = ActivityLifecycleCallback { activity, stage ->
         when (stage) {
             Stage.CREATED -> createdAcross[activity] = activity.resources.configuration.isLandscape()
-            Stage.PAUSED -> if (!turnedAway(activity)) synchronized(findings) { findings += layoutFaults(activity) }
+            Stage.PAUSED -> if (!turnedAway(activity)) {
+                // The lifecycle monitor only logs what a callback throws; the test must not pass unchecked.
+                val found = runCatching { layoutFaults(activity) }.getOrElse { listOf("Layout nicht prüfbar: $it") }
+                synchronized(findings) { findings += found }
+            }
             else -> Unit
         }
     }
@@ -66,7 +71,8 @@ class LayoutGuard : TestRule {
 
 /** Fails at once when the screen of [activity] shows a text cut short, clipped, under a system bar or on another text. */
 internal fun assertLayoutWhole(activity: Activity) {
-    val found = layoutFaults(activity)
+    var found = emptyList<String>()
+    InstrumentationRegistry.getInstrumentation().runOnMainSync { found = layoutFaults(activity) }
     if (found.isNotEmpty()) throw AssertionError("Layout nicht ganz:\n" + found.joinToString("\n"))
 }
 

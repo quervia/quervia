@@ -242,10 +242,12 @@ class CarNavigationTest {
     @Test fun androidAutoHearsWhenTheCarNavigationStartsMovesOnAndEnds() {
         val manager = carContext.getCarService(TestNavigationManager::class.java)
         var stopped = 0
+        var autoDrive = 0
         val link =
             CarNavigationLink(
                 carContext.getCarService(NavigationManager::class.java),
                 onStop = { stopped++ },
+                onAutoDrive = { autoDrive++ },
                 clock = { noon },
                 icon = { null }
             )
@@ -277,6 +279,8 @@ class CarNavigationTest {
         assertEquals(2, manager.navigationStartedCount)
         manager.navigationManagerCallback!!.onStopNavigation()
         assertEquals("another navigation app took over", 1, stopped)
+        manager.navigationManagerCallback!!.onAutoDriveEnabled()
+        assertEquals("Google's review asks for a simulated drive", 1, autoDrive)
         link.show(null)
         assertEquals(2, manager.navigationEndedCount)
         link.close()

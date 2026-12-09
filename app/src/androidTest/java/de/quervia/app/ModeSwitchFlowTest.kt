@@ -195,19 +195,19 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("routeLoading").assertTextContains("Route wird berechnet", substring = true)
 
             bicycleGate.complete(Unit)
-            waitForDuration("modeBicycle", "20 Min.")
+            waitForDuration("modeBicycle", "20\u00A0Min.")
             compose.onNodeWithTag("routeDuration").assertIsDisplayed().assertTextEquals("20 Min.")
             // The other two are still loading.
             duration("modeTransit").assertTextEquals("…")
             duration("modeCar").assertTextEquals("…")
 
             transitGate.complete(Unit)
-            waitForDuration("modeTransit", "45 Min.")
+            waitForDuration("modeTransit", "45\u00A0Min.")
             carGate.complete(Unit)
             waitForDuration("modeCar", "–")
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
-            duration("modeBicycle").assertTextEquals("20 Min.")
-            duration("modeTransit").assertTextEquals("45 Min.")
+            duration("modeBicycle").assertTextEquals("20\u00A0Min.")
+            duration("modeTransit").assertTextEquals("45\u00A0Min.")
 
             // Switching shows what is there and asks nothing again.
             compose.onNodeWithTag("modeTransit").performClick()
@@ -258,7 +258,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Köln Zoo/Flora")
             compose.waitUntil(5_000) { bicycles.size == 2 && transits.get() == 2 && cars.get() == 2 }
             assertEquals(listOf(bonn.point to zoo.point, zoo.point to bonn.point), bicycles.toList())
-            waitForDuration("modeBicycle", "20 Min.")
+            waitForDuration("modeBicycle", "20\u00A0Min.")
 
             // The header opens both fields; leaving them unchanged returns to the same route without a request.
             compose.onNodeWithTag("routeHeader").performClick()

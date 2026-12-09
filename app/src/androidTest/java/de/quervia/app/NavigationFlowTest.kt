@@ -170,7 +170,7 @@ class NavigationFlowTest {
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("4 Min.")
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("4\u00A0Min.")
             compose.onNodeWithTag("modeCar").performClick()
             compose.onNodeWithTag("routeError").assertTextEquals(NO_CAR_SERVICE)
             compose.onNodeWithTag("startNavigation").assertDoesNotExist()
@@ -235,7 +235,7 @@ class NavigationFlowTest {
             // All three modes are asked at once; the car field shows its duration before it is chosen.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("2:05 Std."),
+                    hasTestTag("modeCarDuration") and hasText("2:05\u00A0Std."),
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }

@@ -205,6 +205,21 @@ internal class PlannerViewModel(
         setEndpoint(PointSelection.DESTINATION, route.destination, state.value)
     }
 
+    /**
+     * A navigation request from another app or the Assistant, taken as if typed here: a point becomes the destination, a
+     * place to look for opens the search with its hits. What was on screen goes, a running navigation stays.
+     */
+    fun openRequest(request: NavigationRequest) {
+        reset()
+        when (request) {
+            is NavigationRequest.Point -> setEndpoint(PointSelection.DESTINATION, request.endpoint, state.value)
+            is NavigationRequest.Search -> {
+                openSearch(PointSelection.DESTINATION)
+                search(PointSelection.DESTINATION, request.query)
+            }
+        }
+    }
+
     fun toggleFavorite() {
         val destination = state.value.destination ?: return
         updateSaved { if (it.isFavorite(destination)) it.withoutFavorite(destination) else it.withFavorite(destination) }

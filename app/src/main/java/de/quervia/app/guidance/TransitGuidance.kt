@@ -199,11 +199,16 @@ internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onCl
 }
 
 /**
- * Buttons side by side from the start with a gap of 8 dp where they all fit, else one below the other, over the full width where
- * [stretch].
+ * Buttons side by side from the start with a gap of 8 dp where they all fit, the last at the end where [lastAtEnd], else one below
+ * the other, over the full width where [stretch].
  */
 @Composable
-internal fun SideBySideOrStacked(modifier: Modifier = Modifier, stretch: Boolean = true, content: @Composable () -> Unit) {
+internal fun SideBySideOrStacked(
+    modifier: Modifier = Modifier,
+    stretch: Boolean = true,
+    lastAtEnd: Boolean = false,
+    content: @Composable () -> Unit
+) {
     Layout(content, modifier) { measurables, constraints ->
         val gap = 8.dp.roundToPx()
         val fits = measurables.sumOf {
@@ -223,7 +228,8 @@ internal fun SideBySideOrStacked(modifier: Modifier = Modifier, stretch: Boolean
             var y = 0
             placeables.forEach {
                 if (fits) {
-                    it.placeRelative(x, (height - it.height) / 2)
+                    val end = lastAtEnd && it === placeables.last()
+                    it.placeRelative(if (end) constraints.maxWidth - it.width else x, (height - it.height) / 2)
                     x += it.width + gap
                 } else {
                     it.placeRelative(0, y)
@@ -353,7 +359,11 @@ internal fun bandColumns(stops: List<BandStop>, total: Float, least: Float): Lis
 internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
     // Across, where the column is short, it is scrolled into view when it comes up.
     GuidanceBlock(Modifier.inViewWhenPlaced(Unit)) {
-        SideBySideOrStacked(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 8.dp), stretch = false) {
+        SideBySideOrStacked(
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            stretch = false,
+            lastAtEnd = true
+        ) {
             Text(
                 "Ankunft ${laterText(seconds).orEmpty()}",
                 style = Quervia.type.body,

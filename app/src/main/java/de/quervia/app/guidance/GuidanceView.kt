@@ -91,17 +91,11 @@ internal sealed interface GuidanceMessage {
 
     /**
      * A connection that no longer works, or the new search for the rest of the way: [headline] what went wrong, none for a break,
-     * which stands in the head; [certain] for a ride gone or missed, [alarm] in the colour of a warning. [offerReplan] while
+     * which stands in the head; [certain] for a ride gone or missed. [offerReplan] while
      * nothing was searched yet; then [searching], or a [failure] with its two ways on. What a search found is an [Offer].
      */
-    data class Replan(
-        val headline: String?,
-        val certain: Boolean,
-        val alarm: Boolean,
-        val offerReplan: Boolean,
-        val searching: Boolean,
-        val failure: String?
-    ) : GuidanceMessage {
+    data class Replan(val headline: String?, val certain: Boolean, val offerReplan: Boolean, val searching: Boolean, val failure: String?) :
+        GuidanceMessage {
         /** Nothing found: a cross closes the message at its top right. */
         val closable get() = failure != null && !searching
     }

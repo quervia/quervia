@@ -169,6 +169,9 @@ class TransitGuidanceFlowTest {
 
     @Volatile private var replacement: TransitConnection? = null
 
+    /** The connection the planning finds and the guidance follows. */
+    @Volatile private var planned: () -> TransitConnection = { connection() }
+
     /** Further connections a search from the guidance finds after [replacement], behind "Andere". */
     @Volatile private var alternatives: List<TransitConnection> = emptyList()
 
@@ -194,7 +197,7 @@ class TransitGuidanceFlowTest {
                 arriveBy: Boolean
             ): List<TransitConnection> {
                 searches += start
-                return listOfNotNull(connection(), replacement.takeIf { searches.size > 1 }) +
+                return listOfNotNull(planned(), replacement.takeIf { searches.size > 1 }) +
                     alternatives.takeIf { searches.size > 1 }.orEmpty()
             }
             override suspend fun tripStatus(trips: List<TripRef>): List<TripStatus> {
@@ -298,6 +301,59 @@ class TransitGuidanceFlowTest {
             assertEquals(1, said.count { it == Announcement("Gleich aussteigen: Ebertplatz.", Haptic.ARRIVE) })
         } finally {
             scenario.close()
+        }
+    }
+
+    /** The tram 12 to Ebertplatz, 2 minutes on foot, then the tram 16 at 08:28 to Zoo/Flora: 6 minutes, 4 of them to spare. */
+    private fun withTransfer(): TransitConnection {
+        fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
+        val first = connection()
+        val sixteen = fromEbertplatz()
+        val walk = TransitLeg("WALK", null, null, null, null, alight, alight, i(8, 22), i(8, 24), 100.0, listOf(end, end))
+        return TransitConnection(
+            i(7, 58),
+            i(8, 33),
+            first.legs.take(2) + walk + sixteen.legs[0].copy(departure = i(8, 28), arrival = i(8, 31)) + sixteen.legs[1]
+        )
+    }
+
+    /**
+     * The tram 12 arrives 5 minutes late and the tram 16 leaves 3 minutes late itself: the transfer holds, but with 2 minutes to
+     * spare besides the walk it is "knapp", in the words of the chosen trip, never confirmed with a check mark.
+     */
+    @Test fun aTransferHeldWithLittleToSpareIsTight() {
+        val scenario = transferHeldBy(180L)
+        try {
+            compose.onNodeWithTag("transferHolds").inColumn()
+                .assertTextContains("Anschluss 16 wird knapp.")
+                .assertTextContains("16 fährt selbst später: 08:31 statt 08:28. 4 Min. für 2 Min. Fußweg.")
+            compose.onAllNodes(hasTestTag("transferHolds") and hasText("erreichbar", substring = true)).assertCountEquals(0)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** The tram 16 leaving 6 minutes late leaves 5 to spare: the transfer "bleibt erreichbar", with the check mark. */
+    @Test fun aTransferHeldWithRoomToSpareStaysReachable() {
+        val scenario = transferHeldBy(360L)
+        try {
+            compose.onNodeWithTag("transferHolds").inColumn()
+                .assertTextContains("Anschluss 16 bleibt erreichbar.")
+                .assertTextContains("16 fährt selbst später: 08:34 statt 08:28. An der Haltestelle bleiben dir 5\u00A0Min.")
+            compose.onAllNodes(hasTestTag("transferHolds") and hasText("knapp", substring = true)).assertCountEquals(0)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Guidance along [withTransfer] on foot to the first stop, the tram 12 arriving 5 minutes late and the 16 [late] seconds late. */
+    private fun transferHeldBy(late: Long): ActivityScenario<MainActivity> {
+        planned = { withTransfer() }
+        delays = mapOf("nv:t1" to 60L, "nv:t9" to late)
+        arrivalDelays = mapOf("nv:t1" to 300L)
+        return startGuidance().also {
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().isNotEmpty() }
         }
     }
 

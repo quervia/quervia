@@ -646,9 +646,8 @@ class StartScreenTest {
             val view = findMapView(activity.window.decorView)!!
             val at = map.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
             val stops = map.style?.getSourceAs<GeoJsonSource>(STOPS_SOURCE)?.querySourceFeatures(null).orEmpty()
-            where.set(
-                "Zoom ${map.cameraPosition.zoom}, Haltestelle bei $at in ${view.width}x${view.height}, Quelle ${stops.map { it.properties() }}"
-            )
+            val source = stops.map { it.properties() }
+            where.set("Zoom ${map.cameraPosition.zoom}, Haltestelle bei $at in ${view.width}x${view.height}, Quelle $source")
         }
         return where.get()
     }

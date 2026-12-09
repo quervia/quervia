@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -20,7 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.LocalMapReady
+import de.quervia.app.map.LocalNameCover
 import de.quervia.app.map.LocalStopTap
+import de.quervia.app.map.NameCover
 import de.quervia.app.map.RouteMap
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
@@ -303,12 +306,16 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     }
     val cover = place?.cover ?: free
     var main by remember { mutableStateOf<MapLibreMap?>(null) }
+    // Where the inset's card stands over the map: the route's stop names keep clear of it.
+    var card by remember { mutableStateOf<Rect?>(null) }
     val stopTap: (String, MapPoint) -> Unit = { name, point ->
         planner.releaseFocus()
         model.showMapPlace(name, point, stop = true)
     }
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap) {
+        // The route's stop names keep to the free map beside the inset's card, not to the band the route is framed beside.
+        val names = NameCover(free, card.takeIf { inset != null })
+        CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap, LocalNameCover provides names) {
             RouteMap(
                 style,
                 state,
@@ -329,7 +336,7 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
             )
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
-        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place?.side)
+        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place?.side) { card = it }
     }
 }
 

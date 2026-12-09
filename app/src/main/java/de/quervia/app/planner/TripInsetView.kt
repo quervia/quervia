@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,9 +61,10 @@ internal fun BoxScope.TripInsetOverlay(
     inset: TripInset,
     main: MapLibreMap?,
     cover: MapCover?,
-    side: InsetSide?
+    side: InsetSide?,
+    onCard: (Rect?) -> Unit = {}
 ) {
-    if (main != null) InsetOnMap(state, style, inset, main, cover, side)
+    if (main != null) InsetOnMap(state, style, inset, main, cover, side, onCard)
 }
 
 /** The side of the free map the inset takes: its left edge or its top. */
@@ -120,7 +122,8 @@ private fun BoxScope.InsetOnMap(
     inset: TripInset,
     main: MapLibreMap,
     cover: MapCover?,
-    side: InsetSide?
+    side: InsetSide?,
+    onCard: (Rect?) -> Unit
 ) {
     // Frame and card are placed where the main map comes to rest, so the card does not jump from corner to corner under the finger.
     var rests by remember { mutableIntStateOf(0) }
@@ -150,6 +153,12 @@ private fun BoxScope.InsetOnMap(
         size.height - (cover?.bottom ?: 0f)
     )
     val at = insetCorner(free, spot, marks, frame, InsetBeside(side, route)).takeIf { size != IntSize.Zero }
+    val card = at?.let { Rect(it, spot.card) }
+    val latestOnCard by rememberUpdatedState(onCard)
+    DisposableEffect(card) {
+        latestOnCard(card)
+        onDispose { latestOnCard(null) }
+    }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         if (at != null) {
             InsetFrame(frame, Rect(at, spot.card))

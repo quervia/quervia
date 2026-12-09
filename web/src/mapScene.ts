@@ -1,6 +1,6 @@
 import { type ExpressionSpecification, type GeoJSONSource, type LngLat, LngLatBounds, type Map as MapLibreMap } from "maplibre-gl";
 import type { Point } from "./api";
-import { framed, type Scene, type SceneSource, sceneSources } from "./scene";
+import { drawnAsCapsule, framed, type Scene, type SceneSource, sceneSources } from "./scene";
 
 /** The part of MapLibre's map the scene uses; a stand-in in the tests. */
 export type SceneMap = Pick<
@@ -17,6 +17,7 @@ export type SceneMap = Pick<
   | "fitBounds"
   | "resize"
   | "getContainer"
+  | "getZoom"
 >;
 
 /** The page's colours from theme.css, read when the layers are made (light or dark). */
@@ -66,6 +67,8 @@ function attribution({ text, link, licence }: Credit): string {
  */
 export class MapScene {
   #scene = EMPTY_SCENE;
+  /** Which of the scene's transfers were drawn as capsules, as a key. */
+  #capsules = "";
   #credits = new Map<string, Credit>();
 
   constructor(
@@ -73,6 +76,9 @@ export class MapScene {
     private readonly colours: () => SceneColours,
   ) {
     map.on("style.load", () => this.#build());
+    // A transfer is a capsule only while its stops read as one place, which the zoom decides; only a change is drawn, as a source
+    // being set makes the style count as loading.
+    map.on("zoomend", () => this.#drawTransfers());
   }
 
   /** Shows [scene]; it stays across style changes. */
@@ -112,8 +118,16 @@ export class MapScene {
   }
 
   #draw() {
-    const data = sceneSources(this.#scene);
+    const data = sceneSources(this.#scene, this.map.getZoom());
     for (const id of SOURCES) (this.map.getSource(id) as GeoJSONSource | undefined)?.setData(data[id]);
+    this.#capsules = capsulesAt(this.#scene, this.map.getZoom());
+  }
+
+  #drawTransfers() {
+    const capsules = capsulesAt(this.#scene, this.map.getZoom());
+    if (capsules === this.#capsules) return;
+    this.#capsules = capsules;
+    (this.map.getSource("transfers") as GeoJSONSource | undefined)?.setData(sceneSources(this.#scene, this.map.getZoom()).transfers);
   }
 
   #addCredits() {
@@ -171,7 +185,8 @@ export class MapScene {
         },
         names,
       );
-      // A transfer as the app draws it: a white capsule with an ink edge around the stop of arrival and the one of departure.
+      // A transfer as the app draws it: a white capsule with an ink edge around the stop of arrival and the one of departure,
+      // while both read as one place.
       map.addLayer(
         { id: "transfer-edge", type: "line", source: "transfers", layout: line, paint: { "line-color": ink, "line-width": 18 } },
         names,
@@ -239,6 +254,9 @@ export class MapScene {
     this.#draw();
   }
 }
+
+/** Which transfers of [scene] are capsules at [zoom], as a key. */
+const capsulesAt = (scene: Scene, zoom: number) => scene.transfers.map((line) => (drawnAsCapsule(line, zoom) ? "1" : "0")).join("");
 
 export const pointOf = ({ lat, lng }: LngLat): Point => ({ lat, lon: lng });
 

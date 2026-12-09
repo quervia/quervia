@@ -214,6 +214,17 @@ test.describe("transit", () => {
     await expect.poll(() => rendered(page, "route")).toBeGreaterThan(0);
     await expect.poll(() => rendered(page, "route-walk")).toBeGreaterThan(0);
     await expect.poll(() => rendered(page, "stops-ridden")).toBe(4);
+    // The transfer's stops, about 1.3 km apart here, are one capsule only while they lie within 16 px: closer in two dots and
+    // the walk, zoomed far out one capsule.
+    const zoomTo = (zoom: number) =>
+      page.evaluate((to) => {
+        const map = (window as unknown as { quervia: { map: import("maplibre-gl").Map } }).quervia.map;
+        map.jumpTo({ center: [6.9635, 50.948], zoom: to });
+      }, zoom);
+    await zoomTo(13);
+    await expect.poll(() => rendered(page, "transfer")).toBe(0);
+    await expect.poll(() => rendered(page, "stops-ridden")).toBeGreaterThanOrEqual(2);
+    await zoomTo(8.5);
     await expect.poll(() => rendered(page, "transfer")).toBeGreaterThan(0);
 
     // Back to the list, the focus on the row that was open; Escape does the same.

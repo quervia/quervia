@@ -688,6 +688,16 @@ class TransitFlowTest {
             // Where the rides are boarded and left white dots ringed in their line colours, the transfer a capsule.
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
             assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
+            // Zoomed in to the streets the transfer's two stops, about 180 m apart, are two dots and no bar; back out, one capsule.
+            val tripMap = compose.loadedMap(scenario)
+            val overview = AtomicReference<org.maplibre.android.camera.CameraPosition>()
+            scenario.onActivity {
+                overview.set(tripMap.cameraPosition)
+                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.5))
+            }
+            compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
+            scenario.onActivity { tripMap.moveCamera(CameraUpdateFactory.newCameraPosition(overview.get())) }
+            compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
 
             // Back in the list the mark has not moved, and the map draws the marked connection again.
             compose.onNodeWithTag("closeConnection").performClick()
@@ -741,6 +751,7 @@ class TransitFlowTest {
             val names = shown.style!!.getLayer(de.quervia.app.map.ROUTE_LABELS) as org.maplibre.android.style.layers.SymbolLayer
             assertTrue("Seiten der Haltestellennamen: ${names.textVariableAnchorOffset}", names.textVariableAnchorOffset.isExpression)
         }
+        assertRouteNamesWhole(scenario, shown, mapBounds, inset)
         // The card's own map shows where the trip begins.
         val region = java.util.concurrent.atomic.AtomicReference<org.maplibre.android.geometry.LatLngBounds?>()
         compose.waitUntil(5_000) {
@@ -749,6 +760,64 @@ class TransitFlowTest {
             }
             region.get()?.contains(LatLng(bonn.point.latitude, bonn.point.longitude)) == true
         }
+    }
+
+    /**
+     * The route's stop names stand whole on the map, none under the [inset] card: beside it, or left out. MapLibre does not report
+     * names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is worked out from the side it was
+     * given first and its size, as the map measures it.
+     */
+    private fun assertRouteNamesWhole(
+        scenario: ActivityScenario<MainActivity>,
+        shown: org.maplibre.android.maps.MapLibreMap,
+        mapBounds: androidx.compose.ui.geometry.Rect,
+        inset: androidx.compose.ui.geometry.Rect
+    ) {
+        val card = androidx.compose.ui.geometry.Rect(
+            inset.left - mapBounds.left,
+            inset.top - mapBounds.top,
+            inset.right - mapBounds.left,
+            inset.bottom - mapBounds.top
+        )
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val metrics = context.resources.displayMetrics
+        val textPx = de.quervia.app.map.stopTextSize(context.resources.configuration.fontScale) * metrics.density
+        val regular = android.graphics.Paint().apply { typeface = android.graphics.Typeface.DEFAULT }
+        val bold = android.graphics.Paint().apply { typeface = android.graphics.Typeface.DEFAULT_BOLD }
+        val astrayNames = AtomicReference<List<String>>()
+        val placed = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity {
+                    val features = shown.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(
+                        de.quervia.app.map.ROUTE_LABELS
+                    )!!
+                        .querySourceFeatures(null)
+                    astrayNames.set(
+                        features.mapNotNull { feature ->
+                            val text = feature.getStringProperty("text").split("\n")
+                            val label = de.quervia.app.planner.StopLabel(
+                                MapPoint(0.0, 0.0),
+                                text[0],
+                                next = feature.getBooleanProperty("next"),
+                                action = text.getOrNull(1)
+                            )
+                            val point = feature.geometry() as org.maplibre.geojson.Point
+                            val at = shown.projection.toScreenLocation(LatLng(point.latitude(), point.longitude()))
+                            val side = de.quervia.app.map.firstSide(feature.getStringProperty(de.quervia.app.map.SIDES))!!
+                            val box = de.quervia.app.map.PlacedName(
+                                androidx.compose.ui.geometry.Offset(at.x, at.y),
+                                de.quervia.app.map.labelSize(label, textPx, regular, bold),
+                                de.quervia.app.map.LABEL_OFFSET * textPx
+                            ).box(side)
+                            val whole = box.left >= 0f && box.top >= 0f && box.right <= mapBounds.width && box.bottom <= mapBounds.height
+                            text[0].takeIf { !whole || box.overlaps(card) }
+                        }
+                    )
+                }
+                astrayNames.get().isEmpty()
+            }
+        }
+        assertTrue("Haltestellennamen angeschnitten oder unter dem Ausschnitt: ${astrayNames.get()}", placed.isSuccess)
     }
 
     private fun fixedMapIn(view: android.view.View): org.maplibre.android.maps.MapView? =

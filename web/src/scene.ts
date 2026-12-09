@@ -15,7 +15,10 @@ export interface Scene {
   lines: { coordinates: Position[]; walk: boolean; color: string | null }[];
   /** Getting on and off, in the colour of the ride. */
   stops: { at: Position; color: string }[];
-  /** A transfer as a capsule from the stop of arrival to the one of departure. */
+  /**
+   * A transfer from the stop of arrival to the one of departure: a capsule where both read as one place at the map's zoom
+   * ([drawnAsCapsule]); farther apart only the two stops' own dots and the dotted walk.
+   */
   transfers: [Position, Position][];
   position: { at: Position; accuracy: number } | null;
 }
@@ -90,6 +93,22 @@ export function framed(scene: Scene): Position[] {
 
 /** Metres in a degree of latitude, and of longitude at the equator. */
 const METRES_PER_DEGREE = 111_320;
+/** Two stops this close on the screen, in CSS pixels, read as one place, as in the app (dp). */
+export const CAPSULE_MAX_PX = 16;
+/** MapLibre's world is 512 px wide at zoom 0. */
+const WORLD_PX_AT_ZOOM_0 = 512;
+const EARTH_CIRCUMFERENCE_METRES = 40_075_016.686;
+
+/**
+ * Whether a transfer is drawn as a capsule at [zoom]: while its two stops lie at most [CAPSULE_MAX_PX] apart on the screen.
+ * Farther apart the capsule would become a broad white bar across the streets.
+ */
+export function drawnAsCapsule([from, to]: [Position, Position], zoom: number): boolean {
+  const latitude = (((from[1] + to[1]) / 2) * Math.PI) / 180;
+  const metres = Math.hypot((to[0] - from[0]) * METRES_PER_DEGREE * Math.cos(latitude), (to[1] - from[1]) * METRES_PER_DEGREE);
+  const pixelsPerMetre = (WORLD_PX_AT_ZOOM_0 * 2 ** zoom) / (EARTH_CIRCUMFERENCE_METRES * Math.cos(latitude));
+  return metres * pixelsPerMetre <= CAPSULE_MAX_PX;
+}
 /** Corners of the polygon that stands in for the accuracy circle. */
 const CIRCLE_SEGMENTS = 64;
 
@@ -105,10 +124,10 @@ export function accuracyCircle(center: Position, metres: number): Position[] {
   });
 }
 
-/** The map's own sources for a scene, by name, as GeoJSON. */
 export type SceneSource = "endpoints" | "place" | "route" | "stops" | "transfers" | "position" | "accuracy";
 
-export function sceneSources(scene: Scene): Record<SceneSource, FeatureCollection> {
+/** The map's own sources for a scene seen at [zoom], which decides which transfers are capsules. */
+export function sceneSources(scene: Scene, zoom: number): Record<SceneSource, FeatureCollection> {
   const collection = (features: Feature[]): FeatureCollection => ({ type: "FeatureCollection", features });
   const feature = (geometry: Geometry, properties: Record<string, unknown> = {}): Feature => ({ type: "Feature", properties, geometry });
   const point = (coordinates: Position, properties: Record<string, unknown> = {}) => feature({ type: "Point", coordinates }, properties);
@@ -117,7 +136,9 @@ export function sceneSources(scene: Scene): Record<SceneSource, FeatureCollectio
     place: collection(scene.place ? [point(scene.place)] : []),
     route: collection(scene.lines.map(({ coordinates, walk, color }) => feature({ type: "LineString", coordinates }, { walk, color }))),
     stops: collection(scene.stops.map(({ at, color }) => point(at, { color }))),
-    transfers: collection(scene.transfers.map((line) => feature({ type: "LineString", coordinates: line }))),
+    transfers: collection(
+      scene.transfers.filter((line) => drawnAsCapsule(line, zoom)).map((line) => feature({ type: "LineString", coordinates: line })),
+    ),
     position: collection(scene.position ? [point(scene.position.at)] : []),
     accuracy: collection(
       scene.position ? [feature({ type: "Polygon", coordinates: [accuracyCircle(scene.position.at, scene.position.accuracy)] })] : [],

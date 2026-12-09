@@ -1,5 +1,6 @@
 package de.quervia.app.transit
 
+import de.quervia.app.guidance.NBSP
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,9 +55,9 @@ class ConnectionHeadTest {
     }
 
     @Test fun `a tight transfer says why and a ride counts its stops up to the exit`() {
-        assertEquals("Umstieg 9 Min.", transferText(9 * 60, 5 * 60, tight = false))
-        assertEquals("Umstieg knapp: 11 Min. für 10 Min. Fußweg", transferText(11 * 60, 10 * 60, tight = true))
-        assertEquals("Umstieg knapp: 2 Min.", transferText(2 * 60, 0, tight = true))
+        assertEquals("Umstieg 9${NBSP}Min.", transferText(9 * 60, 5 * 60, tight = false))
+        assertEquals("Umstieg knapp: 11${NBSP}Min. für 10${NBSP}Min. Fußweg", transferText(11 * 60, 10 * 60, tight = true))
+        assertEquals("Umstieg knapp: 2${NBSP}Min.", transferText(2 * 60, 0, tight = true))
         val stop = PassedStop("Poststr.", de.quervia.app.data.MapPoint(50.93, 6.94), now)
         assertEquals("1 Halt", stopsLabel(ride("16", 0, 5, "a")))
         assertEquals("3 Halte", stopsLabel(ride("16", 0, 5, "a").copy(stops = listOf(stop, stop))))

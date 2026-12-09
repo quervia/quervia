@@ -249,6 +249,9 @@ internal fun clock(time: Instant, reference: Instant? = null): String {
 
 internal fun minutes(seconds: Long) = "${(seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt()} Min."
 
+/** "5 Min.", "2,3 km": a number with its unit, never broken apart. */
+internal fun unbroken(amount: String) = amount.replace(' ', NBSP)
+
 /**
  * Delay in words, "4 Min. später" or "1 Min. früher" for an early departure, never "+4 Min."; null when it rounds to on time.
  * The number never parts from "Min."; a narrow line may still break before "später".

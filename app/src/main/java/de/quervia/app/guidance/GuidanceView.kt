@@ -2,6 +2,7 @@ package de.quervia.app.guidance
 
 import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.SEP
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
@@ -57,7 +58,7 @@ internal sealed interface GuidanceTop {
      */
     data class Break(val ride: TransitLeg, val cancelled: Boolean, val why: String?) : GuidanceTop {
         val words get() = if (cancelled) "fällt aus" else "schaffst du nicht"
-        val line get() = if (cancelled) "${lineOf(ride)} · $short" else why ?: lineOf(ride)
+        val line get() = if (cancelled) "${lineOf(ride)}$SEP$short" else why ?: lineOf(ride)
 
         /** The line where room is short: "10:24 ab Köln Neumarkt". */
         val short get() = listOfNotNull(clock(ride.departure), ride.from?.name?.let { "ab $it" }).joinToString(" ")
@@ -207,7 +208,7 @@ private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String
             val meters = distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)
             // By car the time left counts most, jams included; a bicycle's way is told by its length.
             val seconds = navigation.progress?.remainingSeconds ?: navigation.route.travelSeconds
-            null to if (navigation.pace == Pace.CAR) "noch ${durationLabel(seconds)} · $meters" else "noch $meters"
+            null to if (navigation.pace == Pace.CAR) "noch ${durationLabel(seconds)}$SEP$meters" else "noch $meters"
         }
     }
 }

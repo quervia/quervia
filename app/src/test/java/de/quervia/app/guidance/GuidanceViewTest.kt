@@ -150,7 +150,7 @@ class GuidanceViewTest {
         // The break stands in the head, on the banner with the warning sign; the message below it only searches.
         val head = gone.head as GuidanceTop.Break
         assertEquals("fällt aus", head.words)
-        assertEquals("Stadtbahn 12 · 17:03 ab Zollstockgürtel", head.line)
+        assertEquals("Stadtbahn 12 ·\u00A017:03 ab Zollstockgürtel", head.line)
         val message = gone.message as GuidanceMessage.Replan
         assertNull(message.headline)
         assertTrue(message.certain)

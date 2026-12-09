@@ -38,7 +38,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
-import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.transit.LinePill
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PillGround
@@ -46,7 +45,7 @@ import de.quervia.app.transit.SEP
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
-import de.quervia.app.transit.minutes
+import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.ownState
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
@@ -109,21 +108,11 @@ private fun TransitStage.Ride.head(last: Boolean): GuidanceHead {
 internal fun untilDeparture(now: Instant, departure: Instant) =
     Duration.between(now, departure).toMinutes().let { if (it < 1) "jetzt" else "in$NBSP$it${NBSP}Min." }
 
-/** A no-break space: in the guidance "Gleis 1", "in 6 Min." and "+1 Min." never break within. */
+/** A no-break space: in the guidance "Gleis 1", "in 6 Min." and "1 Min. später" never break within. */
 internal const val NBSP = '\u00A0'
 
 /** "Gleis 1" that never breaks within. */
 internal fun platformLabel(platform: String) = "Gleis$NBSP$platform"
-
-/** A delay in words, "5 Min. später" (or "früher"), never "+5 Min."; null when it rounds to no minute. */
-internal fun laterText(seconds: Long): String? {
-    val minutes = Math.round(seconds / SECONDS_PER_MINUTE.toDouble())
-    return when {
-        minutes > 0 -> "$minutes${NBSP}Min. später"
-        minutes < 0 -> "${-minutes}${NBSP}Min. früher"
-        else -> null
-    }
-}
 
 /**
  * The delay at the destination shown as its own row with "Andere Verbindungen", in seconds behind the timetable: that of the last
@@ -372,7 +361,7 @@ internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
             lastAtEnd = true
         ) {
             Text(
-                "Ankunft ${laterText(seconds).orEmpty()}",
+                "Ankunft ${delayLabel(seconds).orEmpty()}",
                 style = Quervia.type.body,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.testTag("transitDelay")

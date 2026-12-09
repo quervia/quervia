@@ -9,6 +9,7 @@ import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.switchDuration
 import de.quervia.app.place.placeKind
 import de.quervia.app.transit.BandPiece
+import de.quervia.app.transit.LiveColumn
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Punctuality
 import de.quervia.app.transit.SEP
@@ -26,6 +27,7 @@ import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.description
 import de.quervia.app.transit.endangeredConnection
 import de.quervia.app.transit.label
+import de.quervia.app.transit.liveColumnOf
 import de.quervia.app.transit.liveSummary
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.punctuality
@@ -210,7 +212,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
 
     @Test fun `a row says how punctual it runs, how it is travelled and which connection the live times endanger`() {
         assertNull(withTransfer.punctuality())
-        assertEquals(Punctuality("+2 Min.", late = true), delayed.punctuality())
+        assertEquals(Punctuality("2\u00A0Min. später", late = true), delayed.punctuality())
         assertEquals(Punctuality("pünktlich", late = false), onTime.punctuality())
         val cancelled = onTime.copy(legs = onTime.legs.mapIndexed { index, leg -> if (index == 3) leg.copy(cancelled = true) else leg })
         assertNull(cancelled.punctuality())
@@ -310,12 +312,14 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals("Köln Hbf (Gleis 9)", TransitStop("Köln Hbf (Gleis 9)", "9").label("RAIL"))
     }
 
-    @Test fun `live delays are rounded to minutes and the card names the largest one`() {
-        assertEquals("+4 Min.", delayLabel(240))
-        assertEquals("−1 Min.", delayLabel(-60))
+    @Test fun `live delays are rounded to minutes in words and the card names the largest one`() {
+        assertEquals("4\u00A0Min. später", delayLabel(240))
+        assertEquals("5\u00A0Min. später", delayLabel(270))
+        assertEquals("1\u00A0Min. früher", delayLabel(-60))
         assertNull(delayLabel(29))
+        assertNull(delayLabel(-29))
         assertNull(withTransfer.liveSummary())
-        assertEquals("Live: bis +2 Min.", delayed.liveSummary())
+        assertEquals("Live: bis 2\u00A0Min. später", delayed.liveSummary())
         assertEquals("Live: pünktlich (nicht für alle Fahrten)", onTime.liveSummary())
         assertTrue(onTime.legs[1].live)
         assertFalse(onTime.legs[3].live)
@@ -374,6 +378,15 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertFalse("adb" in endpointHint(debug = false))
         assertFalse("127.0.0.1" in endpointHint(debug = false))
         assertTrue("HTTPS" in endpointHint(debug = false))
+    }
+
+    @Test fun `the live column holds every label it shows, three-digit delays included`() {
+        assertNull(liveColumnOf(listOf(withTransfer)))
+        val veryLate = withTransfer.copy(legs = withTransfer.legs.map { if (it.walking) it else it.copy(arrivalDelay = 7200) }, live = true)
+        assertEquals(
+            LiveColumn(listOf("pünktlich", "2\u00A0Min. später", "120\u00A0Min. später")),
+            liveColumnOf(listOf(withTransfer, delayed, veryLate))
+        )
     }
 
     /** Every ride two minutes late. */

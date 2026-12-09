@@ -6,6 +6,7 @@ import de.quervia.app.transit.SEP
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
+import de.quervia.app.transit.delayLabel
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -195,7 +196,7 @@ private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String
         navigation.arrived -> null to "angekommen"
         transit != null -> {
             val minutes = ceil(maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE).toInt()
-            val late = connection?.let { transit.lateAtDestination(it) }?.let { laterText(it) }
+            val late = connection?.let { transit.lateAtDestination(it) }?.let(::delayLabel)
             late to "noch $minutes Min."
         }
         else -> {

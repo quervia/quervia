@@ -737,6 +737,24 @@ class TransitGuidanceFlowTest {
         }
     }
 
+    /**
+     * The current step stays in view with the open course: the head above it, across scrolling below the status bar; or, across
+     * where the course takes the head's place, where the rider is in the course, whole below its fixed top with its close button.
+     */
+    private fun assertTheStepInViewWithTheCourse(scenario: ActivityScenario<MainActivity>) {
+        if (compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty()) {
+            assertTrue("nur quer weicht der Kopf dem Verlauf", across())
+            assertWholeInView("hereMarker")
+            compose.onNodeWithTag("closeTimeline").assertIsDisplayed()
+            return
+        }
+        if (across()) assertTheCourseClippedBelowTheStatusBar(scenario)
+        assertTrue(
+            compose.onNodeWithTag("maneuver").getUnclippedBoundsInRoot().bottom <=
+                compose.onNodeWithTag("timelineSheet").getUnclippedBoundsInRoot().top
+        )
+    }
+
     /** Across, the departure strip stands whole above the foot, its delay included: the band in the foot gives way for it. */
     private fun assertTheDelayStandsAboveTheFoot() {
         compose.waitForIdle()
@@ -759,12 +777,7 @@ class TransitGuidanceFlowTest {
                 if (across()) assertTheDelayStandsAboveTheFoot()
                 compose.onNodeWithTag("showTimeline").inColumn().performClick()
                 compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
-                if (across()) assertTheCourseClippedBelowTheStatusBar(scenario)
-                assertTrue(
-                    compose.onNodeWithTag(
-                        "maneuver"
-                    ).getUnclippedBoundsInRoot().bottom <= compose.onNodeWithTag("timelineSheet").getUnclippedBoundsInRoot().top
-                )
+                assertTheStepInViewWithTheCourse(scenario)
                 assertEquals(1, lineCount("navigationArrival"))
                 cutShort("navigationArrival")?.let { fail("Ankunft gekürzt: $it") }
                 compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")

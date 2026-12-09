@@ -385,7 +385,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         unknown -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null
     }
-    val said = listOfNotNull(late?.second, shown).joinToString(" ") + " $verb $place" + status?.let { " · ${it.first}" }.orEmpty()
+    val said = listOfNotNull(late?.second, shown).joinToString(" ") + " $verb $place" + status?.let { "$SEP${it.first}" }.orEmpty()
     val description = when {
         cancelled -> "$verb $place, fällt aus, laut Fahrplan $shown"
         late != null -> "$shown $verb $place, ${late.first}, laut Fahrplan ${late.second}"

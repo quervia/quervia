@@ -116,13 +116,15 @@ private fun ChipBody(chip: EdgeChipView, angle: Float, modifier: Modifier) {
     Row(
         modifier.background(colors.surface, RoundedCornerShape(20.dp)).border(1.dp, colors.edge, RoundedCornerShape(20.dp))
             .padding(horizontal = 10.dp, vertical = 6.dp).testTag("offerChip")
-            .semantics(mergeDescendants = true) { contentDescription = "${lineOf(chip.ride)} ${chip.stop}, ${chip.how}" },
+            .semantics(mergeDescendants = true) {
+                contentDescription = listOfNotNull("${lineOf(chip.ride)} ${chip.stop}", chip.how).joinToString(", ")
+            },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         RidePill(chip.ride, LineState.OFFERED)
         Text(chip.stop, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(chip.how, style = Quervia.type.bodySmall, color = colors.muted, maxLines = 1)
+        chip.how?.let { Text(it, style = Quervia.type.bodySmall, color = colors.muted, maxLines = 1) }
         Icon(Glyphs.ChevronUp, contentDescription = null, modifier = Modifier.size(18.dp).rotate(angle).testTag("offerChipArrow"))
     }
 }

@@ -23,15 +23,24 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
     val followed = navigation.connection
     if (search == null || followed == null) return null
     val replaced = search.replaced
+    val riding = (navigation.transit?.stage as? TransitStage.Ride)?.ride?.trip
     return if (search.pending && replaced != null) {
         val base = OfferBase(replaced.trips, replaced.arrival, replaced.ride.departure, replaced.cancelled)
-        offerView(followed, base, now, search.options.map { choice(it, replaced.arrival) }, keepOld = false, walkNow(navigation, replaced))
+        offerView(
+            followed,
+            base,
+            now,
+            search.options.map { choice(it, replaced.arrival) },
+            keepOld = false,
+            walkNow = walkNow(navigation, replaced),
+            riding = riding
+        )
     } else {
         search.options.firstOrNull()?.takeIf { !search.switched }?.let { option ->
             val arrival = navigation.transit?.arrival
             val broken = navigation.transit?.problem?.let { followed.legs.getOrNull(it.leg) }
             val base = OfferBase(followed.rides.mapNotNull { it.trip }.toSet(), arrival, broken?.departure, cancelled = false)
-            offerView(option, base, now, search.options.drop(1).map { choice(it, arrival) }, keepOld = true)
+            offerView(option, base, now, search.options.drop(1).map { choice(it, arrival) }, keepOld = true, riding = riding)
         }
     }
 }

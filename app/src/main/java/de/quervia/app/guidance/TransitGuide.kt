@@ -5,6 +5,7 @@ import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.METERS_PER_DEGREE_LONGITUDE_AT_EQUATOR
 import de.quervia.app.data.MapPoint
+import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
 import de.quervia.app.transit.TransitConnection
@@ -244,6 +245,16 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
     fun continueWith(ride: Int, fresh: TransitConnection): TransitGuide? {
         if (index != ride || legs[ride].onStreet) return null
         val leg = legs[ride]
+        // A new connection that stays in this very vehicle goes on with it as one ride, not as the same trip boarded twice.
+        val same = fresh.legs.firstOrNull()?.takeIf { !it.onStreet && it.trip != null && it.trip == leg.trip }
+        if (same != null) {
+            val merged = leg.through(same)
+            return TransitGuide(
+                TransitConnection(leg.departure, fresh.arrival, listOf(merged) + fresh.legs.drop(1), fresh.live),
+                tracks[ride]?.extendedTo(merged),
+                live[ride]
+            )
+        }
         return TransitGuide(TransitConnection(leg.departure, fresh.arrival, listOf(leg) + fresh.legs, fresh.live), tracks[ride], live[ride])
     }
 
@@ -539,4 +550,22 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
         }
         TransitStage.Arrived -> Announcement("Ziel erreicht.", Haptic.ARRIVE)
     }
+}
+
+/**
+ * This ride and its own trip on beyond where it was to end, [on], as one ride: the old stop to get off at becomes a stop passed.
+ * The times on from there are set back by the delay [on] already includes beyond this ride's, so live delays and the delay seen
+ * on the line count once over the whole ride.
+ */
+internal fun TransitLeg.through(on: TransitLeg): TransitLeg {
+    val end = points.lastOrNull()
+    val back = (on.arrivalDelay ?: on.departureDelay ?: 0L) - (arrivalDelay ?: 0L)
+    return copy(
+        to = on.to,
+        arrival = on.arrival.minusSeconds(back),
+        meters = meters + on.meters,
+        points = points + on.points.dropWhile { it == end },
+        stops = stops + listOfNotNull(end?.let { PassedStop(to?.name, it, arrival) }) +
+            on.stops.map { it.copy(arrival = it.arrival.minusSeconds(back)) }
+    )
 }

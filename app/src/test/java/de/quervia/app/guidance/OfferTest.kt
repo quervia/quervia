@@ -32,7 +32,7 @@ class OfferTest {
         // The tram 12 as planned, then on foot, then a new tram 16 instead of the 18.
         val sixteen = tram18.copy(line = "16", trip = "nv:t9", departure = at(17, 35), arrival = at(17, 50))
         val replacement = TransitConnection(at(16, 58), at(17, 58), connection.legs.take(3) + sixteen + connection.legs[4])
-        val offer = offerView(replacement, base, at(17, 0), emptyList(), keepOld = false)
+        val offer = offerView(replacement, base, OfferRider(at(17, 0)), emptyList(), keepOld = false)
         assertEquals("Stattdessen", offer.label)
         assertEquals(sixteen, offer.ride)
         assertEquals("um 17:35", offer.countdown)
@@ -50,7 +50,7 @@ class OfferTest {
         val late = tram18.copy(line = "RE5", trip = "nv:t9", departure = at(18, 20), arrival = at(18, 40))
         val walk = connection.legs[0].copy(departure = at(18, 5), arrival = at(18, 15))
         val replacement = TransitConnection(at(18, 5), at(18, 40), listOf(walk, late))
-        val offer = offerView(replacement, base, at(17, 20), emptyList(), keepOld = false)
+        val offer = offerView(replacement, base, OfferRider(at(17, 20)), emptyList(), keepOld = false)
         assertEquals("Stattdessen · nichts fährt früher", offer.label)
         assertEquals("um 18:20", offer.countdown)
         assertEquals("Losgehen spätestens 18:10${DOT}10${NBSP}Min. Fußweg", offer.leaveBy)
@@ -63,7 +63,14 @@ class OfferTest {
     @Test fun aSoonReplacementCountsDownWithItsState() {
         val three = tram18.copy(line = "3", trip = "nv:t9", departure = at(17, 10), arrival = at(17, 40))
         val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 2))
-        val offer = offerView(TransitConnection(at(17, 0), at(17, 45), listOf(walk, three)), base, at(17, 0), emptyList(), keepOld = true)
+        val offer =
+            offerView(
+                TransitConnection(at(17, 0), at(17, 45), listOf(walk, three)),
+                base,
+                OfferRider(at(17, 0)),
+                emptyList(),
+                keepOld = true
+            )
         assertEquals("in${NBSP}10${NBSP}Min.", offer.countdown)
         assertEquals(false, offer.tight)
         assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${DOT}2${NBSP}Min. Fußweg", offer.where)
@@ -80,7 +87,7 @@ class OfferTest {
         val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 2))
         val replacement = TransitConnection(at(17, 0), at(17, 45), listOf(walk, three))
         // The plan says 2 minutes; the rider's way on foot knows 3 are left, as the strip would have said.
-        val offer = offerView(replacement, base, at(17, 0), emptyList(), keepOld = false, walkNow = 180)
+        val offer = offerView(replacement, base, OfferRider(at(17, 0), walkLeft = 180), emptyList(), keepOld = false)
         assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${DOT}3${NBSP}Min. Fußweg", offer.where)
         assertEquals("3${NBSP}Min. zu Fuß", offer.chip!!.how)
     }

@@ -6,7 +6,7 @@ The flow keys (`suche`, `fahrrad` …) are the same as in `.claude/verify.sh`; `
 
 UI texts in quotes („…“) are the app's German wording, as the tests look for them.
 
-Confirmed by Niels on 25.11.2026: the five critical flows.
+Confirmed by the maintainer on 25.11.2026: the five critical flows.
 
 ## Critical
 

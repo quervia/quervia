@@ -66,5 +66,5 @@ Share it as a public link, read only, without expiry date, preferably with a pas
 
 ## Limits
 
-- No automatic update via quervia.de. Testers learn about new versions only when Niels tells them; `quervia.de/app` always shows the newest. Automatic updates come through Google Play ([play.md](play.md)).
+- No automatic update via quervia.de. Testers learn about new versions only when the maintainer tells them; `quervia.de/app` always shows the newest. Automatic updates come through Google Play ([play.md](play.md)).
 - In 2025 Google announced that from 2026/2027 apps on certified Android devices outside the Play Store can only be installed from verified developers, rolled out country by country. The Play account covers this, see [play.md](play.md), "Later".

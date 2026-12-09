@@ -4,7 +4,7 @@ Host: `root@api.quervia.de`.
 
 ## What agents may do
 
-Without asking (Niels, 26.11.2026) any command via `ssh`, e.g. deploy, build, check, activate and roll back data releases (`data_release.py`), measure, read logs, clean up their own test files, restart services. Still ask Niels first: deleting data releases, source or measurement data (`prune`), running `server_setup.sh`, restarting Docker itself, changing the update timer, anything that costs money, adding an external service.
+Without asking (maintainer decision, 26.11.2026) any command via `ssh`, e.g. deploy, build, check, activate and roll back data releases (`data_release.py`), measure, read logs, clean up their own test files, restart services. Still ask the maintainer first: deleting data releases, source or measurement data (`prune`), running `server_setup.sh`, restarting Docker itself, changing the update timer, anything that costs money, adding an external service.
 
 ## Command forms
 

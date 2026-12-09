@@ -108,6 +108,25 @@ class GuidanceLayoutTest {
         )
     }
 
+    @Test fun withoutAMessageTheBandGivesWaySoTheFirstRowStandsWhole() {
+        // Head 300 + controls 150 + hairline 1 = 451: a strip of 520 fits only without the band of 40, e.g. at twice the font size.
+        val fit = space.fit(measured(firstRow = 520), ride = false, hasMessage = false)
+        assertFalse(fit.band)
+        assertFalse(fit.rowsGiveWay)
+        assertFalse(fit.tight)
+    }
+
+    @Test fun withoutAMessageTheBandStaysWhereTheFirstRowFitsWithItOrNotEvenWithout() {
+        assertTrue(space.fit(measured(firstRow = 500), ride = false, hasMessage = false).band)
+        // 451 + 600 > 1000 either way: the row scrolls, and the band is not given up for nothing.
+        assertTrue(space.fit(measured(firstRow = 600), ride = false, hasMessage = false).band)
+    }
+
+    @Test fun withTheCourseOpenTheBandStaysWhateverTheFirstRow() {
+        val layout = measured(firstRow = 520).apply { timelineOpen = true }
+        assertTrue(space.fit(layout, ride = false, hasMessage = false).band)
+    }
+
     @Test fun theFirstRowCountsWithoutTheStripsSecondLineWhichGivesWayFirst() {
         // Head 300 + message 300 + controls 150 + hairline 1 = 751: a strip of 300 does not fit, without its line of 60 it does.
         val layout = measured(message = 300, firstRow = 300).apply { detail = 60 }

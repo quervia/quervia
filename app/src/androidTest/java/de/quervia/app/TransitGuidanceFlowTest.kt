@@ -556,6 +556,14 @@ class TransitGuidanceFlowTest {
                 compose.waitUntil(5_000) { asked.isNotEmpty() }
                 fixes.trySend(LocationOutcome.Fix(home, 8f, false))
                 waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+                if (across()) {
+                    // The departure strip stands whole above the foot, its delay included: the band in the foot gives way for it.
+                    compose.waitForIdle()
+                    val later = compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).getUnclippedBoundsInRoot()
+                    val foot = compose.onNodeWithTag("guidanceFoot").getUnclippedBoundsInRoot()
+                    assertTrue("„später“ $later, Fuß $foot", later.bottom <= foot.top)
+                    cutShort("departurePunctuality")?.let { fail("Verspätung gekürzt: $it") }
+                }
                 compose.onNodeWithTag("showTimeline").inColumn().performClick()
                 compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
                 assertTrue(

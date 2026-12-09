@@ -3,6 +3,8 @@
 #
 #   .claude/verify.sh                      fast stage: code style, backend tests, Android unit tests, lint, build, website (like CI)
 #   .claude/verify.sh --device [FLOW...]   + instrumented tests on an emulator (all, or only these flows)
+#     --variant hoch,quer,quer13             … once per variant: upright/across, font 1.3 or 2.0 (13, 20); default as the emulator stands
+#     --device-only                          … only the instrumented tests, without the fast stage (CI runs that separately)
 #   .claude/verify.sh --server [FLOW...]   + hosted /status and instrumented tests against the hosted service
 #   .claude/verify.sh --scope auto         fast stage, but only the parts the diff against main touches (hook)
 #   .claude/verify.sh --fast               inner loop (= .claude/verify-fast.sh): only changed files, seconds to a minute
@@ -44,18 +46,24 @@ flow_classes() {
   esac
 }
 FLOWS="suche fahrrad oepnv navigation eigene-dienste position fehler oepnv-begleiten ziele barrierefreiheit routenlink weltkarte regional"
-HELPERS="NoLocation"   # androidTest files without tests
+HELPERS="NoLocation LayoutGuard"   # androidTest files without tests
 
 usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
 
 ORIG_ARGS="$*"
-DEVICE=0; SERVER=0; FAST=0; SCOPE=all; SELECTED=""; EXTRA_FLOWS=""
+DEVICE=0; SERVER=0; FAST=0; SCOPE=all; SELECTED=""; EXTRA_FLOWS=""; VARIANTS=""; DEVICE_ONLY=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --fast) FAST=1 ;;
     --device) DEVICE=1 ;;
     --server) SERVER=1 ;;
     --scope) shift; SCOPE="${1:-all}" ;;
+    --variant) shift; VARIANTS=$(echo "${1:-}" | tr ',' ' ')
+       [ -n "$VARIANTS" ] || { echo "--variant braucht eine Liste, z. B. hoch,quer,quer13" >&2; exit 2; }
+       for v in $VARIANTS; do
+         echo "$v" | grep -qE '^(hoch|quer)(13|20)?$' || { echo "Unbekannte Variante: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
+       done ;;
+    --device-only) DEVICE_ONLY=1 ;;
     --list-flows) for f in $FLOWS; do printf '%-17s %s\n' "$f" "$(flow_classes "$f")"; done; exit 0 ;;
     -h|--help) usage; exit 0 ;;
     -*) echo "Unbekannte Option: $1" >&2; usage >&2; exit 2 ;;
@@ -66,6 +74,9 @@ while [ $# -gt 0 ]; do
 done
 if [ $FAST = 1 ] && { [ $DEVICE = 1 ] || [ $SERVER = 1 ] || [ -n "$SELECTED" ]; }; then
   echo "--fast prüft nur geänderte Dateien ohne Gerät; --device/--server/Flows nur ohne --fast" >&2; exit 2
+fi
+if { [ -n "$VARIANTS" ] || [ $DEVICE_ONLY = 1 ]; } && [ $DEVICE = 0 ] && [ $SERVER = 0 ]; then
+  echo "--variant und --device-only nur mit --device oder --server" >&2; exit 2
 fi
 
 # --- One run per checkout --------------------------------------------------------------------
@@ -161,6 +172,7 @@ fi
 ADB="adb"
 command -v adb >/dev/null 2>&1 || ADB="$SDK/platform-tools/adb"
 
+if [ $DEVICE_ONLY = 0 ]; then
 # --- 1. Feature map and test classes stay in step ------------------------------------------
 check_feature_map() {
   local ok=0 cls f found
@@ -412,6 +424,7 @@ else
   fi
 fi
 fi  # --fast
+fi  # --device-only
 
 
 # --- 5./6. Instrumented tests -----------------------------------------------------------------
@@ -442,15 +455,50 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   filter=$(class_filter)
   [ -n "$filter" ] && set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.class=$filter"
   [ -n "${VERIFY_TRANSIT_DATE:-}" ] && set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.transitDate=$VERIFY_TRANSIT_DATE"
-  rm -rf app/build/outputs/androidTest-results/connected
+  # A test stuck in waitForIdle (Compose never idle) would otherwise eat the whole run's time limit without a name; with a
+  # limit per test it fails by its name and the others still run. Override with VERIFY_TEST_TIMEOUT (seconds).
+  set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.timeout_msec=$(( ${VERIFY_TEST_TIMEOUT:-300} * 1000 ))"
   # Several agents share a pool of emulators. The lock takes a free one and sets ANDROID_SERIAL for Gradle, so
   # runs, installs and adb input of different threads stay apart; it refuses a pinned ANDROID_SERIAL that is no emulator.
-  run "$name" "$ROOT/.claude/emulator-lock.sh" ./gradlew --console=plain connectedDebugAndroidTest "$@"
-  summarize_instrumented "$name"
+  # A variant turns the emulator and sets the font scale inside that lock and puts both back after (device-variant.sh).
+  if [ -z "$VARIANTS" ]; then
+    rm -rf app/build/outputs/androidTest-results/connected
+    run "$name" "$ROOT/.claude/emulator-lock.sh" ./gradlew --console=plain connectedDebugAndroidTest "$@"
+    summarize_instrumented "$name"
+    return
+  fi
+  local v
+  for v in $VARIANTS; do
+    rm -rf app/build/outputs/androidTest-results/connected
+    run "$name-$v" "$ROOT/.claude/emulator-lock.sh" "$ROOT/.claude/device-variant.sh" "$v" \
+      ./gradlew --console=plain connectedDebugAndroidTest "$@"
+    summarize_instrumented "$name-$v"
+    keep_reports "$name-$v"
+  done
+}
+
+# Each variant's run overwrites Gradle's results; keep a copy per variant for the failure reports.
+keep_reports() {
+  rm -rf "$OUT/$1-results"
+  [ -d app/build/outputs/androidTest-results/connected ] && cp -R app/build/outputs/androidTest-results/connected "$OUT/$1-results"
+  return 0
 }
 
 # Counts from the JUnit XML, so "green" also says how many tests ran and how many were skipped.
 suite_attr() { local v; v=$(sed -n "s/.*<testsuite[^>]* $1=\"\([0-9]*\)\".*/\1/p" "$2" | head -n 1); echo "${v:-0}"; }
+# Each failed test with the start of its message: CI keeps no reports, and the tail of the Gradle log names only some.
+list_failures() {
+  find "$1" -name 'TEST-*.xml' -print0 2>/dev/null | xargs -0 python3 -c '
+import sys, xml.etree.ElementTree as ET
+for path in sys.argv[1:]:
+    for case in ET.parse(path).iter("testcase"):
+        for bad in list(case.findall("failure")) + list(case.findall("error")):
+            text = (bad.text or bad.get("message") or "").strip().splitlines()
+            print("  x %s.%s" % (case.get("classname", "").split(".")[-1], case.get("name")))
+            for line in text[:8]:
+                print("      " + line)
+'
+}
 summarize_instrumented() {
   local t=0 f=0 s=0 x serial
   # AGP names the files after the device, e.g. "TEST-Medium_Phone_API_35(AVD) - 15-_app-.xml".
@@ -463,6 +511,7 @@ summarize_instrumented() {
     record FAIL "$1" "keine Testergebnisse gefunden (app/build/outputs/androidTest-results/connected)"
     return
   fi
+  [ "$f" -gt 0 ] && list_failures app/build/outputs/androidTest-results/connected
   serial=$(sed -n 's/^emulator-lock: Gerät \(emulator-[0-9]*\).*/\1/p' "$OUT/$1.log" | head -n 1)
   echo "$1: $t Tests, $f fehlgeschlagen, $s übersprungen${serial:+ auf $serial}" >> "$OUT/$1.log"
   RESULTS="$RESULTS""INFO|$1|$t Tests, $f fehlgeschlagen, $s übersprungen${serial:+ auf $serial} (Berichte: app/build/reports/androidTests/connected)

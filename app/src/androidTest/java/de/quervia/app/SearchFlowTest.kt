@@ -47,6 +47,8 @@ import org.maplibre.android.maps.MapLibreMap
 class SearchFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     @get:Rule val withoutLocation = WithoutLocation()
 
     private val station = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973))

@@ -26,6 +26,8 @@ import org.junit.runner.RunWith
 class SavedDestinationsFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     @get:Rule val withoutLocation = WithoutLocation()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()

@@ -60,6 +60,8 @@ import org.maplibre.android.maps.MapLibreMap
 class TransitFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     @get:Rule val withoutLocation = WithoutLocation()
 
     @Before @After

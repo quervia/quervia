@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -344,11 +345,6 @@ class TransitFlowTest {
             chooseEndpointsAndSwitchToTransit()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("bikeAndRidePending").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Bahn wird gesucht …")
-            // Measured whole, not cut to what the list shows: across the low column shows fewer rows at once.
-            fun whole(node: androidx.compose.ui.semantics.SemanticsNode) = androidx.compose.ui.geometry.Rect(
-                node.positionInRoot,
-                androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat())
-            )
             val rows = { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map(::whole) }
             val before = rows()
             assertEquals(3, before.size)
@@ -377,9 +373,13 @@ class TransitFlowTest {
         }
     }
 
+    /** A node measured whole, not cut to what the list shows: across the low column shows fewer rows at once. */
+    private fun whole(node: SemanticsNode) = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+
     /**
-     * Upright at the default font all four rows fit without scrolling. Larger fonts make the same promise as the column across:
-     * the first rows whole (three up to font 1.3, two beyond), the next one may be cut and scrolls whole into view.
+     * Upright at the default font all four rows fit without scrolling. At larger fonts the first rows stand whole (three up to
+     * font 1.3, two beyond) and the next may be cut; across the column is as low as the screen. Wherever a row may be cut, the
+     * last one scrolls whole into view.
      */
     private fun assertRowsWholeAtFontScale(scenario: ActivityScenario<MainActivity>, rows: List<Rect>) {
         var fontScale = 1f
@@ -391,18 +391,17 @@ class TransitFlowTest {
             fontScale <= 1.3f -> 3
             else -> 2
         }
+        val bottom = list().bottom
         rows.take(wholeUpright).forEachIndexed { index, row ->
-            assertTrue("Zeile ${index + 1} endet bei ${row.bottom}, Liste bei ${list().bottom}", row.bottom <= list().bottom)
+            assertTrue("Zeile ${index + 1} endet bei ${row.bottom}, Liste bei $bottom", row.bottom <= bottom)
         }
         if (wholeUpright < rows.size) {
             val last = compose.onAllNodesWithTag("connection")[rows.size - 1]
             last.performScrollTo()
             compose.waitForIdle()
-            val shown = last.fetchSemanticsNode().run { Rect(positionInRoot, Size(size.width.toFloat(), size.height.toFloat())) }
-            assertTrue(
-                "letzte Zeile ${shown.top}–${shown.bottom} ganz in der Liste ${list()}",
-                shown.top >= list().top && shown.bottom <= list().bottom
-            )
+            val shown = whole(last.fetchSemanticsNode())
+            val shownIn = list()
+            assertTrue("letzte Zeile $shown ganz in der Liste $shownIn", shown.top >= shownIn.top && shown.bottom <= shownIn.bottom)
         }
     }
 
@@ -796,10 +795,10 @@ class TransitFlowTest {
     private fun assertRouteNamesWhole(
         scenario: ActivityScenario<MainActivity>,
         shown: org.maplibre.android.maps.MapLibreMap,
-        mapBounds: androidx.compose.ui.geometry.Rect,
-        inset: androidx.compose.ui.geometry.Rect
+        mapBounds: Rect,
+        inset: Rect
     ) {
-        val card = androidx.compose.ui.geometry.Rect(
+        val card = Rect(
             inset.left - mapBounds.left,
             inset.top - mapBounds.top,
             inset.right - mapBounds.left,

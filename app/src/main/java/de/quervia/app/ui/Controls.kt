@@ -93,7 +93,7 @@ internal fun QuickChip(label: String, glyph: ImageVector, tag: String, enabled: 
         enabled = enabled,
         shape = RoundedCornerShape(20.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.control),
+        border = BorderStroke(1.dp, colors.edgeOf(enabled)),
         modifier = Modifier.heightIn(min = 44.dp).testTag(tag)
     ) {
         Row(
@@ -101,8 +101,8 @@ internal fun QuickChip(label: String, glyph: ImageVector, tag: String, enabled: 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(glyph, contentDescription = null, tint = colors.accent, modifier = Modifier.size(16.dp))
-            Text(label, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, color = colors.text)
+            Icon(glyph, contentDescription = null, tint = colors.labelOf(enabled), modifier = Modifier.size(16.dp))
+            Text(label, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, color = colors.labelOf(enabled))
         }
     }
 }

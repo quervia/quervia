@@ -178,17 +178,12 @@ private fun ThumbButtons(
             onClick = onSide,
             enabled = sideEnabled,
             shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(1.dp, edgeOf(sideEnabled)),
+            border = BorderStroke(1.dp, colors.edgeOf(sideEnabled)),
             modifier = Modifier.heightIn(min = 56.dp).testTag(sideTag)
                 .then(if (sideState != null) Modifier.semantics { stateDescription = sideState } else Modifier)
         ) {
-            Text(
-                side,
-                style = Quervia.type.title.inControl(),
-                fontWeight = FontWeight.SemiBold,
-                color = labelOf(sideEnabled),
-                maxLines = 1
-            )
+            val label = colors.labelOf(sideEnabled)
+            Text(side, style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = label, maxLines = 1)
         }
     }
 }

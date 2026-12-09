@@ -638,7 +638,6 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("offerWhere").assertTextContains("ab Zollstockgürtel, Gleis", substring = true)
             compose.onNodeWithTag("dismissReplan").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assertTextEquals("Andere")
-            assertEdgedButtonLooks("otherOffers", enabled = true, paletteOf(scenario))
             // Until it is taken the arrival is the offered one, named as such; across and at large fonts without what it replaces.
             compose.onNodeWithTag("navigationRemaining").let {
                 if (across() || large) {
@@ -707,6 +706,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
             compose.onNodeWithTag("replanOption").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
+            assertEdgedButtonLooks("otherOffers", enabled = true, paletteOf(scenario))
 
             compose.onNodeWithTag("otherOffers").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().isNotEmpty() }
@@ -1231,12 +1231,13 @@ class TransitGuidanceFlowTest {
      */
     private fun assertEdgedButtonLooks(tag: String, enabled: Boolean, palette: Palette) {
         val image = compose.onNodeWithTag(tag).inColumn().captureToImage().asAndroidBitmap()
-        val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
         val rim = image.getPixel((.5f * density).toInt(), image.height / 2)
         val edge = if (enabled) palette.control else palette.line
         assertTrue("$tag: Rand ${Integer.toHexString(rim)}", sameColour(rim, edge.toArgb()))
         val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
-        assertEquals("$tag: Beschriftung in Schriftfarbe", enabled, pixels.any { sameColour(it, palette.text.toArgb()) })
+        val ink = palette.text.toArgb()
+        assertEquals("$tag: Beschriftung in Schriftfarbe", enabled, pixels.any { sameColour(it, ink) })
     }
 
     private fun sameColour(a: Int, b: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 0xff) - (b shr it and 0xff)) <= 3 }

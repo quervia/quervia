@@ -277,10 +277,8 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripView").assertIsDisplayed()
             // The head carries the trip's band, the cycled stretch before the ride.
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
-            compose.onNodeWithTag(
-                "cycleLeg",
-                useUnmergedTree = true
-            ).assertTextEquals("Rad 8 Min. ·\u00A03,2 km zu Bonn UN Campus ·\u00A0Gleis 1")
+            val cycled = "Rad 8 Min. ·\u00A03,2 km zu Bonn UN Campus ·\u00A0Gleis 1"
+            compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals(cycled)
             compose.onNodeWithTag("bicycleParking", useUnmergedTree = true).assertTextEquals("Rad an der Haltestelle abstellen")
             assertTrue(
                 "Radabschnitt in Tinte",

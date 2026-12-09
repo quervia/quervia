@@ -243,7 +243,7 @@ class NavigationFlowTest {
                 5_000
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2 Std. 5 Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
-            compose.onNodeWithTag("routeTraffic").assertTextEquals(" · ohne Verkehrslage")
+            compose.onNodeWithTag("routeTraffic").assertTextEquals(" ·\u00A0ohne Verkehrslage")
             // The notes open in place; "Begleiten" stays where it was, above the switch.
             val start = compose.onNodeWithTag("startNavigation").getUnclippedBoundsInRoot()
             compose.onNodeWithTag("routeNotes").performClick()

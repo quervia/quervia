@@ -624,7 +624,7 @@ class TransitGuidanceFlowTest {
             val large = fontScaleOf(scenario) >= LARGE_FONT
             compose.onNodeWithTag(
                 "maneuverText"
-            ).assertTextContains(if (across() && large) "08:0" else "Stadtbahn 12 · 08:0", substring = true)
+            ).assertTextContains(if (across() && large) "08:0" else "Stadtbahn 12 ·\u00A008:0", substring = true)
                 .assertTextContains("ab Zollstockgürtel", substring = true)
             // Searched again from the own position, and said in one go: the break, then the offer.
             assertEquals(home, searches.last())
@@ -641,8 +641,12 @@ class TransitGuidanceFlowTest {
             // change costs, as the line stands in the button and the offer already.
             compose.onNodeWithTag("navigationRemaining").let {
                 if (across() || large) {
-                    it.assertTextContains("statt 08:2", substring = true)
-                    it.assert(!hasText("mit Linie", substring = true))
+                    it.assert(
+                        SemanticsMatcher("statt 08:2x, nothing more") { node ->
+                            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { t -> t.text }
+                                ?.matches(Regex("statt 08:2\\d")) == true
+                        }
+                    )
                 } else {
                     it.assertTextContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
                 }

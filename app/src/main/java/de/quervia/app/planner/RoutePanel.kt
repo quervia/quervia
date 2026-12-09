@@ -367,7 +367,7 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
         )
         // Long car routes can end the next day.
         Text(
-            " · an ${clock(arrival.toInstant(), now.toInstant())}",
+            " ·\u00A0an ${clock(arrival.toInstant(), now.toInstant())}",
             style = MaterialTheme.typography.bodyLarge,
             color = colors.muted,
             modifier = Modifier.testTag("routeArrival")
@@ -375,7 +375,7 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
         // Said until the time of a car route takes in the traffic; with jams known, their line says what it does take in.
         if (state.mode == TravelMode.CAR && route.jams == null) {
             Text(
-                " · ohne Verkehrslage",
+                " ·\u00A0ohne Verkehrslage",
                 style = MaterialTheme.typography.bodyLarge,
                 color = colors.muted,
                 modifier = Modifier.testTag("routeTraffic")

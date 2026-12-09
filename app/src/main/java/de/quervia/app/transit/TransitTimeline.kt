@@ -188,7 +188,7 @@ internal fun ConnectionTimeline(
             // Behind the rider: the words in muted, never fainter, so they stay readable; the rail is what turns grey.
             val colors = Quervia.colors
             WithPalette(colors.copy(text = colors.muted)) {
-                CompositionLocalProvider(LocalBehind provides true) {
+                CompositionLocalProvider(LocalBehind provides colors) {
                     Column(Modifier.testTag("legBehind")) { LegRows(connection, i, rides, times, here?.takeIf { it.leg == i }, true) }
                 }
             }
@@ -196,8 +196,11 @@ internal fun ConnectionTimeline(
     }
 }
 
-/** The legs behind the rider: their rail is drawn faint; their words are only muted. */
-private val LocalBehind = staticCompositionLocalOf { false }
+/**
+ * The palette around the legs behind the rider, whose words are only muted: their rail is drawn faint, and their pill keeps its
+ * own ink on its grey fill.
+ */
+private val LocalBehind = staticCompositionLocalOf<Palette?> { null }
 private const val BEHIND_RAIL_ALPHA = .45f
 
 private fun streetStretch(leg: TransitLeg) = if (leg.cycling) RailStretch.Cycle else RailStretch.Walk
@@ -291,7 +294,8 @@ private fun LegRows(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LinePill(leg, state = if (behind) LineState.BEHIND else leg.ownState())
+            val unmuted = LocalBehind.current
+            if (unmuted != null) WithPalette(unmuted) { LinePill(leg, state = LineState.BEHIND) } else LinePill(leg, state = leg.ownState())
             leg.headsign?.let {
                 Text(
                     "Richtung $it",
@@ -445,7 +449,7 @@ private fun BandRow(
         Column(Modifier.width(timeColumnWidth()).padding(top = ROW_TOP), horizontalAlignment = Alignment.End, content = time)
         Canvas(
             Modifier.width(RAIL_WIDTH).fillMaxHeight().then(if (railTag != null) Modifier.testTag(railTag) else Modifier)
-                .then(if (LocalBehind.current) Modifier.alpha(BEHIND_RAIL_ALPHA) else Modifier)
+                .then(if (LocalBehind.current != null) Modifier.alpha(BEHIND_RAIL_ALPHA) else Modifier)
         ) {
             drawRail(rail, nodeAt, colors)
         }

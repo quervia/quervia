@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.MapCover
@@ -49,6 +50,12 @@ import org.maplibre.android.maps.MapLibreMap
  * them: with less, e.g. at twice the font size, nothing of the rows would show. Above it the head stays and the rows scroll.
  */
 private val GUIDANCE_ROWS_LEAST = 48.dp
+
+/**
+ * Across, what the open course needs below its title and "Andere Verbindungen": "Du bist hier" and the step after it, two rows of
+ * text that grow with the font. With less the head scrolls with the course, which then scrolls them into view.
+ */
+private val COURSE_LEAST = 96.sp
 
 /** Guidance along the shown route or connection; the screen stays on while it runs. */
 @Composable
@@ -183,7 +190,9 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
 private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val layout = guidance.layout
     val density = LocalDensity.current
-    val space = ColumnSpace(total, least = with(density) { GUIDANCE_ROWS_LEAST.toPx() }, hairline = with(density) { 1.dp.roundToPx() })
+    val space = with(density) {
+        ColumnSpace(total, least = GUIDANCE_ROWS_LEAST.toPx(), hairline = 1.dp.roundToPx(), course = COURSE_LEAST.toPx())
+    }
     val fit = space.fit(layout, ride = guidance.navigation.transit?.stage is TransitStage.Ride, hasMessage = guidance.guide.message != null)
     val key = total to density.fontScale
     // Read here, so that each step of settling composes the column again and the next step follows in the same frame.
@@ -191,6 +200,10 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val compact = layout.compactMessage
     SideEffect { layout.settle(key, fit) }
     val inset = guidance.startInset()
+    if (fit.pinned) {
+        CourseOverColumn(guidance, fit.band, inset)
+        return
+    }
     // Where the rows would get less than about a row, e.g. at twice the font size, the head scrolls with them; the foot with
     // arrival and "Beenden" always stays. With a message the head stays and the rows give way instead.
     if (fit.tight) {
@@ -216,6 +229,8 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
                     ).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")
                 ) {
                     Column(Modifier.onSizeChanged { layout.message = it.height }) { GuidanceMessageBlock(guidance, compact) }
+                    // Outside the message's measure, which decides whether the rows give way: the notice would hold them off.
+                    if (fit.rowsGiveWay) guidance.navigation.heldTransfer()?.let { HoldRow(it) }
                 }
             }
         },
@@ -236,6 +251,15 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         },
         foot = { FootBar(guidance, fit.band) }
     )
+}
+
+/** The open course over the whole column: its title, "Andere Verbindungen" and where the rider is stay in view together. */
+@Composable
+private fun CourseOverColumn(guidance: GuidanceScreen, band: Boolean, inset: Dp) {
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).padding(start = inset)) { StepsSheet(guidance, Modifier.weight(1f, fill = false)) }
+        FootBar(guidance, band)
+    }
 }
 
 /** The rows of the column, or the course in their place while it is open. */

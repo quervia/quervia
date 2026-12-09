@@ -385,7 +385,7 @@ internal class NavigationSession(
     private fun takenByBoarding(progress: TransitProgress) {
         val current = mutable.value ?: return
         val leg = (progress.stage as? TransitStage.Ride)?.leg
-        val first = current.replan?.takeIf { it.pending }?.replaced?.let { current.connection?.firstNewRide(it.trips) }
+        val first = current.offeredRide()
         if (leg != null && first != null && leg >= first) mutable.value = current.copy(replan = null)
     }
 

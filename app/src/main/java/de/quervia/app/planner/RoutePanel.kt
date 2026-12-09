@@ -307,8 +307,10 @@ internal fun RoutePanel(
     val route = state.route.takeIf { !choosing && !state.loading && state.error == null }
     frame {
         Column(Modifier.fillMaxWidth().heightIn(max = height)) {
+            // In the column the panel fills the room above the switch, so "Begleiten" stands at its foot even when the route
+            // is short.
             Column(
-                Modifier.fillMaxWidth().weight(1f, fill = false).onSizeChanged {
+                Modifier.fillMaxWidth().weight(1f, fill = column).onSizeChanged {
                     panelHeight = it.height
                 }.moreBelow(scroll, colors.surface).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
                     .testTag("routePanel")

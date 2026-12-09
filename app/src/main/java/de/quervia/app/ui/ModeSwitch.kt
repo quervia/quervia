@@ -24,7 +24,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.switchDuration
 import de.quervia.app.planner.LARGE_TYPE
 import de.quervia.app.planner.PlannerState
@@ -56,15 +58,21 @@ internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, colum
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // In the column at the usual font name and duration stand side by side, so the switch keeps the list its rows.
-            val flat = column && LocalDensity.current.fontScale <= LARGE_TYPE
-            for ((mode, name, tag) in ModeFields) ModeField(state, ModeFieldSpec(mode, name, tag, flat), select)
+            val density = LocalDensity.current
+            val flat = column && density.fontScale <= LARGE_TYPE
+            // Large targets with two short words: in the column above 1.3 they would take a third of its height and leave the
+            // list no whole connection, so there they stay at 1.3.
+            val fields = if (column && density.fontScale > LARGE_FONT) Density(density.density, LARGE_FONT) else density
+            CompositionLocalProvider(LocalDensity provides fields) {
+                for ((mode, name, tag) in ModeFields) ModeField(state, ModeFieldSpec(mode, name, tag, flat), select)
+            }
         }
     }
 }
 
 /**
- * One field of the switch: the mode's name and its duration, "…" while its answer is on its way and "–" without a route. Large
- * fonts wrap "1:32 Std." instead of cutting it; the row grows with the tallest field.
+ * One field of the switch: the mode's name and its duration, "…" while its answer is on its way and "–" without a route. The
+ * duration keeps its number with its unit; the row grows with the tallest field.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

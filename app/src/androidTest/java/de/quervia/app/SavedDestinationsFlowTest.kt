@@ -26,6 +26,8 @@ import org.junit.runner.RunWith
 class SavedDestinationsFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     @get:Rule val withoutLocation = WithoutLocation()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
@@ -66,8 +68,9 @@ class SavedDestinationsFlowTest {
         var scenario = launch()
         try {
             planBonnToZoo()
-            compose.onNodeWithTag("toggleFavorite").assertContentDescriptionContains("Ziel merken", substring = true).performClick()
-            compose.onNodeWithTag("toggleFavorite").assertContentDescriptionContains("Favorit entfernen", substring = true)
+            compose.assertFavoriteSays("Ziel merken")
+            compose.headerEntry("toggleFavorite").performClick()
+            compose.assertFavoriteSays("Favorit entfernen")
         } finally {
             scenario.close()
         }
@@ -85,7 +88,7 @@ class SavedDestinationsFlowTest {
             choose("startField", "Bonn UN Campus")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Köln Zoo/Flora")
-            compose.onNodeWithTag("toggleFavorite").assertContentDescriptionContains("Favorit entfernen", substring = true)
+            compose.assertFavoriteSays("Favorit entfernen")
             assertEquals(listOf(bonn.point to zoo.point, bonn.point to zoo.point), routes.toList())
         } finally {
             scenario.close()
@@ -105,7 +108,7 @@ class SavedDestinationsFlowTest {
         var scenario = launch()
         try {
             planBonnToZoo()
-            compose.onNodeWithTag("toggleFavorite").performClick()
+            compose.headerEntry("toggleFavorite").performClick()
             // The saved destinations come with the fields, opened from the header.
             compose.onNodeWithTag("routeHeader").performClick()
             compose.onNodeWithTag("destinationField").performClick()
@@ -117,7 +120,7 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("closeSearch").performClick()
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             compose.onNodeWithTag("closeEditing").performClick()
-            compose.onNodeWithTag("toggleFavorite").assertContentDescriptionContains("Ziel merken", substring = true)
+            compose.assertFavoriteSays("Ziel merken")
         } finally {
             scenario.close()
         }

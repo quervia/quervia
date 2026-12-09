@@ -47,6 +47,8 @@ import org.maplibre.android.maps.MapLibreMap
 class SearchFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     @get:Rule val withoutLocation = WithoutLocation()
 
     private val station = Place("Bonn Hauptbahnhof", "Zentrum, Bonn", "Bahnhof", MapPoint(50.7319, 7.0973))
@@ -225,7 +227,7 @@ class SearchFlowTest {
             // brought.
             compose.onAllNodes(hasAnyAncestor(hasTestTag("routeBar")) and hasText("Geöffnet", substring = true), useUnmergedTree = true)
                 .assertCountEquals(0)
-            compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertHasClickAction().performClick()
+            compose.headerEntry("destinationPlace").assertIsDisplayed().assertHasClickAction().performClick()
             compose.onNodeWithTag("placeName").assertIsDisplayed().assertTextEquals("Bäckerei Schmitz")
             compose.onNodeWithTag("placeRoute").assertIsDisplayed()
             compose.onNodeWithTag("placeKind").assertTextEquals("Bäckerei · Ehrenfeld, Köln")
@@ -253,12 +255,12 @@ class SearchFlowTest {
             Espresso.pressBack()
             compose.onNodeWithTag("placeView").assertDoesNotExist()
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Bäckerei Schmitz")
-            compose.onNodeWithTag("destinationPlace").performClick()
+            compose.headerEntry("destinationPlace").performClick()
             compose.onNodeWithTag("placeRoute").assertTextEquals("Zurück zur Route").performClick()
             compose.onNodeWithTag("placeView").assertDoesNotExist()
             compose.onNodeWithTag("routeDuration").assertIsDisplayed()
             // From the planning, the bar names what is shown instead of an empty search field, and the caption does nothing.
-            compose.onNodeWithTag("destinationPlace").performClick()
+            compose.headerEntry("destinationPlace").performClick()
             compose.onNodeWithTag("destinationField").assertDoesNotExist()
             compose.onNodeWithTag("barCaption").assertIsDisplayed().assertTextEquals("Ziel der Route").assertHasNoClickAction()
                 .assert(SemanticsMatcher.keyNotDefined(androidx.compose.ui.semantics.SemanticsProperties.EditableText))
@@ -295,7 +297,7 @@ class SearchFlowTest {
             compose.onNodeWithText("Adresse · Altstadt-Nord, Köln").performClick()
             compose.waitUntil(5_000) { routes.size == 3 }
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Am Hof 1")
-            compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
+            compose.assertNoHeaderEntry("destinationPlace")
         } finally {
             scenario.close()
             application.testService = null

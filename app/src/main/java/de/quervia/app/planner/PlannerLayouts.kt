@@ -9,7 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -307,14 +306,14 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val cover = place?.cover ?: free
     var main by remember { mutableStateOf<MapLibreMap?>(null) }
     // Where the inset's card stands over the map: the route's stop names keep clear of it.
-    var card by remember { mutableStateOf<Rect?>(null) }
+    var card by remember { mutableStateOf<InsetMarks?>(null) }
     val stopTap: (String, MapPoint) -> Unit = { name, point ->
         planner.releaseFocus()
         model.showMapPlace(name, point, stop = true)
     }
     Box(Modifier.fillMaxSize()) {
-        // The route's stop names keep to the free map beside the inset's card, not to the band the route is framed beside.
-        val names = NameCover(free, card.takeIf { inset != null })
+        // The route's stop names keep to the free map beside the inset's card and its line, not to the band the route is framed beside.
+        val names = card.takeIf { inset != null }.let { NameCover(free, it?.card, listOfNotNull(it?.pointer)) }
         CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap, LocalNameCover provides names) {
             RouteMap(
                 style,

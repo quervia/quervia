@@ -59,6 +59,8 @@ import org.maplibre.android.maps.MapLibreMap
 class ModeSwitchFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))
@@ -193,19 +195,19 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("routeLoading").assertTextContains("Route wird berechnet", substring = true)
 
             bicycleGate.complete(Unit)
-            waitForDuration("modeBicycle", "20 Min.")
+            waitForDuration("modeBicycle", "20\u00A0Min.")
             compose.onNodeWithTag("routeDuration").assertIsDisplayed().assertTextEquals("20 Min.")
             // The other two are still loading.
             duration("modeTransit").assertTextEquals("…")
             duration("modeCar").assertTextEquals("…")
 
             transitGate.complete(Unit)
-            waitForDuration("modeTransit", "45 Min.")
+            waitForDuration("modeTransit", "45\u00A0Min.")
             carGate.complete(Unit)
             waitForDuration("modeCar", "–")
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
-            duration("modeBicycle").assertTextEquals("20 Min.")
-            duration("modeTransit").assertTextEquals("45 Min.")
+            duration("modeBicycle").assertTextEquals("20\u00A0Min.")
+            duration("modeTransit").assertTextEquals("45\u00A0Min.")
 
             // Switching shows what is there and asks nothing again.
             compose.onNodeWithTag("modeTransit").performClick()
@@ -256,7 +258,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Köln Zoo/Flora")
             compose.waitUntil(5_000) { bicycles.size == 2 && transits.get() == 2 && cars.get() == 2 }
             assertEquals(listOf(bonn.point to zoo.point, zoo.point to bonn.point), bicycles.toList())
-            waitForDuration("modeBicycle", "20 Min.")
+            waitForDuration("modeBicycle", "20\u00A0Min.")
 
             // The header opens both fields; leaving them unchanged returns to the same route without a request.
             compose.onNodeWithTag("routeHeader").performClick()
@@ -337,13 +339,12 @@ class ModeSwitchFlowTest {
             }
             compose.onNodeWithTag("connection").performScrollTo().assertIsDisplayed()
             // The way to the destination's place view is no band that takes the map's height: in the column it is the "i" in
-            // the header, which stands fixed above the list and the panel.
-            compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertContentDescriptionEquals("Ort ansehen")
-            assertWithinVertically("routeBar", "destinationPlace")
+            // the header (at large type in its "⋮"), which stands fixed above the list and the panel.
+            // The test service's timetable offers no "Nur Nahverkehr".
+            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
-            compose.onNodeWithTag("destinationPlace").assertIsDisplayed()
-            assertWithinVertically("routeBar", "destinationPlace")
+            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
         } finally {
             scenario.closeUpright()
         }
@@ -406,12 +407,14 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertColumnBesideTheMap(scenario)
-            for (tag in listOf("routeBar", "destinationPlace", "routeDuration", "startNavigation", "modeSwitch")) {
+            // At large type the way to the place is in the header's "⋮".
+            val placeWay = if (compose.headerHasMenu()) "headerMore" else "destinationPlace"
+            for (tag in listOf("routeBar", placeWay, "routeDuration", "startNavigation", "modeSwitch")) {
                 // Header (with the way to the place), "Begleiten" and switch stand fixed; what lies between scrolls in the panel.
                 (
                     if (tag in listOf(
                             "routeBar",
-                            "destinationPlace",
+                            placeWay,
                             "startNavigation",
                             "modeSwitch"
                         )
@@ -460,7 +463,7 @@ class ModeSwitchFlowTest {
 
             // The place view: the sheet becomes the column, "Zurück zur Route" and the star fixed at its foot.
             compose.onNodeWithTag("closeConnection").performClick()
-            compose.onNodeWithTag("destinationPlace").performClick()
+            compose.headerEntry("destinationPlace").performClick()
             compose.onNodeWithTag("placeView").assertIsDisplayed()
             compose.assertColumnBesideTheMap(scenario)
             assertWithin("planColumn", "placeView")
@@ -577,7 +580,7 @@ class ModeSwitchFlowTest {
                     }
 
                     // The "i" opens the place view; back returns to the planning with its list.
-                    openThePlace(large)
+                    openThePlace()
                     compose.onNodeWithTag("placeView").assertIsDisplayed()
                     compose.onNodeWithTag("placeName").assertTextEquals("Café Flora")
                     Espresso.closeSoftKeyboard()
@@ -595,13 +598,13 @@ class ModeSwitchFlowTest {
         }
     }
 
-    private fun openThePlace(large: Boolean) {
-        if (large) compose.onNodeWithTag("headerMore").performClick()
-        compose.onNodeWithTag("destinationPlace").performClick()
-    }
+    private fun openThePlace() = compose.headerEntry("destinationPlace").performClick()
 
-    /** At the usual font: the "i" beside the destination. Large type: the "i", the star and "Nur Nahverkehr" in "⋮". */
-    private fun assertTheWayToThePlace(large: Boolean) {
+    /**
+     * At the usual font: the "i" beside the destination. Large type: the "i", the star and, where [regional] is offered,
+     * "Nur Nahverkehr" in "⋮".
+     */
+    private fun assertTheWayToThePlace(large: Boolean, regional: Boolean = true) {
         if (large) {
             compose.onNodeWithTag("toggleFavorite").assertDoesNotExist()
             compose.onNodeWithTag("headerMore").assertContentDescriptionEquals("Weitere Optionen")
@@ -609,9 +612,15 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
             compose.onNodeWithTag("headerMore").performClick()
             compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
-            compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertTextEquals("Ort ansehen")
-            compose.onNodeWithTag("toggleFavorite").assertIsDisplayed()
-            compose.onNodeWithTag("regionalOnly").assertIsDisplayed().assertTextEquals("Nur Nahverkehr").assertIsOff()
+            // Where the room below the header is short (across at 1.3), the menu scrolls.
+            compose.onNodeWithTag("destinationPlace").performScrollTo().assertIsDisplayed().assertTextEquals("Ort ansehen")
+            compose.onNodeWithTag("toggleFavorite").performScrollTo().assertIsDisplayed()
+            if (regional) {
+                compose.onNodeWithTag("regionalOnly").performScrollTo().assertIsDisplayed().assertTextEquals("Nur Nahverkehr")
+                    .assertIsOff()
+            } else {
+                compose.onNodeWithTag("regionalOnly").assertDoesNotExist()
+            }
             Espresso.pressBack()
             compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
         } else {

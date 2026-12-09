@@ -27,6 +27,7 @@ import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
 import de.quervia.app.transit.tightTransfer
+import de.quervia.app.transit.unbroken
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import java.time.Duration
@@ -105,8 +106,8 @@ private fun heldBy(next: TransitLeg, between: Long, walk: Long, departs: Instant
     val tight = tightTransfer(between, walk)
     val why = when {
         // In the words of the chosen trip's "Umstieg knapp".
-        tight && walk > 0 -> "${minutes(between)} für ${minutes(walk)} Fußweg."
-        tight -> "${minutes(between)} zum Umsteigen."
+        tight && walk > 0 -> "${unbroken(minutes(between))} für ${unbroken(minutes(walk))} Fußweg."
+        tight -> "${unbroken(minutes(between))} zum Umsteigen."
         else -> "${if (next.from?.platform != null) "Am Gleis" else "An der Haltestelle"} bleiben dir " +
             "${(between - walk) / SECONDS_PER_MINUTE}${NBSP}Min."
     }

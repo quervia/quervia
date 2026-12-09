@@ -1,8 +1,11 @@
 package de.quervia.app
 
 import android.graphics.RectF
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -29,6 +32,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.cssHex
+import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.Palette
 import java.time.Instant
 import java.time.LocalDateTime
@@ -342,11 +346,6 @@ class TransitFlowTest {
             chooseEndpointsAndSwitchToTransit()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("bikeAndRidePending").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Bahn wird gesucht …")
-            // Measured whole, not cut to what the list shows: across the low column shows fewer rows at once.
-            fun whole(node: androidx.compose.ui.semantics.SemanticsNode) = androidx.compose.ui.geometry.Rect(
-                node.positionInRoot,
-                androidx.compose.ui.geometry.Size(node.size.width.toFloat(), node.size.height.toFloat())
-            )
             val rows = { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map(::whole) }
             val before = rows()
             assertEquals(3, before.size)
@@ -369,14 +368,41 @@ class TransitFlowTest {
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
-            // Upright all four rows fit without scrolling. Across, the column beside the map is as low as the screen and
-            // shows what upright stands below the map, scrolling.
-            if (compose.besideColumn() == null) {
-                val list = compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot
-                assertTrue("vierte Zeile endet bei ${after[3].bottom}, Liste bei ${list.bottom}", after[3].bottom <= list.bottom)
-            }
+            assertRowsWholeAtFontScale(scenario, after)
         } finally {
             scenario.close()
+        }
+    }
+
+    /** A node measured whole, not cut to what the list shows: across the low column shows fewer rows at once. */
+    private fun whole(node: SemanticsNode) = Rect(node.positionInRoot, Size(node.size.width.toFloat(), node.size.height.toFloat()))
+
+    /**
+     * Upright at the default font all four rows fit without scrolling. At larger fonts the first rows stand whole (three up to
+     * font 1.3, two beyond) and the next may be cut; across the column is as low as the screen. Wherever a row may be cut, the
+     * last one scrolls whole into view.
+     */
+    private fun assertRowsWholeAtFontScale(scenario: ActivityScenario<MainActivity>, rows: List<Rect>) {
+        var fontScale = 1f
+        scenario.onActivity { fontScale = it.resources.configuration.fontScale }
+        val list = { compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot }
+        val wholeUpright = when {
+            compose.besideColumn() != null -> 0
+            fontScale <= 1f -> 4
+            fontScale <= 1.3f -> 3
+            else -> 2
+        }
+        val bottom = list().bottom
+        rows.take(wholeUpright).forEachIndexed { index, row ->
+            assertTrue("Zeile ${index + 1} endet bei ${row.bottom}, Liste bei $bottom", row.bottom <= bottom)
+        }
+        if (wholeUpright < rows.size) {
+            val last = compose.onAllNodesWithTag("connection")[rows.size - 1]
+            last.performScrollTo()
+            compose.waitForIdle()
+            val shown = whole(last.fetchSemanticsNode())
+            val shownIn = list()
+            assertTrue("letzte Zeile $shown ganz in der Liste $shownIn", shown.top >= shownIn.top && shown.bottom <= shownIn.bottom)
         }
     }
 
@@ -435,7 +461,10 @@ class TransitFlowTest {
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("KVB Rad: an UN Campus Nord ausleihen, an Bonn UN Campus zurückgeben")
-            compose.onNodeWithText("Leihrad 6 Min. ·\u00A01,9 km zur Station Bonn UN Campus", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText(
+                "Leihrad 6 Min. ·\u00A01,9 km zur Station Bonn UN Campus",
+                useUnmergedTree = true
+            ).performScrollTo().assertIsDisplayed()
             // Across, the band of the trip is low and the link may lie below its edge.
             compose.onNodeWithTag("rentalLink", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             // The own bicycle stays at the stop; a rental one is returned, so nothing says to leave it there.
@@ -545,13 +574,13 @@ class TransitFlowTest {
         try {
             chooseEndpointsAndSwitchToTransit()
             compose.onNodeWithTag("connection").assertTextContains("ICE 512", substring = true)
-            compose.onNodeWithTag("regionalOnly").assertIsNotSelected().assertTextEquals("Nur Nahverkehr")
+            assertRegionalOnly(on = false)
             compose.onNodeWithTag("regionalOnlyNote").assertDoesNotExist()
             compose.waitUntil(5_000) { asked.size == 2 }
-            compose.onNodeWithTag("regionalOnly").performClick()
+            regionalOnly().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithText("RB 26", substring = true).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("ICE 512", substring = true).assertDoesNotExist()
-            compose.onNodeWithTag("regionalOnly").assertIsSelected()
+            assertRegionalOnly(on = true)
             compose.onNodeWithTag(
                 "regionalOnlyNote"
             ).assertTextEquals("Ohne Fernverkehr wie ICE, EC, FlixTrain und Nachtzüge – für das Deutschlandticket.")
@@ -562,7 +591,7 @@ class TransitFlowTest {
             asked.clear()
             scenario = ActivityScenario.launch(MainActivity::class.java)
             chooseEndpointsAndSwitchToTransit()
-            compose.onNodeWithTag("regionalOnly").assertIsSelected()
+            assertRegionalOnly(on = true)
             compose.onNodeWithTag("connection").assertTextContains("RB 26", substring = true)
             assertEquals("transit" to true, asked.first())
         } finally {
@@ -590,11 +619,36 @@ class TransitFlowTest {
         }
     }
 
+    /**
+     * "Nur Nahverkehr": a chip beside the time, or with large type in the column an entry of the header's "⋮", which this
+     * opens.
+     */
+    private fun regionalOnly(): SemanticsNodeInteraction {
+        if (compose.onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("headerMore").performClick()
+        return compose.onNodeWithTag("regionalOnly")
+    }
+
+    /** The chip is selected; the entry in "⋮" is a switch, and the menu is closed again after reading it. */
+    private fun assertRegionalOnly(on: Boolean) {
+        val inMenu = compose.onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()
+        val node = regionalOnly().assertIsDisplayed().assertTextEquals("Nur Nahverkehr")
+        if (inMenu) {
+            if (on) node.assertIsOn() else node.assertIsOff()
+            androidx.test.espresso.Espresso.pressBack()
+            compose.onNodeWithTag("regionalOnly").assertDoesNotExist()
+        } else if (on) {
+            node.assertIsSelected()
+        } else {
+            node.assertIsNotSelected()
+        }
+    }
+
+    // Across with large type the dialog is higher than the screen and its content scrolls: each choice is scrolled to first.
     private fun chooseTime(kind: String, day: String?) {
         compose.transitTimeInView().performClick()
         compose.onNodeWithTag("timeDialog").assertExists()
-        compose.onNodeWithTag(kind).performClick()
-        day?.let { compose.onNodeWithTag(it).performClick() }
+        compose.onNodeWithTag(kind).performScrollTo().performClick()
+        day?.let { compose.onNodeWithTag(it).performScrollTo().performClick() }
         compose.onNodeWithTag("confirmTime").performClick()
     }
 
@@ -766,14 +820,14 @@ class TransitFlowTest {
     }
 
     /**
-     * The route's stop names stand whole on the map, none under the [inset] card or across its hairline: beside them, or left
+     * The route's stop names stand whole on the map, none under the inset's card or across its hairline: beside them, or left
      * out. MapLibre does not report names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is
      * worked out from the side it was given first and its size, as the map measures it.
      */
     private fun assertRouteNamesWhole(
         scenario: ActivityScenario<MainActivity>,
         shown: org.maplibre.android.maps.MapLibreMap,
-        mapBounds: androidx.compose.ui.geometry.Rect,
+        mapBounds: Rect,
         atLeastOne: Boolean = false
     ) {
         // The card and the hairline from it to the area it shows, over the map; both are placed anew when the map rests.
@@ -1066,7 +1120,16 @@ class TransitFlowTest {
     private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
         var parent = node.fetchSemanticsNode().parent
         while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-        return if (parent != null) node.performScrollTo() else node
+        val scroller = parent ?: return node
+        node.performScrollTo()
+        // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
+        val fade = MORE_BELOW.value * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        val under = node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade)
+        if (under > 0) {
+            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, under) }
+            compose.waitForIdle()
+        }
+        return node
     }
 
     /** Waits until the map draws [rings] stops where rides are boarded or left and [transfers] transfer capsules or rings. */
@@ -1186,8 +1249,8 @@ class TransitFlowTest {
             chooseEndpointsAndSwitchToTransit()
             val before = requests.size
             compose.transitTimeInView().performClick()
-            compose.onNodeWithTag("timeArrive").performClick()
-            compose.onNodeWithTag("dayTomorrow").performClick()
+            compose.onNodeWithTag("timeArrive").performScrollTo().performClick()
+            compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
             val hour = compose.onAllNodes(hasSetTextAction() and hasAnyAncestor(hasTestTag("timeInput")))[0]
             hour.performTextReplacement("09")
 
@@ -1221,7 +1284,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("timeError").assertTextContains("Sommerzeit nicht", substring = true)
             compose.onNodeWithTag("timeDialog").assertExists()
             assertEquals(before, requests.size)
-            compose.onNodeWithTag("dayToday").performClick()
+            compose.onNodeWithTag("dayToday").performScrollTo().performClick()
             compose.onNodeWithTag("timeError").assertDoesNotExist()
             compose.onNodeWithTag("confirmTime").performClick()
             compose.onNodeWithTag("timeDialog").assertDoesNotExist()

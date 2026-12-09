@@ -51,6 +51,7 @@ import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.modeColor
+import de.quervia.app.ui.Palette
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -728,6 +729,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
             compose.onNodeWithTag("replanOption").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
+            assertEdgedButtonLooks("otherOffers", enabled = true, paletteOf(scenario))
 
             compose.onNodeWithTag("otherOffers").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().isNotEmpty() }
@@ -968,6 +970,8 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
             compose.onNodeWithTag("dismissReplan").assertTextEquals("Alte behalten")
             compose.onNodeWithTag("otherOffers").assertIsNotEnabled()
+            // With no others it also looks like it cannot be pressed: a faint edge and no label in the ink of one that can.
+            assertEdgedButtonLooks("otherOffers", enabled = false, paletteOf(scenario))
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
             // The tram 12 stays ahead; the guidance counts its stops on.
@@ -1242,6 +1246,21 @@ class TransitGuidanceFlowTest {
     /** The colour of the head beside its text, at its right edge halfway down. */
     private fun headColour(): Int = compose.onNodeWithTag("maneuver").captureToImage().asAndroidBitmap().let {
         it.getPixel(it.width - 3, it.height / 2)
+    }
+
+    /**
+     * The button [tag] with an edge is drawn as one that can be pressed (edge `control`, label in `text`) or as one that cannot
+     * (edge `line`, no pixel in `text`). The edge is read at its left end halfway down, where the round end stands upright.
+     */
+    private fun assertEdgedButtonLooks(tag: String, enabled: Boolean, palette: Palette) {
+        val image = compose.onNodeWithTag(tag).inColumn().captureToImage().asAndroidBitmap()
+        val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
+        val rim = image.getPixel((.5f * density).toInt(), image.height / 2)
+        val edge = if (enabled) palette.control else palette.line
+        assertTrue("$tag: Rand ${Integer.toHexString(rim)}", sameColour(rim, edge.toArgb()))
+        val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
+        val ink = palette.text.toArgb()
+        assertEquals("$tag: Beschriftung in Schriftfarbe", enabled, pixels.any { sameColour(it, ink) })
     }
 
     private fun sameColour(a: Int, b: Int) = listOf(16, 8, 0).all { kotlin.math.abs((a shr it and 0xff) - (b shr it and 0xff)) <= 3 }

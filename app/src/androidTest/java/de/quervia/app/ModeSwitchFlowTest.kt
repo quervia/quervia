@@ -2,6 +2,8 @@ package de.quervia.app
 
 import android.content.pm.ActivityInfo
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -12,6 +14,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.DataStatus
 import de.quervia.app.data.LocationAccess
@@ -28,6 +31,7 @@ import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
+import de.quervia.app.ui.Palette
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -218,6 +222,20 @@ class ModeSwitchFlowTest {
             assertEquals(1, bicycles.size)
             assertEquals(1, transits.get())
             assertEquals(1, cars.get())
+
+            // The selected field is a frame in ink on the ground, not a second filled black part beside "Begleiten"; it is as
+            // large as the others.
+            val palette = paletteOf(scenario)
+            for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
+                compose.onNodeWithTag(tag).performClick()
+                compose.onNodeWithTag(tag).assertIsSelected()
+                compose.assertFrame(tag, palette)
+                val sizes = listOf("modeTransit", "modeBicycle", "modeCar").map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot() }
+                assertTrue(
+                    "Felder verschieden hoch: $sizes",
+                    sizes.all { abs((it.bottom - it.top - (sizes[0].bottom - sizes[0].top)).value) < 0.5f }
+                )
+            }
         } finally {
             scenario.close()
         }
@@ -857,3 +875,24 @@ internal fun statusBarBottom(scenario: ActivityScenario<MainActivity>): Float {
     }
     return bottom.get()
 }
+
+/**
+ * The selected field [tag]: ground inside, beside its label, and its edge and thick bottom edge in ink. Measured once the
+ * ripple of the tap that selected it has faded, which darkens the ground for a moment.
+ */
+private fun ComposeTestRule.assertFrame(tag: String, palette: Palette) {
+    val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+    fun capture() = onNodeWithTag(tag).captureToImage().asAndroidBitmap()
+    fun insideOf(image: android.graphics.Bitmap) = image.getPixel((3 * density).toInt(), image.height / 2)
+    runCatching { waitUntil(RIPPLE_GONE_MS) { insideOf(capture()) == palette.ground.toArgb() } }
+    val image = capture()
+    val inside = insideOf(image)
+    val edge = image.getPixel((density / 2).toInt().coerceAtLeast(0), image.height / 2)
+    val bottom = image.getPixel(image.width / 2, image.height - (2 * density).toInt())
+    assertEquals("$tag innen", palette.ground.toArgb(), inside)
+    assertEquals("$tag Rand", palette.text.toArgb(), edge)
+    assertEquals("$tag unten", palette.text.toArgb(), bottom)
+}
+
+/** Longer than a ripple takes to fade after a tap. */
+private const val RIPPLE_GONE_MS = 2_000L

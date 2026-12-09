@@ -52,6 +52,7 @@ import org.maplibre.android.gestures.RotateGestureDetector
 import org.maplibre.android.gestures.ShoveGestureDetector
 import org.maplibre.android.gestures.StandardScaleGestureDetector
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -74,8 +75,9 @@ import org.maplibre.geojson.Polygon
  * How far, in pixels, controls cover the map from its top and bottom edge: the search card with its chips above,
  * the sheet with the map attribution and the button to the own position below. Framing keeps start and destination
  * with their symbols between them. Across, the map beside the column also runs under the navigation buttons on its [right].
+ * On its [left] a card over the map, such as the chosen trip's inset, keeps the framed route clear of it.
  */
-internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f)
+internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f, val left: Float = 0f)
 
 @Composable
 internal fun RouteMap(
@@ -111,6 +113,7 @@ internal fun RouteMap(
     val navigating = state.navigation != null
     val latestNavigating by rememberUpdatedState(navigating)
     val mapReady = LocalMapReady.current
+    val fixedView = LocalFixedView.current
     // Saved under fixed keys: across the map sits elsewhere in the tree than upright, and a rotation must still find its camera.
     var camera by rememberSaveable(key = "$saveKey.camera") { mutableStateOf(doubleArrayOf(50.94, 6.96, 12.4, 0.0, 0.0)) }
     // Saved across recreation so a rotation does not undo the user's own panning.
@@ -131,7 +134,12 @@ internal fun RouteMap(
     val themedStyle = remember(styleJson, colors.dark) { if (colors.dark) darkMapStyle(styleJson) else styleJson }
     val view = remember {
         MapLibre.getInstance(context)
-        MapView(context).also { it.onCreate(null) }
+        // A fixed map over the main one draws into a texture: two surfaces would stack by their own rules, not by the layout's.
+        val options = MapLibreMapOptions.createFromAttributes(context).textureMode(fixedView != null)
+        MapView(context, options).also {
+            if (fixedView != null) it.tag = FIXED_MAP_TAG
+            it.onCreate(null)
+        }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     // The planning shows the map as a strip above the connections or over the full height; a new size frames again.
@@ -187,6 +195,7 @@ internal fun RouteMap(
                 getMapAsync { loaded ->
                     loaded.uiSettings.isAttributionEnabled = false // Attribution is persistently visible in Compose.
                     loaded.uiSettings.isLogoEnabled = false
+                    if (fixedView != null) loaded.uiSettings.setAllGesturesEnabled(false)
                     loaded.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
                     startCamera = loaded.cameraPosition
@@ -562,6 +571,13 @@ internal fun RouteMap(
     // first frame, while the map beside the column keeps its size.
     LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey) {
         val loaded = map ?: return@LaunchedEffect
+        if (fixedView != null) {
+            if (mapSize.width > 0 && mapSize.height > 0) {
+                val bounds = LatLngBounds.fromLatLngs(fixedView.map { it.latLng() })
+                loaded.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, (FIXED_VIEW_PADDING_DP * density).toInt()))
+            }
+            return@LaunchedEffect
+        }
         // While navigating the camera follows the rider or stays where the user moved it; framing a new route would fight both.
         if (navigating || mapSize.width == 0 || mapSize.height == 0) return@LaunchedEffect
         val points = legs.flatMap { it.points }.ifEmpty { listOfNotNull(state.start?.point, state.destination?.point) }
@@ -730,16 +746,17 @@ private fun keepVisibleBetweenOverlays(
     val top = minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE)
     val bottom = minOf((cover?.bottom ?: (UNMEASURED_BOTTOM_DP * density)) + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     val right = side + (cover?.right ?: 0f)
+    val left = side + (cover?.left ?: 0f)
     val screen = points.map { map.projection.toScreenLocation(it.latLng()).let { at -> at.x to at.y } }
     val zoom = map.cameraPosition.zoom
     // Back from the strip to the large map a route filling the strip looks lost, so it is framed anew below half the free map.
     val share = if (fillWhenSmall) FRAME_FILL_SHARE else FRAME_MIN_SHARE
-    if (!needsFraming(screen, side, top, width - right, height - bottom, zoomedIn = zoom >= FRAME_MAX_ZOOM, minShare = share)) return
+    if (!needsFraming(screen, left, top, width - right, height - bottom, zoomedIn = zoom >= FRAME_MAX_ZOOM, minShare = share)) return
     if (points.toSet().size == 1) {
         map.animateCamera(CameraUpdateFactory.newLatLng(points[0].latLng()), CAMERA_MOVE_MS)
         return
     }
-    val padding = intArrayOf(side.toInt(), top.toInt(), right.toInt(), bottom.toInt())
+    val padding = intArrayOf(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
     // The same camera CameraUpdateFactory.newLatLngBounds would move to.
     val fit = map.getCameraForLatLngBounds(LatLngBounds.fromLatLngs(points.map { it.latLng() }), padding) ?: return
     // A short walk would fill the screen at house level; the camera stops at street level, or where the user already is.

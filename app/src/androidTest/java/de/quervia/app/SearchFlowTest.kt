@@ -74,15 +74,7 @@ class SearchFlowTest {
             compose.onNodeWithText("Bahnhof · Zentrum, Bonn").assertIsDisplayed()
             compose.onNodeWithText("Bahnsteig · Zentrum, Bonn").assertIsDisplayed()
             compose.onNodeWithText("Gebäude · Zentrum, Bonn").assertIsDisplayed()
-            // Across the search stays in the column like everything else, with the map beside it.
-            var across = false
-            scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
-            if (across) {
-                val column = compose.onNodeWithTag("planColumn").getUnclippedBoundsInRoot()
-                val list = compose.onNodeWithTag("searchResults").getUnclippedBoundsInRoot()
-                assertTrue("Suchliste breiter als die Spalte: $list, Spalte $column", list.right <= column.right)
-                assertTrue("Spalte über die ganze Breite: $column", column.right < 400.dp)
-            }
+            assertSearchStaysInTheColumn(scenario)
             compose.onNodeWithTag("routeDuration").assertDoesNotExist()
             assertEquals(emptyList<Pair<MapPoint, MapPoint>>(), routes.toList())
 
@@ -808,5 +800,16 @@ class SearchFlowTest {
         )
         if (problems.isNotEmpty()) fail("Ort nicht frei sichtbar: " + problems.joinToString("; "))
         return screen.get()
+    }
+
+    /** Across the search stays in the column like everything else, with the map beside it. */
+    private fun assertSearchStaysInTheColumn(scenario: ActivityScenario<MainActivity>) {
+        var across = false
+        scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+        if (!across) return
+        val column = compose.onNodeWithTag("planColumn").getUnclippedBoundsInRoot()
+        val list = compose.onNodeWithTag("searchResults").getUnclippedBoundsInRoot()
+        assertTrue("Suchliste breiter als die Spalte: $list, Spalte $column", list.right <= column.right)
+        assertTrue("Spalte über die ganze Breite: $column", column.right < 400.dp)
     }
 }

@@ -48,7 +48,8 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier, bounded: B
         border = BorderStroke(1.dp, colors.edge)
     ) {
         Column(Modifier.testTag("timelineSheet")) {
-            Column(Modifier.onSizeChanged { guidance.layout.sheetTop = it.height }) {
+            // Measured at its whole height, also where the column cuts it, so the column knows to let it scroll with the head.
+            Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { guidance.layout.sheetTop = it.height }) {
                 StepsSheetHead(close)
                 if (connection != null && foot.replan) {
                     Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) {

@@ -220,7 +220,8 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                 )
             )
         }
-        if (wide) {
+        // With a ride ahead gone for sure the steps after it would not happen at their times: no "Danach" until a new connection.
+        if (wide && transit.goneRide() == null) {
             transit.stage.laterFrom(connection)?.let { from ->
                 WholeOrNothing(room - (layout.rows - layout.later), { layout.later = it }) {
                     LaterRows(laterSteps(connection, transit.times, from))

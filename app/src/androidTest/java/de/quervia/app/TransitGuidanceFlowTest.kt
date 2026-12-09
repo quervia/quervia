@@ -653,8 +653,13 @@ class TransitGuidanceFlowTest {
             waitForText("maneuverDistance", "fällt aus")
             waitForHead(palette.banner.toArgb(), "beim Ausfall")
             lineNumberIn("maneuver", "12").assertIsDisplayed()
-            compose.onNodeWithTag("maneuverText").assertTextContains("Stadtbahn 12 · 08:0", substring = true)
-                .assertTextContains("ab Zollstockgürtel", substring = true)
+            // Across at a large font the second line drops the line's name, which the pill above gives.
+            val headLine = compose.onNodeWithTag("maneuverText").assertTextContains("ab Zollstockgürtel", substring = true)
+            if (across() && fontScaleOf(scenario) >= LARGE_FONT) {
+                headLine.assertTextContains("08:0", substring = true)
+            } else {
+                headLine.assertTextContains("Stadtbahn 12 · 08:0", substring = true)
+            }
             // Searched again from the own position, and said in one go: the break, then the offer.
             assertEquals(home, searches.last())
             assertTrue(

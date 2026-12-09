@@ -229,7 +229,7 @@ class ModeSwitchFlowTest {
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
                 compose.onNodeWithTag(tag).performClick()
                 compose.onNodeWithTag(tag).assertIsSelected()
-                assertFrame(tag, palette)
+                compose.assertFrame(tag, palette)
                 val sizes = listOf("modeTransit", "modeBicycle", "modeCar").map { compose.onNodeWithTag(it).getUnclippedBoundsInRoot() }
                 assertTrue(
                     "Felder verschieden hoch: $sizes",
@@ -239,19 +239,6 @@ class ModeSwitchFlowTest {
         } finally {
             scenario.close()
         }
-    }
-
-    /** The selected field [tag]: ground inside, beside its label, and its edge and thick bottom edge in ink. */
-    private fun assertFrame(tag: String, palette: Palette) {
-        compose.waitForIdle()
-        val image = compose.onNodeWithTag(tag).captureToImage().asAndroidBitmap()
-        val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-        val inside = image.getPixel((3 * density).toInt(), image.height / 2)
-        val edge = image.getPixel((density / 2).toInt().coerceAtLeast(0), image.height / 2)
-        val bottom = image.getPixel(image.width / 2, image.height - (2 * density).toInt())
-        assertEquals("$tag innen", palette.ground.toArgb(), inside)
-        assertEquals("$tag Rand", palette.text.toArgb(), edge)
-        assertEquals("$tag unten", palette.text.toArgb(), bottom)
     }
 
     @Test fun theHeaderSwapsAndOpensStartAndDestinationWithoutAskingAgain() {
@@ -888,3 +875,24 @@ internal fun statusBarBottom(scenario: ActivityScenario<MainActivity>): Float {
     }
     return bottom.get()
 }
+
+/**
+ * The selected field [tag]: ground inside, beside its label, and its edge and thick bottom edge in ink. Measured once the
+ * ripple of the tap that selected it has faded, which darkens the ground for a moment.
+ */
+private fun ComposeTestRule.assertFrame(tag: String, palette: Palette) {
+    val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+    fun capture() = onNodeWithTag(tag).captureToImage().asAndroidBitmap()
+    fun insideOf(image: android.graphics.Bitmap) = image.getPixel((3 * density).toInt(), image.height / 2)
+    runCatching { waitUntil(RIPPLE_GONE_MS) { insideOf(capture()) == palette.ground.toArgb() } }
+    val image = capture()
+    val inside = insideOf(image)
+    val edge = image.getPixel((density / 2).toInt().coerceAtLeast(0), image.height / 2)
+    val bottom = image.getPixel(image.width / 2, image.height - (2 * density).toInt())
+    assertEquals("$tag innen", palette.ground.toArgb(), inside)
+    assertEquals("$tag Rand", palette.text.toArgb(), edge)
+    assertEquals("$tag unten", palette.text.toArgb(), bottom)
+}
+
+/** Longer than a ripple takes to fade after a tap. */
+private const val RIPPLE_GONE_MS = 2_000L

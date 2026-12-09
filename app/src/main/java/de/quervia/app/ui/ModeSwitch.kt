@@ -79,11 +79,8 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
         seconds != null -> switchDuration(seconds, transit = mode == TravelMode.TRANSIT)
         else -> "–"
     }
-    val shape = RoundedCornerShape(FIELD_CORNER)
     FlowRow(
-        Modifier.weight(1f).fillMaxHeight().heightIn(min = if (spec.flat) 44.dp else 48.dp).clip(shape)
-            .then(if (selected) Modifier.selectedFrame(colors.ground, colors.text) else Modifier.background(colors.surface))
-            .then(if (selected) Modifier else Modifier.border(1.dp, colors.control, shape))
+        Modifier.weight(1f).fillMaxHeight().heightIn(min = if (spec.flat) 44.dp else 48.dp).fieldLook(selected, colors)
             .selectable(selected = selected, role = Role.Tab) { select(mode) }.testTag(tag)
             // The thick bottom edge of the selected field takes its room from the padding: both are as high.
             .padding(start = 4.dp, end = 4.dp, top = if (selected) 4.dp else 6.dp, bottom = if (selected) 8.dp else 6.dp),
@@ -117,6 +114,21 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
             }
         )
     }
+}
+
+/** A field's shape: the [selected] one framed in ink, the others on the surface with a thin edge. */
+private fun Modifier.fieldLook(selected: Boolean, colors: Palette): Modifier {
+    val shape = RoundedCornerShape(FIELD_CORNER)
+    return clip(shape).then(
+        if (selected) {
+            Modifier.selectedFrame(
+                colors.ground,
+                colors.text
+            )
+        } else {
+            Modifier.background(colors.surface).border(1.dp, colors.control, shape)
+        }
+    )
 }
 
 /**

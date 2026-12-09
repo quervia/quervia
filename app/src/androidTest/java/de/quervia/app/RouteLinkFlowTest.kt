@@ -95,7 +95,7 @@ class RouteLinkFlowTest {
             try {
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             } catch (e: Throwable) {
-                throw AssertionError("DIAG121 " + compose.onRoot(useUnmergedTree = true).printToString(), e)
+                throw AssertionError("DIAG121 " + compose.diag121(), e)
             }
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Kölner Zoo")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Kölner Dom")

@@ -404,7 +404,7 @@ class TransitGuidanceFlowTest {
             try {
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().isNotEmpty() }
             } catch (e: Throwable) {
-                throw AssertionError("DIAG121 " + compose.onRoot(useUnmergedTree = true).printToString(), e)
+                throw AssertionError("DIAG121 " + compose.diag121(), e)
             }
         }
     }

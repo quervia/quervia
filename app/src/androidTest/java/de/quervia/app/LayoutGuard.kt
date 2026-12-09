@@ -70,7 +70,8 @@ internal fun layoutFaults(activity: Activity): List<String> {
         decor.height - (bars?.bottom ?: 0).toFloat()
     )
     val where = "${activity.javaClass.simpleName} ${decor.width}×${decor.height}, " +
-        "Schrift ${activity.resources.configuration.fontScale}"
+        "Schrift ${activity.resources.configuration.fontScale}, DIAG121 conf ${activity.resources.configuration.orientation} " +
+        "${activity.resources.configuration.screenWidthDp}dp fin ${activity.isFinishing} chg ${activity.isChangingConfigurations}"
     return composeRoots(decor).flatMap { root ->
         val texts = textsOf(root.semanticsOwner.unmergedRootSemanticsNode)
         texts.flatMap { faultsOf(it, free) } + overlaps(texts)

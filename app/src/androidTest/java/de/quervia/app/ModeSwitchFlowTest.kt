@@ -613,6 +613,11 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
             compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertTextEquals("Ort ansehen")
             compose.onNodeWithTag("toggleFavorite").assertIsDisplayed()
+            try {
+                compose.onNodeWithTag("regionalOnly").assertIsDisplayed()
+            } catch (e: Throwable) {
+                throw AssertionError("DIAG121 " + compose.diag121(), e)
+            }
             compose.onNodeWithTag("regionalOnly").assertIsDisplayed().assertTextEquals("Nur Nahverkehr").assertIsOff()
             Espresso.pressBack()
             compose.onNodeWithTag("destinationPlace").assertDoesNotExist()

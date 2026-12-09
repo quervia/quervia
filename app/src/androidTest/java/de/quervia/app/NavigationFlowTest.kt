@@ -928,3 +928,19 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFavoriteSays(
     if (inMenu) androidx.test.espresso.Espresso.pressBack()
     onNodeWithTag("toggleFavorite").let { if (inMenu) it.assertDoesNotExist() else it.assertIsDisplayed() }
 }
+
+// TEMPORARY DIAG121: every node with a tag or text on one line, so CI's shortened failure message keeps it.
+internal fun androidx.compose.ui.test.junit4.ComposeTestRule.diag121(): String {
+    fun walk(n: androidx.compose.ui.semantics.SemanticsNode, out: MutableList<String>) {
+        val tag = n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.TestTag) { null }
+        val text = n.config.getOrElseNullable(androidx.compose.ui.semantics.SemanticsProperties.Text) { null }?.joinToString { it.text }
+        if (tag != null || text != null) {
+            val b = n.boundsInWindow
+            out += "${tag.orEmpty()}'${text.orEmpty().take(40)}'[${b.left.toInt()},${b.top.toInt()},${b.right.toInt()},${b.bottom.toInt()}]"
+        }
+        n.children.forEach { walk(it, out) }
+    }
+    return onAllNodes(isRoot(), useUnmergedTree = true).fetchSemanticsNodes().joinToString(" || ") { root ->
+        mutableListOf<String>().also { walk(root, it) }.joinToString(" ")
+    }
+}

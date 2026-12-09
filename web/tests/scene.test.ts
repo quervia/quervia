@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Connection, Leg } from "../src/api";
 import { EMPTY_SCENE, MapScene, type SceneMap } from "../src/mapScene";
-import { accuracyCircle, framed, type Shown, sceneOf, sceneSources } from "../src/scene";
+import { accuracyCircle, drawnAsCapsule, framed, type Shown, sceneOf, sceneSources } from "../src/scene";
 
 // What the map draws above its own layers, without a browser: the scene from the state, and a map stand-in that keeps
 // what the adapter hands to MapLibre.
@@ -131,6 +131,7 @@ describe("sources", () => {
   test("each part of the scene as the GeoJSON its layer draws", () => {
     const sources = sceneSources(
       sceneOf({ ...nothing, start: ZOO, destination: DOM, connection: CONNECTION, position: { ...ZOO, accuracy: 10 } }),
+      12,
     );
     expect(sources.endpoints.features.map((feature) => feature.properties)).toEqual([{ kind: "start" }, { kind: "destination" }]);
     expect(sources.route.features[1]).toEqual({
@@ -144,6 +145,30 @@ describe("sources", () => {
   });
 });
 
+describe("transfer capsule", () => {
+  // C and D lie about 130 m apart.
+  test("two stops read as one place while they lie at most 16 px apart: a capsule", () => {
+    expect(drawnAsCapsule([C, D], 12)).toBe(true);
+    expect(sceneSources(sceneOf({ ...nothing, connection: CONNECTION }), 12).transfers.features).toHaveLength(1);
+  });
+
+  test("farther apart on the screen the stops keep their own dots and the walk, no bar", () => {
+    expect(drawnAsCapsule([C, D], 15)).toBe(false);
+    const sources = sceneSources(sceneOf({ ...nothing, connection: CONNECTION }), 15);
+    expect(sources.transfers.features).toEqual([]);
+    expect(sources.stops.features.map((feature) => feature.geometry)).toContainEqual({ type: "Point", coordinates: C });
+    expect(sources.stops.features.map((feature) => feature.geometry)).toContainEqual({ type: "Point", coordinates: D });
+  });
+
+  test("the rule turns at 16 px", () => {
+    const latitude = (((C[1] + D[1]) / 2) * Math.PI) / 180;
+    const metres = Math.hypot((D[0] - C[0]) * 111_320 * Math.cos(latitude), (D[1] - C[1]) * 111_320);
+    const edge = Math.log2((16 * 40_075_016.686 * Math.cos(latitude)) / (512 * metres));
+    expect(drawnAsCapsule([C, D], edge - 0.01)).toBe(true);
+    expect(drawnAsCapsule([C, D], edge + 0.01)).toBe(false);
+  });
+});
+
 /** A map stand-in: sources keep their data, layers their ids; "style.load" can be fired as a style change does. */
 function stubMap() {
   const sources = new Map<string, { data: unknown; attribution?: string }>();
@@ -151,7 +176,10 @@ function stubMap() {
   const listeners: (() => void)[] = [];
   let styleLoaded = false;
   const fitted: unknown[] = [];
+  let zoom = 12;
+  const zoomed: (() => void)[] = [];
   const map = {
+    getZoom: () => zoom,
     getSource: (id: string) => {
       const source = sources.get(id);
       return (
@@ -173,8 +201,8 @@ function stubMap() {
     isStyleLoaded: () => styleLoaded,
     hasImage: () => false,
     addImage: () => {},
-    on: (_: string, run: () => void) => {
-      listeners.push(run);
+    on: (event: string, run: () => void) => {
+      (event === "zoomend" ? zoomed : listeners).push(run);
     },
     fitBounds: (bounds: unknown, options: unknown) => {
       fitted.push({ bounds, options });
@@ -189,8 +217,13 @@ function stubMap() {
     styleLoaded = true;
     for (const run of listeners) run();
   };
+  /** The user zooms to [to]. */
+  const zoomTo = (to: number) => {
+    zoom = to;
+    for (const run of zoomed) run();
+  };
   const data = (id: string) => (sources.get(id)?.data as { features: { properties: Record<string, unknown> }[] } | undefined)?.features;
-  return { map: map as unknown as SceneMap, sources, layers, newStyle, data, fitted };
+  return { map: map as unknown as SceneMap, sources, layers, newStyle, data, fitted, zoomTo };
 }
 
 describe("map adapter", () => {
@@ -211,6 +244,19 @@ describe("map adapter", () => {
     expect(stub.data("endpoints")?.map((feature) => feature.properties.kind)).toEqual(["destination"]);
     scene.show(EMPTY_SCENE);
     expect(stub.data("endpoints")).toEqual([]);
+  });
+
+  test("zooming in turns a transfer's capsule into the two stops, zooming out back", () => {
+    const stub = stubMap();
+    const scene = new MapScene(stub.map, colours);
+    stub.newStyle();
+    scene.show(sceneOf({ ...nothing, connection: CONNECTION }));
+    expect(stub.data("transfers")).toHaveLength(1);
+    stub.zoomTo(15);
+    expect(stub.data("transfers")).toEqual([]);
+    expect(stub.data("stops")).toHaveLength(4);
+    stub.zoomTo(12);
+    expect(stub.data("transfers")).toHaveLength(1);
   });
 
   test("a credited source shows its attribution, also after a style change", () => {

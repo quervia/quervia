@@ -19,6 +19,8 @@ import androidx.lifecycle.lifecycleScope
 import de.quervia.app.QuerviaApplication
 import de.quervia.app.R
 import de.quervia.app.data.PreferencesDestinationStore
+import de.quervia.app.planner.NavigationRequest
+import de.quervia.app.planner.navigationRequest
 import de.quervia.app.transit.clock
 import java.time.ZonedDateTime
 import kotlinx.coroutines.flow.combine
@@ -66,7 +68,12 @@ internal class QuerviaCarSession : Session() {
         }
         val turnIcons = mutableMapOf<Int, CarIcon>()
         val link =
-            CarNavigationLink(carContext.getCarService(NavigationManager::class.java), onStop = session::stop, clock = clock) { turn ->
+            CarNavigationLink(
+                carContext.getCarService(NavigationManager::class.java),
+                onStop = session::stop,
+                onAutoDrive = { planner.autoDrive = true },
+                clock = clock
+            ) { turn ->
                 turnIcon(
                     turn
                 ).let { id -> turnIcons.getOrPut(id) { CarIcon.Builder(IconCompat.createWithResource(carContext, id)).build() } }
@@ -109,9 +116,9 @@ internal class QuerviaCarSession : Session() {
     private fun target(intent: Intent): Screen? {
         if (intent.action != CarContext.ACTION_NAVIGATE) return null
         val planner = planner ?: return null
-        return when (val target = carTarget(intent.dataString)) {
-            is CarTarget.Point -> RoutePreviewCarScreen(carContext, planner, map, lifecycleScope, clock, target.endpoint)
-            is CarTarget.Search -> SearchCarScreen(carContext, planner, map, lifecycleScope, clock, target.query)
+        return when (val request = navigationRequest(intent.dataString)) {
+            is NavigationRequest.Point -> RoutePreviewCarScreen(carContext, planner, map, lifecycleScope, clock, request.endpoint)
+            is NavigationRequest.Search -> SearchCarScreen(carContext, planner, map, lifecycleScope, clock, request)
             null -> null
         }
     }

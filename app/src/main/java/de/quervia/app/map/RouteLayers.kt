@@ -144,7 +144,7 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
             textColor(Expression.switchCase(next, Expression.color(colors.text.toArgb()), Expression.color(colors.muted.toArgb()))),
             textHaloColor(colors.surface.toArgb()),
             textHaloWidth(LABEL_HALO),
-            textVariableAnchorOffset(leaningAnchors()),
+            textVariableAnchorOffset(labelAnchors()),
             // Room around a stop's name, so a street name close to it gives way instead of touching it.
             textPadding(LABEL_PADDING),
             textJustify(Property.TEXT_JUSTIFY_AUTO),
@@ -212,7 +212,7 @@ internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollecti
     }.toTypedArray()
 )
 
-/** Sets the route, its pills and its stop names; images of pills are made once per line and state. */
+/** Sets the route and its pills; images of pills are made once per line and state. The map sets the stop names where they fit. */
 internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context: Context) {
     style.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(routeFeatures(route.legs, colors))
     val densityDpi = context.resources.displayMetrics.densityDpi
@@ -235,7 +235,6 @@ internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context
             }.toTypedArray()
         )
     )
-    setLabels(style, route, route.leaningWest())
 }
 
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */

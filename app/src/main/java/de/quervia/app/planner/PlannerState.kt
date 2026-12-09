@@ -121,12 +121,13 @@ internal data class MapLeg(
 
 /**
  * The stops of the drawn connection: where a ride is boarded or left, a white dot ringed in its line colour ([transfer] null),
- * or a transfer, a capsule from where one ride is left ([point]) to where the next is boarded ([transfer]).
+ * or a transfer from where one ride is left ([point], in [line]) to where the next is boarded ([transfer]). The map draws a
+ * transfer as a capsule while both stops read as one place, else as the two stops' own dots.
  */
 internal data class MapStop(
     val point: MapPoint,
     val line: LineColors? = null,
-    val transfer: MapPoint? = null,
+    val transfer: MapStop? = null,
     /** A stop of a cancelled ride or one out of reach: its ring is grey like the ride. */
     val ridden: Boolean = false,
     /** A stop the ride only passes, smaller than where it is boarded or left. */

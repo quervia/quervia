@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,8 +30,11 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
@@ -42,6 +46,7 @@ import de.quervia.app.map.LocalFixedView
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.RouteMap
+import de.quervia.app.map.Segment
 import de.quervia.app.ui.Quervia
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -60,9 +65,10 @@ internal fun BoxScope.TripInsetOverlay(
     inset: TripInset,
     main: MapLibreMap?,
     cover: MapCover?,
-    side: InsetSide?
+    side: InsetSide?,
+    onCard: (InsetMarks?) -> Unit = {}
 ) {
-    if (main != null) InsetOnMap(state, style, inset, main, cover, side)
+    if (main != null) InsetOnMap(state, style, inset, main, cover, side, onCard)
 }
 
 /** The side of the free map the inset takes: its left edge or its top. */
@@ -120,7 +126,8 @@ private fun BoxScope.InsetOnMap(
     inset: TripInset,
     main: MapLibreMap,
     cover: MapCover?,
-    side: InsetSide?
+    side: InsetSide?,
+    onCard: (InsetMarks?) -> Unit
 ) {
     // Frame and card are placed where the main map comes to rest, so the card does not jump from corner to corner under the finger.
     var rests by remember { mutableIntStateOf(0) }
@@ -150,33 +157,47 @@ private fun BoxScope.InsetOnMap(
         size.height - (cover?.bottom ?: 0f)
     )
     val at = insetCorner(free, spot, marks, frame, InsetBeside(side, route)).takeIf { size != IntSize.Zero }
+    val placed = at?.let { Rect(it, spot.card) }?.let { InsetMarks(it, pointerLine(frame, it)) }
+    val latestOnCard by rememberUpdatedState(onCard)
+    DisposableEffect(placed) {
+        latestOnCard(placed)
+        onDispose { latestOnCard(null) }
+    }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
-        if (at != null) {
-            InsetFrame(frame, Rect(at, spot.card))
-            InsetCard(state, style, inset, at)
+        placed?.let {
+            InsetFrame(frame, it.pointer)
+            InsetCard(state, style, inset, it.card.topLeft)
         }
     }
 }
 
-/**
- * The frame on the main map around the inset's area, and the hairline from the card's corner nearest that area to the frame's
- * corner nearest it, so the line stays short and on the card's side of the route.
- */
+/** The frame on the main map around the inset's area, and the [pointer] from the card to it ([pointerLine]). */
 @Composable
-private fun InsetFrame(frame: List<Offset>, card: Rect) {
+private fun InsetFrame(frame: List<Offset>, pointer: Segment) {
     val ink = Quervia.colors.text
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxSize().semantics { insetPointer = pointer }) {
         val outline = Path().apply {
             moveTo(frame[0].x, frame[0].y)
             frame.drop(1).forEach { lineTo(it.x, it.y) }
             close()
         }
         drawPath(outline, ink, style = Stroke(1.5.dp.toPx()))
-        val middle = Offset(frame.map { it.x }.average().toFloat(), frame.map { it.y }.average().toFloat())
-        val from = listOf(card.topLeft, card.topRight, card.bottomLeft, card.bottomRight).minBy { (it - middle).getDistanceSquared() }
-        val to = frame.minBy { (it - from).getDistanceSquared() }
-        drawLine(ink, from, to, strokeWidth = 1.dp.toPx())
+        drawLine(ink, pointer.from, pointer.to, strokeWidth = 1.dp.toPx())
     }
+}
+
+/** The hairline drawn from the inset's card, in the overlay's pixels, for tests that check what it crosses. */
+internal val InsetPointer = SemanticsPropertyKey<Segment>("InsetPointer")
+private var SemanticsPropertyReceiver.insetPointer by InsetPointer
+
+/** Where the inset stands over the map: its [card] and the [pointer] from it to the area it shows. */
+internal data class InsetMarks(val card: Rect, val pointer: Segment)
+
+/** The hairline from the [card]'s corner nearest the [frame]'s middle to the frame's corner nearest that. */
+internal fun pointerLine(frame: List<Offset>, card: Rect): Segment {
+    val middle = Offset(frame.map { it.x }.average().toFloat(), frame.map { it.y }.average().toFloat())
+    val from = listOf(card.topLeft, card.topRight, card.bottomLeft, card.bottomRight).minBy { (it - middle).getDistanceSquared() }
+    return Segment(from, frame.minBy { (it - from).getDistanceSquared() })
 }
 
 /** The card: the same map, fixed on the inset's area, with „In Köln“ in its corner. */

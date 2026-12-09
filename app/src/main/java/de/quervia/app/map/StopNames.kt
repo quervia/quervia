@@ -1,6 +1,17 @@
 package de.quervia.app.map
 
+import android.graphics.Paint
+import android.graphics.Typeface
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import de.quervia.app.planner.MapRoute
+import de.quervia.app.planner.StopLabel
+import kotlin.math.ceil
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.sources.GeoJsonSource
@@ -14,48 +25,241 @@ internal const val LABEL_OFFSET = .9f
 /** A stop name's place in the trip. */
 internal const val ORDER = "order"
 
-/** Whether a stop's name stands west of its ring on the screen, towards the middle, which keeps it off the map's edges. */
-private const val LEANS_WEST = "leansWest"
+/** The sides a stop's name may take, as letters of [LabelSide] in the order MapLibre tries them. */
+internal const val SIDES = "sides"
 
 /**
- * The sides a stop's name tries, towards the middle of the route first, then away from it, then below and above its ring.
- * The names of MapLibre's anchors are the side of the text that touches the ring: "right" puts the name west of it.
+ * The side of its ring a stop's name stands on. MapLibre names its [anchor] by the side of the text that touches the ring: "right"
+ * puts the name west of it; [x] and [y] point from the ring to the name.
  */
-internal fun leaningAnchors(): Expression {
-    fun side(anchor: String, x: Float, y: Float) = "\"$anchor\", [$x, $y]"
-    val west = side("right", -LABEL_OFFSET, 0f)
-    val east = side("left", LABEL_OFFSET, 0f)
-    val rest = side("top", 0f, LABEL_OFFSET) + ", " + side("bottom", 0f, -LABEL_OFFSET)
-    return Expression.raw(
-        """["case", ["get", "$LEANS_WEST"], ["literal", [$west, $east, $rest]], ["literal", [$east, $west, $rest]]]"""
-    )
+internal enum class LabelSide(val letter: Char, val anchor: String, val x: Float, val y: Float) {
+    WEST('W', "right", -1f, 0f),
+    EAST('E', "left", 1f, 0f),
+    BELOW('B', "top", 0f, 1f),
+    ABOVE('A', "bottom", 0f, -1f)
+}
+
+/** Towards the middle of the free map first, then away from it, then below and above the ring. */
+internal fun sideOrder(leansWest: Boolean): List<LabelSide> = if (leansWest) {
+    listOf(LabelSide.WEST, LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE)
+} else {
+    listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.BELOW, LabelSide.ABOVE)
+}
+
+/** A name of [size] beside its ring at [at] on the screen, [offset] pixels away from the ring. */
+internal class PlacedName(val at: Offset, val size: Size, val offset: Float) {
+    /** The box the name takes on [side] of its ring. */
+    fun box(side: LabelSide): Rect {
+        val left = when (side) {
+            LabelSide.WEST -> at.x - offset - size.width
+            LabelSide.EAST -> at.x + offset
+            LabelSide.BELOW, LabelSide.ABOVE -> at.x - size.width / 2
+        }
+        val top = when (side) {
+            LabelSide.WEST, LabelSide.EAST -> at.y - size.height / 2
+            LabelSide.BELOW -> at.y + offset
+            LabelSide.ABOVE -> at.y - offset - size.height
+        }
+        return Rect(Offset(left, top), size)
+    }
+}
+
+/** A straight line on the screen, such as the hairline from the inset's card to the area it shows. */
+internal data class Segment(val from: Offset, val to: Offset) {
+    /** Whether the line runs through [box] or touches it: clipped to the box, some of it is left. */
+    fun crosses(box: Rect): Boolean {
+        var enter = 0f
+        var leave = 1f
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        // Each edge of the box as the line's way across it (p) and how far inside it starts (q).
+        val edges = listOf(-dx to from.x - box.left, dx to box.right - from.x, -dy to from.y - box.top, dy to box.bottom - from.y)
+        for ((p, q) in edges) {
+            if (p == 0f) {
+                if (q < 0f) return false
+            } else {
+                val t = q / p
+                if (p < 0f) enter = maxOf(enter, t) else leave = minOf(leave, t)
+            }
+        }
+        return enter <= leave
+    }
 }
 
 /**
- * For each of the route's names, by their order, whether it stands east of the middle between the route's westernmost and
- * easternmost points, so it leans west towards that middle; a route with nothing drawn yet has no names to lean.
+ * Where the route's names may stand on the screen: whole on the [free] map, never over [keepClear], such as a card on it, nor
+ * across one of the [lines] drawn over the map.
  */
-internal fun MapRoute.leaningWest(): List<Boolean> {
-    val points = legs.flatMap { it.points }.ifEmpty { labels.map { it.at } }
-    val west = points.minOfOrNull { it.longitude } ?: return emptyList()
-    val middle = (west + points.maxOf { it.longitude }) / 2
-    return labels.map { it.at.longitude > middle }
+internal class NameRoom(val free: Rect, val keepClear: Rect? = null, val lines: List<Segment> = emptyList())
+
+/**
+ * Of the sides in [order], those on which [name] lies whole in the [room]; none where it fits nowhere, and the name is then left
+ * out rather than cut.
+ */
+internal fun fittingSides(name: PlacedName, order: List<LabelSide>, room: NameRoom): List<LabelSide> = order.filter { side ->
+    val box = name.box(side)
+    val free = room.free
+    box.left >= free.left &&
+        box.top >= free.top &&
+        box.right <= free.right &&
+        box.bottom <= free.bottom &&
+        room.keepClear?.overlaps(box) != true &&
+        room.lines.none { it.crosses(box) }
 }
 
 /**
- * Sets the stop names of [route]; a name stands west of its ring first where [leansWest] says so for it, by the names' order.
- * MapLibre turns a name to another side only where it would cover another, never where it would run off the map, so the side
- * towards the middle comes first.
+ * The size of a name as MapLibre sets it: each of its [lines] broken where MapLibre may break it, after a space, a hyphen, a
+ * slash or a middle dot, into as few lines as keep each within [maxWidth], as even as possible; [lineHeight] apart. [measure]
+ * gives the width of a piece of text.
  */
-internal fun setLabels(style: Style, route: MapRoute, leansWest: List<Boolean>) {
+internal fun wrappedSize(lines: List<String>, measure: (String) -> Float, maxWidth: Float, lineHeight: Float): Size {
+    val set = lines.flatMap { balanced(it, measure, maxWidth) }
+    return Size(set.maxOfOrNull { measure(it.trim()) } ?: 0f, set.size * lineHeight)
+}
+
+private fun balanced(line: String, measure: (String) -> Float, maxWidth: Float): List<String> {
+    val whole = measure(line)
+    if (whole <= maxWidth) return listOf(line)
+    // Pieces of the line that end where it may break.
+    val pieces = Regex("""[^ \-/·]*[ \-/·]*""").findAll(line).map { it.value }.filter { it.isNotEmpty() }.toList()
+    val count = ceil(whole / maxWidth).toInt()
+    val target = whole / count
+    // The least badness of setting the first i pieces, and where its last line began: each line as close to the target as it can.
+    val badness = DoubleArray(pieces.size + 1) { Double.MAX_VALUE }.also { it[0] = 0.0 }
+    val from = IntArray(pieces.size + 1)
+    for (end in 1..pieces.size) {
+        for (start in 0 until end) {
+            if (badness[start] == Double.MAX_VALUE) continue
+            val width = measure(pieces.subList(start, end).joinToString("").trim())
+            val cost = badness[start] + (width - target).toDouble().let { it * it }
+            if (cost < badness[end]) {
+                badness[end] = cost
+                from[end] = start
+            }
+        }
+    }
+    val set = mutableListOf<String>()
+    var end = pieces.size
+    while (end > 0) {
+        set += pieces.subList(from[end], end).joinToString("")
+        end = from[end]
+    }
+    return set.reversed()
+}
+
+/**
+ * The size of [label]'s name at [textPx], measured with the system's sans serif in [regular] or, for the next stop, [bold]. MapLibre
+ * draws it in Noto Sans, which runs a little wider: [NOTO_WIDER] makes room for that, and [NAME_EDGE_EM] around it for the halo and
+ * a little to spare. MapLibre breaks lines at ten ems and sets them 1.2 ems apart.
+ */
+internal fun labelSize(label: StopLabel, textPx: Float, regular: Paint, bold: Paint): Size {
+    val paint = (if (label.next) bold else regular).apply { textSize = textPx }
+    val lines = listOfNotNull(label.text, label.action)
+    val text = wrappedSize(lines, { paint.measureText(it) * NOTO_WIDER }, MAX_WIDTH_EM * textPx, LINE_HEIGHT_EM * textPx)
+    val edge = 2 * NAME_EDGE_EM * textPx
+    return Size(text.width + edge, text.height + edge)
+}
+
+private const val NOTO_WIDER = 1.1f
+private const val MAX_WIDTH_EM = 10f
+private const val LINE_HEIGHT_EM = 1.2f
+private const val NAME_EDGE_EM = .25f
+
+/**
+ * The sides each name of the route may take in the [room], by the names' order, each leaning towards the free map's middle
+ * first; [place] puts a name beside its ring on the screen.
+ */
+internal fun MapRoute.labelSides(place: (StopLabel) -> PlacedName, room: NameRoom): List<List<LabelSide>> = labels.map { label ->
+    val name = place(label)
+    fittingSides(name, sideOrder(leansWest = name.at.x > room.free.center.x), room)
+}
+
+/**
+ * The map's room for the route's stop names: the free map under [cover], and a card over it such as the trip's inset to
+ * [keepClear] of, with the [lines] drawn from it. Passed this way, so that [RouteMap]'s signature stays as it is.
+ */
+@Immutable
+internal data class NameCover(val cover: MapCover?, val keepClear: Rect? = null, val lines: List<Segment> = emptyList()) {
+    /** The room on a map view of [width] x [height] pixels; none before it is laid out. */
+    fun room(width: Int, height: Int): NameRoom? = if (width <= 0 || height <= 0) {
+        null
+    } else {
+        val free = Rect(cover?.left ?: 0f, cover?.top ?: 0f, width - (cover?.right ?: 0f), height - (cover?.bottom ?: 0f))
+        NameRoom(free, keepClear, lines)
+    }
+}
+
+/**
+ * The room a map's caller gives the route's stop names; without it they keep to the map's free part under its cover. It changes
+ * with the controls and the card, so it is read where it is used.
+ */
+internal val LocalNameCover = compositionLocalOf<NameCover?> { null }
+
+/**
+ * Sets each stop name of the route on a side of its ring where it lies whole in the map's room, or leaves it out: MapLibre itself
+ * only keeps names apart from each other and lets them run off the map or under a card. Sets the names only when that changes.
+ */
+internal class RouteNames {
+    private var fitted: List<List<LabelSide>>? = null
+    private val regular = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
+    private val bold = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
+
+    /** The next [fit] sets the names whatever they were: the route has changed. */
+    fun reset() {
+        fitted = null
+    }
+
+    fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
+        val sides = if (room == null) {
+            route.labels.map { sideOrder(leansWest = false) }
+        } else {
+            route.labelSides(
+                { label ->
+                    val at = map.projection.toScreenLocation(LatLng(label.at.latitude, label.at.longitude))
+                    PlacedName(Offset(at.x, at.y), labelSize(label, textPx, regular, bold), LABEL_OFFSET * textPx)
+                },
+                room
+            )
+        }
+        if (sides == fitted) return
+        fitted = sides
+        setLabels(style, route, sides)
+    }
+}
+
+/**
+ * The sides a stop's name tries, by the letters of [SIDES] each name carries: only those on which it lies whole on the free map.
+ * MapLibre turns a name to another of them only where it would cover another name; a name with no side is not set at all.
+ */
+internal fun labelAnchors(): Expression {
+    // Every branch of a "match" must have the same type, and a literal array's type holds its length: each list of sides is
+    // filled up to all four with its last side, which MapLibre then only tries again.
+    fun offsets(sides: List<LabelSide>) = (sides + List(LabelSide.entries.size - sides.size) { sides.last() })
+        .joinToString(", ") { "\"${it.anchor}\", [${it.x * LABEL_OFFSET}, ${it.y * LABEL_OFFSET}]" }
+    val orders = listOf(sideOrder(true), sideOrder(false))
+    val keys = orders.flatMap { order ->
+        (1 until (1 shl order.size)).map { mask -> order.filterIndexed { i, _ -> mask and (1 shl i) != 0 } }
+    }.distinct()
+    val cases = keys.joinToString(", ") { sides -> "\"${sides.key()}\", [\"literal\", [${offsets(sides)}]]" }
+    return Expression.raw("""["match", ["get", "$SIDES"], $cases, ["literal", [${offsets(sideOrder(false))}]]]""")
+}
+
+private fun List<LabelSide>.key() = joinToString("") { it.letter.toString() }
+
+/** The side a [SIDES] key names first. */
+internal fun firstSide(key: String): LabelSide? = LabelSide.entries.firstOrNull { it.letter == key.firstOrNull() }
+
+/** Sets the stop names of [route], each with the sides in [sides] by the names' order; a name with none is left out. */
+internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide>>) {
     style.getSourceAs<GeoJsonSource>(ROUTE_LABELS)?.setGeoJson(
         FeatureCollection.fromFeatures(
-            route.labels.mapIndexed { i, label ->
+            route.labels.mapIndexedNotNull { i, label ->
+                val shown = sides.getOrElse(i) { sideOrder(false) }.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
                 Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
                     it.addStringProperty("text", listOfNotNull(label.text, label.action).joinToString("\n"))
                     it.addBooleanProperty("next", label.next)
                     it.addNumberProperty(ORDER, i)
-                    it.addBooleanProperty(LEANS_WEST, leansWest.getOrElse(i) { false })
+                    it.addStringProperty(SIDES, shown.key())
                 }
             }.toTypedArray()
         )

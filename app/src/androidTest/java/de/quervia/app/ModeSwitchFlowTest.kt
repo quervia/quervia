@@ -59,6 +59,8 @@ import org.maplibre.android.maps.MapLibreMap
 class ModeSwitchFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", MapPoint(50.7200, 7.1150))
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", MapPoint(50.9580, 6.9730))

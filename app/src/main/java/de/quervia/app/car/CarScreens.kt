@@ -27,6 +27,7 @@ import de.quervia.app.guidance.durationLabel
 import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.planner.SUGGEST_FROM
 import de.quervia.app.planner.label
 import de.quervia.app.transit.label
@@ -136,18 +137,19 @@ internal class SearchCarScreen(
     private val map: CarMap?,
     scope: CoroutineScope,
     private val clock: () -> ZonedDateTime,
-    initial: String? = null
+    /** A search asked for by another app or the Assistant, ranked near the position it names instead of near the car. */
+    private val asked: NavigationRequest.Search? = null
 ) : Screen(carContext),
     SearchTemplate.SearchCallback {
     private val work = work(scope)
-    private var text = initial.orEmpty()
+    private var text = asked?.query.orEmpty()
     private var request: Job? = null
     private var loading = false
     private var places: List<Place> = emptyList()
     private var message: String? = null
 
     init {
-        initial?.let { query(it, pauseMillis = 0, minimum = 2, spinner = true) }
+        asked?.let { query(it.query, pauseMillis = 0, minimum = 2, spinner = true) }
     }
 
     override fun onSearchTextChanged(searchText: String) {
@@ -180,7 +182,7 @@ internal class SearchCarScreen(
                 invalidate()
             }
             val answer = try {
-                Result.success(planner.search(query))
+                Result.success(planner.search(query, asked?.near))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (

@@ -30,11 +30,14 @@ import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.Pace
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
+import de.quervia.app.map.metersBetween
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.transit.PlanningZone
 import java.time.LocalDateTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -44,7 +47,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -315,7 +317,7 @@ class CarPlanningTest {
                 CarPlanner({
                     service
                 }, { SavedDestinations() }, { Position(LocationOutcome.NoFix, last = parked) }, NavigationSession(TestScope(dispatcher)))
-            val search = SearchCarScreen(carContext, planner, null, TestScope(dispatcher), { noon }, initial = "Dom")
+            val search = SearchCarScreen(carContext, planner, null, TestScope(dispatcher), { noon }, NavigationRequest.Search("Dom"))
             runCurrent()
             assertTrue("a search from another app shows that it is busy", (search.onGetTemplate() as SearchTemplate).isLoading)
             assertEquals(listOf("Dom" to parked), service.searches)
@@ -325,16 +327,41 @@ class CarPlanningTest {
         }
     }
 
-    @Test fun navigationRequestsFromOtherAppsBecomeDestinationsOrSearches() {
-        assertEquals(CarTarget.Point(Endpoint(MapPoint(50.9413, 6.9583))), carTarget("geo:50.9413,6.9583"))
-        assertEquals(
-            CarTarget.Point(Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")),
-            carTarget("geo:0,0?q=50.9413,6.9583(K%C3%B6lner%20Dom)")
-        )
-        assertEquals(CarTarget.Search("Roncalliplatz 4, Köln"), carTarget("geo:0,0?q=Roncalliplatz+4%2C+K%C3%B6ln"))
-        assertNull("no place in it", carTarget("geo:0,0"))
-        assertNull(carTarget("geo:95,7"))
-        assertNull(carTarget("https://quervia.de/route"))
-        assertNull(carTarget(null))
+    @Test fun aSearchFromANavigationRequestRanksNearThePositionItNames() {
+        val dispatcher = StandardTestDispatcher()
+        runTest(dispatcher) {
+            val service = Service()
+            val planner =
+                CarPlanner({
+                    service
+                }, { SavedDestinations() }, { Position(LocationOutcome.Fix(here, 8f, false)) }, NavigationSession(TestScope(dispatcher)))
+            val asked = MapPoint(50.7319, 7.0973)
+            SearchCarScreen(carContext, planner, null, TestScope(dispatcher), { noon }, NavigationRequest.Search("Münsterplatz", asked))
+            runCurrent()
+            assertEquals(listOf("Münsterplatz" to asked), service.searches)
+        }
+    }
+
+    @Test fun inAGoogleReviewDriveTheCarNavigationDrivesAlongItsRouteNotTheDevicePosition() {
+        val dispatcher = StandardTestDispatcher()
+        runTest(dispatcher) {
+            val service = Service()
+            val navigationScope = TestScope(dispatcher)
+            val session = NavigationSession(navigationScope)
+            // The device stands still at [here]; only the simulated drive can bring the car to the destination.
+            val planner = CarPlanner({ service }, { SavedDestinations() }, { Position(LocationOutcome.Fix(here, 8f, false)) }, session)
+            val plan = planner.plan(dom) as CarPlan.Ready
+            planner.autoDrive = true
+            planner.start(plan)
+            navigationScope.runCurrent()
+            assertEquals("starts where the route starts", here, session.state.value!!.progress!!.position)
+            // The route's own speed: 2,340 m in 420 s.
+            navigationScope.advanceTimeBy(30_000)
+            val driven = metersBetween(here, session.state.value!!.progress!!.position)
+            assertTrue("30 s at 5.6 m/s, not $driven m", driven in 150.0..185.0)
+            navigationScope.advanceTimeBy(plan.route.seconds.toLong() * 1_000)
+            assertTrue("the drive arrives", session.state.value!!.arrived)
+            navigationScope.cancel()
+        }
     }
 }

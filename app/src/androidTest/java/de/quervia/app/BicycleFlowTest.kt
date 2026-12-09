@@ -49,6 +49,8 @@ import org.maplibre.geojson.Point
 class BicycleFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     @get:Rule val withoutLocation = WithoutLocation()
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
 
@@ -159,9 +161,13 @@ class BicycleFlowTest {
     }
 }
 
-/** Map style for test services: background only, so no tile server is needed. */
+/**
+ * Map style for test services: background only, so no tile server is needed. The app's own glyphs are in it, as in the real
+ * style: without them MapLibre sets no text at all, and the route's stop names would never be drawn.
+ */
 internal const val PLAIN_MAP_STYLE =
-    """{"version":8,"sources":{},"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
+    """{"version":8,"glyphs":"asset://glyphs/{fontstack}/{range}.pbf","sources":{},""" +
+        """"layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}}]}"""
 
 /** A planning service on the plain map that finds [hits] for every query and rides straight there by bicycle. */
 internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds: Double = 300.0) = object : PlanningService {

@@ -26,6 +26,15 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="quervia.de" android:path="/route"/>
             </intent-filter>
+            <!-- Navigation requests ("Navigiere zu …") as geo: addresses. For Android Auto the filter belongs on this activity
+                 (developer.android.com/training/cars/apps/navigation, "Support navigation intents"); in the car the request
+                 then reaches QuerviaCarSession, on the phone this activity. -->
+            <intent-filter>
+                <action android:name="androidx.car.app.action.NAVIGATE"/>
+                <action android:name="android.intent.action.NAVIGATE"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="geo"/>
+            </intent-filter>
         </activity>
         <service android:name=".guidance.NavigationService" android:exported="false" android:foregroundServiceType="location" />
         <!-- Android Auto binds here; only its hosts may, see QuerviaCarAppService.createHostValidator. -->
@@ -35,7 +44,7 @@
                 <action android:name="androidx.car.app.CarAppService" />
                 <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
-            <!-- Navigation requests from Android Auto (voice, contacts, calendar) as geo: addresses. -->
+            <!-- Navigation requests from Android Auto (voice, contacts, calendar) as geo: addresses; see MainActivity's filter too. -->
             <intent-filter>
                 <action android:name="androidx.car.app.action.NAVIGATE" />
                 <category android:name="android.intent.category.DEFAULT" />

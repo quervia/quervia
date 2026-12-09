@@ -46,6 +46,7 @@ internal fun SearchField(
         mutableStateOf(TextFieldValue(endpoint?.fieldText() ?: shown ?: query.orEmpty()))
     }
     val text = value.text
+    TakeOutsideQuery(query, free = endpoint == null && shown == null, text) { value = TextFieldValue(it, TextRange(it.length)) }
     // Tapping a field that holds a chosen point selects its text, so typing replaces it; the tap's own cursor comes after.
     var selectOnFocus by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -130,4 +131,15 @@ private fun EndpointDot(target: PointSelection, active: Boolean) {
             }
         )
     )
+}
+
+/**
+ * A search started from outside a [free] field (a navigation request from another app) brings its text along; a typed
+ * search is the field's own [text], trimmed, and changes nothing.
+ */
+@Composable
+private fun TakeOutsideQuery(query: String?, free: Boolean, text: String, take: (String) -> Unit) {
+    LaunchedEffect(query) {
+        if (free && query != null && query != text.trim()) take(query)
+    }
 }

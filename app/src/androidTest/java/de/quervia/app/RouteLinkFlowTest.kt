@@ -14,6 +14,7 @@ import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.transit.TransitConnection
 import java.time.ZonedDateTime
@@ -26,16 +27,23 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A route sent from the website as https://quervia.de/route#… opens planned in the app, cold or while it runs. */
+/**
+ * A route sent from the website as https://quervia.de/route#… opens planned in the app, cold or while it runs; so does a
+ * navigation request (`geo:`) from Android Auto, the Assistant or another app.
+ */
 @RunWith(AndroidJUnit4::class)
 class RouteLinkFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+
+    @get:Rule val layout = LayoutGuard()
 
     @get:Rule val withoutLocation = WithoutLocation()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private val routes = Collections.synchronizedList(mutableListOf<Pair<MapPoint, MapPoint>>())
     private val transit = Collections.synchronizedList(mutableListOf<Pair<Endpoint, Endpoint>>())
+    private val searches = Collections.synchronizedList(mutableListOf<String>())
+    private val dom = Place("Kölner Dom", "Altstadt-Nord, Köln", "Kirche", MapPoint(50.9413, 6.9583))
 
     // As written by the website (web/tests/share.spec.ts).
     private val zooToDom = "https://quervia.de/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo" +
@@ -45,7 +53,10 @@ class RouteLinkFlowTest {
         application.clearSavedDestinations()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
-            override suspend fun search(query: String) = emptyList<Place>()
+            override suspend fun search(query: String): List<Place> {
+                searches += query
+                return if (query == "Kölner Dom") listOf(dom) else emptyList()
+            }
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
                 routes += start to destination
                 return BicycleRoute(listOf(start, destination), 3_000.0, 700.0)
@@ -144,6 +155,42 @@ class RouteLinkFlowTest {
             compose.onNodeWithTag("modeBicycle").assertIsSelected()
             compose.onNodeWithTag("startField").assert(!hasText("Köln Hbf", substring = true))
             assertEquals(asked, routes.toList())
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** As Android Auto, the Assistant or another app asks to navigate somewhere. */
+    private fun navigate(geo: String) = Intent(CAR_NAVIGATE, Uri.parse(geo)).setClass(application, MainActivity::class.java)
+
+    @Test fun aNavigationRequestOpensTheDestinationSearchWithItsPlace() {
+        val scenario = ActivityScenario.launch<MainActivity>(navigate("geo:0,0?q=K%C3%B6lner+Dom&mode=d&intent=navigation"))
+        try {
+            waitForMap()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
+            compose.onNodeWithTag("destinationField").assertTextContains("Kölner Dom")
+            compose.onNodeWithTag("searchResult").assertTextContains("Kölner Dom", substring = true).assertIsDisplayed()
+            assertEquals(listOf("Kölner Dom"), searches.toList())
+            // Rebuilt by turning or the design, the screen keeps the hits and does not search again.
+            scenario.recreate()
+            waitForMap()
+            compose.onNodeWithTag("searchResult").assertIsDisplayed()
+            assertEquals(1, searches.size)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    @Test fun aNavigationRequestWhileTheAppRunsMakesItsPointTheDestination() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            waitForMap()
+            application.startActivity(navigate("geo:0,0?q=50.9413,6.9583(K%C3%B6lner%20Dom)").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            compose.waitUntil(
+                10_000
+            ) { runCatching { compose.onNodeWithTag("destinationField").assertTextContains("Kölner Dom") }.isSuccess }
+            compose.onNodeWithTag("searchResults").assertDoesNotExist()
+            assertEquals("a point is taken as it is, without a search", emptyList<String>(), searches.toList())
         } finally {
             scenario.close()
         }

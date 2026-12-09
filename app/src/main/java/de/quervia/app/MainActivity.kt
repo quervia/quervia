@@ -42,13 +42,17 @@ import de.quervia.app.guidance.NavigationScreen
 import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.map.OfflineRoute
+import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.EndpointDialog
 import de.quervia.app.planner.Grant
 import de.quervia.app.planner.LocationAction
+import de.quervia.app.planner.NavigationRequest
+import de.quervia.app.planner.PHONE_NAVIGATE
 import de.quervia.app.planner.Permissions
 import de.quervia.app.planner.PlannerScreen
 import de.quervia.app.planner.PlannerStores
 import de.quervia.app.planner.PlannerViewModel
+import de.quervia.app.planner.navigationRequest
 import de.quervia.app.transit.departureNow
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.QuerviaTheme
@@ -109,11 +113,17 @@ class MainActivity : ComponentActivity() {
     /** A route from a link still to be shown; handed to the planner once it exists. */
     private var sharedRoute by mutableStateOf<SharedRoute?>(null)
 
+    /** A navigation request from another app or the Assistant, handed to the planner like [sharedRoute]. */
+    private var askedDestination by mutableStateOf<NavigationRequest?>(null)
+
     private fun receive(intent: Intent?) {
-        if (intent == null || intent.action != Intent.ACTION_VIEW) return
+        if (intent == null) return
         // Reopened from the recent apps, the app is handed its first intent again; that route was shown back then.
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
-        RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))?.let { sharedRoute = it }
+        when (intent.action) {
+            Intent.ACTION_VIEW -> RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))?.let { sharedRoute = it }
+            CAR_NAVIGATE, PHONE_NAVIGATE -> navigationRequest(intent.dataString)?.let { askedDestination = it }
+        }
     }
 
     // No setIntent: the link is taken here once, and getIntent() keeps the start intent (ActivityScenario, too, follows
@@ -176,6 +186,12 @@ class MainActivity : ComponentActivity() {
                         sharedRoute?.let {
                             model.openShared(it)
                             sharedRoute = null
+                        }
+                    }
+                    LaunchedEffect(askedDestination) {
+                        askedDestination?.let {
+                            model.openRequest(it)
+                            askedDestination = null
                         }
                     }
                     // After a route from a link, so the map frames that route instead of moving to the user.

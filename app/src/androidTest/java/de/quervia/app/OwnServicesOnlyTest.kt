@@ -39,6 +39,8 @@ import org.maplibre.android.offline.OfflineManager
 class OwnServicesOnlyTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     @get:Rule val withoutLocation = WithoutLocation()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()

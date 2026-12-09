@@ -30,6 +30,8 @@ import org.junit.runner.RunWith
 class LocationFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
 
     // Public point in front of Köln Hauptbahnhof.

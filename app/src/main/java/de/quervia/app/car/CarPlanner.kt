@@ -5,8 +5,6 @@ import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.LocationSource
-import de.quervia.app.data.MAX_LATITUDE
-import de.quervia.app.data.MAX_LONGITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
@@ -18,7 +16,6 @@ import de.quervia.app.guidance.Pace
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.planner.label
 import de.quervia.app.transit.label
-import java.net.URLDecoder
 import kotlinx.coroutines.CancellationException
 
 /** Why the car cannot plan right now, as the car display says it: a short title and what to do. */
@@ -64,8 +61,12 @@ internal class CarPlanner(
 
     fun destinations(): SavedDestinations = saved()
 
-    /** Without a fresh position yet (a car park, the first seconds), the device's last one keeps results nearby. */
-    suspend fun search(query: String): List<Place> = service().search(query, position ?: location().lastKnown())
+    /**
+     * Results near [near] when a navigation request names a position; otherwise near the car, and without a fresh position
+     * yet (a car park, the first seconds) near the device's last one.
+     */
+    suspend fun search(query: String, near: MapPoint? = null): List<Place> =
+        service().search(query, near ?: position ?: location().lastKnown())
 
     /** Finds the position once in advance, so search results nearby come first. Never asks for a permission. */
     suspend fun locate() {
@@ -138,10 +139,17 @@ internal class CarPlanner(
         }
     }
 
+    /**
+     * Set when Android Auto asks for a simulated drive (Google's review of the app, `dumpsys … AUTO_DRIVE`): navigations
+     * started in the car then drive along their route instead of following the device's position.
+     */
+    var autoDrive = false
+
     /** Starts the same car navigation as "Los" on the phone, replanning on the own service when the car leaves the route. */
     fun start(plan: CarPlan.Ready) {
         val destination = plan.destination
-        navigation.start(plan.route, destination.label, location(), Pace.CAR) { from -> service().carRoute(from, destination.point) }
+        val source = if (autoDrive) SimulatedDrive(plan.route) else location()
+        navigation.start(plan.route, destination.label, source, Pace.CAR) { from -> service().carRoute(from, destination.point) }
     }
 
     companion object {
@@ -156,36 +164,4 @@ internal class CarPlanner(
             retry = false
         )
     }
-}
-
-/** What another app asks the car to navigate to: a point, or a place to search for. */
-internal sealed interface CarTarget {
-    data class Point(val endpoint: Endpoint) : CarTarget
-    data class Search(val query: String) : CarTarget
-}
-
-/**
- * Reads a navigation request from Android Auto (voice, contacts, calendar): `geo:lat,lon`, `geo:0,0?q=lat,lon(Name)` or
- * `geo:0,0?q=Adresse`. Anything else is not a destination.
- */
-internal fun carTarget(uri: String?): CarTarget? {
-    if (uri == null || !uri.startsWith("geo:", ignoreCase = true)) return null
-    val body = uri.substring("geo:".length)
-    val path = body.substringBefore('?')
-    val query = body.substringAfter('?', "").split('&').firstOrNull { it.startsWith("q=") }?.substring(2)
-        ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.trim()
-    if (!query.isNullOrEmpty()) {
-        val label = Regex("""\((.*)\)\s*$""").find(query)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }
-        val coordinates = query.substringBefore('(').trim()
-        return point(coordinates, label) ?: CarTarget.Search(query)
-    }
-    return point(path.substringBefore(';'), null)?.takeIf { (it.endpoint.point.latitude to it.endpoint.point.longitude) != (0.0 to 0.0) }
-}
-
-private fun point(text: String, label: String?): CarTarget.Point? {
-    val parts = text.split(',').map { it.trim().toDoubleOrNull() }
-    if (parts.size != 2 || parts.any { it == null }) return null
-    val (lat, lon) = parts.map { it!! }
-    if (lat !in -MAX_LATITUDE..MAX_LATITUDE || lon !in -MAX_LONGITUDE..MAX_LONGITUDE) return null
-    return CarTarget.Point(Endpoint(MapPoint(lat, lon), label))
 }

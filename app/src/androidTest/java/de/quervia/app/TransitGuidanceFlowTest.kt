@@ -81,6 +81,8 @@ import org.maplibre.geojson.Point
 class TransitGuidanceFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
 
+    @get:Rule val layout = LayoutGuard()
+
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
     private fun at(hour: Int, minute: Int): ZonedDateTime = LocalDateTime.of(2026, 11, 18, hour, minute).atZone(PlanningZone)
 
@@ -557,31 +559,7 @@ class TransitGuidanceFlowTest {
     private fun cutShort(tag: String) = cutShort(compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
     private fun cutShort(node: androidx.compose.ui.semantics.SemanticsNode) = mutableListOf<TextLayoutResult>().also {
         node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
-    }.single().let { layout ->
-        val ellipsized = (0 until layout.lineCount).filter { layout.isLineEllipsized(it) }
-        (
-            "„${layout.layoutInput.text}“ in ${layout.layoutInput.constraints}: ${layout.size}, " +
-                "${layout.lineCount} Zeilen, gekürzt in $ellipsized, " +
-                "zu hoch ${layout.didOverflowHeight}, Zeilenbreiten ${(0 until layout.lineCount).map {
-                    layout.getLineRight(
-                        it
-                    ) - layout.getLineLeft(it)
-                }}"
-            )
-            // Not hasVisualOverflow: centred text is laid out over the full width, so its paragraph is always wider than its box. Nor
-            // a line against the text's own width, which is its intrinsic width rounded and may be a pixel under the line's glyphs.
-            // Cut short is: ellipsized, too high, a line wider than the room the text was given, or a name broken inside a word.
-            .takeIf {
-                ellipsized.isNotEmpty() ||
-                    layout.didOverflowHeight ||
-                    (0 until layout.lineCount).any {
-                        layout.getLineRight(
-                            it
-                        ) - layout.getLineLeft(it) > layout.layoutInput.constraints.maxWidth + .5f
-                    } ||
-                    (0 until layout.lineCount - 1).any { line -> layout.layoutInput.text.text[layout.getLineEnd(line) - 1] !in " -/" }
-            }
-    }
+    }.single().let(::cutShort)
 
     private fun fontScaleOf(scenario: ActivityScenario<MainActivity>): Float {
         var scale = 1f

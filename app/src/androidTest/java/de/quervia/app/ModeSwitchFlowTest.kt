@@ -340,10 +340,11 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("connection").performScrollTo().assertIsDisplayed()
             // The way to the destination's place view is no band that takes the map's height: in the column it is the "i" in
             // the header (at large type in its "⋮"), which stands fixed above the list and the panel.
-            assertTheWayToThePlace(compose.headerHasMenu())
+            // The test service's timetable offers no "Nur Nahverkehr".
+            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
-            assertTheWayToThePlace(compose.headerHasMenu())
+            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
         } finally {
             scenario.closeUpright()
         }
@@ -602,8 +603,11 @@ class ModeSwitchFlowTest {
         compose.onNodeWithTag("destinationPlace").performClick()
     }
 
-    /** At the usual font: the "i" beside the destination. Large type: the "i", the star and "Nur Nahverkehr" in "⋮". */
-    private fun assertTheWayToThePlace(large: Boolean) {
+    /**
+     * At the usual font: the "i" beside the destination. Large type: the "i", the star and, where [regional] is offered,
+     * "Nur Nahverkehr" in "⋮".
+     */
+    private fun assertTheWayToThePlace(large: Boolean, regional: Boolean = true) {
         if (large) {
             compose.onNodeWithTag("toggleFavorite").assertDoesNotExist()
             compose.onNodeWithTag("headerMore").assertContentDescriptionEquals("Weitere Optionen")
@@ -614,7 +618,12 @@ class ModeSwitchFlowTest {
             // Where the room below the header is short (across at 1.3), the menu scrolls.
             compose.onNodeWithTag("destinationPlace").performScrollTo().assertIsDisplayed().assertTextEquals("Ort ansehen")
             compose.onNodeWithTag("toggleFavorite").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithTag("regionalOnly").performScrollTo().assertIsDisplayed().assertTextEquals("Nur Nahverkehr").assertIsOff()
+            if (regional) {
+                compose.onNodeWithTag("regionalOnly").performScrollTo().assertIsDisplayed().assertTextEquals("Nur Nahverkehr")
+                    .assertIsOff()
+            } else {
+                compose.onNodeWithTag("regionalOnly").assertDoesNotExist()
+            }
             Espresso.pressBack()
             compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
         } else {

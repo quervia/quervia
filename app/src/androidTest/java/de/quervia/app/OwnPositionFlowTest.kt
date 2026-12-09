@@ -44,6 +44,7 @@ import org.maplibre.android.maps.MapLibreMap
 @RunWith(AndroidJUnit4::class)
 class OwnPositionFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+
     @get:Rule val layout = LayoutGuard()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()

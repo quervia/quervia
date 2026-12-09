@@ -43,6 +43,7 @@ import org.maplibre.android.maps.MapLibreMap
 @RunWith(AndroidJUnit4::class)
 class SearchFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+
     @get:Rule val layout = LayoutGuard()
 
     @get:Rule val withoutLocation = WithoutLocation()

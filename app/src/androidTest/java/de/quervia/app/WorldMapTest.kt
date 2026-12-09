@@ -71,6 +71,7 @@ import org.maplibre.geojson.Feature
 @RunWith(AndroidJUnit4::class)
 class WorldMapTest {
     @get:Rule val compose = createEmptyComposeRule()
+
     @get:Rule val layout = LayoutGuard()
 
     @get:Rule val withoutLocation = WithoutLocation()

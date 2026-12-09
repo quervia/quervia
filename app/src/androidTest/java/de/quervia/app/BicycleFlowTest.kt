@@ -48,6 +48,7 @@ import org.maplibre.geojson.Point
 @RunWith(AndroidJUnit4::class)
 class BicycleFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
+
     @get:Rule val layout = LayoutGuard()
 
     @get:Rule val withoutLocation = WithoutLocation()

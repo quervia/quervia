@@ -62,7 +62,7 @@ internal fun layoutFaults(activity: Activity): List<String> {
         bars?.left?.toFloat() ?: 0f,
         bars?.top?.toFloat() ?: 0f,
         decor.width - (bars?.right ?: 0).toFloat(),
-        decor.height - (bars?.bottom ?: 0).toFloat(),
+        decor.height - (bars?.bottom ?: 0).toFloat()
     )
     val where = "${activity.javaClass.simpleName} ${decor.width}×${decor.height}, " +
         "Schrift ${activity.resources.configuration.fontScale}"
@@ -84,8 +84,10 @@ private fun textsOf(root: SemanticsNode): List<ShownText> {
     val found = mutableListOf<ShownText>()
     fun visit(node: SemanticsNode, scrolls: Boolean) {
         val config = node.config
-        val scroller = scrolls || SemanticsActions.ScrollBy in config ||
-            SemanticsProperties.VerticalScrollAxisRange in config || SemanticsProperties.HorizontalScrollAxisRange in config
+        val scroller = scrolls ||
+            SemanticsActions.ScrollBy in config ||
+            SemanticsProperties.VerticalScrollAxisRange in config ||
+            SemanticsProperties.HorizontalScrollAxisRange in config
         val text = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
         val drawn = SemanticsActions.GetTextLayoutResult in config && SemanticsProperties.InvisibleToUser !in config
         if (text.isNotBlank() && drawn && node.layoutInfo.isPlaced) {
@@ -110,10 +112,12 @@ private fun faultsOf(text: ShownText, free: Rect): List<String> {
         faults += "$name angeschnitten: sichtbar ${text.shown}, ganz $full, ohne scrollenden Vorfahren"
     }
     val shown = text.shown
-    val underNavigation = shown.bottom > free.bottom + .5f || shown.left < free.left - .5f || shown.right > free.right + .5f
+    val underNavigation = shown.bottom > free.bottom + .5f ||
+        shown.left < free.left - .5f ||
+        shown.right > free.right + .5f
     val under = listOfNotNull(
         "Statusleiste".takeIf { shown.top < free.top - .5f },
-        "Navigationsleiste".takeIf { underNavigation },
+        "Navigationsleiste".takeIf { underNavigation }
     )
     if (under.isNotEmpty()) faults += "$name unter ${under.joinToString(" und ")}: ${text.shown}, frei $free"
     return faults

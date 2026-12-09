@@ -38,6 +38,7 @@ import org.maplibre.android.offline.OfflineManager
 @RunWith(AndroidJUnit4::class)
 class OwnServicesOnlyTest {
     @get:Rule val compose = createEmptyComposeRule()
+
     @get:Rule val layout = LayoutGuard()
 
     @get:Rule val withoutLocation = WithoutLocation()

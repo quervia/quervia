@@ -314,7 +314,7 @@ class AccessibilityFlowTest {
                 ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
-            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1:34 Std.", substring = true)
+            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1:34\u00A0Std.", substring = true)
             compose.onNodeWithTag(
                 "routeNotes"
             ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt")).performClick()

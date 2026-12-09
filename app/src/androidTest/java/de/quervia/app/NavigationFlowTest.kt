@@ -234,7 +234,7 @@ class NavigationFlowTest {
             // All three modes are asked at once; the car field shows its duration before it is chosen.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("2:05 Std."),
+                    hasTestTag("modeCarDuration") and hasText("2:05\u00A0Std."),
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }

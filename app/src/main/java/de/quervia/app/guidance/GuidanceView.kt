@@ -155,7 +155,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
         notificationsOff = notificationsOff && !arrived,
         foot = offered?.let { offeredFoot(it, arrived) } ?: GuidanceFoot(
             arrival = if (message is GuidanceMessage.Stranded) null else arrival(navigation, at),
-            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(" · ") },
+            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(DOT) },
             remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,

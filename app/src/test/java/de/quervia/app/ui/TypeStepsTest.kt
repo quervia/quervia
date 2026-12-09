@@ -1,5 +1,8 @@
 package de.quervia.app.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import java.io.File
@@ -52,6 +55,35 @@ class TypeStepsTest {
             }
         }
         assertTrue("Sizes set at the call instead of a step from Theme.kt:\n" + found.joinToString("\n"), found.isEmpty())
+    }
+
+    @Test fun mutedTextStaysReadableOnEveryGround() {
+        for (dark in listOf(false, true)) {
+            val p = paletteFor(dark)
+            for (ground in listOf(p.surface, p.ground)) {
+                val ratio = contrast(p.muted, ground)
+                assertTrue("muted auf ${ground.toArgb().toUInt().toString(16)} (dunkel $dark): $ratio", ratio >= 4.5)
+            }
+        }
+    }
+
+    @Test fun theCourseNeverFadesItsWords() {
+        // What lies behind the rider is muted, never faded below it: only the rail may be drawn faint.
+        val course = sources.filter { it.name == "TransitTimeline.kt" || it.name == "StepsSheet.kt" }
+        assertEquals(2, course.size)
+        val faded = course.flatMap { file ->
+            file.readLines().mapIndexedNotNull { i, line ->
+                val fades = Regex("""\.alpha\(""").containsMatchIn(line) && "BEHIND_RAIL_ALPHA" !in line
+                val pale = Regex("""color = colors\.(control|edge|line|walk)\b""").containsMatchIn(line) && "Divider" !in line
+                if (fades || pale) "${file.name}:${i + 1}: ${line.trim()}" else null
+            }
+        }
+        assertTrue("Words fainter than muted in the course:\n" + faded.joinToString("\n"), faded.isEmpty())
+    }
+
+    private fun contrast(a: Color, b: Color): Double {
+        val (l1, l2) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (l1 + 0.05) / (l2 + 0.05)
     }
 
     @Test fun theSourcesAreFound() {

@@ -42,6 +42,7 @@ import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.transit.LinePill
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PillGround
+import de.quervia.app.transit.SEP
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
@@ -73,7 +74,7 @@ internal fun TransitProgress.head(
     is TransitStage.Walk -> stage.head(walk)
     is TransitStage.Wait -> GuidanceHead(
         untilDeparture(now, stage.departure),
-        listOfNotNull(stage.ride.headsign?.let { "Richtung $it" }, stage.ride.from?.platform?.let(::platformLabel)).joinToString(" · ")
+        listOfNotNull(stage.ride.headsign?.let { "Richtung $it" }, stage.ride.from?.platform?.let(::platformLabel)).joinToString(DOT)
             .ifEmpty { "ab ${stage.ride.from?.name ?: "hier"}" },
         stage.ride
     )
@@ -95,7 +96,7 @@ private fun TransitStage.Walk.head(walk: NavigationProgress?): GuidanceHead? {
 
 private fun TransitStage.Ride.head(last: Boolean): GuidanceHead {
     val name = ride.to?.name ?: "Ausstieg"
-    val exit = "$name · ${clock(arrival)}" + if (last) " · dein Ziel" else ""
+    val exit = "$name$DOT${clock(arrival)}" + if (last) "${DOT}dein Ziel" else ""
     return when {
         exitSoon -> GuidanceHead("Jetzt aussteigen", exit, ride)
         // Large stands what to do, in one line as in every other moment; below it where and when.
@@ -233,8 +234,8 @@ internal fun SideBySideOrStacked(modifier: Modifier = Modifier, content: @Compos
     }
 }
 
-/** A no-break space before each dot, so a wrapped line never starts with one. */
-internal const val DOT = "\u00A0· "
+/** The separator in the guidance's rows of facts: [SEP]. */
+internal const val DOT = SEP
 
 /** [text] with [part] in it struck through and in [color]; the rest as it is. */
 internal fun struckPart(text: String, part: String, color: Color): AnnotatedString = buildAnnotatedString {

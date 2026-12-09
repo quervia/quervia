@@ -51,7 +51,7 @@ class OfferTest {
         val walk = connection.legs[0].copy(departure = at(18, 5), arrival = at(18, 15))
         val replacement = TransitConnection(at(18, 5), at(18, 40), listOf(walk, late))
         val offer = offerView(replacement, base, at(17, 20), emptyList(), keepOld = false)
-        assertEquals("Stattdessen · nichts fährt früher", offer.label)
+        assertEquals("Stattdessen${DOT}nichts fährt früher", offer.label)
         assertEquals("um 18:20", offer.countdown)
         assertEquals("Losgehen spätestens 18:10${DOT}10${NBSP}Min. Fußweg", offer.leaveBy)
         assertEquals("an 18:40${DOT}51${NBSP}Min. später", offer.cost)

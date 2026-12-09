@@ -91,6 +91,12 @@ private val LocalPalette = staticCompositionLocalOf { Light }
 /** The palette the app uses in the light or dark design; tests compare drawn colours against it. */
 internal fun paletteFor(dark: Boolean) = if (dark) Dark else Light
 
+/** [content] drawn with [palette] in place of the design's own, as for what lies behind the rider. */
+@Composable
+internal fun WithPalette(palette: Palette, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalPalette provides palette, content = content)
+}
+
 internal object Quervia {
     val colors: Palette
         @Composable @ReadOnlyComposable

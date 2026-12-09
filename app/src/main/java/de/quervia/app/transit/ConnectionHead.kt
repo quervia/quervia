@@ -57,7 +57,7 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
                 if (tight) TightMark()
             }
             Text(
-                listOfNotNull(minutes(connection.seconds), connection.wayNote()).joinToString(" · "),
+                listOfNotNull(minutes(connection.seconds), connection.wayNote()).joinToString(SEP),
                 fontWeight = FontWeight.Bold,
                 style = Quervia.type.title,
                 textDecoration = struck,

@@ -269,7 +269,7 @@ class TransitFlowTest {
             cards[0].assertTextContains("08:00 – 09:25", substring = true)
             val card = cards[1]
             card.assertTextContains("07:58 – 09:00", substring = true)
-                .assertTextContains("62 Min. · mit dem Rad", substring = false)
+                .assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = false)
                 .assertTextContains("Rad", substring = false)
                 .assertTextContains("RB 26", substring = true)
             card.performScrollTo().performClick()
@@ -277,7 +277,10 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripView").assertIsDisplayed()
             // The head carries the trip's band, the cycled stretch before the ride.
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
-            compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertTextEquals("Rad 8 Min. · 3,2 km zu Bonn UN Campus · Gleis 1")
+            compose.onNodeWithTag(
+                "cycleLeg",
+                useUnmergedTree = true
+            ).assertTextEquals("Rad 8 Min. ·\u00A03,2 km zu Bonn UN Campus ·\u00A0Gleis 1")
             compose.onNodeWithTag("bicycleParking", useUnmergedTree = true).assertTextEquals("Rad an der Haltestelle abstellen")
             assertTrue(
                 "Radabschnitt in Tinte",
@@ -286,7 +289,7 @@ class TransitFlowTest {
                     paletteOf(scenario).text.toArgb()
                 )
             )
-            compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)[0].assertTextEquals("08:10 ab Bonn UN Campus · Gleis 1")
+            compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)[0].assertTextEquals("08:10 ab Bonn UN Campus ·\u00A0Gleis 1")
             compose.onNodeWithTag("rideLine", useUnmergedTree = true).assertTextEquals("Zug RB 26 · Richtung Köln-Mülheim")
             compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertDoesNotExist()
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
@@ -365,7 +368,7 @@ class TransitFlowTest {
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             after[3].let { assertEquals(pending.height, it.height, 2f) }
-            compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. · mit dem Rad", substring = true)
+            compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
             // Upright all four rows fit without scrolling. Across, the column beside the map is as low as the screen and
             // shows what upright stands below the map, scrolling.
             if (compose.besideColumn() == null) {
@@ -421,15 +424,18 @@ class TransitFlowTest {
             cards.assertCountEquals(2)
             val card = cards[1]
             card.assertTextContains("08:00 – 09:00", substring = true)
-                .assertTextContains("60 Min. · mit Leihrad", substring = false)
+                .assertTextContains("60 Min. ·\u00A0mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
-            compose.onNodeWithText("Fußweg 2 Min. · 300 m zur Leihradstation UN Campus Nord", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText(
+                "Fußweg 2 Min. ·\u00A0300 m zur Leihradstation UN Campus Nord",
+                useUnmergedTree = true
+            ).assertIsDisplayed()
             compose.onNodeWithTag(
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("KVB Rad: an UN Campus Nord ausleihen, an Bonn UN Campus zurückgeben")
-            compose.onNodeWithText("Leihrad 6 Min. · 1,9 km zur Station Bonn UN Campus", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Leihrad 6 Min. ·\u00A01,9 km zur Station Bonn UN Campus", useUnmergedTree = true).assertIsDisplayed()
             // Across, the band of the trip is low and the link may lie below its edge.
             compose.onNodeWithTag("rentalLink", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             // The own bicycle stays at the stop; a rental one is returned, so nothing says to leave it there.
@@ -482,7 +488,7 @@ class TransitFlowTest {
             cards.assertCountEquals(2)
             val card = cards[1]
             card.assertTextContains("08:00 – 08:19", substring = true)
-                .assertTextContains("19 Min. · mit Leihrad", substring = false)
+                .assertTextContains("19 Min. ·\u00A0mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
             // The facts below the band are texts of their own; the last says how the way goes.
@@ -491,7 +497,7 @@ class TransitFlowTest {
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("welo: ausleihen, abstellen, wo es das System erlaubt")
-            compose.onNodeWithText("Leihrad 17 Min. · 4,4 km", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Leihrad 17 Min. ·\u00A04,4 km", useUnmergedTree = true).assertIsDisplayed()
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
         } finally {
             scenario.close()
@@ -616,7 +622,7 @@ class TransitFlowTest {
             compose.onAllNodesWithTag("lineBand", useUnmergedTree = true)[0]
                 .assert(hasContentDescription("1 Umstieg · 600 m Fußweg (13 Min.)"))
             compose.onAllNodesWithTag("bandWalk", useUnmergedTree = true).assertCountEquals(2)
-            cards[1].assertTextContains("61 Min. · direkt", substring = true)
+            cards[1].assertTextContains("61 Min. ·\u00A0direkt", substring = true)
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
             // The transit field stands for the quickest, the train at 08:30: its row is marked, the map draws it.
             assertMarked("08:30 – 09:30", "1:00 Std.")
@@ -661,9 +667,9 @@ class TransitFlowTest {
             // The band names every stop with its time, each ride with its line and the transfer between them, as the details did.
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
             times.assertCountEquals(4)
-            times[0].assertTextEquals("08:10 ab Bonn UN Campus · Gleis 1")
+            times[0].assertTextEquals("08:10 ab Bonn UN Campus ·\u00A0Gleis 1")
             times[1].assertTextEquals("08:40 an Köln Hbf")
-            times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) · Gleis 1")
+            times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) ·\u00A0Gleis 1")
             val lines = compose.onAllNodesWithTag("rideLine", useUnmergedTree = true)
             lines[0].assertTextEquals("Zug RB 26 · Richtung Köln-Mülheim")
             lines[1].assertTextEquals("Stadtbahn 18 · Richtung Thielenbruch")
@@ -819,15 +825,15 @@ class TransitFlowTest {
                 )
             card.performScrollTo().performClick()
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
-            times[0].assertTextEquals("08:10 08:14 ab Bonn UN Campus · Gleis 1 · +4 Min.")
+            times[0].assertTextEquals("08:10 08:14 ab Bonn UN Campus ·\u00A0Gleis 1 ·\u00A0+4 Min.")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("08:14 ab Bonn UN Campus · Gleis 1, +4 Min., laut Fahrplan 08:10")
+                        listOf("08:14 ab Bonn UN Campus ·\u00A0Gleis 1, +4 Min., laut Fahrplan 08:10")
                     )
                 )
-            times[1].assertTextEquals("08:40 08:43 an Köln Hbf · +3 Min.")
-            times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) · Gleis 1 · ohne Live-Daten")
+            times[1].assertTextEquals("08:40 08:43 an Köln Hbf ·\u00A0+3 Min.")
+            times[2].assertTextEquals("08:49 ab Köln Dom/Hbf (U) ·\u00A0Gleis 1 ·\u00A0ohne Live-Daten")
             // One minute left besides the walk: the transfer is tight and says why, with the sign, in the transfer colour.
             compose.onNodeWithTag("transferTime", useUnmergedTree = true).assertTextEquals("Umstieg knapp: 6 Min. für 5 Min. Fußweg")
                 .assert(
@@ -859,14 +865,14 @@ class TransitFlowTest {
             compose.onAllNodesWithTag("connection")[3].assertTextContains("08:30", substring = true)
             card.performScrollTo().performClick()
             val times = compose.onAllNodesWithTag("stopTime", useUnmergedTree = true)
-            times[0].assertTextEquals("08:10 ab Bonn UN Campus · Gleis 1 · fällt aus")
+            times[0].assertTextEquals("08:10 ab Bonn UN Campus ·\u00A0Gleis 1 ·\u00A0fällt aus")
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("ab Bonn UN Campus · Gleis 1, fällt aus, laut Fahrplan 08:10")
+                        listOf("ab Bonn UN Campus ·\u00A0Gleis 1, fällt aus, laut Fahrplan 08:10")
                     )
                 )
-            times[1].assertTextEquals("08:40 an Köln Hbf · fällt aus")
+            times[1].assertTextEquals("08:40 an Köln Hbf ·\u00A0fällt aus")
             // The trip says what is cancelled and offers no guidance.
             compose.onNodeWithTag("cancelledRides", useUnmergedTree = true).assertTextEquals("Fällt aus: RB 26")
             compose.onNodeWithTag("guideConnection").assertDoesNotExist()

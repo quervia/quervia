@@ -238,9 +238,10 @@ class GuidanceViewTest {
         val offer = (pending.message as GuidanceMessage.Offer).offer
         assertEquals("Stattdessen", offer.label)
         assertFalse(offer.keepOld)
-        assertEquals(listOf("an 17:55 · 6${NBSP}Min. später"), offer.others.map { it.detail })
+        assertEquals(listOf("an 17:55${DOT}6${NBSP}Min. später"), offer.others.map { it.detail })
         assertTrue(pending.foot.offered)
-        assertEquals("mit Linie 18 · statt 17:49", pending.foot.remaining)
+        assertEquals("mit Linie 18${DOT}statt 17:49", pending.foot.remaining)
+        assertEquals("statt 17:49", pending.foot.remainingShort)
         assertEquals("17:55", pending.foot.arrivalText)
     }
 

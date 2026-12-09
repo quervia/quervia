@@ -14,12 +14,14 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -58,6 +60,7 @@ import de.quervia.app.guidance.lineOf
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.WithPalette
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
@@ -84,7 +87,7 @@ internal fun TransitProgress.here(): TimelineHere? = when (val current = stage) 
         }
         TimelineHere(
             current.leg,
-            listOfNotNull("Du bist hier", left).joinToString(" · "),
+            listOfNotNull("Du bist hier", left).joinToString(SEP),
             "Aktuell: $how ${current.goal().replaceFirstChar { it.lowercase() }}${left?.let { ", $it" }.orEmpty()}"
         )
     }
@@ -92,7 +95,7 @@ internal fun TransitProgress.here(): TimelineHere? = when (val current = stage) 
         val platform = current.ride.from?.platform?.let { ", Gleis $it" }.orEmpty()
         TimelineHere(
             current.leg,
-            "Du bist hier · Abfahrt ${clock(current.departure)}$platform",
+            "Du bist hier${SEP}Abfahrt ${clock(current.departure)}$platform",
             "Aktuell: an der Haltestelle${current.ride.from?.name?.let { " $it" }.orEmpty()}, ${lineOf(
                 current.ride
             )} fährt um ${clock(current.departure)}$platform",
@@ -109,7 +112,7 @@ internal fun TransitProgress.here(): TimelineHere? = when (val current = stage) 
         }
         TimelineHere(
             current.leg,
-            "Du bist hier · $left",
+            "Du bist hier$SEP$left",
             "Aktuell: Fahrt mit ${lineOf(current.ride)}, $next",
             beforeStop = current.nextStop
         )
@@ -185,10 +188,20 @@ internal fun ConnectionTimeline(
         if (!behind) {
             LegRows(connection, i, rides, times, here?.takeIf { it.leg == i }, false)
         } else {
-            Column(Modifier.alpha(.45f).testTag("legBehind")) { LegRows(connection, i, rides, times, here?.takeIf { it.leg == i }, true) }
+            // Behind the rider: the words in muted, never fainter, so they stay readable; the rail is what turns grey.
+            val colors = Quervia.colors
+            WithPalette(colors.copy(text = colors.muted)) {
+                CompositionLocalProvider(LocalBehind provides true) {
+                    Column(Modifier.testTag("legBehind")) { LegRows(connection, i, rides, times, here?.takeIf { it.leg == i }, true) }
+                }
+            }
         }
     }
 }
+
+/** The legs behind the rider: their rail is drawn faint; their words are only muted. */
+private val LocalBehind = staticCompositionLocalOf { false }
+private const val BEHIND_RAIL_ALPHA = .45f
 
 private fun streetStretch(leg: TransitLeg) = if (leg.cycling) RailStretch.Cycle else RailStretch.Walk
 
@@ -217,7 +230,7 @@ private fun LegRows(
             leg.cycling -> BandRow(rail, railTag = "streetRail") {
                 val to = leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
                 Text(
-                    "Rad ${minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))} · ${distanceLabel(leg.meters)}$to",
+                    "Rad ${minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))}$SEP${distanceLabel(leg.meters)}$to",
                     style = SmallStyle,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.text,
@@ -242,7 +255,7 @@ private fun LegRows(
                 )?.let { " zu $it" } ?: pickUp?.let { r -> r.pickUp?.let { " zur Leihradstation $it" } ?: " zum Leihrad" }
                     ?: if (last) " zum Ziel" else ""
                 Text(
-                    "Fußweg ${minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))} · ${leg.meters.roundToInt()} m$to",
+                    "Fußweg ${minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))}$SEP${leg.meters.roundToInt()} m$to",
                     style = SmallStyle,
                     color = colors.muted
                 )
@@ -281,7 +294,7 @@ private fun LegRows(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            LinePill(leg)
+            LinePill(leg, state = if (behind) LineState.BEHIND else leg.ownState())
             leg.headsign?.let {
                 Text(
                     "Richtung $it",
@@ -406,7 +419,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         Text(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
-                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append(" · $text") } }
+                status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$SEP$text") } }
             },
             style = StopStyle,
             color = colors.text
@@ -433,7 +446,10 @@ private fun BandRow(
     val nodeAt = with(density) { ROW_TOP.toPx() + center.toPx() }
     Row(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Column(Modifier.width(timeColumnWidth()).padding(top = ROW_TOP), horizontalAlignment = Alignment.End, content = time)
-        Canvas(Modifier.width(RAIL_WIDTH).fillMaxHeight().then(if (railTag != null) Modifier.testTag(railTag) else Modifier)) {
+        Canvas(
+            Modifier.width(RAIL_WIDTH).fillMaxHeight().then(if (railTag != null) Modifier.testTag(railTag) else Modifier)
+                .then(if (LocalBehind.current) Modifier.alpha(BEHIND_RAIL_ALPHA) else Modifier)
+        ) {
             drawRail(rail, nodeAt, colors)
         }
         Column(Modifier.weight(1f).padding(top = ROW_TOP, bottom = ROW_BOTTOM), content = content)
@@ -617,7 +633,7 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
             Text(
                 "${if (rental.electric) "Leih-E-Bike" else "Leihrad"} ${minutes(
                     leg.departure.until(leg.arrival, ChronoUnit.SECONDS)
-                )} · ${distanceLabel(leg.meters)}$to",
+                )}$SEP${distanceLabel(leg.meters)}$to",
                 style = SmallStyle,
                 fontWeight = FontWeight.SemiBold,
                 color = colors.text

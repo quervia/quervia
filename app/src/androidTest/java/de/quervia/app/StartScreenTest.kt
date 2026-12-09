@@ -379,7 +379,8 @@ class StartScreenTest {
 
     /**
      * One stop symbol in the middle of the start view, in the layer the map draws stops in, and a café beside it, as circles so no
-     * glyphs are needed. The search knows the stop with six lines; the café's place answer names the stop as its nearest.
+     * glyphs are needed. The map reads the stops from the world source only where a layer draws it; as in the real style, one does at
+     * every zoom (`world-read`, invisible), as the stops' dots end at zoom 16. The search knows the stop with six lines; the café's place answer names the stop as its nearest.
      */
     private val service = object : PlanningService {
         override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
@@ -389,6 +390,7 @@ class StartScreenTest {
             "$STOPS_SOURCE":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}},
             "layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}},
             {"id":"stops-dot","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#5c5c5c"}},
+            {"id":"world-read","type":"circle","source":"world","paint":{"circle-radius":1,"circle-opacity":0}},
             {"id":"poi","type":"circle","source":"pois","paint":{"circle-radius":12,"circle-color":"#8a4b00"}},
             {"id":"stops","type":"symbol","source":"$STOPS_SOURCE","minzoom":16,
              "layout":{"icon-image":"$STOP_IMAGE","icon-allow-overlap":true}}]}"""

@@ -4,6 +4,7 @@ import de.quervia.app.guidance.EbertplatzTransfer.at
 import de.quervia.app.guidance.EbertplatzTransfer.connection
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.guidance.EbertplatzTransfer.tram18
+import de.quervia.app.transit.Rental
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -69,6 +70,25 @@ class DepartureStripTest {
         live[1] = times(1, arrivalDelay = 900)
         live[3] = times(3, departureDelay = 60)
         assertNull(holdNotice(connection, live, 1))
+    }
+
+    @Test fun theNoticeBelongsToTheRideWalkedToWaitedForOrSatIn() {
+        val live = MutableList(connection.legs.size) { times(it) }
+        live[1] = times(1, arrivalDelay = 600)
+        live[3] = times(3, departureDelay = 480)
+        fun notice(stage: TransitStage, offered: Int? = null, problem: TransitProblem? = null) =
+            stageHoldNotice(connection, TransitProgress(stage, null, at(17, 49), problem, live), offered)?.line
+        val walk = TransitStage.Walk(0, null, tram12, null)
+        assertEquals("18", notice(walk))
+        assertEquals("18", notice(TransitStage.Wait(1, tram12, at(17, 3))))
+        assertEquals("18", notice(TransitStage.Ride(1, tram12, 4, at(17, 22))))
+        // An offered replacement, a bicycle ride, fetching a rental bicycle and a ride gone for sure show no notice.
+        assertNull(notice(walk, offered = 1))
+        assertNull(notice(TransitStage.Wait(1, tram12, at(17, 3)), offered = 1))
+        assertNull(notice(walk.copy(cycling = true)))
+        assertNull(notice(walk.copy(pickUp = Rental("KVB Rad", null, null))))
+        assertNull(notice(walk, problem = TransitProblem("fällt aus", certain = true, leg = 1, cancelled = true)))
+        assertNull(notice(TransitStage.Arrived))
     }
 
     @Test fun aRowOfFactsNeverBreaksAfterItsDot() {

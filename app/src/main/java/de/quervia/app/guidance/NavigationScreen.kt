@@ -215,11 +215,9 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
                         Quervia.colors.surface
                     ).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")
                 ) {
-                    Column(Modifier.onSizeChanged { layout.message = it.height }) {
-                        GuidanceMessageBlock(guidance, compact)
-                        // Where the rows give way to the message, a transfer that still holds stays in sight with it.
-                        if (fit.rowsGiveWay) guidance.navigation.heldTransfer()?.let { HoldRow(it) }
-                    }
+                    Column(Modifier.onSizeChanged { layout.message = it.height }) { GuidanceMessageBlock(guidance, compact) }
+                    // Outside the message's measure, which decides whether the rows give way: the notice would hold them off.
+                    if (fit.rowsGiveWay) guidance.navigation.heldTransfer()?.let { HoldRow(it) }
                 }
             }
         },

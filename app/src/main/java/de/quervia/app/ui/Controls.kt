@@ -101,7 +101,7 @@ internal fun QuickChip(label: String, glyph: ImageVector, tag: String, enabled: 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(glyph, contentDescription = null, tint = colors.labelOf(enabled), modifier = Modifier.size(16.dp))
+            Icon(glyph, contentDescription = null, tint = if (enabled) colors.accent else colors.control, modifier = Modifier.size(16.dp))
             Text(label, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium, maxLines = 1, color = colors.labelOf(enabled))
         }
     }

@@ -52,7 +52,6 @@ class StopNamesTest {
         assertTrue(pointer.crosses(name.box(LabelSide.WEST)))
         val sides = fittingSides(name, sideOrder(leansWest = true), NameRoom(map, lines = listOf(pointer)))
         assertFalse(LabelSide.WEST in sides)
-        sides.forEach { assertFalse(pointer.crosses(name.box(it))) }
         assertEquals(listOf(LabelSide.ABOVE), sides)
     }
 

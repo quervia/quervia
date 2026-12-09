@@ -779,14 +779,15 @@ class TransitFlowTest {
             inset.right - mapBounds.left,
             inset.bottom - mapBounds.top
         )
-        // The hairline from the card to the area it shows, drawn over the map as the card is.
-        val pointer = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetPointer))
+
+        // The hairline from the card to the area it shows, drawn over the map as the card is; placed anew when the map rests.
+        fun pointer() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetPointer))
             .fetchSemanticsNodes().singleOrNull()?.let { node ->
                 val line = node.config[de.quervia.app.planner.InsetPointer]
                 val shift = node.boundsInRoot.topLeft - mapBounds.topLeft
                 de.quervia.app.map.Segment(line.from + shift, line.to + shift)
             }
-        assertTrue("Hinweislinie des Ausschnitts fehlt", pointer != null)
+        assertTrue("Hinweislinie des Ausschnitts fehlt", pointer() != null)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val metrics = context.resources.displayMetrics
         val textPx = de.quervia.app.map.stopTextSize(context.resources.configuration.fontScale) * metrics.density
@@ -795,6 +796,7 @@ class TransitFlowTest {
         val astrayNames = AtomicReference<List<String>>()
         val placed = runCatching {
             compose.waitUntil(5_000) {
+                val pointer = pointer()
                 scenario.onActivity {
                     val features = shown.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(
                         de.quervia.app.map.ROUTE_LABELS

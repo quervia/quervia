@@ -164,17 +164,14 @@ private fun BoxScope.InsetOnMap(
         onDispose { latestOnCard(null) }
     }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
-        if (at != null && placed != null) {
-            InsetFrame(frame, placed.pointer)
-            InsetCard(state, style, inset, at)
+        placed?.let {
+            InsetFrame(frame, it.pointer)
+            InsetCard(state, style, inset, it.card.topLeft)
         }
     }
 }
 
-/**
- * The frame on the main map around the inset's area, and the hairline from the card's corner nearest that area to the frame's
- * corner nearest it, so the line stays short and on the card's side of the route.
- */
+/** The frame on the main map around the inset's area, and the [pointer] from the card to it ([pointerLine]). */
 @Composable
 private fun InsetFrame(frame: List<Offset>, pointer: Segment) {
     val ink = Quervia.colors.text

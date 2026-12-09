@@ -18,20 +18,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.Recovery
+import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.data.coverageText
 import de.quervia.app.data.label
 import de.quervia.app.map.JAM_ATTRIBUTION
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
 import de.quervia.app.place.ArrivalNote
+import de.quervia.app.transit.BIKE_WAY
 import de.quervia.app.transit.ConnectionRow
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PendingRow
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.RENTAL_WAY
 import de.quervia.app.transit.RowTimes
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.label
+import de.quervia.app.transit.leaveLabel
 import de.quervia.app.transit.punctuality
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
@@ -158,8 +162,15 @@ private fun BikeRows(state: PlannerState, model: PlannerViewModel, times: RowTim
             }
         }
     }
-    if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn)
-    if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn)
+    if (!asked) return
+    // A suggestion leaves about when the first running connection does and is shown only when at least a minute faster
+    // than all of them: its head is expected alike.
+    val running = state.connections.orEmpty().filterNot { it.cancelled }
+    val leave = running.minByOrNull { it.departure }?.let { leaveLabel(it.departure, times.now) }
+    val minute = SECONDS_PER_MINUTE.toLong()
+    val seconds = ((running.minOfOrNull { it.seconds } ?: 0L) - minute).coerceAtLeast(minute)
+    if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn, leave, seconds, BIKE_WAY)
+    if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn, leave, seconds, RENTAL_WAY)
 }
 
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */

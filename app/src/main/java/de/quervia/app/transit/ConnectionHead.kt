@@ -1,6 +1,7 @@
 package de.quervia.app.transit
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -8,9 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -34,46 +37,75 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
     val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
     val leave = leaveLabel(connection.departure, now).takeIf { !connection.cancelled }
     val tight = connection.tightTransfer() && !connection.cancelled
-    val stacked = LocalDensity.current.fontScale > LARGE_TYPE
-    Layout(
-        content = {
-            Text(
+    HeadLayout(
+        times = {
+            TimesText(
                 times,
-                fontWeight = FontWeight.Bold,
-                style = Quervia.type.time,
-                textDecoration = struck,
+                decoration = struck,
                 modifier = if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier
             )
+        },
+        leave = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                leave?.let {
-                    Text(
-                        it,
-                        style = Quervia.type.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        modifier = Modifier.testTag("connectionLeave")
-                    )
-                }
+                leave?.let { LeaveText(it, Modifier.testTag("connectionLeave")) }
                 if (tight) TightMark()
             }
-            Text(
-                listOfNotNull(minutes(connection.seconds), connection.wayNote()).joinToString(" · "),
-                fontWeight = FontWeight.Bold,
-                style = Quervia.type.title,
-                textDecoration = struck,
-                modifier = Modifier.testTag("connectionDuration")
+        },
+        duration = { DurationText(durationText(connection.seconds, connection.wayNote()), Modifier.testTag("connectionDuration"), struck) }
+    )
+}
+
+/**
+ * Where a connection head stands while its row is still asked for: laid out with stand-ins of the same kind, invisible and
+ * silent, so it takes the height the arriving head will take. [leave] is the "Los in …" to expect, [seconds] the duration and
+ * [wayNote] what follows it; near the width where a head breaks into two lines, a real one that differs from them may still
+ * break otherwise. Takes what [shown] covers on top, at the start of the first line.
+ */
+@Composable
+internal fun PendingHead(leave: String?, seconds: Long, wayNote: String, shown: @Composable () -> Unit) {
+    Box {
+        Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
+            HeadLayout(
+                times = { TimesText("00:00 – 00:00") },
+                leave = { Row { leave?.let { LeaveText(it) } } },
+                duration = { DurationText(durationText(seconds, wayNote)) }
             )
         }
-    ) { measurables, constraints ->
+        shown()
+    }
+}
+
+private fun durationText(seconds: Long, wayNote: String?) = listOfNotNull(minutes(seconds), wayNote).joinToString(" · ")
+
+// The parts of a head, shared with its stand-in so both measure alike.
+@Composable
+private fun TimesText(text: String, modifier: Modifier = Modifier, decoration: TextDecoration? = null) {
+    Text(text, fontWeight = FontWeight.Bold, style = Quervia.type.time, textDecoration = decoration, modifier = modifier)
+}
+
+@Composable
+private fun DurationText(text: String, modifier: Modifier = Modifier, decoration: TextDecoration? = null) {
+    Text(text, fontWeight = FontWeight.Bold, style = Quervia.type.title, textDecoration = decoration, modifier = modifier)
+}
+
+@Composable
+private fun LeaveText(text: String, modifier: Modifier = Modifier) {
+    Text(text, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = modifier)
+}
+
+/** Times at the start and the duration at the end of one line; when to set off between them, or below the times where it does not fit. */
+@Composable
+private fun HeadLayout(times: @Composable () -> Unit, leave: @Composable () -> Unit, duration: @Composable () -> Unit) {
+    val stacked = LocalDensity.current.fontScale > LARGE_TYPE
+    Layout(contents = listOf(times, leave, duration)) { (timesPart, leavePart, durationPart), constraints ->
         val width = constraints.maxWidth
         val gap = 10.dp.roundToPx()
         val loose = Constraints(maxWidth = width)
-        val (timesPart, leavePart, durationPart) = measurables
-        val timesShown = timesPart.measure(loose)
-        val duration = durationPart.measure(Constraints(maxWidth = (width - timesShown.width - gap).coerceAtLeast(0)))
-        val leaveWidth = leavePart.maxIntrinsicWidth(Constraints.Infinity)
+        val timesShown = timesPart.single().measure(loose)
+        val duration = durationPart.single().measure(Constraints(maxWidth = (width - timesShown.width - gap).coerceAtLeast(0)))
+        val leaveWidth = leavePart.single().maxIntrinsicWidth(Constraints.Infinity)
         val oneLine = !stacked && timesShown.width + gap + leaveWidth + gap + duration.width <= width
-        val leaveShown = leavePart.measure(loose)
+        val leaveShown = leavePart.single().measure(loose)
         val firstHeight = maxOf(timesShown.height, duration.height, if (oneLine) leaveShown.height else 0)
         val below = if (oneLine || leaveShown.height == 0) 0 else leaveShown.height + 1.dp.roundToPx()
         layout(width, firstHeight + below) {

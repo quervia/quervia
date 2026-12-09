@@ -169,29 +169,20 @@ internal fun ConnectionWarnings(connection: TransitConnection) {
 }
 
 /**
- * The quiet stand-in while Bike & Ride or the rental bicycle is still asked for: as high as a connection row, so the row
- * that replaces it moves nothing, and when no suggestion comes its place simply closes below everything else.
+ * The quiet stand-in while Bike & Ride or the rental bicycle is still asked for: as high as the row that replaces it, so its
+ * answer moves nothing, and when no suggestion comes its place simply closes below everything else. Its head is laid out like
+ * the arriving one, from [leave], [seconds] and [wayNote]: in the narrow column beside the map that head may take two lines.
  */
 @Composable
-internal fun PendingRow(text: String, tag: String, liveColumn: Boolean) {
+internal fun PendingRow(text: String, tag: String, liveColumn: Boolean, leave: String?, seconds: Long, wayNote: String) {
     val colors = Quervia.colors
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag(tag).semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
         ) {
-            // The same type sizes as a row, so both lines are as high as there.
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text,
-                    style = Quervia.type.time,
-                    color = colors.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                // Only for the height; nothing to read out.
-                Text("", style = Quervia.type.bodySmall, modifier = Modifier.clearAndSetSemantics {})
+            PendingHead(leave, seconds, wayNote) {
+                Text(text, style = Quervia.type.time, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {

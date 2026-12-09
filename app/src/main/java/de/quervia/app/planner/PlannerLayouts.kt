@@ -296,11 +296,12 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val model = planner.model
     val inset = remember(state.trip) { state.trip?.inset() }
     val density = LocalDensity.current
-    // The chosen trip's route is framed beside its inset, which stands in the free map's top left corner.
-    val cover = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)?.let { free ->
-        val room = frame.map?.takeIf { inset != null }?.let { with(density) { insetRoom(it.size, free) } }
-        if (room != null) free.copy(left = room) else free
+    // The chosen trip's route is framed beside its inset, on the side of the free map that leaves the route the larger scale.
+    val free = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
+    val place = free?.takeIf { inset != null }?.let { base ->
+        frame.map?.let { with(density) { routeInsetPlace(it.size, base, state.mapRoute.legs.flatMap { leg -> leg.points }) } }
     }
+    val cover = place?.cover ?: free
     var main by remember { mutableStateOf<MapLibreMap?>(null) }
     val stopTap: (String, MapPoint) -> Unit = { name, point ->
         planner.releaseFocus()
@@ -324,11 +325,11 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
                 onTouched = model::mapTouched,
                 strip = strip,
                 trip = state.trip != null,
-                frameKey = beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0
+                frameKey = 31 * (beside?.let { 31 * it.statusBar.toInt() + it.end.toInt() } ?: 0) + place.hashCode()
             )
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
-        if (inset != null) TripInsetOverlay(state, style, inset, main, cover)
+        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place?.side)
     }
 }
 

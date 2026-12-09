@@ -75,9 +75,10 @@ import org.maplibre.geojson.Polygon
  * How far, in pixels, controls cover the map from its top and bottom edge: the search card with its chips above,
  * the sheet with the map attribution and the button to the own position below. Framing keeps start and destination
  * with their symbols between them. Across, the map beside the column also runs under the navigation buttons on its [right].
- * On its [left] a card over the map, such as the chosen trip's inset, keeps the framed route clear of it.
+ * On its [left] a card over the map, such as the chosen trip's inset, keeps the framed route clear of it; a card at its top
+ * keeps the route below [held], which framing keeps whole however much of the map it takes.
  */
-internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f, val left: Float = 0f)
+internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f, val left: Float = 0f, val held: Float = 0f)
 
 @Composable
 internal fun RouteMap(
@@ -743,10 +744,11 @@ private fun keepVisibleBetweenOverlays(
     // The bounds hold the points' centres; the symbols and a small gap must fit as well: the own position as the start is the widest,
     // with its halo of 20 dp.
     val symbol = FRAME_SYMBOL_DP * density
-    val top = minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE)
+    val top = maxOf(minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE), cover?.held ?: 0f)
     val bottom = minOf((cover?.bottom ?: (UNMEASURED_BOTTOM_DP * density)) + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     val right = side + (cover?.right ?: 0f)
-    val left = side + (cover?.left ?: 0f)
+    // A card beside the route brings its own gap.
+    val left = cover?.left?.takeIf { it > 0f } ?: side
     val screen = points.map { map.projection.toScreenLocation(it.latLng()).let { at -> at.x to at.y } }
     val zoom = map.cameraPosition.zoom
     // Back from the strip to the large map a route filling the strip looks lost, so it is framed anew below half the free map.

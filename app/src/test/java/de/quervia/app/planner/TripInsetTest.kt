@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
+import de.quervia.app.map.MapCover
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
@@ -116,5 +117,38 @@ internal class TripInsetTest {
         assertNull(insetCorner(free, spot, everywhere, emptyList()))
         // A map too small for the card: none.
         assertNull(insetCorner(Rect(0f, 0f, 200f, 200f), spot, emptyList(), emptyList()))
+    }
+
+    @Test fun `on the side the inset takes, the card stands in the corner farthest from the route`() {
+        // The route runs along the bottom of the map: of the two corners on the left, the top one.
+        val route = Rect(400f, 1200f, 1000f, 1450f)
+        assertEquals(Offset(12f, 112f), insetCorner(free, spot, emptyList(), emptyList(), InsetBeside(InsetSide.LEFT, route)))
+        // Along the top: the bottom left.
+        assertEquals(
+            Offset(12f, 1302f),
+            insetCorner(free, spot, emptyList(), emptyList(), InsetBeside(InsetSide.LEFT, Rect(400f, 150f, 1000f, 300f)))
+        )
+        // On the top, the route on the left: the top right, never a corner at the bottom.
+        assertEquals(
+            Offset(828f, 112f),
+            insetCorner(free, spot, emptyList(), emptyList(), InsetBeside(InsetSide.TOP, Rect(50f, 400f, 300f, 1450f)))
+        )
+    }
+
+    @Test fun `the overview is framed beside the inset, on the side that leaves the route the larger scale`() {
+        val map = Size(1080f, 1500f)
+        val wide = InsetSpot(spot.card, spot.margin, spot.room, gap = 16f, beside = 96f)
+        val cover = MapCover(top = 100f, bottom = 50f)
+        // A route running north to south: beside the card, whose width and margin and 16 dp more are kept free on the left.
+        val upright = insetPlace(map, cover, Size(10_000f, 25_000f), wide)!!
+        assertEquals(InsetSide.LEFT, upright.side)
+        assertEquals(cover.copy(left = 12f + 240f + 16f), upright.cover)
+        // A route running east to west: below the card, kept whole however far down the card reaches.
+        val across = insetPlace(map, cover, Size(25_000f, 3_000f), wide)!!
+        assertEquals(InsetSide.TOP, across.side)
+        assertEquals(100f + 12f + 186f + 16f, across.cover.top)
+        assertEquals(across.cover.top, across.cover.held)
+        // Too little room either way: no inset.
+        assertNull(insetPlace(Size(300f, 300f), cover, Size(1f, 1f), wide))
     }
 }

@@ -681,7 +681,7 @@ class TransitFlowTest {
             compose.assertEndpointsLikeTheFields(scenario, compose.loadedMap(scenario), bonn.point, zoo.point)
             // Where the rides are boarded and left white dots ringed in their line colours, the transfer a capsule.
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
-            assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn")
+            assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
 
             // Back in the list the mark has not moved, and the map draws the marked connection again.
             compose.onNodeWithTag("closeConnection").performClick()
@@ -702,9 +702,9 @@ class TransitFlowTest {
 
     /**
      * The walk to the first stop is too small to read beside 25 km of rail: it stands enlarged in a card named by its town,
-     * which leaves the destination free.
+     * which leaves the destination free, and the overview of the whole [route] is framed in the map beside it.
      */
-    private fun assertInsetLeavesTheDestinationFree(scenario: ActivityScenario<MainActivity>, named: String) {
+    private fun assertInsetLeavesTheDestinationFree(scenario: ActivityScenario<MainActivity>, named: String, route: List<MapPoint>) {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
         val inset = compose.onNodeWithTag("tripInset").assertIsDisplayed().assertContentDescriptionEquals(named)
             .fetchSemanticsNode().boundsInRoot
@@ -714,6 +714,22 @@ class TransitFlowTest {
         scenario.onActivity { destination.set(shown.projection.toScreenLocation(LatLng(zoo.point.latitude, zoo.point.longitude))) }
         val pin = androidx.compose.ui.geometry.Offset(mapBounds.left + destination.get().x, mapBounds.top + destination.get().y)
         assertTrue("Ausschnitt $inset deckt das Ziel $pin", !inset.contains(pin))
+        // Once the camera has come to rest beside the card, no point of the route lies under it or off the map.
+        val astray = AtomicReference<List<androidx.compose.ui.geometry.Offset>>()
+        val rested = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity {
+                    astray.set(
+                        route.map { point ->
+                            val at = shown.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+                            androidx.compose.ui.geometry.Offset(mapBounds.left + at.x, mapBounds.top + at.y)
+                        }.filter { inset.contains(it) || !mapBounds.contains(it) }
+                    )
+                }
+                astray.get().isEmpty()
+            }
+        }
+        assertTrue("Route unter dem Ausschnitt $inset oder neben der Karte: ${astray.get()}", rested.isSuccess)
         // The card's own map shows where the trip begins.
         val region = java.util.concurrent.atomic.AtomicReference<org.maplibre.android.geometry.LatLngBounds?>()
         compose.waitUntil(5_000) {

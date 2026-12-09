@@ -54,23 +54,74 @@ import org.maplibre.android.maps.MapLibreMap
  * neither the destination nor a line's pill; where no corner is free, there is no card.
  */
 @Composable
-internal fun BoxScope.TripInsetOverlay(state: PlannerState, style: String, inset: TripInset, main: MapLibreMap?, cover: MapCover?) {
-    if (main != null) InsetOnMap(state, style, inset, main, cover)
+internal fun BoxScope.TripInsetOverlay(
+    state: PlannerState,
+    style: String,
+    inset: TripInset,
+    main: MapLibreMap?,
+    cover: MapCover?,
+    side: InsetSide?
+) {
+    if (main != null) InsetOnMap(state, style, inset, main, cover, side)
 }
+
+/** The side of the free map the inset takes: its left edge or its top. */
+internal enum class InsetSide { LEFT, TOP }
+
+/** Where the inset stands: on [side] of the free map, with the [cover] the overview is framed under, which keeps its room. */
+internal data class InsetPlace(val side: InsetSide, val cover: MapCover)
 
 /**
- * The width the inset takes from the free map's left edge, with its margin and the room it keeps from the route's marks; null
- * where the free [map] under [cover] cannot hold the card and still leave the route a narrow strip beside it.
+ * Where the inset stands in the free [map] under [cover], for a route spanning [spans] (east-west and north-south, in metres):
+ * on its left or its top, whichever leaves the route the larger scale. The padding on that side is the card with its margin
+ * and its gap. Null where neither side holds the card and still leaves the route its strip beside it.
  */
-internal fun Density.insetRoom(map: Size, cover: MapCover): Float? {
-    val room = (INSET_MARGIN + INSET_WIDTH + MARK_ROOM).dp.toPx()
-    val high = map.height - cover.top - cover.bottom >= (INSET_HEIGHT + 2 * INSET_MARGIN).dp.toPx()
-    val wide = map.width - cover.right - room >= ROUTE_BESIDE.dp.toPx()
-    return room.takeIf { high && wide }
+internal fun insetPlace(map: Size, cover: MapCover, spans: Size, spot: InsetSpot): InsetPlace? {
+    val width = map.width - cover.left - cover.right
+    val height = map.height - cover.top - cover.bottom
+    val left = spot.margin + spot.card.width + spot.gap
+    val top = spot.margin + spot.card.height + spot.gap
+    fun scale(w: Float, h: Float) = minOf(w / spans.width, h / spans.height)
+    val places = buildList {
+        if (height >= spot.card.height + 2 * spot.margin && width - left >= spot.beside) {
+            add(InsetPlace(InsetSide.LEFT, cover.copy(left = cover.left + left)) to scale(width - left, height))
+        }
+        if (width >= spot.card.width + 2 * spot.margin && height - top >= spot.beside) {
+            val held = cover.top + top
+            add(InsetPlace(InsetSide.TOP, cover.copy(top = held, held = held)) to scale(width, height - top))
+        }
+    }
+    return places.maxByOrNull { it.second }?.first
 }
 
+/** [insetPlace] for the route through [points], in dp of the screen's density. */
+internal fun Density.routeInsetPlace(map: Size, cover: MapCover, points: List<MapPoint>): InsetPlace? {
+    if (points.isEmpty()) return null
+    val across = cos(Math.toRadians((points.minOf { it.latitude } + points.maxOf { it.latitude }) / 2))
+    val spans = Size(
+        ((points.maxOf { it.longitude } - points.minOf { it.longitude }) * across * METERS_PER_DEGREE).toFloat(),
+        ((points.maxOf { it.latitude } - points.minOf { it.latitude }) * METERS_PER_DEGREE).toFloat()
+    )
+    return insetPlace(map, cover, spans, insetSpot())
+}
+
+private fun Density.insetSpot() = InsetSpot(
+    Size(INSET_WIDTH.dp.toPx(), INSET_HEIGHT.dp.toPx()),
+    INSET_MARGIN.dp.toPx(),
+    MARK_ROOM.dp.toPx(),
+    ROUTE_GAP.dp.toPx(),
+    ROUTE_BESIDE.dp.toPx()
+)
+
 @Composable
-private fun BoxScope.InsetOnMap(state: PlannerState, style: String, inset: TripInset, main: MapLibreMap, cover: MapCover?) {
+private fun BoxScope.InsetOnMap(
+    state: PlannerState,
+    style: String,
+    inset: TripInset,
+    main: MapLibreMap,
+    cover: MapCover?,
+    side: InsetSide?
+) {
     // Frame and card are placed where the main map comes to rest, so the card does not jump from corner to corner under the finger.
     var rests by remember { mutableIntStateOf(0) }
     DisposableEffect(main) {
@@ -80,15 +131,25 @@ private fun BoxScope.InsetOnMap(state: PlannerState, style: String, inset: TripI
     }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
-    val spot = with(density) { InsetSpot(Size(INSET_WIDTH.dp.toPx(), INSET_HEIGHT.dp.toPx()), INSET_MARGIN.dp.toPx(), MARK_ROOM.dp.toPx()) }
+    val spot = with(density) { insetSpot() }
     val avoid = state.mapRoute.pills.map { it.at } + listOfNotNull(state.destination?.point)
     fun screen(point: MapPoint) = main.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
     val frame = remember(rests, size, inset) {
         frameOf(inset.points, Size(INSET_WIDTH.toFloat(), INSET_HEIGHT.toFloat()), FIXED_VIEW_PADDING_DP).map(::screen)
     }
     val marks = remember(rests, size, avoid) { avoid.map(::screen) }
-    val free = Rect(0f, cover?.top ?: 0f, size.width - (cover?.right ?: 0f), size.height - (cover?.bottom ?: 0f))
-    val at = insetCorner(free, spot, marks, frame).takeIf { size != IntSize.Zero }
+    val route = remember(rests, size, state.mapRoute) {
+        state.mapRoute.legs.flatMap { it.points }.takeIf { it.isNotEmpty() }?.map(::screen)?.let { at ->
+            Rect(at.minOf { it.x }, at.minOf { it.y }, at.maxOf { it.x }, at.maxOf { it.y })
+        }
+    }
+    val free = Rect(
+        cover?.left ?: 0f,
+        cover?.top ?: 0f,
+        size.width - (cover?.right ?: 0f),
+        size.height - (cover?.bottom ?: 0f)
+    )
+    val at = insetCorner(free, spot, marks, frame, InsetBeside(side, route)).takeIf { size != IntSize.Zero }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         if (at != null) {
             InsetFrame(frame, Rect(at, spot.card))
@@ -97,7 +158,10 @@ private fun BoxScope.InsetOnMap(state: PlannerState, style: String, inset: TripI
     }
 }
 
-/** The frame on the main map around the inset's area, and the hairline from its nearest corner to the card's. */
+/**
+ * The frame on the main map around the inset's area, and the hairline from the card's corner nearest that area to the frame's
+ * corner nearest it, so the line stays short and on the card's side of the route.
+ */
 @Composable
 private fun InsetFrame(frame: List<Offset>, card: Rect) {
     val ink = Quervia.colors.text
@@ -108,8 +172,9 @@ private fun InsetFrame(frame: List<Offset>, card: Rect) {
             close()
         }
         drawPath(outline, ink, style = Stroke(1.5.dp.toPx()))
-        val corners = listOf(card.topLeft, card.topRight, card.bottomLeft, card.bottomRight)
-        val (from, to) = frame.flatMap { f -> corners.map { c -> f to c } }.minBy { (f, c) -> (f - c).getDistanceSquared() }
+        val middle = Offset(frame.map { it.x }.average().toFloat(), frame.map { it.y }.average().toFloat())
+        val from = listOf(card.topLeft, card.topRight, card.bottomLeft, card.bottomRight).minBy { (it - middle).getDistanceSquared() }
+        val to = frame.minBy { (it - from).getDistanceSquared() }
         drawLine(ink, from, to, strokeWidth = 1.dp.toPx())
     }
 }
@@ -139,8 +204,11 @@ private fun InsetCard(state: PlannerState, style: String, inset: TripInset, at: 
     }
 }
 
-/** The card's size, its [margin] from the free map's edges and the [room] it keeps from a mark. */
-internal class InsetSpot(val card: Size, val margin: Float, val room: Float)
+/**
+ * The card's size, its [margin] from the free map's edges and the [room] it keeps from a mark; the [gap] between it and the
+ * route framed beside it, and the least room the route needs [beside] it.
+ */
+internal class InsetSpot(val card: Size, val margin: Float, val room: Float, val gap: Float = 0f, val beside: Float = 0f)
 
 /**
  * The corners of the area the inset shows: its points fitted with [padding] into a map of [view]'s size, as the fixed map frames
@@ -165,19 +233,35 @@ private fun frameOf(points: List<MapPoint>, view: Size, padding: Float): List<Ma
     )
 }
 
+/** The side of the free map the card takes, or null for any corner, and the bounding box of the route on the screen. */
+internal class InsetBeside(val side: InsetSide?, val route: Rect?)
+
 /**
- * Where the card of [spot] stands in the [free] map: the first corner, top left, top right, bottom left, bottom right, at its
- * margin from the edges, that keeps its room clear of every mark (the destination, the pills) and does not overlap the [frame];
- * else the first that only keeps the marks clear; null where none does.
+ * Where the card of [spot] stands in the [free] map: in a corner on the side it takes [beside] the route (any corner where it
+ * takes none), at its margin from the edges, the one farthest from the route's bounding box first. Of those the first that
+ * keeps its room clear of every mark (the destination, the pills) and does not overlap the [frame]; else the first that only
+ * keeps the marks clear; null where none does.
  */
-internal fun insetCorner(free: Rect, spot: InsetSpot, marks: List<Offset>, frame: List<Offset>): Offset? {
+internal fun insetCorner(
+    free: Rect,
+    spot: InsetSpot,
+    marks: List<Offset>,
+    frame: List<Offset>,
+    beside: InsetBeside = InsetBeside(null, null)
+): Offset? {
     val card = spot.card
     val left = free.left + spot.margin
     val right = free.right - spot.margin - card.width
     val top = free.top + spot.margin
     val bottom = free.bottom - spot.margin - card.height
-    val corners = listOf(Offset(left, top), Offset(right, top), Offset(left, bottom), Offset(right, bottom))
-        .takeIf { right >= left && bottom >= top }.orEmpty()
+    val route = beside.route
+    val sided = when (beside.side) {
+        InsetSide.LEFT -> listOf(Offset(left, top), Offset(left, bottom))
+        InsetSide.TOP -> listOf(Offset(left, top), Offset(right, top))
+        null -> listOf(Offset(left, top), Offset(right, top), Offset(left, bottom), Offset(right, bottom))
+    }
+    val corners = sided.takeIf { right >= left && bottom >= top }.orEmpty()
+        .sortedByDescending { at -> route?.let { (Rect(at, card).center - it.center).getDistanceSquared() } ?: 0f }
     fun clearOfMarks(at: Offset) = Rect(at, card).inflate(spot.room).let { box -> marks.none { box.contains(it) } }
     val framed = frame.takeIf { it.isNotEmpty() }?.let { corners ->
         Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
@@ -191,5 +275,10 @@ private const val INSET_HEIGHT = 186
 private const val INSET_MARGIN = 12
 private const val MARK_ROOM = 24
 
-// A phone upright keeps about 135 dp beside the card; less than this would squeeze the route into a line.
+// Between the card and the route framed beside it.
+private const val ROUTE_GAP = 16
+
+private const val METERS_PER_DEGREE = 111_320.0
+
+// A phone upright keeps about 140 dp beside the card; less than this would squeeze the route into a line.
 private const val ROUTE_BESIDE = 96

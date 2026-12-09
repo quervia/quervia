@@ -628,14 +628,11 @@ class TransitFlowTest {
      * "Nur Nahverkehr": a chip beside the time, or with large type in the column an entry of the header's "⋮", which this
      * opens.
      */
-    private fun regionalOnly(): SemanticsNodeInteraction {
-        if (compose.onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()) compose.onNodeWithTag("headerMore").performClick()
-        return compose.onNodeWithTag("regionalOnly")
-    }
+    private fun regionalOnly(): SemanticsNodeInteraction = compose.headerEntry("regionalOnly")
 
     /** The chip is selected; the entry in "⋮" is a switch, and the menu is closed again after reading it. */
     private fun assertRegionalOnly(on: Boolean) {
-        val inMenu = compose.onAllNodesWithTag("headerMore").fetchSemanticsNodes().isNotEmpty()
+        val inMenu = compose.headerHasMenu()
         val node = regionalOnly().assertIsDisplayed().assertTextEquals("Nur Nahverkehr")
         if (inMenu) {
             if (on) node.assertIsOn() else node.assertIsOff()

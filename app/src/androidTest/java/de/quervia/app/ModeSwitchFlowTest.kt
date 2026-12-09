@@ -580,7 +580,7 @@ class ModeSwitchFlowTest {
                     }
 
                     // The "i" opens the place view; back returns to the planning with its list.
-                    openThePlace(large)
+                    openThePlace()
                     compose.onNodeWithTag("placeView").assertIsDisplayed()
                     compose.onNodeWithTag("placeName").assertTextEquals("Café Flora")
                     Espresso.closeSoftKeyboard()
@@ -598,10 +598,7 @@ class ModeSwitchFlowTest {
         }
     }
 
-    private fun openThePlace(large: Boolean) {
-        if (large) compose.onNodeWithTag("headerMore").performClick()
-        compose.onNodeWithTag("destinationPlace").performClick()
-    }
+    private fun openThePlace() = compose.headerEntry("destinationPlace").performClick()
 
     /**
      * At the usual font: the "i" beside the destination. Large type: the "i", the star and, where [regional] is offered,

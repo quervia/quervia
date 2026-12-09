@@ -15,6 +15,8 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -487,6 +489,22 @@ class TransitGuidanceFlowTest {
     }
 
     /** Waits until [tag] lies whole in view, e.g. once scrolled there, and fails with what is cut off where it does not. */
+    /** Fails where [tag] is cut by the bottom of the message below the head, which then scrolls within itself. */
+    private fun assertWholeInMessage(tag: String) {
+        val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode().boundsInRoot
+        val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+        val bottom = node.positionInRoot.y + node.size.height
+        assertTrue("$tag endet bei $bottom, Meldung bei ${message.bottom}", bottom <= message.bottom + 1)
+    }
+
+    private fun statusBarHeight(scenario: ActivityScenario<MainActivity>): Int {
+        var top = 0
+        scenario.onActivity {
+            top = ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(WindowInsetsCompat.Type.statusBars()).top
+        }
+        return top
+    }
+
     private fun assertWholeInView(tag: String, index: Int = 0) {
         runCatching { compose.waitUntil(3_000) { cutOff(tag, index) == null } }
         cutOff(tag, index)?.let { fail("Nicht ganz zu sehen: $it") }
@@ -569,6 +587,10 @@ class TransitGuidanceFlowTest {
                 if (across()) assertTheDelayStandsAboveTheFoot()
                 compose.onNodeWithTag("showTimeline").inColumn().performClick()
                 compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
+                // Scrolling with the head, the course is cut at the status bar, never drawn under it.
+                val statusBar = statusBarHeight(scenario)
+                val sheet = compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot
+                assertTrue("Schritte ab ${sheet.top}, Statusleiste bis $statusBar", sheet.top >= statusBar - 1)
                 assertTrue(
                     compose.onNodeWithTag(
                         "maneuver"
@@ -969,6 +991,7 @@ class TransitGuidanceFlowTest {
             assertEquals(end, searches.last())
             compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
             compose.onNodeWithTag("dismissReplan").assertTextEquals("Alte behalten")
+            if (across()) assertWholeInMessage("dismissReplan")
             compose.onNodeWithTag("otherOffers").assertIsNotEnabled()
             // With no others it also looks like it cannot be pressed: a faint edge and no label in the ink of one that can.
             assertEdgedButtonLooks("otherOffers", enabled = false, paletteOf(scenario))

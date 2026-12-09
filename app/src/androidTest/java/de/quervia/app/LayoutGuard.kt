@@ -86,10 +86,9 @@ private fun textsOf(root: SemanticsNode): List<ShownText> {
         val config = node.config
         val scroller = scrolls || SemanticsActions.ScrollBy in config ||
             SemanticsProperties.VerticalScrollAxisRange in config || SemanticsProperties.HorizontalScrollAxisRange in config
-        val text = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }
-        if (text != null && text.isNotBlank() && SemanticsActions.GetTextLayoutResult in config &&
-            SemanticsProperties.InvisibleToUser !in config && node.layoutInfo.isPlaced
-        ) {
+        val text = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+        val drawn = SemanticsActions.GetTextLayoutResult in config && SemanticsProperties.InvisibleToUser !in config
+        if (text.isNotBlank() && drawn && node.layoutInfo.isPlaced) {
             val shown = node.boundsInWindow
             if (shown.width > 0f && shown.height > 0f) {
                 val layout = mutableListOf<TextLayoutResult>().also { config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
@@ -110,9 +109,11 @@ private fun faultsOf(text: ShownText, free: Rect): List<String> {
     if (!text.scrolls && (text.shown.width < full.width - 1f || text.shown.height < full.height - 1f)) {
         faults += "$name angeschnitten: sichtbar ${text.shown}, ganz $full, ohne scrollenden Vorfahren"
     }
+    val shown = text.shown
+    val underNavigation = shown.bottom > free.bottom + .5f || shown.left < free.left - .5f || shown.right > free.right + .5f
     val under = listOfNotNull(
-        "Statusleiste".takeIf { text.shown.top < free.top - .5f },
-        "Navigationsleiste".takeIf { text.shown.bottom > free.bottom + .5f || text.shown.left < free.left - .5f || text.shown.right > free.right + .5f },
+        "Statusleiste".takeIf { shown.top < free.top - .5f },
+        "Navigationsleiste".takeIf { underNavigation },
     )
     if (under.isNotEmpty()) faults += "$name unter ${under.joinToString(" und ")}: ${text.shown}, frei $free"
     return faults

@@ -75,6 +75,16 @@ class OfferTest {
         )
     }
 
+    @Test fun theWalkUnderWayGivesTheOfferItsOneWalkingTime() {
+        val three = tram18.copy(line = "3", trip = "nv:t9", departure = at(17, 10), arrival = at(17, 40))
+        val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 2))
+        val replacement = TransitConnection(at(17, 0), at(17, 45), listOf(walk, three))
+        // The plan says 2 minutes; the rider's way on foot knows 3 are left, as the strip would have said.
+        val offer = offerView(replacement, base, at(17, 0), emptyList(), keepOld = false, walkNow = 180)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${DOT}3${NBSP}Min. Fußweg", offer.where)
+        assertEquals("3${NBSP}Min. zu Fuß", offer.chip!!.how)
+    }
+
     @Test fun theChipStandsAtTheEdgeTowardsAStopOutOfView() {
         val half = IntSize(50, 20)
         val area = EdgeArea(400f, 800f, 100f, 100f, 12f)

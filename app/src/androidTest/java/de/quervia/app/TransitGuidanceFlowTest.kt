@@ -655,6 +655,10 @@ class TransitGuidanceFlowTest {
                 routePills(scenario, 2)
             )
 
+            // Offered, not taken: the offer is the 16's only departure on screen, no strip in its line colour above it.
+            compose.onAllNodesWithTag("thenManeuver").assertCountEquals(0)
+            compose.onAllNodesWithTag("transferNext").assertCountEquals(0)
+
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
             waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")

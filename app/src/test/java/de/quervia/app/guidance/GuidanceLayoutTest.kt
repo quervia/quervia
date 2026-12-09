@@ -83,6 +83,31 @@ class GuidanceLayoutTest {
         assertTrue(fit.tight)
     }
 
+    @Test fun theOpenCourseScrollsWithTheHeadWhereItsTopAndARowDoNotFit() {
+        // Rows get 1000 - 300 - 200 = 500 px: a top of 440 and a row of 50 fit, one of 460 does not.
+        val fits = measured().apply {
+            timelineOpen = true
+            sheetTop = 440
+        }
+        assertFalse(space.fit(fits, ride = false, hasMessage = false).tight)
+        val cut = measured().apply {
+            timelineOpen = true
+            sheetTop = 460
+        }
+        assertTrue(space.fit(cut, ride = false, hasMessage = false).tight)
+        assertTrue("also with a message, which gives way to the course", space.fit(cut, ride = false, hasMessage = true).tight)
+        assertFalse(
+            "closed, the course's top does not count",
+            space.fit(
+                measured().apply {
+                    sheetTop = 460
+                },
+                ride = false,
+                hasMessage = false
+            ).tight
+        )
+    }
+
     @Test fun aColumnSettlesOnTheUprightHeadOnceAndKeepsIt() {
         val layout = measured()
         val short = ColumnSpace(total = 580, least = 50f, hairline = 1).fit(measured(), ride = false, hasMessage = false)

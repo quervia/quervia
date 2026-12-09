@@ -29,6 +29,7 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.guidance.Announcement
 import de.quervia.app.guidance.Guidance
 import de.quervia.app.guidance.Haptic
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
@@ -78,15 +79,19 @@ class TransitGuidanceFlowTest {
 
     // DIAG70: temporary, dumps screen and semantics at a failure; never merged.
     private fun diag70(e: Throwable) {
+        val dir = java.io.File("/sdcard/Download/diag70")
+        val name = testName.methodName + "-" + shell("settings get system font_scale") + "-" + shell("settings get system user_rotation")
         runCatching {
-            val dir = java.io.File(application.getExternalFilesDir(null), "diag70").apply { mkdirs() }
-            val name = testName.methodName + "-" + shell("settings get system font_scale")
-            val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-            java.io.File(dir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             val roots = compose.onAllNodes(androidx.compose.ui.test.isRoot(), useUnmergedTree = true)
             val tree = (0 until roots.fetchSemanticsNodes().size).joinToString("\n\n") { roots[it].printToString(Int.MAX_VALUE) }
-            java.io.File(dir, "$name.txt").writeText(e.toString() + "\n\n" + tree)
-        }.onFailure { android.util.Log.e("DIAG70", "dump failed", it) }
+            android.util.Log.i("DIAG70", "tree $name")
+            tree.chunked(3000).forEach { android.util.Log.i("DIAG70", it) }
+        }.onFailure { android.util.Log.e("DIAG70", "tree failed", it) }
+        runCatching {
+            shell("mkdir -p ${dir.path}")
+            shell("screencap -p ${dir.path}/$name.png")
+        }.onFailure { android.util.Log.e("DIAG70", "screen failed", it) }
+        android.util.Log.i("DIAG70", "failed $name: $e")
     }
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
@@ -438,6 +443,12 @@ class TransitGuidanceFlowTest {
             }
     }
 
+    private fun fontScaleOf(scenario: ActivityScenario<MainActivity>): Float {
+        var scale = 1f
+        scenario.onActivity { scale = it.resources.configuration.fontScale }
+        return scale
+    }
+
     /** Across, the guidance stands as a column beside the map. */
     private fun across() = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().isNotEmpty()
 
@@ -527,7 +538,9 @@ class TransitGuidanceFlowTest {
                 val band = if (across()) "stopColumn" else "nextStops"
                 compose.onNodeWithTag("${band}Exit", useUnmergedTree = true).assertTextEquals("Ebertplatz")
                 cutShort("${band}Exit")?.let { fail("Ausstieg gekürzt: $it") }
+                // In the order they stand: the row holding the vehicle is drawn over its neighbours, which also moves it last among them.
                 val between = compose.onAllNodesWithTag("${band}Stop", useUnmergedTree = true).fetchSemanticsNodes()
+                    .sortedBy { if (across()) it.positionInRoot.y else it.positionInRoot.x }
                 assertEquals("Gottesweg", between.first().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString())
                 cutShort(between.first())?.let { fail("Nächster Halt gekürzt: $it") }
                 // The passed stop is either gone or whole, never "Zollstockgü…".
@@ -652,8 +665,13 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("offerWhere").assertTextContains("ab Zollstockgürtel, Gleis", substring = true)
             compose.onNodeWithTag("dismissReplan").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assertTextEquals("Andere")
-            // Until it is taken the arrival is the offered one, named as such.
-            compose.onNodeWithTag("navigationRemaining").assertTextContains("mit Linie 16 · statt 08:2", substring = true)
+            // Until it is taken the arrival is the offered one, named as such; across and at large fonts without what it replaces.
+            val remaining = compose.onNodeWithTag("navigationRemaining")
+            if (across() || fontScaleOf(scenario) >= LARGE_FONT) {
+                remaining.assertTextEquals("mit Linie 16")
+            } else {
+                remaining.assertTextContains("mit Linie 16 · statt 08:2", substring = true)
+            }
             // The boarding stop lies in view: no chip at the map's edge.
             compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
             assertEquals(

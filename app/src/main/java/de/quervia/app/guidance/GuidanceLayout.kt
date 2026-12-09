@@ -74,6 +74,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** The buttons of an offer or of nothing found, at the top of the foot, which always stay. */
     var buttons by mutableIntStateOf(0)
 
+    /** The top of the open course: its title and "Andere Verbindungen", which must stand whole above the course. */
+    var sheetTop by mutableIntStateOf(0)
+
     private var column by mutableStateOf<Any?>(null)
     private var uprightHeadFor by mutableStateOf<Any?>(null)
     private var compactMessageFor by mutableStateOf<Any?>(null)
@@ -129,7 +132,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
             band = band,
             rowsGiveWay = messageShown && fixed + (if (band) layout.band else 0) + firstRow > total,
             room = room,
-            tight = !hasMessage && room < least,
+            // The open course needs its top whole above it: where the rows leave less, it scrolls with the head as well.
+            tight = (!hasMessage && room < least) || (layout.timelineOpen && room < layout.sheetTop + least),
             short = room < least * 2,
             messageCut = layout.head + layout.foot + layout.message > total
         )
@@ -138,7 +142,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
 
 /**
  * How the column shares its height: whether the message stands below the head, whether the band stays in the foot, whether the
- * rows give way to the message, and the [room] left to them. [tight]: less than about a row, so the head scrolls with the rows.
+ * rows give way to the message, and the [room] left to them. [tight]: less than about a row, or the open course's top and a row,
+ * so the head scrolls with the rows.
  * [short]: less than about two rows, so the head first gives up its larger size. [messageCut]: the message is cut short.
  */
 internal data class ColumnFit(

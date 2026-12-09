@@ -1,0 +1,12 @@
+// CI only. Three device jobs start together and all resolve the same jars, so repo.maven.apache.org answers 429.
+// Google's mirror of Maven Central has no such limit.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def redirect = { repos ->
+  repos.withType(MavenArtifactRepository).configureEach { r ->
+    if (r.url.toString().startsWith('https://repo.maven.apache.org/maven2')) { r.url = mirror }
+  }
+}
+settingsEvaluated { s ->
+  redirect(s.pluginManagement.repositories)
+  redirect(s.dependencyResolutionManagement.repositories)
+}

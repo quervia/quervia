@@ -114,7 +114,7 @@ class MainActivity : ComponentActivity() {
     private var sharedRoute by mutableStateOf<SharedRoute?>(null)
 
     /** A navigation request from another app or the Assistant, handed to the planner like [sharedRoute]. */
-    private var request by mutableStateOf<NavigationRequest?>(null)
+    private var askedDestination by mutableStateOf<NavigationRequest?>(null)
 
     private fun receive(intent: Intent?) {
         if (intent == null) return
@@ -122,7 +122,7 @@ class MainActivity : ComponentActivity() {
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         when (intent.action) {
             Intent.ACTION_VIEW -> RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))?.let { sharedRoute = it }
-            CAR_NAVIGATE, PHONE_NAVIGATE -> navigationRequest(intent.dataString)?.let { request = it }
+            CAR_NAVIGATE, PHONE_NAVIGATE -> navigationRequest(intent.dataString)?.let { askedDestination = it }
         }
     }
 
@@ -188,10 +188,10 @@ class MainActivity : ComponentActivity() {
                             sharedRoute = null
                         }
                     }
-                    LaunchedEffect(request) {
-                        request?.let {
+                    LaunchedEffect(askedDestination) {
+                        askedDestination?.let {
                             model.openRequest(it)
-                            request = null
+                            askedDestination = null
                         }
                     }
                     // After a route from a link, so the map frames that route instead of moving to the user.

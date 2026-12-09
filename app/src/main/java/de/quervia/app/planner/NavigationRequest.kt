@@ -7,20 +7,23 @@ import java.net.URLDecoder
 
 /**
  * What another app, or the driver's voice through the Assistant, asks Quervia to navigate to: a point, or a place to search
- * for, ranked near [Search.near] when the request names a position.
+ * for. [Search.near] is the position the request names; the car ranks results near it, the phone as it ranks typed searches.
  */
 internal sealed interface NavigationRequest {
     data class Point(val endpoint: Endpoint) : NavigationRequest
     data class Search(val query: String, val near: MapPoint? = null) : NavigationRequest
 }
 
-/** Android Auto's action for navigation requests; the phone's own is [PHONE_NAVIGATE]. */
+/**
+ * The actions of navigation requests: Android Auto's, and the one the Assistant sends on other devices
+ * (developer.android.com/develop/devices/assistant/intents-assistant-nav-app; not an `Intent` constant).
+ */
 internal const val CAR_NAVIGATE = "androidx.car.app.action.NAVIGATE"
 internal const val PHONE_NAVIGATE = "android.intent.action.NAVIGATE"
 
 /**
  * Reads a navigation request (Android's geo URI, as the Assistant sends it): `geo:lat,lon`, `geo:0,0?q=lat,lon(Name)`,
- * `geo:0,0?q=Adresse` or `geo:lat,lon?q=Adresse`, the last searched near lat,lon. Further parameters (`mode`, `intent`,
+ * `geo:0,0?q=Adresse` or `geo:lat,lon?q=Adresse`, the last searched near lat,lon (in the car). Further parameters (`mode`, `intent`,
  * `avoid`, `entry`) change nothing: Quervia shows the car route to one destination. Anything else is not a destination.
  */
 internal fun navigationRequest(uri: String?): NavigationRequest? {
@@ -30,15 +33,15 @@ internal fun navigationRequest(uri: String?): NavigationRequest? {
         ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
     return when (query) {
         null -> position?.let { NavigationRequest.Point(Endpoint(it)) }
-        else -> point(query.substringBefore('(').trim())
-            ?.let {
-                NavigationRequest.Point(
-                    Endpoint(it, Regex("""\((.*)\)\s*$""").find(query)?.groupValues?.get(1)?.trim()?.ifEmpty { null })
-                )
-            }
+        else -> point(query.substringBefore('(').trim())?.let { NavigationRequest.Point(Endpoint(it, label(query))) }
             ?: NavigationRequest.Search(query, position)
     }
 }
+
+/** The name in `lat,lon(Name)`. */
+private fun label(query: String): String? = LABEL.find(query)?.groupValues?.get(1)?.trim()?.ifEmpty { null }
+
+private val LABEL = Regex("""\((.*)\)\s*$""")
 
 private fun point(text: String): MapPoint? {
     val parts = text.split(',').map { it.trim().toDoubleOrNull() }

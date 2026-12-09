@@ -26,8 +26,9 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="quervia.de" android:path="/route"/>
             </intent-filter>
-            <!-- Navigation requests ("Navigiere zu …") as geo: addresses. The Assistant finds a navigation app for Android Auto
-                 by this activity filter; in the car the request then reaches QuerviaCarSession, on the phone this activity. -->
+            <!-- Navigation requests ("Navigiere zu …") as geo: addresses. For Android Auto the filter belongs on this activity
+                 (developer.android.com/training/cars/apps/navigation, "Support navigation intents"); in the car the request
+                 then reaches QuerviaCarSession, on the phone this activity. -->
             <intent-filter>
                 <action android:name="androidx.car.app.action.NAVIGATE"/>
                 <action android:name="android.intent.action.NAVIGATE"/>

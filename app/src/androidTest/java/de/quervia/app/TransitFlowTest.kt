@@ -688,6 +688,16 @@ class TransitFlowTest {
             // Where the rides are boarded and left white dots ringed in their line colours, the transfer a capsule.
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
             assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
+            // Zoomed in to the streets the transfer's two stops, about 180 m apart, are two dots and no bar; back out, one capsule.
+            val tripMap = compose.loadedMap(scenario)
+            val overview = AtomicReference<org.maplibre.android.camera.CameraPosition>()
+            scenario.onActivity {
+                overview.set(tripMap.cameraPosition)
+                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.5))
+            }
+            compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
+            scenario.onActivity { tripMap.moveCamera(CameraUpdateFactory.newCameraPosition(overview.get())) }
+            compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
 
             // Back in the list the mark has not moved, and the map draws the marked connection again.
             compose.onNodeWithTag("closeConnection").performClick()
@@ -741,6 +751,22 @@ class TransitFlowTest {
             val names = shown.style!!.getLayer(de.quervia.app.map.ROUTE_LABELS) as org.maplibre.android.style.layers.SymbolLayer
             assertTrue("Seiten der Haltestellennamen: ${names.textVariableAnchorOffset}", names.textVariableAnchorOffset.isExpression)
         }
+        // The route's stop names stand whole on the map, none under the card: beside it, or left out.
+        val card = RectF(inset.left - mapBounds.left, inset.top - mapBounds.top, inset.right - mapBounds.left, inset.bottom - mapBounds.top)
+        val whole = RectF(0f, 0f, mapBounds.width, mapBounds.height)
+        val names = AtomicReference<Pair<List<String?>, List<String?>>>()
+        val clear = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity {
+                    names.set(
+                        shown.queryRenderedFeatures(whole, de.quervia.app.map.ROUTE_LABELS).map { it.getStringProperty("text") } to
+                            shown.queryRenderedFeatures(card, de.quervia.app.map.ROUTE_LABELS).map { it.getStringProperty("text") }
+                    )
+                }
+                names.get().first.isNotEmpty() && names.get().second.isEmpty()
+            }
+        }
+        assertTrue("Haltestellennamen auf der Karte ${names.get().first}, unter dem Ausschnitt ${names.get().second}", clear.isSuccess)
         // The card's own map shows where the trip begins.
         val region = java.util.concurrent.atomic.AtomicReference<org.maplibre.android.geometry.LatLngBounds?>()
         compose.waitUntil(5_000) {

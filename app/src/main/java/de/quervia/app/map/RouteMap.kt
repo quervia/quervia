@@ -23,6 +23,7 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.label
 import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.planner.MapRoute
+import de.quervia.app.planner.MapStop
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.planner.Vehicle
@@ -130,6 +131,7 @@ internal fun RouteMap(
     var shownPlace by rememberSaveable(key = "$saveKey.shownPlace") { mutableStateOf<String?>(null) }
     val density = LocalDensity.current.density
     val colors = Quervia.colors
+    val latestColors by rememberUpdatedState(colors)
     val accent = colors.accent.toArgb().cssHex()
     val casing = colors.surface.toArgb().cssHex()
     val themedStyle = remember(styleJson, colors.dark) { if (colors.dark) darkMapStyle(styleJson) else styleJson }
@@ -153,8 +155,24 @@ internal fun RouteMap(
     // The free part of the map once the controls around it have been measured; the whole map if they never are.
     suspend fun freeMap(): MapCover? = withTimeoutOrNull(2_000) { snapshotFlow { latestCover }.filterNotNull().first() }
     var readyStyle by remember { mutableStateOf<Style?>(null) }
-    // Which way the stop names lean as last set, so a camera at rest sets them only when that changes.
-    val leaned = remember { mutableListOf<Boolean>() }
+    // Where the route's stop names may stand: the free map under the cover, unless the caller names its own room for them.
+    val nameCover = LocalNameCover.current ?: NameCover(cover)
+    val latestNameCover by rememberUpdatedState(nameCover)
+    // Only the stops' names grow with the device's font size, up to 1.3 like the rest of the map's text would crowd it.
+    val stopText = STOP_TEXT_SP * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
+    val latestStopText by rememberUpdatedState(stopText)
+    val routeNames = remember { RouteNames() }
+    fun fitLabels(style: Style, loaded: MapLibreMap) =
+        routeNames.fit(style, loaded, latestState.mapRoute, latestNameCover.room(view.width, view.height), latestStopText * density)
+    // Which transfers were drawn as capsules at the zoom last drawn at, so a camera at rest redraws the stops only when that changes.
+    val capsules = remember { arrayOfNulls<List<Boolean>>(1) }
+    fun stopsAtZoom(style: Style, zoom: Double, colors: Palette) {
+        val stops = latestState.mapStops
+        val drawn = stops.map { drawnAsCapsule(it, zoom) }
+        if (drawn == capsules[0]) return
+        capsules[0] = drawn
+        updateStops(style, stops, colors, zoom)
+    }
     fun saveCamera(loaded: MapLibreMap) {
         val position = loaded.cameraPosition
         // Framing leaves a padding in the camera, so its target is the middle of the free area, not of the view.
@@ -203,7 +221,10 @@ internal fun RouteMap(
                         .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
                     startCamera = loaded.cameraPosition
                     loaded.addOnCameraIdleListener {
-                        readyStyle?.let { leanToMiddle(it, loaded, latestState.mapRoute, view.width, leaned) }
+                        readyStyle?.let {
+                            fitLabels(it, loaded)
+                            stopsAtZoom(it, loaded.cameraPosition.zoom, latestColors)
+                        }
                         saveCamera(loaded)
                         loaded.cameraPosition.target?.let { latestOnCenter(MapPoint(it.latitude, it.longitude)) }
                     }
@@ -273,8 +294,6 @@ internal fun RouteMap(
     val latestWalkCenter by rememberUpdatedState(walkCenter)
     val latestStartMap by rememberUpdatedState(startMap)
     val latestMasts by rememberUpdatedState(masts)
-    // Only the stops' names grow with the device's font size, up to 1.3 like the rest of the map's text would crowd it.
-    val stopText = STOP_TEXT_SP * LocalDensity.current.fontScale.coerceIn(1f, 1.3f)
     val stopLook = StopLook(stopText, state.placeView?.takeIf { it.isStop }?.place?.point)
     val latestStopLook by rememberUpdatedState(stopLook)
     LaunchedEffect(readyStyle, walkCenter, startMap, masts, stopLook) {
@@ -318,8 +337,8 @@ internal fun RouteMap(
             val names = style.layers.firstOrNull { it is SymbolLayer }?.id
             fun underNames(layer: Layer) = if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
             addRouteLayers(style, colors, resources.displayMetrics.densityDpi, ::underNames)
-            // A transfer: a white capsule edged in ink from where one ride is left to where the next is boarded, the walk
-            // between them dotted inside it; at one and the same stop a ring of the capsule's size.
+            // A transfer whose two stops read as one place: a white capsule edged in ink from where one ride is left to where the
+            // next is boarded, the walk between them dotted inside it; at one and the same stop a ring of the capsule's size.
             style.addSource(GeoJsonSource(TRANSFERS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
             val capsule = Expression.eq(Expression.geometryType(), Expression.literal("LineString"))
             underNames(
@@ -415,6 +434,10 @@ internal fun RouteMap(
             // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             updateMap(style, latestState, latestState.mapRoute, colors, context)
+            capsules[0] = null
+            stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
+            routeNames.reset()
+            map?.let { fitLabels(style, it) }
             updatePlace(style, latestState.placeView)
             showStops(style, latestWalkCenter, latestStartMap, latestMasts, latestStopLook)
             readyStyle = style
@@ -567,8 +590,15 @@ internal fun RouteMap(
     LaunchedEffect(readyStyle, state.start, state.destination, route) {
         val style = readyStyle ?: return@LaunchedEffect
         updateMap(style, state, route, colors, context)
-        leaned.clear()
-        map?.let { leanToMiddle(style, it, route, view.width, leaned) }
+        capsules[0] = null
+        stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
+        routeNames.reset()
+        map?.let { fitLabels(style, it) }
+    }
+    // A card put over the map, a new free map or another font size: the names fit anew.
+    LaunchedEffect(readyStyle, map, nameCover, stopText) {
+        val style = readyStyle ?: return@LaunchedEffect
+        map?.let { fitLabels(style, it) }
     }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
@@ -660,19 +690,6 @@ private const val RIDE_EDGE_DP = 48f
 
 /** As long as the camera takes to follow the rider on foot. */
 private const val RIDE_MOVE_MS = 900
-
-/**
- * The stop names of [route] set again where the map now stands, each leaning towards the middle of the view of [width] pixels,
- * so none runs off its edge; only where that differs from what [leaned] holds, which it then holds.
- */
-private fun leanToMiddle(style: Style, map: MapLibreMap, route: MapRoute, width: Int, leaned: MutableList<Boolean>) {
-    if (width <= 0) return
-    val leans = route.labels.map { map.projection.toScreenLocation(it.at.latLng()).x > width / 2f }
-    if (leans == leaned) return
-    leaned.clear()
-    leaned += leans
-    setLabels(style, route, leans)
-}
 
 /**
  * Where the following camera puts the rider between the overlays: the middle of the padded view, which starts this share of the
@@ -910,11 +927,26 @@ private val PlaceView.isStop get() = board != null
 
 private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors: Palette, context: Context) {
     updateRoute(style, route, colors, context)
-    val stops = state.mapStops
+    val points =
+        listOfNotNull(state.start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
+    style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(
+        FeatureCollection.fromFeatures(
+            points.map { (kind, point) ->
+                Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude)).also { it.addStringProperty("kind", kind.key) }
+            }.toTypedArray()
+        )
+    )
+}
+
+/**
+ * The connection's stops at [zoom]: the dots where rides are boarded and left, and the transfers whose two stops read as one place
+ * as capsules; a transfer farther apart is the two stops' own dots.
+ */
+private fun updateStops(style: Style, stops: List<MapStop>, colors: Palette, zoom: Double) {
     // Each stop carries its number, so that a stop cut in pieces by the tiles is still one stop.
     style.getSourceAs<GeoJsonSource>(RIDE_STOPS)?.setGeoJson(
         FeatureCollection.fromFeatures(
-            stops.filter { it.transfer == null && it.line != null }.mapIndexed { n, stop ->
+            dotStops(stops, zoom).mapIndexed { n, stop ->
                 Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
                     feature.addNumberProperty("n", n)
                     feature.addBooleanProperty("passed", stop.passed)
@@ -931,8 +963,8 @@ private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors
     )
     style.getSourceAs<GeoJsonSource>(TRANSFERS)?.setGeoJson(
         FeatureCollection.fromFeatures(
-            stops.filter { it.transfer != null }.mapIndexed { n, stop ->
-                val to = stop.transfer!!
+            capsuleStops(stops, zoom).mapIndexed { n, stop ->
+                val to = stop.transfer!!.point
                 val from = Point.fromLngLat(stop.point.longitude, stop.point.latitude)
                 // A line of no length draws nothing; the same stop is a ring instead.
                 (
@@ -942,15 +974,6 @@ private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors
                         Feature.fromGeometry(LineString.fromLngLats(listOf(from, Point.fromLngLat(to.longitude, to.latitude))))
                     }
                     ).also { it.addNumberProperty("n", n) }
-            }.toTypedArray()
-        )
-    )
-    val points =
-        listOfNotNull(state.start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
-    style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(
-        FeatureCollection.fromFeatures(
-            points.map { (kind, point) ->
-                Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude)).also { it.addStringProperty("kind", kind.key) }
             }.toTypedArray()
         )
     )

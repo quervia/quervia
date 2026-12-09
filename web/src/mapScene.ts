@@ -17,6 +17,7 @@ export type SceneMap = Pick<
   | "fitBounds"
   | "resize"
   | "getContainer"
+  | "getZoom"
 >;
 
 /** The page's colours from theme.css, read when the layers are made (light or dark). */
@@ -73,6 +74,8 @@ export class MapScene {
     private readonly colours: () => SceneColours,
   ) {
     map.on("style.load", () => this.#build());
+    // A transfer is a capsule only while its stops read as one place, which the zoom decides.
+    map.on("zoomend", () => this.#draw());
   }
 
   /** Shows [scene]; it stays across style changes. */
@@ -112,7 +115,7 @@ export class MapScene {
   }
 
   #draw() {
-    const data = sceneSources(this.#scene);
+    const data = sceneSources(this.#scene, this.map.getZoom());
     for (const id of SOURCES) (this.map.getSource(id) as GeoJSONSource | undefined)?.setData(data[id]);
   }
 
@@ -171,7 +174,8 @@ export class MapScene {
         },
         names,
       );
-      // A transfer as the app draws it: a white capsule with an ink edge around the stop of arrival and the one of departure.
+      // A transfer as the app draws it: a white capsule with an ink edge around the stop of arrival and the one of departure,
+      // while both read as one place.
       map.addLayer(
         { id: "transfer-edge", type: "line", source: "transfers", layout: line, paint: { "line-color": ink, "line-width": 18 } },
         names,

@@ -743,13 +743,16 @@ class TransitFlowTest {
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
             assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
             // Zoomed in to the streets the transfer's two stops, about 180 m apart, are two dots and no bar; back out, one capsule.
+            // Zoom 16 keeps both on the free map also in landscape, where it is lowest.
             val tripMap = compose.loadedMap(scenario)
             val overview = AtomicReference<org.maplibre.android.camera.CameraPosition>()
             scenario.onActivity {
                 overview.set(tripMap.cameraPosition)
-                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.5))
+                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.0))
             }
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
+            // Close to the streets there is room: the transfer's names are drawn, still whole and clear of the card and its line.
+            assertRouteNamesWhole(scenario, tripMap, compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot, atLeastOne = true)
             scenario.onActivity { tripMap.moveCamera(CameraUpdateFactory.newCameraPosition(overview.get())) }
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
 
@@ -805,7 +808,7 @@ class TransitFlowTest {
             val names = shown.style!!.getLayer(de.quervia.app.map.ROUTE_LABELS) as org.maplibre.android.style.layers.SymbolLayer
             assertTrue("Seiten der Haltestellennamen: ${names.textVariableAnchorOffset}", names.textVariableAnchorOffset.isExpression)
         }
-        assertRouteNamesWhole(scenario, shown, mapBounds, inset)
+        assertRouteNamesWhole(scenario, shown, mapBounds)
         // The card's own map shows where the trip begins.
         val region = java.util.concurrent.atomic.AtomicReference<org.maplibre.android.geometry.LatLngBounds?>()
         compose.waitUntil(5_000) {
@@ -817,22 +820,27 @@ class TransitFlowTest {
     }
 
     /**
-     * The route's stop names stand whole on the map, none under the [inset] card: beside it, or left out. MapLibre does not report
-     * names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is worked out from the side it was
-     * given first and its size, as the map measures it.
+     * The route's stop names stand whole on the map, none under the inset's card or across its hairline: beside them, or left
+     * out. MapLibre does not report names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is
+     * worked out from the side it was given first and its size, as the map measures it.
      */
     private fun assertRouteNamesWhole(
         scenario: ActivityScenario<MainActivity>,
         shown: org.maplibre.android.maps.MapLibreMap,
         mapBounds: Rect,
-        inset: Rect
+        atLeastOne: Boolean = false
     ) {
-        val card = Rect(
-            inset.left - mapBounds.left,
-            inset.top - mapBounds.top,
-            inset.right - mapBounds.left,
-            inset.bottom - mapBounds.top
-        )
+        // The card and the hairline from it to the area it shows, over the map; both are placed anew when the map rests.
+        fun card() = compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().singleOrNull()?.boundsInRoot
+            ?.translate(-mapBounds.topLeft)
+
+        fun pointer() = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetPointer))
+            .fetchSemanticsNodes().singleOrNull()?.let { node ->
+                val line = node.config[de.quervia.app.planner.InsetPointer]
+                val shift = node.boundsInRoot.topLeft - mapBounds.topLeft
+                de.quervia.app.map.Segment(line.from + shift, line.to + shift)
+            }
+        assertTrue("Hinweislinie des Ausschnitts fehlt", card() == null || pointer() != null)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val metrics = context.resources.displayMetrics
         val textPx = de.quervia.app.map.stopTextSize(context.resources.configuration.fontScale) * metrics.density
@@ -841,11 +849,15 @@ class TransitFlowTest {
         val astrayNames = AtomicReference<List<String>>()
         val placed = runCatching {
             compose.waitUntil(5_000) {
+                val pointer = pointer()
+                val card = card()
+                var count = 0
                 scenario.onActivity {
                     val features = shown.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(
                         de.quervia.app.map.ROUTE_LABELS
                     )!!
                         .querySourceFeatures(null)
+                    count = features.size
                     astrayNames.set(
                         features.mapNotNull { feature ->
                             val text = feature.getStringProperty("text").split("\n")
@@ -864,14 +876,14 @@ class TransitFlowTest {
                                 de.quervia.app.map.LABEL_OFFSET * textPx
                             ).box(side)
                             val whole = box.left >= 0f && box.top >= 0f && box.right <= mapBounds.width && box.bottom <= mapBounds.height
-                            text[0].takeIf { !whole || box.overlaps(card) }
+                            text[0].takeIf { !whole || card?.overlaps(box) == true || pointer?.crosses(box) == true }
                         }
                     )
                 }
-                astrayNames.get().isEmpty()
+                astrayNames.get().isEmpty() && (!atLeastOne || count > 0)
             }
         }
-        assertTrue("Haltestellennamen angeschnitten oder unter dem Ausschnitt: ${astrayNames.get()}", placed.isSuccess)
+        assertTrue("Haltestellennamen fehlen, angeschnitten oder unter dem Ausschnitt: ${astrayNames.get()}", placed.isSuccess)
     }
 
     private fun fixedMapIn(view: android.view.View): org.maplibre.android.maps.MapView? =

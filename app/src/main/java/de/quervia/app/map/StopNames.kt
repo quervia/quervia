@@ -64,8 +64,33 @@ internal class PlacedName(val at: Offset, val size: Size, val offset: Float) {
     }
 }
 
-/** Where the route's names may stand on the screen: whole on the [free] map, never over [keepClear], such as a card on it. */
-internal class NameRoom(val free: Rect, val keepClear: Rect? = null)
+/** A straight line on the screen, such as the hairline from the inset's card to the area it shows. */
+internal data class Segment(val from: Offset, val to: Offset) {
+    /** Whether the line runs through [box] or touches it: clipped to the box, some of it is left. */
+    fun crosses(box: Rect): Boolean {
+        var enter = 0f
+        var leave = 1f
+        val dx = to.x - from.x
+        val dy = to.y - from.y
+        // Each edge of the box as the line's way across it (p) and how far inside it starts (q).
+        val edges = listOf(-dx to from.x - box.left, dx to box.right - from.x, -dy to from.y - box.top, dy to box.bottom - from.y)
+        for ((p, q) in edges) {
+            if (p == 0f) {
+                if (q < 0f) return false
+            } else {
+                val t = q / p
+                if (p < 0f) enter = maxOf(enter, t) else leave = minOf(leave, t)
+            }
+        }
+        return enter <= leave
+    }
+}
+
+/**
+ * Where the route's names may stand on the screen: whole on the [free] map, never over [keepClear], such as a card on it, nor
+ * across one of the [lines] drawn over the map.
+ */
+internal class NameRoom(val free: Rect, val keepClear: Rect? = null, val lines: List<Segment> = emptyList())
 
 /**
  * Of the sides in [order], those on which [name] lies whole in the [room]; none where it fits nowhere, and the name is then left
@@ -78,7 +103,8 @@ internal fun fittingSides(name: PlacedName, order: List<LabelSide>, room: NameRo
         box.top >= free.top &&
         box.right <= free.right &&
         box.bottom <= free.bottom &&
-        room.keepClear?.overlaps(box) != true
+        room.keepClear?.overlaps(box) != true &&
+        room.lines.none { it.crosses(box) }
 }
 
 /**
@@ -150,15 +176,16 @@ internal fun MapRoute.labelSides(place: (StopLabel) -> PlacedName, room: NameRoo
 
 /**
  * The map's room for the route's stop names: the free map under [cover], and a card over it such as the trip's inset to
- * [keepClear] of. Passed this way, so that [RouteMap]'s signature stays as it is.
+ * [keepClear] of, with the [lines] drawn from it. Passed this way, so that [RouteMap]'s signature stays as it is.
  */
 @Immutable
-internal data class NameCover(val cover: MapCover?, val keepClear: Rect? = null) {
+internal data class NameCover(val cover: MapCover?, val keepClear: Rect? = null, val lines: List<Segment> = emptyList()) {
     /** The room on a map view of [width] x [height] pixels; none before it is laid out. */
     fun room(width: Int, height: Int): NameRoom? = if (width <= 0 || height <= 0) {
         null
     } else {
-        NameRoom(Rect(cover?.left ?: 0f, cover?.top ?: 0f, width - (cover?.right ?: 0f), height - (cover?.bottom ?: 0f)), keepClear)
+        val free = Rect(cover?.left ?: 0f, cover?.top ?: 0f, width - (cover?.right ?: 0f), height - (cover?.bottom ?: 0f))
+        NameRoom(free, keepClear, lines)
     }
 }
 

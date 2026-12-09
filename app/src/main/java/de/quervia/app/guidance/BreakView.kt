@@ -29,18 +29,16 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
         offerView(
             followed,
             base,
-            now,
+            OfferRider(now, walkLeft(navigation, replaced), riding),
             search.options.map { choice(it, replaced.arrival) },
-            keepOld = false,
-            walkNow = walkNow(navigation, replaced),
-            riding = riding
+            keepOld = false
         )
     } else {
         search.options.firstOrNull()?.takeIf { !search.switched }?.let { option ->
             val arrival = navigation.transit?.arrival
             val broken = navigation.transit?.problem?.let { followed.legs.getOrNull(it.leg) }
             val base = OfferBase(followed.rides.mapNotNull { it.trip }.toSet(), arrival, broken?.departure, cancelled = false)
-            offerView(option, base, now, search.options.drop(1).map { choice(it, arrival) }, keepOld = true, riding = riding)
+            offerView(option, base, OfferRider(now, riding = riding), search.options.drop(1).map { choice(it, arrival) }, keepOld = true)
         }
     }
 }
@@ -49,12 +47,12 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
  * The rest of the walk under way to the offered ride, as the guidance on foot knows it: one walk has one time on screen.
  * Null where the rider is not on foot to that ride.
  */
-private fun walkNow(navigation: Navigation, replaced: Replaced): Long? {
-    val connection = navigation.connection ?: return null
-    val stage = navigation.transit?.stage as? TransitStage.Walk ?: return null
-    val first = connection.firstNewRide(replaced.trips) ?: return null
+private fun walkLeft(navigation: Navigation, replaced: Replaced): Long? {
+    val connection = navigation.connection
+    val stage = navigation.transit?.stage as? TransitStage.Walk
+    if (connection == null || stage == null) return null
     val next = (stage.leg until connection.legs.size).firstOrNull { !connection.legs[it].onStreet }
-    return stage.progress?.remainingSeconds?.roundToLong()?.takeIf { next == first }
+    return stage.progress?.remainingSeconds?.roundToLong()?.takeIf { next != null && next == connection.firstNewRide(replaced.trips) }
 }
 
 /** The connection the offer arrives with and the time it replaces. */

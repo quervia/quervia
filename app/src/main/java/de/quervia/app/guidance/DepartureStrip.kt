@@ -93,18 +93,21 @@ internal fun holdNotice(connection: TransitConnection, times: List<LegTimes>, ri
     val walk = (ride + 1 until next).sumOf { Duration.between(legs[it].departure, legs[it].arrival).seconds }
     val planned = departure.departure.minusSeconds(departure.departureDelay ?: 0)
     val between = Duration.between(arrival.arrival, departure.departure).seconds
-    val left = between - walk
     val touched = tightTransfer(Duration.between(arrival.arrival, planned).seconds, walk)
-    if (!touched || left < 0) return null
-    val line = legs[next].lineLabel
-    val later = "$line fährt selbst später: ${clock(departure.departure)} statt ${clock(planned)}."
+    return heldBy(legs[next], between, walk, departure.departure, planned).takeIf { touched && between >= walk }
+}
+
+/** The notice for a transfer to [next], held with [between] seconds for [walk] seconds on foot: it leaves at [departs], not [planned]. */
+private fun heldBy(next: TransitLeg, between: Long, walk: Long, departs: Instant, planned: Instant): HoldNotice {
+    val line = next.lineLabel
+    val later = "$line fährt selbst später: ${clock(departs)} statt ${clock(planned)}."
     val tight = tightTransfer(between, walk)
     val why = when {
         // In the words of the chosen trip's "Umstieg knapp".
         tight && walk > 0 -> "${minutes(between)} für ${minutes(walk)} Fußweg."
         tight -> "${minutes(between)} zum Umsteigen."
-        else -> "${if (legs[next].from?.platform != null) "Am Gleis" else "An der Haltestelle"} bleiben dir " +
-            "${left / SECONDS_PER_MINUTE}${NBSP}Min."
+        else -> "${if (next.from?.platform != null) "Am Gleis" else "An der Haltestelle"} bleiben dir " +
+            "${(between - walk) / SECONDS_PER_MINUTE}${NBSP}Min."
     }
     return HoldNotice(line, "$later $why", tight)
 }

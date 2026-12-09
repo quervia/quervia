@@ -243,19 +243,12 @@ internal class TransitGuide private constructor(val connection: TransitConnectio
      * known about it: its live state and the rider's way along its line. Null once the rider is past that ride.
      */
     fun continueWith(ride: Int, fresh: TransitConnection): TransitGuide? {
-        if (index != ride || legs[ride].onStreet) return null
-        val leg = legs[ride]
+        val leg = legs[ride].takeIf { index == ride && !it.onStreet } ?: return null
         // A new connection that stays in this very vehicle goes on with it as one ride, not as the same trip boarded twice.
-        val same = fresh.legs.firstOrNull()?.takeIf { !it.onStreet && it.trip != null && it.trip == leg.trip }
-        if (same != null) {
-            val merged = leg.through(same)
-            return TransitGuide(
-                TransitConnection(leg.departure, fresh.arrival, listOf(merged) + fresh.legs.drop(1), fresh.live),
-                tracks[ride]?.extendedTo(merged),
-                live[ride]
-            )
-        }
-        return TransitGuide(TransitConnection(leg.departure, fresh.arrival, listOf(leg) + fresh.legs, fresh.live), tracks[ride], live[ride])
+        val merged = fresh.legs.firstOrNull()?.takeIf { !it.onStreet && it.trip != null && it.trip == leg.trip }?.let(leg::through)
+        val rest = if (merged != null) listOf(merged) + fresh.legs.drop(1) else listOf(leg) + fresh.legs
+        val track = tracks[ride]?.let { if (merged != null) RideTrack(merged, it) else it }
+        return TransitGuide(TransitConnection(leg.departure, fresh.arrival, rest, fresh.live), track, live[ride])
     }
 
     private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean {

@@ -201,3 +201,19 @@ private fun GoneTransferRow(stage: TransitStage.Ride, next: TransitLeg, departur
         )
     }
 }
+
+/**
+ * The notice on a delayed transfer that still holds, for the stage the rows show it at: the ride walked to, waited for or sat
+ * in. None for a ride gone for sure, an offered one, or while cycling or fetching a rental bicycle, as in [TransitStageRow].
+ */
+internal fun stageHoldNotice(connection: TransitConnection, transit: TransitProgress, offered: Int?): HoldNotice? {
+    val gone = transit.goneRide()
+    val leg = when (val stage = transit.stage) {
+        is TransitStage.Walk -> (stage.leg until connection.legs.size).firstOrNull { !connection.legs[it].onStreet }
+            ?.takeIf { stage.progress?.arrived != true && stage.ride != null && !stage.cycling && stage.pickUp == null && it != offered }
+        is TransitStage.Wait -> stage.leg.takeIf { it != offered }
+        is TransitStage.Ride -> stage.leg
+        TransitStage.Arrived -> null
+    }
+    return leg?.takeIf { it != gone }?.let { holdNotice(connection, transit.times, it) }
+}

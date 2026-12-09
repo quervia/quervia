@@ -611,14 +611,10 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
             compose.onNodeWithTag("headerMore").performClick()
             compose.onNodeWithTag("headerMore").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
-            compose.onNodeWithTag("destinationPlace").assertIsDisplayed().assertTextEquals("Ort ansehen")
-            compose.onNodeWithTag("toggleFavorite").assertIsDisplayed()
-            try {
-                compose.onNodeWithTag("regionalOnly").assertIsDisplayed()
-            } catch (e: Throwable) {
-                throw AssertionError("DIAG121 " + compose.diag121(), e)
-            }
-            compose.onNodeWithTag("regionalOnly").assertIsDisplayed().assertTextEquals("Nur Nahverkehr").assertIsOff()
+            // Where the room below the header is short (across at 1.3), the menu scrolls.
+            compose.onNodeWithTag("destinationPlace").performScrollTo().assertIsDisplayed().assertTextEquals("Ort ansehen")
+            compose.onNodeWithTag("toggleFavorite").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("regionalOnly").performScrollTo().assertIsDisplayed().assertTextEquals("Nur Nahverkehr").assertIsOff()
             Espresso.pressBack()
             compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
         } else {

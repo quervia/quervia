@@ -215,7 +215,11 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
                         Quervia.colors.surface
                     ).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")
                 ) {
-                    Column(Modifier.onSizeChanged { layout.message = it.height }) { GuidanceMessageBlock(guidance, compact) }
+                    Column(Modifier.onSizeChanged { layout.message = it.height }) {
+                        GuidanceMessageBlock(guidance, compact)
+                        // Where the rows give way to the message, a transfer that still holds stays in sight with it.
+                        if (fit.rowsGiveWay) HeldTransfer(guidance)
+                    }
                 }
             }
         },
@@ -236,6 +240,16 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         },
         foot = { FootBar(guidance, fit.band) }
     )
+}
+
+/** "Anschluss … bleibt erreichbar" or "… wird knapp" for the stage of the connection guided along, where a delay touches it. */
+@Composable
+private fun HeldTransfer(guidance: GuidanceScreen) {
+    val navigation = guidance.navigation
+    val connection = navigation.connection ?: return
+    val transit = navigation.transit ?: return
+    val offered = navigation.replan?.takeIf { it.pending }?.replaced?.let { connection.firstNewRide(it.trips) }
+    stageHoldNotice(connection, transit, offered)?.let { HoldRow(it) }
 }
 
 /** The rows of the column, or the course in their place while it is open. */

@@ -30,24 +30,23 @@ import org.junit.runners.model.Statement
  */
 class LayoutGuard : TestRule {
     private val findings = mutableListOf<String>()
-    private val acrossWhenResumed = java.util.WeakHashMap<Activity, Boolean>()
+    private val createdAcross = java.util.WeakHashMap<Activity, Boolean>()
     private val onPause = ActivityLifecycleCallback { activity, stage ->
         when (stage) {
-            // Posted, so the window has its size by then.
-            Stage.RESUMED -> activity.window.decorView.run { post { if (width > 0) acrossWhenResumed[activity] = width > height } }
+            Stage.CREATED -> createdAcross[activity] = activity.resources.configuration.isLandscape()
             Stage.PAUSED -> if (!turnedAway(activity)) synchronized(findings) { findings += layoutFaults(activity) }
             else -> Unit
         }
     }
 
     /**
-     * Whether [activity] pauses to be recreated or closed after the display has already turned, for instance back to the upright
-     * launcher: its window has the new shape while its layout is still the one for its old configuration, which it never redoes.
-     * That screen is never shown.
+     * Whether [activity] pauses to be recreated or closed in a window that has already turned, for instance back to the upright
+     * launcher: its layout is still the one for the configuration it was created with, which it never redoes. That screen is
+     * never shown.
      */
     private fun turnedAway(activity: Activity): Boolean {
         val decor = activity.window.decorView
-        val across = acrossWhenResumed[activity] ?: return false
+        val across = createdAcross[activity] ?: return false
         return (activity.isChangingConfigurations || activity.isFinishing) && across != decor.width > decor.height
     }
 
@@ -198,3 +197,5 @@ private fun describe(layout: TextLayoutResult) =
 
 /** A line may end after a space (but not a no-break space), a line break or a hyphen, dash or slash; elsewhere a word was broken. */
 private fun breaksAfter(char: Char) = (char.isWhitespace() && char != '\u00A0' && char != '\u202F') || char in "-/–\u00AD"
+
+private fun android.content.res.Configuration.isLandscape() = orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE

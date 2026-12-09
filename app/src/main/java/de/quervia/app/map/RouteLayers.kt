@@ -235,8 +235,7 @@ internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context
             }.toTypedArray()
         )
     )
-    val middle = route.middleLongitude()
-    setLabels(style, route, route.labels.map { it.at.longitude > middle })
+    setLabels(style, route, route.leaningWest())
 }
 
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */

@@ -55,7 +55,14 @@ internal data class Palette(
     val alarmOnBanner: Color,
     /** On the map, what the rider has travelled and rides that are done or cancelled. */
     val ridden: Color
-)
+) {
+    // A fixed colour on a control with an edge overrides Material's disabled colours, so one that cannot be pressed picks its own.
+    /** The edge of a control with an edge: faint while it cannot be pressed. */
+    fun edgeOf(enabled: Boolean): Color = if (enabled) control else line
+
+    /** The label of a control with an edge: in the edge's grey while it cannot be pressed. */
+    fun labelOf(enabled: Boolean): Color = if (enabled) text else control
+}
 
 private val Light = Palette(
     dark = false, ground = Color(0xffefefeb), surface = Color.White, text = Color(0xff111418), muted = Color(0xff5a6068),

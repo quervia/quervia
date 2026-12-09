@@ -190,12 +190,18 @@ internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onCl
         onClick = onClick,
         enabled = enabled,
         shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, colors.control),
-        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface),
+        border = BorderStroke(1.dp, colors.edgeOf(enabled)),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, disabledContainerColor = colors.surface),
         contentPadding = PaddingValues(horizontal = 14.dp),
         modifier = Modifier.height(40.dp).testTag(tag)
     ) {
-        Text(text, style = Quervia.type.bodySmall.inControl(), fontWeight = FontWeight.SemiBold, color = colors.text, maxLines = 1)
+        Text(
+            text,
+            style = Quervia.type.bodySmall.inControl(),
+            fontWeight = FontWeight.SemiBold,
+            color = colors.labelOf(enabled),
+            maxLines = 1
+        )
     }
 }
 

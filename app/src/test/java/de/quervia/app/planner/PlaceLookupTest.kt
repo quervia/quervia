@@ -4,6 +4,7 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.transit.Departure
+import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.StopDepartures
 import de.quervia.app.transit.StopLine
 import de.quervia.app.transit.StopRef
@@ -159,5 +160,96 @@ internal class PlaceLookupTest : PlannerTestBase() {
         advanceUntilIdle()
         assertNull(state.value.placeView)
         assertTrue(service.asked.size <= 1)
+    }
+
+    @Test fun `a hit's place view asks once for its nearest stop, which opens as a stop and returns to the place`() = runTest(dispatcher) {
+        val near = NearStop("Bonn Hbf", station.point, 120, listOf(line))
+        val asked = mutableListOf<String>()
+        val service = object : FakeService() {
+            override suspend fun place(name: String, point: MapPoint): Place {
+                asked += name
+                return building.copy(details = null, nearStop = near)
+            }
+        }
+        val state = MutableStateFlow(PlannerState(destination = building.endpoint()))
+        val search = PlaceSearch(state, { service }, this, {}) {}
+        val helper = PlaceLookup(state, { service }, this, search) { _, _ -> }
+        helper.chosen = building
+        helper.showDestinationPlace()
+        assertFalse("what the hit brought shows at once", state.value.placeView!!.loading)
+        advanceUntilIdle()
+        val shown = state.value.placeView!!.place
+        assertEquals(near, shown.nearStop)
+        assertEquals("the rest stays as the hit brought it", building.kind, shown.kind)
+        helper.close()
+        helper.showDestinationPlace()
+        advanceUntilIdle()
+        assertEquals("asked once", listOf(building.name), asked)
+        assertEquals(near, state.value.placeView!!.place.nearStop)
+
+        helper.showNearStop(near)
+        assertEquals("Bonn Hbf", state.value.placeView!!.place.name)
+        assertTrue(state.value.placeView!!.board != null)
+        helper.close()
+        assertEquals(building.name, state.value.placeView!!.place.name)
+    }
+
+    @Test fun `a tapped place is asked again for its nearest stop only when its search failed`() = runTest(dispatcher) {
+        var fails = true
+        val asked = mutableListOf<String>()
+        val service = object : FakeService() {
+            override suspend fun place(name: String, point: MapPoint): Place {
+                asked += name
+                if (fails) throw PlanningException("offline")
+                return building
+            }
+        }
+        val state = MutableStateFlow(PlannerState())
+        val search = PlaceSearch(state, { service }, this, {}) {}
+        val helper = PlaceLookup(state, { service }, this, search) { _, endpoint ->
+            state.value = state.value.copy(placeView = null, destination = endpoint)
+        }
+        // A stop stays one without an answer, so its planning still offers "Ort ansehen".
+        helper.showMapPlace(building.name, building.point, stop = true)
+        advanceUntilIdle()
+        helper.usePlace()
+        fails = false
+        helper.showDestinationPlace()
+        advanceUntilIdle()
+        assertEquals("the failed tap's place is asked again", listOf(building.name, building.name), asked)
+
+        helper.close()
+        helper.showMapPlace(building.name, building.point)
+        advanceUntilIdle()
+        helper.usePlace()
+        helper.showDestinationPlace()
+        advanceUntilIdle()
+        assertEquals("an answered tap is not asked again", 3, asked.size)
+    }
+
+    @Test fun `a failed quiet lookup is tried again on the next opening`() = runTest(dispatcher) {
+        val near = NearStop("Bonn Hbf", station.point, 120, listOf(line))
+        var fails = true
+        val asked = mutableListOf<String>()
+        val service = object : FakeService() {
+            override suspend fun place(name: String, point: MapPoint): Place {
+                asked += name
+                if (fails) throw PlanningException("offline")
+                return building.copy(nearStop = near)
+            }
+        }
+        val state = MutableStateFlow(PlannerState(destination = building.endpoint()))
+        val search = PlaceSearch(state, { service }, this, {}) {}
+        val helper = PlaceLookup(state, { service }, this, search) { _, _ -> }
+        helper.chosen = building
+        helper.showDestinationPlace()
+        advanceUntilIdle()
+        assertNull(state.value.placeView!!.place.nearStop)
+        helper.close()
+        fails = false
+        helper.showDestinationPlace()
+        advanceUntilIdle()
+        assertEquals(listOf(building.name, building.name), asked)
+        assertEquals(near, state.value.placeView!!.place.nearStop)
     }
 }

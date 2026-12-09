@@ -32,15 +32,8 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.planner.StopBoard
 import de.quervia.app.transit.Departure
-import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.LineState
-import de.quervia.app.transit.Pill
-import de.quervia.app.transit.StopLine
 import de.quervia.app.transit.clock
-import de.quervia.app.transit.modeColor
-import de.quervia.app.transit.pillLook
-import de.quervia.app.transit.pillSpoken
-import de.quervia.app.transit.readableOn
 import de.quervia.app.ui.Quervia
 import java.time.Duration
 import java.time.Instant
@@ -149,13 +142,6 @@ private fun DepartureRow(departure: Departure, now: Instant) {
             modifier = Modifier.testTag("departureIn")
         )
     }
-}
-
-@Composable
-private fun NeutralPill(line: StopLine, state: LineState) {
-    val background = line.color ?: modeColor(line.mode, line.service)
-    val colors = LineColors(background, line.textColor ?: readableOn(background))
-    Pill(line.label, pillLook(colors, state, Quervia.colors), pillSpoken(line.label, state))
 }
 
 /** "jetzt" in the last minute, "4 Min." up to 59, then the clock time. */

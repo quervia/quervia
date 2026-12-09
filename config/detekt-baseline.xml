@@ -44,7 +44,6 @@
     <ID>LongMethod:GatewayAnswersTest.kt$GatewayAnswersTest$@Test fun bikeAndRideAsksForTheBicycleAndCyclesToTheStopAsSent()</ID>
     <ID>LongMethod:GatewayAnswersTest.kt$GatewayAnswersTest$@Test fun rentalBicyclesAreAskedForAndTheirStationsAndLinkArriveAsSent()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
-    <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheHeaderShowsTheStartAndWhetherThePlaceIsOpenOnTwoLines()</ID>
     <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
     <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheMapStandsBesideTheColumnInFullHeightAndFramesTheRouteInItsOwnArea()</ID>
     <ID>LongMethod:NavigationFlowTest.kt$NavigationFlowTest$@Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns()</ID>
@@ -75,7 +74,6 @@
     <ID>LoopWithTooManyJumpStatements:TransitGuide.kt$TransitGuide$for</ID>
     <ID>MatchingDeclarationName:PoiSymbols.kt$PoiKind</ID>
     <ID>NestedBlockDepth:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
-    <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheHeaderShowsTheStartAndWhetherThePlaceIsOpenOnTwoLines()</ID>
     <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
     <ID>NestedBlockDepth:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
     <ID>NestedBlockDepth:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun acrossAtLargeFontsEachStopRowStandsWholeOrNotAtAll()</ID>

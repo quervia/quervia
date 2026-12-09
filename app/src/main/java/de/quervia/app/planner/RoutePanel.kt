@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,6 +43,7 @@ import de.quervia.app.place.ArrivalNote
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceStatus
 import de.quervia.app.place.PlaceStatusText
+import de.quervia.app.place.STATUS_ICON
 import de.quervia.app.place.placeStatus
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TravelMode
@@ -68,7 +70,6 @@ internal fun RouteHeader(
     toggleFavorite: () -> Unit,
     swap: () -> Unit,
     place: HeaderPlace? = null,
-    now: ZonedDateTime? = null,
     column: Boolean = false,
     regional: RegionalChoice? = null
 ) {
@@ -77,7 +78,7 @@ internal fun RouteHeader(
     val start = state.start ?: return
     // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
     val lines = if (!column && LocalDensity.current.fontScale > LARGE_TYPE) 2 else 1
-    val status = if (place != null && now != null) placeStatus(destination, now, place.arrival) else null
+    val status = place?.let { placeStatus(destination, it.arrival) }
     Surface(Modifier.fillMaxWidth().testTag("routeBar"), color = colors.surface, contentColor = colors.text) {
         Column {
             Row(
@@ -124,68 +125,89 @@ internal fun RouteHeader(
 }
 
 /**
- * "von …" below the destination, on one line. With a [status] of the destination's place it follows after " · " and always
- * stays whole: where the line is short, the start first drops its accuracy ("± 10 m"), then it is cut with "…".
+ * "von …" below the destination, on one line. With a [status] of the destination's place it follows after " · " where the start
+ * fits beside it whole, if need be without its accuracy ("± 10 m"); else the status takes a line of its own below, so the start
+ * is never cut for it (on its own line too it drops the accuracy before it would be cut). Only where even that line is too
+ * short does "Schließt um …" drop when the user gets there.
  */
 @Composable
 private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val colors = Quervia.colors
     val style = MaterialTheme.typography.bodySmall
     val full = "von ${start.fieldText()}"
-    if (status == null) {
+    val fromText = @Composable { text: String, modifier: Modifier, laidOut: (TextLayoutResult) -> Unit ->
         Text(
-            full,
+            text,
             style = style,
             color = colors.muted,
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag("routeFrom")
+            onTextLayout = laidOut,
+            modifier = modifier.testTag("routeFrom").semantics { if (text != full) contentDescription = full }
         )
-        return
     }
+    if (status == null) return fromText(full, Modifier) {}
+    // Without the own position's accuracy ("± 10 m").
+    val plain = "von ${start.fieldText().substringBefore(" · ±")}"
     val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dot = "$NBSP· "
-        // The start is cut here rather than by the text's own ellipsis, which leaves the cut glyph's room empty and so a gap before
-        // " · " (photo at font 1.3).
-        val from = remember(full, dot, status.short, constraints.maxWidth, style) {
+        val (shown, beside, said) = remember(
+            full,
+            dot,
+            status.short,
+            status.shortest,
+            status.closed,
+            constraints.maxWidth,
+            style,
+            density
+        ) {
             fun width(text: String, bold: Boolean = false) = measurer.measure(
                 text,
                 if (bold) style.copy(fontWeight = FontWeight.SemiBold) else style,
                 maxLines = 1,
                 softWrap = false
             ).size.width
-            val room = constraints.maxWidth - width(dot) - width(status.short, bold = true)
-            val plain = "von ${start.fieldText().substringBefore(" · ±")}"
-            when {
-                width(full) <= room -> full
-                width(plain) <= room -> plain
-                else -> {
-                    // The longest start that fits with "…"; at least "von …".
-                    var low = 0
-                    var high = plain.length - "von ".length
-                    while (low < high) {
-                        val mid = (low + high + 1) / 2
-                        if (width(plain.take("von ".length + mid).trimEnd() + "…") <= room) low = mid else high = mid - 1
-                    }
-                    plain.take("von ".length + low).trimEnd() + "…"
-                }
+            val icon = if (status.closed) 0 else with(density) { (STATUS_ICON + 4.dp).roundToPx() }
+            val besideRoom = constraints.maxWidth - width(dot) - icon
+            val (beside, said) = fromBeside(listOf(full, plain), status, besideRoom, constraints.maxWidth - icon, ::width)
+            Triple(beside ?: if (width(full) <= constraints.maxWidth) full else plain, beside != null, said)
+        }
+        if (beside) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Should the measure above be off by a few pixels, the start gives way and the state stays whole.
+                fromText(shown, Modifier.weight(1f, fill = false)) {}
+                Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
+                PlaceStatusText(status, style, maxLines = 1, oneLine = said)
+            }
+        } else {
+            // The measure above can differ from the laid-out text by a few pixels; a start the line still cuts drops its accuracy.
+            var cut by remember(shown) { mutableStateOf(false) }
+            Column {
+                fromText(if (cut) plain else shown, Modifier) { if (it.isLineEllipsized(0)) cut = true }
+                PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                from,
-                style = style,
-                color = colors.muted,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).testTag("routeFrom").semantics { if (from != full) contentDescription = full }
-            )
-            Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
-            PlaceStatusText(status, style, maxLines = 1, short = true)
-        }
     }
+}
+
+/**
+ * The start to show beside the [status] and the status's words: the first of [starts] (whole, then shorter) that fits in
+ * [besideRoom] next to the short status; null where none fits and the status takes its own line, where only a status wider
+ * than [lineRoom] drops to its shortest words.
+ */
+private fun fromBeside(
+    starts: List<String>,
+    status: PlaceStatus,
+    besideRoom: Int,
+    lineRoom: Int,
+    width: (String, Boolean) -> Int
+): Pair<String?, String> {
+    val room = besideRoom - width(status.short, true)
+    val beside = starts.firstOrNull { width(it, false) <= room }
+    return beside to if (beside != null || width(status.short, true) <= lineRoom) status.short else status.shortest
 }
 
 /**

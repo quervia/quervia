@@ -9,10 +9,12 @@ import de.quervia.app.map.worldStyle
 import de.quervia.app.place.isStation
 import de.quervia.app.place.placeKind
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.PassedStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Rental
 import de.quervia.app.transit.StopDepartures
+import de.quervia.app.transit.StopLine
 import de.quervia.app.transit.StopRef
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -22,7 +24,9 @@ import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.parseLineColor
+import de.quervia.app.transit.parseNearStop
 import de.quervia.app.transit.parseStopDepartures
+import de.quervia.app.transit.parseStopLines
 import de.quervia.app.transit.requestLocalTime
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
@@ -98,7 +102,11 @@ internal data class Place(
     val kind: String?,
     val point: MapPoint,
     val station: Boolean = false,
-    val details: PlaceDetails? = null
+    val details: PlaceDetails? = null,
+    /** For a stop: the lines that leave there in the next hours, as the search found them. */
+    val lines: List<StopLine> = emptyList(),
+    /** The nearest stop within about ten minutes on foot, as the place view names it. */
+    val nearStop: NearStop? = null
 ) {
     /** [Endpoint.detail] keeps kind and place, so the search can show them for saved destinations too. */
     fun endpoint() = Endpoint(
@@ -451,7 +459,10 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             kind = placeKind(place.optString("category"), place.optString("type")),
             point = MapPoint(place.getDouble("lat"), place.getDouble("lon")),
             station = isStation(place.optString("category"), place.optString("type")),
-            details = placeDetails(place.optJSONObject("details"))
+            details = placeDetails(place.optJSONObject("details")),
+            // What only adds to a place never costs the place itself.
+            lines = runCatching { parseStopLines(place.optJSONArray("lines")) }.getOrDefault(emptyList()),
+            nearStop = runCatching { parseNearStop(place.optJSONObject("nearestStop")) }.getOrNull()
         )
     }.getOrNull()
 

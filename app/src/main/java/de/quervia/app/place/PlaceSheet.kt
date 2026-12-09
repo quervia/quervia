@@ -25,6 +25,7 @@ import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.map.metersBetween
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PointSelection
+import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.kind
 import de.quervia.app.transit.planned
@@ -99,7 +100,7 @@ internal fun PlaceSheet(
                         .padding(start = 16.dp, end = 16.dp, top = 16.dp)
                 ) {
                     PlaceTitle(place, here)
-                    PlaceFacts(view, now)
+                    PlaceFacts(view, now, stop?.openNear)
                 }
             }
             PlaceActions(view, favorite, use, toggleFavorite)
@@ -107,8 +108,11 @@ internal fun PlaceSheet(
     }
 }
 
-/** What the stop view needs from the planner: asking for the departures again, and the clock the minutes count by. */
-internal class StopActions(val load: () -> Unit, val clock: () -> Instant)
+/**
+ * What the stop view needs from the planner: asking for the departures again, and the clock the minutes count by; and how a
+ * place opens its nearest stop.
+ */
+internal class StopActions(val load: () -> Unit, val clock: () -> Instant, val openNear: (NearStop) -> Unit)
 
 @Composable
 private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
@@ -225,7 +229,7 @@ private fun PlaceTitle(place: Place, here: MapPoint?) {
 
 /** Opening hours, wheelchair access, phone and website as far as OSM has them, and where they come from. */
 @Composable
-private fun PlaceFacts(view: PlaceView, now: ZonedDateTime) {
+private fun PlaceFacts(view: PlaceView, now: ZonedDateTime, openNear: ((NearStop) -> Unit)?) {
     val colors = Quervia.colors
     val details = view.place.details
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -239,6 +243,7 @@ private fun PlaceFacts(view: PlaceView, now: ZonedDateTime) {
             )
         }
         details?.openingHours?.let { text -> OpeningHoursBlock(text, now.withZoneSameInstant(PlanningZone).toLocalDateTime()) }
+        view.place.nearStop?.let { near -> openNear?.let { NearStopRow(near) { it(near) } } }
         details?.let { ContactRows(it) }
         if (!view.loading) {
             Text(

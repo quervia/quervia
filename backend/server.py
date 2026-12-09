@@ -14,6 +14,7 @@ import time
 import unicodedata
 import urllib.parse
 from collections.abc import Callable, Iterable, Mapping
+from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from socketserver import BaseRequestHandler
@@ -532,6 +533,65 @@ def search(index: Photon, text: str, near: Location | None = None) -> list[JSON]
     return distinct(([landmark] if landmark else []) + places, 500)[:8]
 
 
+# The kinds of OSM place that are stops: a search hit of these kinds carries the lines that leave there.
+STOP_KINDS = {
+    ("highway", "bus_stop"),
+    ("railway", "station"),
+    ("railway", "halt"),
+    ("railway", "tram_stop"),
+    ("public_transport", "station"),
+    ("public_transport", "stop_position"),
+    ("public_transport", "platform"),
+    ("railway", "stop"),
+    ("amenity", "bus_station"),
+}
+# At most this many stop hits of one search are asked for their lines, two short requests to MOTIS each.
+STOP_HITS_WITH_LINES = 4
+# Lines and nearest stops are extras: a search or a place waits at most this long for them, whatever MOTIS does.
+STOP_EXTRAS_SECONDS = 2.0
+# Shared by all requests, so a hanging MOTIS ties up a few threads, never one per search.
+STOP_EXTRAS = ThreadPoolExecutor(max_workers=8, thread_name_prefix="stop-extras")
+
+
+def with_stop_lines(services: Services, release: Release | None, places: list[JSON]) -> list[JSON]:
+    """The hits that are stops with the lines that leave there in the next hours ("lines"). The search never fails for them: a
+    stop the timetable does not know, or a timetable that cannot answer in time, leaves the hit as it was."""
+    if release is None or not release.transit:
+        return places
+    stops = [hit for hit in places if (hit.get("category"), hit.get("type")) in STOP_KINDS][:STOP_HITS_WITH_LINES]
+    asked = [(hit, STOP_EXTRAS.submit(services.transit.lines_at, {"lat": hit["lat"], "lon": hit["lon"]}, hit["name"])) for hit in stops]
+    wait([future for _, future in asked], timeout=STOP_EXTRAS_SECONDS)
+    for hit, future in asked:
+        lines = answer_of(future)
+        if lines:
+            hit["lines"] = lines
+    return places
+
+
+def with_nearest_stop(services: Services, release: Release | None, found: JSON | None) -> JSON | None:
+    """A place with the nearest stop within about ten minutes on foot ("nearestStop"); without one, for a place that is a stop
+    itself, or without an answer of the timetable in time, the place as it was."""
+    if found is None or release is None or not release.transit:
+        return found
+    if (found.get("category"), found.get("type")) in STOP_KINDS:
+        return found
+    asked = STOP_EXTRAS.submit(services.transit.nearest_stop, {"lat": found["lat"], "lon": found["lon"]})
+    wait([asked], timeout=STOP_EXTRAS_SECONDS)
+    stop = answer_of(asked)
+    return {**found, "nearestStop": stop} if stop else found
+
+
+def answer_of(asked: Future[Any]) -> Any:
+    """What an extra request answered, or None while it still runs or after it failed. One not started yet is dropped, so a slow
+    timetable does not pile up requests nobody waits for any more."""
+    if not asked.done():
+        asked.cancel()
+        return None
+    if asked.exception() is not None:
+        return None
+    return asked.result()
+
+
 def place_at(index: Photon, name: str, near: Location) -> JSON | None:
     """The search entry of a place tapped on the map: the same name within about 100 m of its symbol, or None.
 
@@ -814,6 +874,13 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 
+    def optional_release(self) -> Release | None:
+        """The active release for what only adds to an answer; the search answers without one."""
+        try:
+            return self.server.release()
+        except Exception:
+            return None
+
     def post_search(self, body: JSON) -> None:
         try:
             text = validated_query(body.get("query"))
@@ -822,7 +889,9 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
-            self.respond(200, {"places": search(self.server.services.search, text, near)})
+            services = self.server.services
+            places = with_stop_lines(services, self.optional_release(), search(services.search, text, near))
+            self.respond(200, {"places": places})
         except Exception:
             self.respond(502, {"error": "search_unavailable"})
 
@@ -834,7 +903,9 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
-            self.respond(200, {"place": place_at(self.server.services.search, name, near)})
+            services = self.server.services
+            found = with_nearest_stop(services, self.optional_release(), place_at(services.search, name, near))
+            self.respond(200, {"place": found})
         except Exception:
             self.respond(502, {"error": "search_unavailable"})
 

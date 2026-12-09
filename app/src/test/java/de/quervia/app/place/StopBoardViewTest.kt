@@ -19,4 +19,11 @@ internal class StopBoardViewTest {
         assertEquals("09:00", untilLabel(inSeconds(3600), now))
         assertEquals("00:10 (+1)", untilLabel(inSeconds(16 * 3600 + 600), now))
     }
+
+    @Test fun `the way to the nearest stop is counted on foot with detours, at least a minute`() {
+        // 240 m straight is about 312 m of streets: 4 minutes at 80 m a minute.
+        assertEquals(4, walkMinutes(240))
+        assertEquals(1, walkMinutes(10))
+        assertEquals(1, walkMinutes(0))
+    }
 }

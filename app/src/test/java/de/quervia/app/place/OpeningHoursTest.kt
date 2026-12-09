@@ -196,7 +196,7 @@ class OpeningHoursTest {
         // Short for the planning's line: the same cases, the source is named in the place view and to TalkBack.
         assertEquals("Bei Ankunft 18:40 geschlossen · öffnet morgen um 06:00", arrivalLine(bakery, at(0, 18, 40)))
         assertEquals("Bei Ankunft 05:30 geschlossen · öffnet um 06:00", arrivalLine(bakery, at(1, 5, 30)))
-        assertEquals("Schließt um 18:00, kurz nach der Ankunft", arrivalLine(bakery, at(0, 17, 45)))
+        assertEquals("Schließt um 18:00, du bist um 17:45 da", arrivalLine(bakery, at(0, 17, 45)))
         assertNull(arrivalLine(bakery, at(0, 12)))
         assertNull(arrivalLine(null, at(0, 12)))
     }

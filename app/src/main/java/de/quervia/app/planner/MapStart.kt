@@ -66,14 +66,14 @@ internal class MapStart(
     /** Moves the map to the own position, asking for a single fix when none is known yet. */
     fun centerOnPosition() {
         state.value.position?.let {
-            center(it.point, ring = !it.approximate)
+            center(it.point, walk = !it.approximate)
             return
         }
         positionRequest.launch({ location.currentFix() }) { result ->
             when (val outcome = result.getOrElse { LocationOutcome.NoFix }) {
                 is LocationOutcome.Fix -> {
                     state.value = state.value.copy(position = outcome)
-                    center(outcome.point, ring = !outcome.approximate)
+                    center(outcome.point, walk = !outcome.approximate)
                 }
                 else -> positionUnavailable(outcome)
             }
@@ -103,13 +103,13 @@ internal class MapStart(
             return
         }
         state.value = current.copy(
-            recenter = Recenter(point, ++centerings, zoom, start = true, ring = zoom == POSITION_ZOOM),
+            recenter = Recenter(point, ++centerings, zoom, start = true, walk = zoom == POSITION_ZOOM),
             roughStart = current.roughStart || rough
         )
     }
 
-    private fun center(point: MapPoint, ring: Boolean) {
-        state.value = state.value.copy(recenter = Recenter(point, ++centerings, ring = ring))
+    private fun center(point: MapPoint, walk: Boolean) {
+        state.value = state.value.copy(recenter = Recenter(point, ++centerings, walk = walk))
     }
 }
 

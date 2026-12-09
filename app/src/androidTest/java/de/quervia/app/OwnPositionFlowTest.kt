@@ -20,7 +20,7 @@ import de.quervia.app.data.LocationSource
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
-import de.quervia.app.map.WALK_RING_METERS
+import de.quervia.app.map.WALK_METERS
 import de.quervia.app.map.worldStyle
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -103,7 +103,7 @@ class OwnPositionFlowTest {
             }
             compose.onNodeWithTag("centerOnPosition").performClick()
             compose.waitUntil(10_000) { drawn(scenario, map, "rider") && drawn(scenario, map, "accuracy") }
-            assertRingOnFreeMap(scenario, map, neumarkt)
+            assertWalkOnFreeMap(scenario, map, neumarkt)
         } finally {
             scenario.close()
         }
@@ -193,15 +193,15 @@ class OwnPositionFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             val map = map(scenario)
-            assertRingOnFreeMap(scenario, map, dom)
+            assertWalkOnFreeMap(scenario, map, dom)
             compose.waitUntil(5_000) { listening.get() > 0 }
             fixes.trySend(LocationOutcome.Fix(neumarkt, 25f, false))
             compose.waitUntil(10_000) { drawn(scenario, map, "rider") }
-            assertRingOnFreeMap(scenario, map, neumarkt)
-            // Turned while nobody moved the map: the ring fits the map's new shape as well.
+            assertWalkOnFreeMap(scenario, map, neumarkt)
+            // Turned while nobody moved the map: five minutes on foot fit the map's new shape as well.
             turn(scenario)
             val turned = compose.loadedMap(scenario)
-            assertRingOnFreeMap(scenario, turned, neumarkt)
+            assertWalkOnFreeMap(scenario, turned, neumarkt)
         } finally {
             scenario.closeUpright()
         }
@@ -307,7 +307,7 @@ class OwnPositionFlowTest {
             // First centered on the own position, then a route far from it: the map frames the route.
             compose.waitUntil(5_000) { drawn(scenario, map, "rider") }
             compose.onNodeWithTag("centerOnPosition").performClick()
-            assertRingOnFreeMap(scenario, map, neumarkt)
+            assertWalkOnFreeMap(scenario, map, neumarkt)
             compose.searchAndPick("destinationField", "Bonn Hauptbahnhof")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertEndpointsLikeTheFields(scenario, map, neumarkt, bonn.point, checkStartMiddle = false)
@@ -445,10 +445,10 @@ class OwnPositionFlowTest {
         }
     }
 
-    // The start map shows the stops in walking distance of the own position as H with their name, inside the ring of five
-    // minutes on foot; the stops beyond are dots. Once a destination is chosen the ring goes and every stop is a dot.
+    // The start map shows the stops within five minutes on foot of the own position as H with their name; the stops beyond are
+    // dots. Once a destination is chosen every stop is a dot.
     @Test fun theStartMapHighlightsTheStopsInWalkingDistanceUntilADestinationIsChosen() {
-        // Made-up stops around the public square, no personal position. The far one lies outside the ring (about 500 m) but still
+        // Made-up stops around the public square, no personal position. The far one lies beyond walking distance (about 500 m) but still
         // on screen at zoom 14 to 15, with room to spare above the bottom edge.
         val near = MapPoint(neumarkt.latitude + .0018, neumarkt.longitude)
         // A second mast of the same stop across the street: the stop is still named once.
@@ -475,24 +475,27 @@ class OwnPositionFlowTest {
             val map = map(scenario)
             compose.waitUntil(5_000) { listening.get() > 0 }
             fixes.trySend(fix)
-            assertRingOnFreeMap(scenario, map, neumarkt)
-            compose.waitUntil(10_000) { "Nahe Haltestelle" in names(scenario, map, "stops-near") && drawn(scenario, map, "walk-ring") }
+            assertWalkOnFreeMap(scenario, map, neumarkt)
+            compose.waitUntil(10_000) { "Nahe Haltestelle" in names(scenario, map, "stops-near") }
             compose.waitForStillCamera(scenario, map)
             assertEquals(listOf("Nahe Haltestelle"), names(scenario, map, "stops-near"))
             assertTrue(names(scenario, map, "stops-dot").none { "CityTour" in it })
             // The H stands for both masts; no dot peeks out beside it.
             assertTrue("Nahe Haltestelle" !in names(scenario, map, "stops-dot"))
-            // Beyond the ring only a dot below zoom 16, no H and no name.
+            // Beyond walking distance only a dot below zoom 16, no H and no name.
             assertTrue("Ferne Haltestelle als Punkt", "Ferne Haltestelle" in names(scenario, map, "stops-dot"))
             assertTrue(names(scenario, map, "stops").isEmpty())
-            // "5 Min." stands on the free map, below the ring or, where the ring is cut off, beside it.
-            assertTrue("„5 Min.“ auf der freien Karte", drawnOnFreeMap(scenario, map, "walk-ring-label"))
+            // No circle around the position and no "5 Min." label.
+            scenario.onActivity {
+                val style = map.style!!
+                val ring = listOf("walk-ring", "walk-ring-label").filter { style.getLayer(it) != null || style.getSource(it) != null }
+                assertEquals("Ring auf der Karte", emptyList<String>(), ring)
+            }
 
             compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.waitForStillCamera(scenario, map)
-            compose.waitUntil(5_000) { !drawn(scenario, map, "walk-ring") && names(scenario, map, "stops-near").isEmpty() }
-            assertTrue(!drawn(scenario, map, "walk-ring-label"))
+            compose.waitUntil(5_000) { names(scenario, map, "stops-near").isEmpty() }
             assertTrue(names(scenario, map, "stops").isEmpty())
             assertTrue("Nahe Haltestelle" in names(scenario, map, "stops-dot"))
         } finally {
@@ -557,39 +560,18 @@ class OwnPositionFlowTest {
     }
 
     /**
-     * The map shows the ring of five minutes on foot around [point] in the middle of the free map: beside the column, below
+     * The map shows five minutes on foot around [point] in the middle of the free map: beside the column, below
      * the status bar, above the button at the bottom and clear of the system bar at the side, between zoom 14 and 15. Above zoom 14
      * whole with about 16 dp to spare and as large as its shorter side allows unless the map is at street level already; at zoom
-     * 14 the room may shrink or the ring be cut off, only where the shorter side is too short. Measured from the projection.
+     * 14 the room may shrink or the circle be cut off, only where the shorter side is too short. Measured from the projection.
      */
-    private fun assertRingOnFreeMap(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint) {
-        runCatching { compose.waitUntil(10_000) { ringMisfit(scenario, map, point) == null } }
+    private fun assertWalkOnFreeMap(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint) {
+        runCatching { compose.waitUntil(10_000) { walkMisfit(scenario, map, point) == null } }
         compose.waitForStillCamera(scenario, map)
-        assertEquals("Ring der 5 Minuten auf der freien Karte", null, ringMisfit(scenario, map, point))
+        assertEquals("5 Minuten zu Fuß auf der freien Karte", null, walkMisfit(scenario, map, point))
     }
 
-    /** Whether [layer] is drawn on the free map: below the status bar, above the button at the bottom, clear of the side bar. */
-    private fun drawnOnFreeMap(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, layer: String): Boolean {
-        val button = compose.onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow
-        var found = false
-        scenario.onActivity { activity ->
-            val decor = activity.window.decorView
-            val view = findMapView(decor)!!
-            val at = IntArray(2).also(view::getLocationInWindow)
-            val bars = ViewCompat.getRootWindowInsets(decor)!!.getInsets(WindowInsetsCompat.Type.systemBars())
-            val free =
-                RectF(
-                    0f,
-                    maxOf(0f, bars.top - at[1].toFloat()),
-                    minOf(view.width.toFloat(), decor.width - bars.right - at[0].toFloat()),
-                    button.top - at[1]
-                )
-            found = map.queryRenderedFeatures(free, layer).isNotEmpty()
-        }
-        return found
-    }
-
-    private fun ringMisfit(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): String? {
+    private fun walkMisfit(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): String? {
         val button = compose.onNodeWithTag("centerOnPosition").fetchSemanticsNode().boundsInWindow
         val misfit = AtomicReference<String?>()
         scenario.onActivity { activity ->
@@ -605,12 +587,12 @@ class OwnPositionFlowTest {
             val projection = map.projection
             val middle = projection.toScreenLocation(org.maplibre.android.geometry.LatLng(point.latitude, point.longitude))
             val north = projection.toScreenLocation(
-                org.maplibre.android.geometry.LatLng(point.latitude + WALK_RING_METERS / 110_574.0, point.longitude)
+                org.maplibre.android.geometry.LatLng(point.latitude + WALK_METERS / 110_574.0, point.longitude)
             )
             val east = projection.toScreenLocation(
                 org.maplibre.android.geometry.LatLng(
                     point.latitude,
-                    point.longitude + WALK_RING_METERS / (111_320.0 * Math.cos(Math.toRadians(point.latitude)))
+                    point.longitude + WALK_METERS / (111_320.0 * Math.cos(Math.toRadians(point.latitude)))
                 )
             )
             val radiusY = middle.y - north.y
@@ -624,7 +606,7 @@ class OwnPositionFlowTest {
             val shorter = minOf(right - left, bottom - top)
             val zoom = map.cameraPosition.zoom
             val tight = room.filterValues { it < 14 * dp }
-            // Off the middle of the free map; across the app keeps 16 dp more air below the status bar, half of it shifts the ring.
+            // Off the middle of the free map; across the app keeps 16 dp more air below the status bar, half of it shifts the circle.
             val offX = middle.x - (left + right) / 2
             val offY = middle.y - (top + bottom) / 2
             misfit.set(
@@ -633,17 +615,17 @@ class OwnPositionFlowTest {
                     Math.abs(
                         offX
                     ) > 12 * dp ||
-                        Math.abs(offY) > 12 * dp -> "Ring nicht mittig: ${(offX / dp).toInt()}/${(offY / dp).toInt()} dp"
-                    // At the floor of zoom 14 the room may shrink or the ring be cut off, but only because the shorter side asked for it.
+                        Math.abs(offY) > 12 * dp -> "Fußweg nicht mittig: ${(offX / dp).toInt()}/${(offY / dp).toInt()} dp"
+                    // At the floor of zoom 14 the room may shrink or the circle be cut off, but only because the shorter side asked for it.
                     zoom <= 14.0 + .01 -> if (room.values.min() < 18 * dp) {
                         null
                     } else {
-                        "Zoom 14, obwohl der Ring näher passen würde: Rand ${room.mapValues { (it.value / dp).toInt() }} dp"
+                        "Zoom 14, obwohl der Fußweg näher passen würde: Rand ${room.mapValues { (it.value / dp).toInt() }} dp"
                     }
                     tight.isNotEmpty() ->
                         "Rand zu knapp: ${tight.mapValues { (it.value / dp).toInt() }} dp, Radius ${(radiusY / dp).toInt()} dp"
                     zoom < 15.0 - .01 && radiusY < shorter / 2 - 48 * dp ->
-                        "Ring zu klein: Radius ${(radiusY / dp).toInt()} dp bei kürzerer Seite ${(shorter / dp).toInt()} dp"
+                        "Fußweg zu klein: Radius ${(radiusY / dp).toInt()} dp bei kürzerer Seite ${(shorter / dp).toInt()} dp"
                     else -> null
                 }
             )

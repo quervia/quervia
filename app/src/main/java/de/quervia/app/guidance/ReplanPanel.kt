@@ -72,7 +72,7 @@ internal fun ReplanPanel(
 }
 
 /**
- * A problem stands in a row of its own below the head, never in it, with "Neu berechnen" beside it. Nothing found: the block
+ * A problem stands in a row of its own below the head, never in it, with "Andere Verbindungen" beside it. Nothing found: the block
  * closes with a cross at its top right.
  */
 @Composable
@@ -88,10 +88,10 @@ private fun ReplanHeadline(shown: GuidanceMessage.Replan, replan: () -> Unit, di
             shown.headline.orEmpty(),
             style = if (shown.certain) Quervia.type.title else Quervia.type.body,
             fontWeight = FontWeight.SemiBold,
-            color = if (shown.alarm) colors.warn else colors.text,
+            color = colors.text,
             modifier = Modifier.weight(1f).testTag("transitProblem")
         )
-        if (shown.offerReplan) EdgeButton("Neu berechnen", "replanConnection", onClick = replan)
+        if (shown.offerReplan) EdgeButton(REPLAN, "replanConnection", onClick = replan)
         if (failed) {
             IconButton(onClick = dismiss, modifier = Modifier.size(48.dp).testTag("dismissReplan")) {
                 Icon(Glyphs.Close, contentDescription = "Schließen", tint = colors.text)

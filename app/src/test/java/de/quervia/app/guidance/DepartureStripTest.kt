@@ -53,6 +53,15 @@ class DepartureStripTest {
         val notice = holdNotice(connection, live, 1)!!
         assertEquals("18", notice.line)
         assertEquals("18 fährt selbst später: 17:42 statt 17:34. Am Gleis bleiben dir 9${NBSP}Min.", notice.why)
+        assertFalse(notice.tight)
+        assertEquals("Anschluss 18 bleibt erreichbar.", notice.headline)
+        // Late enough itself to be reached, but with less than the transfer rule's margin: "knapp", never a check mark.
+        live[3] = times(3, departureDelay = 60)
+        val tight = holdNotice(connection, live, 1)!!
+        assertTrue(tight.tight)
+        assertEquals("Anschluss 18 wird knapp.", tight.headline)
+        assertEquals("18 fährt selbst später: 17:35 statt 17:34. 3 Min. für 1 Min. Fußweg.", tight.why)
+        live[3] = times(3, departureDelay = 480)
         // A small delay that leaves the transfer as planned touches nothing.
         live[1] = times(1, arrivalDelay = 60)
         assertNull(holdNotice(connection, live, 1))

@@ -22,6 +22,7 @@ import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.map.FIXED_MAP_TAG
 import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.PointKind
 import de.quervia.app.transit.cssHex
@@ -173,7 +174,9 @@ internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
 internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
 
-internal fun findMapView(view: View): MapView? = view as? MapView ?: (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::findMapView)
+/** The main map; a fixed map over it, such as the trip's inset, is passed by. */
+internal fun findMapView(view: View): MapView? = (view as? MapView)?.takeIf { it.tag != FIXED_MAP_TAG }
+    ?: (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::findMapView)
 
 /** Types [query] into the [field] (its test tag), sends it and picks the first hit. */
 internal fun ComposeTestRule.searchAndPick(field: String, query: String, timeoutMillis: Long = 5_000) {

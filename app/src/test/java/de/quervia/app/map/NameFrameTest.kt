@@ -74,13 +74,39 @@ class NameFrameTest {
         // The walk reaches the stop from the west: the name, which would lean west towards the middle, takes another side.
         val stop = MapPoint(50.9360, 6.9500)
         val walk = listOf(rider, MapPoint(50.9360, 6.9490), stop)
-        val frame = NameFrame(listOf(rider, stop), FramedName(stop, name, offset), listOf(walk), pointEdge = pointEdge, nameEdge = nameEdge)
+        val frame =
+            NameFrame(
+                listOf(rider, stop),
+                FramedName(stop, name, offset),
+                FrameCourse(walks = listOf(walk)),
+                pointEdge = pointEdge,
+                nameEdge = nameEdge
+            )
         val camera = frameName(frame, free, density, maxZoom = 17.0)!!
         assertNotEquals(LabelSide.WEST, camera.side)
         assertFramed(frame, camera)
         val box = PlacedName(screen(camera, stop), name, offset).box(camera.side!!)
         val line = walk.map { screen(camera, it) }.zipWithNext(::Segment)
         assertTrue(line.none { it.crosses(box) })
+    }
+
+    @Test fun theNameTakesASideClearOfTheRideWhereOneFits() {
+        // Coming from the east, the name would lean east towards the middle, along the ride that leaves the stop eastwards.
+        val stop = MapPoint(50.9360, 6.9500)
+        val from = MapPoint(50.9362, 6.9530)
+        val ride = listOf(stop, MapPoint(50.9360, 6.9525))
+        val frame =
+            NameFrame(
+                listOf(from, stop),
+                FramedName(stop, name, offset),
+                FrameCourse(rides = listOf(ride)),
+                pointEdge = pointEdge,
+                nameEdge = nameEdge
+            )
+        val camera = frameName(frame, free, density, maxZoom = 17.0)!!
+        assertFramed(frame, camera)
+        val box = PlacedName(screen(camera, stop), name, offset).box(camera.side!!)
+        assertTrue("${camera.side} on the ride", ride.map { screen(camera, it) }.zipWithNext(::Segment).none { it.crosses(box) })
     }
 
     @Test fun aTurnedMapFramesWhatItShowsTurned() {

@@ -164,7 +164,7 @@ internal fun RouteMap(
     val stopText = stopTextSize(LocalDensity.current.fontScale)
     val latestStopText by rememberUpdatedState(stopText)
     val shownNames = LocalShownNames.current
-    val routeNames = remember(shownNames) { RouteNames(shownNames) }
+    val routeNames = remember(shownNames, density) { RouteNames(shownNames, density) { it.boardingPillBox(context) } }
     fun fitLabels(style: Style, loaded: MapLibreMap) =
         routeNames.fit(style, loaded, latestState.mapRoute, latestNameCover.room(view.width, view.height), latestStopText * density)
     // Which transfers were drawn as capsules at the zoom last drawn at, so a camera at rest redraws the stops only when that changes.
@@ -576,7 +576,9 @@ internal fun RouteMap(
         if (!following) return@LaunchedEffect
         val textPx = stopText * density
         val frame =
-            nextStopFrame(route, rider, heading, density) { FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx) }
+            nextStopFrame(route, rider, heading, density) {
+                FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx, route.boardingPillBox(context))
+            }
         if (frame != null && followFrame(loaded, frame, Size(view.width.toFloat(), view.height.toFloat()), cover, density)) {
             return@LaunchedEffect
         }
@@ -686,9 +688,9 @@ private fun nextStopFrame(
 ): NameFrame? {
     val next = route.labels.firstOrNull { it.next }
     val vehicle = route.vehicle
-    val walks = route.legs.filter { it.look.walked }
+    val (walks, rides) = route.legs.partition { it.look.walked }
     val points = when {
-        vehicle != null -> listOf(vehicle.at) + rideFrame(vehicle)
+        vehicle != null -> rideFrame(vehicle)
         rider != null && next != null -> {
             // The walk ahead that leads to the stop, not the one after the rides.
             val toStop = route.legs.firstOrNull { it.look == RouteLook.WALK }?.points
@@ -701,7 +703,7 @@ private fun nextStopFrame(
     return NameFrame(
         points + listOfNotNull(next?.at),
         name,
-        walks.map { it.points },
+        FrameCourse(walks.map { it.points }, rides.map { it.points } + listOfNotNull(vehicle?.ahead)),
         bearing = vehicle?.heading ?: heading ?: 0.0,
         pointEdge = RIDE_EDGE_DP * density,
         nameEdge = NAME_EDGE_DP * density

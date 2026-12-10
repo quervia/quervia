@@ -92,7 +92,7 @@ class StopNamesTest {
     }
 
     @Test fun theNextStopsNameKeepsOffTheWalkAndPrefersSidesClearOfTheRide() {
-        // The walk comes in from the west, the ride leaves to the east; the other names of the route keep their old rule.
+        // The walk comes in from the west, the ride leaves to the east; the other names keep off the walk but not the ride.
         val at = Offset(540f, 800f)
         val walk = Segment(Offset(100f, 800f), at)
         val ride = Segment(at, Offset(1000f, 800f))
@@ -102,7 +102,17 @@ class StopNamesTest {
         )
         val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(listOf(walk), listOf(ride)))
         assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE, LabelSide.EAST), sides[0])
-        assertEquals(sideOrder(leansWest = false), sides[1])
+        assertEquals(listOf(LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE), sides[1])
+    }
+
+    @Test fun theNextStopsNameKeepsClearOfTheLineToBoardHangingBelowIt() {
+        val at = Offset(540f, 800f)
+        // The pill hangs 26 dp below the ring, wider than the ring.
+        val pill = Rect(-60f, 68f, 60f, 130f)
+        val route = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true)))
+        val sides = route.labelSides({ PlacedName(at, name, offset, pill) }, NameRoom(map))
+        assertEquals(listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.ABOVE), sides[0])
+        assertFalse(PlacedName(at, name, offset, pill).clearOfPill(LabelSide.BELOW))
     }
 
     // Each letter 10 px wide.

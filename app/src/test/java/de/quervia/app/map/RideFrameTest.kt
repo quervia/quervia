@@ -12,9 +12,10 @@ class RideFrameTest {
     private val walk = (0..5).map { MapPoint(track.last().latitude, 6.95 + it * 0.0014) }
     private val line = LineColors(0, 0)
 
-    @Test fun `on the way the camera holds the vehicle and the track up to the stop to get off at, without the walk`() {
-        val shown = rideFrame(Vehicle(track[0], 0.0, line, track, getOff = false, walk = walk))
-        assertEquals(track, shown)
+    @Test fun `on the way the camera holds the vehicle and the stop to get off at, not the track between nor the walk`() {
+        val at = MapPoint(50.9004, 6.9501)
+        val shown = rideFrame(Vehicle(at, 0.0, line, track, getOff = false, walk = walk))
+        assertEquals(listOf(at, track.last()), shown)
     }
 
     @Test fun `within reaches as far as the metres given along the points`() {
@@ -25,6 +26,6 @@ class RideFrameTest {
     @Test fun `from getting off next the camera holds the stop to get off at and where the walk leaves it`() {
         val ahead = track.drop(15)
         val shown = rideFrame(Vehicle(ahead[0], 0.0, line, ahead, getOff = true, walk = walk), walk = 150.0)
-        assertEquals(ahead + walk.take(3), shown)
+        assertEquals(listOf(ahead[0], ahead.last()) + walk.take(3), shown)
     }
 }

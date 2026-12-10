@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.Build
@@ -11,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -40,6 +42,7 @@ import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
+import de.quervia.app.map.BOARDING_PILL
 import de.quervia.app.map.CAR_CORE
 import de.quervia.app.map.LABEL_OFFSET
 import de.quervia.app.map.LOOK
@@ -70,10 +73,12 @@ import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.modeColor
 import de.quervia.app.ui.Palette
+import de.quervia.app.ui.paletteFor
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import java.util.Collections
+import kotlin.math.abs
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -466,7 +471,7 @@ class TransitGuidanceFlowTest {
     private fun goingOnToZoo() {
         fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
         val zooStop = TransitStop("Zoo/Flora", null, "nv:z")
-        val zooPoint = MapPoint(50.9530, 6.9620)
+        val zooPoint = ZOO_POINT
         planned = { withTransfer() }
         delays = mapOf("nv:t1" to 60L)
         arrivalDelays = mapOf("nv:t1" to 900L)
@@ -504,6 +509,7 @@ class TransitGuidanceFlowTest {
                 namedOnTheWayAndGettingOff(scale, transfer = false)
                 namedOnTheWayAndGettingOff(scale, transfer = true)
                 namedWithTheOffer(scale)
+                namedWithoutAConnection(scale)
             }
         } finally {
             setFontScale(fontScale, ::shell)
@@ -518,7 +524,7 @@ class TransitGuidanceFlowTest {
             if (!transfer) {
                 fixes.trySend(LocationOutcome.Fix(home, 8f, false))
                 waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
-                assertNextStopNamed(scenario, "auf dem Weg zur Haltestelle bei $scale")
+                assertNextStopNamed(scenario, "auf dem Weg zur Haltestelle bei $scale", boarding = true)
             }
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverText", "Richtung Merkenich")
@@ -549,7 +555,7 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
             waitForText("maneuverDistance", "schaffst du nicht")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
-            assertNextStopNamed(scenario, "Anschluss verpasst mit Angebot bei $scale")
+            assertNextStopNamed(scenario, "Anschluss verpasst mit Angebot bei $scale", offerFrom = ZOO_POINT)
         } finally {
             application.navigation.stop()
             scenario.close()
@@ -557,6 +563,38 @@ class TransitGuidanceFlowTest {
             arrivalDelays = emptyMap()
             replacement = null
         }
+    }
+
+    private fun namedWithoutAConnection(scale: String) {
+        now = at(7, 58)
+        cancelled = setOf("nv:t1")
+        val scenario = startGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("replanFailure", "Keine andere Verbindung gefunden.")
+            assertNamesOffTheWalks(scenario, "keine Verbindung bei $scale")
+        } finally {
+            application.navigation.stop()
+            scenario.close()
+            cancelled = emptySet()
+        }
+    }
+
+    /** Waits until the map has set the route's names, none across a walk; fails with the names a walk runs through. */
+    private fun assertNamesOffTheWalks(scenario: ActivityScenario<MainActivity>, what: String) {
+        val map = compose.loadedMap(scenario)
+        val crossed = java.util.concurrent.atomic.AtomicReference<List<String>?>(null)
+        runCatching {
+            compose.waitUntil(10_000) {
+                scenario.onActivity { activity ->
+                    val names = routeNamesOn(map, activity)
+                    val walks = walksOn(map)
+                    crossed.set(names.filter { name -> walks.any { it.crosses(name.box) } }.map { it.text }.takeIf { names.isNotEmpty() })
+                }
+                crossed.get()?.isEmpty() == true
+            }
+        }
+        assertEquals("$what: Fußweg durch Namen", emptyList<String>(), crossed.get())
     }
 
     /**
@@ -574,12 +612,20 @@ class TransitGuidanceFlowTest {
 
     /**
      * Waits until the map shows the stop acted at next with its name whole on the free map, which upright lies between the head
-     * with its rows and the foot, across beside the column below the status bar; no walk runs through the name, and the offer's
-     * chip at the map's edge covers no stop name. Fails with what it saw.
+     * with its rows and the foot, across beside the column below the status bar; no walk runs through the name, and the name is
+     * drawn there in ink. On the way to the stop ([boarding]) the line to board hangs at it on the free map. With an offer leaving
+     * [offerFrom], the chip at the map's edge stands exactly while that stop is off the free map, over no stop name. Fails with
+     * what it saw.
      */
-    private fun assertNextStopNamed(scenario: ActivityScenario<MainActivity>, what: String) {
+    private fun assertNextStopNamed(
+        scenario: ActivityScenario<MainActivity>,
+        what: String,
+        boarding: Boolean = false,
+        offerFrom: MapPoint? = null
+    ) {
         val map = compose.loadedMap(scenario)
         val seen = java.util.concurrent.atomic.AtomicReference("")
+        val shown = java.util.concurrent.atomic.AtomicReference<Rect?>(null)
         val named = runCatching {
             compose.waitUntil(10_000) {
                 val mapBounds = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
@@ -594,22 +640,55 @@ class TransitGuidanceFlowTest {
                     val next = names.filter { it.next }
                     val walks = walksOn(map)
                     val box = next.singleOrNull()?.box
-                    val inside = box != null &&
-                        box.left >= free.left &&
-                        box.top >= free.top &&
-                        box.right <= free.right &&
-                        box.bottom <= free.bottom
+                    val inside = box?.let(free::holds) == true
                     val offWalks = box != null && walks.none { it.crosses(box) }
-                    val chipClear = chip == null || names.none { it.box.overlaps(chip) }
+                    val pill = !boarding || map.queryRenderedFeatures(free.toAndroidRectF(), BOARDING_PILL).isNotEmpty()
+                    // The chip stands where the offer's stop is off the free map, and only there.
+                    val away = offerFrom?.let { at ->
+                        map.projection.toScreenLocation(LatLng(at.latitude, at.longitude)).let { !free.contains(Offset(it.x, it.y)) }
+                    }
+                    val chipRight = away == null || away == (chip != null)
                     val covered = names.filter { chip != null && it.box.overlaps(chip) }.map { it.text }
                     val nextNames = next.map { "${it.text} ${it.box}" }
-                    seen.set("frei $free, nächster Halt $nextNames, Notiz $chip über $covered, Fußweg quer: ${!offWalks}")
-                    ok = inside && offWalks && chipClear
+                    seen.set(
+                        "frei $free, nächster Halt $nextNames, Fußweg quer: ${!offWalks}, Linie zum Einsteigen: $pill, " +
+                            "Notiz $chip (Halt des Angebots außerhalb: $away) über $covered"
+                    )
+                    shown.set(box?.translate(mapBounds.topLeft))
+                    ok = inside && offWalks && pill && chipRight && covered.isEmpty()
                 }
                 ok
             }
         }
         assertTrue("$what: ${seen.get()}", named.isSuccess)
+        assertInkIn(shown.get()!!, what)
+    }
+
+    /**
+     * Waits until the screen shows ink, the colour of the next stop's name, inside [box] (in the pixels of the screen): the
+     * name is drawn where the map was asked to set it, not only planned there.
+     */
+    private fun assertInkIn(box: Rect, what: String) {
+        val night = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.uiMode and
+            Configuration.UI_MODE_NIGHT_MASK
+        val ink = paletteFor(dark = night == Configuration.UI_MODE_NIGHT_YES).text.toArgb()
+        var found = 0
+        runCatching {
+            compose.waitUntil(5_000) {
+                val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+                found = (box.left.toInt().coerceAtLeast(0) until box.right.toInt().coerceAtMost(shot.width)).sumOf { x ->
+                    (box.top.toInt().coerceAtLeast(0) until box.bottom.toInt().coerceAtMost(shot.height)).count { y ->
+                        val c = shot.getPixel(x, y)
+                        abs(android.graphics.Color.red(c) - android.graphics.Color.red(ink)) <= INK_SLACK &&
+                            abs(android.graphics.Color.green(c) - android.graphics.Color.green(ink)) <= INK_SLACK &&
+                            abs(android.graphics.Color.blue(c) - android.graphics.Color.blue(ink)) <= INK_SLACK
+                    }
+                }
+                shot.recycle()
+                found >= MIN_INK_PIXELS
+            }
+        }
+        assertTrue("$what: Name nicht gezeichnet, $found Pixel Tinte in $box", found >= MIN_INK_PIXELS)
     }
 
     private fun marker() = compose.onNodeWithTag("hereMarker", useUnmergedTree = true)
@@ -1195,7 +1274,8 @@ class TransitGuidanceFlowTest {
                     pills.set(
                         map.queryRenderedFeatures(
                             screen,
-                            ROUTE_PILLS
+                            ROUTE_PILLS,
+                            BOARDING_PILL
                         ).map { it.getStringProperty("label") to it.getStringProperty("state") }.toSet()
                     )
                 }
@@ -1653,7 +1733,7 @@ class TransitGuidanceFlowTest {
                     val view = findMapView(activity.window.decorView)!!
                     val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
                     pills.set(
-                        map.queryRenderedFeatures(screen, ROUTE_PILLS)
+                        map.queryRenderedFeatures(screen, ROUTE_PILLS, BOARDING_PILL)
                             .map { it.getStringProperty("label") to it.getStringProperty("state") }
                             .toSet()
                     )
@@ -1834,3 +1914,15 @@ internal fun walksOn(map: MapLibreMap): List<Segment> {
             }.zipWithNext(::Segment)
         }
 }
+
+/** Whether [box] lies whole inside this rectangle. */
+private fun Rect.holds(box: Rect) = box.left >= left && box.top >= top && box.right <= right && box.bottom <= bottom
+
+/** Where the offered ride leaves in the fixture of an offer after a lost transfer. */
+private val ZOO_POINT = MapPoint(50.9530, 6.9620)
+
+/** How far a pixel may lie from the ink's colour in each channel and still count as the name's letters. */
+private const val INK_SLACK = 24
+
+/** The least pixels of ink that make a name drawn: a few strokes of its letters. */
+private const val MIN_INK_PIXELS = 12

@@ -60,6 +60,8 @@ internal const val WALK_ROUTE = "walk-route"
 internal const val WALKED_ROUTE = "walked-route"
 internal const val ROUTE_PILLS = "route-pills"
 internal const val ROUTE_LABELS = "route-labels"
+internal const val BOARDING_PILL = "boarding-pill"
+private const val BOARDING = "boarding"
 internal const val NEXT_STOP_LABEL = "next-stop-label"
 internal const val VEHICLE = "vehicle"
 
@@ -140,18 +142,10 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     // The trip's order: where two names would overlap, the earlier one stays.
     style.addLayer(stopNames(ROUTE_LABELS, colors, stopText).withFilter(Expression.not(Expression.get("next"))))
     style.addSource(GeoJsonSource(ROUTE_PILLS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
-    // A pill at a stop hangs below the stop's ring and name, as what to do there; one on a track sits on it.
-    val atStop = Expression.get("atStop")
-    style.addLayer(
-        SymbolLayer(ROUTE_PILLS, ROUTE_PILLS).withProperties(
-            iconImage(Expression.get("image")),
-            iconAllowOverlap(false),
-            iconAnchor(
-                Expression.switchCase(atStop, Expression.literal(Property.ICON_ANCHOR_TOP), Expression.literal(Property.ICON_ANCHOR_CENTER))
-            ),
-            iconOffset(Expression.switchCase(atStop, Expression.literal(arrayOf(0f, PILL_BELOW)), Expression.literal(arrayOf(0f, 0f))))
-        )
-    )
+    val boarding = Expression.get(BOARDING)
+    style.addLayer(pills(ROUTE_PILLS).withFilter(Expression.not(boarding)))
+    // The line to board at the stop acted at next always shows: that stop's name takes a side clear of it.
+    style.addLayer(pills(BOARDING_PILL).withFilter(boarding).withProperties(iconAllowOverlap(true)))
     style.addSource(GeoJsonSource(VEHICLE, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     style.addLayer(
         SymbolLayer(VEHICLE, VEHICLE).withProperties(
@@ -165,6 +159,19 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     )
     // MapLibre places the symbols of the topmost layer first: added last, the next stop's name wins every collision.
     style.addLayer(stopNames(NEXT_STOP_LABEL, colors, stopText).withFilter(Expression.get("next")).withProperties(textAllowOverlap(true)))
+}
+
+/** A layer of the route's pills from [ROUTE_PILLS]: one at a stop hangs below the stop's ring and name, one on a track sits on it. */
+private fun pills(id: String): SymbolLayer {
+    val atStop = Expression.get("atStop")
+    return SymbolLayer(id, ROUTE_PILLS).withProperties(
+        iconImage(Expression.get("image")),
+        iconAllowOverlap(false),
+        iconAnchor(
+            Expression.switchCase(atStop, Expression.literal(Property.ICON_ANCHOR_TOP), Expression.literal(Property.ICON_ANCHOR_CENTER))
+        ),
+        iconOffset(Expression.switchCase(atStop, Expression.literal(arrayOf(0f, PILL_BELOW)), Expression.literal(arrayOf(0f, 0f))))
+    )
 }
 
 /** A layer of the route's stop names from [ROUTE_LABELS]: the next stop's in bold and ink, the others quiet. */
@@ -206,8 +213,8 @@ internal fun MapLeg.drawnColor(colors: Palette): Int? {
 
 private const val OFFER_SHARE = .5f
 
-/** How far below its stop a pill hangs, in pixels of the image: clear of the ring and a line of its name. */
-private const val PILL_BELOW = 26f
+/** How far below its stop a pill hangs, in dp: clear of the ring and a line of its name. */
+internal const val PILL_BELOW = 26f
 private const val LABEL_HALO = 1.5f
 
 /** Room kept clear around a stop's name, in dp. */
@@ -230,6 +237,7 @@ internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context
     style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(routeFeatures(route.legs, colors))
     val densityDpi = context.resources.displayMetrics.densityDpi
     val typeface by lazy { ResourcesCompat.getFont(context, R.font.barlow_semicondensed_bold) }
+    val boarding = route.boardingPills()
     style.getSourceAs<GeoJsonSource>(ROUTE_PILLS)?.setGeoJson(
         FeatureCollection.fromFeatures(
             route.pills.map { pill ->
@@ -244,6 +252,7 @@ internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context
                     it.addStringProperty("label", pill.label)
                     it.addStringProperty("state", pill.state.name)
                     it.addBooleanProperty("atStop", pill.atStop)
+                    it.addBooleanProperty(BOARDING, pill in boarding)
                 }
             }.toTypedArray()
         )

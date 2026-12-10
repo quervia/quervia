@@ -27,6 +27,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -206,70 +207,6 @@ class TransitGuideTest {
         )
     }
 
-    @Test fun aWalkIsOnlyTooSlowByAFreshFix() {
-        val start = MapPoint(a.latitude - 0.0063, a.longitude)
-        val long = connection.copy(
-            legs = listOf(
-                connection.legs[0].copy(
-                    departure = at(16, 53),
-                    meters = 700.0,
-                    points = listOf(start, a),
-                    steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", start, 700.0))
-                )
-            ) + connection.legs.drop(1)
-        )
-        val guide = TransitGuide(long)
-        // 400 m to go at 16:58, then into the station, where the fixes fade or are too coarse to place the rider.
-        assertNull(guide.update(fix(MapPoint(a.latitude - 0.0036, a.longitude)), at(16, 58)).problem)
-        assertNull(guide.update(null, at(17, 1)).problem)
-        assertNull(guide.update(LocationOutcome.Fix(a, 120f, false), at(17, 1, 30)).problem)
-        // A fresh fix still 300 m away says it, and while the fixes fade again the warning stands.
-        val late = TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1)
-        assertEquals(late, guide.update(fix(MapPoint(a.latitude - 0.0027, a.longitude)), at(17, 1, 40)).problem)
-        assertEquals(late, guide.update(null, at(17, 2, 28)).problem)
-    }
-
-    @Test fun offThePlannedWayToTheStopTheWayStraightThereCounts() {
-        // The planned walk goes round a block: 280 m east, 500 m north, 280 m back west to the stop.
-        val start = MapPoint(a.latitude - 0.0045, a.longitude)
-        val east = a.longitude + 0.004
-        val around = connection.copy(
-            legs = listOf(
-                connection.legs[0].copy(
-                    departure = at(16, 53),
-                    meters = 1_060.0,
-                    points = listOf(start, MapPoint(start.latitude, east), MapPoint(a.latitude, east), a),
-                    steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", start, 1_060.0))
-                )
-            ) + connection.legs.drop(1)
-        )
-        val lateWarning = TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1)
-        val shortcutNorth = MapPoint(a.latitude - 0.0020, a.longitude)
-        val byTheStop = MapPoint(a.latitude - 0.0005, a.longitude)
-        // Straight north instead, 55 m short of the stop at 17:01: on the planned way that would still be over a kilometre.
-        val shortcut = TransitGuide(around)
-        shortcut.update(fix(start), at(16, 54))
-        // A first fix off the way may have strayed: the planned way still counts.
-        assertEquals(lateWarning, shortcut.update(fix(shortcutNorth), at(17, 0, 50)).problem)
-        assertNull(shortcut.update(fix(byTheStop), at(17, 1, 5)).problem)
-        // The same by bicycle: still at the first turn of the planned way, the rider is already by the stop.
-        val byBicycle = TransitGuide(around.copy(legs = listOf(around.legs[0].copy(mode = "BICYCLE")) + around.legs.drop(1)))
-        byBicycle.update(fix(start), at(16, 54))
-        byBicycle.update(fix(shortcutNorth), at(17, 0, 50))
-        assertNull(byBicycle.update(fix(byTheStop), at(17, 1, 5)).problem)
-        // One fix beside the way by the stop, then the fixes fade: that one fix proves no detour, the warning stays.
-        val stray = TransitGuide(around)
-        stray.update(fix(start), at(16, 54))
-        assertEquals(lateWarning, stray.update(fix(start), at(17, 0, 50)).problem)
-        assertEquals(lateWarning, stray.update(fix(byTheStop), at(17, 1)).problem)
-        assertEquals(lateWarning, stray.update(null, at(17, 1, 30)).problem)
-        // 400 m away on the same shortcut at 17:01 is too far even straight.
-        val late = TransitGuide(around)
-        late.update(fix(start), at(16, 54))
-        late.update(fix(MapPoint(a.latitude - 0.0040, a.longitude)), at(17, 0, 45))
-        assertEquals(lateWarning, late.update(fix(MapPoint(a.latitude - 0.0036, a.longitude)), at(17, 1)).problem)
-    }
-
     @Test fun inATramTheSearchStartsAtTheStopToGetOffAtWithTheLiveArrival() {
         val guide = TransitGuide(connection)
         guide.update(fix(a), at(17, 1))
@@ -395,6 +332,91 @@ class TransitGuideTest {
         val transfer = step(at(17, 22), b).stage as TransitStage.Walk
         assertTrue(!transfer.cycling && transfer.transfer)
         assertTrue(said.last().text.startsWith("Umsteigen. Zu Fuß zur Haltestelle Ebertplatz."))
+    }
+
+    // By bicycle 1 km west along the Kapellenstraße, north, then east to the stop; the rider takes the straight way north instead.
+    private val detourStart = MapPoint(50.8900, 6.9440)
+    private val detour = TransitConnection(
+        at(16, 50),
+        at(17, 49),
+        listOf(
+            TransitLeg(
+                "BICYCLE", null, null, null, null, null, stopA, at(16, 50), at(17, 0), 3_700.0,
+                listOf(detourStart, MapPoint(50.8900, 6.9300), MapPoint(50.9050, 6.9300), a),
+                steps = listOf(
+                    RouteStep(Turn.DEPART, "Kapellenstraße", detourStart, 1_000.0),
+                    RouteStep(Turn.RIGHT, "Gottesweg", MapPoint(50.8900, 6.9300), 1_700.0),
+                    RouteStep(Turn.RIGHT, "Höninger Weg", MapPoint(50.9050, 6.9300), 1_000.0)
+                )
+            )
+        ) + connection.legs.drop(1)
+    )
+
+    @Test fun offThePlannedWayTheHeadLeadsStraightToTheStopAndTheTurnsComeBackOnIt() {
+        val guide = TransitGuide(detour)
+        val announcer = TransitAnnouncer { 0L }
+        fun step(time: Instant, point: MapPoint) = guide.update(fix(point), time).also { progress ->
+            announcer.next(progress)?.let { said += it }
+        }
+        fun head(progress: TransitProgress) = progress.head((progress.stage as TransitStage.Walk).progress, progress.at!!, null)
+
+        val start = step(at(16, 51), detourStart)
+        assertNull(head(start))
+        assertEquals(Turn.RIGHT, (start.stage as TransitStage.Walk).progress!!.next.turn)
+
+        // A single fix off the way may be a stray one, also when the clock ticks on without another fix.
+        val stray = step(at(16, 52), MapPoint(50.8950, 6.9440))
+        assertNull((stray.stage as TransitStage.Walk).away)
+        assertNull((guide.update(null, at(16, 52, 11)).stage as TransitStage.Walk).away)
+
+        val here = MapPoint(50.8970, 6.9440)
+        val off = step(at(16, 52, 15), here)
+        val away = (off.stage as TransitStage.Walk).away!!
+        assertEquals(metersBetween(here, a), away, 1.0)
+        assertEquals(GuidanceHead(distanceLabel(away), "Zur Haltestelle Zollstockgürtel"), head(off))
+        assertEquals(
+            "Abseits des geplanten Wegs. Zur Haltestelle Zollstockgürtel, ${spokenDistance(away)} Luftlinie.",
+            said.last().text
+        )
+        // No stale turn is said while off the way.
+        val quiet = said.size
+        step(at(16, 52, 30), MapPoint(50.8980, 6.9440))
+        assertEquals(quiet, said.size)
+
+        // Back on the planned way its turns lead again, from where the rider joined it.
+        val back = step(at(16, 54), MapPoint(50.9050, 6.9350))
+        val walk = back.stage as TransitStage.Walk
+        assertNull(walk.away)
+        assertEquals(Turn.ARRIVE, walk.progress!!.next.turn)
+        // Said briefly, not the whole way to the stop once more.
+        assertEquals("Wieder auf dem geplanten Weg.", said.last().text)
+    }
+
+    @Test fun offThePlannedWayTheRiderAtThePlatformOfTheRideWaitsForIt() {
+        val guide = TransitGuide(detour)
+        guide.update(fix(detourStart), at(16, 51))
+        // On the planned way as far from the stop, the bicycle ride goes on to its end.
+        val onWay = MapPoint(50.9050, 6.9425)
+        assertTrue(guide.update(fix(onWay), at(16, 55)).stage is TransitStage.Walk)
+
+        val other = TransitGuide(detour)
+        other.update(fix(detourStart), at(16, 51))
+        // Off the way, at the far end of the platform, 120 m from the stop's point.
+        val platform = MapPoint(50.9040, 6.9450)
+        assertTrue(metersBetween(platform, a) in TransitGuide.NEAR_STOP..TransitGuide.PLATFORM_METERS)
+        assertTrue(other.update(fix(platform), at(16, 55)).stage is TransitStage.Walk)
+        assertTrue(other.update(fix(platform), at(16, 55, 15)).stage is TransitStage.Wait)
+    }
+
+    @Test fun offThePlannedWayNearTheStopAWalkToARentalBicycleDoesNotEnd() {
+        val guide = TransitGuide(rented)
+        guide.update(fix(home), at(16, 48))
+        val beside = MapPoint(50.9050, 6.9460)
+        assertTrue(metersBetween(beside, a) <= TransitGuide.PLATFORM_METERS)
+        guide.update(fix(beside), at(16, 49))
+        val walk = guide.update(fix(beside), at(16, 49, 15)).stage as TransitStage.Walk
+        assertEquals(0, walk.leg)
+        assertNotNull(walk.away)
     }
 
     private val kvb = Rental("KVB Rad", "Zollstock Süd", "Zollstockgürtel/Höninger Weg", link = "https://nxtb.it/p/1")

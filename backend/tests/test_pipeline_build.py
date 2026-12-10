@@ -461,6 +461,7 @@ class BicycleGraphTest(unittest.TestCase):
 
         def missing_tile(command, **options):
             if command[:2] == ["docker", "run"]:
+                (store.ELEVATION / "dem147191").write_bytes(b"converted")
                 raise subprocess.CalledProcessError(1, command, output=output, stderr=b"")
 
         docker.run = missing_tile
@@ -468,6 +469,9 @@ class BicycleGraphTest(unittest.TestCase):
             graphs.street_graph("bicycle", self.inputs)
         self.assertIn("looking up the coordinates 57.08,11.66", str(failed.exception))
         self.assertIn("UnknownHostException", str(failed.exception))
+        # Its converted tiles go, the downloaded ones stay for the next build.
+        self.assertEqual([], list(store.ELEVATION.glob("dem*")))
+        self.assertTrue(list(store.ELEVATION.glob("*.hgt.gz")))
 
     def test_the_graph_is_renewed_only_in_a_full_refresh_once_a_month_old_and_kept_when_that_fails(self):
         now = datetime(2026, 12, 20, 2, 0, tzinfo=UTC)

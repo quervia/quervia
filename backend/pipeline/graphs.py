@@ -124,6 +124,9 @@ def import_graph(kind, source, graph, name, elevation=False):
             capture_output=True,
         )
     except subprocess.CalledProcessError as error:
+        # The importer removes its converted tiles (dem*, 25 MB each) only when it finishes.
+        for converted in store.ELEVATION.glob("dem*") if elevation else []:
+            converted.unlink()
         raise Rejected(f"{kind} graph build failed: {cause(error)}") from None
     if not (graph / "properties").exists():
         raise Rejected(f"{kind} graph missing")

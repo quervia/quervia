@@ -111,7 +111,7 @@ internal fun ConnectionList(
                     }
                     connections != null -> {
                         ConnectionRows(state, model, connections, arrivalInLine, firstRow)
-                        if (oneLine) firstRow.Keep(connections, scroll)
+                        if (oneLine) firstRow.Keep(listOf(state.start, state.destination, state.time, state.regionalOnly), scroll)
                     }
                 }
                 ListFooter(state, model, settings)

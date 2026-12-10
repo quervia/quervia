@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,20 +94,37 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
 private fun FootRow(guidance: GuidanceScreen) {
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val foot = guidance.guide.foot
-    val short = guidance.wide || LocalDensity.current.fontScale >= LARGE_FONT
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.weight(1f)) {
-            // Holds the height of a time with its phrase, so a state without the phrase or "Ankunft offen" does not move the foot.
-            Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
-                Text("00:00", style = Quervia.type.headline, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(" ", style = Quervia.type.bodySmall, maxLines = 1)
-            }
-            FootArrival(foot, short)
+    val density = LocalDensity.current
+    val short = guidance.wide || density.fontScale >= LARGE_FONT
+    val measurer = rememberTextMeasurer()
+    val note = Quervia.type.note
+    val time = Quervia.type.time.copy(fontWeight = FontWeight.Bold)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Where the time at its smallest size would not stand whole beside the controls, they give up their padding: the time
+        // never breaks and the words stay.
+        val controls = with(density) {
+            listOf(foot.finish, SOUND, STEPS).sumOf { word ->
+                val wordWidth = measurer.measure(word, note, density = density.upToLargeFont()).size.width
+                maxOf(CONTROL_WIDTH.roundToPx(), wordWidth + 2 * CONTROL_PADDING.roundToPx())
+            } + ROW_PADDING.roundToPx()
         }
-        FootControls(guidance)
+        val timeWidth = foot.arrivalText?.let { measurer.measure(it, time).size.width } ?: 0
+        val compact = constraints.maxWidth - controls < timeWidth
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                // Holds the height of a time with its phrase, so a state without the phrase or "Ankunft offen" does not move the
+                // foot.
+                Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
+                    Text("00:00", style = Quervia.type.headline, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text(" ", style = Quervia.type.bodySmall, maxLines = 1)
+                }
+                FootArrival(foot, short)
+            }
+            FootControls(guidance, compact)
+        }
     }
 }
 
@@ -140,7 +158,8 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 listOf(Quervia.type.headline, Quervia.type.headlineSmall, Quervia.type.time).map {
                     it.copy(fontWeight = FontWeight.Bold, color = color)
                 },
-                Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken }
+                Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken },
+                oneLine = true
             )
             (if (short) foot.remainingShort else foot.remaining)?.let {
                 Text(
@@ -156,17 +175,18 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
 
 /** "Beenden", "Ton" and "Schritte": each a sign with its word below, in the same places in every state. */
 @Composable
-private fun FootControls(guidance: GuidanceScreen) {
+private fun FootControls(guidance: GuidanceScreen, compact: Boolean) {
     val foot = guidance.guide.foot
     val layout = guidance.layout
     val session = guidance.actions.session
     val muted by session.muted.collectAsStateWithLifecycle()
     val open = layout.timelineOpen
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FootControl(foot.finish, "stopNavigation", onClick = guidance.actions.stop) { StopSquare(it) }
+        FootControl(foot.finish, "stopNavigation", compact, onClick = guidance.actions.stop) { StopSquare(it) }
         FootControl(
             SOUND,
             "muteNavigation",
+            compact,
             // The visible word leads the name, so voice control finds it by what it shows.
             said = if (muted) "Ton, Ansagen einschalten" else "Ton, Ansagen stummschalten",
             state = if (muted) "Ansagen stumm" else "Ansagen an",
@@ -182,6 +202,7 @@ private fun FootControls(guidance: GuidanceScreen) {
         FootControl(
             STEPS,
             "showTimeline",
+            compact,
             said = if (open) "Schritte schließen" else "Schritte zeigen",
             state = if (open) "Schritte offen" else "Schritte zu",
             onClick = { layout.timelineOpen = !open }
@@ -197,6 +218,7 @@ private fun FootControls(guidance: GuidanceScreen) {
 private fun FootControl(
     word: String,
     tag: String,
+    compact: Boolean,
     said: String? = null,
     state: String? = null,
     onClick: () -> Unit,
@@ -210,8 +232,8 @@ private fun FootControl(
                 said?.let { contentDescription = it }
                 state?.let { stateDescription = it }
             }
-            .widthIn(min = CONTROL_WIDTH).heightIn(min = 48.dp)
-            .padding(horizontal = CONTROL_PADDING, vertical = 4.dp),
+            .widthIn(min = if (compact) 48.dp else CONTROL_WIDTH).heightIn(min = 48.dp)
+            .padding(horizontal = if (compact) 0.dp else CONTROL_PADDING, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -236,6 +258,9 @@ private val OPEN_ARRIVAL = listOf("Ankunft", "offen")
 
 private val CONTROL_WIDTH = 64.dp
 private val CONTROL_PADDING = 4.dp
+
+/** The foot row's padding at its start and end. */
+private val ROW_PADDING = 24.dp
 private val CONTROL_SIGN = 24.dp
 
 /** From this font scale on the phrase below the arrival is the short one. */

@@ -63,14 +63,15 @@ internal fun BottomBar(content: @Composable ColumnScope.() -> Unit) {
  * where the column has the room, and keeps the size of the upright head where the larger one would break the line.
  */
 @Composable
-internal fun FittingText(text: String, styles: List<TextStyle>, modifier: Modifier = Modifier) {
+internal fun FittingText(text: String, styles: List<TextStyle>, modifier: Modifier = Modifier, oneLine: Boolean = false) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints {
         val style = styles.firstOrNull {
             measurer.measure(text, it, constraints = Constraints(maxWidth = constraints.maxWidth)).lineCount == 1
         }
             ?: styles.last()
-        Text(text, style = style, modifier = modifier)
+        // [oneLine]: where even the last style is wider than the room, the text runs out of it rather than break inside.
+        Text(text, style = style, modifier = modifier, maxLines = if (oneLine) 1 else Int.MAX_VALUE, softWrap = !oneLine)
     }
 }
 

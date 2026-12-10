@@ -11,7 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -88,6 +90,9 @@ internal fun MapAttribution(roughStart: Boolean, map: Rect?, modifier: Modifier)
     val measurer = rememberTextMeasurer()
     var open by remember { mutableStateOf(false) }
     BoxWithConstraints(modifier) {
+        // Until the map is measured it is not known whether the line covers too much of it: nothing, rather than a line that
+        // turns into the "i" a frame later.
+        if (map == null) return@BoxWithConstraints
         val style = LocalTextStyle.current.merge(fontSize = ATTRIBUTION_SIZE)
         val sizes = lines.map { measurer.measure(it, style, maxLines = 1, softWrap = false, density = capped).size }
         val (across, up) = with(density) { ATTRIBUTION_INSET.roundToPx() * 2 to ATTRIBUTION_EDGE.roundToPx() * 2 }
@@ -128,7 +133,10 @@ private fun AttributionButton(onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         modifier = Modifier.minimumInteractiveComponentSize().testTag("mapAttribution")
-            .semantics { contentDescription = "Quellen der Karte" },
+            .semantics {
+                contentDescription = "Quellen der Karte"
+                role = Role.Button
+            },
         shape = CircleShape,
         color = colors.surface.copy(alpha = .9f),
         border = BorderStroke(1.dp, colors.edge)

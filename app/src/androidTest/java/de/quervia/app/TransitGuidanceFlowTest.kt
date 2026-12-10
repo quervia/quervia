@@ -1727,6 +1727,7 @@ class TransitGuidanceFlowTest {
                 compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).assertIsDisplayed()
                 cutShort("navigationRemaining")?.let { fail("across=$across: Restzeit gekürzt: $it") }
                 cutShort("navigationArrival")?.let { fail("across=$across: Ankunft gekürzt: $it") }
+                assertEquals("across=$across: Ankunft in einer Zeile", 1, lineCount("navigationArrival"))
             }
         }
     }

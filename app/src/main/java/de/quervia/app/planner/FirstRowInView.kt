@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -29,10 +30,15 @@ internal class FirstRowInView {
     /** On the first connection. Measured from its position and size: the window bounds would be cut to the viewport. */
     val first = Modifier.onGloballyPositioned { row = it.span() }
 
-    /** Once for each [list] of connections, only while the list stands at its top. */
+    /**
+     * Once for each [request] (what was searched, not each answer to it, so a refresh never moves a list the rider has scrolled),
+     * only while the list stands at its top.
+     */
     @Composable
-    fun Keep(list: Any, scroll: ScrollState) {
-        LaunchedEffect(list) {
+    fun Keep(request: Any, scroll: ScrollState) {
+        LaunchedEffect(request) {
+            // The places measured for the list before: a frame later they are those of the list now shown.
+            withFrameNanos {}
             val (view, row) = snapshotFlow { view?.let { v -> row?.let { v to it } } }.filterNotNull().first()
             val shift = firstRowShift(view, row)
             if (shift > 0 && scroll.value == 0) scroll.scrollTo(shift)

@@ -374,11 +374,15 @@ class BicycleGraphTest(unittest.TestCase):
         docker.run = self.importer
         with mock.patch.object(os, "chown"):
             info = graphs.street_graph("bicycle", self.inputs)
-        tiles = [f"N{lat}/N{lat}E00{lon}.hgt.gz" for lat in (50, 51) for lon in (5, 6, 7)]
-        self.assertEqual(tiles, self.downloaded)
+        extract = {f"N{lat}/N{lat}E00{lon}.hgt.gz" for lat in (50, 51) for lon in (5, 6, 7)}
+        # Ferry lines end as far as Oslo (N59E010) and Helsinki (N60E025): 7 x 16 tiles more, each fetched once.
+        ferries = {"N59/N59E010.hgt.gz", "N60/N60E025.hgt.gz", "N54/N54E010.hgt.gz"}
+        self.assertTrue(extract | ferries <= set(self.downloaded))
+        self.assertEqual(6 + 7 * 16, len(self.downloaded))
+        self.assertEqual(len(self.downloaded), len(set(self.downloaded)))
         # Where GraphHopper's skadi provider looks for them, by the name of their download.
-        self.assertEqual({tile.split("/")[1] for tile in tiles}, {path.name for path in store.ELEVATION.iterdir()})
-        self.assertEqual((6, graphs.HEIGHTS["license"]), (info["elevation"]["tiles"], info["elevation"]["license"]))
+        self.assertEqual({tile.split("/")[1] for tile in self.downloaded}, {path.name for path in store.ELEVATION.iterdir()})
+        self.assertEqual((118, graphs.HEIGHTS["license"]), (info["elevation"]["tiles"], info["elevation"]["license"]))
         importer = self.commands[-1]
         self.assertIn(f"{store.ELEVATION}:/elevation", importer)
         self.assertEqual(["import", "/opt/bicycle-elevation.yml"], importer[-2:])
@@ -433,15 +437,30 @@ class BicycleGraphTest(unittest.TestCase):
         self.assertIn("-Xmx6g", java)
         self.assertIn("-Ddw.graphhopper.graph.dataaccess.default_type=MMAP", java)
 
-    def test_a_failed_import_leaves_nothing_behind(self):
+    def test_a_failed_import_leaves_nothing_behind_and_says_why(self):
         def broken(command, **options):
             if command[:2] == ["docker", "run"]:
                 raise subprocess.CalledProcessError(1, command)
 
         docker.run = broken
-        with mock.patch.object(os, "chown"), self.assertRaisesRegex(pipeline.Rejected, "bicycle graph build failed"):
+        with mock.patch.object(os, "chown"), self.assertRaisesRegex(pipeline.Rejected, "bicycle graph build failed: exit code 1"):
             graphs.street_graph("bicycle", self.inputs)
         self.assertEqual([], list(store.BICYCLE.iterdir()))
+
+        output = (
+            b"INFO start\njava.lang.RuntimeException: There was an issue with /elevation/dem147191 looking up the coordinates "
+            b"57.08,11.66\n\tat com.graphhopper.X\nCaused by: java.net.UnknownHostException: elevation-tiles-prod.s3.amazonaws.com\n"
+        )
+
+        def missing_tile(command, **options):
+            if command[:2] == ["docker", "run"]:
+                raise subprocess.CalledProcessError(1, command, output=output, stderr=b"")
+
+        docker.run = missing_tile
+        with mock.patch.object(os, "chown"), self.assertRaises(pipeline.Rejected) as failed:
+            graphs.street_graph("bicycle", self.inputs)
+        self.assertIn("looking up the coordinates 57.08,11.66", str(failed.exception))
+        self.assertIn("UnknownHostException", str(failed.exception))
 
     def test_the_graph_is_renewed_only_in_a_full_refresh_once_a_month_old_and_kept_when_that_fails(self):
         now = datetime(2026, 12, 20, 2, 0, tzinfo=UTC)

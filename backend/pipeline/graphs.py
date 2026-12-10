@@ -40,6 +40,9 @@ HEIGHTS = {
     "license": "Terrain Tiles (AWS open data): EU-DEM (Copernicus), SRTM (USGS) and others, attribution required",
 }
 TILE_BYTES = 3601 * 3601 * 2
+# Ferry lines in Germany's extract end beyond its bounds, as far as Oslo and Helsinki; the import needs heights for their ends
+# too ([west, south, east, north], measured on the extract of 5.12.2026: 30 tiles, all inside).
+FERRY_AREA = (10, 54, 25, 60)
 
 
 def extract(kind, source, inputs=None):
@@ -66,11 +69,14 @@ def heights(bounds):
         raise Rejected(f"no height tiles for the bounds {bounds}")
     store.ELEVATION.mkdir(parents=True, exist_ok=True)
     os.chown(store.ELEVATION, docker.UNPRIVILEGED, docker.UNPRIVILEGED)
-    names = [
-        f"N{lat:02d}/N{lat:02d}E{lon:03d}.hgt.gz"
-        for lat in range(math.floor(south), math.floor(north) + 1)
-        for lon in range(math.floor(west), math.floor(east) + 1)
-    ]
+    names = sorted(
+        {
+            f"N{lat:02d}/N{lat:02d}E{lon:03d}.hgt.gz"
+            for west, south, east, north in (bounds, FERRY_AREA)
+            for lat in range(math.floor(south), math.floor(north) + 1)
+            for lon in range(math.floor(west), math.floor(east) + 1)
+        }
+    )
     for name in names:
         path = store.ELEVATION / Path(name).name
         if path.exists():
@@ -112,10 +118,17 @@ def import_graph(kind, source, graph, name, elevation=False):
             ],
             capture_output=True,
         )
-    except subprocess.CalledProcessError:
-        raise Rejected(f"{kind} graph build failed") from None
+    except subprocess.CalledProcessError as error:
+        raise Rejected(f"{kind} graph build failed: {cause(error)}") from None
     if not (graph / "properties").exists():
         raise Rejected(f"{kind} graph missing")
+
+
+def cause(error):
+    """The last two exceptions the importer names, such as where it found no height tile and why, or its exit code."""
+    lines = (error.stderr or b"").decode(errors="replace").splitlines() + (error.stdout or b"").decode(errors="replace").splitlines()
+    named = [line.strip() for line in lines if "Exception" in line or line.lstrip().startswith("Caused by")]
+    return " / ".join(named[-2:])[:500] if named else f"exit code {error.returncode}"
 
 
 def street_graph(kind, inputs=None):

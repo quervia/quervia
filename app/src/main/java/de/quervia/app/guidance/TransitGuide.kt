@@ -121,12 +121,14 @@ internal class TransitGuide private constructor(
     val connection: TransitConnection,
     firstTrack: RideTrack?,
     firstLive: TripStatus?,
-    private val unjoined: TransitLeg? = null
+    private val unjoined: TransitLeg? = null,
+    private val pace: WalkPace? = null
 ) {
-    constructor(connection: TransitConnection) : this(connection, null, null)
+    /** [pace]: the walk the rider is on in the connection followed so far, kept where this one walks to the same stop. */
+    constructor(connection: TransitConnection, pace: WalkPace? = null) : this(connection, null, null, pace = pace)
 
     private val legs = connection.legs
-    private val walkers = legs.associate { leg -> leg to walkRoute(leg)?.let(::Navigator) }
+    private val walkers = legs.withIndex().associate { (i, leg) -> leg to walkRoute(i)?.let(::Navigator) }
 
     // A ride whose line is a single point says nothing about the way along it; such a ride is counted by the clock alone.
     private val tracks = legs.mapIndexed { i, leg ->
@@ -400,9 +402,20 @@ internal class TransitGuide private constructor(
             )
     }
 
-    private fun walkRoute(leg: TransitLeg): BicycleRoute? {
+    private fun walkRoute(i: Int): BicycleRoute? {
+        val leg = legs[i]
         if (!leg.onStreet || leg.points.size < 2) return null
-        return BicycleRoute(leg.points, leg.meters, Duration.between(leg.departure, leg.arrival).seconds.toDouble(), leg.steps)
+        // Plans of the same walk differ by a minute; the rider on it keeps the pace the time on screen was counted with.
+        val kept = pace?.takeIf { leg.walking && legs.rideAfter(i)?.leavesWhere(it.to) == true }
+        val seconds = kept?.let { leg.meters * it.secondsPerMeter } ?: Duration.between(leg.departure, leg.arrival).seconds.toDouble()
+        return BicycleRoute(leg.points, leg.meters, seconds, leg.steps)
+    }
+
+    /** The planned pace of the walk the rider is on now and the ride it leads to; null off foot. */
+    fun walkPace(): WalkPace? {
+        val leg = legs.getOrNull(index)?.takeIf { it.walking && it.meters > 0 }
+        val to = legs.rideAfter(index)
+        return if (leg == null || to == null) null else WalkPace(to, Duration.between(leg.departure, leg.arrival).seconds / leg.meters)
     }
 
     private fun distance(a: MapPoint, b: MapPoint) = hypot(
@@ -572,3 +585,8 @@ internal fun TransitLeg.through(on: TransitLeg): TransitLeg {
             on.stops.map { it.copy(arrival = it.arrival.minusSeconds(back)) }
     )
 }
+
+/** How fast a walk was planned, in seconds per metre, and the ride at its end. */
+internal class WalkPace(val to: TransitLeg, val secondsPerMeter: Double)
+
+private fun List<TransitLeg>.rideAfter(i: Int) = drop(i + 1).firstOrNull { !it.onStreet }

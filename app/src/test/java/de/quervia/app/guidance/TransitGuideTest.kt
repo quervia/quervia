@@ -613,4 +613,27 @@ class TransitGuideTest {
             rideToKoelnWest(TripStatus(false, null, null)) { MapPoint(train(it, 180).latitude, train(it, 180).longitude + 0.03) }
         assertEquals(on28(12, 35), elsewhere.firstSaid("Zug RB48 verpasst."))
     }
+
+    /**
+     * A replacement that walks to the same stop keeps the pace the rider's walk was counted with: two plans of one walk differ
+     * by a minute, and the screen must not count the same way twice with two times.
+     */
+    @Test fun aReplacementWalkingToTheSameStopKeepsThePaceOfTheWalkUnderWay() {
+        val walk = connection.legs.first()
+        val planned = java.time.Duration.between(walk.departure, walk.arrival).seconds
+        // The same walk, planned a minute shorter, to another ride from the same stop.
+        val faster = walk.copy(departure = walk.departure.plusSeconds(60))
+        val other = tram12.copy(trip = "nv:t9", departure = tram12.departure.plusSeconds(600))
+        val replacement = TransitConnection(faster.departure, connection.arrival, listOf(faster, other) + connection.legs.drop(2))
+        val halfway = MapPoint((home.latitude + a.latitude) / 2, home.longitude)
+
+        val old = TransitGuide(connection)
+        val before = (old.update(fix(halfway), at(17, 0)).stage as TransitStage.Walk).progress!!.remainingSeconds
+        val kept = TransitGuide(replacement, old.walkPace())
+        val after = (kept.update(fix(halfway), at(17, 0)).stage as TransitStage.Walk).progress!!.remainingSeconds
+        assertEquals(before, after, 1.0)
+        // Without the pace the new plan's own minute shorter walk would count.
+        val own = (TransitGuide(replacement).update(fix(halfway), at(17, 0)).stage as TransitStage.Walk).progress!!.remainingSeconds
+        assertTrue("$own vs $before of $planned s", own < before - 10)
+    }
 }

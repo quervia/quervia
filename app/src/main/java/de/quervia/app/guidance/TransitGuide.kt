@@ -44,7 +44,7 @@ internal sealed interface TransitStage {
 
     /**
      * On board; [stopsLeft] counts the stops still to come including the one to get off at. [exitSoon]: the stop to get off at
-     * is next and close, about half a kilometre or a minute ahead, so it is time to get ready.
+     * is next and close, within 200 m on the line or, without a usable position, 30 s before the arrival: time to get off.
      */
     data class Ride(val leg: Int, val ride: TransitLeg, val stopsLeft: Int, val arrival: Instant, val exitSoon: Boolean = false) :
         TransitStage {
@@ -121,12 +121,14 @@ internal class TransitGuide private constructor(
     val connection: TransitConnection,
     firstTrack: RideTrack?,
     firstLive: TripStatus?,
-    private val unjoined: TransitLeg? = null
+    private val unjoined: TransitLeg? = null,
+    private val pace: WalkPace? = null
 ) {
-    constructor(connection: TransitConnection) : this(connection, null, null)
+    /** [pace]: the walk the rider is on in the connection followed so far, kept where this one walks to the same stop. */
+    constructor(connection: TransitConnection, pace: WalkPace? = null) : this(connection, null, null, pace = pace)
 
     private val legs = connection.legs
-    private val walkers = legs.associate { leg -> leg to walkRoute(leg)?.let(::Navigator) }
+    private val walkers = legs.withIndex().associate { (i, leg) -> leg to walkRoute(i)?.let(::Navigator) }
 
     // A ride whose line is a single point says nothing about the way along it; such a ride is counted by the clock alone.
     private val tracks = legs.mapIndexed { i, leg ->
@@ -400,9 +402,22 @@ internal class TransitGuide private constructor(
             )
     }
 
-    private fun walkRoute(leg: TransitLeg): BicycleRoute? {
+    private fun walkRoute(i: Int): BicycleRoute? {
+        val leg = legs[i]
         if (!leg.onStreet || leg.points.size < 2) return null
-        return BicycleRoute(leg.points, leg.meters, Duration.between(leg.departure, leg.arrival).seconds.toDouble(), leg.steps)
+        // Plans of the same walk differ by a minute; the rider on it keeps the pace the time on screen was counted with.
+        val kept = pace?.takeIf { leg.walking && legs.rideAfter(i)?.leavesWhere(it.to) == true }
+        val seconds = kept?.let { leg.meters * it.secondsPerMeter } ?: Duration.between(leg.departure, leg.arrival).seconds.toDouble()
+        return BicycleRoute(leg.points, leg.meters, seconds, leg.steps)
+    }
+
+    /** The pace of the walk the rider is on now (the one kept from before, if any) and the ride it leads to; null off foot. */
+    fun walkPace(): WalkPace? {
+        val leg = legs.getOrNull(index)?.takeIf { it.walking && it.meters > 0 }
+        val to = legs.rideAfter(index)
+        if (leg == null || to == null) return null
+        val kept = pace?.takeIf { to.leavesWhere(it.to) }?.secondsPerMeter
+        return WalkPace(to, kept ?: (Duration.between(leg.departure, leg.arrival).seconds / leg.meters))
     }
 
     private fun distance(a: MapPoint, b: MapPoint) = hypot(
@@ -421,8 +436,10 @@ internal class TransitGuide private constructor(
 
         /** At the exit stop this long before the arrival, the ride counts as done. */
         const val AT_EXIT_SECONDS = 60L
-        const val SOON_METERS = 500.0
-        const val SOON_SECONDS = 60L
+
+        /** „Jetzt aussteigen“ this close to the stop on the line, or by the clock this long before the arrival without a position. */
+        const val SOON_METERS = 200.0
+        const val SOON_SECONDS = 30L
 
         /** Seen this far along a ride's line, the rider is on board. */
         const val BOARDED_METERS = 300.0
@@ -543,7 +560,7 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
         )
         is TransitStage.Wait -> Announcement("${stage.ride.departingText(stage.departure)}.", null)
         is TransitStage.Ride -> if (stage.exitSoon) {
-            Announcement("Gleich aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
+            Announcement("Jetzt aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
         } else if (stage.getOffNext) {
             Announcement("Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
         } else {
@@ -570,3 +587,8 @@ internal fun TransitLeg.through(on: TransitLeg): TransitLeg {
             on.stops.map { it.copy(arrival = it.arrival.minusSeconds(back)) }
     )
 }
+
+/** How fast a walk was planned, in seconds per metre, and the ride at its end. */
+internal class WalkPace(val to: TransitLeg, val secondsPerMeter: Double)
+
+private fun List<TransitLeg>.rideAfter(i: Int) = drop(i + 1).firstOrNull { !it.onStreet }

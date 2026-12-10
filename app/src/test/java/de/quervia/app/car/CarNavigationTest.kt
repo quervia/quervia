@@ -337,7 +337,8 @@ class CarNavigationTest {
             noon
         )
         val title = row.title!!.toCharSequence() as Spanned
-        assertEquals("2 Min. · Ankunft ca. 12:01", title.toString())
+        // The arrival is the shown start plus the shown minutes: 109 s count as 2 started minutes.
+        assertEquals("2 Min. · Ankunft ca. 12:02", title.toString())
         assertEquals(120L, title.getSpans(0, title.length, DurationSpan::class.java).single().durationSeconds)
         assertEquals(1, row.texts.size)
 
@@ -350,7 +351,7 @@ class CarNavigationTest {
             noon
         )
         val jammedTitle = jammed.title!!.toCharSequence() as Spanned
-        assertEquals("14 Min. · Ankunft ca. 12:13", jammedTitle.toString())
+        assertEquals("14 Min. · Ankunft ca. 12:14", jammedTitle.toString())
         assertEquals(840L, jammedTitle.getSpans(0, jammedTitle.length, DurationSpan::class.java).single().durationSeconds)
         assertEquals("Mit 12 Min. Stau auf der A 3", jammed.texts[1].toString())
 

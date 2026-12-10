@@ -40,7 +40,9 @@ import de.quervia.app.transit.leaveLabel
 import de.quervia.app.transit.liveColumnOf
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import de.quervia.app.ui.inControl
 import de.quervia.app.ui.moreBelow
 import java.time.ZonedDateTime
@@ -205,7 +207,10 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
     val live = state.connections?.let { connections -> connections.any { it.live } } ?: (state.dataStatus?.realtime == true)
     Row(verticalAlignment = Alignment.Top) {
         Box(
-            Modifier.padding(top = 5.dp, end = 8.dp).size(8.dp).background(if (live) colors.live else colors.walk, RoundedCornerShape(4.dp))
+            Modifier.padding(
+                top = 5.dp,
+                end = 8.dp
+            ).size(8.dp).background(if (live) colors.liveDot else colors.walk, RoundedCornerShape(4.dp))
         )
         Text(
             if (live) {
@@ -238,7 +243,7 @@ private fun sourceText(state: PlannerState): String = when {
     state.mode == TravelMode.CAR -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
     else -> {
         val attribution = state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"
-        "$attribution${state.dataStatus?.feedVersion?.let { " · $it" }.orEmpty()}."
+        "$attribution${state.dataStatus?.feedVersion?.let { "$SEP$it" }.orEmpty()}."
     }
 }
 
@@ -247,7 +252,7 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
     val colors = Quervia.colors
     Column(Modifier.padding(top = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.mode == TravelMode.TRANSIT) TransitNotes(state, now)
-        Text(
+        JoinedText(
             sourceText(state),
             style = Quervia.type.label,
             color = colors.muted,

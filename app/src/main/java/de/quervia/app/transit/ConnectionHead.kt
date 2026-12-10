@@ -22,7 +22,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import de.quervia.app.planner.LARGE_TYPE
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import java.time.Instant
 
 /**
@@ -85,7 +87,7 @@ private fun TimesText(text: String, modifier: Modifier = Modifier, decoration: T
 
 @Composable
 private fun DurationText(text: String, modifier: Modifier = Modifier, decoration: TextDecoration? = null) {
-    Text(text, fontWeight = FontWeight.Bold, style = Quervia.type.title, textDecoration = decoration, modifier = modifier)
+    JoinedText(text, fontWeight = FontWeight.Bold, style = Quervia.type.title, textDecoration = decoration, modifier = modifier)
 }
 
 @Composable

@@ -30,6 +30,7 @@ import de.quervia.app.transit.asColor
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import kotlin.math.roundToInt
 
@@ -154,7 +155,7 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
 private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstLine: (Float) -> Unit) {
     val measured = { text: TextLayoutResult -> firstLine(if (text.lineCount > 0) text.getLineBottom(0) else 0f) }
     when (head) {
-        is GuidanceTop.Break -> Text(
+        is GuidanceTop.Break -> JoinedText(
             instead ?: if (short && head.cancelled) head.short else head.line,
             style = Quervia.type.time,
             fontWeight = FontWeight.Medium,
@@ -165,7 +166,7 @@ private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstL
         is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 head.ride?.let { HeadPill(it) }
-                Text(
+                JoinedText(
                     head.line,
                     style = Quervia.type.time,
                     fontWeight = FontWeight.Medium,
@@ -176,7 +177,7 @@ private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstL
         }
         GuidanceTop.Waiting -> Unit
         is GuidanceTop.Arrived -> head.destination?.let {
-            Text(it, style = Quervia.type.time, fontWeight = FontWeight.Medium, onTextLayout = measured)
+            JoinedText(it, style = Quervia.type.time, fontWeight = FontWeight.Medium, onTextLayout = measured)
         }
         is GuidanceTop.Step -> Text(
             head.instruction,

@@ -19,10 +19,10 @@ import de.quervia.app.ui.Quervia
 
 /**
  * What went wrong with the connection, or that it arrives later, and what to do about it; [compact] spacing across where it
- * would be cut short.
+ * would be cut short, and an offer's lines [dropped] from the bottom where even that is not enough.
  */
 @Composable
-internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean) {
+internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, dropped: Int = 0) {
     val actions = guidance.actions
     val shown = guidance.guide.message
     val layout = guidance.layout
@@ -33,7 +33,7 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean) {
     when (shown) {
         is GuidanceMessage.Replan -> ReplanPanel(shown, actions.replan, actions.dismissReplan, actions.searchAgain, compact = compact)
         is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = actions.replan)
-        is GuidanceMessage.Offer -> OfferPanel(shown.offer, layout.othersOpen(shown.offer), adopt, actions.dismissReplan, compact)
+        is GuidanceMessage.Offer -> OfferPanel(shown.offer, layout.othersOpen(shown.offer), adopt, actions.dismissReplan, compact, dropped)
         is GuidanceMessage.Stranded -> StrandedPanel(shown.failure)
         null -> Unit
     }

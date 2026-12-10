@@ -806,7 +806,8 @@ class NavigationFlowTest {
 
 /**
  * The first two steps from the start, the second one 500 m on: only in the column across at the usual font; upright and with
- * large type they are left out. Turned upright first, since the suite may run across.
+ * large type they are left out. Across they stand with their label and at least one whole step in view above "Begleiten", or not
+ * at all, never as a label over a row cut by the fade. Turned upright first, since the suite may run across.
  */
 private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnlyAcross(scenario: ActivityScenario<MainActivity>) {
     turnTo(scenario, across = false)
@@ -818,12 +819,26 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
         turnTo(scenario, across = false)
         return
     }
-    waitUntil(5_000) { onAllNodesWithTag("firstSteps").fetchSemanticsNodes().isNotEmpty() }
-    onNodeWithTag("firstSteps").performScrollTo().assertIsDisplayed()
-    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
-    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
-    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).assertIsDisplayed()
-        .assertTextContains("Venloer Straße", substring = true)
+    onNodeWithTag("startNavigation").assertIsDisplayed()
+    // What the panel shows without scrolling, down to where it ends above "Begleiten".
+    val panel = onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
+    val text = androidx.compose.ui.semantics.SemanticsProperties.Text
+    val texts = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and SemanticsMatcher.keyIsDefined(text), useUnmergedTree = true)
+        .fetchSemanticsNodes()
+    texts.forEach { node ->
+        val top = node.positionInRoot.y
+        val bottom = top + node.size.height
+        assertTrue(
+            "„${node.config[text].joinToString()}“ bei $top..$bottom nicht ganz im Feld $panel",
+            top >= panel.top - 1 && bottom <= panel.bottom + 1
+        )
+    }
+    if (texts.isNotEmpty()) {
+        onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
+        onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
+        val second = hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")
+        if (onAllNodes(second).fetchSemanticsNodes().isNotEmpty()) onNode(second).assertTextContains("Venloer Straße", substring = true)
+    }
     turnTo(scenario, across = false)
 }
 

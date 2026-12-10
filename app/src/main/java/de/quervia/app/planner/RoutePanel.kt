@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -56,6 +57,7 @@ import de.quervia.app.ui.landscape
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
 import java.time.ZonedDateTime
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -294,6 +296,7 @@ internal fun RoutePanel(
 ) {
     val colors = Quervia.colors
     var panelHeight by remember { mutableIntStateOf(0) }
+    var firstStepsTop by remember { mutableIntStateOf(0) }
     val height = panelLimit(column)
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
         if (column) {
@@ -335,7 +338,13 @@ internal fun RoutePanel(
                     route != null -> RouteResult(state, route, model.now(), arrivalInLine)
                 }
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })
-                if (route != null && column) FirstSteps(route.steps)
+                if (route != null && column) {
+                    // In view below them: the panel's height less where they begin, below its top padding.
+                    val top = with(LocalDensity.current) { 14.dp.roundToPx() }
+                    Box(Modifier.onPlaced { firstStepsTop = top + it.positionInParent().y.roundToInt() }) {
+                        FirstSteps(route.steps, room = panelHeight - firstStepsTop)
+                    }
+                }
             }
             if (route != null) StartButton(navigate)
         }

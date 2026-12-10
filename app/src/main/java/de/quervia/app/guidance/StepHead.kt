@@ -78,7 +78,10 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
                 val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
                 val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
                 HeadMain(head, if (larger) listOf(largerStyle, normal) else listOf(normal))
-                HeadLine(head, short = wide && LocalDensity.current.fontScale >= LARGE_FONT)
+                // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead.
+                val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
+                val keep = offer?.keep?.takeIf { wide && guidance.layout.offerDropped > 0 }
+                HeadLine(head, short = wide && LocalDensity.current.fontScale >= LARGE_FONT, instead = keep)
             }
         }
         if (tint.edged) HorizontalDivider(color = Quervia.colors.edge)
@@ -130,12 +133,12 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
     }
 }
 
-/** The line below: the instruction, the destination reached, or the vehicle and its line. */
+/** The line below: the instruction, the destination reached, or the vehicle and its line; on a break [instead] where given. */
 @Composable
-private fun HeadLine(head: GuidanceTop, short: Boolean) {
+private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?) {
     when (head) {
         is GuidanceTop.Break -> Text(
-            if (short && head.cancelled) head.short else head.line,
+            instead ?: if (short && head.cancelled) head.short else head.line,
             style = Quervia.type.time,
             fontWeight = FontWeight.Medium,
             modifier = Modifier.testTag("maneuverText")

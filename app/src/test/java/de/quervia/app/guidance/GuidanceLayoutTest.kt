@@ -6,23 +6,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuidanceLayoutTest {
-    // A column of 1000 px: head 300, foot 200 of which 150 are the controls and 40 the band, rows of 50 px; the open course needs
-    // two of them below its top.
+    // A column of 1000 px: head 300, foot 200 with its band, rows of 50 px; the open course needs two of them below its top.
     private fun measured(message: Int = 0, firstRow: Int = 0) = GuidanceLayout().apply {
         head = 300
         foot = 200
-        controls = 150
-        band = 40
         this.message = message
         this.firstRow = firstRow
     }
 
-    private val space = ColumnSpace(total = 1000, least = 50f, hairline = 1, course = 100f)
+    private val space = ColumnSpace(total = 1000, least = 50f, course = 100f)
 
     @Test fun withoutAMessageTheRowsGetWhatHeadAndFootLeave() {
         val fit = space.fit(measured(), ride = false, hasMessage = false)
         assertFalse(fit.messageShown)
-        assertTrue(fit.band)
         assertFalse(fit.rowsGiveWay)
         assertEquals(500, fit.room)
         assertFalse(fit.tight)
@@ -38,10 +34,9 @@ class GuidanceLayoutTest {
         assertTrue(tall.short)
     }
 
-    @Test fun aMessageThatFitsLeavesBandAndRowsInPlace() {
+    @Test fun aMessageThatFitsLeavesTheRowsInPlace() {
         val fit = space.fit(measured(message = 200, firstRow = 60), ride = false, hasMessage = true)
         assertTrue(fit.messageShown)
-        assertTrue(fit.band)
         assertFalse(fit.rowsGiveWay)
         assertFalse(fit.messageCut)
     }
@@ -53,35 +48,29 @@ class GuidanceLayoutTest {
         assertEquals(500, fit.room)
     }
 
-    @Test fun theBandGivesWaySoTheFirstRowStandsWhole() {
-        // Head 300 + message 450 + bare foot 151 = 901: the first row of 60 fits only without the band of 40.
+    @Test fun whereTheFirstRowDoesNotFitBesideTheMessageItGivesWayNotTheMessageOrTheBand() {
+        // Head 300 + message 450 + foot 200 = 950: a first row of 60 does not fit in the 50 left, and gives way whole.
         val fit = space.fit(measured(message = 450, firstRow = 60), ride = false, hasMessage = true)
-        assertFalse(fit.band)
-        assertFalse(fit.rowsGiveWay)
-    }
-
-    @Test fun theButtonsOfAnOfferCountWithTheFootSoTheBandGivesWayForTheWholeOffer() {
-        // Head 300 + offer 400 + controls 150 + buttons 60 + hairline 1 = 911: band 40 and first row 60 do not both fit.
-        val layout = measured(message = 400, firstRow = 60).apply {
-            buttons = 60
-            foot = 251
-        }
-        val fit = space.fit(layout, ride = false, hasMessage = true)
-        assertFalse(fit.band)
-        assertFalse(fit.rowsGiveWay)
-    }
-
-    @Test fun whereTheFirstRowDoesNotFitAnywayItGivesWayAndTheBandStays() {
-        // In a vehicle the first row counts two rows: 901 + 100 > 1000, while the band still fits.
-        val fit = space.fit(measured(message = 450), ride = true, hasMessage = true)
-        assertTrue(fit.band)
         assertTrue(fit.rowsGiveWay)
+        assertEquals(50, fit.room)
+        assertFalse(fit.messageCut)
+        // In a vehicle the first row counts two rows: 300 + 400 + 200 leaves 100, just enough.
+        assertFalse(space.fit(measured(message = 400), ride = true, hasMessage = true).rowsGiveWay)
+        assertTrue(space.fit(measured(message = 450), ride = true, hasMessage = true).rowsGiveWay)
     }
 
     @Test fun lessThanARowLetsTheHeadScrollWithTheRows() {
-        val fit = ColumnSpace(total = 540, least = 50f, hairline = 1, course = 100f).fit(measured(), ride = false, hasMessage = false)
+        val fit = ColumnSpace(total = 540, least = 50f, course = 100f).fit(measured(), ride = false, hasMessage = false)
         assertEquals(40, fit.room)
         assertTrue(fit.tight)
+    }
+
+    @Test fun withoutAMessageAFirstRowTallerThanItsRoomLetsTheHeadScrollWithIt() {
+        // 1000 - 300 - 200 leaves 500: a strip of 520 does not fit, e.g. at twice the font size; the band stays in the foot.
+        assertTrue(space.fit(measured(firstRow = 520), ride = false, hasMessage = false).tight)
+        assertFalse(space.fit(measured(firstRow = 500), ride = false, hasMessage = false).tight)
+        // The strip's second line gives way first.
+        assertFalse(space.fit(measured(firstRow = 520).apply { detail = 60 }, ride = false, hasMessage = false).tight)
     }
 
     @Test fun theOpenCourseStaysBelowTheHeadWhereItsTopAndTwoRowsFit() {
@@ -97,7 +86,7 @@ class GuidanceLayoutTest {
 
     @Test fun theOpenCourseTakesTheHeadsPlaceWhereItsTopLeavesNoRoomForWhereTheRiderIs() {
         // Across at the usual font the title and "Andere Verbindungen" fit below the head, but "Du bist hier" and the step after
-        // it would not: 500 - 420 = 80 px. Without the head, 1000 - 200 - 420 = 380 px hold them: the course takes the column.
+        // it would not: 500 - 420 = 80 px. The course takes the column, its top fixed.
         val topOnly = measured().apply {
             timelineOpen = true
             sheetTop = 420
@@ -106,7 +95,7 @@ class GuidanceLayoutTest {
         assertTrue(fit.pinned)
         assertFalse(fit.tight)
         assertTrue("also with a message, which gives way to the course", space.fit(topOnly, ride = true, hasMessage = true).pinned)
-        val withRoom = ColumnSpace(total = 1000, least = 50f, hairline = 1, course = 80f)
+        val withRoom = ColumnSpace(total = 1000, least = 50f, course = 80f)
         assertFalse("where the course needs less, the head stays", withRoom.fit(topOnly, ride = true, hasMessage = false).pinned)
         assertFalse(
             "closed, the course's top does not count",
@@ -114,53 +103,20 @@ class GuidanceLayoutTest {
         )
     }
 
-    @Test fun theOpenCourseScrollsWithTheHeadWhereEvenTheWholeColumnLeavesItLessThanARow() {
-        // A top of 760 px leaves 1000 - 200 - 760 = 40 px, less than a row even without the head.
+    @Test fun theOpenCourseKeepsItsTopFixedEvenWhereTheWholeColumnLeavesItLessThanARow() {
+        // A top of 760 px leaves 1000 - 200 - 760 = 40 px: the head never scrolls with the course, whose top stays.
         val large = measured().apply {
             timelineOpen = true
             sheetTop = 760
         }
         val fit = space.fit(large, ride = true, hasMessage = false)
-        assertTrue(fit.tight)
-        assertFalse(fit.pinned)
-        assertTrue("also with a message", space.fit(large, ride = true, hasMessage = true).tight)
-    }
-
-    @Test fun withoutAMessageTheBandGivesWaySoTheFirstRowStandsWhole() {
-        // Head 300 + controls 150 + hairline 1 = 451: a strip of 520 fits only without the band of 40, e.g. at twice the font size.
-        val fit = space.fit(measured(firstRow = 520), ride = false, hasMessage = false)
-        assertFalse(fit.band)
-        assertFalse(fit.rowsGiveWay)
+        assertTrue(fit.pinned)
         assertFalse(fit.tight)
-    }
-
-    @Test fun withoutAMessageTheBandStaysWhereTheFirstRowFitsWithItOrNotEvenWithout() {
-        assertTrue(space.fit(measured(firstRow = 500), ride = false, hasMessage = false).band)
-        // 451 + 600 > 1000 either way: the row scrolls, and the band is not given up for nothing.
-        assertTrue(space.fit(measured(firstRow = 600), ride = false, hasMessage = false).band)
-    }
-
-    @Test fun aMessageGoneNoLongerCountsAgainstTheBand() {
-        // A message of 300 px was measured and has left: 451 + 40 + 500 fits.
-        assertTrue(space.fit(measured(message = 300, firstRow = 500), ride = false, hasMessage = false).band)
-    }
-
-    @Test fun withTheCourseOpenTheBandStaysWhateverTheFirstRow() {
-        val layout = measured(firstRow = 520).apply { timelineOpen = true }
-        assertTrue(space.fit(layout, ride = false, hasMessage = false).band)
-    }
-
-    @Test fun theFirstRowCountsWithoutTheStripsSecondLineWhichGivesWayFirst() {
-        // Head 300 + message 300 + controls 150 + hairline 1 = 751: a strip of 300 does not fit, without its line of 60 it does.
-        val layout = measured(message = 300, firstRow = 300).apply { detail = 60 }
-        val fit = space.fit(layout, ride = false, hasMessage = true)
-        assertFalse(fit.band)
-        assertFalse(fit.rowsGiveWay)
     }
 
     @Test fun aColumnSettlesOnTheUprightHeadOnceAndKeepsIt() {
         val layout = measured()
-        val short = ColumnSpace(total = 580, least = 50f, hairline = 1, course = 100f).fit(measured(), ride = false, hasMessage = false)
+        val short = ColumnSpace(total = 580, least = 50f, course = 100f).fit(measured(), ride = false, hasMessage = false)
         assertTrue(layout.largerHead)
         layout.settle("column", short)
         assertTrue("the first pass only learns the column", layout.largerHead)
@@ -181,6 +137,30 @@ class GuidanceLayoutTest {
         assertFalse(layout.compactMessage)
         layout.settle("column", fit)
         assertTrue(layout.compactMessage)
+    }
+
+    @Test fun aCutOfferThenDropsItsLinesFromTheBottomOneAtATime() {
+        val layout = measured(message = 900)
+        val fit = space.fit(layout, ride = false, hasMessage = true, offer = true)
+        repeat(4) { layout.settle("column", fit) }
+        assertTrue(layout.compactMessage)
+        assertEquals("first „Bleib in …“", 1, layout.offerDropped)
+        layout.settle("column", fit)
+        assertEquals("then „an … · … später“", 2, layout.offerDropped)
+        repeat(3) { layout.settle("column", fit) }
+        assertEquals("never the departure", 2, layout.offerDropped)
+        layout.settle("other column", fit)
+        assertEquals("a new column starts whole", 0, layout.offerDropped)
+    }
+
+    @Test fun anOfferThatFitsDropsNothingAndOtherMessagesNeverDo() {
+        val fitting = measured(message = 200)
+        repeat(5) { fitting.settle("column", space.fit(fitting, ride = false, hasMessage = true, offer = true)) }
+        assertEquals(0, fitting.offerDropped)
+        val delay = measured(message = 900)
+        repeat(6) { delay.settle("column", space.fit(delay, ride = false, hasMessage = true)) }
+        assertTrue(delay.compactMessage)
+        assertEquals(0, delay.offerDropped)
     }
 
     @Test fun nothingSettlesBeforeHeadAndFootAreMeasured() {

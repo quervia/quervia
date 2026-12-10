@@ -26,3 +26,16 @@ internal fun Modifier.moreBelow(scroll: ScrollState, color: Color) = drawWithCon
 }
 
 internal val MORE_BELOW = 16.dp
+
+/** Over both ends of a scrolling column a fade of 16 dp to [color] where more lies beyond that end. */
+internal fun Modifier.moreBothWays(scroll: ScrollState, color: Color) = drawWithContent {
+    drawContent()
+    val fade = MORE_BELOW.toPx()
+    if (scroll.canScrollBackward) {
+        drawRect(
+            Brush.verticalGradient(listOf(color, color.copy(alpha = 0f)), startY = 0f, endY = fade),
+            Offset.Zero,
+            Size(size.width, fade)
+        )
+    }
+}.moreBelow(scroll, color)

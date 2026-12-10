@@ -34,11 +34,11 @@ import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 
 /**
- * Fixed at the bottom edge, parted from the map by a hairline; with the course open the course's own line parts them. Across,
- * where a message needs the room, the [band] gives way; arrival and controls always stay.
+ * Fixed at the bottom edge, parted from the map by a hairline; with the course open the course's own line parts them. The band,
+ * arrival and controls stand in every state, upright and across.
  */
 @Composable
-internal fun FootBar(guidance: GuidanceScreen, band: Boolean) {
+internal fun FootBar(guidance: GuidanceScreen) {
     val colors = Quervia.colors
     val layout = guidance.layout
     val connection = guidance.navigation.connection
@@ -52,14 +52,12 @@ internal fun FootBar(guidance: GuidanceScreen, band: Boolean) {
         Column(Modifier.padding(start = guidance.startInset())) {
             if (!layout.timelineOpen) HorizontalDivider(color = colors.line)
             // The decision on an offer stands at the thumb, above the band.
-            Column(Modifier.onSizeChanged { layout.buttons = it.height }) {
-                when (val message = guidance.guide.message) {
-                    is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
-                    is GuidanceMessage.Stranded -> StrandedButtons(guidance)
-                    else -> Unit
-                }
+            when (val message = guidance.guide.message) {
+                is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
+                is GuidanceMessage.Stranded -> StrandedButtons(guidance)
+                else -> Unit
             }
-            if (connection != null && transit != null && band) FootBand(guidance, connection, transit)
+            if (connection != null && transit != null) FootBand(guidance, connection, transit)
             FootRow(guidance)
         }
     }
@@ -73,8 +71,7 @@ internal fun FootBar(guidance: GuidanceScreen, band: Boolean) {
 private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, transit: TransitProgress) {
     val gone = transit.goneRide()
     Box(
-        Modifier.fillMaxWidth().onSizeChanged { guidance.layout.band = it.height }
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp).testTag("guidanceBand")
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).testTag("guidanceBand")
     ) {
         LineBand(
             connection,
@@ -105,8 +102,7 @@ private fun FootRow(guidance: GuidanceScreen) {
     val note = Quervia.type.note
     val small = Quervia.type.bodySmall
     BoxWithConstraints(
-        Modifier.fillMaxWidth().onSizeChanged { guidance.layout.controls = it.height }
-            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar)
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar)
     ) {
         // Measured as text, not as a composed copy of the controls, which tests and TalkBack would find a second time. Measured
         // for the widest time and word the foot can show, so the controls do not move when the minute or the state changes.

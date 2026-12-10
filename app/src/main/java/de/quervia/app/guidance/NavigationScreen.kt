@@ -185,80 +185,90 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
     }
 }
 
-/** The column across, [total] pixels high: a message stands fixed below the head, the rows scroll between head and foot. */
+/**
+ * The column across, [total] pixels high: the head at the top, the rows below it, the message below them and the foot at the
+ * bottom, in the order they stand upright. The message never scrolls away; the rows scroll between head and message.
+ */
 @Composable
 private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val layout = guidance.layout
     val density = LocalDensity.current
-    val space = with(density) {
-        ColumnSpace(total, least = GUIDANCE_ROWS_LEAST.toPx(), hairline = 1.dp.roundToPx(), course = COURSE_LEAST.toPx())
-    }
-    val fit = space.fit(layout, ride = guidance.navigation.transit?.stage is TransitStage.Ride, hasMessage = guidance.guide.message != null)
+    val space = with(density) { ColumnSpace(total, least = GUIDANCE_ROWS_LEAST.toPx(), course = COURSE_LEAST.toPx()) }
+    val message = guidance.guide.message
+    val fit = space.fit(
+        layout,
+        ride = guidance.navigation.transit?.stage is TransitStage.Ride,
+        hasMessage = message != null,
+        offer = message is GuidanceMessage.Offer
+    )
     val key = total to density.fontScale
     // Read here, so that each step of settling composes the column again and the next step follows in the same frame.
     val larger = layout.largerHead
     val compact = layout.compactMessage
+    val dropped = layout.offerDropped
     SideEffect { layout.settle(key, fit) }
     val inset = guidance.startInset()
     if (fit.pinned) {
-        CourseOverColumn(guidance, fit.band, inset)
+        CourseOverColumn(guidance, inset)
         return
     }
-    // Where the rows would get less than about a row, e.g. at twice the font size, the head scrolls with them; the foot with
-    // arrival and "Beenden" always stays. With a message the head stays and the rows give way instead.
+    // Where not even the first row fits, e.g. at twice the font size, the head scrolls with the rows; the foot with the band,
+    // arrival and "Beenden" always stays.
     if (fit.tight) {
         Column(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).testTag("guidanceRows")) {
+            val scroll = rememberScrollState()
+            Column(
+                Modifier.weight(1f).moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).testTag("guidanceRows")
+            ) {
                 StepHead(guidance, larger)
                 ColumnRows(guidance, fit, Modifier.padding(start = inset))
             }
-            FootBar(guidance, fit.band)
+            FootBar(guidance)
         }
         return
     }
     GuidanceStack(
         head = { StepHead(guidance, larger) },
-        // Only where even the message alone is higher than its room does it scroll, within itself.
-        message = {
-            if (fit.messageShown) {
-                val scroll = rememberScrollState()
-                Column(
-                    Modifier.moreBelow(
-                        scroll,
-                        Quervia.colors.surface
-                    ).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")
-                ) {
-                    Column(Modifier.onSizeChanged { layout.message = it.height }) { GuidanceMessageBlock(guidance, compact) }
-                    // Outside the message's measure, which decides whether the rows give way: the notice would hold them off.
-                    if (fit.rowsGiveWay) guidance.navigation.heldTransfer()?.let { HoldRow(it) }
-                }
-            }
-        },
-        // Between head and foot the rows scroll, e.g. with the stops in the vehicle; head and foot stay. The course opens in the
-        // same place.
+        // Between head and message the rows scroll, e.g. with the stops in the vehicle; the course opens in the same place.
         rows = {
             if (layout.timelineOpen) {
-                ColumnRows(guidance, fit, Modifier.fillMaxSize().padding(start = inset))
+                ColumnRows(guidance, fit, Modifier.fillMaxWidth().padding(start = inset))
             } else {
                 val scroll = rememberScrollState()
                 Column(
-                    Modifier.fillMaxSize().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset)
+                    Modifier.fillMaxWidth().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset)
                         .testTag("guidanceRows")
                 ) {
                     if (!fit.rowsGiveWay) ColumnRows(guidance, fit, Modifier)
                 }
             }
         },
-        foot = { FootBar(guidance, fit.band) }
+        message = { if (fit.messageShown) ColumnMessage(guidance, fit, compact, dropped, inset) },
+        foot = { FootBar(guidance) }
     )
+}
+
+/**
+ * Across, the message below the rows: it takes its whole height before the rows get any; only where even it alone is higher than
+ * the column does it scroll, within itself, once it has tightened ([compact]) and [dropped] what it can.
+ */
+@Composable
+private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boolean, dropped: Int, inset: Dp) {
+    val scroll = rememberScrollState()
+    Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")) {
+        // Outside the message's measure, which decides whether the rows give way: the notice would hold them off. It belongs to
+        // the first row, so it stands above the message as it does there.
+        if (fit.rowsGiveWay) guidance.navigation.heldTransfer()?.let { HoldRow(it) }
+        Column(Modifier.onSizeChanged { guidance.layout.message = it.height }) { GuidanceMessageBlock(guidance, compact, dropped) }
+    }
 }
 
 /** The open course over the whole column: its title, "Andere Verbindungen" and where the rider is stay in view together. */
 @Composable
-private fun CourseOverColumn(guidance: GuidanceScreen, band: Boolean, inset: Dp) {
+private fun CourseOverColumn(guidance: GuidanceScreen, inset: Dp) {
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).padding(start = inset)) { StepsSheet(guidance, Modifier.weight(1f, fill = false)) }
-        FootBar(guidance, band)
+        FootBar(guidance)
     }
 }
 
@@ -269,10 +279,7 @@ private fun ColumnRows(guidance: GuidanceScreen, fit: ColumnFit, modifier: Modif
     val navigation = guidance.navigation
     val connection = navigation.connection
     if (layout.timelineOpen) {
-        Column(modifier) {
-            // In the stack the course takes what the rows leave; scrolling with the head it takes its own height.
-            StepsSheet(guidance, if (fit.tight) Modifier else Modifier.weight(1f, fill = false), bounded = !fit.tight)
-        }
+        Column(modifier) { StepsSheet(guidance, Modifier.weight(1f, fill = false)) }
     } else {
         Column(modifier.onSizeChanged { layout.rows = it.height }) { GuidanceRows(guidance, fit.room, withMessage = false) }
     }
@@ -308,7 +315,7 @@ private fun UprightGuidance(guidance: GuidanceScreen, state: PlannerState, style
             if (!layout.following) CenterOnRider(guidance, Modifier.align(Alignment.End).padding(end = 16.dp, bottom = 16.dp))
             // Only once the space below the current step is known, so the marker is scrolled into the final view (also after rotating).
             if (layout.timelineOpen && layout.overlay > 0) StepsSheet(guidance, Modifier.weight(1f, fill = false))
-            FootBar(guidance, band = true)
+            FootBar(guidance)
         }
     }
 }
@@ -332,41 +339,34 @@ private fun CenterOnRider(guidance: GuidanceScreen, modifier: Modifier) {
 }
 
 /**
- * The column of the guidance across: [head] at the top, [message] fixed below it, [foot] at the bottom at its whole height,
- * and [rows] in what is left between them. Head and foot are measured before the message, so the message never pushes the foot
- * off the screen; only what does not fit of the message itself is cut, and its content scrolls.
+ * The column of the guidance across: [head] at the top, [foot] at the bottom at its whole height, [message] at its whole height
+ * above the foot's room, and [rows] in what is left between head and message, the message standing right below them. Head and
+ * foot are measured first, then the message, so neither the message nor the rows ever push the foot off the screen.
  */
 @Composable
 private fun GuidanceStack(
     head: @Composable () -> Unit,
-    message: @Composable () -> Unit,
     rows: @Composable () -> Unit,
+    message: @Composable () -> Unit,
     foot: @Composable () -> Unit
 ) {
     Layout(
-        listOf(head, message, rows, foot),
+        listOf(head, rows, message, foot),
         Modifier.fillMaxSize()
     ) { parts, constraints ->
-        val heads = parts[0]
-        val messages = parts[1]
-        val rest = parts[2]
-        val feet = parts[3]
         val width = constraints.maxWidth
         val total = constraints.maxHeight
         fun upTo(height: Int) = Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = height.coerceAtLeast(0))
-        val top = heads.map { it.measure(upTo(total)) }
+        val top = parts[0].map { it.measure(upTo(total)) }
         var used = top.sumOf { it.height }
-        val bottom = feet.map { it.measure(upTo(total - used)) }
+        val bottom = parts[3].map { it.measure(upTo(total - used)) }
         used += bottom.sumOf { it.height }
-        val fixed = messages.map { it.measure(upTo(total - used)) }
+        val fixed = parts[2].map { it.measure(upTo(total - used)) }
         used += fixed.sumOf { it.height }
-        val left = (total - used).coerceAtLeast(0)
-        val between = rest.map {
-            it.measure(Constraints(minWidth = width, maxWidth = width, minHeight = left, maxHeight = left))
-        }
+        val between = parts[1].map { it.measure(upTo(total - used)) }
         layout(width, total) {
             var y = 0
-            (top + fixed + between).forEach {
+            (top + between + fixed).forEach {
                 it.place(0, y)
                 y += it.height
             }

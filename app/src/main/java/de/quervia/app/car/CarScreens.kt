@@ -24,6 +24,7 @@ import de.quervia.app.data.PlanningException
 import de.quervia.app.data.label
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
+import de.quervia.app.guidance.routeArrival
 import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.planner.Endpoint
@@ -33,7 +34,6 @@ import de.quervia.app.planner.label
 import de.quervia.app.transit.label
 import java.time.ZonedDateTime
 import java.util.Locale
-import kotlin.math.roundToLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -279,7 +279,7 @@ internal class RoutePreviewCarScreen(
         /** Duration and distance as the car shows them, with the arrival time as on the phone. */
         fun routeRow(plan: CarPlan.Ready, now: ZonedDateTime): Row {
             val seconds = plan.route.travelSeconds
-            val arrival = now.plusSeconds(seconds.roundToLong())
+            val arrival = routeArrival(now, seconds)
             val title =
                 SpannableString(
                     "${durationLabel(seconds)} · Ankunft ca. ${String.format(Locale.GERMANY, "%02d:%02d", arrival.hour, arrival.minute)}"

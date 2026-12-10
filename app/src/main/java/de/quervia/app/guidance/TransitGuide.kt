@@ -44,7 +44,7 @@ internal sealed interface TransitStage {
 
     /**
      * On board; [stopsLeft] counts the stops still to come including the one to get off at. [exitSoon]: the stop to get off at
-     * is next and close, about half a kilometre or a minute ahead, so it is time to get ready.
+     * is next and close, within 200 m on the line or, without a usable position, 30 s before the arrival: time to get off.
      */
     data class Ride(val leg: Int, val ride: TransitLeg, val stopsLeft: Int, val arrival: Instant, val exitSoon: Boolean = false) :
         TransitStage {
@@ -421,8 +421,10 @@ internal class TransitGuide private constructor(
 
         /** At the exit stop this long before the arrival, the ride counts as done. */
         const val AT_EXIT_SECONDS = 60L
-        const val SOON_METERS = 500.0
-        const val SOON_SECONDS = 60L
+
+        /** „Jetzt aussteigen“ this close to the stop on the line, or by the clock this long before the arrival without a position. */
+        const val SOON_METERS = 200.0
+        const val SOON_SECONDS = 30L
 
         /** Seen this far along a ride's line, the rider is on board. */
         const val BOARDED_METERS = 300.0

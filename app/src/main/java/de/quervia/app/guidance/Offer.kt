@@ -11,7 +11,7 @@ import kotlin.math.roundToLong
 
 /**
  * A replacement offered after a break, or another connection found, as the guidance shows it until the rider takes it.
- * [label] heads it ("Stattdessen", "Neu:"); [ride] is its first new ride and [countdown] when it leaves ("in 10 Min.", beyond
+ * [label] heads it ("Stattdessen"); [ride] is its first new ride and [countdown] when it leaves ("in 10 Min.", beyond
  * half an hour "um 11:38", then without [tight]); [where] and [cost] the facts below; [then] further new rides; [keep] what stays
  * as planned before it; [leaveBy] when to set off for a ride that leaves late; [take] the label of the button that takes it.
  */
@@ -44,7 +44,7 @@ internal data class OfferView(
 internal data class EdgeChipView(val ride: TransitLeg, val at: MapPoint, val stop: String, val how: String?)
 
 /** What the offer is compared with: the trip it replaces, when it arrived, and when its broken ride would have left. */
-internal data class OfferBase(val trips: Set<String>, val arrival: Instant?, val departure: Instant?, val cancelled: Boolean)
+internal data class OfferBase(val trips: Set<String>, val arrival: Instant?, val departure: Instant?)
 
 /** The first ride of the connection that is not one of [trips]: where the replacement starts to differ. */
 internal fun TransitConnection.firstNewRide(trips: Set<String>): Int? =
@@ -107,7 +107,7 @@ internal fun offerView(
     val parts = OfferParts(connection, base, rider)
     val ride = parts.ride
     return OfferView(
-        label = (if (base.cancelled) "Stattdessen" else "Neu:") + if (parts.nothingSooner) "${DOT}nichts fährt früher" else "",
+        label = "Stattdessen" + if (parts.nothingSooner) "${DOT}nichts fährt früher" else "",
         ride = ride,
         countdown = ride?.let { if (parts.far) "um ${clock(it.departure)}" else parts.strip?.countdown },
         tight = parts.strip?.tight?.takeIf { !parts.far },

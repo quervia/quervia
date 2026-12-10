@@ -156,7 +156,7 @@ private fun OfferCost(offer: OfferView) {
     }
 }
 
-/** A break with nothing found to replace it: why, above "Erneut suchen" and "Beenden". */
+/** A break with nothing found to replace it: why, above "Erneut suchen" and "Andere Wege". */
 @Composable
 internal fun StrandedPanel(failure: String) {
     GuidanceRow {
@@ -183,17 +183,20 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
     )
 }
 
-/** With nothing found: "Erneut suchen" and "Beenden". */
+/**
+ * With nothing found: "Erneut suchen", and "Andere Wege", which ends the guidance and opens the planning to the same destination
+ * from here, where bicycle and car stand beside transit. "Beenden" stays in the foot.
+ */
 @Composable
 internal fun StrandedButtons(guidance: GuidanceScreen) {
     ThumbButtons(
         main = "Erneut suchen",
         mainTag = "replanConnection",
         onMain = { guidance.actions.session.searchAgain() },
-        side = "Beenden",
-        sideTag = "strandedStop",
+        side = "Andere Wege",
+        sideTag = "otherWays",
         sideEnabled = true,
-        onSide = guidance.actions.stop
+        onSide = guidance.actions.searchAgain
     )
 }
 

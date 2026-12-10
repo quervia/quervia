@@ -85,7 +85,7 @@ internal sealed interface GuidanceMessage {
     /** A replacement or another connection found, to take with "nehmen" or choose among "Andere". */
     data class Offer(val offer: OfferView) : GuidanceMessage
 
-    /** A break and nothing found to replace it: [failure] says so, with "Erneut suchen" and "Beenden". */
+    /** A break and nothing found to replace it: [failure] says so, with "Erneut suchen" and "Andere Wege". */
     data class Stranded(val failure: String) : GuidanceMessage
 
     /** The connection arrives [seconds] later than planned at the destination; "Andere Verbindungen" beside it. */

@@ -202,7 +202,7 @@ class GuidanceViewTest {
             ).message as GuidanceMessage.Offer
             )
             .offer
-        assertEquals("Neu:", found.label)
+        assertEquals("Stattdessen", found.label)
         assertEquals("in${NBSP}20${NBSP}Min.", found.countdown)
         assertEquals("an 17:55${DOT}6${NBSP}Min. später", found.cost)
         assertEquals("Linie 18 nehmen", found.take)
@@ -215,6 +215,24 @@ class GuidanceViewTest {
         ).message as GuidanceMessage.Replan
         assertTrue(failed.closable)
         assertEquals("Keine Verbindung gefunden.", failed.failure)
+    }
+
+    @Test fun `walking to the stop the ride card and an offer from that stop count the same minutes on foot`() {
+        // Seven minutes left on foot by the live walk, five by the timetable: both cards take the live walk.
+        val walking = TransitStage.Walk(0, step(metersToNext = 100.0, remaining = 1_680.0), tram12, null)
+        val earlier = TransitConnection(
+            at(16, 59),
+            at(17, 40),
+            listOf(connection.legs[0], tram12.copy(departure = at(17, 9), arrival = at(17, 28), trip = "nv:t5"))
+        )
+        val navigation = transit(walking, now = at(16, 59)).copy(
+            replan = TransitReplan(manual = true, options = listOf(earlier))
+        )
+        val walk = walking.walkSeconds(connection.legs, 1)
+        val card = departureStrip(tram12, null, at(16, 59), at(16, 59), walk)
+        val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${DOT}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${DOT}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `a break offers the replacement the guidance already leads along until it is taken`() {

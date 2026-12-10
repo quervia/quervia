@@ -24,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.transit.LineBand
 import de.quervia.app.transit.TransitConnection
@@ -101,7 +100,6 @@ private fun FootRow(guidance: GuidanceScreen) {
     val short = guidance.wide || density.fontScale >= LARGE_FONT
     val measurer = rememberTextMeasurer(cacheSize = 0)
     val headline = Quervia.type.headline.copy(fontWeight = FontWeight.Bold)
-    val open = Quervia.type.time.copy(fontWeight = FontWeight.SemiBold)
     val note = Quervia.type.note
     val small = Quervia.type.bodySmall
     BoxWithConstraints(
@@ -113,9 +111,9 @@ private fun FootRow(guidance: GuidanceScreen) {
         // Above 1.3 also for the widest short phrase below the time ("noch 30 Min."), so it is never cut short beside the words.
         val room = constraints.maxWidth
         val phrases = if (density.fontScale > LARGE_FONT) SHORT_PHRASES else emptyList()
-        val withWords = remember(measurer, density, room, headline, open, note, small, phrases) {
+        val withWords = remember(measurer, density, room, headline, note, small, phrases) {
             with(density) {
-                val times = ('0'..'9').map { "$it$it:$it$it" to headline } + OPEN_ARRIVAL.map { it to open } +
+                val times = ('0'..'9').map { "$it$it:$it$it" to headline } + (OPEN_ARRIVAL to small) +
                     phrases.flatMap { shape -> ('0'..'9').map { shape.replace('0', it) to small } }
                 val time = times.maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }
                 val worded = listOf(listOf(FINISH, DONE), listOf(SOUND), listOf(STEPS)).sumOf { choices ->
@@ -142,23 +140,19 @@ private fun FootRow(guidance: GuidanceScreen) {
 /**
  * The time of arrival with one phrase below it: what remains, with a delay first. Where room is short (across, large fonts) the
  * phrase is the short one. With a ride gone for sure there is no time to give until a new connection is taken: "Ankunft offen"
- * in two lines, about as high.
+ * on one line, set as the phrase.
  */
 @Composable
 private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
     val colors = Quervia.colors
     if (foot.arrival == null) {
-        Column(Modifier.testTag("navigationArrival").clearAndSetSemantics { contentDescription = foot.arrivalSpoken }) {
-            OPEN_ARRIVAL.forEach {
-                Text(
-                    it,
-                    style = Quervia.type.time,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 22.sp,
-                    color = colors.muted
-                )
-            }
-        }
+        Text(
+            OPEN_ARRIVAL,
+            style = Quervia.type.bodySmall,
+            color = colors.muted,
+            maxLines = 1,
+            modifier = Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken }
+        )
     } else {
         Column {
             Text(
@@ -265,7 +259,7 @@ private fun StopSquare(color: Color) {
 
 private const val SOUND = "Ton"
 private const val STEPS = "Schritte"
-private val OPEN_ARRIVAL = listOf("Ankunft", "offen")
+private const val OPEN_ARRIVAL = "Ankunft offen"
 
 /** The widest forms of the short phrase below the arrival: what remains, a delay at the destination, an offer's old arrival. */
 private val SHORT_PHRASES = listOf("noch 000 Min.", "00${NBSP}Min. später", "statt 00:00")

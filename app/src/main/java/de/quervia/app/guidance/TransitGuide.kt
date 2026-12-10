@@ -39,7 +39,10 @@ internal sealed interface TransitStage {
         val rental: Rental? = null,
         val pickUp: Rental? = null,
         val away: Double? = null
-    ) : TransitStage
+    ) : TransitStage {
+        /** Metres to what the head shows: off the way straight to where the leg ends, else to the next turn; null once there. */
+        val metersShown get() = away ?: progress?.takeIf { !it.arrived }?.metersToNext
+    }
 
     /** At the stop, before [ride] leaves at [departure]. */
     data class Wait(val leg: Int, val ride: TransitLeg, val departure: Instant) : TransitStage
@@ -557,7 +560,7 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
             TransitStage.Arrived -> "arrived"
         }
         if (key != said) {
-            val back = said == "away${(stage as? TransitStage.Walk)?.leg}"
+            val back = stage is TransitStage.Walk && stage.away == null && said == "away${stage.leg}"
             said = key
             // Back on the way of the same walk, its opening is not said again.
             if (back) return Announcement("Wieder auf dem geplanten Weg.", null)

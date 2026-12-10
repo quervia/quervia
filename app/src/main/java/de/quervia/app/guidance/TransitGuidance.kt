@@ -93,7 +93,7 @@ internal fun TransitProgress.head(
 private fun TransitStage.Walk.head(walk: NavigationProgress?): GuidanceHead? {
     val turning = walk?.takeIf { !it.arrived }
     if (away == null && turning != null && turning.next.turn != Turn.ARRIVE) return null
-    val large = away?.let(::distanceLabel) ?: turning?.let { distanceLabel(it.metersToNext) } ?: when {
+    val large = metersShown?.let(::distanceLabel) ?: when {
         rental != null -> "Mit dem Leihrad"
         cycling -> "Mit dem Rad"
         else -> "Zu Fuß"

@@ -275,9 +275,7 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
     if (navigation.connection != null && transit != null) {
         if (transit.problem != null) return null
         return when (val stage = transit.stage) {
-            is TransitStage.Walk -> stage.away?.let(::distanceLabel) ?: stage.progress?.takeIf { !it.arrived }?.let {
-                distanceLabel(it.metersToNext)
-            }
+            is TransitStage.Walk -> stage.metersShown?.let(::distanceLabel)
             is TransitStage.Wait -> Duration.between(at, stage.departure).toMinutes().let { if (it < 1) "jetzt" else "$it Min." }
             is TransitStage.Ride -> if (stage.getOffNext) "Aussteigen" else "${stage.stopsLeft} Halte"
             TransitStage.Arrived -> "Ziel"

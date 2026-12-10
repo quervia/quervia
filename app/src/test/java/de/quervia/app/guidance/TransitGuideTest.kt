@@ -27,6 +27,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -415,7 +416,7 @@ class TransitGuideTest {
         guide.update(fix(beside), at(16, 49))
         val walk = guide.update(fix(beside), at(16, 49, 15)).stage as TransitStage.Walk
         assertEquals(0, walk.leg)
-        assertTrue(walk.away != null)
+        assertNotNull(walk.away)
     }
 
     private val kvb = Rental("KVB Rad", "Zollstock Süd", "Zollstockgürtel/Höninger Weg", link = "https://nxtb.it/p/1")

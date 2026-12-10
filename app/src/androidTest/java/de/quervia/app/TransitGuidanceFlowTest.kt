@@ -860,8 +860,7 @@ class TransitGuidanceFlowTest {
                     it.assertTextContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
                 }
             }
-            waitForTheOfferChipToLeave(scenario)
-            compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
+            assertNoOfferChip(scenario)
             assertEquals(
                 "Pillen auf der Karte",
                 setOf("12" to LineState.CANCELLED.name, "16" to LineState.OFFERED.name),
@@ -1495,16 +1494,17 @@ class TransitGuidanceFlowTest {
         compose.onNodeWithTag("maneuverDistance").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
     }.single().layoutInput.let { with(it.density) { it.style.fontSize.toPx() } }
 
-    /** The line number [line] drawn inside the node tagged [tag]. */
-    /** The pills the map draws on the route, once at least [count] of them are rendered: each line's label with its state. */
     /** The boarding stop lies in view: no chip at the map's edge once the camera has come to the rider and rests there. */
-    private fun waitForTheOfferChipToLeave(scenario: ActivityScenario<MainActivity>) {
+    private fun assertNoOfferChip(scenario: ActivityScenario<MainActivity>) {
         runCatching {
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("offerChip", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         }
         compose.waitForStillCamera(scenario, compose.loadedMap(scenario))
+        compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
     }
 
+    /** The line number [line] drawn inside the node tagged [tag]. */
+    /** The pills the map draws on the route, once at least [count] of them are rendered: each line's label with its state. */
     private fun routePills(scenario: ActivityScenario<MainActivity>, count: Int): Set<Pair<String?, String?>> {
         val map = compose.loadedMap(scenario)
         val pills = java.util.concurrent.atomic.AtomicReference<Set<Pair<String?, String?>>>(emptySet())

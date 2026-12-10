@@ -183,10 +183,11 @@ internal fun StripState(tight: Boolean) {
 
 /**
  * "✓ Anschluss RE5 bleibt erreichbar." and below it, muted, why; a transfer left tight is "⚠ Anschluss RE5 wird knapp." in the
- * colour "knapp" has everywhere, so a check mark never stands beside no minute to spare. TalkBack reads the words.
+ * colour "knapp" has everywhere, so a check mark never stands beside no minute to spare. TalkBack reads the words. [short]: the
+ * first sentence alone.
  */
 @Composable
-internal fun HoldRow(notice: HoldNotice) {
+internal fun HoldRow(notice: HoldNotice, short: Boolean = false) {
     val color = if (notice.tight) Quervia.colors.transfer else Quervia.colors.text
     GuidanceRow(Modifier.testTag("transferHolds").semantics(mergeDescendants = true) {}) {
         Icon(
@@ -197,7 +198,7 @@ internal fun HoldRow(notice: HoldNotice) {
         )
         Column(Modifier.weight(1f)) {
             Text(notice.headline, style = Quervia.type.body, fontWeight = FontWeight.SemiBold, color = color)
-            Text(notice.why, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+            if (!short) Text(notice.why, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
         }
     }
 }

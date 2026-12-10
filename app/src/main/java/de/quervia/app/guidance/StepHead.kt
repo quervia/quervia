@@ -74,19 +74,29 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
     val head = guidance.guide.head
     val tint = headTint(head)
     val wide = guidance.wide
-    val lead = remember(guidance.layout) { HeadLead { guidance.layout.headLead = it } }
+    val lead = remember(guidance.layout) {
+        HeadLead { lead, large ->
+            guidance.layout.headLead = lead
+            guidance.layout.headLarge = large
+        }
+    }
     Column(Modifier.fillMaxWidth().onSizeChanged { guidance.layout.head = it.height }.onPlaced(lead::head).testTag("maneuver")) {
+        // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column gives way
+        // for a message above font scale 1.3, the head keeps only its first line, closer to its top, and a break there drops its
+        // sign for the words' room: the ink banner and the struck pill still say it.
+        val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
+        val shownMessage = wide && guidance.guide.message != null && !guidance.layout.timelineOpen
+        val giveWay = if (shownMessage) guidance.layout.giveWay else OfferGiveWay.NONE
         Surface(shape = RectangleShape, color = tint.background, contentColor = tint.content, modifier = Modifier.fillMaxWidth()) {
             Column(
-                Modifier.then(if (wide) Modifier else Modifier.statusBarsPadding())
-                    .padding(start = 16.dp + guidance.startInset(), end = 16.dp, top = 12.dp, bottom = 14.dp),
+                Modifier.then(if (wide) Modifier else Modifier.statusBarsPadding()).padding(
+                    start = 16.dp + guidance.startInset(),
+                    end = 16.dp,
+                    top = if (giveWay.headFirstLineOnly) 4.dp else 12.dp,
+                    bottom = 14.dp
+                ),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column
-                // gives way above font scale 1.3, the head keeps only its first line, and a break there drops its sign for the
-                // words' room: the ink banner and the struck pill still say it.
-                val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
-                val giveWay = if (wide && offer != null) guidance.layout.giveWay else OfferGiveWay.NONE
                 val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
                 val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
                 // Across, a large line that would wrap takes a smaller step instead: two lines of it would cost the column a row.
@@ -256,7 +266,8 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                     stopsRoom = room - (layout.rows - layout.stops - layout.later),
                     stopsHeight = { layout.stops = it },
                     detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
-                    detailHeight = { layout.detail = it }
+                    detailHeight = { layout.detail = it },
+                    shortNotice = wide && LocalDensity.current.fontScale >= LARGE_FONT
                 ),
                 offered = guidance.navigation.offeredRide()
             )
@@ -300,9 +311,9 @@ private fun WarningRow(text: String, tag: String) {
 
 /**
  * Where the head's first line of words ends, from the head's top: the bottom of the first line below the large one, or of the
- * large one where there is none. Across, a head that has to scroll keeps at least this much in view.
+ * large one where there is none, and of the large one itself. Across, a head that has to scroll keeps at least this much in view.
  */
-private class HeadLead(private val report: (Int) -> Unit) {
+private class HeadLead(private val report: (lead: Int, large: Int) -> Unit) {
     private var head: LayoutCoordinates? = null
     private var main: LayoutCoordinates? = null
     private var line: LayoutCoordinates? = null
@@ -331,9 +342,8 @@ private class HeadLead(private val report: (Int) -> Unit) {
         val head = head?.takeIf { it.isAttached } ?: return
         val main = main?.takeIf { it.isAttached }
         val line = line?.takeIf { it.isAttached && it.size.height > 0 && lineBottom > 0f }
-        val end = line?.let { head.localPositionOf(it, Offset(0f, lineBottom)).y }
-            ?: main?.let { head.localPositionOf(it, Offset(0f, it.size.height.toFloat())).y }
-            ?: return
-        report(end.roundToInt())
+        val large = main?.let { head.localPositionOf(it, Offset(0f, it.size.height.toFloat())).y } ?: return
+        val end = line?.let { head.localPositionOf(it, Offset(0f, lineBottom)).y } ?: large
+        report(end.roundToInt(), large.roundToInt())
     }
 }

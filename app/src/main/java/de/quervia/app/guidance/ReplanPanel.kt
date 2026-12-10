@@ -42,7 +42,7 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, gi
             compact,
             giveWay
         )
-        is GuidanceMessage.Stranded -> StrandedPanel(shown.failure)
+        is GuidanceMessage.Stranded -> StrandedPanel(shown.failure, compact)
         null -> Unit
     }
 }

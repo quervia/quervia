@@ -16,6 +16,16 @@ class GuidanceLayoutTest {
 
     private val space = ColumnSpace(total = 1000, least = 50f, course = 100f)
 
+    @Test fun theHeldTransfersNoticeInTheMessageCountsOnceForTheRowsComingBack() {
+        // 1000 - 300 - 200: the first row of 300 with its notice of 100 and a message of 200 just fit.
+        val shown = measured(message = 200, firstRow = 300)
+        assertFalse(space.fit(shown, ride = false, hasMessage = true).rowsGiveWay)
+        // Given way, the notice stands in the message: the same heights must bring the rows back.
+        val givenWay = measured(message = 300, firstRow = 300).apply { notice = 100 }
+        assertFalse(space.fit(givenWay, ride = false, hasMessage = true).rowsGiveWay)
+        assertTrue(space.fit(measured(message = 300, firstRow = 300), ride = false, hasMessage = true).rowsGiveWay)
+    }
+
     @Test fun withoutAMessageTheRowsGetWhatHeadAndFootLeave() {
         val fit = space.fit(measured(), ride = false, hasMessage = false)
         assertFalse(fit.messageShown)
@@ -186,14 +196,14 @@ class GuidanceLayoutTest {
         assertTrue(space.fit(without, ride = false, hasMessage = true).rowsGiveWay)
     }
 
-    @Test fun anOfferThatFitsDropsNothingAndOtherMessagesNeverDo() {
+    @Test fun aMessageThatFitsDropsNothingAndOneCutShortGivesWayAsAnOfferDoes() {
         val fitting = measured(message = 200)
         repeat(5) { fitting.settle("column", space.fit(fitting, ride = false, hasMessage = true, offer = true)) }
         assertEquals(0, fitting.offerDropped)
         val delay = measured(message = 900)
         repeat(6) { delay.settle("column", space.fit(delay, ride = false, hasMessage = true)) }
         assertTrue(delay.compactMessage)
-        assertEquals(0, delay.offerDropped)
+        assertTrue("the band and the held transfer's notice give way for a delay as well", delay.offerDropped > 0)
     }
 
     @Test fun aMessageCutShortAfterAllItCanGiveUpLetsTheHeadScrollWithTheRowsAboveIt() {
@@ -206,7 +216,9 @@ class GuidanceLayoutTest {
         val delay = measured(message = 900)
         fun delayFit() = space.fit(delay, ride = false, hasMessage = true)
         repeat(3) { delay.settle("column", delayFit()) }
-        assertTrue("a delay has no lines to drop", delayFit().tight)
+        assertFalse("not before the column gave way for it", delayFit().tight)
+        repeat(OfferGiveWay.steps(false)) { delay.settle("column", delayFit()) }
+        assertTrue(delayFit().tight)
         val fitting = measured(message = 200)
         repeat(5) { fitting.settle("column", space.fit(fitting, ride = false, hasMessage = true, offer = true)) }
         assertFalse(space.fit(fitting, ride = false, hasMessage = true, offer = true).tight)

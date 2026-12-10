@@ -8,6 +8,7 @@ import os
 import shutil
 import subprocess
 import time
+import zlib
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -80,7 +81,7 @@ def heights(bounds):
             sources.download(HEIGHTS["url"] + name, temporary)
             with gzip.open(temporary) as tile:
                 whole = len(tile.read()) == TILE_BYTES
-        except (OSError, EOFError) as error:
+        except (OSError, EOFError, zlib.error) as error:
             temporary.unlink(missing_ok=True)
             raise Rejected(f"height tile {name}: {error}") from None
         if not whole:

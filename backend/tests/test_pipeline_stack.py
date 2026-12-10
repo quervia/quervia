@@ -282,7 +282,7 @@ class ActivationTest(unittest.TestCase):
         self.assertIn("OPEN_MAPS_CAR_CONFIG=car-landmarks.yml", store.ENV.read_text())
 
     def test_a_bicycle_graph_with_heights_is_served_with_their_config_and_an_older_one_without(self):
-        self.assertNotIn("OPEN_MAPS_BICYCLE_CONFIG", stack.compose_environment("new", 1))
+        self.assertEqual("bicycle.yml", stack.compose_environment("new", 1)["OPEN_MAPS_BICYCLE_CONFIG"])
         bicycle = {**store.manifest("new")["bicycle"], "elevation": {"tiles": 99}}
         store.save_manifest("new", {**store.manifest("new"), "bicycle": bicycle})
         self.assertEqual("bicycle-elevation.yml", stack.compose_environment("new", 1)["OPEN_MAPS_BICYCLE_CONFIG"])

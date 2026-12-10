@@ -181,4 +181,6 @@ class Release:
             "transitAttribution": timetable.get("attribution"),
             "regionalOnly": self.regional_only,
             **({"rental": {"attribution": _text(_dict(value.get("rental")).get("attribution"))}} if self.rental else {}),
+            # Bicycle routes say how far they climb, so the app credits the heights.
+            **({"heights": True} if (self.graph("bicycle") or {}).get("elevation") else {}),
         }

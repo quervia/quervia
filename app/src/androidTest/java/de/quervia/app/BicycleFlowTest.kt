@@ -85,7 +85,7 @@ class BicycleFlowTest {
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
             compose.onNodeWithTag("routeDistance").assertTextEquals("3,2 km")
-            compose.onNodeWithTag("routeClimb").assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
+            compose.onNodeWithTag("routeClimb").assertIsDisplayed().assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
             // The first tap chose the destination, the second the start; the map draws each like its field.
             val (start, destination) = routes.last()
             compose.assertEndpointsLikeTheFields(scenario, originalMap.get(), start, destination)

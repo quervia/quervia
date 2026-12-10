@@ -7,7 +7,7 @@ COPY car.yml /opt/car.yml
 # Bicycle graphs built before heights need the config without them: GraphHopper refuses a graph whose dimension differs.
 RUN sed -e '/^  graph\.elevation\./d' -e 's/, average_slope, max_slope$//' -e 's/\[bike\.json, bike_climb\.json\]/[bike.json]/' \
         /opt/bicycle-elevation.yml > /opt/bicycle.yml \
-    && ! grep -qE 'elevation\.|slope|bike_climb' /opt/bicycle.yml \
+    && ! grep -v '^ *#' /opt/bicycle.yml | grep -qE 'elevation\.|slope|bike_climb' \
     && grep -q 'custom_model_files: \[bike.json\]$' /opt/bicycle.yml
 # The same with landmarks, for car graphs built with them: a request may then block roads (closures) at the cost of speed.
 RUN sed 's/^  profiles_lm: \[\]$/  profiles_lm: [{profile: car}]/' /opt/car.yml > /opt/car-landmarks.yml \

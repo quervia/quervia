@@ -85,6 +85,11 @@ class BicycleWaysTest {
         assertNull("shares that do not add up to the route are left out", parseRoute(notAddingUp).bikeMeters)
     }
 
+    @Test fun theStatusSaysWhetherBicycleRoutesKnowHeights() {
+        assertEquals(true, parseDataStatus(JSONObject("""{"release": {"id": "r", "heights": true}}""")).heights)
+        assertEquals(false, parseDataStatus(JSONObject("""{"release": {"id": "r"}}""")).heights)
+    }
+
     @Test fun theClimbIsReadOnlyWithBothDirectionsAsWholeMetres() {
         val json = JSONObject(
             """{"coordinates": [[7.0969, 50.7317], [7.122, 50.7198]], "meters": 2940.4, "seconds": 640,

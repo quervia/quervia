@@ -260,7 +260,9 @@ internal data class DataStatus(
     val regionalOnly: Boolean = false,
     /** The service plans with rental bicycles; [rentalAttribution] names their source. */
     val rental: Boolean = false,
-    val rentalAttribution: String? = null
+    val rentalAttribution: String? = null,
+    /** The bicycle routes know heights and say how far they climb. */
+    val heights: Boolean = false
 ) {
     /** The day of the map data: the release's own date, else the day of its OpenStreetMap extract. */
     val mapDay: LocalDate? get() = mapDate ?: osmTimestamp?.atZone(PlanningZone)?.toLocalDate()
@@ -836,7 +838,8 @@ internal fun parseDataStatus(json: JSONObject): DataStatus {
         carArea = areas?.text("car"),
         regionalOnly = release?.optBoolean("regionalOnly", false) == true,
         rental = release?.optJSONObject("rental") != null,
-        rentalAttribution = release?.optJSONObject("rental")?.text("attribution")
+        rentalAttribution = release?.optJSONObject("rental")?.text("attribution"),
+        heights = release?.optBoolean("heights", false) == true
     )
 }
 

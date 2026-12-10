@@ -81,14 +81,9 @@ private fun OfferFacts(
     val last = offer.lastLine(keep, cost, leaveBy != null)
     offer.where?.let {
         EndingWith(trailing.takeIf { last == OfferLine.Where }) {
-            // Where the offer keeps only its departure, the walk there stays only on a line the stop leaves room on.
-            val (stop, walk) = if (giveWay.factsDropped) {
-                it.substringBefore(
-                    SEP
-                ) to it.substringAfter(SEP, "").ifEmpty { null }
-            } else {
-                it to null
-            }
+            // Short of height, the walk there stays only on a line the stop leaves room on.
+            val walk = it.substringAfter(SEP, "").takeIf { walk -> giveWay.walkMayGo && walk.isNotEmpty() }
+            val stop = if (walk != null) it.substringBefore(SEP) else it
             JoinedText(stop, style = Quervia.type.bodySmall, color = colors.muted, spare = walk, modifier = Modifier.testTag("offerWhere"))
         }
     } ?: trailing.takeIf { last == OfferLine.Where }?.invoke()

@@ -148,10 +148,13 @@ class GuidanceLayoutTest {
         layout.settle("column", fit)
         assertEquals("then „an … · … später“", 2, layout.offerDropped)
         layout.settle("column", fit)
-        assertEquals("then the band turns compact", 3, layout.offerDropped)
+        assertEquals("then the walk where it takes a line", 3, layout.offerDropped)
+        assertTrue(layout.giveWay.walkMayGo && !layout.giveWay.bandCompact)
+        layout.settle("column", fit)
+        assertEquals("then the band turns compact", 4, layout.offerDropped)
         assertTrue(layout.giveWay.bandCompact && !layout.giveWay.bandGone)
         repeat(3) { layout.settle("column", fit) }
-        assertEquals("never the departure", 3, layout.offerDropped)
+        assertEquals("never the departure", 4, layout.offerDropped)
         layout.settle("other column", fit)
         assertEquals("a new column starts whole", 0, layout.offerDropped)
     }
@@ -159,8 +162,8 @@ class GuidanceLayoutTest {
     @Test fun aNewOfferStartsWholeInTheSameColumn() {
         val layout = measured(message = 900)
         val fit = space.fit(layout, ride = false, hasMessage = true, offer = true)
-        repeat(6) { layout.settle("column", fit, offer = "first") }
-        assertEquals(3, layout.offerDropped)
+        repeat(7) { layout.settle("column", fit, offer = "first") }
+        assertEquals(4, layout.offerDropped)
         layout.settle("column", fit, offer = "second")
         assertEquals("a new offer starts whole", 0, layout.offerDropped)
         assertTrue("the column's head and spacing stay settled", layout.compactMessage && !layout.largerHead)
@@ -198,7 +201,7 @@ class GuidanceLayoutTest {
         fun fit() = space.fit(offer, ride = false, hasMessage = true, offer = true)
         repeat(3) { offer.settle("column", fit()) }
         assertFalse("not before its lines are dropped and the band is compact", fit().tight)
-        repeat(3) { offer.settle("column", fit()) }
+        repeat(4) { offer.settle("column", fit()) }
         assertTrue(fit().tight)
         val delay = measured(message = 900)
         fun delayFit() = space.fit(delay, ride = false, hasMessage = true)
@@ -222,7 +225,7 @@ class GuidanceLayoutTest {
         }.take(5).toList()
         assertEquals(OfferGiveWay(headFirstLineOnly = true), steps[0])
         assertEquals(OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true), steps[1])
-        assertEquals(OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true, factsDropped = true), steps[2])
+        assertEquals(OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true, factsDropped = true, walkMayGo = true), steps[2])
         assertTrue("then the band turns compact", steps[3].bandCompact && !steps[3].bandGone)
         assertTrue("last the band goes", steps[4].bandGone)
         assertFalse("the head never takes „Bleib in …“ above 1.3", steps.any { it.keepInHead })
@@ -253,7 +256,7 @@ class GuidanceLayoutTest {
         repeat(10) {
             layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), offer = "offer", largeFont = false)
         }
-        assertEquals(OfferGiveWay(keepInHead = true, costDropped = true, bandCompact = true), layout.giveWay)
+        assertEquals(OfferGiveWay(keepInHead = true, costDropped = true, walkMayGo = true, bandCompact = true), layout.giveWay)
         assertFalse(layout.giveWay.bandGone || layout.giveWay.headFirstLineOnly || layout.giveWay.buttonsBeside)
     }
 
@@ -272,8 +275,8 @@ class GuidanceLayoutTest {
         // The head at its usual size and the tight spacing: 340 and 150 px, still 12 px too many.
         layout.head = 340
         layout.message = 150
-        repeat(3) { settle() }
-        assertTrue("„Bleib in …“ into the head, the cost line out, the band compact", layout.giveWay.bandCompact)
+        repeat(4) { settle() }
+        assertTrue("„Bleib in …“ into the head, the cost line and the walk out, the band compact", layout.giveWay.bandCompact)
         assertFalse("the band stays", layout.giveWay.bandGone)
         // The offer without its two lines and a one-line band: 104 and 500 px.
         layout.message = 104

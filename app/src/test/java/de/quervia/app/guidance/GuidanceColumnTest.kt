@@ -45,18 +45,23 @@ import org.robolectric.annotation.GraphicsMode
 class GuidanceColumnTest {
     @get:Rule val compose = createComposeRule()
 
-    /** The tram 12 gone at its stop, [cancelled] or out of reach, and a later one offered in its place. */
-    private fun broken(cancelled: Boolean): Navigation {
-        val instead = tram12.copy(departure = at(17, 20), arrival = at(17, 39), trip = "nv:t5")
-        val later = TransitConnection(at(17, 20), at(18, 0), listOf(instead) + connection.legs.drop(2))
+    /**
+     * The tram 12 gone, [cancelled] or out of reach, and the 16 offered in its place from the same stop: waiting there, or still
+     * [walking] to it, where the offer also says how long the walk takes.
+     */
+    private fun broken(cancelled: Boolean, walking: Boolean = false): Navigation {
+        val instead = tram12.copy(line = "16", headsign = "Niehl", departure = at(17, 20), arrival = at(17, 39), trip = "nv:t5")
+        val walk = connection.legs[0].copy(departure = at(17, 12), arrival = at(17, 17))
+        val later = TransitConnection(at(17, 12), at(18, 0), listOfNotNull(walk.takeIf { walking }, instead) + connection.legs.drop(2))
+        val stage = if (walking) TransitStage.Walk(0, null, instead, at(17, 20)) else TransitStage.Wait(1, instead, at(17, 20))
         val why = "Die 12 ist ohne dich abgefahren.".takeIf { !cancelled }
         return Navigation(
             BicycleRoute(listOf(a, b), 2_000.0, 600.0),
             "Slabystr.",
             connection = later,
-            transit = TransitProgress(TransitStage.Wait(1, instead, at(17, 20)), null, at(17, 49), null, emptyList(), at(17, 10)),
+            transit = TransitProgress(stage, null, at(17, 49), null, emptyList(), at(17, 10)),
             replan = TransitReplan(
-                reason = "Tram 12 verpasst.",
+                reason = "Tram 12 fällt aus.",
                 switched = true,
                 options = listOf(later),
                 replaced = Replaced(tram12, cancelled = cancelled, why = why, arrival = at(17, 49), trips = setOf("nv:t1"))
@@ -102,12 +107,13 @@ class GuidanceColumnTest {
         return layout.single().lineCount
     }
 
-    private fun assertBreakWhole(cancelled: Boolean, fontScale: Float) {
-        showAcross(broken(cancelled), fontScale)
+    private fun assertBreakWhole(cancelled: Boolean, fontScale: Float, walking: Boolean = false) {
+        showAcross(broken(cancelled, walking), fontScale)
         val what = "${if (cancelled) "fällt aus" else "schaffst du nicht"}, $fontScale"
         val scroll = node("guidanceMessage").config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
         assertEquals("$what: the offer scrolls (${sizes()})", 0f, scroll)
         val head = node("maneuver").boundsInRoot.bottom
+        assertTrue("$what: the head scrolls under the offer (${sizes()})", head <= node("guidanceMessage").boundsInRoot.top + 1)
         val foot = node("guidanceFoot").boundsInRoot.top
         listOf("offerDeparture", "offerWhere").forEach {
             val shown = node(it).boundsInRoot
@@ -125,6 +131,10 @@ class GuidanceColumnTest {
     @Test fun outOfReachStandsWholeAtTheUsualFont() = assertBreakWhole(cancelled = false, 1.0f)
 
     @Test fun cancelledStandsWholeAtTheUsualFont() = assertBreakWhole(cancelled = true, 1.0f)
+
+    @Test fun cancelledOnTheWayToTheStopStandsWholeAtTheUsualFont() = assertBreakWhole(cancelled = true, 1.0f, walking = true)
+
+    @Test fun cancelledOnTheWayToTheStopStandsWholeAt13() = assertBreakWhole(cancelled = true, 1.3f, walking = true)
 
     @Test fun outOfReachStandsWholeAt13() = assertBreakWhole(cancelled = false, 1.3f)
 

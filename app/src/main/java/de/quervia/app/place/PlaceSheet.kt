@@ -106,24 +106,26 @@ internal fun PlaceSheet(
 }
 
 /**
- * A stop: name and lines stay, the departures scroll. In the [column] above 1.3 the head alone would leave them less than one
+ * A stop: name and lines stay, the departures scroll. In the [column] at large fonts the head alone would leave them less than one
  * row, so there it scrolls with them.
  */
 @Composable
 private fun ColumnScope.StopContent(place: Place, board: StopBoard, here: MapPoint?, stop: StopActions, column: Boolean) {
     val ticking = departuresTicking(place.point, stop.load, stop.clock)
     val headScrolls = column && LocalDensity.current.fontScale > LARGE_FONT
-    val head: @Composable () -> Unit = {
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-            PlaceTitle(place, here)
-            StopLines(board, wrap = !column)
-        }
-    }
-    if (!headScrolls) head()
+    if (!headScrolls) StopHead(place, board, here, column)
     val scroll = rememberScrollState()
     Column(Modifier.weight(1f, fill = column).moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) {
-        if (headScrolls) head()
+        if (headScrolls) StopHead(place, board, here, column)
         Column(Modifier.padding(horizontal = 16.dp)) { StopDepartureRows(board, ticking, stop.load) }
+    }
+}
+
+@Composable
+private fun StopHead(place: Place, board: StopBoard, here: MapPoint?, column: Boolean) {
+    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+        PlaceTitle(place, here)
+        StopLines(board, wrap = !column)
     }
 }
 

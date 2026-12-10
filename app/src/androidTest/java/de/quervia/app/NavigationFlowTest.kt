@@ -245,7 +245,8 @@ class NavigationFlowTest {
                 5_000
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2 Std. 5 Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
-            compose.onNodeWithTag("routeTraffic").assertTextEquals(" ·\u00A0ohne Verkehrslage")
+            // With the dot where it shares the line, without where it opens one.
+            compose.onNodeWithTag("routeTraffic").assert(hasText("ohne Verkehrslage") or hasText(" ·\u00A0ohne Verkehrslage"))
             // The notes open in place; "Begleiten" stays where it was, above the switch.
             val start = compose.onNodeWithTag("startNavigation").getUnclippedBoundsInRoot()
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
@@ -303,9 +304,9 @@ class NavigationFlowTest {
             compose.waitUntil(
                 5_000
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("22 Min.")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("routeJams").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("routeJams").scrolledToWhere(scenario.across()).assertIsDisplayed()
                 .assertTextEquals("Mit 12 Min. Stau auf der A 3")
-            compose.onNodeWithTag("routeClosures").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("routeClosures").scrolledToWhere(scenario.across()).assertIsDisplayed()
                 .assertTextEquals("Umfährt Vollsperrung auf der A 4")
             // With the jams in the time it no longer says it knows no traffic.
             compose.onNodeWithTag("routeTraffic").assertDoesNotExist()
@@ -987,11 +988,26 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFavoriteSays(
 
 /** Across the rows below the head scroll; upright they all stand at once. */
 private fun ComposeTestRule.assertNotices(scenario: ActivityScenario<MainActivity>, vararg notices: String) {
-    var across = false
-    scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+    val across = scenario.across()
     for (notice in notices) {
-        val row = onNode(hasTestTag("navigationNotice") and hasText(notice))
-        if (across) row.performScrollTo()
-        row.assertIsDisplayed()
+        onNode(hasTestTag("navigationNotice") and hasText(notice)).scrolledToWhere(across).assertIsDisplayed()
     }
 }
+
+internal fun ActivityScenario<MainActivity>.across(): Boolean {
+    var across = false
+    onActivity {
+        val screen = it.window.decorView
+        across = screen.width > screen.height
+    }
+    return across
+}
+
+internal fun ActivityScenario<MainActivity>.fontScale(): Float {
+    var scale = 1f
+    onActivity { scale = it.resources.configuration.fontScale }
+    return scale
+}
+
+/** Scrolls to the node only where its column [scrolls] it out of view; elsewhere it has to stand in view as it is. */
+internal fun SemanticsNodeInteraction.scrolledToWhere(scrolls: Boolean): SemanticsNodeInteraction = if (scrolls) performScrollTo() else this

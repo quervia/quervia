@@ -104,7 +104,7 @@ private fun WideMap(planner: Planner, style: String, frame: MapFrame, modifier: 
 private fun ColumnScope.PlannerColumn(planner: Planner) {
     val state = planner.state
     val model = planner.model
-    val panelShown = state.placeView == null && state.trip == null && !state.listShown && !state.idle
+    val panelShown = state.view == PlannerView.ROUTE || state.view == PlannerView.CHOOSING
     val chipsInPanel = state.chipsShown && panelShown && fieldsCrowdTheColumn(state)
     if (state.chipsShown && !chipsInPanel) ColumnChips(planner, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     state.locationNotice?.let { LocationNotice(it, model::dismissLocationNotice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
@@ -120,6 +120,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
     val placeView = state.placeView
     val trip = state.trip
     val rest = Modifier.weight(1f)
+    val chips: @Composable () -> Unit = { ColumnChips(planner, Modifier.padding(bottom = 10.dp)) }
     when {
         placeView != null -> PlannerPlace(planner, placeView, column = true, modifier = rest)
         trip != null -> TripSheet(
@@ -146,7 +147,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             scroll = planner.scrolls.panel,
             column = true,
             modifier = rest,
-            top = if (chipsInPanel) ({ ColumnChips(planner, Modifier.padding(bottom = 10.dp)) }) else null
+            top = chips.takeIf { chipsInPanel }
         )
         else -> SavedColumn(state.saved, choose = planner.released<Endpoint> { model.chooseSaved(it) }, modifier = rest)
     }

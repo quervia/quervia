@@ -12,19 +12,20 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.LARGE_FONT
 
 /**
- * In the column above 1.3 the open start and destination fields leave the route's panel hardly any height: what would stand
+ * In the column at large fonts the open start and destination fields leave the route's panel hardly any height: what would stand
  * fixed above or below it then scrolls with it.
  */
 @Composable
-internal fun fieldsCrowdTheColumn(state: PlannerState) = (state.editing || !state.complete) && LocalDensity.current.fontScale > LARGE_FONT
+internal fun fieldsCrowdTheColumn(state: PlannerState): Boolean =
+    state.bar == PlannerBar.FIELDS && LocalDensity.current.fontScale > LARGE_FONT
 
-/** Where "Begleiten" stands, if there is a route: fixed at the panel's foot, or in what scrolls where the column is crowded. */
-internal class StartPlace(val inScroll: Boolean, val atFoot: Boolean)
+internal enum class StartButtonSpot { NONE, IN_SCROLL, AT_FOOT }
 
 @Composable
-internal fun startPlace(state: PlannerState, route: Boolean, column: Boolean): StartPlace {
-    val scrolls = column && fieldsCrowdTheColumn(state)
-    return StartPlace(inScroll = route && scrolls, atFoot = route && !scrolls)
+internal fun startButtonSpot(state: PlannerState, route: Boolean, column: Boolean): StartButtonSpot = when {
+    !route -> StartButtonSpot.NONE
+    column && fieldsCrowdTheColumn(state) -> StartButtonSpot.IN_SCROLL
+    else -> StartButtonSpot.AT_FOOT
 }
 
 @Composable

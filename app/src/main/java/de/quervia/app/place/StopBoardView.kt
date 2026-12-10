@@ -137,7 +137,7 @@ internal fun StopDepartureRows(board: StopBoard, now: Instant, retry: () -> Unit
 private fun DepartureRow(departure: Departure, now: Instant) {
     val row = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp).testTag("departureRow")
         .semantics(mergeDescendants = true) {}
-    // A long direction wraps to a second line instead of being cut; line and minutes stay on the first. Above 1.3 pill and
+    // A long direction wraps to a second line instead of being cut; line and minutes stay on the first. At large fonts pill and
     // minutes leave it too little width even for single words, so it takes the whole width below them.
     if (LocalDensity.current.fontScale > LARGE_FONT) {
         Column(row) {
@@ -147,18 +147,19 @@ private fun DepartureRow(departure: Departure, now: Instant) {
             }
             DepartureHeadsign(departure)
         }
-    } else {
-        Row(row, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            DepartureLine(departure)
-            DepartureHeadsign(departure, Modifier.weight(1f))
-            DepartureIn(departure, now)
-        }
+        return
+    }
+    Row(row, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        DepartureLine(departure)
+        DepartureHeadsign(departure, Modifier.weight(1f))
+        DepartureIn(departure, now)
     }
 }
 
 @Composable
-private fun DepartureLine(departure: Departure) =
+private fun DepartureLine(departure: Departure) {
     NeutralPill(departure.line, if (departure.cancelled) LineState.CANCELLED else LineState.NEUTRAL)
+}
 
 @Composable
 private fun DepartureHeadsign(departure: Departure, modifier: Modifier = Modifier) {

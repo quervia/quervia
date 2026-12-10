@@ -176,11 +176,12 @@ private fun FootPhrase(phrase: String) {
     val type = Quervia.type
     val muted = Quervia.colors.muted
     val tagged = Modifier.testTag("navigationRemaining")
-    if (' ' in phrase) {
-        JoinedText(phrase, tagged, style = type.bodySmall, color = muted)
-    } else {
-        FittingText(phrase, listOf(type.bodySmall, type.note, type.label).map { it.copy(color = muted) }, tagged)
+    if (' ' !in phrase) {
+        val sizes = listOf(type.bodySmall, type.note, type.label).map { it.copy(color = muted) }
+        FittingText(phrase, sizes, tagged, oneLine = true)
+        return
     }
+    JoinedText(phrase, tagged, style = type.bodySmall, color = muted)
 }
 
 /** "Beenden", "Ton" and "Schritte": each a sign with its word below, in the same places in every state. */

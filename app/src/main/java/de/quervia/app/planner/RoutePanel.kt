@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -34,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
+import de.quervia.app.guidance.RouteStep
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceStatus
 import de.quervia.app.place.PlaceStatusText
@@ -47,6 +49,7 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -333,7 +336,7 @@ internal fun RoutePanel(
                     )
                 }
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })
-                if (route != null && column) FirstSteps(route.steps)
+                if (route != null && column) FirstStepsInView(route.steps, panelHeight)
             }
             if (route != null) StartButton(navigate)
         }
@@ -348,6 +351,16 @@ internal fun RoutePanel(
 private fun panelLimit(column: Boolean): Dp = if (column) Dp.Infinity else windowSize().height * (if (landscape()) 0.25f else 0.55f)
 
 internal val PANEL_TOP = 14.dp
+
+/** The first steps below the facts, shown by what the panel's [panelHeight] leaves in view below where they begin. */
+@Composable
+private fun FirstStepsInView(steps: List<RouteStep>, panelHeight: Int) {
+    var top by remember { mutableIntStateOf(0) }
+    val padding = with(LocalDensity.current) { PANEL_TOP.roundToPx() }
+    Box(Modifier.onPlaced { top = padding + it.positionInParent().y.roundToInt() }) {
+        FirstSteps(steps, room = panelHeight - top)
+    }
+}
 
 /** "Begleiten", the screen's one filled button, directly above the mode switch. */
 @Composable

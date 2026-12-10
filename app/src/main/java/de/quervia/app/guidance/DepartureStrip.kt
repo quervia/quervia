@@ -215,7 +215,11 @@ internal fun TransferStrip(strip: DepartureStrip, walkTo: String?, walk: String?
             if (walkTo != null) {
                 // The walk's minutes and metres move below the stop's name where both do not fit in one line, so the name keeps
                 // the whole width rather than breaking into a narrow column beside them.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Glyphs.Walk, contentDescription = null, modifier = Modifier.size(20.dp))
                         Text(
@@ -225,7 +229,15 @@ internal fun TransferStrip(strip: DepartureStrip, walkTo: String?, walk: String?
                             modifier = Modifier.testTag("transferWalkTo")
                         )
                     }
-                    walk?.let { Text(it, style = Quervia.type.bodySmall, color = Quervia.colors.muted, maxLines = 1) }
+                    walk?.let {
+                        Text(
+                            it,
+                            style = Quervia.type.bodySmall,
+                            color = Quervia.colors.muted,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp).testTag("transferWalk")
+                        )
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

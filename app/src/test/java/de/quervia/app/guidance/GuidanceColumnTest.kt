@@ -316,6 +316,8 @@ class GuidanceColumnTest {
         assertEquals("$where: the name broken inside „Köln Süd Bf“", text.getLineForOffset(stop), text.getLineForOffset(stop + 10))
         assertTrue("$where: the name over the head's first line", name.boundsInRoot.top >= node("maneuverDistance").boundsInRoot.bottom - 1)
         assertTrue("$where: the name cut by the foot", name.boundsInRoot.bottom <= node("guidanceFoot").boundsInRoot.top + 1)
+        val minutes = node("transferWalk").boundsInRoot
+        assertTrue("$where: the walk $minutes not below the name", minutes.top >= name.boundsInRoot.bottom - 1)
     }
 
     @Test fun ridingTheHeadKeepsItsFirstLineAtTwiceTheFont() =

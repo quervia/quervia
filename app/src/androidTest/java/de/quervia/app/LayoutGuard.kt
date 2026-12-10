@@ -97,7 +97,7 @@ internal fun layoutFaults(activity: Activity): List<String> {
     val where = "${activity.javaClass.simpleName} ${decor.width}×${decor.height}, " +
         "Schrift ${activity.resources.configuration.fontScale}"
     val dark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    val green = paletteFor(dark).live
+    val green = paletteFor(dark).liveDot
     return composeRoots(decor).flatMap { root ->
         val texts = textsOf(root.semanticsOwner.unmergedRootSemanticsNode)
         texts.flatMap { faultsOf(it, free) + listOfNotNull(inGreen(it, green)) } + overlaps(texts)
@@ -157,7 +157,7 @@ private fun faultsOf(text: ShownText, free: Rect): List<String> {
 }
 
 /**
- * A text set in the green of [green] (the palette's `live`): the design has no state colour for text, a state is said by sign
+ * A text set in the green of [green] (the palette's `liveDot`): the design has no state colour for text, a state is said by sign
  * and word. The green marks only the dot of live data.
  */
 private fun inGreen(text: ShownText, green: Color): String? {

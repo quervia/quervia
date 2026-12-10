@@ -545,7 +545,7 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
         )
         is TransitStage.Wait -> Announcement("${stage.ride.departingText(stage.departure)}.", null)
         is TransitStage.Ride -> if (stage.exitSoon) {
-            Announcement("Gleich aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
+            Announcement("Jetzt aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
         } else if (stage.getOffNext) {
             Announcement("Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
         } else {

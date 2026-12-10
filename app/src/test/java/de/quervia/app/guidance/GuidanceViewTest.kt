@@ -235,6 +235,21 @@ class GuidanceViewTest {
         assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${DOT}7${NBSP}Min. Fußweg", offer.where)
     }
 
+    @Test fun `walking to the stop of a replacement already led along the ride card and the offer count the same minutes`() {
+        val instead = tram12.copy(departure = at(17, 9), arrival = at(17, 28), trip = "nv:t5")
+        val later = TransitConnection(at(16, 59), at(17, 40), listOf(connection.legs[0], instead))
+        val walking = TransitStage.Walk(0, step(metersToNext = 100.0, remaining = 1_680.0), instead, null)
+        val replaced = Replaced(tram12, cancelled = true, why = null, arrival = at(17, 22), trips = setOf("nv:t1"))
+        val navigation = transit(walking, now = at(16, 59)).copy(
+            connection = later,
+            replan = TransitReplan(reason = "Tram 12 fällt aus.", switched = true, options = listOf(later), replaced = replaced)
+        )
+        val card = departureStrip(instead, null, at(16, 59), at(16, 59), walking.walkSeconds(later.legs, 1))
+        val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${DOT}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${DOT}7${NBSP}Min. Fußweg", offer.where)
+    }
+
     @Test fun `a break offers the replacement the guidance already leads along until it is taken`() {
         val later = TransitConnection(
             at(17, 30),

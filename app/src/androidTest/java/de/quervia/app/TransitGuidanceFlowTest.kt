@@ -311,14 +311,14 @@ class TransitGuidanceFlowTest {
             }
             compose.waitForIdle()
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("Gleich aussteigen")
-            assertEquals(0, said.count { it == Announcement("Gleich aussteigen: Ebertplatz.", Haptic.ARRIVE) })
+            assertEquals(0, said.count { it == Announcement("Jetzt aussteigen: Ebertplatz.", Haptic.ARRIVE) })
 
             // Within 200 m: time to get off, said once and shown.
             fixes.trySend(LocationOutcome.Fix(close0821, 8f, false))
             waitForText("maneuverDistance", "Jetzt aussteigen")
             assertInFreeMap(scenario, end)
             compose.onNodeWithTag("maneuverDistance").assertIsDisplayed()
-            assertEquals(1, said.count { it == Announcement("Gleich aussteigen: Ebertplatz.", Haptic.ARRIVE) })
+            assertEquals(1, said.count { it == Announcement("Jetzt aussteigen: Ebertplatz.", Haptic.ARRIVE) })
         } finally {
             scenario.close()
         }
@@ -1271,7 +1271,7 @@ class TransitGuidanceFlowTest {
             compose.onAllNodes(
                 hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag("thenManeuver")),
                 useUnmergedTree = true
-            ).assertCountEquals(1)
+            ).assertCountEquals(1).onFirst().assertIsDisplayed()
             compose.onAllNodes(hasContentDescription("Linie 12, nicht mehr erreichbar"), useUnmergedTree = true).assertCountEquals(0)
             val before = searches.size
             compose.onNodeWithTag("replanConnection").inColumn().performClick()
@@ -1283,10 +1283,11 @@ class TransitGuidanceFlowTest {
             assertEquals(null, application.navigation.state.value)
             // The planning is open with its ways to choose from, for the same destination, from the position now.
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeSwitch").fetchSemanticsNodes().isNotEmpty() }
-            assertTrue(
-                "Ziel nicht mehr gesetzt",
-                compose.onAllNodesWithText("Köln Zoo", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
-            )
+            compose.onNodeWithTag("routeTitle").assertTextContains("Köln Zoo", substring = true).assertIsDisplayed()
+            // Bike and car stand at the thumb beside the transit field, each a way on of its own.
+            compose.onNodeWithTag("modeSwitch").assertIsDisplayed()
+            compose.onNodeWithTag("modeBicycle").assertIsDisplayed()
+            compose.onNodeWithTag("modeCar").assertIsDisplayed()
             compose.waitUntil(10_000) { searches.size > planned }
         } finally {
             scenario.close()

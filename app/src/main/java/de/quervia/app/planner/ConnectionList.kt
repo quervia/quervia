@@ -205,7 +205,10 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
     val live = state.connections?.let { connections -> connections.any { it.live } } ?: (state.dataStatus?.realtime == true)
     Row(verticalAlignment = Alignment.Top) {
         Box(
-            Modifier.padding(top = 5.dp, end = 8.dp).size(8.dp).background(if (live) colors.live else colors.walk, RoundedCornerShape(4.dp))
+            Modifier.padding(
+                top = 5.dp,
+                end = 8.dp
+            ).size(8.dp).background(if (live) colors.liveDot else colors.walk, RoundedCornerShape(4.dp))
         )
         Text(
             if (live) {

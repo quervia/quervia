@@ -535,7 +535,7 @@ class TransitGuideTest {
         val getOff = ridden.firstSaid("Nächste Haltestelle aussteigen: Köln West.")!!
         assertTrue("$getOff", !getOff.isBefore(on28(13, 1)) && getOff.isBefore(on28(13, 2)))
         // 200 m before Köln West, not a minute before the timetable's 13:00 while the train is still before Köln Süd.
-        val soon = ridden.firstSaid("Gleich aussteigen: Köln West.")!!
+        val soon = ridden.firstSaid("Jetzt aussteigen: Köln West.")!!
         assertTrue("$soon", !soon.isBefore(on28(13, 2, 30)) && soon.isBefore(on28(13, 3)))
         assertEquals(Haptic.ARRIVE, ridden.said.single { it.first == soon }.second.haptic)
         val change = ridden.firstSaid("Umsteigen. Zu Fuß zur Haltestelle Hans-Böckler-Platz.")!!
@@ -553,7 +553,7 @@ class TransitGuideTest {
         assertEquals(2, rideStage(ridden, on28(12, 57, 30)).stopsLeft)
         val getOff = ridden.firstSaid("Nächste Haltestelle aussteigen: Köln West.")!!
         assertTrue("$getOff", !getOff.isBefore(on28(12, 58)) && getOff.isBefore(on28(12, 59)))
-        val soon = ridden.firstSaid("Gleich aussteigen: Köln West.")!!
+        val soon = ridden.firstSaid("Jetzt aussteigen: Köln West.")!!
         assertTrue("$soon", !soon.isBefore(on28(12, 59, 30)) && soon.isBefore(on28(13, 0)))
         val change = ridden.firstSaid("Umsteigen.")!!
         assertTrue("$change", !change.isBefore(on28(12, 59, 45)) && !change.isAfter(on28(13, 0, 15)))
@@ -574,7 +574,7 @@ class TransitGuideTest {
         assertTrue("$close", close.isNotEmpty() && close.all { it.second.exitSoon } && close.any { it.first in 160.0..190.0 })
     }
 
-    /** Without a position the clock says it: 20 seconds before the arrival, not 60. */
+    /** Without a position the clock says it from half a minute before the arrival: at 20 seconds before it, not at 60. */
     @Test fun withoutAPositionGettingOffNowComesHalfAMinuteBeforeTheArrival() {
         val byClock = rideToKoelnWest(TripStatus(false, 0, 0), step = 1) { null }
         assertTrue(rideStage(byClock, on28(12, 59, 40)).exitSoon)
@@ -588,7 +588,7 @@ class TransitGuideTest {
         val getOff = ridden.firstSaid("Nächste Haltestelle aussteigen: Köln West.")!!
         assertTrue("$getOff", !getOff.isBefore(on28(13, 0, 30)) && getOff.isBefore(on28(13, 2)))
         // By the clock 30 seconds before the arrival with the delay seen on the line.
-        val soon = ridden.firstSaid("Gleich aussteigen: Köln West.")!!
+        val soon = ridden.firstSaid("Jetzt aussteigen: Köln West.")!!
         assertTrue("$soon", !soon.isBefore(on28(13, 2, 30)) && soon.isBefore(on28(13, 3)))
         val change = ridden.firstSaid("Umsteigen.")!!
         assertTrue("$change", !change.isBefore(on28(13, 3)) && change.isBefore(on28(13, 5)))
@@ -605,7 +605,7 @@ class TransitGuideTest {
         fun ride(ridden: Ridden) = ridden.said.filter { !it.first.isAfter(on28(13, 0)) }.map { it.first to it.second.text }
         assertEquals(ride(byClock), ride(beside))
         assertEquals(on28(12, 57, 30), byClock.firstSaid("Nächste Haltestelle aussteigen"))
-        assertEquals(on28(12, 59, 30), byClock.firstSaid("Gleich aussteigen"))
+        assertEquals(on28(12, 59, 30), byClock.firstSaid("Jetzt aussteigen"))
         assertEquals(on28(13, 0), byClock.firstSaid("Umsteigen."))
         assertNull(beside.stages.values.firstNotNullOfOrNull { it.problem })
         // Never at Bonn Hbf or on the line, two kilometres away from the start: that rider is not on the train.

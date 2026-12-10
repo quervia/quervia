@@ -250,7 +250,7 @@ private fun transitNotification(transit: TransitProgress, destination: String?, 
         )} um ${clock(stage.departure)}${stage.ride.from?.platform?.let { " · Gleis $it" }.orEmpty()} · " +
             untilDeparture(at, stage.departure).replace(NBSP, ' ')
         is TransitStage.Ride -> if (stage.exitSoon) {
-            "Gleich aussteigen: ${stage.ride.to?.name ?: ""}".trim()
+            "Jetzt aussteigen: ${stage.ride.to?.name ?: ""}".trim()
         } else if (stage.getOffNext) {
             "Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: ""}".trim()
         } else {

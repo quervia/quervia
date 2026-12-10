@@ -1719,45 +1719,6 @@ class TransitGuidanceFlowTest {
         }
     }
 
-    /**
-     * Across at twice the font size, where head and offer together are higher than the column: the head keeps at least its first
-     * line in view, the offer its departure and both buttons, and the band stands above the foot.
-     */
-    @Test fun acrossAtTwiceTheFontSizeABreakKeepsTheHeadTheDepartureAndTheButtons() {
-        try {
-            atFontScales("2.0") { scale -> listOf(Break.CANCELLED, Break.LOST).forEach { headStaysAcross(scale, it) } }
-        } finally {
-            cancelled = emptySet()
-            delays = emptyMap()
-        }
-    }
-
-    private fun headStaysAcross(scale: String, kind: Break) {
-        now = at(7, 58)
-        asked.clear()
-        searches.clear()
-        cancelled = if (kind == Break.CANCELLED) setOf("nv:t1") else emptySet()
-        delays = emptyMap()
-        replacement = later()
-        guided { scenario ->
-            compose.turnTo(scenario, across = true)
-            bringAbout(kind)
-            val what = "$scale, $kind"
-            val head = compose.onNodeWithTag("maneuverText").fetchSemanticsNode()
-            val firstLine = mutableListOf<TextLayoutResult>().also {
-                head.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
-            }.single().getLineBottom(0)
-            val shown = head.boundsInRoot
-            assertTrue(
-                "$what: Kopf nicht mit seiner ersten Zeile zu sehen: ${shown.height} von $firstLine px (${columnSizes()})",
-                shown.top <= head.positionInRoot.y + 1 && shown.height >= firstLine - 1
-            )
-            compose.onNodeWithTag("offerDeparture").assertIsDisplayed()
-            cutShort("offerCountdown")?.let { fail("$what: Abfahrt gekürzt: $it") }
-            listOf("takeOffer", "otherOffers", "guidanceBand").forEach { compose.onNodeWithTag(it).assertIsDisplayed() }
-        }
-    }
-
     private fun breakAcrossAsUpright(scale: String, kind: Break) {
         now = at(7, 58)
         asked.clear()

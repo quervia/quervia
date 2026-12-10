@@ -84,16 +84,19 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
                 val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
                 val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
                 Box(Modifier.onPlaced(lead::main)) { HeadMain(head, if (larger) listOf(largerStyle, normal) else listOf(normal)) }
-                // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead.
+                // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column
+                // gives way above font scale 1.3, the head keeps only its first line.
                 val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
-                val keep = offer?.keep?.takeIf { wide && guidance.layout.offerDropped > 0 }
-                Box(Modifier.onPlaced(lead::line)) {
-                    HeadLine(
-                        head,
-                        short = wide && LocalDensity.current.fontScale >= LARGE_FONT,
-                        instead = keep,
-                        firstLine = lead::firstLine
-                    )
+                val giveWay = if (wide && offer != null) guidance.layout.giveWay else OfferGiveWay.NONE
+                if (!giveWay.headFirstLineOnly) {
+                    Box(Modifier.onPlaced(lead::line)) {
+                        HeadLine(
+                            head,
+                            short = wide && LocalDensity.current.fontScale >= LARGE_FONT,
+                            instead = offer?.keep?.takeIf { giveWay.keepInHead },
+                            firstLine = lead::firstLine
+                        )
+                    }
                 }
             }
         }

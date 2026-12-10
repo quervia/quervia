@@ -206,10 +206,11 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     // Read here, so that each step of settling composes the column again and the next step follows in the same frame.
     val larger = layout.largerHead
     val compact = layout.compactMessage
-    val dropped = layout.offerDropped
+    val giveWay = layout.giveWay
     val offerKey = (message as? GuidanceMessage.Offer)?.offer?.key
     val keepToHead = guidance.guide.head is GuidanceTop.Break
-    SideEffect { layout.settle(key, fit, offerKey, keepToHead) }
+    val largeFont = density.fontScale > LARGE_FONT
+    SideEffect { layout.settle(key, fit, offerKey, keepToHead, largeFont) }
     val inset = guidance.startInset()
     if (fit.pinned) {
         CourseOverColumn(guidance, inset)
@@ -244,23 +245,23 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
                 }
             }
         },
-        message = { if (fit.messageShown) ColumnMessage(guidance, fit, compact, dropped, inset) },
+        message = { if (fit.messageShown) ColumnMessage(guidance, fit, compact, giveWay, inset) },
         foot = { FootBar(guidance) }
     )
 }
 
 /**
  * Across, the message below the rows: it takes its whole height before the rows get any; only where even it alone is higher than
- * the column does it scroll, within itself, once it has tightened ([compact]) and [dropped] what it can.
+ * the column does it scroll, within itself, once it has tightened ([compact]) and given up what it can ([giveWay]).
  */
 @Composable
-private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boolean, dropped: Int, inset: Dp) {
+private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boolean, giveWay: OfferGiveWay, inset: Dp) {
     val scroll = rememberScrollState()
     Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")) {
         // Outside the message's measure, which decides whether the rows give way: the notice would hold them off. It belongs to
         // the first row, so it stands above the message as it does there.
         if (fit.rowsGiveWay) guidance.navigation.heldTransfer()?.let { HoldRow(it) }
-        Column(Modifier.onSizeChanged { guidance.layout.message = it.height }) { GuidanceMessageBlock(guidance, compact, dropped) }
+        Column(Modifier.onSizeChanged { guidance.layout.message = it.height }) { GuidanceMessageBlock(guidance, compact, giveWay) }
     }
 }
 

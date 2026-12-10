@@ -36,9 +36,9 @@ internal data class OfferView(
     /** Tells this offer from a new one: the trip of its ride, or what taking it says where the ride has no trip. */
     val key: String get() = ride?.trip ?: take
 
-    /** The last line shown with [keep] and the [cost] where they still stand: where "Alte behalten" goes across. */
-    fun lastLine(keep: String?, cost: Boolean) = when {
-        leaveBy != null -> OfferLine.LeaveBy
+    /** The last line shown with [keep], the [cost] and [leaveBy] where they still stand: where "Alte behalten" goes across. */
+    fun lastLine(keep: String?, cost: Boolean, leaveBy: Boolean = this.leaveBy != null) = when {
+        leaveBy -> OfferLine.LeaveBy
         keep != null -> OfferLine.Keep
         cost -> OfferLine.Cost
         else -> OfferLine.Where

@@ -76,21 +76,23 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     private var compactMessageFor by mutableStateOf<Any?>(null)
     private var offerDrops by mutableIntStateOf(0)
     private var droppedOf by mutableStateOf<Any?>(null)
+    private var largeFont by mutableStateOf(false)
+    private var keepToHead by mutableStateOf(true)
 
     /** Across, where the message would be cut short in this column, its spacing tightens. */
     val compactMessage get() = column != null && compactMessageFor == column
 
-    /**
-     * Across, where an offer stands cut short even with tight spacing, the lines it drops from the bottom: 1 moves "Bleib in …"
-     * into the head's second line, 2 leaves out "an … · … später" as well, which the foot carries. The departure stays.
-     */
+    /** Across, where an offer stands cut short even with tight spacing, how many steps of [OfferGiveWay] the column has taken. */
     val offerDropped get() = if (compactMessage) offerDrops else 0
+
+    /** What the column has given up for the offer so far. */
+    val giveWay get() = OfferGiveWay.at(offerDropped, largeFont, keepToHead)
 
     /**
      * Whether head and message have given up all they can in this column: the head its larger size, the message its spacing
      * and, an [offer], its lines.
      */
-    fun messageSettled(offer: Boolean) = !largerHead && compactMessage && (!offer || offerDrops >= OFFER_DROPS)
+    fun messageSettled(offer: Boolean) = !largerHead && compactMessage && (!offer || offerDrops >= OfferGiveWay.steps(largeFont))
 
     /** Across, the head is a size larger, unless in this column (its height and the font size) that leaves the rows too little room. */
     val largerHead get() = column == null || uprightHeadFor != column
@@ -99,10 +101,13 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
      * Settles head and message for the column [key] after a layout with [fit]: the head only ever goes from larger to upright size
      * and the message only ever tightens and drops lines, once per column, so the sizes never take turns. The lines dropped
      * belong to the [offer] (its key) as well: a new offer starts whole. Where the head cannot take "Bleib in …" ([keepToHead]
-     * false), that line stays and the first drop leaves out "an … · … später" at once.
+     * false), that line stays and the first drop leaves out "an … · … später" at once. Above font scale 1.3 ([largeFont]) the
+     * steps are those [OfferGiveWay] sets for it.
      */
-    fun settle(key: Any, fit: ColumnFit, offer: Any? = null, keepToHead: Boolean = true) {
+    fun settle(key: Any, fit: ColumnFit, offer: Any? = null, keepToHead: Boolean = true, largeFont: Boolean = false) {
         val measured = head > 0 && foot > 0
+        this.keepToHead = keepToHead
+        this.largeFont = largeFont
         when {
             column != key -> {
                 column = key
@@ -116,12 +121,13 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
             !measured -> Unit
             (fit.short || fit.messageShown && fit.messageCut) && largerHead -> uprightHeadFor = key
             fit.messageShown && !compactMessage && fit.messageCut -> compactMessageFor = key
-            fit.offerShown && fit.messageCut -> dropOfferLine(keepToHead)
+            fit.offerShown && fit.messageCut -> giveWayFurther()
         }
     }
 
-    private fun dropOfferLine(keepToHead: Boolean) {
-        if (offerDrops < OFFER_DROPS) offerDrops = if (offerDrops == 0 && !keepToHead) OFFER_DROPS else offerDrops + 1
+    private fun giveWayFurther() {
+        val steps = OfferGiveWay.steps(largeFont)
+        if (offerDrops < steps) offerDrops = if (offerDrops == 0 && !keepToHead && !largeFont) steps else offerDrops + 1
     }
 
     companion object {
@@ -192,6 +198,3 @@ internal data class ColumnFit(
     val short: Boolean,
     val messageCut: Boolean
 )
-
-/** The lines an offer can drop across: "Bleib in …", then "an … · … später". */
-private const val OFFER_DROPS = 2

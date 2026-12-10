@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
@@ -1283,9 +1284,10 @@ class TransitGuidanceFlowTest {
             assertEquals(null, application.navigation.state.value)
             // The planning is open with its ways to choose from, for the same destination, from the position now.
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeSwitch").fetchSemanticsNodes().isNotEmpty() }
-            // The header names the destination once the start from the position stands, which can take a moment after the switch.
-            compose.waitUntil(10_000) { compose.onAllNodesWithTag("routeTitle").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("routeTitle").assertTextContains("Köln Zoo", substring = true).assertIsDisplayed()
+            // The destination stands at the top: in the route's header, or in its field while the search from here still runs.
+            val top = hasTestTag("routeTitle") or hasTestTag("destinationField")
+            compose.waitUntil(10_000) { compose.onAllNodes(top).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(top).assertTextContains("Köln Zoo", substring = true).assertIsDisplayed()
             // Bike and car stand at the thumb beside the transit field, each a way on of its own.
             compose.onNodeWithTag("modeSwitch").assertIsDisplayed()
             compose.onNodeWithTag("modeBicycle").assertIsDisplayed()

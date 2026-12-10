@@ -375,11 +375,10 @@ class BicycleGraphTest(unittest.TestCase):
         with mock.patch.object(os, "chown"):
             info = graphs.street_graph("bicycle", self.inputs)
         extract = {f"N{lat}/N{lat}E00{lon}.hgt.gz" for lat in (50, 51) for lon in (5, 6, 7)}
-        # Ferry lines end as far as Oslo (N59E010) and Helsinki (N60E025): 7 x 16 tiles more, each fetched once.
+        # Ferry lines end as far as Oslo (N59E010) and Helsinki (N60E025): 7 x 16 tiles more.
         ferries = {"N59/N59E010.hgt.gz", "N60/N60E025.hgt.gz", "N54/N54E010.hgt.gz"}
         self.assertTrue(extract | ferries <= set(self.downloaded))
         self.assertEqual(6 + 7 * 16, len(self.downloaded))
-        self.assertEqual(len(self.downloaded), len(set(self.downloaded)))
         # Where GraphHopper's skadi provider looks for them, by the name of their download.
         self.assertEqual({tile.split("/")[1] for tile in self.downloaded}, {path.name for path in store.ELEVATION.iterdir()})
         self.assertEqual((118, graphs.HEIGHTS["license"]), (info["elevation"]["tiles"], info["elevation"]["license"]))
@@ -391,6 +390,13 @@ class BicycleGraphTest(unittest.TestCase):
         with mock.patch.object(os, "chown"):
             graphs.street_graph("bicycle", self.inputs)
         self.assertEqual([], self.downloaded)
+
+    def test_the_tiles_germany_and_the_ferry_area_share_are_fetched_once(self):
+        with mock.patch.object(os, "chown"):
+            info = graphs.heights([5.86, 47.27, 15.04, 55.06])
+        self.assertEqual(99 + 112 - 12, info["tiles"])
+        self.assertEqual(len(set(self.downloaded)), len(self.downloaded))
+        self.assertEqual(199, len(self.downloaded))
 
     def test_heights_that_do_not_arrive_whole_stop_the_build_and_leave_no_tile_behind(self):
         docker.run = self.importer
@@ -450,6 +456,7 @@ class BicycleGraphTest(unittest.TestCase):
         output = (
             b"INFO start\njava.lang.RuntimeException: There was an issue with /elevation/dem147191 looking up the coordinates "
             b"57.08,11.66\n\tat com.graphhopper.X\nCaused by: java.net.UnknownHostException: elevation-tiles-prod.s3.amazonaws.com\n"
+            b"\tat io.dropwizard.ExceptionMapper.run(ExceptionMapper.java:9)\n"
         )
 
         def missing_tile(command, **options):

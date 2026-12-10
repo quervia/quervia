@@ -5,6 +5,7 @@ import gzip
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -41,7 +42,8 @@ HEIGHTS = {
 }
 TILE_BYTES = 3601 * 3601 * 2
 # Ferry lines in Germany's extract end beyond its bounds, as far as Oslo and Helsinki; the import needs heights for their ends
-# too ([west, south, east, north], measured on the extract of 5.12.2026: 30 tiles, all inside).
+# too ([west, south, east, north], measured on the extract of 5.12.2026: 30 tiles, all inside). A ferry ending outside it
+# rejects the build with the coordinate it found no height for, and the renewal keeps the previous graph.
 FERRY_AREA = (10, 54, 25, 60)
 
 
@@ -61,6 +63,16 @@ def extract(kind, source, inputs=None):
     return details, osm
 
 
+def tiles(box):
+    """The height tiles covering box ([west, south, east, north]), by their path under HEIGHTS["url"]."""
+    west, south, east, north = box
+    return [
+        f"N{lat:02d}/N{lat:02d}E{lon:03d}.hgt.gz"
+        for lat in range(math.floor(south), math.floor(north) + 1)
+        for lon in range(math.floor(west), math.floor(east) + 1)
+    ]
+
+
 def heights(bounds):
     """The height tiles covering bounds ([west, south, east, north]) in store.ELEVATION, where the offline import reads them;
     downloaded once, for the heights do not change, and kept only when whole. Returns what the graph's info records of them."""
@@ -69,14 +81,7 @@ def heights(bounds):
         raise Rejected(f"no height tiles for the bounds {bounds}")
     store.ELEVATION.mkdir(parents=True, exist_ok=True)
     os.chown(store.ELEVATION, docker.UNPRIVILEGED, docker.UNPRIVILEGED)
-    names = sorted(
-        {
-            f"N{lat:02d}/N{lat:02d}E{lon:03d}.hgt.gz"
-            for west, south, east, north in (bounds, FERRY_AREA)
-            for lat in range(math.floor(south), math.floor(north) + 1)
-            for lon in range(math.floor(west), math.floor(east) + 1)
-        }
-    )
+    names = sorted(set(tiles(bounds)) | set(tiles(FERRY_AREA)))
     for name in names:
         path = store.ELEVATION / Path(name).name
         if path.exists():
@@ -124,10 +129,14 @@ def import_graph(kind, source, graph, name, elevation=False):
         raise Rejected(f"{kind} graph missing")
 
 
+# A thrown exception as Java prints it, not a stack frame ("at …") that names an exception class.
+THROWN = re.compile(r"^\s*(Caused by: )?[\w.$]+(Exception|Error)\b")
+
+
 def cause(error):
     """The last two exceptions the importer names, such as where it found no height tile and why, or its exit code."""
     lines = (error.stderr or b"").decode(errors="replace").splitlines() + (error.stdout or b"").decode(errors="replace").splitlines()
-    named = [line.strip() for line in lines if "Exception" in line or line.lstrip().startswith("Caused by")]
+    named = [line.strip() for line in lines if THROWN.match(line)]
     return " / ".join(named[-2:])[:500] if named else f"exit code {error.returncode}"
 
 

@@ -7,6 +7,7 @@ import de.quervia.app.R
 import de.quervia.app.planner.MapLeg
 import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.RouteLook
+import de.quervia.app.planner.RoutePill
 import de.quervia.app.planner.Vehicle
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.asColor
@@ -225,14 +226,18 @@ internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollecti
     }.toTypedArray()
 )
 
-/** Sets the route and its pills; images of pills are made once per line and state. The map sets the stop names where they fit. */
-internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context: Context) {
+/** Sets the route. The map sets its pills ([setPills]) and stop names where they fit. */
+internal fun updateRoute(style: Style, route: MapRoute, colors: Palette) {
     style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(routeFeatures(route.legs, colors))
+}
+
+/** Sets the route's [pills]; images of pills are made once per line and state. */
+internal fun setPills(style: Style, pills: List<RoutePill>, colors: Palette, context: Context) {
     val densityDpi = context.resources.displayMetrics.densityDpi
     val typeface by lazy { ResourcesCompat.getFont(context, R.font.barlow_semicondensed_bold) }
     style.getSourceAs<GeoJsonSource>(ROUTE_PILLS)?.setGeoJson(
         FeatureCollection.fromFeatures(
-            route.pills.map { pill ->
+            pills.map { pill ->
                 val image = "pill-${pill.label}-${pill.state}-${pill.line.background}-${colors.dark}"
                 if (style.getImage(image) == null) {
                     val look = pillLook(pill.line, pill.state, colors)

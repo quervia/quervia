@@ -11,6 +11,7 @@ import de.quervia.app.transit.TransitStop
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 internal class TripInsetTest {
@@ -150,5 +151,26 @@ internal class TripInsetTest {
         assertEquals(across.cover.top, across.cover.held)
         // Too little room either way: no inset.
         assertNull(insetPlace(Size(300f, 300f), cover, Size(1f, 1f), wide))
+    }
+
+    @Test fun `the route's end names keep their room beside the card, the card shrinks before they lose it`() {
+        // A phone upright at 1 px per dp, a route running north to south.
+        val map = Size(411f, 700f)
+        val cover = MapCover(top = 0f, bottom = 0f)
+        val spans = Size(10_000f, 25_000f)
+        val density = androidx.compose.ui.unit.Density(1f)
+        val route = listOf(de.quervia.app.data.MapPoint(50.94, 6.94), de.quervia.app.data.MapPoint(50.73, 6.96))
+        // Narrow names: the card stands beside the route at full size.
+        assertEquals(InsetPlace(InsetSide.LEFT, cover.copy(left = 12f + 240f + 16f)), with(density) { routeInsetPlace(map, cover, route) })
+        // Names 160 wide do not fit the 143 beside the card: the card goes on the top, where the whole width is free.
+        val wideNames = Size(160f, 60f)
+        val beside = InsetSpot(Size(240f, 186f), 12f, 24f, gap = 16f, beside = 96f)
+        assertEquals(InsetSide.TOP, insetPlace(map, cover, spans, beside, wideNames)!!.side)
+        // With no room on the top either, a smaller card leaves them their room beside it.
+        val low = Size(411f, 260f)
+        assertNull(insetPlace(low, cover, spans, beside, wideNames))
+        val shrunk = with(density) { routeInsetPlace(low, cover, route, wideNames) }!!
+        assertTrue(shrunk.scale < 1f)
+        assertTrue(low.width - shrunk.cover.left >= wideNames.width)
     }
 }

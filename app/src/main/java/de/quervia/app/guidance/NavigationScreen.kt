@@ -40,6 +40,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.wideWindow
 import java.time.Instant
@@ -171,6 +172,7 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = columnWidth)) {
             GuidanceMap(guidance, state, style, cover, cover.top)
+            StatusBarGround()
             // In the corner of the map away from the column, as in the planning.
             if (!guidance.layout.following) {
                 CenterOnRider(

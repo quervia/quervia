@@ -13,22 +13,25 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.tan
 
-/**
- * The stop the rider acts at next and its name, which the guidance map frames together: [at] on the map, the name [size] pixels
- * large and [offset] pixels from its ring.
- */
+/** A stop's name the map frames with the route: its stop [at] on the map, the name [size] pixels large and [offset] from its ring. */
 internal data class FramedName(val at: MapPoint, val size: Size, val offset: Float)
 
-/** A camera worked out without the map: [target] in the middle of the free map, at [zoom], and the [side] the name fits on. */
-internal data class NameCamera(val target: MapPoint, val zoom: Double, val side: LabelSide?)
+/**
+ * A camera worked out without the map: [target] in the middle of the free map, at [zoom], and the [sides] the framed names fit
+ * on, by their order; empty where they were given up.
+ */
+internal data class NameCamera(val target: MapPoint, val zoom: Double, val sides: List<LabelSide>) {
+    /** The side of the only or first name. */
+    val side get() = sides.firstOrNull()
+}
 
 /**
- * What the guidance map frames: [points] each [pointEdge] pixels clear of the free map's edges, and the [name] of the next stop
- * whole on a side of its ring, [nameEdge] clear of them, that none of the [walks] runs through. The map turns to [bearing].
+ * What a map frames: [points] each [pointEdge] pixels clear of the free map's edges, and [names] whole on a side of their rings,
+ * [nameEdge] clear of them, apart from each other, and none crossed by one of the [walks]. The map turns to [bearing].
  */
 internal class NameFrame(
     val points: List<MapPoint>,
-    val name: FramedName?,
+    val names: List<FramedName>,
     val walks: List<List<MapPoint>> = emptyList(),
     val bearing: Double = 0.0,
     val pointEdge: Float,
@@ -37,16 +40,25 @@ internal class NameFrame(
 
 /**
  * The closest camera, no nearer than [maxZoom], that holds [frame] in a free map of [free] size, pixels at [density]: the zoom
- * steps down until the points and the name fit on some side of its ring. Null without points; where the name fits nowhere even
- * at [minZoom], the points alone are framed and [NameCamera.side] is null.
+ * steps down until the points and every name fit on some side of its ring. Null without points; where the names fit nowhere even
+ * at [minZoom], the points alone are framed and [NameCamera.sides] is empty.
  */
 internal fun frameName(frame: NameFrame, free: Size, density: Float, maxZoom: Double, minZoom: Double = NAME_FRAME_MIN_ZOOM): NameCamera? {
     if (frame.points.isEmpty() || free.width <= 0f || free.height <= 0f) return null
     val world = WorldScreen(frame.bearing, density, frame.points.first())
     val zooms = generateSequence(maxZoom) { it - ZOOM_STEP }.takeWhile { it >= minZoom - ZOOM_STEP / 2 }
-    val named = frame.name?.let { name -> zooms.firstNotNullOfOrNull { zoom -> fitWithName(frame, name, world, free, zoom) } }
+    val named = frame.names.takeIf { it.isNotEmpty() }?.let {
+        zooms.firstNotNullOfOrNull { zoom ->
+            fitWithNames(
+                frame,
+                world,
+                free,
+                zoom
+            )
+        }
+    }
     return named ?: zooms.map { it to spread(frame, world, it) }.firstOrNull { (_, spread) -> spread.fits(free) }?.let { (zoom, spread) ->
-        world.camera(spread.center / 2.0.pow(zoom).toFloat(), zoom, null)
+        world.camera(spread.center / 2.0.pow(zoom).toFloat(), zoom, emptyList())
     }
 }
 
@@ -56,18 +68,31 @@ private fun spread(frame: NameFrame, world: WorldScreen, zoom: Double): Bounds {
     return Bounds.around(frame.points.map { world.at(it) * scale }, frame.pointEdge)
 }
 
-/** The camera at [zoom] that holds the points and [name] on the first side where it fits clear of the walks; null if none. */
-private fun fitWithName(frame: NameFrame, name: FramedName, world: WorldScreen, free: Size, zoom: Double): NameCamera? {
+/**
+ * The camera at [zoom] that holds the points and each name on the first of its sides where it fits clear of the walks and of the
+ * names before it; null if one fits nowhere.
+ */
+private fun fitWithNames(frame: NameFrame, world: WorldScreen, free: Size, zoom: Double): NameCamera? {
     val scale = 2.0.pow(zoom).toFloat()
-    val spread = spread(frame, world, zoom)
-    val ring = world.at(name.at) * scale
+    var all = spread(frame, world, zoom)
+    val middle = all.center
     val crossing = frame.walks.flatMap { walk -> walk.map { world.at(it) * scale }.zipWithNext(::Segment) }
-    return sideOrder(leansWest = ring.x > spread.center.x).firstNotNullOfOrNull { side ->
-        val box = PlacedName(ring, name.size, name.offset).box(side)
-        val all = spread.with(box, frame.nameEdge)
-        val clear = crossing.none { it.crosses(box) }
-        if (clear && all.fits(free)) world.camera(all.center / scale, zoom, side) else null
+    val boxes = mutableListOf<Rect>()
+    val sides = frame.names.map { name ->
+        val ring = world.at(name.at) * scale
+        sideOrder(leansWest = ring.x > middle.x).firstOrNull { side ->
+            val box = PlacedName(ring, name.size, name.offset).box(side)
+            val grown = all.with(box, frame.nameEdge)
+            val clear = crossing.none { it.crosses(box) } && boxes.none { it.overlaps(box) }
+            (clear && grown.fits(free)).also { fits ->
+                if (fits) {
+                    all = grown
+                    boxes += box
+                }
+            }
+        } ?: return null
     }
+    return world.camera(all.center / scale, zoom, sides)
 }
 
 /** A rectangle grown to hold items, each with its own room around it. */
@@ -107,8 +132,8 @@ private class WorldScreen(bearing: Double, private val density: Float, origin: M
         return Offset((dx * cosine + dy * sine).toFloat(), (-dx * sine + dy * cosine).toFloat())
     }
 
-    /** The camera whose target lies at [screen], a place on the screen at zoom 0, and the [side] the name takes. */
-    fun camera(screen: Offset, zoom: Double, side: LabelSide?): NameCamera {
+    /** The camera whose target lies at [screen], a place on the screen at zoom 0, and the [sides] the names take. */
+    fun camera(screen: Offset, zoom: Double, sides: List<LabelSide>): NameCamera {
         val sx = screen.x.toDouble()
         val sy = screen.y.toDouble()
         // Turned back from the screen to the map.
@@ -117,7 +142,7 @@ private class WorldScreen(bearing: Double, private val density: Float, origin: M
         val longitude = (originX + dx) * FULL_CIRCLE - HALF_CIRCLE
         val y = originY + dy
         val latitude = Math.toDegrees(2 * atan(exp(PI * (1 - 2 * y))) - PI / 2)
-        return NameCamera(MapPoint(latitude, longitude), zoom, side)
+        return NameCamera(MapPoint(latitude, longitude), zoom, sides)
     }
 
     private fun worldX(longitude: Double) = (longitude + HALF_CIRCLE) / FULL_CIRCLE

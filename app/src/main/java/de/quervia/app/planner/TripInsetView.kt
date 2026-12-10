@@ -36,12 +36,14 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.FIXED_VIEW_PADDING_DP
+import de.quervia.app.map.FixedView
 import de.quervia.app.map.LocalFixedView
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.MapCover
@@ -65,34 +67,38 @@ internal fun BoxScope.TripInsetOverlay(
     inset: TripInset,
     main: MapLibreMap?,
     cover: MapCover?,
-    side: InsetSide?,
+    place: InsetPlace?,
     onCard: (InsetMarks?) -> Unit = {}
 ) {
-    if (main != null) InsetOnMap(state, style, inset, main, cover, side, onCard)
+    if (main != null) InsetOnMap(state, style, inset, main, cover, place, onCard)
 }
 
 /** The side of the free map the inset takes: its left edge or its top. */
 internal enum class InsetSide { LEFT, TOP }
 
-/** Where the inset stands: on [side] of the free map, with the [cover] the overview is framed under, which keeps its room. */
-internal data class InsetPlace(val side: InsetSide, val cover: MapCover)
+/**
+ * Where the inset stands: on [side] of the free map, with the [cover] the overview is framed under, which keeps its room; its
+ * card [scale]d down where the full size would leave the route's names no room.
+ */
+internal data class InsetPlace(val side: InsetSide, val cover: MapCover, val scale: Float = 1f)
 
 /**
  * Where the inset stands in the free [map] under [cover], for a route spanning [spans] (east-west and north-south, in metres):
  * on its left or its top, whichever leaves the route the larger scale. The padding on that side is the card with its margin
- * and its gap. Null where neither side holds the card and still leaves the route its strip beside it.
+ * and its gap. Null where neither side holds the card and still leaves the route its strip beside it, at least as wide and as
+ * high as the route's end [names] need.
  */
-internal fun insetPlace(map: Size, cover: MapCover, spans: Size, spot: InsetSpot): InsetPlace? {
+internal fun insetPlace(map: Size, cover: MapCover, spans: Size, spot: InsetSpot, names: Size = Size.Zero): InsetPlace? {
     val width = map.width - cover.left - cover.right
     val height = map.height - cover.top - cover.bottom
     val left = spot.margin + spot.card.width + spot.gap
     val top = spot.margin + spot.card.height + spot.gap
     fun scale(w: Float, h: Float) = minOf(w / spans.width, h / spans.height)
     val places = buildList {
-        if (height >= spot.card.height + 2 * spot.margin && width - left >= spot.beside) {
+        if (height >= spot.card.height + 2 * spot.margin && width - left >= maxOf(spot.beside, names.width)) {
             add(InsetPlace(InsetSide.LEFT, cover.copy(left = cover.left + left)) to scale(width - left, height))
         }
-        if (width >= spot.card.width + 2 * spot.margin && height - top >= spot.beside) {
+        if (width >= spot.card.width + 2 * spot.margin && height - top >= maxOf(spot.beside, names.height)) {
             val held = cover.top + top
             add(InsetPlace(InsetSide.TOP, cover.copy(top = held, held = held)) to scale(width, height - top))
         }
@@ -100,19 +106,22 @@ internal fun insetPlace(map: Size, cover: MapCover, spans: Size, spot: InsetSpot
     return places.maxByOrNull { it.second }?.first
 }
 
-/** [insetPlace] for the route through [points], in dp of the screen's density. */
-internal fun Density.routeInsetPlace(map: Size, cover: MapCover, points: List<MapPoint>): InsetPlace? {
+/**
+ * [insetPlace] for the route through [points], in dp of the screen's density, whose end [names] need that room beside the card:
+ * where the card at full size leaves them none, a smaller card, before a name would be cut.
+ */
+internal fun Density.routeInsetPlace(map: Size, cover: MapCover, points: List<MapPoint>, names: Size = Size.Zero): InsetPlace? {
     if (points.isEmpty()) return null
     val across = cos(Math.toRadians((points.minOf { it.latitude } + points.maxOf { it.latitude }) / 2))
     val spans = Size(
         ((points.maxOf { it.longitude } - points.minOf { it.longitude }) * across * METERS_PER_DEGREE).toFloat(),
         ((points.maxOf { it.latitude } - points.minOf { it.latitude }) * METERS_PER_DEGREE).toFloat()
     )
-    return insetPlace(map, cover, spans, insetSpot())
+    return INSET_SCALES.firstNotNullOfOrNull { scale -> insetPlace(map, cover, spans, insetSpot(scale), names)?.copy(scale = scale) }
 }
 
-private fun Density.insetSpot() = InsetSpot(
-    Size(INSET_WIDTH.dp.toPx(), INSET_HEIGHT.dp.toPx()),
+private fun Density.insetSpot(scale: Float = 1f) = InsetSpot(
+    Size(INSET_WIDTH.dp.toPx() * scale, INSET_HEIGHT.dp.toPx() * scale),
     INSET_MARGIN.dp.toPx(),
     MARK_ROOM.dp.toPx(),
     ROUTE_GAP.dp.toPx(),
@@ -126,9 +135,11 @@ private fun BoxScope.InsetOnMap(
     inset: TripInset,
     main: MapLibreMap,
     cover: MapCover?,
-    side: InsetSide?,
+    place: InsetPlace?,
     onCard: (InsetMarks?) -> Unit
 ) {
+    val scale = place?.scale ?: 1f
+    val view = Size(INSET_WIDTH * scale, INSET_HEIGHT * scale)
     // Frame and card are placed where the main map comes to rest, so the card does not jump from corner to corner under the finger.
     var rests by remember { mutableIntStateOf(0) }
     DisposableEffect(main) {
@@ -138,11 +149,14 @@ private fun BoxScope.InsetOnMap(
     }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
-    val spot = with(density) { insetSpot() }
+    val spot = with(density) { insetSpot(scale) }
     val avoid = state.mapRoute.pills.map { it.at } + listOfNotNull(state.destination?.point)
     fun screen(point: MapPoint) = main.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
-    val frame = remember(rests, size, inset) {
-        frameOf(inset.points, Size(INSET_WIDTH.toFloat(), INSET_HEIGHT.toFloat()), FIXED_VIEW_PADDING_DP).map(::screen)
+    // The card's map keeps its points below the title „In Köln“ in its corner, the own position's halo included.
+    val title = rememberTextMeasurer().measure(inset.label, Quervia.type.label.copy(fontWeight = FontWeight.SemiBold))
+    val fixed = FixedView(inset.points, with(density) { title.size.height.toDp().value } + TITLE_EDGE + FIXED_VIEW_PADDING_DP)
+    val frame = remember(rests, size, fixed) {
+        frameOf(fixed, view, FIXED_VIEW_PADDING_DP).map(::screen)
     }
     val marks = remember(rests, size, avoid) { avoid.map(::screen) }
     val route = remember(rests, size, state.mapRoute) {
@@ -156,7 +170,7 @@ private fun BoxScope.InsetOnMap(
         size.width - (cover?.right ?: 0f),
         size.height - (cover?.bottom ?: 0f)
     )
-    val at = insetCorner(free, spot, marks, frame, InsetBeside(side, route)).takeIf { size != IntSize.Zero }
+    val at = insetCorner(free, spot, marks, frame, InsetBeside(place?.side, route)).takeIf { size != IntSize.Zero }
     val placed = at?.let { Rect(it, spot.card) }?.let { InsetMarks(it, pointerLine(frame, it)) }
     val latestOnCard by rememberUpdatedState(onCard)
     DisposableEffect(placed) {
@@ -166,7 +180,7 @@ private fun BoxScope.InsetOnMap(
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         placed?.let {
             InsetFrame(frame, it.pointer)
-            InsetCard(state, style, inset, it.card.topLeft)
+            InsetCard(state, style, inset, fixed, view, it.card.topLeft)
         }
     }
 }
@@ -202,16 +216,16 @@ internal fun pointerLine(frame: List<Offset>, card: Rect): Segment {
 
 /** The card: the same map, fixed on the inset's area, with „In Köln“ in its corner. */
 @Composable
-private fun InsetCard(state: PlannerState, style: String, inset: TripInset, at: Offset) {
+private fun InsetCard(state: PlannerState, style: String, inset: TripInset, fixed: FixedView, view: Size, at: Offset) {
     val colors = Quervia.colors
     val shape = RoundedCornerShape(14.dp)
     Box(
-        Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(INSET_WIDTH.dp, INSET_HEIGHT.dp)
+        Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(view.width.dp, view.height.dp)
             .border(2.dp, colors.surface, shape).clip(shape).testTag("tripInset")
             .clearAndSetSemantics { contentDescription = "Ausschnitt: ${inset.label}" }
     ) {
         val shown = remember(state) { state.copy(recenter = null, placeView = null) }
-        CompositionLocalProvider(LocalFixedView provides inset.points, LocalMapReady provides {}) {
+        CompositionLocalProvider(LocalFixedView provides fixed, LocalMapReady provides {}) {
             RouteMap(style, shown, {}, Modifier.fillMaxSize(), saveKey = "inset")
         }
         Text(
@@ -219,8 +233,8 @@ private fun InsetCard(state: PlannerState, style: String, inset: TripInset, at: 
             style = Quervia.type.label,
             fontWeight = FontWeight.SemiBold,
             color = colors.text,
-            modifier = Modifier.padding(6.dp).background(colors.surface.copy(alpha = .85f), RoundedCornerShape(4.dp))
-                .padding(horizontal = 6.dp, vertical = 1.dp).testTag("tripInsetLabel")
+            modifier = Modifier.padding(TITLE_MARGIN.dp).background(colors.surface.copy(alpha = .85f), RoundedCornerShape(4.dp))
+                .padding(horizontal = 6.dp, vertical = TITLE_PADDING.dp).testTag("tripInsetLabel")
         )
     }
 }
@@ -232,20 +246,23 @@ private fun InsetCard(state: PlannerState, style: String, inset: TripInset, at: 
 internal class InsetSpot(val card: Size, val margin: Float, val room: Float, val gap: Float = 0f, val beside: Float = 0f)
 
 /**
- * The corners of the area the inset shows: its points fitted with [padding] into a map of [view]'s size, as the fixed map frames
- * them, so the frame is as wide and as high as what the card shows.
+ * The corners of the area the inset shows: its points fitted with [padding] at the sides and below and the [FixedView.top] room
+ * above into a map of [view]'s size, as the fixed map frames them, so the frame is as wide and as high as what the card shows.
  */
-private fun frameOf(points: List<MapPoint>, view: Size, padding: Float): List<MapPoint> {
+private fun frameOf(fixed: FixedView, view: Size, padding: Float): List<MapPoint> {
+    val points = fixed.points
     val south = points.minOf { it.latitude }
     val north = points.maxOf { it.latitude }
     val west = points.minOf { it.longitude }
     val east = points.maxOf { it.longitude }
     val across = cos(Math.toRadians((south + north) / 2))
     // Degrees of latitude per dp of the card, east-west distances counted as on the ground.
-    val perDp = maxOf((east - west) * across / (view.width - 2 * padding), (north - south) / (view.height - 2 * padding))
+    val perDp = maxOf((east - west) * across / (view.width - 2 * padding), (north - south) / (view.height - padding - fixed.top))
     val halfHigh = perDp * view.height / 2
     val halfWide = perDp * view.width / 2 / across
-    val (middleLat, middleLon) = (south + north) / 2 to (west + east) / 2
+    // The points stand in the middle of the room below the title, so the area reaches further north than south.
+    val middleLat = (south + north) / 2 + perDp * (fixed.top - padding) / 2
+    val middleLon = (west + east) / 2
     return listOf(
         MapPoint(middleLat + halfHigh, middleLon - halfWide),
         MapPoint(middleLat + halfHigh, middleLon + halfWide),
@@ -294,6 +311,14 @@ internal fun insetCorner(
 private const val INSET_WIDTH = 240
 private const val INSET_HEIGHT = 186
 private const val INSET_MARGIN = 12
+
+// The card's sizes tried in turn; smaller than this its map would be too small to read.
+private val INSET_SCALES = listOf(1f, .85f, .7f)
+
+// Around the title „In Köln“ in the card's corner: its margin from the card's edge and its own padding above and below.
+private const val TITLE_MARGIN = 6
+private const val TITLE_PADDING = 1
+private const val TITLE_EDGE = TITLE_MARGIN + 2f * TITLE_PADDING
 private const val MARK_ROOM = 24
 
 // Between the card and the route framed beside it.

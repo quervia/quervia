@@ -250,6 +250,15 @@ internal class RouteNames(private val shown: ShownNames? = null) {
     /** The size of [label]'s name at [textPx], as the map sets it. */
     fun sizeOf(label: StopLabel, textPx: Float): Size = labelSize(label, textPx, regular, bold)
 
+    /**
+     * The room the names of where [route]'s rides begin and end need at [textPx]: the widest and the highest of them, with
+     * [edge] around them on each side.
+     */
+    fun endsRoom(route: MapRoute, textPx: Float, edge: Float): Size {
+        val sizes = route.endLabels.map { sizeOf(it, textPx) }
+        return if (sizes.isEmpty()) Size.Zero else Size(sizes.maxOf { it.width } + 2 * edge, sizes.maxOf { it.height } + 2 * edge)
+    }
+
     fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
         fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
         val placed = route.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
@@ -320,3 +329,6 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
         )
     )
 }
+
+/** The names of where the route's rides begin and end: its first and its last. */
+internal val MapRoute.endLabels: List<StopLabel> get() = listOfNotNull(labels.firstOrNull(), labels.lastOrNull()).distinct()

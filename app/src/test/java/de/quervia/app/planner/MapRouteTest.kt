@@ -156,7 +156,10 @@ class MapRouteTest {
         assertEquals("Von 16 · Gleis 2", board.text)
         assertNull(board.action)
         // The pill of the ride boarded next hangs below its stop, as what to do there; no other pill lies on the tracks.
-        assertEquals(listOf(RoutePill("16", tram.lineColors(), LineState.AHEAD, tram.points.first(), atStop = true)), route.pills)
+        assertEquals(
+            listOf(RoutePill("16", tram.lineColors(), LineState.AHEAD, tram.points.first(), atStop = true, leg = tram.points)),
+            route.pills
+        )
     }
 
     @Test fun `a cancelled ride is thin and grey with the cancelled pill, the rides after a gone one too`() {

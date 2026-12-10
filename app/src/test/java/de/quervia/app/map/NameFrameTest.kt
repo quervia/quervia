@@ -43,14 +43,14 @@ class NameFrameTest {
             val at = screen(camera, point, frame.bearing)
             assertTrue("$point at $at", inside(Rect(at, at), frame.pointEdge))
         }
-        val stop = frame.name!!
+        val stop = frame.names.single()
         val box = PlacedName(screen(camera, stop.at, frame.bearing), stop.size, stop.offset).box(camera.side!!)
         assertTrue("name at $box", inside(box, frame.nameEdge))
     }
 
     @Test fun aStopNearByIsFramedAtStreetLevelWithItsNameWhole() {
         val stop = MapPoint(50.9368, 6.9478)
-        val frame = NameFrame(listOf(rider, stop), FramedName(stop, name, offset), pointEdge = pointEdge, nameEdge = nameEdge)
+        val frame = NameFrame(listOf(rider, stop), listOf(FramedName(stop, name, offset)), pointEdge = pointEdge, nameEdge = nameEdge)
         val camera = frameName(frame, free, density, maxZoom = 17.0)!!
         assertEquals(17.0, camera.zoom, 1e-9)
         assertFramed(frame, camera)
@@ -61,8 +61,9 @@ class NameFrameTest {
         // stop needs a wider view with its name than the points alone.
         val stop = MapPoint(50.9540, 6.9750)
         free = Size(1080f, 1080f)
-        val named = NameFrame(listOf(rider, stop), FramedName(stop, Size(900f, 300f), offset), pointEdge = pointEdge, nameEdge = nameEdge)
-        val bare = NameFrame(listOf(rider, stop), null, pointEdge = pointEdge, nameEdge = nameEdge)
+        val named =
+            NameFrame(listOf(rider, stop), listOf(FramedName(stop, Size(900f, 300f), offset)), pointEdge = pointEdge, nameEdge = nameEdge)
+        val bare = NameFrame(listOf(rider, stop), emptyList(), pointEdge = pointEdge, nameEdge = nameEdge)
         val withName = frameName(named, free, density, maxZoom = 17.0)!!
         val without = frameName(bare, free, density, maxZoom = 17.0)!!
         assertTrue("${withName.zoom} < ${without.zoom}", withName.zoom < without.zoom)
@@ -74,7 +75,8 @@ class NameFrameTest {
         // The walk reaches the stop from the west: the name, which would lean west towards the middle, takes another side.
         val stop = MapPoint(50.9360, 6.9500)
         val walk = listOf(rider, MapPoint(50.9360, 6.9490), stop)
-        val frame = NameFrame(listOf(rider, stop), FramedName(stop, name, offset), listOf(walk), pointEdge = pointEdge, nameEdge = nameEdge)
+        val frame =
+            NameFrame(listOf(rider, stop), listOf(FramedName(stop, name, offset)), listOf(walk), pointEdge = pointEdge, nameEdge = nameEdge)
         val camera = frameName(frame, free, density, maxZoom = 17.0)!!
         assertNotEquals(LabelSide.WEST, camera.side)
         assertFramed(frame, camera)
@@ -88,7 +90,7 @@ class NameFrameTest {
         val stop = MapPoint(50.9360, 6.9560)
         val frame = NameFrame(
             listOf(rider, stop),
-            FramedName(stop, name, offset),
+            listOf(FramedName(stop, name, offset)),
             bearing = 90.0,
             pointEdge = pointEdge,
             nameEdge = nameEdge
@@ -101,7 +103,8 @@ class NameFrameTest {
     @Test fun aNameTooLargeForTheMapLeavesThePointsFramed() {
         val stop = MapPoint(50.9362, 6.9472)
         val huge = FramedName(stop, Size(2000f, 400f), offset)
-        val camera = frameName(NameFrame(listOf(rider, stop), huge, pointEdge = pointEdge, nameEdge = nameEdge), free, density, 17.0)
+        val camera =
+            frameName(NameFrame(listOf(rider, stop), listOf(huge), pointEdge = pointEdge, nameEdge = nameEdge), free, density, 17.0)
         assertNotNull(camera)
         assertNull(camera!!.side)
         assertEquals(17.0, camera.zoom, 1e-9)

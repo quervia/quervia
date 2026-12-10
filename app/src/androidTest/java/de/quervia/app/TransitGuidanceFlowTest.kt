@@ -1009,11 +1009,8 @@ class TransitGuidanceFlowTest {
             }
             // The boarding stop lies in view: no chip at the map's edge.
             compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
-            assertEquals(
-                "Pillen auf der Karte",
-                setOf("12" to LineState.CANCELLED.name, "16" to LineState.OFFERED.name),
-                routePills(scenario, 2)
-            )
+            // The offered 16 runs on the cancelled 12's track and covers it: no struck pill there, head and band carry the 12.
+            assertEquals("Pillen auf der Karte", setOf("16" to LineState.OFFERED.name), routePills(scenario, 1))
 
             // Offered, not taken: the offer is the 16's only departure on screen, no strip in its line colour above it.
             compose.onAllNodesWithTag("thenManeuver").assertCountEquals(0)

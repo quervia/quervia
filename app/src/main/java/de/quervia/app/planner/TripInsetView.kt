@@ -1,7 +1,5 @@
 package de.quervia.app.planner
 
-import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,16 +44,11 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.FIXED_VIEW_PADDING_DP
 import de.quervia.app.map.FixedView
-import de.quervia.app.map.LABEL_OFFSET
-import de.quervia.app.map.LabelSide
 import de.quervia.app.map.LocalFixedView
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.MapCover
-import de.quervia.app.map.PlacedName
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.Segment
-import de.quervia.app.map.endLabels
-import de.quervia.app.map.labelSize
 import de.quervia.app.map.stopTextSize
 import de.quervia.app.ui.Quervia
 import kotlin.math.cos
@@ -183,11 +176,7 @@ private fun BoxScope.InsetOnMap(
         size.height - (cover?.bottom ?: 0f)
     )
     val textPx = stopTextSize(density.fontScale) * density.density
-    val names = remember(rests, size, state.mapRoute, textPx) {
-        val regular = Paint().apply { typeface = Typeface.DEFAULT }
-        val bold = Paint().apply { typeface = Typeface.DEFAULT_BOLD }
-        state.mapRoute.endLabels.map { PlacedName(screen(it.at), labelSize(it, textPx, regular, bold), LABEL_OFFSET * textPx) }
-    }
+    val names = remember(rests, size, state.mapRoute, textPx) { endNames(state.mapRoute, textPx, ::screen) }
     val at = insetCorner(free, spot, marks, frame, InsetBeside(place?.side, route, names)).takeIf { size != IntSize.Zero }
     val placed = at?.let { Rect(it, spot.card) }?.let { InsetMarks(it, pointerLine(frame, it)) }
     val latestOnCard by rememberUpdatedState(onCard)
@@ -288,60 +277,6 @@ private fun frameOf(fixed: FixedView, view: Size, padding: Float): List<MapPoint
         MapPoint(middleLat - halfHigh, middleLon - halfWide)
     )
 }
-
-/**
- * The side of the free map the card takes, or null for any corner, the bounding box of the route on the screen, and the [names]
- * of the trip's ends beside their rings, which keep a side of their own clear of the card and its line.
- */
-internal class InsetBeside(val side: InsetSide?, val route: Rect?, val names: List<PlacedName> = emptyList())
-
-/**
- * Where the card of [spot] stands in the [free] map: in a corner on the side it takes [beside] the route (any corner where it
- * takes none), at its margin from the edges, the one farthest from the route's bounding box first. Of those the first that
- * keeps its room clear of every mark (the destination, the pills), leaves every end name a side that neither the card nor its
- * line to the [frame] touches on the [free] map, and does not overlap the frame; else the first that keeps the marks and the names clear; else the
- * first that only keeps the marks clear; null where none does.
- */
-internal fun insetCorner(
-    free: Rect,
-    spot: InsetSpot,
-    marks: List<Offset>,
-    frame: List<Offset>,
-    beside: InsetBeside = InsetBeside(null, null)
-): Offset? {
-    val card = spot.card
-    val left = free.left + spot.margin
-    val right = free.right - spot.margin - card.width
-    val top = free.top + spot.margin
-    val bottom = free.bottom - spot.margin - card.height
-    val route = beside.route
-    val sided = when (beside.side) {
-        InsetSide.LEFT -> listOf(Offset(left, top), Offset(left, bottom))
-        InsetSide.TOP -> listOf(Offset(left, top), Offset(right, top))
-        null -> listOf(Offset(left, top), Offset(right, top), Offset(left, bottom), Offset(right, bottom))
-    }
-    val corners = sided.takeIf { right >= left && bottom >= top }.orEmpty()
-        .sortedByDescending { at -> route?.let { (Rect(at, card).center - it.center).getDistanceSquared() } ?: 0f }
-    fun clearOfMarks(at: Offset) = Rect(at, card).inflate(spot.room).let { box -> marks.none { box.contains(it) } }
-    val framed = frame.takeIf { it.isNotEmpty() }?.let { corners ->
-        Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
-    }
-    fun clearOfFrame(at: Offset) = framed == null || !Rect(at, card).overlaps(framed)
-    fun keepsNames(at: Offset): Boolean {
-        val placed = Rect(at, card)
-        val line = frame.takeIf { it.isNotEmpty() }?.let { pointerLine(it, placed) }
-        return beside.names.all { name ->
-            LabelSide.entries.any { side ->
-                name.box(side).let { free.holds(it) && !placed.overlaps(it) && line?.crosses(it) != true }
-            }
-        }
-    }
-    return corners.firstOrNull { clearOfMarks(it) && keepsNames(it) && clearOfFrame(it) }
-        ?: corners.firstOrNull { clearOfMarks(it) && keepsNames(it) }
-        ?: corners.firstOrNull(::clearOfMarks)
-}
-
-private fun Rect.holds(box: Rect) = box.left >= left && box.top >= top && box.right <= right && box.bottom <= bottom
 
 private const val INSET_WIDTH = 240
 private const val INSET_HEIGHT = 186

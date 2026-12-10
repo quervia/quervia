@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.Recovery
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.place.HeaderPlace
@@ -54,8 +55,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The route's header: back closes the planning, the destination with "von …" below it opens the fields to change start
- * and destination, then the star and the swap. In the [column] beside the map it keeps two lines at every font size:
- * the destination on one, and below "von …" with, for a [place], whether it is open; an "i" before the star opens the place view.
+ * and destination, then the star and the swap. With large fonts (across above 1.3) a long destination takes two lines. In the
+ * [column] beside the map "von …" stands below it with, for a [place], whether it is open; an "i" before the star opens the place view.
  */
 @Composable
 internal fun RouteHeader(
@@ -71,8 +72,10 @@ internal fun RouteHeader(
     val colors = Quervia.colors
     val destination = state.destination ?: return
     val start = state.start ?: return
-    // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
-    val lines = if (!column && LocalDensity.current.fontScale > LARGE_TYPE) 2 else 1
+    // With large fonts a long destination may take two lines rather than be cut, upright and, above 1.3, across, where the
+    // column keeps its header to two lines up to there; the buttons beside it stay whole.
+    val scale = LocalDensity.current.fontScale
+    val lines = if (scale > (if (column) LARGE_FONT else LARGE_TYPE)) 2 else 1
     val status = place?.let { placeStatus(destination, it.arrival) }
     Surface(Modifier.fillMaxWidth().testTag("routeBar"), color = colors.surface, contentColor = colors.text) {
         Column {

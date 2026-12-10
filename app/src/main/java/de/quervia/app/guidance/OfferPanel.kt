@@ -173,6 +173,7 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
     val layout = guidance.layout
     ThumbButtons(
         main = offer.take,
+        short = offer.takeShort,
         mainTag = "takeOffer",
         onMain = {
             layout.closeOthers()
@@ -182,7 +183,6 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
         sideTag = "otherOffers",
         sideEnabled = offer.others.isNotEmpty(),
         sideState = if (layout.othersOpen(offer)) "offen" else "zu",
-        short = offer.take.removePrefix("Linie "),
         neverStacked = guidance.wide && layout.giveWay.buttonsBeside,
         onSide = { layout.toggleOthers(offer) }
     )

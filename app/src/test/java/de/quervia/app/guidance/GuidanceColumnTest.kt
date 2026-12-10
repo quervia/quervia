@@ -69,14 +69,14 @@ class GuidanceColumnTest {
         )
     }
 
-    private fun showAcross(navigation: Navigation, fontScale: Float) {
+    private fun showAcross(navigation: Navigation, fontScale: Float, timelineOpen: Boolean = false) {
         val view = guidanceView(navigation, muted = false, notificationsOff = false, now = at(17, 10))
         val screen = GuidanceScreen(
             navigation,
             view,
             at(17, 10),
             wide = true,
-            GuidanceLayout(),
+            GuidanceLayout(timelineOpen = timelineOpen),
             GuidanceActions({}, {}, {}, {}, {}, NavigationSession())
         )
         compose.setContent {
@@ -111,7 +111,7 @@ class GuidanceColumnTest {
         showAcross(broken(cancelled, walking), fontScale)
         val what = "${if (cancelled) "fällt aus" else "schaffst du nicht"}, $fontScale"
         val scroll = node("guidanceMessage").config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
-        assertEquals("$what: the offer scrolls", 0f, scroll)
+        assertEquals("$what: the offer scrolls (${sizes()})", 0f, scroll)
         val head = node("maneuver").boundsInRoot.bottom
         // Fixed, not scrolled out of view in part: no ancestor of the head scrolls by anything.
         var parent = node("maneuver").parent
@@ -126,7 +126,8 @@ class GuidanceColumnTest {
             assertTrue("$what: $it $shown not between head $head and foot $foot", shown.top >= head - 1 && shown.bottom <= foot + 1)
         }
         val column = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
-        listOf("takeOffer", "otherOffers", "guidanceBand", "navigationArrival", "stopNavigation").forEach {
+        val band = listOf("guidanceBand").filter { fontScale <= LARGE_FONT || shown(it) }
+        (listOf("takeOffer", "otherOffers", "navigationArrival", "stopNavigation") + band).forEach {
             assertTrue("$what: $it below the column's end $column", node(it).boundsInRoot.bottom <= column + 1)
         }
         // Wrapped beside the pill, the head's large words would cost the offer a line.
@@ -144,6 +145,31 @@ class GuidanceColumnTest {
     @Test fun outOfReachStandsWholeAt13() = assertBreakWhole(cancelled = false, 1.3f)
 
     @Test fun cancelledStandsWholeAt13() = assertBreakWhole(cancelled = true, 1.3f)
+
+    @Test fun outOfReachStandsWholeAtTwiceTheFont() = assertBreakWhole(cancelled = false, 2.0f)
+
+    @Test fun cancelledStandsWholeAtTwiceTheFont() = assertBreakWhole(cancelled = true, 2.0f)
+
+    /** The steps open on the tram across at twice the font size with "Du bist hier" whole in the course below their fixed top. */
+    @Test fun theStepsOpenWithWhereTheRiderIsWholeAtTwiceTheFont() {
+        val navigation = Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(TransitStage.Ride(1, tram12, 3, at(17, 22)), null, at(17, 49), null, emptyList(), at(17, 10))
+        )
+        showAcross(navigation, 2.0f, timelineOpen = true)
+        val course = node("timeline").boundsInRoot
+        val marker = node("hereMarker")
+        val top = marker.positionInRoot.y
+        assertTrue(
+            "„Du bist hier“ $top+${marker.size.height} not whole in the course $course",
+            top >= course.top - 1 && top + marker.size.height <= course.bottom + 1
+        )
+        val close = node("closeTimeline").boundsInRoot
+        assertTrue("the close button $close not whole above the course $course", close.top >= 0f && close.bottom <= course.top + 1)
+        assertEquals("the close button cut", close.height, node("closeTimeline").size.height.toFloat(), 1f)
+    }
 
     private companion object {
         /** 411 dp less 24 dp of status bar and 24 dp of navigation bar. */

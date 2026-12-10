@@ -82,22 +82,22 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
                     .padding(start = 16.dp + guidance.startInset(), end = 16.dp, top = 12.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column
+                // gives way above font scale 1.3, the head keeps only its first line, and a break there drops its sign for the
+                // words' room: the ink banner and the struck pill still say it.
+                val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
+                val giveWay = if (wide && offer != null) guidance.layout.giveWay else OfferGiveWay.NONE
                 val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
                 val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
                 // Across, a large line that would wrap takes a smaller step instead: two lines of it would cost the column a row.
-                val smaller = if (wide) {
-                    listOf(Quervia.type.headline, Quervia.type.headlineSmall).map {
-                        it.copy(fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    emptyList()
-                }
+                // A break's words beside the pill may go down to the size of the line below, which they then replace.
+                val smaller = when {
+                    !wide -> emptyList()
+                    giveWay.headFirstLineOnly -> listOf(Quervia.type.headline, Quervia.type.headlineSmall, Quervia.type.time)
+                    else -> listOf(Quervia.type.headline, Quervia.type.headlineSmall)
+                }.map { it.copy(fontWeight = FontWeight.Bold) }
                 val styles = (if (larger) listOf(largerStyle, normal) else listOf(normal)) + smaller
-                Box(Modifier.onPlaced(lead::main)) { HeadMain(head, styles) }
-                // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column
-                // gives way above font scale 1.3, the head keeps only its first line.
-                val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
-                val giveWay = if (wide && offer != null) guidance.layout.giveWay else OfferGiveWay.NONE
+                Box(Modifier.onPlaced(lead::main)) { HeadMain(head, styles, sign = !giveWay.headFirstLineOnly) }
                 if (!giveWay.headFirstLineOnly) {
                     Box(Modifier.onPlaced(lead::line)) {
                         HeadLine(
@@ -131,7 +131,7 @@ private fun headGlyph(head: GuidanceTop): ImageVector? = when (head) {
 
 /** The symbol and the large line of the head: the distance, the stage, or where the guidance stands. */
 @Composable
-private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
+private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, sign: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         headGlyph(head)?.let { Icon(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
         when (head) {
@@ -154,7 +154,7 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
                 modifier = Modifier.testTag("maneuverText")
             )
             is GuidanceTop.Step -> FittingText(head.distance, large, Modifier.testTag("maneuverDistance"))
-            is GuidanceTop.Break -> BreakMain(head, large)
+            is GuidanceTop.Break -> BreakMain(head, large, sign)
         }
     }
 }

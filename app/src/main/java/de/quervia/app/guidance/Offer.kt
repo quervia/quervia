@@ -37,6 +37,9 @@ internal data class OfferView(
     /** Tells this offer from a new one: the trip of its ride, or what taking it says where the ride has no trip. */
     val key: String get() = ride?.trip ?: take
 
+    /** [take] without "Linie" where the button is short of room: "18 nehmen"; the verb stays, it is what the button does. */
+    val takeShort: String get() = "${ride?.lineLabel ?: WALK} $TAKE"
+
     /** The last line shown with [keep], the [cost] and [leaveBy] where they still stand: where "Alte behalten" goes across. */
     fun lastLine(keep: String?, cost: Boolean, leaveBy: Boolean = this.leaveBy != null) = when {
         leaveBy -> OfferLine.LeaveBy
@@ -129,7 +132,7 @@ internal fun offerView(
         then = parts.first?.let { parts.legs.drop(it + 1).filter { leg -> !leg.onStreet && leg.trip !in base.trips } }.orEmpty(),
         keep = parts.keep(),
         leaveBy = parts.leaveBy(),
-        take = "${ride?.let(::takeName) ?: "Fußweg"} nehmen",
+        take = "${ride?.let(::takeName) ?: WALK} $TAKE",
         others = others,
         keepOld = keepOld,
         chip = parts.chip()
@@ -200,3 +203,7 @@ private const val MINUTES_PER_HOUR = 60L
 
 /** The lines below an offer's departure, top to bottom. */
 internal enum class OfferLine { Where, Cost, Keep, LeaveBy }
+
+/** What taking an offer says after the ride's name, in its long and short form alike; [WALK] stands for the name without a ride. */
+private const val TAKE = "nehmen"
+private const val WALK = "Fußweg"

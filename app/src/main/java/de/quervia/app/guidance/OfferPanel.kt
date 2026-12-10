@@ -18,7 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 
 /**
  * The offer below the head, on the surface: its label, the offered ride with when it leaves and whether the way there is enough,
@@ -44,7 +46,8 @@ internal fun OfferPanel(
             verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 3.dp)
         ) {
             if (compact) {
-                LabelBeside(labelMayGo = giveWay.labelMayGo, label = { OfferLabel(offer) }) { OfferDeparture(offer) }
+                // The verdict stays on the ride's line: where both do not fit beside the label, the dashed pill says it alone.
+                LabelBeside(labelMayGo = true, label = { OfferLabel(offer) }) { OfferDeparture(offer) }
             } else {
                 OfferLabel(offer)
                 OfferDeparture(offer)
@@ -78,18 +81,26 @@ private fun OfferFacts(
     val last = offer.lastLine(keep, cost, leaveBy != null)
     offer.where?.let {
         EndingWith(trailing.takeIf { last == OfferLine.Where }) {
-            Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerWhere"))
+            // Where the offer keeps only its departure, the walk there stays only on a line the stop leaves room on.
+            val (stop, walk) = if (giveWay.factsDropped) {
+                it.substringBefore(
+                    SEP
+                ) to it.substringAfter(SEP, "").ifEmpty { null }
+            } else {
+                it to null
+            }
+            JoinedText(stop, style = Quervia.type.bodySmall, color = colors.muted, spare = walk, modifier = Modifier.testTag("offerWhere"))
         }
     } ?: trailing.takeIf { last == OfferLine.Where }?.invoke()
     if (cost) EndingWith(trailing.takeIf { last == OfferLine.Cost }) { OfferCost(offer) }
     keep?.let {
         EndingWith(trailing.takeIf { last == OfferLine.Keep }) {
-            Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
+            JoinedText(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
         }
     }
     leaveBy?.let {
         EndingWith(trailing.takeIf { last == OfferLine.LeaveBy }) {
-            Text(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("offerLeaveBy"))
+            JoinedText(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("offerLeaveBy"))
         }
     }
     if (othersOpen) offer.others.forEach { ReplanOption(it, adopt) }
@@ -111,7 +122,7 @@ private fun EndingWith(trailing: (@Composable () -> Unit)?, content: @Composable
 
 @Composable
 private fun OfferLabel(offer: OfferView) {
-    Text(offer.label, style = Quervia.type.label, color = Quervia.colors.muted, modifier = Modifier.testTag("offerLabel"))
+    JoinedText(offer.label, style = Quervia.type.label, color = Quervia.colors.muted, modifier = Modifier.testTag("offerLabel"))
 }
 
 /**
@@ -147,15 +158,13 @@ private fun OfferCost(offer: OfferView) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        Text(offer.cost, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
-        if (offer.then.isNotEmpty()) {
-            Text("${DOT.trim()} dann", style = Quervia.type.bodySmall, color = Quervia.colors.muted)
-            offer.then.forEach { RidePill(it, LineState.OFFERED) }
-        }
+        val cost = if (offer.then.isEmpty()) offer.cost else "${offer.cost}${SEP}dann"
+        JoinedText(cost, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+        offer.then.forEach { RidePill(it, LineState.OFFERED) }
     }
 }
 
-/** A break with nothing found to replace it: why, above "Erneut suchen" and "Beenden". */
+/** A break with nothing found to replace it: why, above "Erneut suchen" and "Andere Wege". */
 @Composable
 internal fun StrandedPanel(failure: String) {
     GuidanceRow {
@@ -184,16 +193,19 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
     )
 }
 
-/** With nothing found: "Erneut suchen" and "Beenden". */
+/**
+ * With nothing found: "Erneut suchen", and "Andere Wege", which ends the guidance and opens the planning to the same destination
+ * from here, where bicycle and car stand beside transit. "Beenden" stays in the foot.
+ */
 @Composable
 internal fun StrandedButtons(guidance: GuidanceScreen) {
     ThumbButtons(
         main = "Erneut suchen",
         mainTag = "replanConnection",
         onMain = { guidance.actions.session.searchAgain() },
-        side = "Beenden",
-        sideTag = "strandedStop",
+        side = "Andere Wege",
+        sideTag = "otherWays",
         sideEnabled = true,
-        onSide = guidance.actions.stop
+        onSide = guidance.actions.searchAgain
     )
 }

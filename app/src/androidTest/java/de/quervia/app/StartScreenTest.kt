@@ -7,6 +7,8 @@ import android.os.PatternMatcher
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.toSize
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -123,6 +126,24 @@ class StartScreenTest {
         hasTestTag(
             "quickDestination"
         ) and hasText(name) and hasAnyAncestor(hasTestTag(if (kind == "Favorit") "savedFavorites" else "savedRecents"))
+    }
+
+    /**
+     * The row of line pills runs on past its end, and whatever stands at that end (a pill cut there, or the gap between two)
+     * lies behind its fade: the row's last column of pixels, over the row's height, is the surface, not a pill's frame or number.
+     */
+    private fun assertCutPillsFade(scenario: ActivityScenario<MainActivity>) {
+        // The pills scroll under the row's viewport: the tagged content is clipped to it, the pills are not.
+        val shown = compose.onNodeWithTag("stopLines").fetchSemanticsNode().boundsInRoot
+        val beyond = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("stopLines")), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.positionInRoot.let { at -> androidx.compose.ui.geometry.Rect(at, it.size.toSize()) } }
+            .filter { it.right > shown.right + 0.5f }
+        assertTrue("14 Linien quer: keine Pille reicht über das Ende der Reihe ($shown)", beyond.isNotEmpty())
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val surface = paletteOf(scenario).surface.toArgb()
+        val x = shown.right.toInt() - 1
+        val drawn = (shown.top.toInt() until shown.bottom.toInt()).map { image.getPixel(x, it) }.filterNot { sameColour(it, surface) }
+        assertTrue("Reihe der Linien endet ohne Verlauf: ${drawn.map { Integer.toHexString(it) }}", drawn.isEmpty())
     }
 
     private fun texts(node: SemanticsNode) = node.config[SemanticsProperties.Text].map { it.text }
@@ -264,6 +285,59 @@ class StartScreenTest {
             scenario.close()
         }
     }
+
+    /**
+     * At a larger font a long name takes two lines: the fields of the row still share the height of the tallest, their labels
+     * one line, and the row fades out where it runs on under the edge.
+     */
+    @Test fun atALargerFontTheSavedFieldsShareOneHeight() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        setFontScale("1.3", ::shell)
+        try {
+            PreferencesDestinationStore(application).save(
+                SavedDestinations(
+                    favorites = listOf(
+                        Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hauptbahnhof", station = true),
+                        Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")
+                    ),
+                    recents = listOf(Endpoint(MapPoint(50.9330, 6.9300), "Rathenauplatz"), Endpoint(zoo.point, zoo.name, station = true))
+                )
+            )
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                // Fields side by side are the upright layout; across the saved destinations are rows in the column.
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                waitForMap()
+                compose.waitUntil(
+                    5_000
+                ) { compose.besideColumn() == null && compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 4 }
+                val fields = compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes()
+                val heights = fields.map { it.size.height }
+                assertTrue("Felder verschieden hoch: $heights", heights.max() - heights.min() <= 1)
+                val labels = compose.onAllNodes(hasText("Favorit") or hasText("Zuletzt"), useUnmergedTree = true)
+                    .fetchSemanticsNodes().map { it.positionInWindow.y }
+                assertTrue("Beschriftungen nicht auf einer Linie: $labels", labels.max() - labels.min() <= 1f)
+                // The fade lies over the row's viewport, whose end is the screen's edge; the tagged content scrolls under it.
+                val row = compose.onNodeWithTag("savedRow").fetchSemanticsNode().boundsInRoot
+                val image = compose.onRoot().captureToImage().asAndroidBitmap()
+                val surface = paletteOf(scenario).surface.toArgb()
+                val edge = (row.top.toInt() until row.bottom.toInt().coerceAtMost(image.height))
+                    .map { image.getPixel(image.width - 1, it) }.filterNot { sameColour(it, surface) }
+                assertTrue("Reihe endet ohne Verlauf: ${edge.map { Integer.toHexString(it) }}", edge.isEmpty())
+            } finally {
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                scenario.close()
+            }
+        } finally {
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun shell(command: String) = String(
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ).use { it.readBytes() }
+    ).trim()
 
     /**
      * The page about Quervia opens from the end of the search's saved lists and from the notes below a plan. It names the
@@ -472,6 +546,7 @@ class StartScreenTest {
                     "Linien quer in mehr als einer Reihe: $row, Pille $pill",
                     row.bottom - row.top < (pill.bottom - pill.top) * 2
                 )
+                assertCutPillsFade(scenario)
             }
             val button = compose.onNodeWithTag("placeRoute").getUnclippedBoundsInRoot()
             val rows = compose.onAllNodesWithTag("departureRow")

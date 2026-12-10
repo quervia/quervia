@@ -6,6 +6,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -65,14 +66,22 @@ internal fun ThumbButtons(
     val colors = Quervia.colors
     val style = Quervia.type.title.inControl().copy(fontWeight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
-    val padding = ButtonDefaults.ContentPadding
     val direction = LocalLayoutDirection.current
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
-        val fit = with(LocalDensity.current) {
-            val inset = (padding.calculateLeftPadding(direction) + padding.calculateRightPadding(direction)).roundToPx()
-            val width = { label: String -> measurer.measure(label, style, maxLines = 1).size.width + inset }
-            thumbFit(main, short, width(side) + GAP.roundToPx(), constraints.maxWidth, width).let {
-                if (neverStacked) it.neverStacked(short) else it
+        // Before the two stack, they try side by side with a narrower inset: a taller column costs more than a tighter button.
+        val (fit, padding) = with(LocalDensity.current) {
+            fun fitWith(padding: PaddingValues): ThumbFit {
+                val inset = (padding.calculateLeftPadding(direction) + padding.calculateRightPadding(direction)).roundToPx()
+                val width = { label: String -> measurer.measure(label, style, maxLines = 1).size.width + inset }
+                return thumbFit(main, short, width(side) + GAP.roundToPx(), constraints.maxWidth, width)
+            }
+            val usual = fitWith(ButtonDefaults.ContentPadding)
+            val tight = if (usual.stacked) fitWith(TIGHT) else usual
+            when {
+                !usual.stacked -> usual to ButtonDefaults.ContentPadding
+                !tight.stacked -> tight to TIGHT
+                neverStacked -> usual.neverStacked(short) to TIGHT
+                else -> usual to ButtonDefaults.ContentPadding
             }
         }
         val filled = @Composable { modifier: Modifier ->
@@ -90,6 +99,7 @@ internal fun ThumbButtons(
                 enabled = sideEnabled,
                 shape = RoundedCornerShape(28.dp),
                 border = BorderStroke(1.dp, colors.edgeOf(sideEnabled)),
+                contentPadding = padding,
                 modifier = modifier.heightIn(min = 56.dp).testTag(sideTag)
                     .then(if (sideState != null) Modifier.semantics { stateDescription = sideState } else Modifier)
             ) { Text(side, style = style, color = colors.labelOf(sideEnabled)) }
@@ -114,3 +124,4 @@ internal fun ThumbButtons(
 }
 
 private val GAP = 8.dp
+private val TIGHT = PaddingValues(horizontal = 12.dp, vertical = 8.dp)

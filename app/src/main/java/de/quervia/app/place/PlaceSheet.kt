@@ -31,6 +31,7 @@ import de.quervia.app.transit.kind
 import de.quervia.app.transit.planned
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import de.quervia.app.ui.moreBelow
@@ -139,7 +140,8 @@ private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
                     openStateText(state, now),
                     style = Quervia.type.body,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (state is OpenState.Open && !soon) colors.live else colors.warn,
+                    // Open is said by the words in ink, not in green; closed or closing soon keep the warning colour.
+                    color = if (state is OpenState.Open && !soon) colors.text else colors.warn,
                     modifier = Modifier.testTag("openState")
                 )
             }
@@ -213,7 +215,7 @@ private fun PlaceTitle(place: Place, here: MapPoint?) {
     if (kind != null || distance != null) {
         Row(Modifier.padding(top = 2.dp)) {
             kind?.let {
-                Text(
+                JoinedText(
                     it,
                     style = Quervia.type.note,
                     color = colors.muted,

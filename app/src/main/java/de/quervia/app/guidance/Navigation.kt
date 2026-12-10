@@ -15,7 +15,6 @@ import de.quervia.app.data.metersPerDegreeLongitude
 import java.util.Locale
 import kotlin.math.asin
 import kotlin.math.atan2
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
@@ -123,7 +122,7 @@ internal fun RouteStep.instruction(): String {
 
 /** Started minutes; from an hour on as hours and minutes, which long car routes need. */
 internal fun durationLabel(seconds: Double): String {
-    val minutes = ceil(seconds / SECONDS_PER_MINUTE).toInt()
+    val minutes = shownMinutes(seconds)
     return when {
         minutes < MINUTES_PER_HOUR -> "$minutes Min."
         minutes % MINUTES_PER_HOUR == 0 -> "${minutes / MINUTES_PER_HOUR} Std."
@@ -136,7 +135,7 @@ internal fun durationLabel(seconds: Double): String {
  * started minutes like [durationLabel]; connections are rounded like their row in the list, so both say the same.
  */
 internal fun switchDuration(seconds: Double, transit: Boolean): String {
-    val minutes = if (transit) (seconds / SECONDS_PER_MINUTE).roundToInt() else ceil(seconds / SECONDS_PER_MINUTE).toInt()
+    val minutes = if (transit) (seconds / SECONDS_PER_MINUTE).roundToInt() else shownMinutes(seconds)
     return if (minutes < MINUTES_PER_HOUR) {
         "$minutes${NBSP}Min."
     } else {

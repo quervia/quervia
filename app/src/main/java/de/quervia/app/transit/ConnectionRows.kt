@@ -130,7 +130,7 @@ internal fun ConnectionRow(
                         maxLines = 1,
                         softWrap = false,
                         // A delay is a word, not an alarm: the red is for a break in the guidance's head.
-                        color = if (punctuality?.late == true) colors.text else colors.live,
+                        color = if (punctuality?.late == true) colors.text else colors.muted,
                         modifier = Modifier.padding(start = 10.dp).width(punctualityWidth(column)).testTag("punctuality")
                             // Read out in full: which rides the live data cover.
                             .semantics { connection.liveSummary()?.let { contentDescription = it } }

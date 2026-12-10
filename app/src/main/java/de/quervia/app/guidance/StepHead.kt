@@ -30,6 +30,7 @@ import de.quervia.app.transit.asColor
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import kotlin.math.roundToInt
 
@@ -83,7 +84,16 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
             ) {
                 val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
                 val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
-                Box(Modifier.onPlaced(lead::main)) { HeadMain(head, if (larger) listOf(largerStyle, normal) else listOf(normal)) }
+                // Across, a large line that would wrap takes a smaller step instead: two lines of it would cost the column a row.
+                val smaller = if (wide) {
+                    listOf(Quervia.type.headline, Quervia.type.headlineSmall).map {
+                        it.copy(fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    emptyList()
+                }
+                val styles = (if (larger) listOf(largerStyle, normal) else listOf(normal)) + smaller
+                Box(Modifier.onPlaced(lead::main)) { HeadMain(head, styles) }
                 // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column
                 // gives way above font scale 1.3, the head keeps only its first line.
                 val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
@@ -154,7 +164,7 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
 private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstLine: (Float) -> Unit) {
     val measured = { text: TextLayoutResult -> firstLine(if (text.lineCount > 0) text.getLineBottom(0) else 0f) }
     when (head) {
-        is GuidanceTop.Break -> Text(
+        is GuidanceTop.Break -> JoinedText(
             instead ?: if (short && head.cancelled) head.short else head.line,
             style = Quervia.type.time,
             fontWeight = FontWeight.Medium,
@@ -165,7 +175,7 @@ private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstL
         is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 head.ride?.let { HeadPill(it) }
-                Text(
+                JoinedText(
                     head.line,
                     style = Quervia.type.time,
                     fontWeight = FontWeight.Medium,
@@ -176,7 +186,7 @@ private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstL
         }
         GuidanceTop.Waiting -> Unit
         is GuidanceTop.Arrived -> head.destination?.let {
-            Text(it, style = Quervia.type.time, fontWeight = FontWeight.Medium, onTextLayout = measured)
+            JoinedText(it, style = Quervia.type.time, fontWeight = FontWeight.Medium, onTextLayout = measured)
         }
         is GuidanceTop.Step -> Text(
             head.instruction,

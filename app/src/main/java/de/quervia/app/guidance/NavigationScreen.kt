@@ -191,7 +191,7 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
  * bottom, in the order they stand upright. The message never scrolls away; the rows scroll between head and message.
  */
 @Composable
-private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
+internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val layout = guidance.layout
     val density = LocalDensity.current
     val space = with(density) { ColumnSpace(total, least = GUIDANCE_ROWS_LEAST.toPx(), course = COURSE_LEAST.toPx()) }

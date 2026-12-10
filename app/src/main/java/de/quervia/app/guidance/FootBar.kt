@@ -24,7 +24,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.transit.LineBand
 import de.quervia.app.transit.TransitConnection
@@ -136,24 +135,20 @@ private fun FootRow(guidance: GuidanceScreen) {
 
 /**
  * The time of arrival with one phrase below it: what remains, with a delay first. Where room is short (across, large fonts) the
- * phrase is the short one, and where even that is wider than the room it wraps, never cut. With a ride gone for sure there is no
- * time to give until a new connection is taken: "Ankunft offen" in two lines, about as high.
+ * phrase is the short one. With a ride gone for sure there is no time to give until a new connection is taken: "Ankunft offen"
+ * on one line, set as the phrase.
  */
 @Composable
 private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
     val colors = Quervia.colors
     if (foot.arrival == null) {
-        Column(Modifier.testTag("navigationArrival").clearAndSetSemantics { contentDescription = foot.arrivalSpoken }) {
-            OPEN_ARRIVAL.forEach {
-                Text(
-                    it,
-                    style = Quervia.type.time,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 22.sp,
-                    color = colors.muted
-                )
-            }
-        }
+        Text(
+            OPEN_ARRIVAL,
+            style = Quervia.type.bodySmall,
+            color = colors.muted,
+            maxLines = 1,
+            modifier = Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken }
+        )
     } else {
         Column {
             // An offer not taken yet: its arrival muted, as not yet the rider's.
@@ -260,7 +255,7 @@ private fun StopSquare(color: Color) {
 
 private const val SOUND = "Ton"
 private const val STEPS = "Schritte"
-private val OPEN_ARRIVAL = listOf("Ankunft", "offen")
+private const val OPEN_ARRIVAL = "Ankunft offen"
 
 private val CONTROL_WIDTH = 64.dp
 private val CONTROL_PADDING = 4.dp

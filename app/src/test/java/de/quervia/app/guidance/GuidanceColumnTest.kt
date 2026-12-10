@@ -101,10 +101,6 @@ class GuidanceColumnTest {
             .filter(::shown)
             .joinToString { "$it ${node(it).boundsInRoot.top.toInt()}+${node(it).size.height}" }
 
-    private fun shownTexts() =
-        listOf("maneuverText", "offerWhere", "offerCost", "offerKeep", "offerLeaveBy", "offerLabel", "takeOffer").filter(::shown)
-            .joinToString { "$it=" + node(it).config.getOrNull(SemanticsProperties.Text)?.joinToString() }
-
     private fun lines(tag: String): Int {
         val layout = mutableListOf<TextLayoutResult>()
         node(tag).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)

@@ -552,7 +552,8 @@ class TransitGuidanceFlowTest {
                 assertNextStopNamed(scenario, "auf dem Weg zur Haltestelle bei $scale", boarding = true)
             }
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverText", "Richtung Merkenich")
+            // At the stop: across at large fonts the head keeps only its first line once the offer stands, so no "Richtung".
+            compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Halte")
@@ -573,7 +574,8 @@ class TransitGuidanceFlowTest {
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverText", "Richtung Merkenich")
+            // At the stop: across at large fonts the head keeps only its first line once the offer stands, so no "Richtung".
+            compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             now = at(8, 35)
@@ -597,7 +599,8 @@ class TransitGuidanceFlowTest {
         try {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
-            assertNamesOffTheWalks(scenario, "keine Verbindung bei $scale")
+            // Without a connection no stop is the next one: its name stands whole or not at all, and never across the walk.
+            assertNamesOffTheWalks(scenario, "keine Verbindung bei $scale", mayBeNone = true)
         } finally {
             application.navigation.stop()
             scenario.close()
@@ -605,9 +608,23 @@ class TransitGuidanceFlowTest {
         }
     }
 
-    /** Waits until the map has set the route's names, none across a walk; fails with the names a walk runs through. */
-    private fun assertNamesOffTheWalks(scenario: ActivityScenario<MainActivity>, what: String) {
+    /**
+     * Waits until the map has set the route's names, none across a walk; fails with the names a walk runs through. [mayBeNone]:
+     * where no name fits off the walks, none at all stands, read once the camera rests.
+     */
+    private fun assertNamesOffTheWalks(scenario: ActivityScenario<MainActivity>, what: String, mayBeNone: Boolean = false) {
         val map = compose.loadedMap(scenario)
+        if (mayBeNone) {
+            compose.waitForStillCamera(scenario, map)
+            compose.waitForIdle()
+            var crossed: List<String> = emptyList()
+            scenario.onActivity { activity ->
+                val walks = walksOn(map)
+                crossed = routeNamesOn(map, activity).filter { name -> walks.any { it.crosses(name.box) } }.map { it.text }
+            }
+            assertEquals("$what: Fußweg durch Namen", emptyList<String>(), crossed)
+            return
+        }
         val crossed = java.util.concurrent.atomic.AtomicReference<List<String>?>(null)
         runCatching {
             compose.waitUntil(10_000) {

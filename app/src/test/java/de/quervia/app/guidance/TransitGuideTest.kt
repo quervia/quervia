@@ -632,6 +632,11 @@ class TransitGuideTest {
         val kept = TransitGuide(replacement, old.walkPace())
         val after = (kept.update(fix(halfway), at(17, 0)).stage as TransitStage.Walk).progress!!.remainingSeconds
         assertEquals(before, after, 1.0)
+        // A second switch, to another ride from that stop, keeps the pace carried over, not the replacement's own.
+        val again =
+            TransitGuide(replacement.copy(legs = listOf(faster, other.copy(trip = "nv:t10")) + connection.legs.drop(2)), kept.walkPace())
+        val third = (again.update(fix(halfway), at(17, 0)).stage as TransitStage.Walk).progress!!.remainingSeconds
+        assertEquals(before, third, 1.0)
         // Without the pace the new plan's own minute shorter walk would count.
         val own = (TransitGuide(replacement).update(fix(halfway), at(17, 0)).stage as TransitStage.Walk).progress!!.remainingSeconds
         assertTrue("$own vs $before of $planned s", own < before - 10)

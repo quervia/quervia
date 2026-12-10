@@ -411,11 +411,13 @@ internal class TransitGuide private constructor(
         return BicycleRoute(leg.points, leg.meters, seconds, leg.steps)
     }
 
-    /** The planned pace of the walk the rider is on now and the ride it leads to; null off foot. */
+    /** The pace of the walk the rider is on now (the one kept from before, if any) and the ride it leads to; null off foot. */
     fun walkPace(): WalkPace? {
         val leg = legs.getOrNull(index)?.takeIf { it.walking && it.meters > 0 }
         val to = legs.rideAfter(index)
-        return if (leg == null || to == null) null else WalkPace(to, Duration.between(leg.departure, leg.arrival).seconds / leg.meters)
+        if (leg == null || to == null) return null
+        val kept = pace?.takeIf { to.leavesWhere(it.to) }?.secondsPerMeter
+        return WalkPace(to, kept ?: (Duration.between(leg.departure, leg.arrival).seconds / leg.meters))
     }
 
     private fun distance(a: MapPoint, b: MapPoint) = hypot(

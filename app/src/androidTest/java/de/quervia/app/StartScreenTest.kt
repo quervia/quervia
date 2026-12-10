@@ -65,6 +65,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -371,7 +372,7 @@ class StartScreenTest {
             compose.onNodeWithTag("searchList").assertDoesNotExist()
             // A real key event, which leaves touch mode as a keyboard does; Tab goes through the page's controls in order.
             for (tag in listOf("closeAbout", "aboutSource", "aboutImprint", "aboutPrivacy")) {
-                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+                pressTab(instrumentation, tag)
                 compose.onNode(isFocused()).assert(hasTestTag(tag) and hasAnyAncestor(hasTestTag("aboutScreen")))
             }
             assertEquals(
@@ -406,6 +407,12 @@ class StartScreenTest {
             // The Tab keys left touch mode for the whole display; later runs on this emulator would start without it.
             instrumentation.setInTouchMode(true)
         }
+    }
+
+    /** A Tab key, then the control [tag] is awaited focused: the semantics follow the focus a frame later. */
+    private fun pressTab(instrumentation: android.app.Instrumentation, tag: String) {
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        compose.waitUntilFocused(tag)
     }
 
     /** Testers never see the adb-reverse address; development builds keep it. */
@@ -776,27 +783,41 @@ class StartScreenTest {
         // Close in on the symbol where it stands: the start view depends on where earlier tests left the map, and from afar the
         // stop beside the café would lie under the same finger. Zooming around the symbol keeps it clear of the search card.
         compose.waitForStillCamera(scenario, map.get())
-        scenario.onActivity {
-            val camera = map.get()
-            val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-            val closer = TAP_ZOOM - camera.cameraPosition.zoom
-            if (closer > 0) camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
-        }
-        compose.waitForStillCamera(scenario, map.get())
         val symbol = AtomicReference<android.graphics.PointF>()
-        compose.waitUntil(10_000) {
-            scenario.onActivity { activity ->
-                val view = findMapView(activity.window.decorView)!!
-                val at = map.get().projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-                if (map.get().queryRenderedFeatures(at, layer).isNotEmpty() && at.x in 0f..view.width.toFloat()) symbol.set(at)
+        // The map's own start flight can still carry the camera away after a stall, so the zoom is applied again until the symbol
+        // stands drawn, and the symbol must still stand there once the camera rests: a late flight moves it from under the finger.
+        var tries = 0
+        while (symbol.get() == null && tries++ < 3) {
+            compose.waitUntil(15_000) {
+                scenario.onActivity { activity ->
+                    val camera = map.get()
+                    val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+                    val closer = TAP_ZOOM - camera.cameraPosition.zoom
+                    if (closer > 0) {
+                        camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
+                    } else {
+                        symbol.set(drawnSymbolAt(activity, camera, layer, point))
+                    }
+                }
+                symbol.get() != null
             }
-            symbol.get() != null
+            compose.waitForStillCamera(scenario, map.get())
+            scenario.onActivity { activity -> symbol.set(drawnSymbolAt(activity, map.get(), layer, point)) }
         }
+        assertNotNull("Symbol $layer nicht gezeichnet bei Zoom ${map.get().cameraPosition.zoom}", symbol.get())
         compose.onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }
     }
 }
 
 private const val RELOAD_IN_TEST = 400L
+
+/** Where [layer] draws its symbol for [point] on screen, or null while none stands there inside the map. */
+private fun drawnSymbolAt(activity: MainActivity, map: MapLibreMap, layer: String, point: MapPoint): android.graphics.PointF? {
+    val view = findMapView(activity.window.decorView)!!
+    val at = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+    val inside = at.x in 0f..view.width.toFloat() && at.y in 0f..view.height.toFloat()
+    return at.takeIf { inside && map.queryRenderedFeatures(it, layer).isNotEmpty() }
+}
 
 // Below zoom 16, where the stops beyond walking distance turn from dots into H.
 private const val TAP_ZOOM = 15.5

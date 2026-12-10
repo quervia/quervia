@@ -41,9 +41,13 @@ internal fun thumbFit(main: String, short: String, beside: Int, row: Int, width:
     else -> ThumbFit(if (width(main) <= row) main else short, stacked = true)
 }
 
+/** Where the column has no height to spare: [short] beside the side button however tight the row, instead of stacked. */
+internal fun ThumbFit.neverStacked(short: String) = if (stacked) ThumbFit(short, stacked = false) else this
+
 /**
  * The two buttons at the thumb: [main] filled, [side] with an edge. Short of room the filled one says [short], and where even
- * that does not fit beside the other they stack, the filled one on top, so no label is cut.
+ * that does not fit beside the other they stack, the filled one on top, so no label is cut. [neverStacked]: they stay side by
+ * side, the filled one as wide as its label needs and the other taking the rest.
  */
 @Composable
 internal fun ThumbButtons(
@@ -55,6 +59,7 @@ internal fun ThumbButtons(
     sideEnabled: Boolean,
     short: String = main,
     sideState: String? = null,
+    neverStacked: Boolean = false,
     onSide: () -> Unit
 ) {
     val colors = Quervia.colors
@@ -66,7 +71,9 @@ internal fun ThumbButtons(
         val fit = with(LocalDensity.current) {
             val inset = (padding.calculateLeftPadding(direction) + padding.calculateRightPadding(direction)).roundToPx()
             val width = { label: String -> measurer.measure(label, style, maxLines = 1).size.width + inset }
-            thumbFit(main, short, width(side) + GAP.roundToPx(), constraints.maxWidth, width)
+            thumbFit(main, short, width(side) + GAP.roundToPx(), constraints.maxWidth, width).let {
+                if (neverStacked) it.neverStacked(short) else it
+            }
         }
         val filled = @Composable { modifier: Modifier ->
             Button(
@@ -91,6 +98,11 @@ internal fun ThumbButtons(
             Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
                 filled(Modifier.fillMaxWidth())
                 edged(Modifier.fillMaxWidth())
+            }
+        } else if (neverStacked && fit.label != main) {
+            Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {
+                filled(Modifier)
+                edged(Modifier.weight(1f))
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(GAP)) {

@@ -21,4 +21,11 @@ class ThumbFitTest {
         assertEquals(ThumbFit("Linie 18 nehmen", stacked = true), fit(157))
         assertEquals(ThumbFit("18 nehmen", stacked = true), fit(149))
     }
+
+    @Test fun whereTheColumnHasNoHeightToSpareTheyStayBesideEachOtherWithTheShortLabel() {
+        fun tight(row: Int) = fit(row).neverStacked("18 nehmen")
+        assertEquals(ThumbFit("18 nehmen", stacked = false), tight(157))
+        assertEquals(ThumbFit("18 nehmen", stacked = false), tight(120))
+        assertEquals("where the whole label fits it stays", ThumbFit("Linie 18 nehmen", stacked = false), tight(218))
+    }
 }

@@ -19,10 +19,10 @@ import de.quervia.app.ui.Quervia
 
 /**
  * What went wrong with the connection, or that it arrives later, and what to do about it; [compact] spacing across where it
- * would be cut short, and an offer's lines [dropped] from the bottom where even that is not enough.
+ * would be cut short, and what an offer gives up ([giveWay]) where even that is not enough.
  */
 @Composable
-internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, dropped: Int = 0) {
+internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, giveWay: OfferGiveWay = OfferGiveWay.NONE) {
     val actions = guidance.actions
     val shown = guidance.guide.message
     val layout = guidance.layout
@@ -39,9 +39,7 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, dr
             adopt,
             actions.dismissReplan,
             compact,
-            dropped,
-            // Only the head of a break has a second line that can say "Bleib in …" instead.
-            keepToHead = guidance.guide.head is GuidanceTop.Break
+            giveWay
         )
         is GuidanceMessage.Stranded -> StrandedPanel(shown.failure)
         null -> Unit

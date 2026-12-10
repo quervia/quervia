@@ -39,9 +39,9 @@ internal data class OfferView(
     /** [take] without "Linie" where the button is short of room: "18 nehmen"; the verb stays, it is what the button does. */
     val takeShort: String get() = "${ride?.lineLabel ?: WALK} $TAKE"
 
-    /** The last line shown with [keep] and the [cost] where they still stand: where "Alte behalten" goes across. */
-    fun lastLine(keep: String?, cost: Boolean) = when {
-        leaveBy != null -> OfferLine.LeaveBy
+    /** The last line shown with [keep], the [cost] and [leaveBy] where they still stand: where "Alte behalten" goes across. */
+    fun lastLine(keep: String?, cost: Boolean, leaveBy: Boolean = this.leaveBy != null) = when {
+        leaveBy -> OfferLine.LeaveBy
         keep != null -> OfferLine.Keep
         cost -> OfferLine.Cost
         else -> OfferLine.Where

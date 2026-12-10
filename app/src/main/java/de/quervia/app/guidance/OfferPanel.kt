@@ -25,8 +25,8 @@ import de.quervia.app.ui.Quervia
  * the facts in muted lines, what stays as planned, when to set off; "Andere" opens the others found below it ([othersOpen]),
  * and an offer next to a trip that still runs can be put aside with "Alte behalten". [compact]: across where the offer would be
  * cut short, the label joins the ride's line, "Alte behalten" the last line, and the spacing tightens, so the whole offer stands
- * above its buttons. Where even that does not hold it at a large font, it drops [dropped] lines from the bottom: first "Bleib in
- * …", where the head says it instead ([keepToHead]), then "an … · … später", which the foot carries; never the departure.
+ * above its buttons. Where even that does not hold it at a large font, it gives up what [giveWay] says: lines from the bottom,
+ * and above font scale 1.3 its label where that would wrap its first line; never its first line or its departure.
  */
 @Composable
 internal fun OfferPanel(
@@ -35,8 +35,7 @@ internal fun OfferPanel(
     adopt: (TransitConnection) -> Unit,
     dismiss: () -> Unit,
     compact: Boolean = false,
-    dropped: Int = 0,
-    keepToHead: Boolean = false
+    giveWay: OfferGiveWay = OfferGiveWay.NONE
 ) {
     val colors = Quervia.colors
     GuidanceBlock(Modifier.testTag("replanOffer")) {
@@ -45,15 +44,12 @@ internal fun OfferPanel(
             verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 3.dp)
         ) {
             if (compact) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OfferLabel(offer)
-                    OfferDeparture(offer)
-                }
+                LabelBeside(labelMayGo = giveWay.labelMayGo, label = { OfferLabel(offer) }) { OfferDeparture(offer) }
             } else {
                 OfferLabel(offer)
                 OfferDeparture(offer)
             }
-            OfferFacts(offer, othersOpen, adopt, dismiss, compact, dropped, keepToHead)
+            OfferFacts(offer, othersOpen, adopt, dismiss, compact, giveWay)
         }
     }
 }
@@ -69,17 +65,17 @@ private fun OfferFacts(
     adopt: (TransitConnection) -> Unit,
     dismiss: () -> Unit,
     compact: Boolean,
-    dropped: Int,
-    keepToHead: Boolean
+    giveWay: OfferGiveWay
 ) {
     val colors = Quervia.colors
     val keepOld: @Composable () -> Unit = {
         TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissReplan")) { Text("Alte behalten", color = colors.text) }
     }
     val trailing = keepOld.takeIf { offer.keepOld && compact }
-    val keep = offer.keep.takeIf { dropped < 1 || !keepToHead }
-    val cost = dropped < 2
-    val last = offer.lastLine(keep, cost)
+    val keep = offer.keep.takeIf { giveWay.keepShown }
+    val cost = giveWay.costShown
+    val leaveBy = offer.leaveBy.takeIf { !giveWay.factsDropped }
+    val last = offer.lastLine(keep, cost, leaveBy != null)
     offer.where?.let {
         EndingWith(trailing.takeIf { last == OfferLine.Where }) {
             Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerWhere"))
@@ -91,7 +87,7 @@ private fun OfferFacts(
             Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
         }
     }
-    offer.leaveBy?.let {
+    leaveBy?.let {
         EndingWith(trailing.takeIf { last == OfferLine.LeaveBy }) {
             Text(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("offerLeaveBy"))
         }
@@ -183,6 +179,7 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
         sideTag = "otherOffers",
         sideEnabled = offer.others.isNotEmpty(),
         sideState = if (layout.othersOpen(offer)) "offen" else "zu",
+        neverStacked = guidance.wide && layout.giveWay.buttonsBeside,
         onSide = { layout.toggleOthers(offer) }
     )
 }

@@ -36,7 +36,8 @@ import de.quervia.app.ui.Quervia
 
 /**
  * Fixed at the bottom edge, parted from the map by a hairline; with the course open the course's own line parts them. The band,
- * arrival and controls stand in every state, upright and across.
+ * arrival and controls stand in every state, upright and across; only across above font scale 1.3, where an open offer does not
+ * fit otherwise, the band goes until the offer is decided.
  */
 @Composable
 internal fun FootBar(guidance: GuidanceScreen) {
@@ -53,12 +54,17 @@ internal fun FootBar(guidance: GuidanceScreen) {
         Column(Modifier.padding(start = guidance.startInset())) {
             if (!layout.timelineOpen) HorizontalDivider(color = colors.line)
             // The decision on an offer stands at the thumb, above the band.
-            when (val message = guidance.guide.message) {
+            val message = guidance.guide.message
+            // Across, where the column has to give way for an open offer, the band turns compact and last goes until it is decided.
+            val giveWay = if (guidance.wide && message is GuidanceMessage.Offer) layout.giveWay else OfferGiveWay.NONE
+            when (message) {
                 is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
                 is GuidanceMessage.Stranded -> StrandedButtons(guidance)
                 else -> Unit
             }
-            if (connection != null && transit != null) FootBand(guidance, connection, transit)
+            if (connection != null && transit != null && !giveWay.bandGone) {
+                FootBand(guidance, connection, transit, compact = giveWay.bandCompact)
+            }
             FootRow(guidance)
         }
     }
@@ -66,10 +72,10 @@ internal fun FootBar(guidance: GuidanceScreen) {
 
 /**
  * The line band of the whole connection with the rider on it, as in the list. A ride gone for sure is struck through on it and
- * what comes after dimmed, as long as no new connection is taken.
+ * what comes after dimmed, as long as no new connection is taken. [compact]: one line, without the marker of the rider above it.
  */
 @Composable
-private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, transit: TransitProgress) {
+private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, transit: TransitProgress, compact: Boolean) {
     val gone = transit.goneRide()
     Box(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).testTag("guidanceBand")
@@ -77,7 +83,7 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
         LineBand(
             connection,
             Modifier.fillMaxWidth(),
-            connection.bandSpot(transit, guidance.now),
+            connection.bandSpot(transit, guidance.now).takeIf { !compact },
             gone = gone?.let { connection.bandPieceOfLegs().getOrNull(it) },
             goneText = transit.problem?.text,
             kept = guidance.navigation.replan?.takeIf { it.pending }?.replaced?.trips,

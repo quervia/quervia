@@ -1783,19 +1783,20 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * Across at twice the font size, where head and offer together are higher than the column: the head keeps at least its first
-     * line in view, the offer its departure and both buttons, and the band stands above the foot.
+     * Across at twice the font size, a cancelled ride or a lost connection with an offer: the column gives way as the design set,
+     * the offer never scrolls, and what never gives way stands whole in view: the head's first line, the offer's first line and
+     * its departure, both buttons with their verb, the arrival and the three controls with their words. The band may give way.
      */
-    @Test fun acrossAtTwiceTheFontSizeABreakKeepsTheHeadTheDepartureAndTheButtons() {
+    @Test fun acrossAtTwiceTheFontSizeABreakKeepsWhatNeverGivesWay() {
         try {
-            atFontScales("2.0") { scale -> listOf(Break.CANCELLED, Break.LOST).forEach { headStaysAcross(scale, it) } }
+            atFontScales("2.0") { scale -> listOf(Break.CANCELLED, Break.LOST).forEach { keepsWhatNeverGivesWay(scale, it) } }
         } finally {
             cancelled = emptySet()
             delays = emptyMap()
         }
     }
 
-    private fun headStaysAcross(scale: String, kind: Break) {
+    private fun keepsWhatNeverGivesWay(scale: String, kind: Break) {
         now = at(7, 58)
         asked.clear()
         searches.clear()
@@ -1805,19 +1806,43 @@ class TransitGuidanceFlowTest {
         guided { scenario ->
             compose.turnTo(scenario, across = true)
             bringAbout(kind)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("takeOffer").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
             val what = "$scale, $kind"
-            val head = compose.onNodeWithTag("maneuverText").fetchSemanticsNode()
-            val firstLine = mutableListOf<TextLayoutResult>().also {
-                head.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
-            }.single().getLineBottom(0)
-            val shown = head.boundsInRoot
+            val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode()
             assertTrue(
-                "$what: Kopf nicht mit seiner ersten Zeile zu sehen: ${shown.height} von $firstLine px (${columnSizes()})",
-                shown.top <= head.positionInRoot.y + 1 && shown.height >= firstLine - 1
+                "$what: Angebot scrollt (${columnSizes()})",
+                SemanticsActions.ScrollBy !in message.config ||
+                    message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f
             )
-            compose.onNodeWithTag("offerDeparture").assertIsDisplayed()
-            cutShort("offerCountdown")?.let { fail("$what: Abfahrt gekürzt: $it") }
-            listOf("takeOffer", "otherOffers", "guidanceBand").forEach { compose.onNodeWithTag(it).assertIsDisplayed() }
+            val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+            listOf(
+                "maneuverDistance",
+                "offerDeparture",
+                "offerWhere",
+                "takeOffer",
+                "otherOffers",
+                "navigationArrival",
+                "stopNavigation",
+                "muteNavigation",
+                "showTimeline"
+            ).forEach { tag ->
+                val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+                val shown = node.boundsInRoot
+                assertTrue(
+                    "$what: $tag nicht ganz zu sehen: $shown von ${node.size} (${columnSizes()})",
+                    shown.height >= node.size.height - 1 && shown.top >= column.top - 1 && shown.bottom <= column.bottom + 1
+                )
+            }
+            listOf("maneuverDistance", "offerCountdown", "offerWhere", "navigationArrival").forEach { tag ->
+                cutShort(tag)?.let { fail("$what: $tag gekürzt: $it") }
+            }
+            val take = compose.onNodeWithTag("takeOffer").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ") {
+                it.text
+            }
+            assertTrue("$what: Knopf sagt „$take“", take.endsWith("nehmen"))
+            compose.onNodeWithTag("otherOffers").assertTextEquals("Andere")
+            assertTheFootControlsKeepTheirWords()
         }
     }
 

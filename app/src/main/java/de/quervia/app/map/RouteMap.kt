@@ -186,7 +186,17 @@ internal fun RouteMap(
             route.pills
         } else {
             fun screen(point: MapPoint) = loaded.projection.toScreenLocation(point.latLng()).let { Offset(it.x, it.y) }
-            pillsOnScreen(route.pills, route.legs, ::screen, PILL_LEAST_DP * density, PILL_CLEAR_DP * density)
+            pillsOnScreen(
+                route.pills,
+                route.legs,
+                ::screen,
+                PillRoom(
+                    PILL_LEAST_DP * density,
+                    PILL_CLEAR_DP * density,
+                    latestNameCover.room(view.width, view.height)?.free,
+                    Size(PILL_HALF_WIDTH_DP * density, PILL_HALF_HEIGHT_DP * density)
+                )
+            )
         }
         if (pills == shownPills[0]) return
         shownPills[0] = pills
@@ -761,6 +771,10 @@ private fun followFrame(map: MapLibreMap, frame: NameFrame, size: Size, cover: M
 
 /** A pill only on a leg at least this long on the screen, in dp. */
 private const val PILL_LEAST_DP = 24f
+
+/** The room around a pill's place it needs to stand whole, in dp: half of the widest pill and of its height. */
+private const val PILL_HALF_WIDTH_DP = 28f
+private const val PILL_HALF_HEIGHT_DP = 14f
 
 /** How far a cancelled ride's pill keeps from a ride over its track, in dp. */
 private const val PILL_CLEAR_DP = 16f

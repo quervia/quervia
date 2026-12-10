@@ -113,7 +113,13 @@ class GuidanceColumnTest {
         val scroll = node("guidanceMessage").config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
         assertEquals("$what: the offer scrolls (${sizes()})", 0f, scroll)
         val head = node("maneuver").boundsInRoot.bottom
-        assertTrue("$what: the head scrolls under the offer (${sizes()})", head <= node("guidanceMessage").boundsInRoot.top + 1)
+        // Fixed, not scrolled out of view in part: no ancestor of the head scrolls by anything.
+        var parent = node("maneuver").parent
+        while (parent != null) {
+            val range = parent.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
+            assertEquals("$what: the head scrolls (${sizes()})", 0f, range)
+            parent = parent.parent
+        }
         val foot = node("guidanceFoot").boundsInRoot.top
         listOf("offerDeparture", "offerWhere").forEach {
             val shown = node(it).boundsInRoot

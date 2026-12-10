@@ -82,7 +82,7 @@ private fun OfferFacts(
     offer.where?.let {
         EndingWith(trailing.takeIf { last == OfferLine.Where }) {
             // Short of height, the walk there stays only on a line the stop leaves room on.
-            val walk = it.substringAfter(SEP, "").takeIf { walk -> giveWay.walkMayGo && walk.isNotEmpty() }
+            val walk = it.substringAfter(SEP, "").takeIf { rest -> giveWay.walkMayGo && rest.isNotEmpty() }
             val stop = if (walk != null) it.substringBefore(SEP) else it
             JoinedText(stop, style = Quervia.type.bodySmall, color = colors.muted, spare = walk, modifier = Modifier.testTag("offerWhere"))
         }

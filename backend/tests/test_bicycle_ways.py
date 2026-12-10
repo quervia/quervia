@@ -113,6 +113,25 @@ class BicycleWaysTest(GatewayTestCase):
         self.assertAlmostEqual(1359.0 - cycleway, route["bikeMeters"], delta=1)
         self.assertAlmostEqual(route["meters"], route["bikeMeters"] + route["roadMeters"], places=6)
 
+    def test_a_route_on_a_graph_with_heights_says_how_far_it_climbs_and_descends(self):
+        self.manifest["bicycle"]["elevation"] = {"tiles": 99}
+        answer = copy.deepcopy(recorded("bonn_city")["body"])
+        answer["paths"][0] |= {"ascend": 47.6, "descend": 12.2}
+        route = self.route("bonn_city", answer)
+        self.assertEqual((48, 12), (route["upMeters"], route["downMeters"]))
+
+    def test_a_graph_without_heights_says_nothing_of_climbs_though_graphhopper_says_0_m(self):
+        route = self.route("bonn_city")
+        self.assertEqual(0.0, recorded("bonn_city")["body"]["paths"][0]["ascend"])
+        self.assertNotIn("upMeters", route)
+        self.assertNotIn("downMeters", route)
+
+    def test_a_climb_graphhopper_does_not_give_is_left_out(self):
+        self.manifest["bicycle"]["elevation"] = {"tiles": 99}
+        answer = copy.deepcopy(recorded("bonn_city")["body"])
+        del answer["paths"][0]["descend"]
+        self.assertNotIn("upMeters", self.route("bonn_city", answer))
+
     def test_car_routes_ask_only_for_road_classes(self):
         self.manifest = {
             **self.manifest,

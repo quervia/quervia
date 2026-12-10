@@ -295,6 +295,42 @@ class GuidanceColumnTest {
         "exit"
     )
 
+    /**
+     * Getting off soon with eleven minutes on foot to "Köln Süd Bf": at twice the font the stop's name keeps the row's width, the
+     * minutes and metres below it, and stands whole in view below the head's first line.
+     */
+    @Test fun getOffSoonTheWalksStopStandsWholeAtTwiceTheFont() {
+        val south = EbertplatzTransfer.stopC.copy(name = "Köln Süd Bf")
+        val legs = connection.legs
+        val walk = legs[2].copy(to = south, arrival = legs[2].departure.plusSeconds(660), meters = 750.0)
+        val far = connection.copy(legs = legs.take(2) + walk + legs[3].copy(from = south) + legs.drop(4))
+        showAcross(
+            Navigation(
+                BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+                "Slabystr.",
+                connection = far,
+                transit = TransitProgress(
+                    TransitStage.Ride(1, tram12, 1, at(17, 22), exitSoon = true),
+                    null,
+                    at(17, 49),
+                    null,
+                    emptyList(),
+                    at(17, 21)
+                )
+            ),
+            2.0f
+        )
+        val name = node("transferWalkTo")
+        val text = textOf("transferWalkTo")
+        val where = "${sizes()}, name ${name.boundsInRoot}, ${text.lineCount} lines"
+        val stop = text.layoutInput.text.indexOf("Köln Süd Bf")
+        assertEquals("$where: the name broken inside „Köln Süd Bf“", text.getLineForOffset(stop), text.getLineForOffset(stop + 10))
+        assertTrue("$where: the name over the head's first line", name.boundsInRoot.top >= node("maneuverDistance").boundsInRoot.bottom - 1)
+        assertTrue("$where: the name cut by the foot", name.boundsInRoot.bottom <= node("guidanceFoot").boundsInRoot.top + 1)
+        val minutes = node("transferWalk").boundsInRoot
+        assertTrue("$where: the walk $minutes not below the name", minutes.top >= name.boundsInRoot.bottom - 1)
+    }
+
     @Test fun ridingTheHeadKeepsItsFirstLineAtTwiceTheFont() =
         assertHeadAndFirstRow(plain(TransitStage.Ride(1, tram12, 3, at(17, 22)), at(17, 10)), null, whole = false, "ride")
 

@@ -307,7 +307,7 @@ class StartScreenTest {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 // Fields side by side are the upright layout; across the saved destinations are rows in the column.
-                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                compose.turnTo(scenario, across = false)
                 waitForMap()
                 compose.waitUntil(
                     5_000
@@ -326,8 +326,7 @@ class StartScreenTest {
                     .map { image.getPixel(image.width - 1, it) }.filterNot { sameColour(it, surface) }
                 assertTrue("Reihe endet ohne Verlauf: ${edge.map { Integer.toHexString(it) }}", edge.isEmpty())
             } finally {
-                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-                scenario.close()
+                scenario.closeUpright()
             }
         } finally {
             setFontScale(fontScale, ::shell)
@@ -642,6 +641,7 @@ class StartScreenTest {
         } finally {
             scenario.close()
         }
+        awaitSettledConfiguration()
         val again = ActivityScenario.launch(MainActivity::class.java)
         try {
             tapSymbol(again, "poi", cafe)
@@ -788,11 +788,11 @@ class StartScreenTest {
         // stands drawn, and the symbol must still stand there once the camera rests: a late flight moves it from under the finger.
         var tries = 0
         while (symbol.get() == null && tries++ < 3) {
-            compose.waitUntil(15_000) {
+            val drawn = {
                 scenario.onActivity { activity ->
                     val camera = map.get()
                     val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-                    val closer = TAP_ZOOM - camera.cameraPosition.zoom
+                    val closer = (if (layer == "poi") POI_TAP_ZOOM else TAP_ZOOM) - camera.cameraPosition.zoom
                     if (closer > 0) {
                         camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
                     } else {
@@ -801,6 +801,7 @@ class StartScreenTest {
                 }
                 symbol.get() != null
             }
+            runCatching { compose.waitUntil(15_000, drawn) }
             compose.waitForStillCamera(scenario, map.get())
             scenario.onActivity { activity -> symbol.set(drawnSymbolAt(activity, map.get(), layer, point)) }
         }
@@ -821,6 +822,9 @@ private fun drawnSymbolAt(activity: MainActivity, map: MapLibreMap, layer: Strin
 
 // Below zoom 16, where the stops beyond walking distance turn from dots into H.
 private const val TAP_ZOOM = 15.5
+
+// The "poi" layer draws from zoom 16: a start view below that, tapped at 15.5, never shows the symbol.
+private const val POI_TAP_ZOOM = 16.2
 
 /** Where the stops are drawn as H, not as dots. */
 private const val H_ZOOM = 16.5

@@ -1101,19 +1101,26 @@ class TransitFlowTest {
             assertTrue("Schiene 18", sameColour(middlePixel(rails[1].performScrollTo()), 0xd4007a.opaque()))
             assertMapShows(scenario, listOf(ridePoints[1], tramPoints.last()))
             val map = compose.loadedMap(scenario)
-            val drawn = AtomicReference<Set<Pair<String, String>>>()
-            scenario.onActivity { activity ->
-                val view = findMapView(activity.window.decorView)!!
-                drawn.set(
-                    map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), ROUTE_LINE)
-                        .map { it.getStringProperty("color") to it.getStringProperty("casing") }.toSet()
-                )
-            }
             val casing = { colour: androidx.compose.ui.graphics.Color -> colour.toArgb().cssHex() }
-            assertEquals(
-                setOf("#ffc82e" to casing(if (palette.dark) palette.surface else palette.edge), "#d4007a" to casing(palette.surface)),
-                drawn.get()
+            val expected = setOf(
+                "#ffc82e" to casing(if (palette.dark) palette.surface else palette.edge),
+                "#d4007a" to casing(palette.surface)
             )
+            // The map redraws the opened connection a frame after its points are in view; until then it still shows the other one.
+            val drawn = AtomicReference<Set<Pair<String, String>>>()
+            runCatching {
+                compose.waitUntil(10_000) {
+                    scenario.onActivity { activity ->
+                        val view = findMapView(activity.window.decorView)!!
+                        drawn.set(
+                            map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), ROUTE_LINE)
+                                .map { it.getStringProperty("color") to it.getStringProperty("casing") }.toSet()
+                        )
+                    }
+                    drawn.get() == expected
+                }
+            }
+            assertEquals(expected, drawn.get())
         } finally {
             scenario.close()
         }

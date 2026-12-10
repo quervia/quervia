@@ -56,6 +56,35 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+      # The three variants resolve the same artifacts at the same moment; a 429 or a dropped connection must not fail a job.
+      # The mirror answers without a rate limit, the retries cover the rest (also for the jars that only
+      # connectedDebugAndroidTest resolves, after the build step).
+      - name: Make Gradle downloads robust
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/ci/maven-mirror.init.gradle ~/.gradle/init.d/
+          {
+            echo 'systemProp.org.gradle.internal.repository.max.retries=6'
+            echo 'systemProp.org.gradle.internal.repository.initial.backoff=2000'
+          } >> ~/.gradle/gradle.properties
+      # One system image for all variants. A cache hit skips the ~1 GB download; a miss downloads it with retries,
+      # and only a job that passed saves the cache, so a corrupt download is never kept.
+      - uses: actions/cache@v4
+        id: sysimage
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
+            ${{ env.ANDROID_HOME }}/emulator
+          key: emulator-sysimage-api35-google_apis-x86_64
+      - name: Install emulator and system image
+        run: |
+          for attempt in 1 2 3 4; do
+            if yes | sdkmanager --install 'emulator' 'system-images;android-35;google_apis;x86_64'; then exit 0; fi
+            echo "sdkmanager failed (attempt $attempt)"
+            rm -rf "$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+            sleep $((attempt * 20))
+          done
+          exit 1
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

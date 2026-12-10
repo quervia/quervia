@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
@@ -56,8 +59,10 @@ import de.quervia.app.guidance.goal
 import de.quervia.app.guidance.inViewWhenPlaced
 import de.quervia.app.guidance.lineOf
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import de.quervia.app.ui.WithPalette
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -234,7 +239,7 @@ private fun LegRows(
             rental != null -> RentalLegRow(leg, rental, last, here, rail)
             leg.cycling -> BandRow(rail, railTag = "streetRail") {
                 val to = leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
-                Text(
+                JoinedText(
                     "Rad ${unbroken(
                         minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))
                     )}$SEP${unbroken(distanceLabel(leg.meters))}$to",
@@ -261,7 +266,7 @@ private fun LegRows(
                     leg.mode
                 )?.let { " zu $it" } ?: pickUp?.let { r -> r.pickUp?.let { " zur Leihradstation $it" } ?: " zum Leihrad" }
                     ?: if (last) " zum Ziel" else ""
-                Text(
+                JoinedText(
                     walkLine(leg.departure.until(leg.arrival, ChronoUnit.SECONDS), leg.meters, to),
                     style = SmallStyle,
                     color = colors.muted
@@ -392,7 +397,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         // State is a word; the red stays for the head of a break.
         cancelled -> "fällt aus" to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
         late != null -> late.first to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
-        delay != null -> ON_TIME to SpanStyle(color = colors.live)
+        delay != null -> ON_TIME to SpanStyle(color = colors.muted)
         unknown -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null
     }
@@ -428,7 +433,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
             }
         }
     ) {
-        Text(
+        JoinedText(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
                 status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$SEP$text") } }
@@ -456,7 +461,11 @@ private fun BandRow(
     val colors = Quervia.colors
     val density = LocalDensity.current
     val nodeAt = with(density) { ROW_TOP.toPx() + center.toPx() }
-    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+    val rows = LocalCourseRows.current
+    val row = remember { Any() }
+    DisposableEffect(rows) { onDispose { rows?.left(row) } }
+    val placed = if (rows == null) Modifier else Modifier.onPlaced { rows.placed(row, it) }
+    Row(modifier.then(placed).fillMaxWidth().height(IntrinsicSize.Min)) {
         Column(Modifier.width(timeColumnWidth()).padding(top = ROW_TOP), horizontalAlignment = Alignment.End, content = time)
         Canvas(
             Modifier.width(RAIL_WIDTH).fillMaxHeight().then(if (railTag != null) Modifier.testTag(railTag) else Modifier)
@@ -555,14 +564,35 @@ private fun DrawScope.drawStretch(stretch: RailStretch, from: Float, to: Float, 
 }
 
 /**
+ * For a sheet that opens the course itself at "Du bist hier" and at a whole row: learns where each row is placed, and where the
+ * marker is with the height of about a row [below] it that should show too.
+ */
+internal interface CourseRows {
+    fun placed(row: Any, at: LayoutCoordinates)
+
+    fun left(row: Any)
+
+    fun here(at: LayoutCoordinates, below: Float)
+}
+
+internal val LocalCourseRows = staticCompositionLocalOf<CourseRows?> { null }
+
+/**
  * "Du bist hier": a filled dot like the position on the map, with what is next. The sheet scrolls it into view when it opens,
  * with about a row below it, so the step after it shows as well.
  */
 @Composable
 private fun HereMarker(here: TimelineHere) {
     val colors = Quervia.colors
+    val rows = LocalCourseRows.current
+    val below = with(LocalDensity.current) { NEXT_ROW.toPx() }
+    val inView = if (rows == null) {
+        Modifier.inViewWhenPlaced(Unit, below = NEXT_ROW)
+    } else {
+        Modifier.onPlaced { rows.here(it, below) }
+    }
     Row(
-        Modifier.padding(vertical = 4.dp).inViewWhenPlaced(Unit, below = NEXT_ROW).background(colors.accent, RoundedCornerShape(14.dp))
+        Modifier.padding(vertical = 4.dp).then(inView).background(colors.accent, RoundedCornerShape(14.dp))
             .padding(
                 horizontal = 10.dp,
                 vertical = 6.dp
@@ -642,7 +672,7 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
     val to = rental.dropOff?.let { " zur Station $it" } ?: leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
     BandRow(rail, railTag = "streetRail") {
         Column(Modifier.testTag("rentalLeg")) {
-            Text(
+            JoinedText(
                 "${if (rental.electric) "Leih-E-Bike" else "Leihrad"} ${minutes(
                     leg.departure.until(leg.arrival, ChronoUnit.SECONDS)
                 )}$SEP${distanceLabel(leg.meters)}$to",

@@ -15,14 +15,15 @@ import de.quervia.app.transit.LinePill
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 
 /**
  * What went wrong with the connection, or that it arrives later, and what to do about it; [compact] spacing across where it
- * would be cut short.
+ * would be cut short, and what an offer gives up ([giveWay]) where even that is not enough.
  */
 @Composable
-internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean) {
+internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, giveWay: OfferGiveWay = OfferGiveWay.NONE) {
     val actions = guidance.actions
     val shown = guidance.guide.message
     val layout = guidance.layout
@@ -33,7 +34,14 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean) {
     when (shown) {
         is GuidanceMessage.Replan -> ReplanPanel(shown, actions.replan, actions.dismissReplan, actions.searchAgain, compact = compact)
         is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = actions.replan)
-        is GuidanceMessage.Offer -> OfferPanel(shown.offer, layout.othersOpen(shown.offer), adopt, actions.dismissReplan, compact)
+        is GuidanceMessage.Offer -> OfferPanel(
+            shown.offer,
+            layout.othersOpen(shown.offer),
+            adopt,
+            actions.dismissReplan,
+            compact,
+            giveWay
+        )
         is GuidanceMessage.Stranded -> StrandedPanel(shown.failure)
         null -> Unit
     }
@@ -134,8 +142,8 @@ internal fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Un
         // The text beside it names the line already; the pill is only seen.
         option.connection.rides.firstOrNull()?.let { Box(Modifier.clearAndSetSemantics {}) { LinePill(it, state = LineState.OFFERED) } }
         Column(Modifier.weight(1f)) {
-            Text(option.ride, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium)
-            Text(option.detail, style = Quervia.type.note, color = colors.muted)
+            JoinedText(option.ride, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium)
+            JoinedText(option.detail, style = Quervia.type.note, color = colors.muted)
         }
         TextButton(
             onClick = { adopt(option.connection) },

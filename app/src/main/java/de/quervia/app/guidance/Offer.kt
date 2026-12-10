@@ -5,13 +5,14 @@ import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
+import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.roundToLong
 
 /**
  * A replacement offered after a break, or another connection found, as the guidance shows it until the rider takes it.
- * [label] heads it ("Stattdessen", "Neu:"); [ride] is its first new ride and [countdown] when it leaves ("in 10 Min.", beyond
+ * [label] heads it ("Stattdessen"); [ride] is its first new ride and [countdown] when it leaves ("in 10 Min.", beyond
  * half an hour "um 11:38", then without [tight]); [where] and [cost] the facts below; [then] further new rides; [keep] what stays
  * as planned before it; [leaveBy] when to set off for a ride that leaves late; [take] the label of the button that takes it.
  */
@@ -35,6 +36,17 @@ internal data class OfferView(
 ) {
     /** Tells this offer from a new one: the trip of its ride, or what taking it says where the ride has no trip. */
     val key: String get() = ride?.trip ?: take
+
+    /** [take] without "Linie" where the button is short of room: "18 nehmen"; the verb stays, it is what the button does. */
+    val takeShort: String get() = "${ride?.lineLabel ?: WALK} $TAKE"
+
+    /** The last line shown with [keep], the [cost] and [leaveBy] where they still stand: where "Alte behalten" goes across. */
+    fun lastLine(keep: String?, cost: Boolean, leaveBy: Boolean = this.leaveBy != null) = when {
+        leaveBy -> OfferLine.LeaveBy
+        keep != null -> OfferLine.Keep
+        cost -> OfferLine.Cost
+        else -> OfferLine.Where
+    }
 }
 
 /**
@@ -44,7 +56,7 @@ internal data class OfferView(
 internal data class EdgeChipView(val ride: TransitLeg, val at: MapPoint, val stop: String, val how: String?)
 
 /** What the offer is compared with: the trip it replaces, when it arrived, and when its broken ride would have left. */
-internal data class OfferBase(val trips: Set<String>, val arrival: Instant?, val departure: Instant?, val cancelled: Boolean)
+internal data class OfferBase(val trips: Set<String>, val arrival: Instant?, val departure: Instant?)
 
 /** The first ride of the connection that is not one of [trips]: where the replacement starts to differ. */
 internal fun TransitConnection.firstNewRide(trips: Set<String>): Int? =
@@ -107,7 +119,7 @@ internal fun offerView(
     val parts = OfferParts(connection, base, rider)
     val ride = parts.ride
     return OfferView(
-        label = (if (base.cancelled) "Stattdessen" else "Neu:") + if (parts.nothingSooner) "${DOT}nichts fährt früher" else "",
+        label = "Stattdessen" + if (parts.nothingSooner) "${SEP}nichts fährt früher" else "",
         ride = ride,
         countdown = ride?.let { if (parts.far) "um ${clock(it.departure)}" else parts.strip?.countdown },
         tight = parts.strip?.tight?.takeIf { !parts.far },
@@ -116,11 +128,11 @@ internal fun offerView(
             "an ${clock(connection.arrival)}",
             base.arrival?.let { compareText(Duration.between(it, connection.arrival).seconds) }
         )
-            .joinToString(DOT),
+            .joinToString(SEP),
         then = parts.first?.let { parts.legs.drop(it + 1).filter { leg -> !leg.onStreet && leg.trip !in base.trips } }.orEmpty(),
         keep = parts.keep(),
         leaveBy = parts.leaveBy(),
-        take = "${ride?.let(::takeName) ?: "Fußweg"} nehmen",
+        take = "${ride?.let(::takeName) ?: WALK} $TAKE",
         others = others,
         keepOld = keepOld,
         chip = parts.chip()
@@ -130,7 +142,7 @@ internal fun offerView(
 /** "10:30 ab Neumarkt, Gleis 1 · 2 Min. Fußweg"; far off without the walk, which [leaveBy] then names. */
 private fun OfferParts.where(): String? = ride?.let { r ->
     val stop = listOfNotNull(r.from?.name?.let { "ab $it" }, r.from?.platform?.let(::platformLabel)).joinToString(", ")
-    listOfNotNull("${clock(r.departure)} $stop".trim(), walkText.takeIf { !far }).joinToString(DOT)
+    listOfNotNull("${clock(r.departure)} $stop".trim(), walkText.takeIf { !far }).joinToString(SEP)
 }
 
 /**
@@ -147,7 +159,7 @@ private fun OfferParts.keep(): String? = kept.takeIf { it.isNotEmpty() }?.let { 
 
 /** For a ride leaving late and walked to from here: "Losgehen spätestens 11:16 · 22 Min. Fußweg". */
 private fun OfferParts.leaveBy(): String? = ride?.takeIf { far && kept.isEmpty() }?.let {
-    "Losgehen spätestens ${clock(it.departure.minusSeconds(walk))}" + (walkText?.let { w -> DOT + w } ?: "")
+    "Losgehen spätestens ${clock(it.departure.minusSeconds(walk))}" + (walkText?.let { w -> SEP + w } ?: "")
 }
 
 /** The chip for the stop the offered ride leaves from: how to get there, with the ride kept before it or on foot. */
@@ -188,3 +200,10 @@ private fun walkMinutes(seconds: Long) = (seconds.toDouble() / SECONDS_PER_MINUT
 internal const val FAR_SECONDS = 30L * SECONDS_PER_MINUTE
 
 private const val MINUTES_PER_HOUR = 60L
+
+/** The lines below an offer's departure, top to bottom. */
+internal enum class OfferLine { Where, Cost, Keep, LeaveBy }
+
+/** What taking an offer says after the ride's name, in its long and short form alike; [WALK] stands for the name without a ride. */
+private const val TAKE = "nehmen"
+private const val WALK = "Fußweg"

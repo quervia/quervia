@@ -9,6 +9,7 @@ import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.planner.MapStop
+import de.quervia.app.ui.SEP
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -433,12 +434,6 @@ internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant)
         }
     }
 }
-
-/**
- * The separator in a row of facts: a line may break before the dot, never after it, so "· 10:27" stays together and no line
- * ends with "·".
- */
-internal const val SEP = " ·\u00A0"
 
 /** Stop with its platform, unless the feed already put the platform into the stop name. */
 internal fun TransitStop.label(mode: String): String {

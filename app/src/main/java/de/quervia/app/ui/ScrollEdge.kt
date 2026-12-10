@@ -26,3 +26,32 @@ internal fun Modifier.moreBelow(scroll: ScrollState, color: Color) = drawWithCon
 }
 
 internal val MORE_BELOW = 16.dp
+
+/** Over both ends of a scrolling column a fade of 16 dp to [color] where more lies beyond that end. */
+internal fun Modifier.moreBothWays(scroll: ScrollState, color: Color) = drawWithContent {
+    drawContent()
+    val fade = MORE_BELOW.toPx()
+    if (scroll.canScrollBackward) {
+        drawRect(
+            Brush.verticalGradient(listOf(color, color.copy(alpha = 0f)), startY = 0f, endY = fade),
+            Offset.Zero,
+            Size(size.width, fade)
+        )
+    }
+}.moreBelow(scroll, color)
+
+/**
+ * The same at the end of a row that scrolls sideways: a fade of 16 dp to [color] while more lies after it, so a field or pill cut
+ * at the edge reads as "more", not as cut hard. Goes before the scroll modifier.
+ */
+internal fun Modifier.moreAfter(scroll: ScrollState, color: Color) = drawWithContent {
+    drawContent()
+    if (scroll.canScrollForward) {
+        val fade = MORE_BELOW.toPx()
+        drawRect(
+            Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color), startX = size.width - fade, endX = size.width),
+            Offset(size.width - fade, 0f),
+            Size(fade, size.height)
+        )
+    }
+}

@@ -2,11 +2,11 @@ package de.quervia.app.guidance
 
 import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.transit.PlanningZone
-import de.quervia.app.transit.SEP
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
+import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -85,7 +85,7 @@ internal sealed interface GuidanceMessage {
     /** A replacement or another connection found, to take with "nehmen" or choose among "Andere". */
     data class Offer(val offer: OfferView) : GuidanceMessage
 
-    /** A break and nothing found to replace it: [failure] says so, with "Erneut suchen" and "Beenden". */
+    /** A break and nothing found to replace it: [failure] says so, with "Erneut suchen" and "Andere Wege". */
     data class Stranded(val failure: String) : GuidanceMessage
 
     /** The connection arrives [seconds] later than planned at the destination; "Andere Verbindungen" beside it. */
@@ -151,7 +151,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
         notificationsOff = notificationsOff && !arrived,
         foot = offered?.let { offeredFoot(it, arrived) } ?: GuidanceFoot(
             arrival = if (message is GuidanceMessage.Stranded) null else arrival(navigation, at),
-            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(DOT) },
+            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(SEP) },
             remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,
@@ -250,7 +250,7 @@ private fun transitNotification(transit: TransitProgress, destination: String?, 
         )} um ${clock(stage.departure)}${stage.ride.from?.platform?.let { " · Gleis $it" }.orEmpty()} · " +
             untilDeparture(at, stage.departure).replace(NBSP, ' ')
         is TransitStage.Ride -> if (stage.exitSoon) {
-            "Gleich aussteigen: ${stage.ride.to?.name ?: ""}".trim()
+            "Jetzt aussteigen: ${stage.ride.to?.name ?: ""}".trim()
         } else if (stage.getOffNext) {
             "Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: ""}".trim()
         } else {

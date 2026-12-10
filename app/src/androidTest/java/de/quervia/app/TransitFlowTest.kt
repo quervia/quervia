@@ -1064,17 +1064,34 @@ class TransitFlowTest {
      * in the strip above the connections, which is lower, at least half its height.
      */
     private fun assertShownLarge(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, points: List<MapPoint>) {
-        compose.waitForStillCamera(scenario, map)
-        scenario.onActivity { activity ->
-            val view = findMapView(activity.window.decorView)!!
-            val density = activity.resources.displayMetrics.density
-            val screen = points.map { map.projection.toScreenLocation(LatLng(it.latitude, it.longitude)) }
-            val outside = screen.filter { it.x !in 0f..view.width.toFloat() || it.y !in 0f..view.height.toFloat() }
-            assertTrue("Punkte außerhalb der Karte ${view.width}x${view.height}: $outside", outside.isEmpty())
-            val span = maxOf(screen.maxOf { it.x } - screen.minOf { it.x }, screen.maxOf { it.y } - screen.minOf { it.y }) / density
-            val needed = minOf(120f, view.height / density / 2)
-            assertTrue("Route nur $span dp groß (nötig $needed) bei Zoom ${map.cameraPosition.zoom}", span >= needed)
+        // The camera may stand still for a while in the middle of its flight when a frame stalls on a slow emulator, so
+        // standing still alone does not say it has arrived: wait for the framing itself, then for the camera to rest on it.
+        runCatching {
+            compose.waitUntil(15_000) {
+                val framed = AtomicBoolean(false)
+                scenario.onActivity { activity -> framed.set(framing(activity, map, points).ok) }
+                framed.get()
+            }
         }
+        compose.waitForStillCamera(scenario, map)
+        scenario.onActivity { activity -> framing(activity, map, points).let { assertTrue(it.message, it.ok) } }
+    }
+
+    private class Framing(val ok: Boolean, val message: String)
+
+    private fun framing(activity: MainActivity, map: MapLibreMap, points: List<MapPoint>): Framing {
+        val view = findMapView(activity.window.decorView)!!
+        val density = activity.resources.displayMetrics.density
+        val screen = points.map { map.projection.toScreenLocation(LatLng(it.latitude, it.longitude)) }
+        val outside = screen.filter { it.x !in 0f..view.width.toFloat() || it.y !in 0f..view.height.toFloat() }
+        val span = maxOf(screen.maxOf { it.x } - screen.minOf { it.x }, screen.maxOf { it.y } - screen.minOf { it.y }) / density
+        val needed = minOf(120f, view.height / density / 2)
+        val message = if (outside.isNotEmpty()) {
+            "Punkte außerhalb der Karte ${view.width}x${view.height}: $outside"
+        } else {
+            "Route nur $span dp groß (nötig $needed) bei Zoom ${map.cameraPosition.zoom}"
+        }
+        return Framing(outside.isEmpty() && span >= needed, message)
     }
 
     @Test fun liveDelaysShowTheTimetableTimeStruckThroughAndLegsWithoutLiveDataSaySo() {
@@ -1197,23 +1214,30 @@ class TransitFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("rideRail", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
             val rails = compose.onAllNodesWithTag("rideRail", useUnmergedTree = true)
             // The band scrolls between the trip's head and "Begleiten"; each rail is captured where it is in view.
-            assertTrue("Schiene RB 26", sameColour(middlePixel(rails[0].performScrollTo()), 0xffc82e.opaque()))
-            assertTrue("Schiene 18", sameColour(middlePixel(rails[1].performScrollTo()), 0xd4007a.opaque()))
+            assertTrue("Schiene RB 26", railDrawnIn(rails[0].performScrollTo(), 0xffc82e.opaque()))
+            assertTrue("Schiene 18", railDrawnIn(rails[1].performScrollTo(), 0xd4007a.opaque()))
             assertMapShows(scenario, listOf(ridePoints[1], tramPoints.last()))
             val map = compose.loadedMap(scenario)
-            val drawn = AtomicReference<Set<Pair<String, String>>>()
-            scenario.onActivity { activity ->
-                val view = findMapView(activity.window.decorView)!!
-                drawn.set(
-                    map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), ROUTE_LINE)
-                        .map { it.getStringProperty("color") to it.getStringProperty("casing") }.toSet()
-                )
-            }
             val casing = { colour: androidx.compose.ui.graphics.Color -> colour.toArgb().cssHex() }
-            assertEquals(
-                setOf("#ffc82e" to casing(if (palette.dark) palette.surface else palette.edge), "#d4007a" to casing(palette.surface)),
-                drawn.get()
+            val expected = setOf(
+                "#ffc82e" to casing(if (palette.dark) palette.surface else palette.edge),
+                "#d4007a" to casing(palette.surface)
             )
+            // The map redraws the opened connection a frame after its points are in view; until then it still shows the other one.
+            val drawn = AtomicReference<Set<Pair<String, String>>>()
+            runCatching {
+                compose.waitUntil(10_000) {
+                    scenario.onActivity { activity ->
+                        val view = findMapView(activity.window.decorView)!!
+                        drawn.set(
+                            map.queryRenderedFeatures(RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()), ROUTE_LINE)
+                                .map { it.getStringProperty("color") to it.getStringProperty("casing") }.toSet()
+                        )
+                    }
+                    drawn.get() == expected
+                }
+            }
+            assertEquals(expected, drawn.get())
         } finally {
             scenario.close()
         }
@@ -1275,6 +1299,16 @@ class TransitFlowTest {
             waitUntil(10_000) { drawn() == (rings to transfers) }
         } catch (_: ComposeTimeoutException) { }
         assertEquals("Karte zeigt $seen", rings to transfers, drawn())
+    }
+
+    /**
+     * Whether the rail of [node] is drawn in [colour] down its middle. Scrolled into view, a long rail may run under the end of the
+     * course, which covers the part below its last whole row; so it counts where at least a third of its height shows the colour.
+     */
+    private fun railDrawnIn(node: SemanticsNodeInteraction, colour: Int): Boolean {
+        val image = node.captureToImage().asAndroidBitmap()
+        val drawn = (0 until image.height).count { sameColour(image.getPixel(image.width / 2, it), colour) }
+        return drawn * 3 >= image.height
     }
 
     private fun middlePixel(node: SemanticsNodeInteraction): Int {

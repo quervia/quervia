@@ -40,9 +40,12 @@ import de.quervia.app.transit.leaveLabel
 import de.quervia.app.transit.liveColumnOf
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import de.quervia.app.ui.inControl
 import de.quervia.app.ui.moreBelow
+import de.quervia.app.ui.moreBothWays
 import java.time.ZonedDateTime
 
 /**
@@ -65,13 +68,18 @@ internal fun ConnectionList(
     modifier: Modifier
 ) {
     val colors = Quervia.colors
+    val firstRow = remember { FirstRowInView() }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
             // Parts the list from the map strip above it; in the column beside the map the header's own line does.
             if (divider) HorizontalDivider(color = colors.line)
             // In the column the line with the time keeps close to the header, so the list shows a third connection.
             Column(
-                Modifier.fillMaxSize().moreBelow(scroll, colors.surface).verticalScroll(scroll)
+                Modifier.fillMaxSize()
+                    .then(
+                        if (oneLine) firstRow.viewport.moreBothWays(scroll, colors.surface) else Modifier.moreBelow(scroll, colors.surface)
+                    )
+                    .verticalScroll(scroll)
                     .padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")
             ) {
                 val connections = state.connections
@@ -103,7 +111,10 @@ internal fun ConnectionList(
                     state.error != null -> Box(Modifier.padding(horizontal = 16.dp)) {
                         PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
                     }
-                    connections != null -> ConnectionRows(state, model, connections, arrivalInLine)
+                    connections != null -> {
+                        ConnectionRows(state, model, connections, arrivalInLine, firstRow)
+                        if (oneLine) firstRow.Keep(listOf(state.start, state.destination, state.time, state.regionalOnly), scroll)
+                    }
                 }
                 ListFooter(state, model, settings)
             }
@@ -116,7 +127,13 @@ internal fun ConnectionList(
  * rental bicycle, which are asked after them, also in order of departure. At the end of the list their late answers move nothing.
  */
 @Composable
-private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connections: List<TransitConnection>, arrivalInLine: Boolean) {
+private fun ConnectionRows(
+    state: PlannerState,
+    model: PlannerViewModel,
+    connections: List<TransitConnection>,
+    arrivalInLine: Boolean,
+    firstRow: FirstRowInView
+) {
     val colors = Quervia.colors
     // The marked connection, or the opened one: when it gets there.
     state.shownConnection?.arrival?.takeIf {
@@ -126,7 +143,9 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
     val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
     val liveColumn = liveColumnOf(connections + suggestions)
     connections.forEachIndexed { index, connection ->
-        ConnectionRow(connection, times, connection == state.fieldConnection, liveColumn) { model.toggleConnection(index) }
+        Box(if (index == 0) firstRow.first else Modifier) {
+            ConnectionRow(connection, times, connection == state.fieldConnection, liveColumn) { model.toggleConnection(index) }
+        }
     }
     BikeRows(state, model, times, liveColumn)
     HorizontalDivider(color = colors.line)
@@ -205,7 +224,10 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
     val live = state.connections?.let { connections -> connections.any { it.live } } ?: (state.dataStatus?.realtime == true)
     Row(verticalAlignment = Alignment.Top) {
         Box(
-            Modifier.padding(top = 5.dp, end = 8.dp).size(8.dp).background(if (live) colors.live else colors.walk, RoundedCornerShape(4.dp))
+            Modifier.padding(
+                top = 5.dp,
+                end = 8.dp
+            ).size(8.dp).background(if (live) colors.liveDot else colors.walk, RoundedCornerShape(4.dp))
         )
         Text(
             if (live) {
@@ -238,7 +260,7 @@ private fun sourceText(state: PlannerState): String = when {
     state.mode == TravelMode.CAR -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."
     else -> {
         val attribution = state.dataStatus?.transitAttribution ?: "Fahrplandaten: VRS, Datenlizenz Deutschland Zero 2.0"
-        "$attribution${state.dataStatus?.feedVersion?.let { " · $it" }.orEmpty()}."
+        "$attribution${state.dataStatus?.feedVersion?.let { "$SEP$it" }.orEmpty()}."
     }
 }
 
@@ -247,7 +269,7 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
     val colors = Quervia.colors
     Column(Modifier.padding(top = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (state.mode == TravelMode.TRANSIT) TransitNotes(state, now)
-        Text(
+        JoinedText(
             sourceText(state),
             style = Quervia.type.label,
             color = colors.muted,

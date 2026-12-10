@@ -58,6 +58,51 @@ internal fun corridor(points: List<MapPoint>, margin: Double = 250.0, stretch: D
     return boxes
 }
 
+/**
+ * The one region that is kept for the route. MapLibre reports status on the main thread, possibly after a newer
+ * region replaced this one; native calls on a region whose file source is going away throw an [Error] that would end
+ * the process, so only the current region is touched, a stop happens once, and a failure is only logged.
+ */
+internal class CurrentRegion<R : Any>(
+    private val deactivate: (R) -> Unit,
+    private val delete: (R) -> Unit,
+    private val log: (String) -> Unit
+) {
+    private var current: R? = null
+    private var active = false
+
+    /** Makes [region] the current one; a region that was still held is discarded. */
+    fun set(region: R) {
+        discard()
+        current = region
+        active = true
+    }
+
+    /** Stops the download of [region] unless it was replaced or already stopped. */
+    fun stop(region: R) {
+        if (current !== region || !active) return
+        active = false
+        quietly("angehalten") { deactivate(region) }
+    }
+
+    /** Forgets the current region, stopping and deleting it. */
+    fun discard() {
+        val old = current ?: return
+        stop(old)
+        current = null
+        quietly("gelöscht") { delete(old) }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // native MapLibre signals a torn-down file source with java.lang.Error
+    private fun quietly(what: String, call: () -> Unit) {
+        try {
+            call()
+        } catch (error: Throwable) {
+            log("Offline-Karte nicht $what: $error")
+        }
+    }
+}
+
 /** Web Mercator tiles end here. */
 private const val MERCATOR_MAX_LATITUDE = 85.0
 
@@ -67,7 +112,18 @@ private const val MERCATOR_MAX_LATITUDE = 85.0
  */
 internal class OfflineRoute(context: Context) {
     private val context = context.applicationContext
-    private var region: OfflineRegion? = null
+    private val region = CurrentRegion<OfflineRegion>(
+        deactivate = { it.setDownloadState(OfflineRegion.STATE_INACTIVE) },
+        delete = { old ->
+            old.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
+                override fun onDelete() {
+                    Log.i(TAG, "Offline-Karte gelöscht")
+                }
+                override fun onError(error: String) = Unit
+            })
+        },
+        log = { Log.i(TAG, it) }
+    )
 
     fun prepare(route: BicycleRoute, styleJson: String, endpoint: String) {
         clear()
@@ -98,12 +154,12 @@ internal class OfflineRoute(context: Context) {
             ByteArray(0),
             object : OfflineManager.CreateOfflineRegionCallback {
                 override fun onCreate(offlineRegion: OfflineRegion) {
-                    region = offlineRegion
+                    region.set(offlineRegion)
                     offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
                         override fun onStatusChanged(status: OfflineRegionStatus) {
                             if (status.requiredResourceCount > MAX_RESOURCES) {
                                 Log.i(TAG, "Strecke zu groß für die Offline-Karte: ${status.requiredResourceCount} Ressourcen")
-                                offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                                region.stop(offlineRegion)
                                 return
                             }
                             if (status.isComplete) {
@@ -117,14 +173,14 @@ internal class OfflineRoute(context: Context) {
                                         status.completedResourceSize / BYTES_PER_MEGABYTE
                                     )
                                 )
-                                offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                                region.stop(offlineRegion)
                             }
                         }
                         override fun onError(error: OfflineRegionError) {
                             Log.i(TAG, "Offline-Karte unvollständig: ${error.reason}")
                         }
                         override fun mapboxTileCountLimitExceeded(limit: Long) {
-                            offlineRegion.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                            region.stop(offlineRegion)
                         }
                     })
                     offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
@@ -152,17 +208,7 @@ internal class OfflineRoute(context: Context) {
         style.toString()
     }.getOrDefault(styleJson)
 
-    fun clear() {
-        val old = region ?: return
-        region = null
-        old.setDownloadState(OfflineRegion.STATE_INACTIVE)
-        old.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
-            override fun onDelete() {
-                Log.i(TAG, "Offline-Karte gelöscht")
-            }
-            override fun onError(error: String) = Unit
-        })
-    }
+    fun clear() = region.discard()
 
     private companion object {
         const val TAG = "OfflineRoute"

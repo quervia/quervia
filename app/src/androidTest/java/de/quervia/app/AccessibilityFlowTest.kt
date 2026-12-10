@@ -15,6 +15,7 @@ import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -25,6 +26,7 @@ import java.time.ZonedDateTime
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -292,6 +294,48 @@ class AccessibilityFlowTest {
                 assertEquals("$tag: Dauer in einer Zeile", 1, lines)
             }
             compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34\u00A0Std.")
+            // The destination in the head wraps rather than being cut.
+            val title = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
+                compose.onNodeWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNode()
+                    .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+            }.single()
+            cutShort(title)?.let { fail("Ziel im Kopf gekürzt: $it") }
+        } finally {
+            scenario.closeUpright()
+        }
+    }
+
+    /**
+     * At twice the font size the sources line of the map above the connections, or the "i" in its place, covers less than a
+     * tenth of the map, upright and across; the "i" opens the full text.
+     */
+    @Test fun atTwiceTheFontSizeTheSourcesCoverLittleOfTheListsMap() {
+        setFontScale("2.0", ::shell)
+        val scenario = launchAndPlan()
+        try {
+            compose.onNodeWithTag("modeTransit").performClick()
+            for (across in listOf(false, true)) {
+                compose.turnTo(scenario, across)
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitForIdle()
+                val map = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+                val sources = compose.onNodeWithTag("mapAttribution").fetchSemanticsNode()
+                val covered = sources.size.width.toFloat() * sources.size.height
+                assertTrue(
+                    "across=$across: Quellen ${sources.boundsInRoot} außerhalb der Karte $map",
+                    map.contains(sources.boundsInRoot.center)
+                )
+                assertTrue("across=$across: Quellen decken $covered von ${map.width * map.height}", covered * 10 < map.width * map.height)
+                val sign = sources.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Quellen der Karte")
+                if (sign) {
+                    compose.onNodeWithTag("mapAttribution").performClick()
+                    compose.onNode(hasText(MAP_ATTRIBUTION) and hasAnyAncestor(hasTestTag("mapAttributionText"))).assertIsDisplayed()
+                    compose.onNodeWithText("Schließen").performClick()
+                    compose.onNodeWithTag("mapAttributionText").assertDoesNotExist()
+                } else {
+                    compose.onNodeWithText(MAP_ATTRIBUTION).assertIsDisplayed()
+                }
+            }
         } finally {
             scenario.closeUpright()
         }

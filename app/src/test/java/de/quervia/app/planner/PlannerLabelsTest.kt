@@ -13,7 +13,6 @@ import de.quervia.app.transit.BandPiece
 import de.quervia.app.transit.LiveColumn
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.Punctuality
-import de.quervia.app.transit.SEP
 import de.quervia.app.transit.TimeKind
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitStop
@@ -35,6 +34,7 @@ import de.quervia.app.transit.punctuality
 import de.quervia.app.transit.requestLocalTime
 import de.quervia.app.transit.transferAfter
 import de.quervia.app.transit.wayNote
+import de.quervia.app.ui.SEP
 import java.time.LocalDateTime
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*

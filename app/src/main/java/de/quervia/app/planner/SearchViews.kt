@@ -25,6 +25,7 @@ import de.quervia.app.place.StopSign
 import de.quervia.app.transit.StopLine
 import de.quervia.app.transit.kind
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import java.util.Locale
 
@@ -62,7 +63,7 @@ internal fun PlaceRow(
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp)) {
             Text(title, fontWeight = FontWeight.SemiBold, style = Quervia.type.body, color = colors.text)
             stop?.let { StopLinePills(it, Modifier.padding(vertical = 3.dp)) }
-            detail?.let { Text(it, style = Quervia.type.note, color = colors.muted) }
+            detail?.let { JoinedText(it, style = Quervia.type.note, color = colors.muted) }
         }
         trailing()
     }

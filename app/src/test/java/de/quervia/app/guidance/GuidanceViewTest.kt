@@ -9,6 +9,7 @@ import de.quervia.app.guidance.EbertplatzTransfer.stopB
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.ui.SEP
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -204,7 +205,7 @@ class GuidanceViewTest {
             .offer
         assertEquals("Neu:", found.label)
         assertEquals("in${NBSP}20${NBSP}Min.", found.countdown)
-        assertEquals("an 17:55${DOT}6${NBSP}Min. später", found.cost)
+        assertEquals("an 17:55${SEP}6${NBSP}Min. später", found.cost)
         assertEquals("Linie 18 nehmen", found.take)
         assertTrue(found.keepOld)
         assertTrue(found.others.isEmpty())
@@ -236,9 +237,9 @@ class GuidanceViewTest {
         val offer = (pending.message as GuidanceMessage.Offer).offer
         assertEquals("Stattdessen", offer.label)
         assertFalse(offer.keepOld)
-        assertEquals(listOf("an 17:55${DOT}6${NBSP}Min. später"), offer.others.map { it.detail })
+        assertEquals(listOf("an 17:55${SEP}6${NBSP}Min. später"), offer.others.map { it.detail })
         assertTrue(pending.foot.offered)
-        assertEquals("mit Linie 18${DOT}statt 17:49", pending.foot.remaining)
+        assertEquals("mit Linie 18${SEP}statt 17:49", pending.foot.remaining)
         assertEquals("statt 17:49", pending.foot.remainingShort)
         assertEquals("17:55", pending.foot.arrivalText)
     }

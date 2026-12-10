@@ -16,7 +16,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.transit.TIGHT_TRANSFER_SECONDS
@@ -29,7 +33,9 @@ import de.quervia.app.transit.ownState
 import de.quervia.app.transit.tightTransfer
 import de.quervia.app.transit.unbroken
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.roundToLong
@@ -66,8 +72,8 @@ internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, fr
         countdown = untilDeparture(now, departure),
         later = later,
         tight = tightTransfer(Duration.between(from, departure).seconds, walkSeconds),
-        detail = listOfNotNull(listOf(time, where).filter { it.isNotEmpty() }.joinToString(" "), walk).joinToString(DOT),
-        brief = listOfNotNull(clock(departure), platform).joinToString(DOT)
+        detail = listOfNotNull(listOf(time, where).filter { it.isNotEmpty() }.joinToString(" "), walk).joinToString(SEP),
+        brief = listOfNotNull(clock(departure), platform).joinToString(SEP)
     )
 }
 
@@ -125,21 +131,14 @@ internal fun DepartureStripRow(strip: DepartureStrip, detailRoom: Int = Int.MAX_
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RidePill(strip.ride, strip.ride.ownState())
-                FlowRow(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(strip.countdown, style = Quervia.type.headlineSmall, fontWeight = FontWeight.Bold, maxLines = 1)
-                    strip.later?.let { Later(it) }
-                }
+                Countdown(strip, Modifier.weight(1f), Quervia.type.headlineSmall, FontWeight.Bold)
                 StripState(strip.tight)
             }
             WholeOrNothing(detailRoom, detailHeight) {
                 Spacer(Modifier.height(3.dp))
                 // The direction only where it fits beside the rest: a line that holds no more drops it.
                 FlowRow(maxLines = 1, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(strip.detail, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+                    JoinedText(strip.detail, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
                     strip.ride.headsign?.let {
                         Text(
                             "·${NBSP}Richtung $it",
@@ -155,16 +154,23 @@ internal fun DepartureStripRow(strip: DepartureStrip, detailRoom: Int = Int.MAX_
     }
 }
 
-/** "· 5 Min. später" after a countdown, in bold small type. */
+/**
+ * „in 9 Min. · 5 Min. später“: the delay in bold small type after the countdown, on its baseline, and [withBrief] the departure
+ * in muted small type after it; on lines of their own, without the dot, where they do not fit beside each other.
+ */
 @Composable
-private fun Later(text: String) {
-    Text(
-        "·$NBSP$text",
-        style = Quervia.type.bodySmall,
-        fontWeight = FontWeight.Bold,
-        maxLines = 1,
-        modifier = Modifier.testTag("departurePunctuality")
-    )
+private fun Countdown(strip: DepartureStrip, modifier: Modifier, style: TextStyle, weight: FontWeight, withBrief: Boolean = false) {
+    val small = Quervia.type.bodySmall.fontSize
+    val text = buildAnnotatedString {
+        append(strip.countdown)
+        strip.later?.let { withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Bold)) { append("$SEP$it") } }
+        if (withBrief) {
+            withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Normal, color = Quervia.colors.muted)) {
+                append("$SEP${strip.brief}")
+            }
+        }
+    }
+    JoinedText(text, modifier.testTag("departureCountdown"), style = style, fontWeight = weight)
 }
 
 /** "✓ reicht" in text, or "⚠ knapp" in the transfer colour: never the colour alone. */
@@ -220,15 +226,7 @@ internal fun TransferStrip(strip: DepartureStrip, walkTo: String?, walk: String?
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RidePill(strip.ride, strip.ride.ownState())
-                FlowRow(
-                    Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(strip.countdown, style = Quervia.type.body, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    strip.later?.let { Later(it) }
-                    Text(strip.brief, style = Quervia.type.bodySmall, color = Quervia.colors.muted, maxLines = 1)
-                }
+                Countdown(strip, Modifier.weight(1f), Quervia.type.body, FontWeight.SemiBold, withBrief = true)
                 StripState(strip.tight)
             }
         }

@@ -5,6 +5,7 @@ import de.quervia.app.guidance.EbertplatzTransfer.connection
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.Rental
+import de.quervia.app.ui.SEP
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -28,8 +29,8 @@ class DepartureStripTest {
         val strip = departureStrip(tram12, times(1, departureDelay = 0), at(16, 59), at(16, 59), 180)
         assertEquals("in${NBSP}4${NBSP}Min.", strip.countdown)
         assertNull(strip.later)
-        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1$DOT" + "noch 3${NBSP}Min. Fußweg", strip.detail)
-        assertEquals("17:03${DOT}Gleis${NBSP}1", strip.brief)
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1$SEP" + "noch 3${NBSP}Min. Fußweg", strip.detail)
+        assertEquals("17:03${SEP}Gleis${NBSP}1", strip.brief)
         // Four minutes to go, three of them walking: one minute to spare is less than the transfer rule's three.
         assertTrue(strip.tight)
         assertFalse(departureStrip(tram12, times(1), at(16, 59), at(16, 59), 60).tight)
@@ -118,9 +119,9 @@ class DepartureStripTest {
         val steps = laterSteps(connection, emptyList(), 1)
         assertEquals(
             listOf(
-                LaterStep("17:03", tram12, "Richtung Merkenich${DOT}4${NBSP}Halte bis Ebertplatz${DOT}an 17:22"),
-                LaterStep("17:22", null, "Zu Fuß zu Ebertplatz${DOT}1 Min."),
-                LaterStep("17:34", tram18, "Richtung Thielenbruch${DOT}2${NBSP}Halte bis Slabystr.${DOT}an 17:41"),
+                LaterStep("17:03", tram12, "Richtung Merkenich${SEP}4${NBSP}Halte bis Ebertplatz${SEP}an 17:22"),
+                LaterStep("17:22", null, "Zu Fuß zu Ebertplatz${SEP}1 Min."),
+                LaterStep("17:34", tram18, "Richtung Thielenbruch${SEP}2${NBSP}Halte bis Slabystr.${SEP}an 17:41"),
                 LaterStep("17:49", null, "dein Ziel")
             ),
             steps
@@ -154,10 +155,10 @@ class DepartureStripTest {
     @Test fun theLastRideNamesTheEndOfTheTrip() {
         val last = TransitProgress(TransitStage.Ride(3, tram18, 2, at(17, 41)), null, at(17, 49))
         assertEquals(
-            GuidanceHead("Noch 2 Halte", "Slabystr.${DOT}17:41${DOT}dein Ziel", tram18),
+            GuidanceHead("Noch 2 Halte", "Slabystr.${SEP}17:41${SEP}dein Ziel", tram18),
             last.head(null, at(17, 35), "Ziel", connection)
         )
         val first = TransitProgress(TransitStage.Ride(1, tram12, 4, at(17, 22)), null, at(17, 49))
-        assertEquals("Aussteigen: Ebertplatz${DOT}17:22", first.head(null, at(17, 4), "Ziel", connection)!!.line)
+        assertEquals("Aussteigen: Ebertplatz${SEP}17:22", first.head(null, at(17, 4), "Ziel", connection)!!.line)
     }
 }

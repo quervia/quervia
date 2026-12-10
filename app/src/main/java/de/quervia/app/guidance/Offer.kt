@@ -36,6 +36,9 @@ internal data class OfferView(
     /** Tells this offer from a new one: the trip of its ride, or what taking it says where the ride has no trip. */
     val key: String get() = ride?.trip ?: take
 
+    /** [take] without "Linie" where the button is short of room: "18 nehmen"; the verb stays, it is what the button does. */
+    val takeShort: String get() = "${ride?.lineLabel ?: "Fußweg"} nehmen"
+
     /** The last line shown with [keep] and the [cost] where they still stand: where "Alte behalten" goes across. */
     fun lastLine(keep: String?, cost: Boolean) = when {
         leaveBy != null -> OfferLine.LeaveBy

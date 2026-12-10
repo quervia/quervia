@@ -42,6 +42,8 @@ class OfferTest {
         assertNull(offer.leaveBy)
         assertEquals("an 17:58${DOT}9${NBSP}Min. später", offer.cost)
         assertEquals("Linie 16 nehmen", offer.take)
+        // Short of room "Linie" goes, never the verb.
+        assertEquals("16 nehmen", offer.takeShort)
         assertEquals("mit der 12", offer.chip!!.how)
         assertEquals("ab Ebertplatz", offer.chip!!.stop)
     }
@@ -56,6 +58,7 @@ class OfferTest {
         assertEquals("Losgehen spätestens 18:10${DOT}10${NBSP}Min. Fußweg", offer.leaveBy)
         assertEquals("an 18:40${DOT}51${NBSP}Min. später", offer.cost)
         assertEquals("RE5 nehmen", offer.take)
+        assertEquals("RE5 nehmen", offer.takeShort)
         assertEquals("10${NBSP}Min. zu Fuß", offer.chip!!.how)
         assertEquals("Stattdessen RE5 um 18:20 ab Gleis 2.", offerSpoken(replacement, trips, at(17, 20)))
     }

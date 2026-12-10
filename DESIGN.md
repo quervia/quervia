@@ -358,7 +358,7 @@ The steps are named as in `Theme.kt` (`Quervia.type`). A step brings face and si
 
 **The Sign Rule.** Barlow Semi Condensed appears only on a line colour or the bike pill. No body text, no heading, no button.
 
-**The Grow-Along Rule.** Sizes are sp in the app and rem on the web. Fixed columns for times and „pünktlich“ are measured in the actual font, not set in sp or dp, because Android does not scale large text linearly. Up to font scale 1.3 everything wraps or scrolls; nothing is clipped.
+**The Grow-Along Rule.** Sizes are sp in the app and rem on the web. Fixed columns for times and „pünktlich“ are measured in the actual font, not set in sp or dp, because Android does not scale large text linearly. Up to font scale 1.3 everything wraps or scrolls; nothing is clipped. Short words in bars, the labels under the footer's „Beenden“, „Ton“ and „Schritte“ and the attribution on the map, grow only up to 1.3, as the system's own bars do; they never give way to a bare sign. Where the attribution does not fit the map in one line, or would cover a tenth of it, an „i“ opens it instead.
 
 **The No-Dot-At-Line-Start Rule.** Parts of a row are separated by „ · “. The space before the dot never breaks, so no line starts with a separator dot. „Gleis 2“, „in 6 Min.“, „+1 Min.“ and „1 Umstieg“ do not break internally either.
 

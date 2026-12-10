@@ -21,8 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -30,6 +29,7 @@ import de.quervia.app.transit.LineBand
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.bandPieceOfLegs
 import de.quervia.app.transit.bandSpot
+import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 
@@ -86,59 +86,34 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
 }
 
 /**
- * The time of arrival and the three controls, in one row of the same height in every state: the arrival never wraps, its phrase
- * is shortened instead. Where the time or its phrase would not stand whole beside the controls' words (large fonts), the words
- * give way and the signs stay.
+ * The time of arrival and the three controls in one row. The controls keep their words at every font scale; the arrival takes
+ * the room beside them, its phrase wrapping below it where one line is too short.
  */
 @Composable
 private fun FootRow(guidance: GuidanceScreen) {
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val foot = guidance.guide.foot
-    val density = LocalDensity.current
-    val short = guidance.wide || density.fontScale >= LARGE_FONT
-    val measurer = rememberTextMeasurer(cacheSize = 0)
-    val headline = Quervia.type.headline.copy(fontWeight = FontWeight.Bold)
-    val open = Quervia.type.time.copy(fontWeight = FontWeight.SemiBold)
-    val note = Quervia.type.note
-    val small = Quervia.type.bodySmall
-    BoxWithConstraints(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar)
+    val short = guidance.wide || LocalDensity.current.fontScale >= LARGE_FONT
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Measured as text, not as a composed copy of the controls, which tests and TalkBack would find a second time. Measured
-        // for the widest time and word the foot can show, so the controls do not move when the minute or the state changes.
-        // Above 1.3 also for the widest short phrase below the time ("noch 30 Min."), so it is never cut short beside the words.
-        val room = constraints.maxWidth
-        val phrases = if (density.fontScale > LARGE_FONT) SHORT_PHRASES else emptyList()
-        val withWords = remember(measurer, density, room, headline, open, note, small, phrases) {
-            with(density) {
-                val times = ('0'..'9').map { "$it$it:$it$it" to headline } + OPEN_ARRIVAL.map { it to open } +
-                    phrases.flatMap { shape -> ('0'..'9').map { shape.replace('0', it) to small } }
-                val time = times.maxOf { (text, style) -> measurer.measure(text, style, maxLines = 1).size.width }
-                val worded = listOf(listOf(FINISH, DONE), listOf(SOUND), listOf(STEPS)).sumOf { choices ->
-                    val word = choices.maxOf { measurer.measure(it, note, maxLines = 1).size.width }
-                    maxOf(CONTROL_WORDED.roundToPx(), maxOf(CONTROL_SIGN.roundToPx(), word) + CONTROL_PADDING.roundToPx() * 2)
-                }
-                time + worded <= room
+        Box(Modifier.weight(1f)) {
+            // Holds the height of a time with its phrase, so a state without the phrase or "Ankunft offen" does not move the foot.
+            Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
+                Text("00:00", style = Quervia.type.headline, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(" ", style = Quervia.type.bodySmall, maxLines = 1)
             }
+            FootArrival(foot, short)
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                // Holds the height of a time with its phrase, so a state without the phrase or "Ankunft offen" does not move the foot.
-                Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
-                    Text("00:00", style = Quervia.type.headline, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(" ", style = Quervia.type.bodySmall, maxLines = 1)
-                }
-                FootArrival(foot, short)
-            }
-            FootControls(guidance, withWords)
-        }
+        FootControls(guidance)
     }
 }
 
 /**
  * The time of arrival with one phrase below it: what remains, with a delay first. Where room is short (across, large fonts) the
- * phrase is the short one. With a ride gone for sure there is no time to give until a new connection is taken: "Ankunft offen"
- * in two lines, about as high.
+ * phrase is the short one, and where even that is wider than the room it wraps, never cut. With a ride gone for sure there is no
+ * time to give until a new connection is taken: "Ankunft offen" in two lines, about as high.
  */
 @Composable
 private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
@@ -157,22 +132,21 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
         }
     } else {
         Column {
-            Text(
+            // An offer not taken yet: its arrival muted, as not yet the rider's.
+            val color = if (foot.offered) colors.muted else colors.text
+            // The time stays whole in one line: at large fonts beside the controls' words it takes a smaller size.
+            FittingText(
                 foot.arrivalText!!,
-                style = Quervia.type.headline,
-                fontWeight = FontWeight.Bold,
-                // An offer not taken yet: its arrival muted, as not yet the rider's.
-                color = if (foot.offered) colors.muted else colors.text,
-                maxLines = 1,
-                modifier = Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken }
+                listOf(Quervia.type.headline, Quervia.type.headlineSmall, Quervia.type.time).map {
+                    it.copy(fontWeight = FontWeight.Bold, color = color)
+                },
+                Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken }
             )
             (if (short) foot.remainingShort else foot.remaining)?.let {
                 Text(
                     it,
                     style = Quervia.type.bodySmall,
                     color = colors.muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("navigationRemaining")
                 )
             }
@@ -180,23 +154,19 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
     }
 }
 
-/**
- * "Beenden", "Ton" and "Schritte": each a sign with its word below, in the same places in every state. Without [withWords] only the
- * signs stand; the word is then the control's name.
- */
+/** "Beenden", "Ton" and "Schritte": each a sign with its word below, in the same places in every state. */
 @Composable
-private fun FootControls(guidance: GuidanceScreen, withWords: Boolean) {
+private fun FootControls(guidance: GuidanceScreen) {
     val foot = guidance.guide.foot
     val layout = guidance.layout
     val session = guidance.actions.session
     val muted by session.muted.collectAsStateWithLifecycle()
     val open = layout.timelineOpen
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FootControl(foot.finish, "stopNavigation", withWords, onClick = guidance.actions.stop) { StopSquare(it) }
+        FootControl(foot.finish, "stopNavigation", onClick = guidance.actions.stop) { StopSquare(it) }
         FootControl(
             SOUND,
             "muteNavigation",
-            withWords,
             // The visible word leads the name, so voice control finds it by what it shows.
             said = if (muted) "Ton, Ansagen einschalten" else "Ton, Ansagen stummschalten",
             state = if (muted) "Ansagen stumm" else "Ansagen an",
@@ -212,7 +182,6 @@ private fun FootControls(guidance: GuidanceScreen, withWords: Boolean) {
         FootControl(
             STEPS,
             "showTimeline",
-            withWords,
             said = if (open) "Schritte schließen" else "Schritte zeigen",
             state = if (open) "Schritte offen" else "Schritte zu",
             onClick = { layout.timelineOpen = !open }
@@ -221,33 +190,35 @@ private fun FootControls(guidance: GuidanceScreen, withWords: Boolean) {
 }
 
 /**
- * A control of the foot: its sign over its [word] (or the sign alone, without [withWord]), at least 48 dp each way; [said] and
- * [state] for TalkBack where needed.
+ * A control of the foot: its sign over its [word], at least 48 dp each way; [said] and [state] for TalkBack where needed. The word
+ * grows with the system font only up to [LARGE_FONT], as the system's own bars do, so the three stay beside the arrival.
  */
 @Composable
 private fun FootControl(
     word: String,
     tag: String,
-    withWord: Boolean,
     said: String? = null,
     state: String? = null,
     onClick: () -> Unit,
     sign: @Composable (Color) -> Unit
 ) {
     val colors = Quervia.colors
+    val density = LocalDensity.current.upToLargeFont()
     Column(
         Modifier.testTag(tag).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
-                (said ?: word.takeUnless { withWord })?.let { contentDescription = it }
+                said?.let { contentDescription = it }
                 state?.let { stateDescription = it }
             }
-            .widthIn(min = if (withWord) CONTROL_WORDED else CONTROL_BARE).heightIn(min = 48.dp)
+            .widthIn(min = CONTROL_WIDTH).heightIn(min = 48.dp)
             .padding(horizontal = CONTROL_PADDING, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         sign(colors.text)
-        if (withWord) Text(word, style = Quervia.type.note, color = colors.text, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        CompositionLocalProvider(LocalDensity provides density) {
+            Text(word, style = Quervia.type.note, color = colors.text, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+        }
     }
 }
 
@@ -263,13 +234,12 @@ private const val SOUND = "Ton"
 private const val STEPS = "Schritte"
 private val OPEN_ARRIVAL = listOf("Ankunft", "offen")
 
-/** The widest forms of the short phrase below the arrival: what remains, a delay at the destination, an offer's old arrival. */
-private val SHORT_PHRASES = listOf("noch 000 Min.", "00${NBSP}Min. später", "statt 00:00")
-
-private val CONTROL_WORDED = 64.dp
-private val CONTROL_BARE = 56.dp
+private val CONTROL_WIDTH = 64.dp
 private val CONTROL_PADDING = 4.dp
 private val CONTROL_SIGN = 24.dp
 
 /** From this font scale on the phrase below the arrival is the short one. */
 internal const val LARGE_FONT = 1.3f
+
+/** This density with the system font grown at most to [LARGE_FONT]: for short labels in bars, as the system's own bars do. */
+internal fun Density.upToLargeFont() = Density(density, minOf(fontScale, LARGE_FONT))

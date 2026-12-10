@@ -62,8 +62,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The route's header: back closes the planning, the destination with "von …" below it opens the fields to change start
- * and destination, then the star and the swap. In the [column] beside the map it keeps two lines at every font size:
- * the destination on one, and below "von …" with, for a [place], whether it is open; an "i" before the star opens the place view.
+ * and destination, then the star and the swap. With large fonts a long destination takes two lines. In the [column] beside the
+ * map "von …" stands below it with, for a [place], whether it is open; an "i" before the star opens the place view.
  */
 @Composable
 internal fun RouteHeader(
@@ -79,8 +79,9 @@ internal fun RouteHeader(
     val colors = Quervia.colors
     val destination = state.destination ?: return
     val start = state.start ?: return
-    // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
-    val lines = if (!column && LocalDensity.current.fontScale > LARGE_TYPE) 2 else 1
+    // With large fonts a long destination may take two lines, upright and across, rather than be cut; the buttons beside it
+    // stay whole.
+    val lines = if (LocalDensity.current.fontScale > LARGE_TYPE) 2 else 1
     val status = place?.let { placeStatus(destination, it.arrival) }
     Surface(Modifier.fillMaxWidth().testTag("routeBar"), color = colors.surface, contentColor = colors.text) {
         Column {

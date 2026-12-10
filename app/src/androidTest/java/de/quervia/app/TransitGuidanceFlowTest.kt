@@ -447,7 +447,7 @@ class TransitGuidanceFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals("Bleib in der 12 bis Zoo/Flora.")
             lineNumberIn("offerDeparture", "18").assertIsDisplayed()
-            compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 18 nehmen")
+            assertTakes("18")
 
             // The 16 has left: the transfer is lost for sure, and the guidance goes on in the 12 as one ride.
             now = at(8, 35)
@@ -457,7 +457,7 @@ class TransitGuidanceFlowTest {
                 application.navigation.state.value?.connection?.rides?.map { it.line } == listOf("12", "18")
             }
             compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals("Bleib in der 12 bis Zoo/Flora.")
-            compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 18 nehmen")
+            assertTakes("18")
             compose.onAllNodes(hasTestTag("takeOffer") and hasText("12", substring = true)).assertCountEquals(0)
             assertTrue(said.joinToString { it.text }, said.any { "Bleib in der 12 bis Zoo/Flora, dann Linie 18 in" in it.text })
         } finally {
@@ -762,23 +762,10 @@ class TransitGuidanceFlowTest {
                 assertEquals(1, lineCount("navigationArrival"))
                 cutShort("navigationArrival")?.let { fail("Ankunft gekürzt: $it") }
                 compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
-                // What remains below the arrival stands whole; the controls' words give way for it, not the minutes.
+                // What remains below the arrival stands whole, wrapped below it where it must.
                 compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).assertTextContains("Min.", substring = true)
                 cutShort("navigationRemaining")?.let { fail("Restzeit gekürzt: $it") }
-                // Where the controls' words leave no room for the time, the signs stay and the word names the control.
-                mapOf("showTimeline" to "Schritte", "muteNavigation" to "Ton", "stopNavigation" to "Beenden").forEach { (tag, word) ->
-                    compose.onNodeWithTag(tag).inColumn().assertIsDisplayed()
-                    val node = compose.onNodeWithTag(tag).fetchSemanticsNode().config
-                    assertTrue(
-                        "$tag: $node",
-                        (
-                            node.getOrNull(
-                                SemanticsProperties.ContentDescription
-                            ).orEmpty() + node.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
-                            )
-                            .any { it.startsWith(word) }
-                    )
-                }
+                assertTheFootControlsKeepTheirWords()
                 // The search by hand stands at the top of the open steps, and the course below it keeps a height of its own.
                 compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
                 compose.onNodeWithTag("timeline").inColumn().assertIsDisplayed()
@@ -787,6 +774,31 @@ class TransitGuidanceFlowTest {
             }
         } finally {
             setFontScale(fontScale, ::shell)
+        }
+    }
+
+    /**
+     * The filled button takes the ride of [line] with its verb, whole: "Linie 18 nehmen" at the usual font; where that does not
+     * fit beside "Andere" (large fonts across) "18 nehmen".
+     */
+    private fun assertTakes(line: String): SemanticsNodeInteraction {
+        val take = compose.onNodeWithTag("takeOffer")
+        val said = take.fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ") { it.text }
+        val scale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
+        val allowed = if (scale <= 1f) setOf("Linie $line nehmen") else setOf("Linie $line nehmen", "$line nehmen")
+        assertTrue("Knopf sagt „$said“, erwartet eins von $allowed", said in allowed)
+        compose.onNode(hasText(said) and hasAnyAncestor(hasTestTag("takeOffer")), useUnmergedTree = true).fetchSemanticsNode()
+            .let(::cutShort)?.let { fail("„$said“ gekürzt: $it") }
+        return take
+    }
+
+    /** "Beenden", "Ton" and "Schritte" each show their word below the sign, whole, at any font size. */
+    private fun assertTheFootControlsKeepTheirWords() {
+        mapOf("stopNavigation" to "Beenden", "muteNavigation" to "Ton", "showTimeline" to "Schritte").forEach { (tag, word) ->
+            compose.onNodeWithTag(tag).inColumn().assertIsDisplayed()
+            val label = compose.onNode(hasText(word) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+            label.assertIsDisplayed()
+            cutShort(label.fetchSemanticsNode())?.let { fail("$word gekürzt: $it") }
         }
     }
 
@@ -875,7 +887,7 @@ class TransitGuidanceFlowTest {
             compose.onAllNodesWithTag("thenManeuver").assertCountEquals(0)
             compose.onAllNodesWithTag("transferNext").assertCountEquals(0)
 
-            compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen").inColumn().performClick()
+            assertTakes("16").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
             waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
             compose.onAllNodes(hasTestTag("maneuverDistance") and hasText("fällt aus", substring = true)).assertCountEquals(0)
@@ -922,7 +934,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
             assertEquals(stopPoint, searches.last())
             compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
-            compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
+            assertTakes("16")
             compose.onNodeWithTag("replanOption").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
             assertEdgedButtonLooks("otherOffers", enabled = true, paletteOf(scenario))
@@ -1207,7 +1219,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("otherOffers").assertIsNotEnabled()
             // With no others it also looks like it cannot be pressed: a faint edge and no label in the ink of one that can.
             assertEdgedButtonLooks("otherOffers", enabled = false, paletteOf(scenario))
-            compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen").inColumn().performClick()
+            assertTakes("16").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
             // The tram 12 stays ahead; the guidance counts its stops on.
             compose.onNodeWithTag("maneuverDistance").assertTextContains("Halte", substring = true)
@@ -1630,12 +1642,62 @@ class TransitGuidanceFlowTest {
             assertEquals(home, searches.last())
             compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
             lineNumberIn("offerDeparture", "16").assertIsDisplayed()
-            compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
+            assertTakes("16")
             // While the offer shows, the delay row gives way to it.
             compose.onNodeWithTag("transitDelay").assertDoesNotExist()
         } finally {
             scenario.close()
         }
+    }
+
+    /** At twice the font size in the tram the foot keeps its three words and what remains whole, upright and across. */
+    @Test fun atTwiceTheFontSizeInTheVehicleTheFootKeepsItsWords() = atFontScales("2.0") {
+        guided { scenario ->
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            waitForText("maneuverDistance", "Noch 3 Halte")
+            for (across in listOf(false, true)) {
+                compose.turnTo(scenario, across)
+                assertTheFootControlsKeepTheirWords()
+                compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).assertIsDisplayed()
+                cutShort("navigationRemaining")?.let { fail("across=$across: Restzeit gekürzt: $it") }
+                cutShort("navigationArrival")?.let { fail("across=$across: Ankunft gekürzt: $it") }
+            }
+        }
+    }
+
+    /**
+     * At twice the font size a cancelled tram's offer keeps the verb on its button ("16 nehmen" where "Linie 16 nehmen" does not
+     * fit, or the buttons stacked) and where the new ride leaves whole, upright and across.
+     */
+    @Test fun atTwiceTheFontSizeTheOfferIsTakenWithNehmenAndSaysWhereItLeaves() = try {
+        cancelled = setOf("nv:t1")
+        replacement = later()
+        atFontScales("2.0") {
+            guided { scenario ->
+                bringAbout(Break.CANCELLED)
+                for (across in listOf(false, true)) {
+                    compose.turnTo(scenario, across)
+                    compose.waitUntil(5_000) { compose.onAllNodesWithTag("takeOffer").fetchSemanticsNodes().isNotEmpty() }
+                    val take = compose.onNodeWithTag("takeOffer").inColumn().assertIsDisplayed().fetchSemanticsNode()
+                        .config[SemanticsProperties.Text].joinToString(" ") { it.text }
+                    assertTrue("across=$across: Knopf sagt „$take“", take.endsWith("nehmen"))
+                    compose.onNodeWithTag("otherOffers").inColumn().assertIsDisplayed()
+                    compose.onNodeWithTag("offerWhere").inColumn().assertIsDisplayed()
+                    cutShort("offerWhere")?.let { fail("across=$across: Abfahrtsort gekürzt: $it") }
+                    val where = compose.onNodeWithTag("offerWhere").fetchSemanticsNode()
+                    val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
+                    assertTrue(
+                        "across=$across: Abfahrtsort endet bei ${where.positionInRoot.y + where.size.height}, Fuß ab ${foot.top}",
+                        where.positionInRoot.y + where.size.height <= foot.top + 1
+                    )
+                }
+            }
+        }
+    } finally {
+        cancelled = emptySet()
     }
 
     /** A break across, by what goes wrong. */

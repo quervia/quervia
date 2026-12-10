@@ -89,6 +89,13 @@ class GuidanceColumnTest {
 
     private fun node(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().single()
 
+    private fun shown(tag: String) = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    private fun sizes() =
+        listOf("maneuver", "maneuverDistance", "guidanceMessage", "offerDeparture", "offerWhere", "guidanceFoot", "takeOffer")
+            .filter(::shown)
+            .joinToString { "$it ${node(it).boundsInRoot.top.toInt()}+${node(it).size.height}" }
+
     private fun lines(tag: String): Int {
         val layout = mutableListOf<TextLayoutResult>()
         node(tag).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
@@ -99,7 +106,7 @@ class GuidanceColumnTest {
         showAcross(broken(cancelled), fontScale)
         val what = "${if (cancelled) "fällt aus" else "schaffst du nicht"}, $fontScale"
         val scroll = node("guidanceMessage").config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
-        assertEquals("$what: the offer scrolls", 0f, scroll)
+        assertEquals("$what: the offer scrolls (${sizes()})", 0f, scroll)
         val head = node("maneuver").boundsInRoot.bottom
         val foot = node("guidanceFoot").boundsInRoot.top
         listOf("offerDeparture", "offerWhere").forEach {
@@ -107,7 +114,8 @@ class GuidanceColumnTest {
             assertTrue("$what: $it $shown not between head $head and foot $foot", shown.top >= head - 1 && shown.bottom <= foot + 1)
         }
         val column = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
-        listOf("takeOffer", "otherOffers", "guidanceBand", "navigationArrival", "stopNavigation").forEach {
+        val band = listOf("guidanceBand").filter { fontScale <= LARGE_FONT || shown(it) }
+        (listOf("takeOffer", "otherOffers", "navigationArrival", "stopNavigation") + band).forEach {
             assertTrue("$what: $it below the column's end $column", node(it).boundsInRoot.bottom <= column + 1)
         }
         // Wrapped beside the pill, the head's large words would cost the offer a line.

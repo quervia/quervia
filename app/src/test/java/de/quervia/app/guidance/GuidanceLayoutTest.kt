@@ -169,6 +169,31 @@ class GuidanceLayoutTest {
         assertEquals("a new column starts whole", 0, layout.offerDropped)
     }
 
+    @Test fun aLineDroppedWhileTheHeadWasLargerComesBackOnceThereIsRoomAndStays() {
+        // 1000 - 300 - 200 leaves 500: an offer of 560 is cut and gives up "Bleib in …", then the cost line. Each layout measures
+        // the message at the step it was composed with.
+        val layout = measured(message = 560)
+        fun frame(height: Int, step: Int = layout.offerDropped) {
+            layout.measuredMessage(height, step, layout.compactMessage)
+            layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), offer = "offer")
+        }
+        repeat(4) { frame(560) }
+        assertEquals("„Bleib in …“ into the head", 1, layout.offerDropped)
+        frame(520)
+        assertEquals("the cost line as well", 2, layout.offerDropped)
+        // Measured at step 1 once more, as composed before the step: it counts for step 1 and takes nothing back.
+        layout.measuredMessage(520, 1, compact = true)
+        frame(480)
+        assertEquals("without room for step 1 the cost line stays away", 2, layout.offerDropped)
+        // The head turns smaller (another message left it): the offer as measured at step 1 fits again.
+        layout.head = 250
+        frame(480)
+        assertEquals("the cost line comes back", 1, layout.offerDropped)
+        repeat(4) { frame(520) }
+        assertEquals("and stays: no turns", 1, layout.offerDropped)
+        assertFalse("„Bleib in …“ stays in the head", layout.giveWay.keepShown)
+    }
+
     @Test fun aNewOfferStartsWholeInTheSameColumn() {
         val layout = measured(message = 900)
         val fit = space.fit(layout, ride = false, hasMessage = true, offer = true)

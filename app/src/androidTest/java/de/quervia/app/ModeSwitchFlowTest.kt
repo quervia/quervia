@@ -1,6 +1,7 @@
 package de.quervia.app
 
 import android.content.pm.ActivityInfo
+import android.os.SystemClock
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -887,13 +888,22 @@ internal fun statusBarBottom(scenario: ActivityScenario<MainActivity>): Float {
 
 /**
  * The selected field [tag]: ground inside, beside its label, and its edge and thick bottom edge in ink. Measured once the
- * ripple of the tap that selected it has faded, which darkens the ground for a moment.
+ * ripple of the tap that selected it has faded: it starts in the middle and reaches the edge only after some frames, so a
+ * plain ground right after the tap does not yet mean that it is over.
  */
 private fun ComposeTestRule.assertFrame(tag: String, palette: Palette) {
     val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
     fun capture() = onNodeWithTag(tag).captureToImage().asAndroidBitmap()
     fun insideOf(image: android.graphics.Bitmap) = image.getPixel((3 * density).toInt(), image.height / 2)
-    runCatching { waitUntil(RIPPLE_GONE_MS) { insideOf(capture()) == palette.ground.toArgb() } }
+    var plainSince: Long? = null
+    runCatching {
+        waitUntil(RIPPLE_GONE_MS) {
+            val plain = insideOf(capture()) == palette.ground.toArgb()
+            val now = SystemClock.uptimeMillis()
+            plainSince = if (plain) plainSince ?: now else null
+            plainSince?.let { now - it >= RIPPLE_ARRIVED_MS } ?: false
+        }
+    }
     val image = capture()
     val inside = insideOf(image)
     val edge = image.getPixel((density / 2).toInt().coerceAtLeast(0), image.height / 2)
@@ -903,5 +913,8 @@ private fun ComposeTestRule.assertFrame(tag: String, palette: Palette) {
     assertEquals("$tag unten", palette.text.toArgb(), bottom)
 }
 
-/** Longer than a ripple takes to fade after a tap. */
-private const val RIPPLE_GONE_MS = 2_000L
+/** Longer than a ripple takes from the tap to the field's edge (about 0.1 s on the emulator). */
+private const val RIPPLE_ARRIVED_MS = 500L
+
+/** Longer than a ripple takes to fade after a tap (about 0.8 s on the emulator) plus [RIPPLE_ARRIVED_MS]. */
+private const val RIPPLE_GONE_MS = 5_000L

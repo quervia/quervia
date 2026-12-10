@@ -10,6 +10,8 @@ package de.quervia.app.guidance
  * the offer keeps only its first line and its departure, the band turns compact, and last the band goes while the offer is
  * open. Its label "Stattdessen" goes at every step where it would wrap the first line. Never given up: the head's first line,
  * the offer's first line and departure, both buttons with their verb, the arrival, and the three controls with sign and word.
+ * Above 1.3 with another message below a stage's head, whose second line alone names the stop to walk to or the direction and
+ * platform of the ride, the band goes first and that line last. [GiveWayOrder] holds these orders.
  */
 internal data class OfferGiveWay(
     val keepInHead: Boolean = false,
@@ -29,43 +31,55 @@ internal data class OfferGiveWay(
 
     companion object {
         val NONE = OfferGiveWay()
+    }
+}
 
-        /** How many steps there are to give up, above font scale 1.3 ([largeFont]) or up to it. */
-        fun steps(largeFont: Boolean) = if (largeFont) LARGE_FONT_STEPS else SMALL_FONT_STEPS
+/** The order in which the column gives way: how many [steps] there are, and which one is taken first. */
+internal enum class GiveWayOrder(val steps: Int, val firstStep: Int = 1) {
+    /** Up to font scale 1.3 below a break, whose head takes "Bleib in …". */
+    KEEP_TO_HEAD(steps = 4),
 
-        /**
-         * What is given up after [step] steps. Up to 1.3, where the head cannot say "Bleib in …" ([keepToHead] false), the line
-         * stays and the first step leaves out "an … · … später" at once (the caller counts that step as both).
-         */
-        fun at(step: Int, largeFont: Boolean, keepToHead: Boolean) = if (largeFont) {
-            OfferGiveWay(
-                headFirstLineOnly = step >= HEAD_FIRST_LINE,
-                buttonsBeside = step >= BUTTONS_BESIDE,
-                factsDropped = step >= FACTS,
-                walkMayGo = step >= FACTS,
-                bandCompact = step >= BAND_COMPACT,
-                bandGone = step >= BAND_GONE
-            )
-        } else {
-            OfferGiveWay(
-                keepInHead = keepToHead && step >= 1,
-                costDropped = step >= SMALL_FONT_COST,
-                walkMayGo = step >= SMALL_FONT_WALK,
-                bandCompact = step >= SMALL_FONT_STEPS
-            )
+    /** Up to 1.3 below another head, which cannot: the line stays, and the first step leaves out "an … · … später" at once. */
+    KEEP_IN_OFFER(steps = 4, firstStep = 2),
+
+    /** Above 1.3, as the design set it for an offer. */
+    LARGE_FONT(steps = 5),
+
+    /**
+     * Above 1.3 below a stage's head with a message that is no offer. A step is decided on the sizes measured before the last one:
+     * with an empty step between, nothing goes that still fits.
+     */
+    LARGE_FONT_STAGE(steps = 5);
+
+    /** Above 1.3 the head tightens before any of it is hidden. */
+    val tightensHead get() = this == LARGE_FONT || this == LARGE_FONT_STAGE
+
+    /** What is given up after [step] steps. */
+    @Suppress("MagicNumber") // The steps themselves.
+    fun at(step: Int) = when (this) {
+        KEEP_TO_HEAD, KEEP_IN_OFFER -> OfferGiveWay(
+            keepInHead = this == KEEP_TO_HEAD && step >= 1,
+            costDropped = step >= 2,
+            walkMayGo = step >= 3,
+            bandCompact = step >= 4
+        )
+        LARGE_FONT -> OfferGiveWay(
+            headFirstLineOnly = step >= 1,
+            buttonsBeside = step >= 2,
+            factsDropped = step >= 3,
+            walkMayGo = step >= 3,
+            bandCompact = step >= 4,
+            bandGone = step >= 5
+        )
+        LARGE_FONT_STAGE -> OfferGiveWay(bandCompact = step >= 1, bandGone = step >= 3, headFirstLineOnly = step >= 5)
+    }
+
+    companion object {
+        fun of(largeFont: Boolean, head: GuidanceTop, message: GuidanceMessage?) = when {
+            largeFont && head is GuidanceTop.Stage && message !is GuidanceMessage.Offer -> LARGE_FONT_STAGE
+            largeFont -> LARGE_FONT
+            head is GuidanceTop.Break -> KEEP_TO_HEAD
+            else -> KEEP_IN_OFFER
         }
-
-        private const val HEAD_FIRST_LINE = 1
-        private const val BUTTONS_BESIDE = 2
-        private const val FACTS = 3
-        private const val BAND_COMPACT = 4
-        private const val BAND_GONE = 5
-        private const val LARGE_FONT_STEPS = BAND_GONE
-        private const val SMALL_FONT_COST = 2
-        private const val SMALL_FONT_WALK = 3
-        private const val SMALL_FONT_STEPS = 4
-
-        /** Up to 1.3, where the head cannot take "Bleib in …", the first step drops the cost line at once. */
-        fun firstStep(largeFont: Boolean, keepToHead: Boolean) = if (!largeFont && !keepToHead) SMALL_FONT_COST else 1
     }
 }

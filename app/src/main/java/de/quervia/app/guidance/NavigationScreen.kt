@@ -206,12 +206,12 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     // Read here, so that each step of settling composes the column again and the next step follows in the same frame.
     val larger = layout.largerHead
     val compact = layout.compactMessage
+    val compactHead = layout.compactHead
     val giveWay = layout.giveWay
     // What was given up belongs to the message: a new offer, or a message of another kind, starts whole.
     val messageKey = (message as? GuidanceMessage.Offer)?.offer?.key ?: message?.let { it::class }
-    val keepToHead = guidance.guide.head is GuidanceTop.Break
-    val largeFont = density.fontScale > LARGE_FONT
-    SideEffect { layout.settle(key, fit, messageKey, keepToHead, largeFont) }
+    val order = GiveWayOrder.of(density.fontScale > LARGE_FONT, guidance.guide.head, message)
+    SideEffect { layout.settle(key, fit, messageKey, order) }
     val inset = guidance.startInset()
     if (fit.pinned) {
         CourseOverColumn(guidance, inset)
@@ -226,9 +226,11 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         head = {
             if (fit.tight) {
                 val scroll = rememberScrollState()
-                Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) { StepHead(guidance, larger) }
+                Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) {
+                    StepHead(guidance, larger, compactHead)
+                }
             } else {
-                StepHead(guidance, larger)
+                StepHead(guidance, larger, compactHead)
             }
         },
         headLeast = if (fit.tight) headLeast else null,

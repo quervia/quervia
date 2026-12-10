@@ -26,7 +26,8 @@ import java.time.Instant
  * Where the rows below the head stand: [vertical] across, where in the vehicle the stops up to the one to get off at stand one
  * below the other in at most [stopsRoom] pixels and [stopsHeight] learns the height they take; the departure strip keeps its
  * second line where it fits whole in [detailRoom] pixels, and [detailHeight] learns the height it takes. [shortNotice]: a held
- * transfer's notice keeps its first sentence, so the delay in the row above it stays in view.
+ * transfer's notice keeps its first sentence, so the delay in the row above it stays in view. [shortDeparture]: waiting, the late
+ * departure leaves out "statt 10:24", which "5 Min. später" beside it says, so the row keeps to one line.
  */
 internal class StageRoom(
     val vertical: Boolean = false,
@@ -34,8 +35,11 @@ internal class StageRoom(
     val stopsHeight: (Int) -> Unit = {},
     val detailRoom: Int = Int.MAX_VALUE,
     val detailHeight: (Int) -> Unit = {},
-    val shortNotice: Boolean = false
-)
+    fontScale: Float = 1f
+) {
+    val shortNotice = vertical && fontScale >= LARGE_FONT
+    val shortDeparture = vertical && fontScale > LARGE_FONT
+}
 
 /**
  * The row below the head for the stage of a connection: on the way to a stop the departure strip of the ride there, at the stop
@@ -125,7 +129,7 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
     val gone = stage.leg == transit.goneRide()
     val delay = transit.times.getOrNull(stage.leg)?.departureDelay
     val planned = stage.departure.minusSeconds(delay ?: 0L)
-    val instead = delay?.let(::delayLabel)?.let { " statt ${clock(planned)}" }.orEmpty()
+    val instead = delay?.takeIf { !room.shortDeparture }?.let(::delayLabel)?.let { " statt ${clock(planned)}" }.orEmpty()
     DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
     stageHoldNotice(connection, transit, offered = null)?.let { HoldRow(it, room.shortNotice) }
 }

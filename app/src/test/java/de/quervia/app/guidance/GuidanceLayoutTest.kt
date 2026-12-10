@@ -182,7 +182,7 @@ class GuidanceLayoutTest {
     @Test fun whereTheHeadCannotTakeBleibInTheFirstDropLeavesOutTheCostAtOnce() {
         val layout = measured(message = 900)
         val fit = space.fit(layout, ride = false, hasMessage = true, offer = true)
-        repeat(4) { layout.settle("column", fit, offer = "offer", keepToHead = false) }
+        repeat(4) { layout.settle("column", fit, offer = "offer", order = GiveWayOrder.KEEP_IN_OFFER) }
         assertTrue(layout.compactMessage)
         assertEquals(2, layout.offerDropped)
         assertTrue(layout.giveWay.keepShown && !layout.giveWay.costShown && !layout.giveWay.bandCompact)
@@ -217,7 +217,7 @@ class GuidanceLayoutTest {
         fun delayFit() = space.fit(delay, ride = false, hasMessage = true)
         repeat(3) { delay.settle("column", delayFit()) }
         assertFalse("not before the column gave way for it", delayFit().tight)
-        repeat(OfferGiveWay.steps(false)) { delay.settle("column", delayFit()) }
+        repeat(GiveWayOrder.KEEP_TO_HEAD.steps) { delay.settle("column", delayFit()) }
         assertTrue(delayFit().tight)
         val fitting = measured(message = 200)
         repeat(5) { fitting.settle("column", space.fit(fitting, ride = false, hasMessage = true, offer = true)) }
@@ -227,7 +227,7 @@ class GuidanceLayoutTest {
     @Test fun aboveFontScale13TheColumnGivesWayForAnOfferInTheOrderTheDesignSet() {
         val layout = measured(message = 900)
         fun fit() = space.fit(layout, ride = false, hasMessage = true, offer = true)
-        fun settle() = layout.settle("column", fit(), offer = "offer", keepToHead = true, largeFont = true)
+        fun settle() = layout.settle("column", fit(), offer = "offer", order = GiveWayOrder.LARGE_FONT)
         repeat(3) { settle() }
         assertTrue("head upright and spacing tight first", layout.compactMessage && !layout.largerHead)
         assertEquals(OfferGiveWay.NONE, layout.giveWay)
@@ -252,7 +252,7 @@ class GuidanceLayoutTest {
             "column",
             space.fit(layout, ride = false, hasMessage = true, offer = true),
             offer = "offer",
-            largeFont = true
+            order = GiveWayOrder.LARGE_FONT
         )
         repeat(5) { settle() }
         assertTrue(layout.giveWay.buttonsBeside)
@@ -263,10 +263,38 @@ class GuidanceLayoutTest {
         assertFalse(layout.giveWay.bandCompact || layout.giveWay.bandGone)
     }
 
+    @Test fun aboveFontScale13AStagesHeadTightensThenTheBandGoesBeforeTheHeadsSecondLine() {
+        val layout = measured(message = 900)
+        fun settle() = layout.settle(
+            "column",
+            space.fit(layout, ride = false, hasMessage = true),
+            offer = "delay",
+            order = GiveWayOrder.LARGE_FONT_STAGE
+        )
+        repeat(2) { settle() }
+        assertFalse(layout.compactHead)
+        settle()
+        assertTrue("the head tightens first", layout.compactHead && !layout.compactMessage)
+        repeat(2) { settle() }
+        assertEquals(OfferGiveWay(bandCompact = true), layout.giveWay)
+        repeat(2) { settle() }
+        assertEquals(OfferGiveWay(bandCompact = true, bandGone = true), layout.giveWay)
+        repeat(2) { settle() }
+        assertTrue("the line that names the ride last", layout.giveWay.headFirstLineOnly)
+    }
+
+    @Test fun upToFontScale13TheHeadNeverTightens() {
+        val layout = measured(firstRow = 520)
+        repeat(5) { layout.settle("column", space.fit(layout, ride = false, hasMessage = false)) }
+        assertFalse(layout.compactHead)
+        repeat(2) { layout.settle("column", space.fit(layout, ride = false, hasMessage = false), order = GiveWayOrder.LARGE_FONT_STAGE) }
+        assertTrue(layout.compactHead)
+    }
+
     @Test fun upToFontScale13TheBandAndTheHeadsFirstLineAlwaysStay() {
         val layout = measured(message = 900)
         repeat(10) {
-            layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), offer = "offer", largeFont = false)
+            layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), offer = "offer")
         }
         assertEquals(OfferGiveWay(keepInHead = true, costDropped = true, walkMayGo = true, bandCompact = true), layout.giveWay)
         assertFalse(layout.giveWay.bandGone || layout.giveWay.headFirstLineOnly || layout.giveWay.buttonsBeside)
@@ -300,15 +328,15 @@ class GuidanceLayoutTest {
 
     @Test fun whatAnOfferShowsFollowsWhatTheColumnGaveUp() {
         assertTrue(OfferGiveWay.NONE.keepShown && OfferGiveWay.NONE.costShown)
-        val small = OfferGiveWay.at(1, largeFont = false, keepToHead = true)
+        val small = GiveWayOrder.KEEP_TO_HEAD.at(1)
         assertFalse("„Bleib in …“ moved into the head", small.keepShown)
         assertTrue(small.costShown)
-        val noHead = OfferGiveWay.at(2, largeFont = false, keepToHead = false)
+        val noHead = GiveWayOrder.KEEP_IN_OFFER.at(2)
         assertTrue("without a head to take it, „Bleib in …“ stays", noHead.keepShown)
         assertFalse(noHead.costShown)
-        val large = OfferGiveWay.at(3, largeFont = true, keepToHead = true)
+        val large = GiveWayOrder.LARGE_FONT.at(3)
         assertFalse(large.keepShown || large.costShown)
-        assertFalse("a new offer starts whole", OfferGiveWay.at(0, largeFont = true, keepToHead = true).headFirstLineOnly)
+        assertFalse("a new offer starts whole", GiveWayOrder.LARGE_FONT.at(0).headFirstLineOnly)
     }
 
     @Test fun nothingSettlesBeforeHeadAndFootAreMeasured() {

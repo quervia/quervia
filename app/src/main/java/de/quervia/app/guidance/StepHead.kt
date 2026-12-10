@@ -67,10 +67,11 @@ internal fun StatusBarSymbols(head: GuidanceTop, wide: Boolean) {
 
 /**
  * The step fixed at the top edge and under the status bar: ink by day, a muted grey at night so it does not glare; in a vehicle
- * the line's colour. Across it heads the column, one size [larger] while the column leaves the rows room for it.
+ * the line's colour. Across it heads the column, one size [larger] while the column leaves the rows room for it, and [compact]
+ * where at a large font it would not stand whole otherwise.
  */
 @Composable
-internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
+internal fun StepHead(guidance: GuidanceScreen, larger: Boolean, compact: Boolean = false) {
     val head = guidance.guide.head
     val tint = headTint(head)
     val wide = guidance.wide
@@ -92,22 +93,13 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
                 Modifier.then(if (wide) Modifier else Modifier.statusBarsPadding()).padding(
                     start = 16.dp + guidance.startInset(),
                     end = 16.dp,
-                    top = if (giveWay.headFirstLineOnly) 4.dp else 12.dp,
-                    bottom = 14.dp
+                    top = if (compact || giveWay.headFirstLineOnly) 4.dp else 12.dp,
+                    bottom = if (compact) 4.dp else 14.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
-                val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
-                // Across, a large line that would wrap takes a smaller step instead: two lines of it would cost the column a row.
-                // A break's words beside the pill may go down to the size of the line below, which they then replace.
-                val smaller = when {
-                    !wide -> emptyList()
-                    giveWay.headFirstLineOnly -> listOf(Quervia.type.headline, Quervia.type.headlineSmall, Quervia.type.time)
-                    else -> listOf(Quervia.type.headline, Quervia.type.headlineSmall)
-                }.map { it.copy(fontWeight = FontWeight.Bold) }
-                val styles = (if (larger) listOf(largerStyle, normal) else listOf(normal)) + smaller
-                Box(Modifier.onPlaced(lead::main)) { HeadMain(head, styles, sign = !giveWay.headFirstLineOnly) }
+                val styles = largeLineStyles(wide, larger, compact, alone = giveWay.headFirstLineOnly)
+                Box(Modifier.onPlaced(lead::main)) { HeadMain(head, styles, alone = giveWay.headFirstLineOnly) }
                 if (!giveWay.headFirstLineOnly) {
                     Box(Modifier.onPlaced(lead::line)) {
                         HeadLine(
@@ -139,18 +131,24 @@ private fun headGlyph(head: GuidanceTop): ImageVector? = when (head) {
     is GuidanceTop.Break -> null
 }
 
-/** The symbol and the large line of the head: the distance, the stage, or where the guidance stands. */
+/**
+ * The symbol and the large line of the head: the distance, the stage, or where the guidance stands. [alone], without the line
+ * below it, it carries the ride's pill, and a break leaves out its sign.
+ */
 @Composable
-private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, sign: Boolean) {
+private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         headGlyph(head)?.let { Icon(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
         when (head) {
-            is GuidanceTop.Stage -> FittingText(
-                head.large,
-                large,
-                Modifier.testTag("maneuverDistance")
-                    .then(head.spoken?.let { spoken -> Modifier.semantics { contentDescription = spoken } } ?: Modifier)
-            )
+            is GuidanceTop.Stage -> {
+                if (alone) head.ride?.let { HeadPill(it) }
+                FittingText(
+                    head.large,
+                    large,
+                    Modifier.testTag("maneuverDistance")
+                        .then(head.spoken?.let { spoken -> Modifier.semantics { contentDescription = spoken } } ?: Modifier)
+                )
+            }
             GuidanceTop.Waiting -> Text(
                 "Warte auf Standort …",
                 style = MaterialTheme.typography.headlineSmall,
@@ -164,7 +162,7 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, sign: Boolean) {
                 modifier = Modifier.testTag("maneuverText")
             )
             is GuidanceTop.Step -> FittingText(head.distance, large, Modifier.testTag("maneuverDistance"))
-            is GuidanceTop.Break -> BreakMain(head, large, sign)
+            is GuidanceTop.Break -> BreakMain(head, large, sign = !alone)
         }
     }
 }
@@ -267,7 +265,7 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                     stopsHeight = { layout.stops = it },
                     detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
                     detailHeight = { layout.detail = it },
-                    shortNotice = wide && LocalDensity.current.fontScale >= LARGE_FONT
+                    fontScale = LocalDensity.current.fontScale
                 ),
                 offered = guidance.navigation.offeredRide()
             )

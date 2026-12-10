@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
@@ -195,12 +197,13 @@ class GuidanceColumnTest {
         replan = TransitReplan(failure = "Keine andere Verbindung gefunden.")
     )
 
-    private fun plain(stage: TransitStage, now: java.time.Instant) = Navigation(
-        BicycleRoute(listOf(a, b), 2_000.0, 600.0),
-        "Slabystr.",
-        connection = connection,
-        transit = TransitProgress(stage, null, at(17, 49), null, emptyList(), now)
-    )
+    private fun plain(stage: TransitStage, now: java.time.Instant, times: List<LegTimes> = emptyList(), problem: TransitProblem? = null) =
+        Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(stage, null, at(17, 49), problem, times, now)
+        )
 
     private fun scrollRange(tag: String) = node(tag).config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
 
@@ -304,6 +307,49 @@ class GuidanceColumnTest {
                 at(16, 59)
             )
         )
+    }
+
+    private fun waiting(times: List<LegTimes> = emptyList(), problem: TransitProblem? = null) =
+        plain(TransitStage.Wait(1, tram12, at(17, 4)), at(16, 59), times, problem)
+
+    private fun assertWhole(tag: String, until: Float) {
+        val node = node(tag)
+        val top = node.positionInRoot.y
+        assertTrue("$tag $top+${node.size.height} not whole above $until (${sizes()})", top >= -1 && top + node.size.height <= until + 1)
+    }
+
+    /** At the stop the head names line, direction and platform whole above the departure, which keeps to one line. */
+    @Test fun waitingForALateTramTheHeadNamesItWholeAtTwiceTheFont() {
+        showAcross(waiting(walkingToALateTram().transit!!.times), 2.0f)
+        assertWhole("maneuverText", node("thenManeuver").boundsInRoot.top)
+        assertWhole("thenManeuver", node("guidanceFoot").boundsInRoot.top)
+        assertTrue("the head scrolls (${sizes()})", !headScrolls())
+        assertTrue("no band", shown("guidanceBand"))
+    }
+
+    /** With the delay's message the band goes before the line that names the ride, its direction and its platform. */
+    @Test fun withADelayTheHeadStillNamesTheRideAtTwiceTheFont() {
+        val legs = connection.legs
+        val late = legs.map { LegTimes(it.departure.plusSeconds(300), null, it.arrival.plusSeconds(300), 300) }
+        showAcross(waiting(late), 2.0f)
+        assertTrue("no delay (${sizes()})", shown("transitDelay"))
+        assertWhole("maneuverText", node("guidanceMessage").boundsInRoot.top)
+        assertEquals("the message scrolls (${sizes()})", 0f, scrollRange("guidanceMessage"))
+    }
+
+    /** Where the head keeps one line only, the ride's pill stands in it; the problem's words never break beside the button. */
+    @Test fun aForeseenProblemLeavesThePillInTheHeadAndItsWordsWholeAtTwiceTheFont() {
+        showAcross(waiting(problem = TransitProblem("Anschluss 18 nicht erreichbar.", certain = false, leg = 3)), 2.0f)
+        assertTrue("the second line still fits: nothing to check here (${sizes()})", !shown("maneuverText"))
+        val pill = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("maneuver")), useUnmergedTree = true)
+            .fetchSemanticsNodes().single().boundsInRoot
+        assertTrue("the pill $pill not whole in the head", pill.height > 0 && pill.bottom <= node("maneuver").boundsInRoot.bottom + 1)
+        val problem = textOf("transitProblem")
+        val text = problem.layoutInput.text
+        (1 until problem.lineCount).map(problem::getLineStart).forEach {
+            assertTrue("„$text“ broken inside a word at $it", text[it - 1] == ' ')
+        }
+        assertWhole("replanConnection", node("guidanceFoot").boundsInRoot.top)
     }
 
     @Test fun walkingToALateTramTheDepartureStandsWholeAtTwiceTheFont() =

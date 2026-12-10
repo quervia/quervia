@@ -641,6 +641,7 @@ class StartScreenTest {
         } finally {
             scenario.close()
         }
+        awaitSettledConfiguration()
         val again = ActivityScenario.launch(MainActivity::class.java)
         try {
             tapSymbol(again, "poi", cafe)

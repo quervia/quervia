@@ -35,18 +35,29 @@ class DataSourcesTest {
                 rentalAttribution = "Leihräder: nextbike, CC0 1.0",
                 carArea = "Deutschland",
                 mapDate = LocalDate.of(2026, 12, 1)
-            )
+            ).copy(heights = true)
         )
         assertEquals(
-            listOf("Karte, Suche und Routen", "Fahrpläne", "Leihräder", "Staus auf Autobahnen", "Ungefährer Ort beim Start"),
+            listOf(
+                "Karte, Suche und Routen",
+                "Fahrpläne",
+                "Leihräder",
+                "Höhen der Radrouten",
+                "Staus auf Autobahnen",
+                "Ungefährer Ort beim Start"
+            ),
             sources.map(DataSource::subject)
         )
         assertEquals("© OpenMapTiles © OpenStreetMap contributors · ODbL · Stand Di 01.12.2026", sources[0].credit)
         assertEquals("Fahrplandaten: DELFI e. V., CC BY 4.0", sources[1].credit)
         assertEquals("Leihräder: nextbike, CC0 1.0", sources[2].credit)
         assertEquals(
-            "Die Autobahn GmbH des Bundes, verortet mit der Location Code List der BASt (CC BY 4.0)",
+            "Terrain Tiles (AWS Open Data): EU-DEM, erstellt mit Copernicus-Daten der Europäischen Union; SRTM, U.S. Geological Survey",
             sources[3].credit
+        )
+        assertEquals(
+            "Die Autobahn GmbH des Bundes, verortet mit der Location Code List der BASt (CC BY 4.0)",
+            sources[4].credit
         )
     }
 

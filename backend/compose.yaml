@@ -143,6 +143,8 @@ services:
       context: .
       dockerfile: graphhopper.Dockerfile
     image: open-maps-graphhopper:11.1
+    # Graphs built with heights need their config, older ones the config without: GraphHopper refuses any other.
+    command: ["server", "/opt/${OPEN_MAPS_BICYCLE_CONFIG:-bicycle.yml}"]
     environment:
       JAVA_TOOL_OPTIONS: -Xmx6g -XX:-HeapDumpOnOutOfMemoryError
     volumes:

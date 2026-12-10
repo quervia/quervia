@@ -40,6 +40,10 @@ internal const val MAP_ATTRIBUTION = "© OpenMapTiles © OpenStreetMap contribut
 /** The source of the congestion on motorways and of where it lies; the location table's licence (CC BY 4.0) asks for both. */
 internal const val JAM_ATTRIBUTION = "Die Autobahn GmbH des Bundes, verortet mit der Location Code List der BASt (CC BY 4.0)"
 
+/** The sources of the terrain tiles in Germany ask for their names wherever the heights are used. */
+internal const val HEIGHTS_ATTRIBUTION =
+    "Terrain Tiles (AWS Open Data): EU-DEM, erstellt mit Copernicus-Daten der Europäischen Union; SRTM, U.S. Geological Survey"
+
 /** DB-IP's licence (CC BY 4.0) asks for its name wherever its data is used. */
 internal const val ROUGH_START_ATTRIBUTION = "IP Geolocation by DB-IP (db-ip.com), CC BY 4.0"
 

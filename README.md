@@ -75,7 +75,7 @@ The repository contains no map, timetable or search data. A backend downloads an
 OpenStreetMap (ODbL), OpenMapTiles tiles from OpenFreeMap, timetables of DELFI e.V. via gtfs.de (CC BY 4.0) with
 gtfs.de realtime (CC BY-SA 4.0); releases built from DELFI's own timetable take it from opendata-oepnv.de (CC BY 4.0) with
 DELFI realtime from the Mobilithek (CC BY-SA) and keep gtfs.de for DB long-distance trains; DB-IP Lite (CC BY 4.0) for a rough start position, bike sharing from nextbike and
-Call a Bike via MobiData BW, motorway jams of Die Autobahn GmbH and closures, roadworks and accidents of the traffic information centre NRW (VIZ.NRW) via the Mobilithek, placed with the BASt's TMC location list (CC BY 4.0). Who runs an instance has to credit them where their data is shown; the app and the website
+Call a Bike via MobiData BW, motorway jams of Die Autobahn GmbH and closures, roadworks and accidents of the traffic information centre NRW (VIZ.NRW) via the Mobilithek, placed with the BASt's TMC location list (CC BY 4.0), and heights for bicycle routes from the Terrain Tiles of the AWS open data registry (EU-DEM, Copernicus; SRTM, USGS). Who runs an instance has to credit them where their data is shown; the app and the website
 do. Details: [NOTICE](NOTICE).
 
 ## Contributing

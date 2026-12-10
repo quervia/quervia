@@ -26,6 +26,9 @@ instance has to credit them where their data is shown, as the app and the websit
   - Realtime: gtfs.de GTFS-RT, CC BY-SA 4.0: https://gtfs.de/de/realtime/
   - Releases built from DELFI's own timetable: DELFI e.V. timetable, CC BY 4.0: https://www.opendata-oepnv.de;
     DELFI-Realtime GTFS-RT, CC BY-SA: https://mobilithek.info/offers/858688352316981248
+  - Heights for bicycle routes: Terrain Tiles on the Registry of Open Data on AWS (https://registry.opendata.aws/terrain-tiles/);
+    in Germany "produced using Copernicus data and information funded by the European Union - EU-DEM layers" and SRTM
+    terrain data courtesy of the U.S. Geological Survey, Austria: © offene Daten Österreichs – Digitales Geländemodell (DGM)
   - Rough position at start: IP Geolocation by DB-IP (db-ip.com), "IP to City Lite", CC BY 4.0
   - Call a Bike via MobiData BW (NVBW), Datenlizenz Deutschland – Namensnennung 2.0: https://www.mobidata-bw.de
   - nextbike GBFS: https://gbfs.nextbike.net (nextbike GmbH)

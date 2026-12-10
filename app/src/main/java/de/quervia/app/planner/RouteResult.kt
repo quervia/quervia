@@ -10,6 +10,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Climb
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
 import de.quervia.app.guidance.routeArrival
@@ -24,9 +26,9 @@ import de.quervia.app.ui.SEP
 import java.time.ZonedDateTime
 
 /**
- * The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic. With a [room]
- * in pixels, as in the column where the button leaves the scrolling facts little height, the line with distance and arrival
- * stands whole under the duration or gives way whole instead of running under the button's edge. Warnings and notes below it
+ * The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic, by bicycle how
+ * far it climbs. With a [room] in pixels, as in the column where the button leaves the scrolling facts little height, these
+ * facts stand whole under the duration or give way whole instead of running under the button's edge. Warnings and notes below it
  * always stay: they are reached by scrolling.
  */
 @Composable
@@ -76,6 +78,15 @@ private fun RouteFacts(state: PlannerState, route: BicycleRoute, now: ZonedDateT
             }
         }
     }
+    // One text, so a large font wraps it instead of cutting the second half.
+    route.climb?.let {
+        Text(
+            climbLabel(it),
+            style = MaterialTheme.typography.bodyLarge,
+            color = Quervia.colors.muted,
+            modifier = Modifier.testTag("routeClimb")
+        )
+    }
 }
 
 internal data class Fact(val text: String, val tag: String)
@@ -106,6 +117,9 @@ private fun RouteWarnings(state: PlannerState, route: BicycleRoute, arrival: Zon
     // The line to the place says it instead, where it is shown.
     if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
 }
+
+/** How far a bicycle route climbs and descends, as „230 m bergauf, 180 m bergab“. */
+internal fun climbLabel(climb: Climb): String = "${climb.upMeters}${NBSP}m bergauf, ${climb.downMeters}${NBSP}m bergab"
 
 /** The height the facts may take in the scrolling panel, null where no room is known or the panel grows with them. */
 internal fun factsRoom(column: Boolean, panelHeight: Int, topPadding: Int): Int? =

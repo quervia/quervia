@@ -1,11 +1,14 @@
 """Building a release and the street graphs it uses."""
 
+import gzip
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
 import unittest
+import urllib.error
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
@@ -326,15 +329,25 @@ class MotisBuildTest(unittest.TestCase):
 
 class BicycleGraphTest(unittest.TestCase):
     def setUp(self):
-        self.saved = saved((store, "BICYCLE"), (store, "CAR"), (docker, "run"), (graphs, "street_graph"))
+        self.saved = saved(
+            (store, "BICYCLE"), (store, "CAR"), (store, "ELEVATION"), (docker, "run"), (graphs, "street_graph"), (graphs, "TILE_BYTES")
+        )
         store.BICYCLE, store.CAR = temporary.folder(self) / "bicycle", temporary.folder(self) / "car"
+        store.ELEVATION = temporary.folder(self) / "elevation"
         self.inputs = temporary.folder(self)
         (self.inputs / "bicycle.osm.pbf").write_bytes(pbf(1_794_787_200))
         (self.inputs / "car.osm.pbf").write_bytes(pbf(1_794_787_200))
         self.commands = []
+        # The height tiles as a stand-in server; the extract's bounds cover N50E005 to N51E007.
+        graphs.TILE_BYTES = 4096
+        self.downloaded = []
+        self.download = mock.patch.object(sources, "download", self.fetch_tile)
+        self.download.start()
+        self.addCleanup(self.download.stop)
 
-    def tearDown(self):
-        restore(self.saved)
+    def fetch_tile(self, url, target):
+        self.downloaded.append(url.removeprefix(graphs.HEIGHTS["url"]))
+        target.write_bytes(gzip.compress(b"\x01" * graphs.TILE_BYTES))
 
     def importer(self, command, **options):
         self.commands.append(command)
@@ -355,7 +368,48 @@ class BicycleGraphTest(unittest.TestCase):
         importer = self.commands[-1]
         self.assertEqual(["--network", "none"], importer[importer.index("--network") : importer.index("--network") + 2])
         self.assertIn(f"{folder}.partial/bicycle.osm.pbf:/source/bicycle.osm.pbf:ro", importer)
-        self.assertEqual(["import", "/opt/bicycle.yml"], importer[-2:])
+        self.assertEqual(["import", "/opt/bicycle-elevation.yml"], importer[-2:])
+
+    def test_the_bicycle_graph_reads_heights_downloaded_beforehand_and_kept_for_the_next_build(self):
+        docker.run = self.importer
+        with mock.patch.object(os, "chown"):
+            info = graphs.street_graph("bicycle", self.inputs)
+        tiles = [f"N{lat}/N{lat}E00{lon}.hgt.gz" for lat in (50, 51) for lon in (5, 6, 7)]
+        self.assertEqual(tiles, self.downloaded)
+        # Where GraphHopper's skadi provider looks for them, by the name of their download.
+        self.assertEqual({tile.split("/")[1] for tile in tiles}, {path.name for path in store.ELEVATION.iterdir()})
+        self.assertEqual((6, graphs.HEIGHTS["license"]), (info["elevation"]["tiles"], info["elevation"]["license"]))
+        importer = self.commands[-1]
+        self.assertIn(f"{store.ELEVATION}:/elevation", importer)
+        self.assertEqual(["import", "/opt/bicycle-elevation.yml"], importer[-2:])
+        self.downloaded.clear()
+        shutil.rmtree(store.BICYCLE)
+        with mock.patch.object(os, "chown"):
+            graphs.street_graph("bicycle", self.inputs)
+        self.assertEqual([], self.downloaded)
+
+    def test_heights_that_do_not_arrive_whole_stop_the_build_and_leave_no_tile_behind(self):
+        docker.run = self.importer
+
+        def refused(url, target):
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
+
+        def short(url, target):
+            target.write_bytes(gzip.compress(b"\x01" * 10))
+
+        def broken(url, target):
+            target.write_bytes(gzip.compress(b"\x01" * graphs.TILE_BYTES)[:-6])
+
+        for download, reason in ((refused, "403"), (short, "is not 4096 bytes"), (broken, "N50E005")):
+            with (
+                mock.patch.object(sources, "download", download),
+                mock.patch.object(os, "chown"),
+                self.assertRaisesRegex(pipeline.Rejected, reason),
+            ):
+                graphs.street_graph("bicycle", self.inputs)
+            self.assertEqual([], [path.name for path in store.ELEVATION.iterdir()])
+            self.assertEqual([], list(store.BICYCLE.iterdir()))
+            self.assertEqual([], [command for command in self.commands if command[:2] == ["docker", "run"]])
 
     def test_the_car_graph_is_built_with_landmarks_into_mapped_files_with_a_smaller_heap(self):
         docker.run = self.importer
@@ -366,7 +420,9 @@ class BicycleGraphTest(unittest.TestCase):
         self.assertFalse((folder / "car.osm.pbf").exists())
         self.assertEqual(info, store.graph_info("car", info["graph"]))
         self.assertEqual([], list(store.BICYCLE.iterdir()) if store.BICYCLE.exists() else [])
+        self.assertFalse(store.ELEVATION.exists())
         importer = self.commands[-1]
+        self.assertFalse(any(value.endswith(":/elevation") for value in importer))
         self.assertEqual(["--network", "none"], importer[importer.index("--network") : importer.index("--network") + 2])
         self.assertIn(f"{folder}.partial/car.osm.pbf:/source/car.osm.pbf:ro", importer)
         # With landmarks, so the gateway can plan around closures, and the release then serves it with the same config.

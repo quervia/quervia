@@ -281,6 +281,14 @@ class ActivationTest(unittest.TestCase):
         stack.activate("new")
         self.assertIn("OPEN_MAPS_CAR_CONFIG=car-landmarks.yml", store.ENV.read_text())
 
+    def test_a_bicycle_graph_with_heights_is_served_with_their_config_and_an_older_one_without(self):
+        self.assertEqual("bicycle.yml", stack.compose_environment("new", 1)["OPEN_MAPS_BICYCLE_CONFIG"])
+        bicycle = {**store.manifest("new")["bicycle"], "elevation": {"tiles": 99}}
+        store.save_manifest("new", {**store.manifest("new"), "bicycle": bicycle})
+        self.assertEqual("bicycle-elevation.yml", stack.compose_environment("new", 1)["OPEN_MAPS_BICYCLE_CONFIG"])
+        stack.activate("new")
+        self.assertIn("OPEN_MAPS_BICYCLE_CONFIG=bicycle-elevation.yml", store.ENV.read_text())
+
     def test_a_release_with_a_car_graph_runs_the_car_service_and_a_rollback_stops_it(self):
         car = {"graph": "c1", "area": "Deutschland", "bounds": [5.8, 47.2, 15.1, 55.1]}
         store.save_manifest("new", {**store.manifest("new"), "car": car})

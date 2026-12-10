@@ -86,10 +86,14 @@ internal fun TransitProgress.head(
     TransitStage.Arrived -> GuidanceHead("Ziel erreicht", destination.orEmpty())
 }
 
-/** On the last stretch the stop or the destination itself is named; null while walking turn by turn. */
+/**
+ * On the last stretch, or off the planned way, the stop or the destination itself is named, off the way with the distance in a
+ * straight line; null while walking turn by turn.
+ */
 private fun TransitStage.Walk.head(walk: NavigationProgress?): GuidanceHead? {
-    if (walk != null && !walk.arrived && walk.next.turn != Turn.ARRIVE) return null
-    val large = walk?.takeIf { !it.arrived }?.let { distanceLabel(it.metersToNext) } ?: when {
+    val turning = walk?.takeIf { !it.arrived }
+    if (away == null && turning != null && turning.next.turn != Turn.ARRIVE) return null
+    val large = metersShown?.let(::distanceLabel) ?: when {
         rental != null -> "Mit dem Leihrad"
         cycling -> "Mit dem Rad"
         else -> "Zu Fuß"

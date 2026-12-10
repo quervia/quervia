@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.BuildConfig
 import de.quervia.app.data.DataStatus
 import de.quervia.app.guidance.NBSP
+import de.quervia.app.map.HEIGHTS_ATTRIBUTION
 import de.quervia.app.map.JAM_ATTRIBUTION
 import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
@@ -50,6 +51,7 @@ internal fun dataSources(status: DataStatus?): List<DataSource> = buildList {
     )
     status?.transitAttribution?.let { add(DataSource("Fahrpläne", it)) }
     status?.rentalAttribution?.takeIf { status.rental }?.let { add(DataSource("Leihräder", it)) }
+    if (status?.heights == true) add(DataSource("Höhen der Radrouten", HEIGHTS_ATTRIBUTION))
     if (status?.carArea != null) add(DataSource("Staus auf Autobahnen", JAM_ATTRIBUTION))
     add(DataSource("Ungefährer Ort beim Start", ROUGH_START_ATTRIBUTION))
 }

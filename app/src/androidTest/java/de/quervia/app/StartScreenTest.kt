@@ -62,6 +62,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -703,28 +704,40 @@ class StartScreenTest {
         compose.waitForStillCamera(scenario, map.get())
         val symbol = AtomicReference<android.graphics.PointF>()
         // The map's own start flight can still carry the camera away after a stall, so the zoom is applied again until the symbol
-        // stands drawn: a zoom that arrived too early is not a symbol that cannot be found.
-        compose.waitUntil(15_000) {
-            scenario.onActivity { activity ->
-                val camera = map.get()
-                val view = findMapView(activity.window.decorView)!!
-                val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-                val closer = TAP_ZOOM - camera.cameraPosition.zoom
-                if (closer > 0) {
-                    camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
-                } else if (camera.queryRenderedFeatures(at, layer).isNotEmpty() && at.x in 0f..view.width.toFloat()) {
-                    symbol.set(at)
+        // stands drawn, and the symbol must still stand there once the camera rests: a late flight moves it from under the finger.
+        for (attempt in 1..3) {
+            symbol.set(null)
+            compose.waitUntil(15_000) {
+                scenario.onActivity { activity ->
+                    val camera = map.get()
+                    val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+                    val closer = TAP_ZOOM - camera.cameraPosition.zoom
+                    if (closer > 0) {
+                        camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
+                    } else {
+                        symbol.set(drawnSymbolAt(activity, camera, layer, point))
+                    }
                 }
+                symbol.get() != null
             }
-            symbol.get() != null
+            compose.waitForStillCamera(scenario, map.get())
+            scenario.onActivity { activity -> symbol.set(drawnSymbolAt(activity, map.get(), layer, point)) }
+            if (symbol.get() != null) break
         }
-        compose.waitForStillCamera(scenario, map.get())
-        scenario.onActivity { symbol.set(map.get().projection.toScreenLocation(LatLng(point.latitude, point.longitude))) }
+        assertNotNull("Symbol $layer nicht gezeichnet bei Zoom ${map.get().cameraPosition.zoom}", symbol.get())
         compose.onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }
     }
 }
 
 private const val RELOAD_IN_TEST = 400L
+
+/** Where [layer] draws its symbol for [point] on screen, or null while none stands there inside the map. */
+private fun drawnSymbolAt(activity: MainActivity, map: MapLibreMap, layer: String, point: MapPoint): android.graphics.PointF? {
+    val view = findMapView(activity.window.decorView)!!
+    val at = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+    val inside = at.x in 0f..view.width.toFloat() && at.y in 0f..view.height.toFloat()
+    return at.takeIf { inside && map.queryRenderedFeatures(it, layer).isNotEmpty() }
+}
 
 // Below zoom 16, where the stops beyond walking distance turn from dots into H.
 private const val TAP_ZOOM = 15.5

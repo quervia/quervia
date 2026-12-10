@@ -860,10 +860,11 @@ class TransitGuidanceFlowTest {
                     it.assertTextContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
                 }
             }
-            // The boarding stop lies in view: no chip at the map's edge, once the camera has come to the rider.
+            // The boarding stop lies in view: no chip at the map's edge once the camera has come to the rider and rests there.
             runCatching {
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag("offerChip", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
             }
+            compose.waitForStillCamera(scenario, compose.loadedMap(scenario))
             compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
             assertEquals(
                 "Pillen auf der Karte",

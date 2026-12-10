@@ -82,6 +82,12 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
      */
     val offerDropped get() = if (compactMessage) offerDrops else 0
 
+    /**
+     * Whether head and message have given up all they can in this column: the head its larger size, the message its spacing
+     * and, an [offer], its lines.
+     */
+    fun messageSettled(offer: Boolean) = !largerHead && compactMessage && (!offer || offerDrops >= OFFER_DROPS)
+
     /** Across, the head is a size larger, unless in this column (its height and the font size) that leaves the rows too little room. */
     val largerHead get() = column == null || uprightHeadFor != column
 
@@ -127,6 +133,10 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
         // The message's height stays measured after it leaves; only a message shown counts.
         val shownMessage = if (messageShown) minOf(layout.message, (total - layout.head - layout.foot).coerceAtLeast(0)) else 0
         val room = total - layout.head - layout.foot - shownMessage
+        val messageCut = layout.head + layout.foot + layout.message > total
+        // Where not even the first row fits between head and foot, e.g. at twice the font size, or a message stands cut short
+        // with the head at its smaller size and all the message can give up given up, the head scrolls with the rows above the
+        // message rather than the band or the message giving way.
         return ColumnFit(
             messageShown = messageShown,
             offerShown = offer && messageShown,
@@ -135,11 +145,17 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
             // The open course needs its top whole and room below it for where the rider is and what comes next. Where the rows
             // leave less, it takes the head's place as well, its top fixed and its course scrolling.
             pinned = layout.timelineOpen && room < layout.sheetTop + course,
-            // Without a message, where not even the first row fits between head and foot, e.g. at twice the font size, the head
-            // scrolls with the rows rather than the band giving way.
-            tight = !hasMessage && !layout.timelineOpen && room < maxOf(firstRow, least.toInt()),
+            tight = !layout.timelineOpen &&
+                if (messageShown) {
+                    messageCut &&
+                        layout.messageSettled(
+                            offer
+                        )
+                } else {
+                    room < maxOf(firstRow, least.toInt())
+                },
             short = room < least * 2,
-            messageCut = layout.head + layout.foot + layout.message > total
+            messageCut = messageCut
         )
     }
 }
@@ -147,8 +163,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
 /**
  * How the column shares its height: whether the message (an offer: [offerShown]) stands below the rows, whether the rows give
  * way to it, and the [room] left to them. [pinned]: the open course's top with where the rider is and the step after it does not
- * fit below the head, so the course takes the whole column above the foot. [tight]: not even the first row fits, so the head
- * scrolls with the rows.
+ * fit below the head, so the course takes the whole column above the foot. [tight]: not even the first row fits, or the message
+ * stands cut short however settled, so the head scrolls with the rows above the message.
  * [short]: less than about two rows, so the head first gives up its larger size. [messageCut]: the message is cut short.
  */
 internal data class ColumnFit(

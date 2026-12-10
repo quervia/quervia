@@ -212,23 +212,10 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         CourseOverColumn(guidance, inset)
         return
     }
-    // Where not even the first row fits, e.g. at twice the font size, the head scrolls with the rows; the foot with the band,
-    // arrival and "Beenden" always stays.
-    if (fit.tight) {
-        Column(Modifier.fillMaxSize()) {
-            val scroll = rememberScrollState()
-            Column(
-                Modifier.weight(1f).moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).testTag("guidanceRows")
-            ) {
-                StepHead(guidance, larger)
-                ColumnRows(guidance, fit, Modifier.padding(start = inset))
-            }
-            FootBar(guidance)
-        }
-        return
-    }
+    // Where not even the first row fits, e.g. at twice the font size, or the message stands cut short however settled, the head
+    // scrolls with the rows above the message; the message, the band, arrival and "Beenden" always stay.
     GuidanceStack(
-        head = { StepHead(guidance, larger) },
+        head = { if (!fit.tight) StepHead(guidance, larger) },
         // Between head and message the rows scroll, e.g. with the stops in the vehicle; the course opens in the same place.
         rows = {
             if (layout.timelineOpen) {
@@ -236,10 +223,10 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
             } else {
                 val scroll = rememberScrollState()
                 Column(
-                    Modifier.fillMaxWidth().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset)
-                        .testTag("guidanceRows")
+                    Modifier.fillMaxWidth().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).testTag("guidanceRows")
                 ) {
-                    if (!fit.rowsGiveWay) ColumnRows(guidance, fit, Modifier)
+                    if (fit.tight) StepHead(guidance, larger)
+                    if (!fit.rowsGiveWay) ColumnRows(guidance, fit, Modifier.padding(start = inset))
                 }
             }
         },
@@ -340,8 +327,8 @@ private fun CenterOnRider(guidance: GuidanceScreen, modifier: Modifier) {
 
 /**
  * The column of the guidance across: [head] at the top, [foot] at the bottom at its whole height, [message] at its whole height
- * above the foot's room, and [rows] in what is left between head and message, the message standing right below them. Head and
- * foot are measured first, then the message, so neither the message nor the rows ever push the foot off the screen.
+ * above the foot's room, and [rows] in what is left between head and message, the message standing right below them. The foot
+ * is measured first, then head and message, so nothing above ever pushes the foot off the screen or squeezes it.
  */
 @Composable
 private fun GuidanceStack(
@@ -357,10 +344,10 @@ private fun GuidanceStack(
         val width = constraints.maxWidth
         val total = constraints.maxHeight
         fun upTo(height: Int) = Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = height.coerceAtLeast(0))
-        val top = parts[0].map { it.measure(upTo(total)) }
-        var used = top.sumOf { it.height }
-        val bottom = parts[3].map { it.measure(upTo(total - used)) }
-        used += bottom.sumOf { it.height }
+        val bottom = parts[3].map { it.measure(upTo(total)) }
+        var used = bottom.sumOf { it.height }
+        val top = parts[0].map { it.measure(upTo(total - used)) }
+        used += top.sumOf { it.height }
         val fixed = parts[2].map { it.measure(upTo(total - used)) }
         used += fixed.sumOf { it.height }
         val between = parts[1].map { it.measure(upTo(total - used)) }

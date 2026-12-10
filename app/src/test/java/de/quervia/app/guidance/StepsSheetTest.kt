@@ -25,4 +25,9 @@ class StepsSheetTest {
         assertEquals(330, rowAlignedScroll(top = 520, bottom = 620, viewport = 300, max = 330, tops = tops))
         assertEquals(300, rowAlignedScroll(top = 520, bottom = 620, viewport = 300, max = 300, tops = tops))
     }
+
+    @Test fun aViewportTooLowForMarkerAndNextRowKeepsTheMarkerWholeAtItsTop() {
+        // 400 + 80 + 231 below needs 711 - 268 = 443 scrolled, past the marker's top: the marker's top is the top instead.
+        assertEquals(400, rowAlignedScroll(top = 400, bottom = 711, viewport = 268, max = 600, tops = tops))
+    }
 }

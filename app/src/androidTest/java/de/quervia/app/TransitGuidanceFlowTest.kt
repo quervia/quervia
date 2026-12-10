@@ -8,6 +8,7 @@ import android.os.ParcelFileDescriptor
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -456,12 +457,25 @@ class TransitGuidanceFlowTest {
             compose.waitUntil(5_000) {
                 application.navigation.state.value?.connection?.rides?.map { it.line } == listOf("12", "18")
             }
-            compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals("Bleib in der 12 bis Zoo/Flora.")
+            assertKeepSays("Bleib in der 12 bis Zoo/Flora.")
             assertTakes("18")
             compose.onAllNodes(hasTestTag("takeOffer") and hasText("12", substring = true)).assertCountEquals(0)
             assertTrue(said.joinToString { it.text }, said.any { "Bleib in der 12 bis Zoo/Flora, dann Linie 18 in" in it.text })
         } finally {
             scenario.close()
+        }
+    }
+
+    /**
+     * The offer says what stays as planned: below its departure or, across where the offer has no room for that line in a break,
+     * in the second line of the head.
+     */
+    private fun assertKeepSays(text: String) {
+        if (compose.onAllNodesWithTag("offerKeep").fetchSemanticsNodes().isNotEmpty()) {
+            compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals(text)
+        } else {
+            assertTrue("„$text“ fehlt im Angebot und quer im Kopf", across())
+            compose.onNodeWithTag("maneuverText").assertTextEquals(text)
         }
     }
 
@@ -612,8 +626,31 @@ class TransitGuidanceFlowTest {
         val node = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()[index]
         val top = node.positionInRoot.y
         val bottom = top + node.size.height
-        val (from, to) = rowsArea()
+        // What the message below the rows says shows in the message, not in the rows above it.
+        val (from, to) = messageArea(node) ?: rowsArea()
         return "$tag[$index] $top..$bottom, zu sehen $from..$to".takeIf { top < from - 1 || bottom > to + 1 }
+    }
+
+    /** Across, where [node] lies in the message below the rows: the part of the screen the message shows, down to the foot. */
+    private fun messageArea(node: SemanticsNode): Pair<Float, Float>? {
+        var parent = node.parent
+        while (parent != null && parent.config.getOrNull(SemanticsProperties.TestTag) != "guidanceMessage") parent = parent.parent
+        val message = parent?.boundsInRoot ?: return null
+        val foot = compose.onAllNodesWithTag("guidanceBand").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top ?: message.bottom
+        return message.top to minOf(message.bottom, foot)
+    }
+
+    /** The parts of the column across and what the message holds, in pixels, for a failure to say how the height was shared. */
+    private fun columnSizes(): String {
+        fun bounds(tag: String) = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.let {
+            "$tag ${it.positionInRoot.y.toInt()}+${it.size.height}"
+        } ?: "$tag –"
+        val shown = listOf("offerWhere", "offerCost", "offerKeep", "offerLeaveBy", "dismissReplan")
+            .filter { compose.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty() }
+        val scroll = compose.onAllNodesWithTag("guidanceMessage").fetchSemanticsNodes().firstOrNull()
+            ?.config?.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue()
+        return listOf("guidanceColumn", "maneuver", "guidanceRows", "guidanceMessage", "guidanceFoot", "guidanceBand")
+            .joinToString { bounds(it) } + ", Meldung scrollt um $scroll, Zeilen $shown"
     }
 
     /** Fails where [tag] does not lie whole between the top of the column, below the status bar, and the bottom of the window. */
@@ -1003,21 +1040,28 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("fällt aus")
-            val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
-            departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
-            val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
-            assertTrue("Noch Minuten bis zur Abfahrt: $texts", texts.none { "Min." in it.text })
-            assertTrue(
-                "Abfahrt nicht durchgestrichen: $texts",
-                texts.any { text ->
-                    text.spanStyles.any { it.item.textDecoration == TextDecoration.LineThrough && it.start == 0 && it.end == text.length }
-                }
-            )
-            departure.assert(
-                SemanticsMatcher("TalkBack hört „fällt aus“") { node ->
-                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") }
-                }
-            )
+            // Across at a large font the departure row gives way to the message, the band and the foot, which always stay.
+            if (!across() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
+                val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
+                departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
+                val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
+                assertTrue("Noch Minuten bis zur Abfahrt: $texts", texts.none { "Min." in it.text })
+                assertTrue(
+                    "Abfahrt nicht durchgestrichen: $texts",
+                    texts.any { text ->
+                        text.spanStyles.any {
+                            it.item.textDecoration == TextDecoration.LineThrough && it.start == 0 && it.end == text.length
+                        }
+                    }
+                )
+                departure.assert(
+                    SemanticsMatcher("TalkBack hört „fällt aus“") { node ->
+                        node.config.getOrNull(
+                            SemanticsProperties.ContentDescription
+                        ).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") }
+                    }
+                )
+            }
             compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertDoesNotExist()
             // The band above the controls stands in every state, across as upright.
             val bands = compose.onAllNodes(hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")))
@@ -1144,7 +1188,7 @@ class TransitGuidanceFlowTest {
         compose.turnTo(scenario, across = true)
         fixes.trySend(LocationOutcome.Fix(home, 8f, false))
         if (offered) {
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("offerCost").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("offerDeparture").fetchSemanticsNodes().isNotEmpty() }
         } else {
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
         }
@@ -1153,8 +1197,10 @@ class TransitGuidanceFlowTest {
         val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
         val foot = compose.onNodeWithTag("navigationArrival").fetchSemanticsNode().boundsInRoot.top
         // Head, the message with both buttons, arrival and "Beenden": all whole in view at once, without scrolling.
+        // "an … · … später" may give way where the offer has no room for it, as the foot says it too; the rest stands.
         val whole = if (offered) {
-            listOf("offerLabel", "offerDeparture", "offerWhere", "offerCost", "takeOffer", "otherOffers")
+            listOf("offerLabel", "offerDeparture", "offerWhere", "takeOffer", "otherOffers") +
+                listOf("offerCost").filter { compose.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty() }
         } else {
             listOf("replanFailure", "replanConnection", "strandedStop")
         }
@@ -1178,7 +1224,7 @@ class TransitGuidanceFlowTest {
         // The message itself does not scroll here: it is whole, not cut at its own edge.
         val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode()
         assertTrue(
-            "$scale: Meldung scrollt",
+            "$scale: Meldung scrollt (${columnSizes()})",
             SemanticsActions.ScrollBy !in message.config ||
                 message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f
         )
@@ -1792,7 +1838,7 @@ class TransitGuidanceFlowTest {
         // The message is whole: it does not scroll, and what it says lies within it.
         val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode()
         assertTrue(
-            "$what: Meldung scrollt",
+            "$what: Meldung scrollt (${columnSizes()})",
             SemanticsActions.ScrollBy !in message.config ||
                 message.config[SemanticsProperties.VerticalScrollAxisRange].maxValue() == 0f
         )

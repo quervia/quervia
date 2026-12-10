@@ -33,7 +33,16 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, dr
     when (shown) {
         is GuidanceMessage.Replan -> ReplanPanel(shown, actions.replan, actions.dismissReplan, actions.searchAgain, compact = compact)
         is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = actions.replan)
-        is GuidanceMessage.Offer -> OfferPanel(shown.offer, layout.othersOpen(shown.offer), adopt, actions.dismissReplan, compact, dropped)
+        is GuidanceMessage.Offer -> OfferPanel(
+            shown.offer,
+            layout.othersOpen(shown.offer),
+            adopt,
+            actions.dismissReplan,
+            compact,
+            dropped,
+            // Only the head of a break has a second line that can say "Bleib in …" instead.
+            keepToHead = guidance.guide.head is GuidanceTop.Break
+        )
         is GuidanceMessage.Stranded -> StrandedPanel(shown.failure)
         null -> Unit
     }

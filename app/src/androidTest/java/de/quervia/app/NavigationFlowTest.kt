@@ -823,8 +823,9 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
     // What the panel shows without scrolling, down to where it ends above "Begleiten".
     val panel = onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
     val text = androidx.compose.ui.semantics.SemanticsProperties.Text
+    // A step that does not fit stays composed but is not placed: only what is placed is shown.
     val texts = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and SemanticsMatcher.keyIsDefined(text), useUnmergedTree = true)
-        .fetchSemanticsNodes()
+        .fetchSemanticsNodes().filter { it.placedAll() }
     texts.forEach { node ->
         val top = node.positionInRoot.y
         val bottom = top + node.size.height
@@ -833,13 +834,26 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
             top >= panel.top - 1 && bottom <= panel.bottom + 1
         )
     }
+    // Shown, then with the label and at least the first step; else nothing of it at all.
     if (texts.isNotEmpty()) {
         onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
         onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
-        val second = hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")
-        if (onAllNodes(second).fetchSemanticsNodes().isNotEmpty()) onNode(second).assertTextContains("Venloer Straße", substring = true)
+        val second = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).fetchSemanticsNodes()
+        second.filter { it.placedAll() }.forEach { node ->
+            assertTrue(node.config[text].joinToString(), node.config[text].joinToString().contains("Venloer Straße"))
+        }
     }
     turnTo(scenario, across = false)
+}
+
+/** Whether this node and every node above it is placed, so that it is drawn where it lies. */
+private fun androidx.compose.ui.semantics.SemanticsNode.placedAll(): Boolean {
+    var node: androidx.compose.ui.semantics.SemanticsNode? = this
+    while (node != null) {
+        if (!node.layoutInfo.isPlaced) return false
+        node = node.parent
+    }
+    return true
 }
 
 /** Turns the activity across or upright and waits for the recreated map. */

@@ -668,7 +668,7 @@ class TransitGuidanceFlowTest {
     }
 
     /** Fails where [tag] does not lie whole between the top of the column, below the status bar, and the bottom of the window. */
-    private fun assertWholeOnScreen(tag: String) {
+    private fun assertWholeOnScreen(tag: String, what: String = "") {
         val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
         val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
         // A head that scrolls by nothing stands whole, though in a scroll container.
@@ -679,7 +679,8 @@ class TransitGuidanceFlowTest {
         }
         val top = node.positionInRoot.y
         assertTrue(
-            "$tag bei $top..${top + node.size.height} nicht ganz in der Spalte $column (Kopf scrollt: ${bar != null})",
+            "$what$tag bei $top..${top + node.size.height} nicht ganz in der Spalte $column " +
+                "(Kopf scrollt: ${bar != null}; ${columnSizes()})",
             bar == null && top >= column.top - 1 && top + node.size.height <= column.bottom + 1
         )
     }
@@ -1228,7 +1229,7 @@ class TransitGuidanceFlowTest {
             )
         }
         if (offered) cutShort("offerCountdown")?.let { fail("$scale: Abfahrt gekürzt: $it") }
-        assertWholeOnScreen("maneuverDistance")
+        assertWholeOnScreen("maneuverDistance", "$scale, ${if (offered) "Angebot" else "keine Verbindung"}: ")
         listOf("navigationArrival", "stopNavigation").forEach { tag ->
             val node = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
             assertTrue(

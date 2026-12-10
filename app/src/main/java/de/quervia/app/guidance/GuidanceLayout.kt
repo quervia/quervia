@@ -41,6 +41,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** The step at the top; with [foot] the camera keeps the rider in the map between them. */
     var head by mutableIntStateOf(0)
 
+    /** Where the head's first line of words ends, from its top: across, a head that scrolls keeps this much in view. */
+    var headLead by mutableIntStateOf(0)
+
     /** The bar at the bottom with arrival and controls. */
     var foot by mutableIntStateOf(0)
 

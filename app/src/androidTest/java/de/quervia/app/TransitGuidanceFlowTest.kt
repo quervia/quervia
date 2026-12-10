@@ -1284,10 +1284,8 @@ class TransitGuidanceFlowTest {
             assertEquals(null, application.navigation.state.value)
             // The planning is open with its ways to choose from, for the same destination, from the position now.
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeSwitch").fetchSemanticsNodes().isNotEmpty() }
-            // The destination stands at the top: in the route's header, or in its field while the search from here still runs.
-            val top = hasTestTag("routeTitle") or hasTestTag("destinationField")
-            compose.waitUntil(10_000) { compose.onAllNodes(top).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNode(top).assertTextContains("Köln Zoo", substring = true).assertIsDisplayed()
+            // The header names the destination; its title sits inside the clickable header, which merges it.
+            compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Köln Zoo", substring = true).assertIsDisplayed()
             // Bike and car stand at the thumb beside the transit field, each a way on of its own.
             compose.onNodeWithTag("modeSwitch").assertIsDisplayed()
             compose.onNodeWithTag("modeBicycle").assertIsDisplayed()

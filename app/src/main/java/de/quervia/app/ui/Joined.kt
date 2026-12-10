@@ -1,26 +1,44 @@
 package de.quervia.app.ui
 
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.semantics.getTextLayoutResult
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.constrain
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 /**
  * The joint between the parts of a row of facts („Köln Neumarkt · Gleis 2 · 10:27“). Texts are composed with it and shown with
@@ -86,8 +104,9 @@ private fun splitAt(text: AnnotatedString, at: Regex): List<Pair<AnnotatedString
 
 /**
  * A text whose parts are joined by „·“ ([SEP]), laid out by [breakJoined] for the width it gets: heads, cards and the timeline
- * show their rows of facts through it, so no screen sets the dot at a line's edge. Until the first layout knows the width it
- * shows [text] as it is. Its semantic text stays [text], with every dot.
+ * show their rows of facts through it, so no screen sets the dot at a line's edge. The breaks are chosen in the measure pass, so
+ * no frame shows the text unbroken and a parent reading its size gets the broken height. Its semantic text stays [text], with
+ * every dot; its layout result is the one drawn. [spare] is a last part joined on only where it takes no line of its own.
  */
 @Composable
 internal fun JoinedText(
@@ -100,32 +119,98 @@ internal fun JoinedText(
     textDecoration: TextDecoration? = null,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    spare: AnnotatedString? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {}
 ) {
     val measurer = rememberTextMeasurer()
-    var room by remember { mutableIntStateOf(Constraints.Infinity) }
-    val laid = style.merge(fontWeight = fontWeight, textDecoration = textDecoration)
-    val shown = remember(text, laid, room, measurer) {
-        if (room == Constraints.Infinity) {
-            text
-        } else {
-            breakJoined(text) { measurer.measure(it, laid, constraints = Constraints(maxWidth = room)).lineCount == 1 }
+    val ink = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
+    val laid = style.merge(
+        color = ink,
+        fontWeight = fontWeight,
+        textDecoration = textDecoration,
+        textAlign = textAlign ?: TextAlign.Unspecified
+    )
+    val latestLayout = rememberUpdatedState(onTextLayout)
+    val shown = remember { mutableStateOf<TextLayoutResult?>(null) }
+    val withSpare = remember { mutableStateOf(false) }
+    val policy = remember(text, spare, laid, maxLines, overflow, measurer) {
+        val measure: MeasureText = { part, lines, within, density, direction ->
+            measurer.measure(part, laid, overflow, maxLines = lines, constraints = within, layoutDirection = direction, density = density)
+        }
+        JoinedMeasure(text, spare, maxLines, measure) {
+            shown.value = it
+            withSpare.value = spare != null && it.layoutInput.text.text.endsWith(spare.text)
+            latestLayout.value(it)
         }
     }
-    Text(
-        shown,
-        // Applied after the text's own semantics: tests and screen readers get the parts as composed, whatever the width.
-        modifier = if (shown == text) modifier else modifier.semantics { this.text = text },
-        style = laid,
-        color = color,
-        textAlign = textAlign,
-        maxLines = maxLines,
-        overflow = overflow,
-        onTextLayout = {
-            room = it.layoutInput.constraints.maxWidth
-            onTextLayout(it)
-        }
+    Layout(
+        modifier = modifier
+            .semantics {
+                this.text = if (withSpare.value && spare != null) text + AnnotatedString(SEP) + spare else text
+                getTextLayoutResult { results ->
+                    shown.value?.let { results += it } != null
+                }
+            }.drawBehind {
+                val layout = shown.value ?: return@drawBehind
+                if (layout.hasVisualOverflow && overflow != TextOverflow.Visible) {
+                    clipRect { drawText(layout) }
+                } else {
+                    drawText(layout)
+                }
+            },
+        measurePolicy = policy
     )
+}
+
+/** Lays out a text with the given line limit and constraints. */
+private typealias MeasureText = (AnnotatedString, Int, Constraints, Density, LayoutDirection) -> TextLayoutResult
+
+/** Measures [text] broken at its joints for the width given; keeps the layout for drawing and semantics. */
+private class JoinedMeasure(
+    private val text: AnnotatedString,
+    private val spare: AnnotatedString?,
+    private val maxLines: Int,
+    private val measureText: MeasureText,
+    private val laidOut: (TextLayoutResult) -> Unit
+) : MeasurePolicy {
+    private fun Density.layout(
+        width: Int,
+        direction: LayoutDirection,
+        final: Constraints = Constraints(maxWidth = width)
+    ): TextLayoutResult {
+        fun measure(it: AnnotatedString, lines: Int = maxLines, within: Constraints = Constraints(maxWidth = width)) =
+            measureText(it, lines, within, this, direction)
+        fun broken(it: AnnotatedString) =
+            if (width == Constraints.Infinity) it else breakJoined(it) { line -> measure(line, Int.MAX_VALUE).lineCount == 1 }
+        val alone = broken(text)
+        val shown = spare?.let { broken(text + AnnotatedString(SEP) + it) }
+            ?.takeIf { measure(it, Int.MAX_VALUE).lineCount <= measure(alone, Int.MAX_VALUE).lineCount }
+        return measure(shown ?: alone, within = final)
+    }
+
+    override fun MeasureScope.measure(measurables: List<Measurable>, constraints: Constraints): MeasureResult {
+        val result = layout(constraints.maxWidth, layoutDirection, constraints)
+        laidOut(result)
+        val size = constraints.constrain(result.size)
+        return layout(
+            size.width,
+            size.height,
+            mapOf(FirstBaseline to result.firstBaseline.roundToInt(), LastBaseline to result.lastBaseline.roundToInt())
+        ) {
+        }
+    }
+
+    override fun IntrinsicMeasureScope.maxIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        ceil(layout(Constraints.Infinity, layoutDirection).multiParagraph.intrinsics.maxIntrinsicWidth).toInt()
+
+    override fun IntrinsicMeasureScope.minIntrinsicWidth(measurables: List<IntrinsicMeasurable>, height: Int): Int =
+        ceil(layout(Constraints.Infinity, layoutDirection).multiParagraph.intrinsics.minIntrinsicWidth).toInt()
+
+    override fun IntrinsicMeasureScope.minIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        layout(width, layoutDirection).size.height
+
+    override fun IntrinsicMeasureScope.maxIntrinsicHeight(measurables: List<IntrinsicMeasurable>, width: Int): Int =
+        layout(width, layoutDirection).size.height
 }
 
 @Composable
@@ -139,5 +224,18 @@ internal fun JoinedText(
     textDecoration: TextDecoration? = null,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    spare: String? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {}
-) = JoinedText(AnnotatedString(text), modifier, style, color, fontWeight, textAlign, textDecoration, maxLines, overflow, onTextLayout)
+) = JoinedText(
+    AnnotatedString(text),
+    modifier,
+    style,
+    color,
+    fontWeight,
+    textAlign,
+    textDecoration,
+    maxLines,
+    overflow,
+    spare?.let(::AnnotatedString),
+    onTextLayout
+)

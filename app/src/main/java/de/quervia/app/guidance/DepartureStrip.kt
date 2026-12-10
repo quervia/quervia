@@ -2,7 +2,6 @@ package de.quervia.app.guidance
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -137,18 +136,12 @@ internal fun DepartureStripRow(strip: DepartureStrip, detailRoom: Int = Int.MAX_
             WholeOrNothing(detailRoom, detailHeight) {
                 Spacer(Modifier.height(3.dp))
                 // The direction only where it fits beside the rest: a line that holds no more drops it.
-                FlowRow(maxLines = 1, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    JoinedText(strip.detail, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
-                    strip.ride.headsign?.let {
-                        Text(
-                            "·${NBSP}Richtung $it",
-                            style = Quervia.type.bodySmall,
-                            color = Quervia.colors.muted,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
+                JoinedText(
+                    strip.detail,
+                    style = Quervia.type.bodySmall,
+                    color = Quervia.colors.muted,
+                    spare = strip.ride.headsign?.let { "Richtung $it" }
+                )
             }
         }
     }

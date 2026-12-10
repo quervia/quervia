@@ -799,26 +799,29 @@ class TransitGuidanceFlowTest {
         setFontScale("1.3", ::shell)
         try {
             val scenario = startGuidance()
+            val wrapped = mutableSetOf<String>()
             try {
                 compose.waitUntil(5_000) { asked.isNotEmpty() }
                 fixes.trySend(LocationOutcome.Fix(home, 8f, false))
                 waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
-                assertNoDotAtBreakIn(scenario)
+                assertNoDotAtBreakIn(scenario, wrapped)
 
                 now = at(8, 5)
                 fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
                 waitForText("maneuverDistance", "Noch 3 Halte")
-                assertNoDotAtBreakIn(scenario)
+                assertNoDotAtBreakIn(scenario, wrapped)
                 compose.onNodeWithTag("showTimeline").inColumn().performClick()
                 compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
-                assertNoDotAtBreakIn(scenario)
+                assertNoDotAtBreakIn(scenario, wrapped)
                 compose.onNodeWithTag("closeTimeline").performClick()
 
                 now = at(8, 17)
                 fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
                 waitForText("maneuverDistance", "Gleich aussteigen")
                 compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
-                assertNoDotAtBreakIn(scenario)
+                assertNoDotAtBreakIn(scenario, wrapped)
+                // Without a wrapped row of facts the checks above would hold for any joining.
+                assertTrue("kein Text mit „·“ bricht um", wrapped.isNotEmpty())
             } finally {
                 scenario.close()
             }
@@ -827,11 +830,23 @@ class TransitGuidanceFlowTest {
         }
     }
 
-    private fun assertNoDotAtBreakIn(scenario: ActivityScenario<MainActivity>) {
+    /** No line on screen begins or ends with „·“; texts joined by it that wrap onto more lines are added to [wrapped]. */
+    private fun assertNoDotAtBreakIn(scenario: ActivityScenario<MainActivity>, wrapped: MutableSet<String>) {
         compose.waitForIdle()
         lateinit var activity: MainActivity
         scenario.onActivity { activity = it }
         assertNoDotAtBreak(activity)
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .flatMap { node ->
+                mutableListOf<TextLayoutResult>().also {
+                    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(
+                        it
+                    )
+                }
+            }
+            .filter { layout -> layout.lineCount > 1 && layout.layoutInput.text.text.let { "·" in it || "\n" in it } }
+            .forEach { wrapped += it.layoutInput.text.text }
     }
 
     private fun waitForNotification(title: String) = compose.waitUntil(5_000) {
@@ -1679,7 +1694,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag(
                 "departureCountdown",
                 useUnmergedTree = true
-            ).assertTextContains("·\u00A05\u00A0Min. später", substring = true)
+            ).assertTextEquals("in\u00A010\u00A0Min. ·\u00A05\u00A0Min. später")
             // The phrase below the time of arrival says it in the same words.
             compose.onNodeWithTag("navigationRemaining").assertTextContains("5\u00A0Min. später", substring = true)
             compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")

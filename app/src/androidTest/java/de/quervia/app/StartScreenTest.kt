@@ -287,11 +287,6 @@ class StartScreenTest {
     }
 
     /**
-     * The page about Quervia opens from the end of the search's saved lists and from the notes below a plan. It names the
-     * version and the data sources, its rows open source code, imprint and privacy in the browser, and back returns to where it
-     * was opened.
-     */
-    /**
      * At a larger font a long name takes two lines: the fields of the row still share the height of the tallest, their labels
      * one line, and the row fades out where it runs on under the edge.
      */
@@ -310,9 +305,12 @@ class StartScreenTest {
             )
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
+                // Fields side by side are the upright layout; across the saved destinations are rows in the column.
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
                 waitForMap()
-                // Across the saved destinations are rows in the column, not fields side by side.
-                if (compose.besideColumn() != null) return
+                compose.waitUntil(
+                    5_000
+                ) { compose.besideColumn() == null && compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 4 }
                 val fields = compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes()
                 val heights = fields.map { it.size.height }
                 assertTrue("Felder verschieden hoch: $heights", heights.max() - heights.min() <= 1)
@@ -327,6 +325,7 @@ class StartScreenTest {
                     .map { image.getPixel(image.width - 1, it) }.filterNot { sameColour(it, surface) }
                 assertTrue("Reihe endet ohne Verlauf: ${edge.map { Integer.toHexString(it) }}", edge.isEmpty())
             } finally {
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
                 scenario.close()
             }
         } finally {
@@ -340,6 +339,11 @@ class StartScreenTest {
         ).use { it.readBytes() }
     ).trim()
 
+    /**
+     * The page about Quervia opens from the end of the search's saved lists and from the notes below a plan. It names the
+     * version and the data sources, its rows open source code, imprint and privacy in the browser, and back returns to where it
+     * was opened.
+     */
     @Test fun theAboutPageNamesVersionAndSourcesAndOpensTheSourceCode() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val browser = { url: String ->

@@ -60,14 +60,20 @@ internal fun corridor(points: List<MapPoint>, margin: Double = 250.0, stretch: D
 
 /**
  * The one region that is kept for the route. MapLibre reports status on the main thread, possibly after a newer
- * region replaced this one; deactivating a region whose native side is already going away throws an [Error] that would
- * end the process, so only the current region is deactivated, once, and a failure is only logged.
+ * region replaced this one; native calls on a region whose file source is going away throw an [Error] that would end
+ * the process, so only the current region is touched, a stop happens once, and a failure is only logged.
  */
-internal class CurrentRegion<R : Any>(private val deactivate: (R) -> Unit, private val log: (String) -> Unit) {
+internal class CurrentRegion<R : Any>(
+    private val deactivate: (R) -> Unit,
+    private val delete: (R) -> Unit,
+    private val log: (String) -> Unit
+) {
     private var current: R? = null
     private var active = false
 
+    /** Makes [region] the current one; a region that was still held is discarded. */
     fun set(region: R) {
+        discard()
         current = region
         active = true
     }
@@ -76,24 +82,23 @@ internal class CurrentRegion<R : Any>(private val deactivate: (R) -> Unit, priva
     fun stop(region: R) {
         if (current !== region || !active) return
         active = false
-        quietly(region)
+        quietly("angehalten") { deactivate(region) }
     }
 
-    /** Forgets the current region, stopping it first when needed, and returns it for deleting. */
-    fun release(): R? {
-        val old = current ?: return null
+    /** Forgets the current region, stopping and deleting it. */
+    fun discard() {
+        val old = current ?: return
+        stop(old)
         current = null
-        if (active) quietly(old)
-        active = false
-        return old
+        quietly("gelöscht") { delete(old) }
     }
 
     @Suppress("TooGenericExceptionCaught") // native MapLibre signals a torn-down file source with java.lang.Error
-    private fun quietly(region: R) {
+    private fun quietly(what: String, call: () -> Unit) {
         try {
-            deactivate(region)
+            call()
         } catch (error: Throwable) {
-            log("Offline-Karte nicht angehalten: $error")
+            log("Offline-Karte nicht $what: $error")
         }
     }
 }
@@ -109,6 +114,14 @@ internal class OfflineRoute(context: Context) {
     private val context = context.applicationContext
     private val region = CurrentRegion<OfflineRegion>(
         deactivate = { it.setDownloadState(OfflineRegion.STATE_INACTIVE) },
+        delete = { old ->
+            old.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
+                override fun onDelete() {
+                    Log.i(TAG, "Offline-Karte gelöscht")
+                }
+                override fun onError(error: String) = Unit
+            })
+        },
         log = { Log.i(TAG, it) }
     )
 
@@ -195,15 +208,7 @@ internal class OfflineRoute(context: Context) {
         style.toString()
     }.getOrDefault(styleJson)
 
-    fun clear() {
-        val old = region.release() ?: return
-        old.delete(object : OfflineRegion.OfflineRegionDeleteCallback {
-            override fun onDelete() {
-                Log.i(TAG, "Offline-Karte gelöscht")
-            }
-            override fun onError(error: String) = Unit
-        })
-    }
+    fun clear() = region.discard()
 
     private companion object {
         const val TAG = "OfflineRoute"

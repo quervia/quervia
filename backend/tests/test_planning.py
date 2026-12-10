@@ -584,6 +584,11 @@ class PlanningEndpointTest(GatewayTestCase):
             },
             status(),
         )
+        self.assertNotIn("heights", status()["release"])
+        manifest = json.loads((release / "manifest.json").read_text())
+        manifest["bicycle"]["elevation"] = {"tiles": 99}
+        (release / "manifest.json").write_text(json.dumps(manifest))
+        self.assertTrue(status()["release"]["heights"])
         (state / "maintenance").touch()
         self.assertTrue(status()["maintenance"])
         body = {"start": {"lat": 50.943, "lon": 6.958}, "destination": {"lat": 50.937, "lon": 6.974}}

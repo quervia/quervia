@@ -212,7 +212,7 @@ class GraphHopper:
         except (OSError, ValueError) as error:
             raise Unavailable(self.kind) from error
         try:
-            return graphhopper_route(answer, car)
+            return graphhopper_route(answer, car, heights=bool((release.graph(self.kind) or {}).get("elevation")))
         except UNREADABLE as error:
             raise Unavailable(self.kind) from error
 
@@ -243,7 +243,8 @@ def avoiding(areas: list[tuple[Area, str | None]]) -> JSON:
     }
 
 
-def graphhopper_route(answer: JSON, car: bool) -> JSON:
+def graphhopper_route(answer: JSON, car: bool, heights: bool = False) -> JSON:
+    """heights: whether the graph knows heights; GraphHopper says a route on one without climbs nothing (0 m)."""
     paths = answer.get("paths") or []
     if not paths:
         raise NotPlannable({"error": "no_route"})
@@ -269,7 +270,17 @@ def graphhopper_route(answer: JSON, car: bool) -> JSON:
         route["classes"] = classes
         return route
     add_ways(route, classes, per_stretch(path.get("details"), "car_access", len(coordinates) - 1, bool))
+    if heights:
+        add_climb(route, path)
     return route
+
+
+def add_climb(route: JSON, path: JSON) -> None:
+    """Adds to a bicycle route the metres it climbs ("upMeters") and descends ("downMeters"), whole metres, when GraphHopper
+    gives both."""
+    up, down = path.get("ascend"), path.get("descend")
+    if isinstance(up, int | float) and isinstance(down, int | float) and all(math.isfinite(x) and x >= 0 for x in (up, down)):
+        route |= {"upMeters": round(up), "downMeters": round(down)}
 
 
 def road_classes(details: object, stretches: int) -> list[str | None] | None:

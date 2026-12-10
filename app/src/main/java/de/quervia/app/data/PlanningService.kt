@@ -66,12 +66,16 @@ internal data class BicycleRoute(
      */
     val bikeMeters: Double? = null,
     val roadMeters: Double? = null,
+    /** By bicycle the metres the route climbs and descends; null when the service knows no heights. */
+    val climb: Climb? = null,
     /** Closures, roadworks and accidents on the route and the closures it goes around; null when nothing is known about them. */
     val incidents: Incidents? = null
 ) {
     /** How long the route takes: [seconds] on free roads plus what the jams cost. */
     val travelSeconds: Double get() = seconds + jams.orEmpty().sumOf { it.delaySeconds }
 }
+
+internal data class Climb(val upMeters: Int, val downMeters: Int)
 
 /** What the traffic reports say about a car route: [onRoute] in order along it, the closures it was planned around ([avoided]). */
 internal data class Incidents(val onRoute: List<Incident>, val avoided: List<AvoidedClosure>)
@@ -256,7 +260,9 @@ internal data class DataStatus(
     val regionalOnly: Boolean = false,
     /** The service plans with rental bicycles; [rentalAttribution] names their source. */
     val rental: Boolean = false,
-    val rentalAttribution: String? = null
+    val rentalAttribution: String? = null,
+    /** The bicycle routes know heights and say how far they climb. */
+    val heights: Boolean = false
 ) {
     /** The day of the map data: the release's own date, else the day of its OpenStreetMap extract. */
     val mapDay: LocalDate? get() = mapDate ?: osmTimestamp?.atZone(PlanningZone)?.toLocalDate()
@@ -832,7 +838,8 @@ internal fun parseDataStatus(json: JSONObject): DataStatus {
         carArea = areas?.text("car"),
         regionalOnly = release?.optBoolean("regionalOnly", false) == true,
         rental = release?.optJSONObject("rental") != null,
-        rentalAttribution = release?.optJSONObject("rental")?.text("attribution")
+        rentalAttribution = release?.optJSONObject("rental")?.text("attribution"),
+        heights = release?.optBoolean("heights", false) == true
     )
 }
 
@@ -849,7 +856,7 @@ internal fun parseRoute(json: JSONObject): BicycleRoute {
         steps = steps?.let { (0 until it.length()).mapNotNull { index -> routeStep(it.optJSONObject(index)) } }.orEmpty().withSameWays(),
         jams = json.optJSONObject("traffic")?.let(::jams),
         incidents = json.optJSONObject("incidents")?.let(::incidents)
-    ).withWayShares(json)
+    ).withWayShares(json).withClimb(json)
 }
 
 /** A step the app cannot place or does not know is left out rather than guessed. */
@@ -874,6 +881,12 @@ internal fun BicycleRoute.withWayShares(json: JSONObject): BicycleRoute {
     val bike = json.optDouble("bikeMeters").takeIf { it.isFinite() && it >= 0 }
     val road = json.optDouble("roadMeters").takeIf { it.isFinite() && it >= 0 }
     return if (bike != null && road != null && abs(bike + road - meters) <= 1.0) copy(bikeMeters = bike, roadMeters = road) else this
+}
+
+/** The climb of a bicycle route, only when both directions are there as whole metres. */
+internal fun BicycleRoute.withClimb(json: JSONObject): BicycleRoute {
+    val (up, down) = listOf("upMeters", "downMeters").map { key -> (json.opt(key) as? Int)?.takeIf { it >= 0 } }
+    return if (up != null && down != null) copy(climb = Climb(up, down)) else this
 }
 
 /** A road number or sign text; long or odd values are left out rather than read aloud. */

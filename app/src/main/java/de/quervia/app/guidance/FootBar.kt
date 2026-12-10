@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -165,14 +166,23 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 oneLine = true
             )
             (if (short) foot.remainingShort else foot.remaining)?.let {
-                Text(
-                    it,
-                    style = Quervia.type.bodySmall,
-                    color = colors.muted,
-                    modifier = Modifier.testTag("navigationRemaining")
-                )
+                FootRemaining(it)
             }
         }
+    }
+}
+
+/** The phrase below the time: it wraps between its words, and takes a smaller size where one word alone would not fit the room. */
+@Composable
+private fun FootRemaining(phrase: String) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val words = phrase.split(' ')
+        val styles = listOf(Quervia.type.bodySmall, Quervia.type.note, Quervia.type.label)
+        val style = styles.firstOrNull { candidate ->
+            words.all { measurer.measure(it, candidate, constraints = Constraints(maxWidth = constraints.maxWidth)).lineCount == 1 }
+        } ?: styles.last()
+        Text(phrase, style = style, color = Quervia.colors.muted, modifier = Modifier.testTag("navigationRemaining"))
     }
 }
 

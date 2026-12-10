@@ -7,6 +7,7 @@ import de.quervia.app.guidance.Way
 import de.quervia.app.guidance.instruction
 import de.quervia.app.guidance.spoken
 import de.quervia.app.guidance.withSameWays
+import de.quervia.app.planner.climbLabel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -82,5 +83,20 @@ class BicycleWaysTest {
 
         val notAddingUp = JSONObject(json.toString()).put("roadMeters", 100.0)
         assertNull("shares that do not add up to the route are left out", parseRoute(notAddingUp).bikeMeters)
+    }
+
+    @Test fun theClimbIsReadOnlyWithBothDirectionsAsWholeMetres() {
+        val json = JSONObject(
+            """{"coordinates": [[7.0969, 50.7317], [7.122, 50.7198]], "meters": 2940.4, "seconds": 640,
+                "upMeters": 48, "downMeters": 12}"""
+        )
+        assertEquals(Climb(48, 12), parseRoute(json).climb)
+        assertEquals("48\u00A0m bergauf, 12\u00A0m bergab", climbLabel(parseRoute(json).climb!!))
+        assertNull(
+            "an older gateway or a graph without heights",
+            parseRoute(JSONObject(json.toString()).apply { remove("upMeters") }).climb
+        )
+        assertNull(parseRoute(JSONObject(json.toString()).put("downMeters", -3)).climb)
+        assertNull(parseRoute(JSONObject(json.toString()).put("upMeters", "48")).climb)
     }
 }

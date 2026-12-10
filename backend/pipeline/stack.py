@@ -41,6 +41,7 @@ def compose_environment(release, port):
         **({"OPEN_MAPS_BICYCLE_DIR": str(store.BICYCLE / graph / "graph")} if graph else {}),
         **({"OPEN_MAPS_CAR_DIR": str(store.CAR / car / "graph")} if car else {}),
         **({"OPEN_MAPS_CAR_CONFIG": graphs.LANDMARKS_CONFIG} if car and value["car"].get("landmarks") else {}),
+        **({"OPEN_MAPS_BICYCLE_CONFIG": graphs.ELEVATION_CONFIG} if graph and value["bicycle"].get("elevation") else {}),
     }
 
 

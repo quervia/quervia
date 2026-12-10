@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.Climb
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.PlanningService
 import de.quervia.app.ui.QuerviaTheme
@@ -65,7 +66,7 @@ class RoutePanelLayoutTest {
         val state = PlannerState(
             start = Endpoint(start, "Start"),
             destination = Endpoint(end, "Ziel"),
-            bicycle = RouteAnswer(route = BicycleRoute(listOf(start, end), 30_400.0, 5_400.0))
+            bicycle = RouteAnswer(route = BicycleRoute(listOf(start, end), 30_400.0, 5_400.0, climb = Climb(230, 180)))
         )
         compose.setContent {
             val density = LocalDensity.current
@@ -92,12 +93,12 @@ class RoutePanelLayoutTest {
         val where = "at font scale $scale in $room dp"
         assertTrue("the duration stands whole above the button $where", duration.bottom <= panel.bottom)
         assertTrue("the button stands below the panel $where", button.top >= panel.bottom)
-        for (tag in listOf("routeDistance", "routeArrival")) {
+        for (tag in listOf("routeDistance", "routeArrival", "routeClimb")) {
             val line = placed(tag) ?: continue
             assertTrue("$tag is whole or gone $where: $line in $panel", line.bottom <= panel.bottom && line.top >= panel.top)
         }
-        val shown = listOf("routeDistance", "routeArrival").map { placed(it) != null }
-        assertTrue("distance and arrival give way together $where", shown.distinct().size == 1)
+        val shown = listOf("routeDistance", "routeArrival", "routeClimb").map { placed(it) != null }
+        assertTrue("distance, arrival and climb give way together $where", shown.distinct().size == 1)
     }
 
     @Test fun theFactsStandWholeOrGiveWayWholeAboveTheButton() {
@@ -120,6 +121,7 @@ class RoutePanelLayoutTest {
             compose.waitForIdle()
             assertNotNull("distance at $scale", placed("routeDistance"))
             assertNotNull("arrival at $scale", placed("routeArrival"))
+            assertNotNull("climb at $scale", placed("routeClimb"))
         }
     }
 

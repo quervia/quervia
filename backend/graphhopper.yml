@@ -1,15 +1,32 @@
-# Germany-wide bicycle routing; built by data_release.py, served by the bicycle service. No request log, no file log.
+# Germany-wide bicycle routing with heights; built by data_release.py, served by the bicycle service. No request log, no file log.
+# graphhopper.Dockerfile derives the config without heights for graphs built before them.
 graphhopper:
   datareader.file: /source/bicycle.osm.pbf
   graph.location: /graph
   profiles:
     - name: bike
-      custom_model_files: [bike.json]
+      # bike_climb.json slows the bicycle uphill as a rider with an everyday bike is, so the fastest route goes around a climb
+      # when the way around takes less time, and the duration counts it. GraphHopper's own bike_elevation.json slows by at
+      # most a fifth below 12 %, which keeps almost every climb. average_slope compares only the ends of a stretch between two
+      # junctions, which is level across a hilltop; its steepest part (max_slope) catches the climb there.
+      custom_model_files: [bike.json, bike_climb.json]
+  custom_models.directory: /opt/custom_models
   # Precomputed shortcuts: measured 0.13 s for 1,000 km on the VPS, at the price of a fixed profile.
   profiles_ch:
     - profile: bike
   profiles_lm: []
-  graph.encoded_values: bike_priority, bike_access, roundabout, bike_average_speed, bike_road_access, foot_road_access, mtb_rating, hike_rating, country, road_class
+  graph.encoded_values: bike_priority, bike_access, roundabout, bike_average_speed, bike_road_access, foot_road_access, mtb_rating, hike_rating, country, road_class, average_slope, max_slope
+  # Heights from NASA's SRTM (1 arc second, about 30 m), which data_release.py downloads before the offline import into the
+  # cache folder; GraphHopper finds every tile there and never downloads. Smoothing along each way evens out the radar's noise
+  # of a few metres, which would otherwise add up to climbs that are not there.
+  graph.elevation.provider: srtmgl1
+  graph.elevation.cache_dir: /elevation
+  graph.elevation.interpolate: bilinear
+  graph.elevation.edge_smoothing: moving_average
+  graph.elevation.long_edge_sampling_distance: 60
+  # Keeps the points where a way's height bends by more than 5 m, which GraphHopper otherwise drops on a straight way, so a
+  # route's climb is counted.
+  graph.elevation.way_point_max_distance: 5
   import.osm.ignored_highways: motorway,motorway_link
   prepare.min_network_size: 200
   prepare.subnetworks.threads: 4

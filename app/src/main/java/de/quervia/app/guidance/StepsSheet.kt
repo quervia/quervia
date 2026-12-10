@@ -143,8 +143,9 @@ private class RowTops(private val scroll: ScrollState, private val inset: Int) :
             val top = topOf(at)
             val tops = rows.values.filter { it.isAttached }.map(::topOf).sorted()
             // The rows lie [inset] below the top of what scrolls.
-            val to = rowAlignedScroll(top, top + at.size.height + below.roundToInt(), scroll.viewportSize, scroll.maxValue, tops)
-            scroll.scrollTo(to + inset)
+            val to = rowAlignedScroll(top, top + at.size.height + below.roundToInt(), scroll.viewportSize, scroll.maxValue - inset, tops)
+            // At the course's start nothing lies above: no fade over its first row.
+            scroll.scrollTo(if (to == 0) 0 else to + inset)
         }
     }
 }

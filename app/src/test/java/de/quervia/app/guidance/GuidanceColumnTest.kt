@@ -166,6 +166,9 @@ class GuidanceColumnTest {
             "„Du bist hier“ $top+${marker.size.height} not whole in the course $course",
             top >= course.top - 1 && top + marker.size.height <= course.bottom + 1
         )
+        val close = node("closeTimeline").boundsInRoot
+        assertTrue("the close button $close not whole above the course $course", close.top >= 0f && close.bottom <= course.top + 1)
+        assertEquals("the close button cut", close.height, node("closeTimeline").size.height.toFloat(), 1f)
     }
 
     private companion object {

@@ -140,7 +140,8 @@ private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
                     openStateText(state, now),
                     style = Quervia.type.body,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (state is OpenState.Open && !soon) colors.live else colors.warn,
+                    // Open is said by the words in ink, not in green; closed or closing soon keep the warning colour.
+                    color = if (state is OpenState.Open && !soon) colors.text else colors.warn,
                     modifier = Modifier.testTag("openState")
                 )
             }

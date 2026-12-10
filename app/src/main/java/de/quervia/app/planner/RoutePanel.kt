@@ -37,6 +37,7 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
+import de.quervia.app.guidance.routeArrival
 import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.place.ArrivalNote
@@ -353,7 +354,7 @@ private fun panelLimit(column: Boolean): Dp = if (column) Dp.Infinity else windo
 @Composable
 private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean) {
     val colors = Quervia.colors
-    val arrival = now.plusSeconds(route.travelSeconds.toLong()).withZoneSameInstant(PlanningZone)
+    val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
     Text(
         durationLabel(route.travelSeconds),
         style = Quervia.type.display,

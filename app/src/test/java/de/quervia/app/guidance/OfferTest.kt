@@ -17,7 +17,7 @@ import org.junit.Test
 class OfferTest {
 
     private val trips = setOf("nv:t1", "nv:t2")
-    private val base = OfferBase(trips, arrival = at(17, 49), departure = at(17, 34), cancelled = true)
+    private val base = OfferBase(trips, arrival = at(17, 49), departure = at(17, 34))
 
     @Test fun comparisonsAreInWords() {
         assertEquals("11${NBSP}Min. später", compareText(660))

@@ -394,7 +394,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
         // State is a word; the red stays for the head of a break.
         cancelled -> "fällt aus" to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
         late != null -> late.first to SpanStyle(color = colors.text, fontWeight = FontWeight.Bold)
-        delay != null -> ON_TIME to SpanStyle(color = colors.live)
+        delay != null -> ON_TIME to SpanStyle(color = colors.muted)
         unknown -> NO_LIVE to SpanStyle(color = colors.muted)
         else -> null
     }

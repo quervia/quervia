@@ -2,6 +2,7 @@ package de.quervia.app.guidance
 
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.ui.SEP
 import java.time.Duration
@@ -26,11 +27,11 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
     val replaced = search.replaced
     val riding = (navigation.transit?.stage as? TransitStage.Ride)?.ride?.trip
     return if (search.pending && replaced != null) {
-        val base = OfferBase(replaced.trips, replaced.arrival, replaced.ride.departure, replaced.cancelled)
+        val base = OfferBase(replaced.trips, replaced.arrival, replaced.ride.departure)
         offerView(
             followed,
             base,
-            OfferRider(now, walkLeft(navigation, replaced), riding),
+            OfferRider(now, walkLeft(navigation, followed, replaced.trips), riding),
             search.options.map { choice(it, replaced.arrival) },
             keepOld = false
         )
@@ -38,22 +39,30 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
         search.options.firstOrNull()?.takeIf { !search.switched }?.let { option ->
             val arrival = navigation.transit?.arrival
             val broken = navigation.transit?.problem?.let { followed.legs.getOrNull(it.leg) }
-            val base = OfferBase(followed.rides.mapNotNull { it.trip }.toSet(), arrival, broken?.departure, cancelled = false)
-            offerView(option, base, OfferRider(now, riding = riding), search.options.drop(1).map { choice(it, arrival) }, keepOld = true)
+            val base = OfferBase(followed.rides.mapNotNull { it.trip }.toSet(), arrival, broken?.departure)
+            val rider = OfferRider(now, walkLeft(navigation, option, base.trips), riding)
+            offerView(option, base, rider, search.options.drop(1).map { choice(it, arrival) }, keepOld = true)
         }
     }
 }
 
 /**
- * The rest of the walk under way to the offered ride, as the guidance on foot knows it: one walk has one time on screen.
- * Null where the rider is not on foot to that ride.
+ * The rest of the walk under way to the ride [offered] boards first after [trips], as the ride card counts it: one walk has one
+ * time on screen. Null where the rider is not on foot to that stop.
  */
-private fun walkLeft(navigation: Navigation, replaced: Replaced): Long? {
-    val connection = navigation.connection
-    val stage = navigation.transit?.stage as? TransitStage.Walk
-    if (connection == null || stage == null) return null
-    val next = (stage.leg until connection.legs.size).firstOrNull { !connection.legs[it].onStreet }
-    return stage.progress?.remainingSeconds?.roundToLong()?.takeIf { next != null && next == connection.firstNewRide(replaced.trips) }
+private fun walkLeft(navigation: Navigation, offered: TransitConnection, trips: Set<String>): Long? {
+    val legs = navigation.connection?.legs.orEmpty()
+    val stage = navigation.transit?.stage as? TransitStage.Walk ?: return null
+    val next = (stage.leg until legs.size).firstOrNull { !legs[it].onStreet }
+    val boards = offered.firstNewRide(trips)?.let { offered.legs[it] }
+    val same = next != null && boards != null && (boards == legs[next] || boards.leavesWhere(legs[next]))
+    return next?.let { stage.walkSeconds(legs, it) }?.takeIf { same }
+}
+
+/** The seconds left on foot to the ride at [rideLeg]: the live walk, else the planned ways on foot up to the ride. */
+internal fun TransitStage.Walk.walkSeconds(legs: List<TransitLeg>, rideLeg: Int): Long {
+    val planned = (leg until rideLeg).sumOf { Duration.between(legs[it].departure, legs[it].arrival).seconds }
+    return progress?.remainingSeconds?.roundToLong() ?: planned
 }
 
 /** The connection the offer arrives with and the time it replaces. */

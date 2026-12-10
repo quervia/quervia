@@ -11,6 +11,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
@@ -43,6 +46,7 @@ import de.quervia.app.map.ROUTE_PILLS
 import de.quervia.app.map.VEHICLE
 import de.quervia.app.map.WALKED_ROUTE
 import de.quervia.app.map.WALK_ROUTE
+import de.quervia.app.map.metersBetween
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.LineState
@@ -93,12 +97,13 @@ class TransitGuidanceFlowTest {
     private val end = MapPoint(50.9510, 6.9594)
 
     // On the tram's straight line from the stop to the end: the passed stops at 30 % and 60 % of it, and where the tram
-    // is at 08:05 and 08:17 when it runs the minute late the live data says.
+    // is at 08:05 and 08:17 when it runs the minute late the live data says; at 08:21 260 m and 175 m before the end.
     private val gottesweg = MapPoint(50.9188, 6.94862)
     private val friesenplatz = MapPoint(50.9326, 6.95324)
     private val at0805 = MapPoint(50.9096, 6.94554)
     private val at0817 = MapPoint(50.935222, 6.954118)
     private val at0821 = MapPoint(50.9487, 6.95863)
+    private val close0821 = MapPoint(50.94946, 6.95888)
     private val bonn = Place("Bonn UN Campus", "Gronau, Bonn", "Haltestelle", home)
     private val zoo = Place("Köln Zoo/Flora", "Riehl, Köln", "Haltestelle", end)
     private val board = TransitStop("Zollstockgürtel", "1", "nv:a")
@@ -311,13 +316,22 @@ class TransitGuidanceFlowTest {
             assertTrue(said.contains(Announcement("Nächste Haltestelle aussteigen: Ebertplatz.", Haptic.ARRIVE)))
             compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
 
-            // 260 m before Ebertplatz: time to get ready, said once and shown.
+            // 260 m before Ebertplatz the stop is next, but not yet the moment to get off.
             now = at(8, 21)
             fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
+            compose.waitUntil(5_000) {
+                application.navigation.state.value?.transit?.position?.let { metersBetween(it, at0821) < 5.0 } == true
+            }
+            compose.waitForIdle()
+            compose.onNodeWithTag("maneuverDistance").assertTextEquals("Gleich aussteigen")
+            assertEquals(0, said.count { it == Announcement("Jetzt aussteigen: Ebertplatz.", Haptic.ARRIVE) })
+
+            // Within 200 m: time to get off, said once and shown.
+            fixes.trySend(LocationOutcome.Fix(close0821, 8f, false))
             waitForText("maneuverDistance", "Jetzt aussteigen")
             assertInFreeMap(scenario, end)
             compose.onNodeWithTag("maneuverDistance").assertIsDisplayed()
-            assertEquals(1, said.count { it == Announcement("Gleich aussteigen: Ebertplatz.", Haptic.ARRIVE) })
+            assertEquals(1, said.count { it == Announcement("Jetzt aussteigen: Ebertplatz.", Haptic.ARRIVE) })
         } finally {
             scenario.close()
         }
@@ -959,8 +973,8 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * A tram missed at the stop is a lost connection: "schaffst du nicht" in the head with why, "Neu:" above the offer. "Andere" opens
-     * the connections found; taking one of them is the same as "nehmen".
+     * A tram missed at the stop is a lost connection: "schaffst du nicht" in the head with why, "Stattdessen" above the offer.
+     * "Andere" opens the connections found; taking one of them is the same as "nehmen".
      */
     @Test fun aMissedRideOffersAReplacementAndAnotherIsTakenFromAndere() {
         replacement = later()
@@ -987,7 +1001,7 @@ class TransitGuidanceFlowTest {
             waitForText("maneuverDistance", "schaffst du nicht")
             compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
             assertEquals(stopPoint, searches.last())
-            compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
+            compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen")
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
             compose.onNodeWithTag("replanOption").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zu"))
@@ -1094,6 +1108,10 @@ class TransitGuidanceFlowTest {
             // The message carries the new search; the foot does not offer it a second time.
             compose.onNodeWithTag("replanTransit").assertDoesNotExist()
             compose.onNodeWithTag("navigationArrival").assertContentDescriptionEquals("Ankunft offen")
+            // The open arrival is one phrase on one line, not a word above another.
+            compose.onNodeWithTag("navigationArrival").assertTextEquals("Ankunft offen")
+            assertEquals(1, lineCount("navigationArrival"))
+            cutShort("navigationArrival")?.let { fail("Ankunft offen gekürzt: $it") }
             // Beside it the controls keep their row, as beside a time of arrival.
             val arrival = compose.onNodeWithTag("navigationArrival").getUnclippedBoundsInRoot()
             val stop = compose.onNodeWithTag("stopNavigation").getUnclippedBoundsInRoot()
@@ -1212,7 +1230,7 @@ class TransitGuidanceFlowTest {
         val whole = if (offered) {
             listOf("offerLabel", "offerDeparture", "offerWhere", "offerCost", "takeOffer", "otherOffers")
         } else {
-            listOf("replanFailure", "replanConnection", "strandedStop")
+            listOf("replanFailure", "replanConnection", "otherWays")
         }
         whole.forEach { tag ->
             val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
@@ -1267,7 +1285,7 @@ class TransitGuidanceFlowTest {
             // From Ebertplatz, where the tram arrives; the planned connection itself is no other one and not offered. Found by hand
             // the tram 12 still runs: no break in the head, the offer can be put aside.
             assertEquals(end, searches.last())
-            compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
+            compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen")
             compose.onNodeWithTag("dismissReplan").assertTextEquals("Alte behalten")
             if (across()) assertWholeInMessage("dismissReplan")
             compose.onNodeWithTag("otherOffers").assertIsNotEnabled()
@@ -1301,9 +1319,10 @@ class TransitGuidanceFlowTest {
 
     /**
      * With nothing found the break still ends in a next step: "Erneut suchen", the screen's one filled button, searches again;
-     * "Beenden" beside it ends the guidance.
+     * "Andere Wege" beside it ends the guidance and opens the planning to the same destination from here. The ride that is
+     * gone keeps its cancelled pill in the row.
      */
-    @Test fun withoutAnotherConnectionTheRiderSearchesAgainOrEnds() {
+    @Test fun withoutAnotherConnectionTheRiderSearchesAgainOrPlansOtherWays() {
         cancelled = setOf("nv:t1")
         val scenario = startGuidance()
         try {
@@ -1313,19 +1332,45 @@ class TransitGuidanceFlowTest {
             assertTrue(said.any { it.text == "Stadtbahn 12 fällt aus. Gerade keine neue Verbindung gefunden." })
             compose.onNodeWithTag("dismissReplan").assertDoesNotExist()
             compose.onNodeWithTag("searchAgain").assertDoesNotExist()
-            // Both side by side at the thumb, in view without scrolling, also across in the short column.
+            compose.onNodeWithTag("strandedStop").assertDoesNotExist()
+            // Both at the thumb, in view without scrolling, also across in the short column: side by side where both labels fit,
+            // else stacked with the filled one on top. „Andere Wege“ is wider than the „Beenden“ before it, so across at 1.3 the
+            // two no longer fit side by side; either way no label is cut.
             val again = compose.onNodeWithTag("replanConnection").assertTextEquals("Erneut suchen").getUnclippedBoundsInRoot()
-            val end = compose.onNodeWithTag("strandedStop").assertTextEquals("Beenden").getUnclippedBoundsInRoot()
-            assertTrue("Knöpfe nicht nebeneinander: $again $end", again.top == end.top && again.right <= end.left)
+            val other = compose.onNodeWithTag("otherWays").assertTextEquals("Andere Wege").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Knöpfe weder nebeneinander noch übereinander: $again $other",
+                (again.top == other.top && again.right <= other.left) || again.bottom <= other.top
+            )
+            for ((tag, label) in listOf("replanConnection" to "Erneut suchen", "otherWays" to "Andere Wege")) {
+                val text = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode()
+                assertEquals("$label nicht ganz", null, cutShort(text))
+            }
             assertWholeInView("replanConnection")
-            assertWholeInView("strandedStop")
+            assertWholeInView("otherWays")
+            // The row of the ride that is gone shows the cancelled pill, struck, not the outline of a ride merely missed.
+            compose.onAllNodes(
+                hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag("thenManeuver")),
+                useUnmergedTree = true
+            ).assertCountEquals(1).onFirst().assertIsDisplayed()
+            compose.onAllNodes(hasContentDescription("Linie 12, nicht mehr erreichbar"), useUnmergedTree = true).assertCountEquals(0)
             val before = searches.size
             compose.onNodeWithTag("replanConnection").inColumn().performClick()
             compose.waitUntil(5_000) { searches.size > before }
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
-            compose.onNodeWithTag("strandedStop").inColumn().performClick()
+            val planned = searches.size
+            compose.onNodeWithTag("otherWays").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty() }
             assertEquals(null, application.navigation.state.value)
+            // The planning is open with its ways to choose from, for the same destination, from the position now.
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeSwitch").fetchSemanticsNodes().isNotEmpty() }
+            // The header names the destination; its title sits inside the clickable header, which merges it.
+            compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Köln Zoo", substring = true).assertIsDisplayed()
+            // Bike and car stand at the thumb beside the transit field, each a way on of its own.
+            compose.onNodeWithTag("modeSwitch").assertIsDisplayed()
+            compose.onNodeWithTag("modeBicycle").assertIsDisplayed()
+            compose.onNodeWithTag("modeCar").assertIsDisplayed()
+            compose.waitUntil(10_000) { searches.size > planned }
         } finally {
             scenario.close()
         }
@@ -1709,7 +1754,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("replanDelay").assertIsDisplayed().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(home, searches.last())
-            compose.onNodeWithTag("offerLabel").assertTextEquals("Neu:")
+            compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen")
             lineNumberIn("offerDeparture", "16").assertIsDisplayed()
             compose.onNodeWithTag("takeOffer").assertTextEquals("Linie 16 nehmen")
             // While the offer shows, the delay row gives way to it.

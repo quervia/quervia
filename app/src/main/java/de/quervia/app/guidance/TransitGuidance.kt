@@ -388,3 +388,6 @@ internal fun RidePill(ride: TransitLeg, state: LineState, modifier: Modifier = M
     val spoken = listOfNotNull(lineOf(ride), state.spoken).joinToString(", ")
     Box(modifier.clearAndSetSemantics { contentDescription = spoken }) { LinePill(ride, state = state, ground = ground) }
 }
+
+/** Whether the live data say the ride at [leg] is cancelled. */
+internal fun TransitProgress.cancelledAt(leg: Int) = problem?.takeIf { it.leg == leg }?.cancelled == true

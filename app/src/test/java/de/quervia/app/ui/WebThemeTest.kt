@@ -19,7 +19,7 @@ class WebThemeTest {
 
     private fun expected(p: Palette) = mapOf(
         "ground" to p.ground, "surface" to p.surface, "text" to p.text, "muted" to p.muted, "accent" to p.accent, "on-accent" to p.onAccent,
-        "line" to p.line, "edge" to p.edge, "control" to p.control, "track" to p.track, "live" to p.live, "warn" to p.warn,
+        "line" to p.line, "edge" to p.edge, "control" to p.control, "track" to p.track, "live" to p.liveDot, "warn" to p.warn,
         "warn-surface" to p.warnSurface, "transfer" to p.transfer, "transfer-surface" to p.transferSurface, "walk" to p.walk,
         "banner" to p.banner
     ).mapValues { hex(it.value) }

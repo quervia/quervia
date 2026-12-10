@@ -1,5 +1,6 @@
 """Building a release and the street graphs it uses."""
 
+import gzip
 import hashlib
 import json
 import os
@@ -337,29 +338,16 @@ class BicycleGraphTest(unittest.TestCase):
         (self.inputs / "bicycle.osm.pbf").write_bytes(pbf(1_794_787_200))
         (self.inputs / "car.osm.pbf").write_bytes(pbf(1_794_787_200))
         self.commands = []
-        # SRTM as a stand-in server: N51E005 is all sea (404), the extract's bounds cover N50E005 to N51E007.
+        # The height tiles as a stand-in server; the extract's bounds cover N50E005 to N51E007.
         graphs.TILE_BYTES = 4096
-        self.asked, self.downloaded, self.sea = [], [], {"N51E005.hgt"}
-        self.heights = mock.patch.multiple(graphs.urllib.request, urlopen=self.srtm)
+        self.downloaded = []
         self.download = mock.patch.object(sources, "download", self.fetch_tile)
-        self.heights.start()
         self.download.start()
-        self.addCleanup(self.heights.stop)
         self.addCleanup(self.download.stop)
 
-    def srtm(self, request, timeout):
-        name = request.full_url.rpartition("/")[2]
-        self.asked.append((request.get_method(), name))
-        if name in self.sea:
-            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
-        return mock.Mock()
-
     def fetch_tile(self, url, target):
-        self.downloaded.append(url.rpartition("/")[2])
-        target.write_bytes(b"\x01" * graphs.TILE_BYTES)
-
-    def tearDown(self):
-        restore(self.saved)
+        self.downloaded.append(url.removeprefix(graphs.HEIGHTS["url"]))
+        target.write_bytes(gzip.compress(b"\x01" * graphs.TILE_BYTES))
 
     def importer(self, command, **options):
         self.commands.append(command)
@@ -386,36 +374,34 @@ class BicycleGraphTest(unittest.TestCase):
         docker.run = self.importer
         with mock.patch.object(os, "chown"):
             info = graphs.street_graph("bicycle", self.inputs)
-        tiles = {f"N{lat}E00{lon}.hgt" for lat in (50, 51) for lon in (5, 6, 7)}
-        self.assertEqual(tiles - self.sea, set(self.downloaded))
-        self.assertEqual(tiles, {path.name for path in store.ELEVATION.iterdir()})
-        self.assertTrue(all(path.stat().st_size == graphs.TILE_BYTES for path in store.ELEVATION.iterdir()))
-        # Sea stays at height 0 and GraphHopper finds a file for it, so it never reaches for the network.
-        self.assertEqual(bytes(graphs.TILE_BYTES), (store.ELEVATION / "N51E005.hgt").read_bytes())
-        self.assertEqual((6, ["N51E005.hgt"]), (info["elevation"]["tiles"], info["elevation"]["sea"]))
-        self.assertEqual(graphs.SRTM["license"], info["elevation"]["license"])
+        tiles = [f"N{lat}/N{lat}E00{lon}.hgt.gz" for lat in (50, 51) for lon in (5, 6, 7)]
+        self.assertEqual(tiles, self.downloaded)
+        # Where GraphHopper's skadi provider looks for them, by the name of their download.
+        self.assertEqual({tile.split("/")[1] for tile in tiles}, {path.name for path in store.ELEVATION.iterdir()})
+        self.assertEqual((6, graphs.HEIGHTS["license"]), (info["elevation"]["tiles"], info["elevation"]["license"]))
         importer = self.commands[-1]
         self.assertIn(f"{store.ELEVATION}:/elevation", importer)
         self.assertEqual(["import", "/opt/bicycle-elevation.yml"], importer[-2:])
-        self.asked.clear()
         self.downloaded.clear()
         shutil.rmtree(store.BICYCLE)
         with mock.patch.object(os, "chown"):
             graphs.street_graph("bicycle", self.inputs)
-        self.assertEqual(([], []), (self.asked, self.downloaded))
+        self.assertEqual([], self.downloaded)
 
-    def test_heights_the_server_does_not_give_stop_the_build_and_leave_no_tile_behind(self):
+    def test_heights_that_do_not_arrive_whole_stop_the_build_and_leave_no_tile_behind(self):
         docker.run = self.importer
 
-        def broken(request, timeout):
-            raise urllib.error.HTTPError(request.full_url, 503, "Unavailable", {}, None)
+        def refused(url, target):
+            raise urllib.error.HTTPError(url, 403, "Forbidden", {}, None)
 
         def short(url, target):
-            target.write_bytes(b"\x01" * 10)
+            target.write_bytes(gzip.compress(b"\x01" * 10))
 
-        for urlopen, download, reason in ((broken, self.fetch_tile, "503"), (self.srtm, short, "is not 4096 bytes")):
+        def broken(url, target):
+            target.write_bytes(gzip.compress(b"\x01" * graphs.TILE_BYTES)[:-6])
+
+        for download, reason in ((refused, "403"), (short, "is not 4096 bytes"), (broken, "N50E005")):
             with (
-                mock.patch.object(graphs.urllib.request, "urlopen", urlopen),
                 mock.patch.object(sources, "download", download),
                 mock.patch.object(os, "chown"),
                 self.assertRaisesRegex(pipeline.Rejected, reason),

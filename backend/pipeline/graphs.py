@@ -1,14 +1,13 @@
 """Germany-wide street graphs for bicycles and cars: GraphHopper imports them from the Geofabrik extract, and every release that
 uses a graph shares it."""
 
+import gzip
 import json
 import math
 import os
 import shutil
 import subprocess
 import time
-import urllib.error
-import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -32,11 +31,12 @@ LANDMARKS_CONFIG = "car-landmarks.yml"
 # Bicycle graphs are built with heights, so a route goes around a climb when that is quicker and says how far it climbs.
 ELEVATION_CONFIG = "bicycle-elevation.yml"
 CONFIGS = {"bicycle": ELEVATION_CONFIG, "car": LANDMARKS_CONFIG}
-# NASA's SRTM heights at 1 arc second, mirrored by OpenTopography, where GraphHopper's srtmgl1 provider looks: one file of
-# 3601 x 3601 big-endian 16-bit heights per degree. Tiles that are all sea do not exist (404).
-SRTM = {
-    "url": "https://cloud.sdsc.edu/v1/AUTH_opentopography/Raster/SRTM_GL1/SRTM_GL1_srtm/North/North_30_60/",
-    "license": "public domain, NASA SRTM GL1 via OpenTopography",
+# Heights at 1 arc second (about 30 m) from the terrain tiles of the AWS open data registry, where GraphHopper's skadi
+# provider looks: one gzipped file of 3601 x 3601 big-endian 16-bit heights per degree, sea included. In Germany they come
+# from SRTM and EU-DEM; the sources ask for attribution (NOTICE).
+HEIGHTS = {
+    "url": "https://elevation-tiles-prod.s3.amazonaws.com/skadi/",
+    "license": "Terrain Tiles (AWS open data): EU-DEM (Copernicus), SRTM (USGS) and others, attribution required",
 }
 TILE_BYTES = 3601 * 3601 * 2
 
@@ -57,54 +57,43 @@ def extract(kind, source, inputs=None):
     return details, osm
 
 
-def tile_name(lat, lon):
-    return f"N{lat:02d}E{lon:03d}.hgt"
-
-
 def heights(bounds):
-    """The SRTM tiles covering bounds ([west, south, east, north]) in store.ELEVATION, where the offline import reads them;
-    downloaded once, for the heights do not change. A tile of sea is kept as a file of zeros (sea level, sparse on disk), so
-    GraphHopper finds every tile and never reaches for the network. Returns what the graph's info records of them."""
+    """The height tiles covering bounds ([west, south, east, north]) in store.ELEVATION, where the offline import reads them;
+    downloaded once, for the heights do not change, and kept only when whole. Returns what the graph's info records of them."""
     west, south, east, north = bounds
-    if not (30 <= south <= north < 60 and 0 <= west <= east < 180):
-        raise Rejected(f"no SRTM tiles for the bounds {bounds}")
+    if not (0 <= south <= north < 90 and 0 <= west <= east < 180):
+        raise Rejected(f"no height tiles for the bounds {bounds}")
     store.ELEVATION.mkdir(parents=True, exist_ok=True)
+    os.chown(store.ELEVATION, docker.UNPRIVILEGED, docker.UNPRIVILEGED)
     names = [
-        tile_name(lat, lon)
+        f"N{lat:02d}/N{lat:02d}E{lon:03d}.hgt.gz"
         for lat in range(math.floor(south), math.floor(north) + 1)
         for lon in range(math.floor(west), math.floor(east) + 1)
     ]
     for name in names:
-        path = store.ELEVATION / name
-        if path.exists() and path.stat().st_size == TILE_BYTES:
+        path = store.ELEVATION / Path(name).name
+        if path.exists():
             continue
-        temporary = path.with_suffix(".download")
+        temporary = path.with_name(path.name + ".download")
+        print(f"Downloading public bulk data: heights {path.name}", flush=True)
         try:
-            urllib.request.urlopen(
-                urllib.request.Request(SRTM["url"] + name, method="HEAD", headers={"User-Agent": sources.USER_AGENT}), timeout=60
-            ).close()
-        except urllib.error.HTTPError as error:
-            if error.code != 404:
-                raise Rejected(f"SRTM tile {name}: {error}") from None
-            with temporary.open("wb") as stream:
-                stream.truncate(TILE_BYTES)
-        except OSError as error:
-            raise Rejected(f"SRTM tile {name}: {error}") from None
-        else:
-            print(f"Downloading public bulk data: SRTM heights {name}", flush=True)
-            sources.download(SRTM["url"] + name, temporary)
-            if temporary.stat().st_size != TILE_BYTES:
-                temporary.unlink()
-                raise Rejected(f"SRTM tile {name} is not {TILE_BYTES} bytes")
+            sources.download(HEIGHTS["url"] + name, temporary)
+            with gzip.open(temporary) as tile:
+                whole = len(tile.read()) == TILE_BYTES
+        except (OSError, EOFError) as error:
+            temporary.unlink(missing_ok=True)
+            raise Rejected(f"height tile {name}: {error}") from None
+        if not whole:
+            temporary.unlink()
+            raise Rejected(f"height tile {name} is not {TILE_BYTES} bytes")
         temporary.rename(path)
-    # A file of zeros written for sea takes no blocks on disk.
-    return {**SRTM, "tiles": len(names), "sea": [name for name in names if (store.ELEVATION / name).stat().st_blocks == 0]}
+    return {**HEIGHTS, "tiles": len(names)}
 
 
-def import_graph(kind, source, graph, name):
+def import_graph(kind, source, graph, name, elevation=False):
     limits = LIMITS[kind]
     # The importer reads the heights and writes its converted tiles next to them, which it removes when done.
-    elevation = ["-v", f"{store.ELEVATION}:/elevation"] if CONFIGS[kind] == ELEVATION_CONFIG else []
+    mounts = ["-v", f"{store.ELEVATION}:/elevation"] if elevation else []
     try:
         docker.run(
             [
@@ -115,7 +104,7 @@ def import_graph(kind, source, graph, name):
                 f"{source}:/source/{kind}.osm.pbf:ro",
                 "-v",
                 f"{graph}:/graph",
-                *elevation,
+                *mounts,
                 GRAPHHOPPER_IMAGE,
                 "import",
                 f"/opt/{CONFIGS[kind]}",
@@ -138,8 +127,6 @@ def street_graph(kind, inputs=None):
         started = time.monotonic()
         details, osm = extract(kind, source, inputs)
         elevation = heights(osm["bounds"]) if CONFIGS[kind] == ELEVATION_CONFIG else None
-        if elevation:
-            os.chown(store.ELEVATION, docker.UNPRIVILEGED, docker.UNPRIVILEGED)
         seconds = {"download": round(time.monotonic() - started)}
         docker.build_image(GRAPHHOPPER_IMAGE, "graphhopper.Dockerfile")
         # The importer runs unprivileged; GraphHopper also needs to write its lock file there when serving.
@@ -147,7 +134,7 @@ def street_graph(kind, inputs=None):
         started = time.monotonic()
         with docker.Peaks(folder) as peaks:
             peaks.names.add(name)
-            import_graph(kind, source, graph, name)
+            import_graph(kind, source, graph, name, elevation=bool(elevation))
         seconds["graph"] = round(time.monotonic() - started)
         source.unlink()
         info = {

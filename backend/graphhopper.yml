@@ -16,10 +16,10 @@ graphhopper:
     - profile: bike
   profiles_lm: []
   graph.encoded_values: bike_priority, bike_access, roundabout, bike_average_speed, bike_road_access, foot_road_access, mtb_rating, hike_rating, country, road_class, average_slope, max_slope
-  # Heights from NASA's SRTM (1 arc second, about 30 m), which data_release.py downloads before the offline import into the
-  # cache folder; GraphHopper finds every tile there and never downloads. Smoothing along each way evens out the radar's noise
-  # of a few metres, which would otherwise add up to climbs that are not there.
-  graph.elevation.provider: srtmgl1
+  # Heights at 1 arc second (about 30 m, terrain tiles of the AWS open data registry), which data_release.py downloads before
+  # the offline import into the cache folder; GraphHopper finds every tile there and never downloads. Smoothing along each way
+  # evens out a few metres of noise, which would otherwise add up to climbs that are not there.
+  graph.elevation.provider: skadi
   graph.elevation.cache_dir: /elevation
   graph.elevation.interpolate: bilinear
   graph.elevation.edge_smoothing: moving_average

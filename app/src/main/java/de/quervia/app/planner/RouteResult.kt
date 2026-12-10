@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Climb
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
 import de.quervia.app.guidance.routeArrival
@@ -56,14 +57,13 @@ internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDat
 
 @Composable
 private fun RouteFacts(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrival: ZonedDateTime) {
-    val colors = Quervia.colors
     FactsLine(state, route, now, arrival)
     // One text, so a large font wraps it instead of cutting the second half.
     route.climb?.let {
         Text(
             climbLabel(it),
             style = MaterialTheme.typography.bodyLarge,
-            color = colors.muted,
+            color = Quervia.colors.muted,
             modifier = Modifier.testTag("routeClimb")
         )
     }
@@ -111,7 +111,7 @@ private fun RouteWarnings(state: PlannerState, route: BicycleRoute, arrival: Zon
 }
 
 /** How far a bicycle route climbs and descends, as „230 m bergauf, 180 m bergab“. */
-internal fun climbLabel(climb: Climb): String = "${climb.upMeters}\u00A0m bergauf, ${climb.downMeters}\u00A0m bergab"
+internal fun climbLabel(climb: Climb): String = "${climb.upMeters}${NBSP}m bergauf, ${climb.downMeters}${NBSP}m bergab"
 
 /** The height the facts may take in the scrolling panel, null where no room is known or the panel grows with them. */
 internal fun factsRoom(column: Boolean, panelHeight: Int, topPadding: Int): Int? =

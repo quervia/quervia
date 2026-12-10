@@ -212,7 +212,7 @@ class GraphHopper:
         except (OSError, ValueError) as error:
             raise Unavailable(self.kind) from error
         try:
-            return graphhopper_route(answer, car, heights=not car and bool((release.graph("bicycle") or {}).get("elevation")))
+            return graphhopper_route(answer, car, heights=bool((release.graph(self.kind) or {}).get("elevation")))
         except UNREADABLE as error:
             raise Unavailable(self.kind) from error
 
@@ -278,16 +278,9 @@ def graphhopper_route(answer: JSON, car: bool, heights: bool = False) -> JSON:
 def add_climb(route: JSON, path: JSON) -> None:
     """Adds to a bicycle route the metres it climbs ("upMeters") and descends ("downMeters"), whole metres, when GraphHopper
     gives both."""
-    up, down = (metres_of(path.get(key)) for key in ("ascend", "descend"))
-    if up is not None and down is not None:
+    up, down = path.get("ascend"), path.get("descend")
+    if isinstance(up, int | float) and isinstance(down, int | float) and all(math.isfinite(x) and x >= 0 for x in (up, down)):
         route |= {"upMeters": round(up), "downMeters": round(down)}
-
-
-def metres_of(value: object) -> float | None:
-    """A finite, non-negative number of metres from GraphHopper, else None."""
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        return None
-    return float(value) if math.isfinite(value) and value >= 0 else None
 
 
 def road_classes(details: object, stretches: int) -> list[str | None] | None:

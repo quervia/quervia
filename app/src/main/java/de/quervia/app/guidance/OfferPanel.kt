@@ -1,18 +1,12 @@
 package de.quervia.app.guidance
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -20,13 +14,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
-import de.quervia.app.ui.inControl
+import de.quervia.app.ui.SEP
 
 /**
  * The offer below the head, on the surface: its label, the offered ride with when it leaves and whether the way there is enough,
@@ -50,10 +44,8 @@ internal fun OfferPanel(
             verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 3.dp)
         ) {
             if (compact) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OfferLabel(offer)
-                    OfferDeparture(offer)
-                }
+                // The verdict stays on the ride's line: where both do not fit beside the label, the dashed pill says it alone.
+                LabelBeside(labelMayGo = true, label = { OfferLabel(offer) }) { OfferDeparture(offer) }
             } else {
                 OfferLabel(offer)
                 OfferDeparture(offer)
@@ -79,16 +71,16 @@ private fun OfferFacts(offer: OfferView, othersOpen: Boolean, adopt: (TransitCon
         offer.keep != null -> OfferLine.Keep
         else -> OfferLine.Cost
     }
-    offer.where?.let { Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerWhere")) }
+    offer.where?.let { JoinedText(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerWhere")) }
     EndingWith(trailing.takeIf { last == OfferLine.Cost }) { OfferCost(offer) }
     offer.keep?.let {
         EndingWith(trailing.takeIf { last == OfferLine.Keep }) {
-            Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
+            JoinedText(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
         }
     }
     offer.leaveBy?.let {
         EndingWith(trailing.takeIf { last == OfferLine.LeaveBy }) {
-            Text(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("offerLeaveBy"))
+            JoinedText(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("offerLeaveBy"))
         }
     }
     if (othersOpen) offer.others.forEach { ReplanOption(it, adopt) }
@@ -112,7 +104,7 @@ private fun EndingWith(trailing: (@Composable () -> Unit)?, content: @Composable
 
 @Composable
 private fun OfferLabel(offer: OfferView) {
-    Text(offer.label, style = Quervia.type.label, color = Quervia.colors.muted, modifier = Modifier.testTag("offerLabel"))
+    JoinedText(offer.label, style = Quervia.type.label, color = Quervia.colors.muted, modifier = Modifier.testTag("offerLabel"))
 }
 
 /**
@@ -148,15 +140,13 @@ private fun OfferCost(offer: OfferView) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        Text(offer.cost, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
-        if (offer.then.isNotEmpty()) {
-            Text("${DOT.trim()} dann", style = Quervia.type.bodySmall, color = Quervia.colors.muted)
-            offer.then.forEach { RidePill(it, LineState.OFFERED) }
-        }
+        val cost = if (offer.then.isEmpty()) offer.cost else "${offer.cost}${SEP}dann"
+        JoinedText(cost, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+        offer.then.forEach { RidePill(it, LineState.OFFERED) }
     }
 }
 
-/** A break with nothing found to replace it: why, above "Erneut suchen" and "Beenden". */
+/** A break with nothing found to replace it: why, above "Erneut suchen" and "Andere Wege". */
 @Composable
 internal fun StrandedPanel(failure: String) {
     GuidanceRow {
@@ -183,52 +173,19 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
     )
 }
 
-/** With nothing found: "Erneut suchen" and "Beenden". */
+/**
+ * With nothing found: "Erneut suchen", and "Andere Wege", which ends the guidance and opens the planning to the same destination
+ * from here, where bicycle and car stand beside transit. "Beenden" stays in the foot.
+ */
 @Composable
 internal fun StrandedButtons(guidance: GuidanceScreen) {
     ThumbButtons(
         main = "Erneut suchen",
         mainTag = "replanConnection",
         onMain = { guidance.actions.session.searchAgain() },
-        side = "Beenden",
-        sideTag = "strandedStop",
+        side = "Andere Wege",
+        sideTag = "otherWays",
         sideEnabled = true,
-        onSide = guidance.actions.stop
+        onSide = guidance.actions.searchAgain
     )
-}
-
-@Composable
-private fun ThumbButtons(
-    main: String,
-    mainTag: String,
-    onMain: () -> Unit,
-    side: String,
-    sideTag: String,
-    sideEnabled: Boolean,
-    sideState: String? = null,
-    onSide: () -> Unit
-) {
-    val colors = Quervia.colors
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Button(
-            onClick = onMain,
-            shape = RoundedCornerShape(28.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent, contentColor = colors.onAccent),
-            modifier = Modifier.weight(1f).heightIn(min = 56.dp).testTag(mainTag)
-        ) { Text(main, style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold, maxLines = 1) }
-        OutlinedButton(
-            onClick = onSide,
-            enabled = sideEnabled,
-            shape = RoundedCornerShape(28.dp),
-            border = BorderStroke(1.dp, colors.edgeOf(sideEnabled)),
-            modifier = Modifier.heightIn(min = 56.dp).testTag(sideTag)
-                .then(if (sideState != null) Modifier.semantics { stateDescription = sideState } else Modifier)
-        ) {
-            val label = colors.labelOf(sideEnabled)
-            Text(side, style = Quervia.type.title.inControl(), fontWeight = FontWeight.SemiBold, color = label, maxLines = 1)
-        }
-    }
 }

@@ -37,6 +37,7 @@ import de.quervia.app.transit.Departure
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.clock
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.moreAfter
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.delay
@@ -83,8 +84,9 @@ internal fun StopLines(board: StopBoard, wrap: Boolean = true) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) { lines.forEach { NeutralPill(it, LineState.NEUTRAL) } }
     } else {
+        val scroll = rememberScrollState()
         Row(
-            Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()).testTag("stopLines"),
+            Modifier.padding(top = 10.dp).moreAfter(scroll, Quervia.colors.surface).horizontalScroll(scroll).testTag("stopLines"),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) { lines.forEach { NeutralPill(it, LineState.NEUTRAL) } }
     }

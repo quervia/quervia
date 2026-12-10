@@ -31,14 +31,15 @@ import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.Pill
-import de.quervia.app.transit.SEP
 import de.quervia.app.transit.StopLine
 import de.quervia.app.transit.modeColor
 import de.quervia.app.transit.pillLook
 import de.quervia.app.transit.pillSpoken
 import de.quervia.app.transit.readableOn
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import kotlin.math.ceil
 
 /** A line of a stop as a pill: neutral, since line colour is for the trip one takes, or struck through when [state] says so. */
@@ -95,7 +96,11 @@ internal fun NearStopRow(stop: NearStop, open: () -> Unit) {
     ) {
         StopSign()
         Column(Modifier.weight(1f)) {
-            Text("${stop.name}$SEP${walkMinutes(stop.meters)}${NBSP}Min. zu Fuß", style = Quervia.type.body, color = Quervia.colors.text)
+            JoinedText(
+                "${stop.name}$SEP${walkMinutes(stop.meters)}${NBSP}Min. zu Fuß",
+                style = Quervia.type.body,
+                color = Quervia.colors.text
+            )
             StopLinePills(stop.lines, Modifier.padding(top = 4.dp))
         }
         Icon(Glyphs.ChevronRight, contentDescription = null, tint = Quervia.colors.muted, modifier = Modifier.size(18.dp))

@@ -219,7 +219,8 @@ class OwnPositionFlowTest {
             // The city is still being looked up when the finger moves the map.
             compose.waitUntil(5_000) { roughAsked.get() == 1 }
             compose.onNodeWithTag("map").performTouchInput { swipeLeft(startX = centerX + width / 4, endX = centerX - width / 4) }
-            compose.waitForStillCamera(scenario, map)
+            // The swipe lets the map fling on, which a stalled frame can make look as if it had stopped.
+            compose.waitForStillCamera(scenario, map, stillMillis = 2_000)
             val moved = camera(scenario, map)
             // The answer would be handed to the screen on the main thread right after it came; the finger has dropped it.
             answer.complete(Unit)

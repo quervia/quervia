@@ -1,9 +1,11 @@
 package de.quervia.app
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -16,15 +18,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import de.quervia.app.ui.paletteFor
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
 
 /**
  * Checks the screen each time an activity of the test goes into the background (the test closes it, turns it, opens another
- * screen) and fails the test when a text there runs out of its room without an ellipsis, is clipped by a box that does not
- * scroll, lies under a status or navigation bar one can tap, or on top of another text. `assertIsDisplayed` passes for all of
- * these.
+ * screen) and fails the test when a text there runs out of its room without an ellipsis, wraps next to a „·“, is set in green,
+ * is clipped by a box that does not scroll, lies under a status or navigation bar one can tap, or on top of another text.
+ * `assertIsDisplayed` passes for all of these.
  *
  * A test thus checks its last screen in whatever orientation and font scale it runs: `verify.sh --device --variant` runs the
  * suite upright, across and at large fonts. A test that means to check a screen in the middle calls [assertLayoutWhole].
@@ -80,6 +83,19 @@ internal fun assertLayoutWhole(activity: Activity) {
     if (found.isNotEmpty()) throw AssertionError("Layout nicht ganz:\n" + found.joinToString("\n"))
 }
 
+/** Fails at once when a text on the screen of [activity] wraps next to a „·“. */
+internal fun assertNoDotAtBreak(activity: Activity) {
+    var found = emptyList<String>()
+    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+        found = composeRoots(activity.window.decorView).flatMap { root ->
+            textsOf(root.semanticsOwner.unmergedRootSemanticsNode).mapNotNull { text ->
+                text.layout?.let(::dotAtBreak)?.let { "„${text.text}“: $it" }
+            }
+        }
+    }
+    if (found.isNotEmpty()) throw AssertionError("Zeile beginnt oder endet mit „·“:\n" + found.joinToString("\n"))
+}
+
 /** What is wrong with the texts on the screen of [activity]; empty when every text stands whole. Runs on the main thread. */
 internal fun layoutFaults(activity: Activity): List<String> {
     val decor = activity.window.decorView
@@ -93,9 +109,11 @@ internal fun layoutFaults(activity: Activity): List<String> {
     )
     val where = "${activity.javaClass.simpleName} ${decor.width}×${decor.height}, " +
         "Schrift ${activity.resources.configuration.fontScale}"
+    val dark = activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    val green = paletteFor(dark).liveDot
     return composeRoots(decor).flatMap { root ->
         val texts = textsOf(root.semanticsOwner.unmergedRootSemanticsNode)
-        texts.flatMap { faultsOf(it, free) } + overlaps(texts)
+        texts.flatMap { faultsOf(it, free) + listOfNotNull(inGreen(it, green)) } + overlaps(texts)
     }.map { "$it ($where)" }
 }
 
@@ -135,6 +153,7 @@ private fun faultsOf(text: ShownText, free: Rect): List<String> {
     val faults = mutableListOf<String>()
     val name = "„${text.text}“"
     text.layout?.let { runsOut(it) }?.let { faults += "$name läuft aus seinem Feld: $it" }
+    text.layout?.let { dotAtBreak(it) }?.let { faults += "$name bricht am „·“: $it" }
     val full = text.node.positionInWindow.let { Rect(it.x, it.y, it.x + text.node.size.width, it.y + text.node.size.height) }
     if (!text.scrolls && (text.shown.width < full.width - 1f || text.shown.height < full.height - 1f)) {
         faults += "$name angeschnitten: sichtbar ${text.shown}, ganz $full, ohne scrollenden Vorfahren"
@@ -149,6 +168,16 @@ private fun faultsOf(text: ShownText, free: Rect): List<String> {
     )
     if (under.isNotEmpty()) faults += "$name unter ${under.joinToString(" und ")}: ${text.shown}, frei $free"
     return faults
+}
+
+/**
+ * A text set in the green of [green] (the palette's `liveDot`): the design has no state colour for text, a state is said by sign
+ * and word. The green marks only the dot of live data.
+ */
+private fun inGreen(text: ShownText, green: Color): String? {
+    val input = text.layout?.layoutInput ?: return null
+    val colours = listOf(input.style.color) + input.text.spanStyles.map { it.item.color }
+    return "„${text.text}“ ist grün gesetzt".takeIf { colours.any { it == green } }
 }
 
 /** Texts that share more than a sliver: one is drawn over the other. */
@@ -193,6 +222,15 @@ private fun runsOut(layout: TextLayoutResult): String? {
         lines.any { layout.lineWidth(it) > layout.layoutInput.constraints.maxWidth + .5f } ||
         (0 until layout.lineCount - 1).any { line -> !breaksAfter(layout.layoutInput.text.text[layout.getLineEnd(line) - 1]) }
     return if (out) describe(layout) else null
+}
+
+/** The lines of [layout] that wrap next to a „·“: no line may begin or end with it. Null when there are none. */
+internal fun dotAtBreak(layout: TextLayoutResult): String? {
+    val text = layout.layoutInput.text.text
+    fun line(at: Int) = text.substring(layout.getLineStart(at), layout.getLineEnd(at)).trim()
+    val lines = (0 until layout.lineCount).map(::line)
+    val broken = (0 until lines.size - 1).any { lines[it].endsWith('·') || lines[it + 1].startsWith('·') }
+    return if (broken) lines.joinToString(" | ") else null
 }
 
 private fun TextLayoutResult.lineEllipsized() = (0 until lineCount).filter { isLineEllipsized(it) }

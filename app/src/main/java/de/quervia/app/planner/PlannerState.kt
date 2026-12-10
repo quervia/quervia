@@ -15,6 +15,7 @@ import de.quervia.app.data.isOwnPosition
 import de.quervia.app.guidance.Navigation
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.goneRide
+import de.quervia.app.guidance.routeArrival
 import de.quervia.app.place.placeLike
 import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.PageDirection
@@ -245,7 +246,7 @@ internal data class PlannerState(
     fun arrival(now: ZonedDateTime): Instant? = if (mode == TravelMode.TRANSIT) {
         shownConnection?.arrival
     } else {
-        route?.let { now.plusSeconds(it.travelSeconds.toLong()).toInstant() }
+        route?.let { routeArrival(now, it.travelSeconds).toInstant() }
     }
 
     /** Whether the shown mode's answer is on its way. */

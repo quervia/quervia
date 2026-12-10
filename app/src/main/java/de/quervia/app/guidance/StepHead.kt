@@ -26,6 +26,7 @@ import de.quervia.app.transit.asColor
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 
 /** The head's colours: in a vehicle its line's (darkened at night), with a fine edge below a very light one; else the ink banner. */
@@ -134,7 +135,7 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
 @Composable
 private fun HeadLine(head: GuidanceTop, short: Boolean) {
     when (head) {
-        is GuidanceTop.Break -> Text(
+        is GuidanceTop.Break -> JoinedText(
             if (short && head.cancelled) head.short else head.line,
             style = Quervia.type.time,
             fontWeight = FontWeight.Medium,
@@ -144,11 +145,16 @@ private fun HeadLine(head: GuidanceTop, short: Boolean) {
         is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 head.ride?.let { HeadPill(it) }
-                Text(head.line, style = Quervia.type.time, fontWeight = FontWeight.Medium, modifier = Modifier.testTag("maneuverText"))
+                JoinedText(
+                    head.line,
+                    style = Quervia.type.time,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.testTag("maneuverText")
+                )
             }
         }
         GuidanceTop.Waiting -> Unit
-        is GuidanceTop.Arrived -> head.destination?.let { Text(it, style = Quervia.type.time, fontWeight = FontWeight.Medium) }
+        is GuidanceTop.Arrived -> head.destination?.let { JoinedText(it, style = Quervia.type.time, fontWeight = FontWeight.Medium) }
         is GuidanceTop.Step -> Text(
             head.instruction,
             style = Quervia.type.time,

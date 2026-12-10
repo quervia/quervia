@@ -74,12 +74,16 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** Of [message], the held transfer's notice that moved there from the first row as the rows gave way; 0 where it did not. */
     var notice by mutableIntStateOf(0)
 
+    /** Of [firstRow], the held transfer's notice, as last measured there. */
+    var rowNotice by mutableIntStateOf(0)
+
     /** The top of the open course: its title and "Andere Verbindungen", which must stand whole above the course. */
     var sheetTop by mutableIntStateOf(0)
 
     private var column by mutableStateOf<Any?>(null)
     private var uprightHeadFor by mutableStateOf<Any?>(null)
     private var compactMessageFor by mutableStateOf<Any?>(null)
+    private var squeezedFor by mutableStateOf<Any?>(null)
     private var offerDrops by mutableIntStateOf(0)
     private var droppedOf by mutableStateOf<Any?>(null)
     private var largeFont by mutableStateOf(false)
@@ -93,6 +97,12 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
         message = height
         if (compact) messageAt[step] = height
     }
+
+    /**
+     * Across, where the rows gave way to a message with a held transfer's notice in it: the notice keeps its first sentence and,
+     * with a delay, both tighten, so the departure has a chance to come back.
+     */
+    val squeezed get() = column != null && squeezedFor == column
 
     /** Across, where the message would be cut short in this column, its spacing tightens. */
     val compactMessage get() = column != null && compactMessageFor == column
@@ -142,6 +152,7 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     private fun settleMeasured(key: Any, fit: ColumnFit) {
         when {
             (fit.short || fit.messageShown && fit.messageCut) && largerHead -> uprightHeadFor = key
+            fit.rowsGiveWay && notice > 0 && !squeezed -> squeezedFor = key
             !fit.messageShown -> Unit
             !compactMessage && fit.messageCut -> compactMessageFor = key
             fit.messageCut -> giveWayFurther()
@@ -192,6 +203,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
         val messageShown = hasMessage && !layout.timelineOpen
         // The first row at its least: without the strip's second line, which gives way before the row does.
         val firstRow = if (ride) (least * 2).toInt() else (layout.firstRow - layout.detail).takeIf { it > 0 } ?: least.toInt()
+        // The notice in the message is the first row's own: with the rows back it stands there, as short as it is now.
+        val rowsNeed = firstRow - layout.rowNotice + if (layout.notice > 0) layout.notice else layout.rowNotice
         // The message's height stays measured after it leaves; only a message shown counts.
         val shownMessage = if (messageShown) minOf(layout.message, (total - layout.head - layout.foot).coerceAtLeast(0)) else 0
         val room = total - layout.head - layout.foot - shownMessage
@@ -203,7 +216,7 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
             messageShown = messageShown,
             offerShown = offer && messageShown,
             // The notice in the message is the first row's own: the rows come back where they fit with it back in them.
-            rowsGiveWay = messageShown && room + layout.notice < firstRow,
+            rowsGiveWay = messageShown && room + layout.notice < rowsNeed,
             room = room,
             // The open course needs its top whole and room below it for where the rider is and what comes next. Where the rows
             // leave less, it takes the head's place as well, its top fixed and its course scrolling.

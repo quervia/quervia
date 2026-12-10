@@ -1,6 +1,7 @@
 package de.quervia.app.guidance
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -185,12 +187,12 @@ internal fun StripState(tight: Boolean) {
 /**
  * "✓ Anschluss RE5 bleibt erreichbar." and below it, muted, why; a transfer left tight is "⚠ Anschluss RE5 wird knapp." in the
  * colour "knapp" has everywhere, so a check mark never stands beside no minute to spare. TalkBack reads the words. [short]: the
- * first sentence alone.
+ * first sentence alone; [compact]: with tight spacing.
  */
 @Composable
-internal fun HoldRow(notice: HoldNotice, short: Boolean = false) {
+internal fun HoldRow(notice: HoldNotice, short: Boolean = false, compact: Boolean = false) {
     val color = if (notice.tight) Quervia.colors.transfer else Quervia.colors.text
-    GuidanceRow(Modifier.testTag("transferHolds").semantics(mergeDescendants = true) {}) {
+    GuidanceRow(Modifier.testTag("transferHolds").semantics(mergeDescendants = true) {}, compact = compact) {
         Icon(
             if (notice.tight) Glyphs.Alert else Glyphs.Check,
             contentDescription = null,
@@ -202,6 +204,18 @@ internal fun HoldRow(notice: HoldNotice, short: Boolean = false) {
             if (!short) Text(notice.why, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
         }
     }
+}
+
+/**
+ * How a held transfer's notice stands below the stage's row: [short], its first sentence alone; [compact], with tight spacing.
+ * [height] learns the height it takes.
+ */
+internal class NoticeForm(val short: Boolean = false, val compact: Boolean = false, val height: (Int) -> Unit = {})
+
+/** A held transfer's notice below the stage's row in [form]. */
+@Composable
+internal fun RowNotice(notice: HoldNotice, form: NoticeForm) {
+    Box(Modifier.onSizeChanged { form.height(it.height) }) { HoldRow(notice, form.short, form.compact) }
 }
 
 /**

@@ -55,6 +55,7 @@ import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.modeColor
 import de.quervia.app.ui.Palette
+import de.quervia.app.ui.SEP
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -266,7 +267,13 @@ class TransitGuidanceFlowTest {
             // (111 m in 5 min) the last 100 m take 4.5 min, which leaves 1.5 of the 6 min: less than the 3 min of a sure transfer.
             compose.onNodeWithTag("thenManeuver").assertTextContains("in\u00A06\u00A0Min. ·\u00A01\u00A0Min. später")
             compose.onNodeWithTag("thenManeuver").assertTextContains("knapp")
-            compose.onNodeWithTag("thenManeuver").assertTextContains("08:04 statt 08:03 ab Zollstockgürtel, Gleis\u00A01")
+            // The detail line, joined with the direction only where that fits on its line (then it is part of the same text).
+            val detail = "08:04 statt 08:03 ab Zollstockgürtel, Gleis\u00A01"
+            val texts = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+            assertTrue(
+                "Abfahrtszeile fehlt: $texts",
+                texts.any { it == detail || it == "$detail${SEP}Richtung Merkenich" }
+            )
             lineNumberIn("thenManeuver", "12").assertIsDisplayed()
             compose.onNodeWithTag(
                 "departureCountdown",

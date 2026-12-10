@@ -11,7 +11,9 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
@@ -1331,10 +1333,19 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("dismissReplan").assertDoesNotExist()
             compose.onNodeWithTag("searchAgain").assertDoesNotExist()
             compose.onNodeWithTag("strandedStop").assertDoesNotExist()
-            // Both side by side at the thumb, in view without scrolling, also across in the short column.
+            // Both at the thumb, in view without scrolling, also across in the short column: side by side where both labels fit,
+            // else stacked with the filled one on top. „Andere Wege“ is wider than the „Beenden“ before it, so across at 1.3 the
+            // two no longer fit side by side; either way no label is cut.
             val again = compose.onNodeWithTag("replanConnection").assertTextEquals("Erneut suchen").getUnclippedBoundsInRoot()
             val other = compose.onNodeWithTag("otherWays").assertTextEquals("Andere Wege").getUnclippedBoundsInRoot()
-            assertTrue("Knöpfe nicht nebeneinander: $again $other", again.top == other.top && again.right <= other.left)
+            assertTrue(
+                "Knöpfe weder nebeneinander noch übereinander: $again $other",
+                (again.top == other.top && again.right <= other.left) || again.bottom <= other.top
+            )
+            for ((tag, label) in listOf("replanConnection" to "Erneut suchen", "otherWays" to "Andere Wege")) {
+                val text = compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true).fetchSemanticsNode()
+                assertEquals("$label nicht ganz", null, cutShort(text))
+            }
             assertWholeInView("replanConnection")
             assertWholeInView("otherWays")
             // The row of the ride that is gone shows the cancelled pill, struck, not the outline of a ride merely missed.

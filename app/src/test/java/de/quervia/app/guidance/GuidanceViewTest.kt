@@ -9,6 +9,7 @@ import de.quervia.app.guidance.EbertplatzTransfer.stopB
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitStop
 import de.quervia.app.ui.SEP
 import java.time.Instant
 import org.junit.Assert.assertEquals
@@ -231,6 +232,26 @@ class GuidanceViewTest {
         )
         val walk = walking.walkSeconds(connection.legs, 1)
         val card = departureStrip(tram12, null, at(16, 59), at(16, 59), walk)
+        val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
+    }
+
+    @Test fun `an offer found by a search from here counts the same minutes on foot as the ride card`() {
+        // The search from here starts with a walk of its own from the rider's position (two minutes by the planner's pace) and
+        // names the stop with another feed's id; the stop is the same, so the offer keeps the ride card's live walk.
+        val walking = TransitStage.Walk(0, step(metersToNext = 100.0, remaining = 1_680.0), tram12, null)
+        val fromHere = connection.legs[0].copy(departure = at(16, 59), arrival = at(17, 1), points = listOf(a, a))
+        val elsewhereNamed = TransitStop("Zollstockgürtel", "1", "de:05315:11201:1:1")
+        val earlier = TransitConnection(
+            at(16, 59),
+            at(17, 40),
+            listOf(fromHere, tram12.copy(from = elsewhereNamed, departure = at(17, 9), arrival = at(17, 28), trip = "nv:t5"))
+        )
+        val navigation = transit(walking, now = at(16, 59)).copy(
+            replan = TransitReplan(manual = true, options = listOf(earlier))
+        )
+        val card = departureStrip(tram12, null, at(16, 59), at(16, 59), walking.walkSeconds(connection.legs, 1))
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
         assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
         assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)

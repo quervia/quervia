@@ -55,7 +55,7 @@ private fun walkLeft(navigation: Navigation, offered: TransitConnection, trips: 
     val stage = navigation.transit?.stage as? TransitStage.Walk ?: return null
     val next = (stage.leg until legs.size).firstOrNull { !legs[it].onStreet }
     val boards = offered.firstNewRide(trips)?.let { offered.legs[it] }
-    val same = next != null && boards != null && (boards == legs[next] || boards.from?.id != null && boards.from.id == legs[next].from?.id)
+    val same = next != null && boards != null && (boards == legs[next] || boards.leavesWhere(legs[next]))
     return next?.let { stage.walkSeconds(legs, it) }?.takeIf { same }
 }
 

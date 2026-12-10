@@ -144,6 +144,9 @@ internal class TransitGuide private constructor(
     private var index = 0
     private var position: MapPoint? = null
     private var walkProgress: NavigationProgress? = null
+
+    /** When the walk's guide last took a fix; its progress is only as current as that. */
+    private var walkSeen: Instant? = null
     private var problem: TransitProblem? = null
 
     /** Rides whose stop or line a precise fix has reached since the walk to them ended. */
@@ -163,9 +166,14 @@ internal class TransitGuide private constructor(
             if (!done(index, fix, now)) break
             index++
             walkProgress = null
+            walkSeen = null
         }
         val leg = legs.getOrNull(index)
-        if (leg?.onStreet == true && fix != null) walkProgress = walkers[leg]?.update(fix) ?: walkProgress
+        val walker = leg?.takeIf { it.onStreet }?.let { walkers[it] }
+        if (walker != null && fix != null && (fix.accuracyMeters ?: 0f) <= walker.maxAccuracy) {
+            walkProgress = walker.update(fix) ?: walkProgress
+            walkSeen = now
+        }
         if (leg != null &&
             !leg.onStreet &&
             fix != null &&
@@ -357,17 +365,20 @@ internal class TransitGuide private constructor(
                 )
             }
         }
-        // Even at a brisk pace on foot, or at the planned one by bicycle, the rest of the way ends after the ride has left.
+        // Even at a brisk pace on foot, or at the planned one by bicycle, the rest of the way ends after the ride has left. Only a
+        // fresh fix says how far that is: in a station the fixes fade and the last good one lies well behind the rider.
         val walking = walkProgress?.takeIf { legs[index].onStreet && !it.arrived } ?: return null
+        if (walkSeen?.let { Duration.between(it, now).seconds <= FRESH_SECONDS } != true) return null
         val (ride, leg) = nextRide(index) ?: return null
-        val seconds = if (legs[index].cycling) {
-            walking.remainingSeconds
+        // Off the planned way, as through another entrance of a station, progress along it stands still; the way straight to the
+        // stop is then the better guess.
+        val meters = if (walking.offRouteMeters > Navigator.OFF_ROUTE) {
+            minOf(walking.remainingMeters, distance(walking.position, legs[index].points.last()))
         } else {
-            minOf(
-                walking.remainingSeconds,
-                walking.remainingMeters / BRISK_WALK
-            )
+            walking.remainingMeters
         }
+        val planned = if (walking.remainingMeters > 0) walking.remainingSeconds * meters / walking.remainingMeters else 0.0
+        val seconds = if (legs[index].cycling) planned else minOf(planned, meters / BRISK_WALK)
         if (now.plusSeconds(seconds.toLong()).isAfter(departure(ride).plusSeconds(LATE_WALK_SECONDS))) {
             return TransitProblem(
                 "${lineOf(leg)} um ${Clock.format(departure(ride).atZone(PlanningZone))} ist zu Fuß kaum noch zu schaffen.",

@@ -206,6 +206,61 @@ class TransitGuideTest {
         )
     }
 
+    @Test fun aWalkIsOnlyTooSlowByAFreshFix() {
+        val start = MapPoint(a.latitude - 0.0063, a.longitude)
+        val long = connection.copy(
+            legs = listOf(
+                connection.legs[0].copy(
+                    departure = at(16, 53),
+                    meters = 700.0,
+                    points = listOf(start, a),
+                    steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", start, 700.0))
+                )
+            ) + connection.legs.drop(1)
+        )
+        val guide = TransitGuide(long)
+        // 400 m to go at 16:58, then into the station, where the fixes fade or are too coarse to place the rider.
+        assertNull(guide.update(fix(MapPoint(a.latitude - 0.0036, a.longitude)), at(16, 58)).problem)
+        assertNull(guide.update(null, at(17, 1)).problem)
+        assertNull(guide.update(LocationOutcome.Fix(a, 120f, false), at(17, 1, 30)).problem)
+        // A fresh fix still 300 m away says it.
+        assertEquals(
+            TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1),
+            guide.update(fix(MapPoint(a.latitude - 0.0027, a.longitude)), at(17, 1, 40)).problem
+        )
+    }
+
+    @Test fun offThePlannedWayToTheStopTheWayStraightThereCounts() {
+        // The planned walk goes round a block: 280 m east, 500 m north, 280 m back west to the stop.
+        val start = MapPoint(a.latitude - 0.0045, a.longitude)
+        val east = a.longitude + 0.004
+        val around = connection.copy(
+            legs = listOf(
+                connection.legs[0].copy(
+                    departure = at(16, 53),
+                    meters = 1_060.0,
+                    points = listOf(start, MapPoint(start.latitude, east), MapPoint(a.latitude, east), a),
+                    steps = listOf(RouteStep(Turn.DEPART, "Alfterstraße", start, 1_060.0))
+                )
+            ) + connection.legs.drop(1)
+        )
+        // Straight north instead, 55 m short of the stop at 17:01: on the planned way that would still be over a kilometre.
+        val shortcut = TransitGuide(around)
+        shortcut.update(fix(start), at(16, 54))
+        assertNull(shortcut.update(fix(MapPoint(a.latitude - 0.0005, a.longitude)), at(17, 1)).problem)
+        // The same by bicycle: still at the first turn of the planned way, the rider is already by the stop.
+        val byBicycle = TransitGuide(around.copy(legs = listOf(around.legs[0].copy(mode = "BICYCLE")) + around.legs.drop(1)))
+        byBicycle.update(fix(start), at(16, 54))
+        assertNull(byBicycle.update(fix(MapPoint(a.latitude - 0.0005, a.longitude)), at(17, 1)).problem)
+        // 400 m away on the same shortcut at 17:01 is too far even straight.
+        val late = TransitGuide(around)
+        late.update(fix(start), at(16, 54))
+        assertEquals(
+            TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1),
+            late.update(fix(MapPoint(a.latitude - 0.0036, a.longitude)), at(17, 1)).problem
+        )
+    }
+
     @Test fun inATramTheSearchStartsAtTheStopToGetOffAtWithTheLiveArrival() {
         val guide = TransitGuide(connection)
         guide.update(fix(a), at(17, 1))

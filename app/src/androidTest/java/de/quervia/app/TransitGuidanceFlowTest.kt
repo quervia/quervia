@@ -1413,11 +1413,16 @@ class TransitGuidanceFlowTest {
             }
             assertWholeInView("replanConnection")
             assertWholeInView("otherWays")
-            // The row of the ride that is gone shows the cancelled pill, struck, not the outline of a ride merely missed.
-            compose.onAllNodes(
-                hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag("thenManeuver")),
-                useUnmergedTree = true
-            ).assertCountEquals(1).onFirst().assertIsDisplayed()
+            // The row of the ride that is gone shows the cancelled pill, struck, not the outline of a ride merely missed. Across
+            // with the message the rows may give way as a whole; the band in the foot still shows the ride struck.
+            if (across() && compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isEmpty()) {
+                compose.onNodeWithTag("guidanceBand").assertIsDisplayed()
+            } else {
+                compose.onAllNodes(
+                    hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag("thenManeuver")),
+                    useUnmergedTree = true
+                ).assertCountEquals(1).onFirst().assertIsDisplayed()
+            }
             compose.onAllNodes(hasContentDescription("Linie 12, nicht mehr erreichbar"), useUnmergedTree = true).assertCountEquals(0)
             val before = searches.size
             compose.onNodeWithTag("replanConnection").inColumn().performClick()

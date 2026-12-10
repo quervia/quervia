@@ -806,7 +806,8 @@ class NavigationFlowTest {
 
 /**
  * The first two steps from the start, the second one 500 m on: only in the column across at the usual font; upright and with
- * large type they are left out. Turned upright first, since the suite may run across.
+ * large type they are left out. Across they stand with their label and at least one whole step in view above "Begleiten", or not
+ * at all, never as a label over a row cut by the fade. Turned upright first, since the suite may run across.
  */
 private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnlyAcross(scenario: ActivityScenario<MainActivity>) {
     turnTo(scenario, across = false)
@@ -818,13 +819,49 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
         turnTo(scenario, across = false)
         return
     }
-    waitUntil(5_000) { onAllNodesWithTag("firstSteps").fetchSemanticsNodes().isNotEmpty() }
-    onNodeWithTag("firstSteps").performScrollTo().assertIsDisplayed()
-    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
-    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
-    onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).assertIsDisplayed()
-        .assertTextContains("Venloer Straße", substring = true)
+    onNodeWithTag("startNavigation").assertIsDisplayed()
+    // What the panel shows without scrolling, down to where it ends above "Begleiten".
+    val panel = onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
+    val text = androidx.compose.ui.semantics.SemanticsProperties.Text
+    // A step that does not fit stays composed but is not placed: only what is placed is shown.
+    val texts = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and SemanticsMatcher.keyIsDefined(text), useUnmergedTree = true)
+        .fetchSemanticsNodes().filter { it.placedAll() }
+    texts.forEach { node ->
+        val top = node.positionInRoot.y
+        val bottom = top + node.size.height
+        assertTrue(
+            "„${node.config[text].joinToString()}“ bei $top..$bottom nicht ganz im Feld $panel",
+            top >= panel.top - 1 && bottom <= panel.bottom + 1
+        )
+    }
+    // Shown, then with the label and at least the first step; else nothing of it at all, and then only where the label and the
+    // first step, as measured, would not have stood whole above the panel's end.
+    if (texts.isEmpty()) {
+        val steps = onNodeWithTag("firstSteps", useUnmergedTree = true).fetchSemanticsNode()
+        val (label, first) = steps.children.take(2).map { it.size.height }
+        assertTrue(
+            "„Zuerst, ab Start“ fehlt, obwohl Platz ist: ab ${steps.positionInRoot.y}, $label + $first px, Feld $panel",
+            steps.positionInRoot.y + label + first > panel.bottom + 1
+        )
+    } else {
+        onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
+        onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
+        val second = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).fetchSemanticsNodes()
+        second.filter { it.placedAll() }.forEach { node ->
+            assertTrue(node.config[text].joinToString(), node.config[text].joinToString().contains("Venloer Straße"))
+        }
+    }
     turnTo(scenario, across = false)
+}
+
+/** Whether this node and every node above it is placed, so that it is drawn where it lies. */
+private fun androidx.compose.ui.semantics.SemanticsNode.placedAll(): Boolean {
+    var node: androidx.compose.ui.semantics.SemanticsNode? = this
+    while (node != null) {
+        if (!node.layoutInfo.isPlaced) return false
+        node = node.parent
+    }
+    return true
 }
 
 /** Turns the activity across or upright and waits for the recreated map. */

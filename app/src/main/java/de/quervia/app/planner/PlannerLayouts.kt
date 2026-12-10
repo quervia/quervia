@@ -84,7 +84,9 @@ private fun WideMap(planner: Planner, style: String, frame: MapFrame, modifier: 
         PlannerMap(planner, style, frame, beside, strip = false)
         MapAttribution(
             state.roughStart && state.idle,
-            Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = mapBottom + 8.dp)
+            frame.map,
+            Modifier.align(Alignment.BottomStart)
+                .padding(start = 12.dp, end = mapBars.calculateEndPadding(layoutDirection) + BESIDE_CENTER, bottom = mapBottom + 8.dp)
                 .onGloballyPositioned { frame.attributionTop = it.boundsInWindow().top }
         )
         CenterButton(
@@ -197,7 +199,9 @@ private fun ColumnScope.UprightMap(planner: Planner, style: String, frame: MapFr
         PlannerMap(planner, style, frame, beside = null, strip = listShown)
         MapAttribution(
             state.roughStart && state.idle,
-            Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = bottomInset + 8.dp)
+            frame.map,
+            Modifier.align(Alignment.BottomStart)
+                .padding(start = 12.dp, end = if (listShown) 12.dp else BESIDE_CENTER, bottom = bottomInset + 8.dp)
                 .onGloballyPositioned { frame.attributionTop = it.boundsInWindow().top }
         )
         // The strip above the connections is a preview of the route; the own position and the hints are a matter of the full map.
@@ -349,3 +353,6 @@ private fun LocationNotice(notice: String, dismiss: () -> Unit, modifier: Modifi
         }
     }
 }
+
+/** What "Zur Position" takes at the end of the map's lower edge: the button, its margin and air beside it. */
+private val BESIDE_CENTER = 16.dp + 52.dp + 8.dp

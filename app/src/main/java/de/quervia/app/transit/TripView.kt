@@ -24,6 +24,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -36,7 +38,6 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
-import de.quervia.app.ui.moreBelow
 import java.time.Instant
 
 /**
@@ -98,11 +99,12 @@ internal fun TripSheet(
         Column {
             TripHead(connection, day, now)
             HorizontalDivider(color = colors.line)
-            Column(Modifier.weight(1f).moreBelow(scroll, colors.surface).verticalScroll(scroll)) {
+            val ends = remember { WholeRowEnds() }
+            Column(with(ends) { Modifier.weight(1f).fadeBelowWholeRows(scroll, colors.surface) }.verticalScroll(scroll)) {
                 Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection) }
                 // The times line up with the head's text.
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).testTag("legDetails")) {
-                    ConnectionTimeline(connection)
+                    CompositionLocalProvider(LocalCourseRows provides ends) { ConnectionTimeline(connection) }
                 }
             }
             if (!connection.cancelled) {
@@ -189,7 +191,7 @@ private fun TripFacts(connection: TransitConnection, now: Instant) {
                 it.text,
                 style = Quervia.type.bodySmall,
                 fontWeight = if (it.late) FontWeight.Bold else FontWeight.Normal,
-                color = if (it.late) colors.text else colors.live,
+                color = if (it.late) colors.text else colors.muted,
                 maxLines = 1
             )
         }

@@ -24,10 +24,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.switchDuration
+import de.quervia.app.guidance.upToLargeFont
 import de.quervia.app.planner.LARGE_TYPE
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TravelMode
@@ -62,7 +61,7 @@ internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, colum
             val flat = column && density.fontScale <= LARGE_TYPE
             // Large targets with two short words: in the column above 1.3 they would take a third of its height and leave the
             // list no whole connection, so there they stay at 1.3.
-            val fields = if (column && density.fontScale > LARGE_FONT) Density(density.density, LARGE_FONT) else density
+            val fields = if (column) density.upToLargeFont() else density
             CompositionLocalProvider(LocalDensity provides fields) {
                 for ((mode, name, tag) in ModeFields) ModeField(state, ModeFieldSpec(mode, name, tag, flat), select)
             }

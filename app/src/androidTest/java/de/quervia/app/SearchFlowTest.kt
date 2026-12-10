@@ -595,10 +595,7 @@ class SearchFlowTest {
             compose.onNodeWithTag("map").assertIsDisplayed()
 
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
-            // The semantics follow the focus a frame later.
-            compose.waitUntil(5_000) {
-                compose.onAllNodes(hasTestTag("destinationField") and isFocused()).fetchSemanticsNodes().isNotEmpty()
-            }
+            compose.waitUntilFocused("destinationField")
             compose.onNodeWithTag("destinationField").assertIsFocused()
         } finally {
             scenario.close()

@@ -338,7 +338,7 @@ class StartScreenTest {
     /** A Tab key, then the control [tag] is awaited focused: the semantics follow the focus a frame later. */
     private fun pressTab(instrumentation: android.app.Instrumentation, tag: String) {
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
-        compose.waitUntil(5_000) { compose.onAllNodes(isFocused() and hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntilFocused(tag)
     }
 
     /** Testers never see the adb-reverse address; development builds keep it. */

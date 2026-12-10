@@ -257,6 +257,10 @@ internal fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLi
     return if (snapped.await(5, TimeUnit.SECONDS)) result.get() else null
 }
 
+/** Waits until the node [tag] is focused: the semantics follow a key's focus move a frame later, which a stalled frame can hold back. */
+internal fun ComposeTestRule.waitUntilFocused(tag: String) =
+    waitUntil(5_000) { onAllNodes(hasTestTag(tag) and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+
 /**
  * Waits until the camera has not moved for [stillMillis], half a second by default, i.e. a framing animation (600 ms) has ended.
  * A fling after a swipe slows down for longer than that: there a frame that stalls on a slow emulator shows as standing still.

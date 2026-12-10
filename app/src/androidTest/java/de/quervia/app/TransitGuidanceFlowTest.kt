@@ -1494,11 +1494,9 @@ class TransitGuidanceFlowTest {
         compose.onNodeWithTag("maneuverDistance").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
     }.single().layoutInput.let { with(it.density) { it.style.fontSize.toPx() } }
 
-    /** The boarding stop lies in view: no chip at the map's edge once the camera has come to the rider and rests there. */
+    /** The chip shows while the camera is on its way to the rider; once it rests the stop lies in view and no chip stands. */
     private fun assertNoOfferChip(scenario: ActivityScenario<MainActivity>) {
-        runCatching {
-            compose.waitUntil(10_000) { compose.onAllNodesWithTag("offerChip", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
-        }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("offerChip", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
         compose.waitForStillCamera(scenario, compose.loadedMap(scenario))
         compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
     }

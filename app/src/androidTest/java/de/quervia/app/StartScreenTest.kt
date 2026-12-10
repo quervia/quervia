@@ -298,7 +298,7 @@ class StartScreenTest {
             compose.onNodeWithTag("searchList").assertDoesNotExist()
             // A real key event, which leaves touch mode as a keyboard does; Tab goes through the page's controls in order.
             for (tag in listOf("closeAbout", "aboutSource", "aboutImprint", "aboutPrivacy")) {
-                pressTab(instrumentation)
+                pressTab(instrumentation, tag)
                 compose.onNode(isFocused()).assert(hasTestTag(tag) and hasAnyAncestor(hasTestTag("aboutScreen")))
             }
             assertEquals(
@@ -335,10 +335,10 @@ class StartScreenTest {
         }
     }
 
-    /** A Tab key; the semantics follow the focus a frame later, which a stalled frame can hold back, so some node is awaited focused. */
-    private fun pressTab(instrumentation: android.app.Instrumentation) {
+    /** A Tab key, then the control [tag] is awaited focused: the semantics follow the focus a frame later. */
+    private fun pressTab(instrumentation: android.app.Instrumentation, tag: String) {
         instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
-        runCatching { compose.waitUntil(5_000) { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() } }
+        compose.waitUntil(5_000) { compose.onAllNodes(isFocused() and hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     /** Testers never see the adb-reverse address; development builds keep it. */

@@ -1011,8 +1011,7 @@ class TransitGuidanceFlowTest {
                     it.assertTextContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
                 }
             }
-            // The boarding stop lies in view: no chip at the map's edge.
-            compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
+            assertNoOfferChip(scenario)
             assertEquals(
                 "Pillen auf der Karte",
                 setOf("12" to LineState.CANCELLED.name, "16" to LineState.OFFERED.name),
@@ -1682,6 +1681,13 @@ class TransitGuidanceFlowTest {
     private fun headSize() = mutableListOf<TextLayoutResult>().also {
         compose.onNodeWithTag("maneuverDistance").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
     }.single().layoutInput.let { with(it.density) { it.style.fontSize.toPx() } }
+
+    /** The chip shows while the camera is on its way to the rider; once it rests the stop lies in view and no chip stands. */
+    private fun assertNoOfferChip(scenario: ActivityScenario<MainActivity>) {
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("offerChip", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        compose.waitForStillCamera(scenario, compose.loadedMap(scenario))
+        compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
+    }
 
     /** The line number [line] drawn inside the node tagged [tag]. */
     /** The pills the map draws on the route, once at least [count] of them are rendered: each line's label with its state. */

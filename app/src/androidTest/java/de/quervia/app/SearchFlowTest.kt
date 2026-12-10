@@ -595,7 +595,7 @@ class SearchFlowTest {
             compose.onNodeWithTag("map").assertIsDisplayed()
 
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
-            compose.waitForIdle()
+            compose.waitUntilFocused("destinationField")
             compose.onNodeWithTag("destinationField").assertIsFocused()
         } finally {
             scenario.close()

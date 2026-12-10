@@ -52,8 +52,12 @@ class SavedDestinationsFlowTest {
         application.clearSavedDestinations()
     }
 
-    private fun launch(): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also {
-        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    /** A second launch in a test follows a close; the display may still be turning back then, which stalls a window launched into it. */
+    private fun launch(): ActivityScenario<MainActivity> {
+        awaitSettledConfiguration()
+        return ActivityScenario.launch(MainActivity::class.java).also {
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+        }
     }
 
     private fun choose(field: String, query: String) = compose.searchAndPick(field, query)

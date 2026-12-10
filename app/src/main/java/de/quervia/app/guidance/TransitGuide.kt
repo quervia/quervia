@@ -26,7 +26,8 @@ internal sealed interface TransitStage {
     /**
      * On foot, or with [cycling] by bicycle, along leg [leg]; [ride] is the ride the leg leads to, null when it leads to the
      * destination. The own bicycle is left at the stop of [ride]; a rental one ([rental]) where its system takes it back.
-     * [pickUp]: this walk leads to a rental bicycle. [transfer]: a ride came before.
+     * [pickUp]: this walk leads to a rental bicycle. [transfer]: a ride came before. [away]: the rider has left the planned way
+     * for a while; the metres in a straight line to where the leg ends, as the planned turns no longer fit.
      */
     data class Walk(
         val leg: Int,
@@ -36,7 +37,8 @@ internal sealed interface TransitStage {
         val cycling: Boolean = false,
         val transfer: Boolean = leg > 0,
         val rental: Rental? = null,
-        val pickUp: Rental? = null
+        val pickUp: Rental? = null,
+        val away: Double? = null
     ) : TransitStage
 
     /** At the stop, before [ride] leaves at [departure]. */
@@ -146,6 +148,9 @@ internal class TransitGuide private constructor(
     private var walkProgress: NavigationProgress? = null
     private var problem: TransitProblem? = null
 
+    /** Since when precise fixes lie off the way of the current walk or bicycle ride; null while on it. */
+    private var offSince: Instant? = null
+
     /** Rides whose stop or line a precise fix has reached since the walk to them ended. */
     private val seenAt = mutableSetOf<Int>()
 
@@ -160,12 +165,13 @@ internal class TransitGuide private constructor(
         if (fix != null && (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH) position = fix.point
         while (index < legs.size) {
             tracks[index]?.update(fix, now)
+            if (legs[index].onStreet) follow(legs[index], fix, now)
             if (!done(index, fix, now)) break
             index++
             walkProgress = null
+            offSince = null
         }
         val leg = legs.getOrNull(index)
-        if (leg?.onStreet == true && fix != null) walkProgress = walkers[leg]?.update(fix) ?: walkProgress
         if (leg != null &&
             !leg.onStreet &&
             fix != null &&
@@ -185,7 +191,8 @@ internal class TransitGuide private constructor(
                     leg.cycling,
                     transfer = (0 until index).any { !legs[it].onStreet },
                     rental = leg.rental?.takeIf { leg.cycling },
-                    pickUp = legs.getOrNull(index + 1)?.takeIf { leg.walking && it.rented }?.rental
+                    pickUp = legs.getOrNull(index + 1)?.takeIf { leg.walking && it.rented }?.rental,
+                    away = if (offWay(now)) position?.let { distance(it, leg.points.last()) } else null
                 )
             }
             now.isBefore(departure(index)) -> TransitStage.Wait(index, leg, departure(index))
@@ -261,17 +268,30 @@ internal class TransitGuide private constructor(
         return TransitGuide(TransitConnection(leg.departure, fresh.arrival, rest, fresh.live), kept, live[ride], merged?.let { leg })
     }
 
+    /** Moves the rider along the way of the street leg [leg] and notes when precise fixes leave it or come back to it. */
+    private fun follow(leg: TransitLeg, fix: LocationOutcome.Fix?, now: Instant) {
+        val walker = walkers[leg]
+        if (fix == null || walker == null) return
+        walkProgress = walker.update(fix) ?: walkProgress
+        if ((fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH) {
+            val off = walkProgress?.let { it.offRouteMeters > Navigator.OFF_ROUTE } == true
+            offSince = if (off) offSince ?: now else null
+        }
+    }
+
+    /** Off the way long enough that a stray fix does not count. */
+    private fun offWay(now: Instant) = offSince?.let { !now.isBefore(it.plusSeconds(OFF_WAY_SECONDS)) } == true
+
     private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean {
         val leg = legs[i]
         if (leg.onStreet) {
-            val near = fix != null &&
-                (fix.accuracyMeters ?: 0f) <= PRECISE_ENOUGH &&
-                leg.points.lastOrNull()?.let {
-                    distance(fix.point, it) <= NEAR_STOP
-                } == true
-            val ride = nextRide(i)
-            // The last walk ends at the destination; one towards a ride ends at the stop or when the ride is about to leave.
-            return if (ride == null) near else near || !now.isBefore(departure(ride.first).minusSeconds(BOARDING_SECONDS))
+            val here = fix?.takeIf { (it.accuracyMeters ?: 0f) <= PRECISE_ENOUGH }?.point
+            val near = here != null && leg.points.lastOrNull()?.let { distance(here, it) <= NEAR_STOP } == true
+            val ride = nextRide(i) ?: return near
+            // Off the planned way the rider may reach the station from another side and stand anywhere along its platform.
+            val atPlatform = here != null && offWay(now) && distance(here, ride.second.points.first()) <= PLATFORM_METERS
+            // A walk towards a ride ends at the stop or when the ride is about to leave.
+            return near || atPlatform || !now.isBefore(departure(ride.first).minusSeconds(BOARDING_SECONDS))
         }
         // On the line the position alone says whether the rider is there yet: a vehicle later than known must not end the ride
         // a stop early (Köln Süd before Köln West).
@@ -429,6 +449,12 @@ internal class TransitGuide private constructor(
         /** Coarser fixes neither move the rider nor end a leg; in a train they are common. */
         const val PRECISE_ENOUGH = 40f
         const val NEAR_STOP = 30.0
+
+        /** Off the way of a walk this long, the rider is guided straight to where it ends instead of by its turns. */
+        const val OFF_WAY_SECONDS = 10L
+
+        /** Off the way this close to the stop of the next ride, the rider is at its platform: half of a long one. */
+        const val PLATFORM_METERS = 150.0
         const val LEAVE_SECONDS = 30L
 
         /** A walk to a stop ends this long before the ride leaves, even short of the stop. */
@@ -506,7 +532,7 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
         }
         val stage = progress.stage
         val key = when (stage) {
-            is TransitStage.Walk -> "walk${stage.leg}"
+            is TransitStage.Walk -> if (stage.away != null) "away${stage.leg}" else "walk${stage.leg}"
             is TransitStage.Wait -> "wait${stage.leg}"
             is TransitStage.Ride -> if (stage.exitSoon) {
                 "soon${stage.leg}"
@@ -526,7 +552,8 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
                 } ?: announcement
             }
         }
-        if (stage is TransitStage.Walk && stage.progress != null) {
+        // Off the way its turns no longer fit; they are said again once the rider is back on it.
+        if (stage is TransitStage.Walk && stage.progress != null && stage.away == null) {
             val turn = walks.getOrPut(stage.leg) { Announcer("", clock = clock) }.next(stage.progress) ?: return null
             // The walk ends at a stop or the destination; that is announced by the stage, not as "Ziel erreicht".
             return turn.takeIf { it.haptic != Haptic.ARRIVE }?.copy(text = turn.text.trim())
@@ -535,7 +562,9 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
     }
 
     private fun stageAnnouncement(stage: TransitStage): Announcement = when (stage) {
-        is TransitStage.Walk -> Announcement(
+        is TransitStage.Walk -> stage.away?.let {
+            Announcement("Abseits des geplanten Wegs. ${stage.goal()}, ${spokenDistance(it)} Luftlinie.", null)
+        } ?: Announcement(
             when {
                 stage.pickUp != null -> "Zu Fuß ${stage.pickUp.pickUp?.let { "zur Leihradstation $it" } ?: "zum Leihrad"}. " +
                     "Dort ${stage.pickUp.system?.let { "ein Rad von $it" } ?: "ein Leihrad"} ausleihen."

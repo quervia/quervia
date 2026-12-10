@@ -238,7 +238,11 @@ private fun transitNotification(transit: TransitProgress, destination: String?, 
     val ending = "Ankunft ca. ${clock(transit.arrival)}${destination?.let { " · $it" }.orEmpty()}"
     transit.problem?.let { return it.text to ending }
     val title = when (val stage = transit.stage) {
-        is TransitStage.Walk -> stage.progress?.takeIf { !it.arrived }?.let {
+        is TransitStage.Walk -> stage.away?.let {
+            "${distanceLabel(
+                it
+            )} · ${stage.goal()}"
+        } ?: stage.progress?.takeIf { !it.arrived }?.let {
             "${distanceLabel(
                 it.metersToNext
             )} · ${it.next.instruction()}"
@@ -271,7 +275,9 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
     if (navigation.connection != null && transit != null) {
         if (transit.problem != null) return null
         return when (val stage = transit.stage) {
-            is TransitStage.Walk -> stage.progress?.takeIf { !it.arrived }?.let { distanceLabel(it.metersToNext) }
+            is TransitStage.Walk -> stage.away?.let(::distanceLabel) ?: stage.progress?.takeIf { !it.arrived }?.let {
+                distanceLabel(it.metersToNext)
+            }
             is TransitStage.Wait -> Duration.between(at, stage.departure).toMinutes().let { if (it < 1) "jetzt" else "$it Min." }
             is TransitStage.Ride -> if (stage.getOffNext) "Aussteigen" else "${stage.stopsLeft} Halte"
             TransitStage.Arrived -> "Ziel"

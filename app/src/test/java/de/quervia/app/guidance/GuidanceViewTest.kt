@@ -137,6 +137,17 @@ class GuidanceViewTest {
         assertTrue(waiting.foot.replanEnabled)
     }
 
+    @Test fun `off the planned way the head, the notification and the chip lead straight to the stop, not by a stale turn`() {
+        val stale = step(metersToNext = 750.0, remaining = 1_680.0)
+        val away = view(transit(TransitStage.Walk(0, stale, tram12, at(17, 3), away = 420.0), now = at(16, 59)), at(16, 59))
+        val head = away.head as GuidanceTop.Stage
+        assertEquals("400 m", head.large)
+        assertEquals("Zur Haltestelle Zollstockgürtel", head.line)
+        assertEquals(StageSymbol.WALK, head.symbol)
+        assertEquals("400 m · Zur Haltestelle Zollstockgürtel" to "Ankunft ca. 17:49 · Slabystr.", away.notification)
+        assertEquals("400 m", away.chip)
+    }
+
     @Test fun `a ride gone for sure leaves the arrival open and offers a new search`() {
         val gone = view(
             transit(

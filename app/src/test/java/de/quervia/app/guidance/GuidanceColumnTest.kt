@@ -101,11 +101,7 @@ class GuidanceColumnTest {
             .filter(::shown)
             .joinToString { "$it ${node(it).boundsInRoot.top.toInt()}+${node(it).size.height}" }
 
-    private fun lines(tag: String): Int {
-        val layout = mutableListOf<TextLayoutResult>()
-        node(tag).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-        return layout.single().lineCount
-    }
+    private fun lines(tag: String) = textOf(tag).lineCount
 
     private fun assertBreakWhole(cancelled: Boolean, fontScale: Float, walking: Boolean = false) {
         showAcross(broken(cancelled, walking), fontScale)
@@ -170,6 +166,127 @@ class GuidanceColumnTest {
         assertTrue("the close button $close not whole above the course $course", close.top >= 0f && close.bottom <= course.top + 1)
         assertEquals("the close button cut", close.height, node("closeTimeline").size.height.toFloat(), 1f)
     }
+
+    private fun delayed(walking: Boolean = true): Navigation {
+        val legs = connection.legs
+        fun times(i: Int, dep: Long, arr: Long) = LegTimes(legs[i].departure.plusSeconds(dep), dep, legs[i].arrival.plusSeconds(arr), arr)
+        val times = listOf(times(0, 0, 0), times(1, 600, 600), times(2, 600, 600), times(3, 120, 300), times(4, 300, 300))
+        val stage = if (walking) TransitStage.Walk(0, null, tram12, at(17, 13)) else TransitStage.Wait(1, tram12, at(17, 13))
+        return Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(stage, null, at(17, 51), null, times, at(17, 0))
+        )
+    }
+
+    private fun stranded() = Navigation(
+        BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+        "Slabystr.",
+        connection = connection,
+        transit = TransitProgress(
+            TransitStage.Walk(0, null, tram12, at(17, 3)),
+            null,
+            at(17, 49),
+            TransitProblem("Stadtbahn 12 fällt aus.", certain = true, leg = 1, cancelled = true),
+            emptyList(),
+            at(16, 58)
+        ),
+        replan = TransitReplan(failure = "Keine andere Verbindung gefunden.")
+    )
+
+    private fun plain(stage: TransitStage, now: java.time.Instant) = Navigation(
+        BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+        "Slabystr.",
+        connection = connection,
+        transit = TransitProgress(stage, null, at(17, 49), null, emptyList(), now)
+    )
+
+    private fun scrollRange(tag: String) = node(tag).config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
+
+    private fun headScrolls(): Boolean {
+        var parent = node("maneuver").parent
+        while (parent != null) {
+            if ((parent.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f) > 0f) return true
+            parent = parent.parent
+        }
+        return false
+    }
+
+    private fun textOf(tag: String): TextLayoutResult {
+        val layout = mutableListOf<TextLayoutResult>()
+        node(tag).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+        return layout.single()
+    }
+
+    /**
+     * A message (a delay, or no other connection found) stands whole below the head without scrolling, and the head keeps at least
+     * its first line of words in view, never scrolled out of it. Up to font scale 1.3 the head does not scroll and the band stays.
+     */
+    private fun assertMessageWhole(navigation: Navigation, fontScale: Float, what: String) {
+        showAcross(navigation, fontScale)
+        val where = "$what, $fontScale (${sizes()})"
+        assertEquals("$where: the message scrolls", 0f, scrollRange("guidanceMessage"))
+        assertTrue("$where: the message is empty", node("guidanceMessage").size.height > 0)
+        val message = node("guidanceMessage").boundsInRoot
+        assertTrue("$where: the head scrolled", node("maneuver").boundsInRoot.top >= -1)
+        assertTrue("$where: the head's first line cut", node("maneuverDistance").boundsInRoot.bottom <= message.top + 1)
+        assertTrue("$where: the message runs into the foot", message.bottom <= node("guidanceFoot").boundsInRoot.top + 1)
+        if (fontScale <= LARGE_FONT) {
+            assertTrue("$where: the head scrolls", !headScrolls())
+            assertTrue("$where: no band", shown("guidanceBand"))
+        }
+        val arrival = textOf("navigationArrival")
+        val needs = arrival.multiParagraph.intrinsics.maxIntrinsicWidth
+        assertTrue(
+            "$where: the arrival cut, $needs of ${arrival.size.width}",
+            needs <= arrival.size.width + 1 && !arrival.didOverflowHeight
+        )
+    }
+
+    @Test fun aDelayStandsWholeAtTheUsualFont() = assertMessageWhole(delayed(), 1.0f, "delay")
+
+    @Test fun aDelayStandsWholeAt13() = assertMessageWhole(delayed(), 1.3f, "delay")
+
+    @Test fun aDelayStandsWholeAtTwiceTheFont() = assertMessageWhole(delayed(), 2.0f, "delay")
+
+    @Test fun noOtherConnectionStandsWholeAt13() = assertMessageWhole(stranded(), 1.3f, "stranded")
+
+    @Test fun noOtherConnectionStandsWholeAtTwiceTheFont() = assertMessageWhole(stranded(), 2.0f, "stranded")
+
+    /**
+     * At twice the font, without a message, the head keeps its first line of words in view, unscrolled, and the [first] row starts
+     * right below what the head shows: [whole] where it fits, it stands whole and the rows do not scroll.
+     */
+    private fun assertHeadAndFirstRow(navigation: Navigation, first: String?, whole: Boolean, what: String) {
+        showAcross(navigation, 2.0f)
+        val where = "$what (${sizes()}, ${listOfNotNull(first).filter(::shown).joinToString { "$it ${node(it).boundsInRoot}" }})"
+        assertTrue("$where: the head scrolled", node("maneuver").boundsInRoot.top >= -1)
+        val foot = node("guidanceFoot").boundsInRoot.top
+        val lead = node("maneuverDistance").boundsInRoot.bottom
+        assertTrue("$where: the head's first line cut", lead <= foot + 1)
+        if (first == null) return
+        val row = node(first).boundsInRoot
+        assertTrue("$where: $first over the head's first line", row.top >= lead - 1)
+        assertTrue("$where: $first out of view", row.top < foot)
+        if (whole) {
+            assertTrue("$where: $first cut", row.bottom <= foot + 1)
+            assertEquals("$where: the rows scroll", 0f, scrollRange("guidanceRows"))
+        }
+    }
+
+    @Test fun walkingTheDepartureStandsWholeAtTwiceTheFont() =
+        assertHeadAndFirstRow(plain(TransitStage.Walk(0, null, tram12, at(17, 3)), at(16, 59)), "thenManeuver", whole = true, "walk")
+
+    @Test fun getOffSoonTheTransferStaysInViewAtTwiceTheFont() = assertHeadAndFirstRow(
+        plain(TransitStage.Ride(1, tram12, 1, at(17, 22), exitSoon = true), at(17, 21)),
+        "transferNext",
+        whole = false,
+        "exit"
+    )
+
+    @Test fun ridingTheHeadKeepsItsFirstLineAtTwiceTheFont() =
+        assertHeadAndFirstRow(plain(TransitStage.Ride(1, tram12, 3, at(17, 22)), at(17, 10)), null, whole = false, "ride")
 
     private companion object {
         /** 411 dp less 24 dp of status bar and 24 dp of navigation bar. */

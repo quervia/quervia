@@ -5,7 +5,7 @@ package de.quervia.app.guidance
  * never scrolls. The stops in the vehicle under the head have given way before any of this, at every font scale. Up to font
  * scale 1.3 the offer drops its lines from the bottom: "Bleib in …", which the head of a break then says ([keepInHead]),
  * then "an … · … später" ([costDropped]), which the foot carries, then the walk to the stop where it would take a line of its
- * own ([walkMayGo]); last the band turns compact, but stays. Above 1.3 the
+ * own ([walkMayGo]), and a held transfer's notice keeps its first sentence; last the band turns compact, but stays. Above 1.3 the
  * design sets this order instead: the head keeps only its first line, the buttons stand side by side in their short forms,
  * the offer keeps only its first line and its departure, the band turns compact, and last the band goes while the offer is
  * open. Its label "Stattdessen" goes at every step where it would wrap the first line. Never given up: the head's first line,

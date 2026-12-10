@@ -1416,7 +1416,11 @@ class TransitGuidanceFlowTest {
             // The row of the ride that is gone shows the cancelled pill, struck, not the outline of a ride merely missed. Across
             // with the message the rows may give way as a whole; the band in the foot still shows the ride struck.
             if (across() && compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isEmpty()) {
-                compose.onNodeWithTag("guidanceBand").assertIsDisplayed()
+                compose.onNode(
+                    hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")) and
+                        hasContentDescription("Stadtbahn 12 fällt aus", substring = true),
+                    useUnmergedTree = true
+                ).assertIsDisplayed()
             } else {
                 compose.onAllNodes(
                     hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag("thenManeuver")),

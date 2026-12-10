@@ -131,7 +131,8 @@ private class RowTops(private val scroll: ScrollState) : CourseRows {
     @Composable
     fun ScrollTo(place: Any?) {
         this.place = place
-        LaunchedEffect(place) {
+        // Again where the viewport changes, e.g. as the column across settles its sizes after the sheet opened.
+        LaunchedEffect(place, scroll.viewportSize) {
             val (_, at, below) = snapshotFlow { marker }.filterNotNull().first { it.first == place }
             val content = content?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
             fun topOf(row: LayoutCoordinates) = content.localPositionOf(row, Offset.Zero).y.roundToInt()
@@ -145,10 +146,11 @@ private class RowTops(private val scroll: ScrollState) : CourseRows {
 /**
  * Where the course opens, in pixels from its top: "Du bist hier" from [top] down to about a row below it at [bottom] in view in
  * a [viewport] high, scrolled no further than [max], and at its top where one of the rows begins ([tops], in order) where one
- * lies between scrolling just enough and the marker's top.
+ * lies between scrolling just enough and the marker's top. Where the viewport is too low for both, the marker's top is the top.
  */
 internal fun rowAlignedScroll(top: Int, bottom: Int, viewport: Int, max: Int, tops: List<Int>): Int {
-    val least = (bottom - viewport).coerceAtLeast(0)
+    // Where the marker and the row below it do not both fit, the marker itself stays whole at the top.
+    val least = (bottom - viewport).coerceIn(0, top.coerceAtLeast(0))
     return tops.firstOrNull { it in least..minOf(top, max) } ?: minOf(least, max)
 }
 

@@ -34,7 +34,7 @@ import de.quervia.app.ui.inControl
  * and an offer next to a trip that still runs can be put aside with "Alte behalten". [compact]: across where the offer would be
  * cut short, the label joins the ride's line, "Alte behalten" the last line, and the spacing tightens, so the whole offer stands
  * above its buttons. Where even that does not hold it at a large font, it drops [dropped] lines from the bottom: first "Bleib in
- * …", which the head then says, then "an … · … später", which the foot carries; never the departure.
+ * …", where the head says it instead ([keepToHead]), then "an … · … später", which the foot carries; never the departure.
  */
 @Composable
 internal fun OfferPanel(
@@ -43,7 +43,8 @@ internal fun OfferPanel(
     adopt: (TransitConnection) -> Unit,
     dismiss: () -> Unit,
     compact: Boolean = false,
-    dropped: Int = 0
+    dropped: Int = 0,
+    keepToHead: Boolean = false
 ) {
     val colors = Quervia.colors
     GuidanceBlock(Modifier.testTag("replanOffer")) {
@@ -60,7 +61,7 @@ internal fun OfferPanel(
                 OfferLabel(offer)
                 OfferDeparture(offer)
             }
-            OfferFacts(offer, othersOpen, adopt, dismiss, compact, dropped)
+            OfferFacts(offer, othersOpen, adopt, dismiss, compact, dropped, keepToHead)
         }
     }
 }
@@ -76,14 +77,15 @@ private fun OfferFacts(
     adopt: (TransitConnection) -> Unit,
     dismiss: () -> Unit,
     compact: Boolean,
-    dropped: Int
+    dropped: Int,
+    keepToHead: Boolean
 ) {
     val colors = Quervia.colors
     val keepOld: @Composable () -> Unit = {
         TextButton(onClick = dismiss, modifier = Modifier.testTag("dismissReplan")) { Text("Alte behalten", color = colors.text) }
     }
     val trailing = keepOld.takeIf { offer.keepOld && compact }
-    val keep = offer.keep.takeIf { dropped < 1 }
+    val keep = offer.keep.takeIf { dropped < 1 || !keepToHead }
     val cost = dropped < 2
     val last = offer.lastLine(keep, cost)
     offer.where?.let {

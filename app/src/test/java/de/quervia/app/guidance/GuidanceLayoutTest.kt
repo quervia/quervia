@@ -30,7 +30,7 @@ class GuidanceLayoutTest {
         val tall = space.fit(measured(message = 900), ride = false, hasMessage = true)
         assertEquals(0, tall.room)
         assertTrue(tall.messageCut)
-        assertFalse("with a message the head stays", tall.tight)
+        assertFalse("with a message the head stays until it has settled", tall.tight)
         assertTrue(tall.short)
     }
 
@@ -161,6 +161,22 @@ class GuidanceLayoutTest {
         repeat(6) { delay.settle("column", space.fit(delay, ride = false, hasMessage = true)) }
         assertTrue(delay.compactMessage)
         assertEquals(0, delay.offerDropped)
+    }
+
+    @Test fun aMessageCutShortAfterAllItCanGiveUpLetsTheHeadScrollWithTheRowsAboveIt() {
+        val offer = measured(message = 900)
+        fun fit() = space.fit(offer, ride = false, hasMessage = true, offer = true)
+        repeat(3) { offer.settle("column", fit()) }
+        assertFalse("not before its lines are dropped", fit().tight)
+        repeat(2) { offer.settle("column", fit()) }
+        assertTrue(fit().tight)
+        val delay = measured(message = 900)
+        fun delayFit() = space.fit(delay, ride = false, hasMessage = true)
+        repeat(3) { delay.settle("column", delayFit()) }
+        assertTrue("a delay has no lines to drop", delayFit().tight)
+        val fitting = measured(message = 200)
+        repeat(5) { fitting.settle("column", space.fit(fitting, ride = false, hasMessage = true, offer = true)) }
+        assertFalse(space.fit(fitting, ride = false, hasMessage = true, offer = true).tight)
     }
 
     @Test fun nothingSettlesBeforeHeadAndFootAreMeasured() {

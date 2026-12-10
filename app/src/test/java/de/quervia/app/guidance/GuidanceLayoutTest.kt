@@ -147,8 +147,11 @@ class GuidanceLayoutTest {
         assertEquals("first „Bleib in …“", 1, layout.offerDropped)
         layout.settle("column", fit)
         assertEquals("then „an … · … später“", 2, layout.offerDropped)
+        layout.settle("column", fit)
+        assertEquals("then the band turns compact", 3, layout.offerDropped)
+        assertTrue(layout.giveWay.bandCompact && !layout.giveWay.bandGone)
         repeat(3) { layout.settle("column", fit) }
-        assertEquals("never the departure", 2, layout.offerDropped)
+        assertEquals("never the departure", 3, layout.offerDropped)
         layout.settle("other column", fit)
         assertEquals("a new column starts whole", 0, layout.offerDropped)
     }
@@ -156,8 +159,8 @@ class GuidanceLayoutTest {
     @Test fun aNewOfferStartsWholeInTheSameColumn() {
         val layout = measured(message = 900)
         val fit = space.fit(layout, ride = false, hasMessage = true, offer = true)
-        repeat(5) { layout.settle("column", fit, offer = "first") }
-        assertEquals(2, layout.offerDropped)
+        repeat(6) { layout.settle("column", fit, offer = "first") }
+        assertEquals(3, layout.offerDropped)
         layout.settle("column", fit, offer = "second")
         assertEquals("a new offer starts whole", 0, layout.offerDropped)
         assertTrue("the column's head and spacing stay settled", layout.compactMessage && !layout.largerHead)
@@ -169,6 +172,7 @@ class GuidanceLayoutTest {
         repeat(4) { layout.settle("column", fit, offer = "offer", keepToHead = false) }
         assertTrue(layout.compactMessage)
         assertEquals(2, layout.offerDropped)
+        assertTrue(layout.giveWay.keepShown && !layout.giveWay.costShown && !layout.giveWay.bandCompact)
     }
 
     @Test fun withAMessageTheFirstRowCountsWithoutTheStripsSecondLine() {
@@ -193,8 +197,8 @@ class GuidanceLayoutTest {
         val offer = measured(message = 900)
         fun fit() = space.fit(offer, ride = false, hasMessage = true, offer = true)
         repeat(3) { offer.settle("column", fit()) }
-        assertFalse("not before its lines are dropped", fit().tight)
-        repeat(2) { offer.settle("column", fit()) }
+        assertFalse("not before its lines are dropped and the band is compact", fit().tight)
+        repeat(3) { offer.settle("column", fit()) }
         assertTrue(fit().tight)
         val delay = measured(message = 900)
         fun delayFit() = space.fit(delay, ride = false, hasMessage = true)
@@ -250,8 +254,34 @@ class GuidanceLayoutTest {
         repeat(10) {
             layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), offer = "offer", largeFont = false)
         }
-        assertEquals(OfferGiveWay(keepInHead = true, costDropped = true), layout.giveWay)
-        assertFalse(layout.giveWay.bandGone || layout.giveWay.bandCompact || layout.giveWay.headFirstLineOnly)
+        assertEquals(OfferGiveWay(keepInHead = true, costDropped = true, bandCompact = true), layout.giveWay)
+        assertFalse(layout.giveWay.bandGone || layout.giveWay.headFirstLineOnly || layout.giveWay.buttonsBeside)
+    }
+
+    @Test fun atTheUsualFontAcrossALostConnectionsOfferFitsOnceItsLinesAndTheBandHaveGivenWay() {
+        // Measured across at 1.0 on the CI emulator: 1017 px below the status bar, head 362, foot 539 with a band of 87,
+        // the offer 158; the stops in the vehicle had already given way (rows 0). 42 px were missing.
+        val space = ColumnSpace(total = 1017, least = 131f, course = 262f)
+        val layout = GuidanceLayout().apply {
+            head = 362
+            foot = 539
+            message = 158
+        }
+        fun settle() = layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), offer = "lost")
+        repeat(3) { settle() }
+        assertTrue(!layout.largerHead && layout.compactMessage)
+        // The head at its usual size and the tight spacing: 340 and 150 px, still 12 px too many.
+        layout.head = 340
+        layout.message = 150
+        repeat(3) { settle() }
+        assertTrue("„Bleib in …“ into the head, the cost line out, the band compact", layout.giveWay.bandCompact)
+        assertFalse("the band stays", layout.giveWay.bandGone)
+        // The offer without its two lines and a one-line band: 104 and 500 px.
+        layout.message = 104
+        layout.foot = 500
+        val fit = space.fit(layout, ride = false, hasMessage = true, offer = true)
+        assertFalse("the offer stands whole", fit.messageCut)
+        assertFalse("and the head does not scroll", fit.tight)
     }
 
     @Test fun whatAnOfferShowsFollowsWhatTheColumnGaveUp() {

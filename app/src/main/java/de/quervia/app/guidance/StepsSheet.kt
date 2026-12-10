@@ -75,14 +75,15 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
             val scroll = rememberScrollState()
             Column(
                 Modifier.weight(1f, fill = false).heightIn(max = height).moreBothWays(scroll, colors.surface).verticalScroll(scroll)
-                    .padding(horizontal = 20.dp).padding(top = 4.dp).testTag("timeline")
+                    .padding(horizontal = 20.dp).padding(top = COURSE_TOP).testTag("timeline")
             ) {
                 if (connection != null) {
                     val transit = navigation.transit
                     val here = transit?.here()
                     // Scrolled to again where the rider moves on in the course, not as the metres to go count down.
                     val place = here?.let { Triple(it.leg, it.waiting, it.beforeStop) }
-                    val rows = remember(scroll) { RowTops(scroll) }
+                    val inset = with(LocalDensity.current) { COURSE_TOP.roundToPx() }
+                    val rows = remember(scroll, inset) { RowTops(scroll, inset) }
                     rows.ScrollTo(place)
                     CompositionLocalProvider(LocalCourseRows provides rows) {
                         Column(Modifier.onPlaced { rows.content = it }) {
@@ -103,8 +104,11 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
     }
 }
 
+/** The room above the course's first row, inside what scrolls. */
+private val COURSE_TOP = 4.dp
+
 /** Where the rows of the course begin within it, so it can open with a whole row at its top; and where "Du bist hier" lies. */
-private class RowTops(private val scroll: ScrollState) : CourseRows {
+private class RowTops(private val scroll: ScrollState, private val inset: Int) : CourseRows {
     private val rows = mutableMapOf<Any, LayoutCoordinates>()
 
     /** The course's content, which the rows' places are measured from. */
@@ -138,7 +142,9 @@ private class RowTops(private val scroll: ScrollState) : CourseRows {
             fun topOf(row: LayoutCoordinates) = content.localPositionOf(row, Offset.Zero).y.roundToInt()
             val top = topOf(at)
             val tops = rows.values.filter { it.isAttached }.map(::topOf).sorted()
-            scroll.scrollTo(rowAlignedScroll(top, top + at.size.height + below.roundToInt(), scroll.viewportSize, scroll.maxValue, tops))
+            // The rows lie [inset] below the top of what scrolls.
+            val to = rowAlignedScroll(top, top + at.size.height + below.roundToInt(), scroll.viewportSize, scroll.maxValue, tops)
+            scroll.scrollTo(to + inset)
         }
     }
 }

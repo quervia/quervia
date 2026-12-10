@@ -69,14 +69,14 @@ class GuidanceColumnTest {
         )
     }
 
-    private fun showAcross(navigation: Navigation, fontScale: Float) {
+    private fun showAcross(navigation: Navigation, fontScale: Float, timelineOpen: Boolean = false) {
         val view = guidanceView(navigation, muted = false, notificationsOff = false, now = at(17, 10))
         val screen = GuidanceScreen(
             navigation,
             view,
             at(17, 10),
             wide = true,
-            GuidanceLayout(),
+            GuidanceLayout(timelineOpen = timelineOpen),
             GuidanceActions({}, {}, {}, {}, {}, NavigationSession())
         )
         compose.setContent {
@@ -143,6 +143,24 @@ class GuidanceColumnTest {
     @Test fun outOfReachStandsWholeAtTwiceTheFont() = assertBreakWhole(cancelled = false, 2.0f)
 
     @Test fun cancelledStandsWholeAtTwiceTheFont() = assertBreakWhole(cancelled = true, 2.0f)
+
+    /** The steps open on the tram across at twice the font size with "Du bist hier" whole in the course below their fixed top. */
+    @Test fun theStepsOpenWithWhereTheRiderIsWholeAtTwiceTheFont() {
+        val navigation = Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(TransitStage.Ride(1, tram12, 3, at(17, 22)), null, at(17, 49), null, emptyList(), at(17, 10))
+        )
+        showAcross(navigation, 2.0f, timelineOpen = true)
+        val course = node("timeline").boundsInRoot
+        val marker = node("hereMarker")
+        val top = marker.positionInRoot.y
+        assertTrue(
+            "„Du bist hier“ $top+${marker.size.height} not whole in the course $course",
+            top >= course.top - 1 && top + marker.size.height <= course.bottom + 1
+        )
+    }
 
     private companion object {
         /** 411 dp less 24 dp of status bar and 24 dp of navigation bar. */

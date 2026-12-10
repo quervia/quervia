@@ -947,17 +947,34 @@ class TransitFlowTest {
      * in the strip above the connections, which is lower, at least half its height.
      */
     private fun assertShownLarge(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, points: List<MapPoint>) {
-        compose.waitForStillCamera(scenario, map)
-        scenario.onActivity { activity ->
-            val view = findMapView(activity.window.decorView)!!
-            val density = activity.resources.displayMetrics.density
-            val screen = points.map { map.projection.toScreenLocation(LatLng(it.latitude, it.longitude)) }
-            val outside = screen.filter { it.x !in 0f..view.width.toFloat() || it.y !in 0f..view.height.toFloat() }
-            assertTrue("Punkte außerhalb der Karte ${view.width}x${view.height}: $outside", outside.isEmpty())
-            val span = maxOf(screen.maxOf { it.x } - screen.minOf { it.x }, screen.maxOf { it.y } - screen.minOf { it.y }) / density
-            val needed = minOf(120f, view.height / density / 2)
-            assertTrue("Route nur $span dp groß (nötig $needed) bei Zoom ${map.cameraPosition.zoom}", span >= needed)
+        // The camera may stand still for a while in the middle of its flight when a frame stalls on a slow emulator, so
+        // standing still alone does not say it has arrived: wait for the framing itself, then for the camera to rest on it.
+        runCatching {
+            compose.waitUntil(15_000) {
+                val framed = AtomicBoolean(false)
+                scenario.onActivity { activity -> framed.set(framing(activity, map, points).ok) }
+                framed.get()
+            }
         }
+        compose.waitForStillCamera(scenario, map)
+        scenario.onActivity { activity -> framing(activity, map, points).let { assertTrue(it.message, it.ok) } }
+    }
+
+    private class Framing(val ok: Boolean, val message: String)
+
+    private fun framing(activity: MainActivity, map: MapLibreMap, points: List<MapPoint>): Framing {
+        val view = findMapView(activity.window.decorView)!!
+        val density = activity.resources.displayMetrics.density
+        val screen = points.map { map.projection.toScreenLocation(LatLng(it.latitude, it.longitude)) }
+        val outside = screen.filter { it.x !in 0f..view.width.toFloat() || it.y !in 0f..view.height.toFloat() }
+        val span = maxOf(screen.maxOf { it.x } - screen.minOf { it.x }, screen.maxOf { it.y } - screen.minOf { it.y }) / density
+        val needed = minOf(120f, view.height / density / 2)
+        val message = if (outside.isNotEmpty()) {
+            "Punkte außerhalb der Karte ${view.width}x${view.height}: $outside"
+        } else {
+            "Route nur $span dp groß (nötig $needed) bei Zoom ${map.cameraPosition.zoom}"
+        }
+        return Framing(outside.isEmpty() && span >= needed, message)
     }
 
     @Test fun liveDelaysShowTheTimetableTimeStruckThroughAndLegsWithoutLiveDataSaySo() {

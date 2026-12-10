@@ -701,22 +701,25 @@ class StartScreenTest {
         // Close in on the symbol where it stands: the start view depends on where earlier tests left the map, and from afar the
         // stop beside the café would lie under the same finger. Zooming around the symbol keeps it clear of the search card.
         compose.waitForStillCamera(scenario, map.get())
-        scenario.onActivity {
-            val camera = map.get()
-            val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-            val closer = TAP_ZOOM - camera.cameraPosition.zoom
-            if (closer > 0) camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
-        }
-        compose.waitForStillCamera(scenario, map.get())
         val symbol = AtomicReference<android.graphics.PointF>()
-        compose.waitUntil(10_000) {
+        // The map's own start flight can still carry the camera away after a stall, so the zoom is applied again until the symbol
+        // stands drawn: a zoom that arrived too early is not a symbol that cannot be found.
+        compose.waitUntil(15_000) {
             scenario.onActivity { activity ->
+                val camera = map.get()
                 val view = findMapView(activity.window.decorView)!!
-                val at = map.get().projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-                if (map.get().queryRenderedFeatures(at, layer).isNotEmpty() && at.x in 0f..view.width.toFloat()) symbol.set(at)
+                val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+                val closer = TAP_ZOOM - camera.cameraPosition.zoom
+                if (closer > 0) {
+                    camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
+                } else if (camera.queryRenderedFeatures(at, layer).isNotEmpty() && at.x in 0f..view.width.toFloat()) {
+                    symbol.set(at)
+                }
             }
             symbol.get() != null
         }
+        compose.waitForStillCamera(scenario, map.get())
+        scenario.onActivity { symbol.set(map.get().projection.toScreenLocation(LatLng(point.latitude, point.longitude))) }
         compose.onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }
     }
 }

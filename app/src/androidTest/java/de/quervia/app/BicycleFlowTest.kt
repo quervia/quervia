@@ -257,8 +257,11 @@ internal fun drawnEndpoints(scenario: ActivityScenario<MainActivity>, map: MapLi
     return if (snapped.await(5, TimeUnit.SECONDS)) result.get() else null
 }
 
-/** Waits until the camera has not moved for half a second, i.e. a framing animation (600 ms) has ended. */
-internal fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+/**
+ * Waits until the camera has not moved for [stillMillis], half a second by default, i.e. a framing animation (600 ms) has ended.
+ * A fling after a swipe slows down for longer than that: there a frame that stalls on a slow emulator shows as standing still.
+ */
+internal fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, stillMillis: Long = 500) {
     var last: CameraPosition? = null
     var stillSince = 0L
     waitUntil(10_000) {
@@ -269,7 +272,7 @@ internal fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainA
             last = position.get()
             stillSince = now
         }
-        now - stillSince >= 500
+        now - stillSince >= stillMillis
     }
 }
 

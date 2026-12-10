@@ -153,6 +153,32 @@ class GuidanceLayoutTest {
         assertEquals("a new column starts whole", 0, layout.offerDropped)
     }
 
+    @Test fun aNewOfferStartsWholeInTheSameColumn() {
+        val layout = measured(message = 900)
+        val fit = space.fit(layout, ride = false, hasMessage = true, offer = true)
+        repeat(5) { layout.settle("column", fit, offer = "first") }
+        assertEquals(2, layout.offerDropped)
+        layout.settle("column", fit, offer = "second")
+        assertEquals("a new offer starts whole", 0, layout.offerDropped)
+        assertTrue("the column's head and spacing stay settled", layout.compactMessage && !layout.largerHead)
+    }
+
+    @Test fun whereTheHeadCannotTakeBleibInTheFirstDropLeavesOutTheCostAtOnce() {
+        val layout = measured(message = 900)
+        val fit = space.fit(layout, ride = false, hasMessage = true, offer = true)
+        repeat(4) { layout.settle("column", fit, offer = "offer", keepToHead = false) }
+        assertTrue(layout.compactMessage)
+        assertEquals(2, layout.offerDropped)
+    }
+
+    @Test fun withAMessageTheFirstRowCountsWithoutTheStripsSecondLine() {
+        // Rows get 1000 - 300 - 200 - 300 = 200 px: a strip of 260 does not fit, without its line of 60 it does.
+        val layout = measured(message = 300, firstRow = 260).apply { detail = 60 }
+        assertFalse(space.fit(layout, ride = false, hasMessage = true).rowsGiveWay)
+        val without = measured(message = 300, firstRow = 260)
+        assertTrue(space.fit(without, ride = false, hasMessage = true).rowsGiveWay)
+    }
+
     @Test fun anOfferThatFitsDropsNothingAndOtherMessagesNeverDo() {
         val fitting = measured(message = 200)
         repeat(5) { fitting.settle("column", space.fit(fitting, ride = false, hasMessage = true, offer = true)) }

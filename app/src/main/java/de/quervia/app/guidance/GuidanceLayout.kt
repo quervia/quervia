@@ -72,6 +72,7 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     private var uprightHeadFor by mutableStateOf<Any?>(null)
     private var compactMessageFor by mutableStateOf<Any?>(null)
     private var offerDrops by mutableIntStateOf(0)
+    private var droppedOf by mutableStateOf<Any?>(null)
 
     /** Across, where the message would be cut short in this column, its spacing tightens. */
     val compactMessage get() = column != null && compactMessageFor == column
@@ -93,20 +94,31 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 
     /**
      * Settles head and message for the column [key] after a layout with [fit]: the head only ever goes from larger to upright size
-     * and the message only ever tightens and drops lines, once per column, so the sizes never take turns.
+     * and the message only ever tightens and drops lines, once per column, so the sizes never take turns. The lines dropped
+     * belong to the [offer] (its key) as well: a new offer starts whole. Where the head cannot take "Bleib in …" ([keepToHead]
+     * false), that line stays and the first drop leaves out "an … · … später" at once.
      */
-    fun settle(key: Any, fit: ColumnFit) {
+    fun settle(key: Any, fit: ColumnFit, offer: Any? = null, keepToHead: Boolean = true) {
         val measured = head > 0 && foot > 0
         when {
             column != key -> {
                 column = key
                 offerDrops = 0
+                droppedOf = offer
+            }
+            droppedOf != offer -> {
+                droppedOf = offer
+                offerDrops = 0
             }
             !measured -> Unit
             (fit.short || fit.messageShown && fit.messageCut) && largerHead -> uprightHeadFor = key
             fit.messageShown && !compactMessage && fit.messageCut -> compactMessageFor = key
-            fit.offerShown && fit.messageCut && offerDrops < OFFER_DROPS -> offerDrops++
+            fit.offerShown && fit.messageCut -> dropOfferLine(keepToHead)
         }
+    }
+
+    private fun dropOfferLine(keepToHead: Boolean) {
+        if (offerDrops < OFFER_DROPS) offerDrops = if (offerDrops == 0 && !keepToHead) OFFER_DROPS else offerDrops + 1
     }
 
     companion object {
@@ -163,8 +175,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
 /**
  * How the column shares its height: whether the message (an offer: [offerShown]) stands below the rows, whether the rows give
  * way to it, and the [room] left to them. [pinned]: the open course's top with where the rider is and the step after it does not
- * fit below the head, so the course takes the whole column above the foot. [tight]: not even the first row fits, or the message
- * stands cut short however settled, so the head scrolls with the rows above the message.
+ * fit below the head, so the course takes the whole column above the foot. [tight]: not even the first row fits, so the head
+ * scrolls with the rows above the message, or the message stands cut short however settled, so it is measured before the head.
  * [short]: less than about two rows, so the head first gives up its larger size. [messageCut]: the message is cut short.
  */
 internal data class ColumnFit(

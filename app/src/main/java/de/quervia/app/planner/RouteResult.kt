@@ -23,8 +23,9 @@ import java.time.ZonedDateTime
 
 /**
  * The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic. With a [room]
- * in pixels, as in the column where the button leaves the scrolling facts little height, the lines below the duration stand
- * whole in it or give way whole instead of running under the button's edge.
+ * in pixels, as in the column where the button leaves the scrolling facts little height, the line with distance and arrival
+ * stands whole under the duration or gives way whole instead of running under the button's edge. Warnings and notes below it
+ * always stay: they are reached by scrolling.
  */
 @Composable
 internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean, room: Int?) {
@@ -38,21 +39,22 @@ internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDat
                 modifier = Modifier.testTag("routeDuration")
             )
         }
-        Column { RouteLines(state, route, now, arrival, arrivalInLine) }
+        Column { RouteFacts(state, route, now, arrival) }
+        Column { RouteWarnings(state, route, arrival, arrivalInLine) }
     }) { measurables, constraints ->
         val loose = constraints.copy(minHeight = 0)
-        val head = measurables[0].measure(loose)
-        val lines = measurables[1].measure(loose)
-        val fits = room == null || head.height + lines.height <= room
-        layout(head.width.coerceAtLeast(lines.width), head.height + if (fits) lines.height else 0) {
+        val (head, facts, warnings) = measurables.map { it.measure(loose) }
+        val factsHeight = if (room == null || head.height + facts.height <= room) facts.height else 0
+        layout(maxOf(head.width, facts.width, warnings.width), head.height + factsHeight + warnings.height) {
             head.placeRelative(0, 0)
-            if (fits) lines.placeRelative(0, head.height)
+            if (factsHeight > 0) facts.placeRelative(0, head.height)
+            warnings.placeRelative(0, head.height + factsHeight)
         }
     }
 }
 
 @Composable
-private fun RouteLines(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrival: ZonedDateTime, arrivalInLine: Boolean) {
+private fun RouteFacts(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrival: ZonedDateTime) {
     val colors = Quervia.colors
     Row(Modifier.padding(top = 2.dp)) {
         Text(
@@ -78,6 +80,11 @@ private fun RouteLines(state: PlannerState, route: BicycleRoute, now: ZonedDateT
             )
         }
     }
+}
+
+@Composable
+private fun RouteWarnings(state: PlannerState, route: BicycleRoute, arrival: ZonedDateTime, arrivalInLine: Boolean) {
+    val colors = Quervia.colors
     for ((label, tag) in listOf(routeJamsLabel(route.jams) to "routeJams", routeClosuresLabel(route.incidents) to "routeClosures")) {
         label?.let {
             Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.warn, modifier = Modifier.padding(top = 2.dp).testTag(tag))

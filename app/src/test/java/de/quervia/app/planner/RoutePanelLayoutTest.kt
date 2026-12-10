@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -112,11 +113,22 @@ class RoutePanelLayoutTest {
     }
 
     @Test fun theLineStaysWhereTheColumnHasRoomForIt() {
-        fontScale.floatValue = 2f
         show()
-        room.intValue = 320
+        for (scale in listOf(1f, 1.3f, 2f)) {
+            fontScale.floatValue = scale
+            room.intValue = 360
+            compose.waitForIdle()
+            assertNotNull("distance at $scale", placed("routeDistance"))
+            assertNotNull("arrival at $scale", placed("routeArrival"))
+        }
+    }
+
+    @Test fun theLineGivesWayWhereTheButtonLeavesNoRoomForIt() {
+        show()
+        fontScale.floatValue = 2f
+        room.intValue = 150
         compose.waitForIdle()
-        assertNotNull(placed("routeDistance"))
-        assertNotNull(placed("routeArrival"))
+        assertNull(placed("routeDistance"))
+        assertNotNull(placed("routeDuration"))
     }
 }

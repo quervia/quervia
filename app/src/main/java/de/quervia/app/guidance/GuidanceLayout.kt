@@ -68,6 +68,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** Across, the message below the rows, which never gives way. */
     var message by mutableIntStateOf(0)
 
+    /** Of [message], the held transfer's notice that moved there from the first row as the rows gave way; 0 where it did not. */
+    var notice by mutableIntStateOf(0)
+
     /** The top of the open course: its title and "Andere Verbindungen", which must stand whole above the course. */
     var sheetTop by mutableIntStateOf(0)
 
@@ -161,7 +164,8 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
         return ColumnFit(
             messageShown = messageShown,
             offerShown = offer && messageShown,
-            rowsGiveWay = messageShown && room < firstRow,
+            // The notice in the message is the first row's own: the rows come back where they fit with it back in them.
+            rowsGiveWay = messageShown && room + layout.notice < firstRow,
             room = room,
             // The open course needs its top whole and room below it for where the rider is and what comes next. Where the rows
             // leave less, it takes the head's place as well, its top fixed and its course scrolling.

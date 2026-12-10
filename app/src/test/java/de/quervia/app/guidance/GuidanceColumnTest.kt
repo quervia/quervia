@@ -232,10 +232,9 @@ class GuidanceColumnTest {
         assertTrue("$where: the head scrolled", node("maneuver").boundsInRoot.top >= -1)
         assertTrue("$where: the head's first line cut", node("maneuverDistance").boundsInRoot.bottom <= message.top + 1)
         assertTrue("$where: the message runs into the foot", message.bottom <= node("guidanceFoot").boundsInRoot.top + 1)
-        if (fontScale <= LARGE_FONT) {
-            assertTrue("$where: the head scrolls", !headScrolls())
-            assertTrue("$where: no band", shown("guidanceBand"))
-        }
+        if (fontScale <= LARGE_FONT) assertTrue("$where: the head scrolls", !headScrolls())
+        // Above 1.3 the band is the last to give way, while the message stands: there it may go.
+        if (fontScale <= LARGE_FONT) assertTrue("$where: no band", shown("guidanceBand"))
         val arrival = textOf("navigationArrival")
         val needs = arrival.multiParagraph.intrinsics.maxIntrinsicWidth
         assertTrue(

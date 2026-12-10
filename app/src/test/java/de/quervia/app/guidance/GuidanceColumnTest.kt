@@ -101,11 +101,7 @@ class GuidanceColumnTest {
             .filter(::shown)
             .joinToString { "$it ${node(it).boundsInRoot.top.toInt()}+${node(it).size.height}" }
 
-    private fun lines(tag: String): Int {
-        val layout = mutableListOf<TextLayoutResult>()
-        node(tag).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-        return layout.single().lineCount
-    }
+    private fun lines(tag: String) = textOf(tag).lineCount
 
     private fun assertBreakWhole(cancelled: Boolean, fontScale: Float, walking: Boolean = false) {
         showAcross(broken(cancelled, walking), fontScale)
@@ -170,6 +166,197 @@ class GuidanceColumnTest {
         assertTrue("the close button $close not whole above the course $course", close.top >= 0f && close.bottom <= course.top + 1)
         assertEquals("the close button cut", close.height, node("closeTimeline").size.height.toFloat(), 1f)
     }
+
+    private fun delayed(walking: Boolean = true): Navigation {
+        val legs = connection.legs
+        fun times(i: Int, dep: Long, arr: Long) = LegTimes(legs[i].departure.plusSeconds(dep), dep, legs[i].arrival.plusSeconds(arr), arr)
+        val times = listOf(times(0, 0, 0), times(1, 600, 600), times(2, 600, 600), times(3, 120, 300), times(4, 300, 300))
+        val stage = if (walking) TransitStage.Walk(0, null, tram12, at(17, 13)) else TransitStage.Wait(1, tram12, at(17, 13))
+        return Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(stage, null, at(17, 51), null, times, at(17, 0))
+        )
+    }
+
+    private fun stranded() = Navigation(
+        BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+        "Slabystr.",
+        connection = connection,
+        transit = TransitProgress(
+            TransitStage.Walk(0, null, tram12, at(17, 3)),
+            null,
+            at(17, 49),
+            TransitProblem("Stadtbahn 12 fällt aus.", certain = true, leg = 1, cancelled = true),
+            emptyList(),
+            at(16, 58)
+        ),
+        replan = TransitReplan(failure = "Keine andere Verbindung gefunden.")
+    )
+
+    private fun plain(stage: TransitStage, now: java.time.Instant) = Navigation(
+        BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+        "Slabystr.",
+        connection = connection,
+        transit = TransitProgress(stage, null, at(17, 49), null, emptyList(), now)
+    )
+
+    private fun scrollRange(tag: String) = node(tag).config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
+
+    private fun headScrolls(): Boolean {
+        var parent = node("maneuver").parent
+        while (parent != null) {
+            if ((parent.config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f) > 0f) return true
+            parent = parent.parent
+        }
+        return false
+    }
+
+    private fun textOf(tag: String): TextLayoutResult {
+        val layout = mutableListOf<TextLayoutResult>()
+        node(tag).config[SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
+        return layout.single()
+    }
+
+    /**
+     * A message (a delay, or no other connection found) stands whole below the head without scrolling, and the head keeps at least
+     * its first line of words in view, never scrolled out of it. Up to font scale 1.3 the head does not scroll and the band stays.
+     */
+    private fun assertMessageWhole(navigation: Navigation, fontScale: Float, what: String) {
+        showAcross(navigation, fontScale)
+        val where = "$what, $fontScale (${sizes()})"
+        assertEquals("$where: the message scrolls", 0f, scrollRange("guidanceMessage"))
+        assertTrue("$where: the message is empty", node("guidanceMessage").size.height > 0)
+        val message = node("guidanceMessage").boundsInRoot
+        assertTrue("$where: the head scrolled", node("maneuver").boundsInRoot.top >= -1)
+        assertTrue("$where: the head's first line cut", node("maneuverDistance").boundsInRoot.bottom <= message.top + 1)
+        assertTrue("$where: the message runs into the foot", message.bottom <= node("guidanceFoot").boundsInRoot.top + 1)
+        if (fontScale <= LARGE_FONT) assertTrue("$where: the head scrolls", !headScrolls())
+        // Above 1.3 the band is the last to give way, while the message stands: there it may go.
+        if (fontScale <= LARGE_FONT) assertTrue("$where: no band", shown("guidanceBand"))
+        val arrival = textOf("navigationArrival")
+        val needs = arrival.multiParagraph.intrinsics.maxIntrinsicWidth
+        assertTrue(
+            "$where: the arrival cut, $needs of ${arrival.size.width}",
+            needs <= arrival.size.width + 1 && !arrival.didOverflowHeight
+        )
+    }
+
+    @Test fun aDelayStandsWholeAtTheUsualFont() = assertMessageWhole(delayed(), 1.0f, "delay")
+
+    @Test fun aDelayStandsWholeAt13() = assertMessageWhole(delayed(), 1.3f, "delay")
+
+    @Test fun aDelayStandsWholeAtTwiceTheFont() = assertMessageWhole(delayed(), 2.0f, "delay")
+
+    @Test fun noOtherConnectionStandsWholeAt13() = assertMessageWhole(stranded(), 1.3f, "stranded")
+
+    @Test fun noOtherConnectionStandsWholeAtTwiceTheFont() = assertMessageWhole(stranded(), 2.0f, "stranded")
+
+    /**
+     * At twice the font, without a message, the head keeps its first line of words in view, unscrolled, and the [first] row starts
+     * right below what the head shows: [whole] where it fits, it stands whole and the rows do not scroll.
+     */
+    private fun assertHeadAndFirstRow(navigation: Navigation, first: String?, whole: Boolean, what: String) {
+        showAcross(navigation, 2.0f)
+        val where = "$what (${sizes()}, ${listOfNotNull(first).filter(::shown).joinToString { "$it ${node(it).boundsInRoot}" }})"
+        assertTrue("$where: the head scrolled", node("maneuver").boundsInRoot.top >= -1)
+        val foot = node("guidanceFoot").boundsInRoot.top
+        val lead = node("maneuverDistance").boundsInRoot.bottom
+        assertTrue("$where: the head's first line cut", lead <= foot + 1)
+        if (first == null) return
+        val row = node(first).boundsInRoot
+        assertTrue("$where: $first over the head's first line", row.top >= lead - 1)
+        assertTrue("$where: $first out of view", row.top < foot)
+        if (whole) {
+            assertTrue("$where: $first cut", row.bottom <= foot + 1)
+            assertEquals("$where: the rows scroll", 0f, scrollRange("guidanceRows"))
+        }
+    }
+
+    @Test fun walkingTheDepartureStandsWholeAtTwiceTheFont() =
+        assertHeadAndFirstRow(plain(TransitStage.Walk(0, null, tram12, at(17, 3)), at(16, 59)), "thenManeuver", whole = true, "walk")
+
+    @Test fun getOffSoonTheTransferStaysInViewAtTwiceTheFont() = assertHeadAndFirstRow(
+        plain(TransitStage.Ride(1, tram12, 1, at(17, 22), exitSoon = true), at(17, 21)),
+        "transferNext",
+        whole = false,
+        "exit"
+    )
+
+    @Test fun ridingTheHeadKeepsItsFirstLineAtTwiceTheFont() =
+        assertHeadAndFirstRow(plain(TransitStage.Ride(1, tram12, 3, at(17, 22)), at(17, 10)), null, whole = false, "ride")
+
+    /** Walking to the stop, the tram a minute late: the departure row says so on a second line and is taller for it. */
+    private fun walkingToALateTram(): Navigation {
+        val legs = connection.legs
+        fun times(i: Int, late: Long) = LegTimes(legs[i].departure.plusSeconds(late), late, legs[i].arrival.plusSeconds(late), late)
+        return Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(
+                TransitStage.Walk(0, null, tram12, at(17, 4)),
+                null,
+                at(17, 49),
+                null,
+                listOf(times(0, 0), times(1, 60), times(2, 60), times(3, 0), times(4, 0)),
+                at(16, 59)
+            )
+        )
+    }
+
+    @Test fun walkingToALateTramTheDepartureStandsWholeAtTwiceTheFont() =
+        assertHeadAndFirstRow(walkingToALateTram(), "thenManeuver", whole = true, "walk, late")
+
+    /**
+     * Walking to the tram 12, five minutes late itself and ten minutes late at Ebertplatz, where the 18 leaves eight minutes
+     * late: the transfer holds. The 18 arrives [lateAtTheEnd] seconds late; eight minutes bring the delay's message, and the
+     * notice stands in it.
+     */
+    private fun walkingWithAHeldTransfer(lateAtTheEnd: Long = 480): Navigation {
+        val legs = connection.legs
+        fun times(i: Int, dep: Long, arr: Long) = LegTimes(legs[i].departure.plusSeconds(dep), dep, legs[i].arrival.plusSeconds(arr), arr)
+        val end = lateAtTheEnd
+        val times = listOf(times(0, 0, 0), times(1, 300, 600), times(2, 600, 600), times(3, 480, end), times(4, end, end))
+        return Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(TransitStage.Walk(0, null, tram12, at(17, 8)), null, at(17, 57), null, times, at(16, 59))
+        )
+    }
+
+    /**
+     * A held transfer's notice stands whole above the foot, below the departure or in the delay's message, which does not
+     * scroll. From font scale 1.3 on, the notice keeps its first sentence; the times stand in the departure row and the foot.
+     */
+    private fun assertHeldTransferNotice(fontScale: Float, lateAtTheEnd: Long = 480) {
+        showAcross(walkingWithAHeldTransfer(lateAtTheEnd), fontScale)
+        val where = "$fontScale (${sizes()})"
+        val notice = compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().single()
+        val words = notice.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
+        assertTrue("$where: notice „$words“", words.contains("Anschluss 18 bleibt erreichbar."))
+        assertEquals("$where: notice „$words“", fontScale < LARGE_FONT, words.contains("18 fährt selbst später: 17:42 statt 17:34."))
+        val foot = node("guidanceFoot").boundsInRoot.top
+        assertTrue("$where: the notice ${notice.boundsInRoot} below the foot $foot", notice.boundsInRoot.bottom <= foot + 1)
+        if (shown("guidanceMessage")) {
+            assertEquals("$where: the message scrolls", 0f, scrollRange("guidanceMessage"))
+        } else {
+            val row = node("thenManeuver").boundsInRoot
+            assertTrue("$where: the departure $row not whole above the notice", row.top >= 0f && row.bottom <= notice.boundsInRoot.top + 1)
+        }
+    }
+
+    @Test fun aHeldTransfersNoticeStandsWholeAtTheUsualFont() = assertHeldTransferNotice(1.0f)
+
+    @Test fun aHeldTransfersNoticeKeepsItsFirstSentenceAt13() = assertHeldTransferNotice(1.3f)
+
+    @Test fun aHeldTransfersNoticeKeepsItsFirstSentenceAtTwiceTheFont() = assertHeldTransferNotice(2.0f)
+
+    @Test fun aHeldTransfersNoticeBelowTheDepartureStandsWholeAtTheUsualFont() = assertHeldTransferNotice(1.0f, lateAtTheEnd = 60)
+
+    @Test fun aHeldTransfersNoticeBelowTheDepartureKeepsItsFirstSentenceAt13() = assertHeldTransferNotice(1.3f, lateAtTheEnd = 60)
 
     private companion object {
         /** 411 dp less 24 dp of status bar and 24 dp of navigation bar. */

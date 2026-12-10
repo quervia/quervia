@@ -420,9 +420,7 @@ class TransitGuidanceFlowTest {
     @Test fun aTransferHeldWithLittleToSpareIsTight() {
         val scenario = transferHeldBy(180L)
         try {
-            compose.onNodeWithTag("transferHolds").inColumn()
-                .assertTextContains("Anschluss 16 wird knapp.")
-                .assertTextContains("16 fährt selbst später: 08:31 statt 08:28. 4\u00A0Min. für 2\u00A0Min. Fußweg.")
+            assertHeldNotice("Anschluss 16 wird knapp.", "16 fährt selbst später: 08:31 statt 08:28. 4\u00A0Min. für 2\u00A0Min. Fußweg.")
             compose.onAllNodes(hasTestTag("transferHolds") and hasText("erreichbar", substring = true)).assertCountEquals(0)
         } finally {
             scenario.close()
@@ -433,12 +431,26 @@ class TransitGuidanceFlowTest {
     @Test fun aTransferHeldWithRoomToSpareStaysReachable() {
         val scenario = transferHeldBy(360L)
         try {
-            compose.onNodeWithTag("transferHolds").inColumn()
-                .assertTextContains("Anschluss 16 bleibt erreichbar.")
-                .assertTextContains("16 fährt selbst später: 08:34 statt 08:28. An der Haltestelle bleiben dir 5\u00A0Min.")
+            assertHeldNotice(
+                "Anschluss 16 bleibt erreichbar.",
+                "16 fährt selbst später: 08:34 statt 08:28. An der Haltestelle bleiben dir 5\u00A0Min."
+            )
             compose.onAllNodes(hasTestTag("transferHolds") and hasText("knapp", substring = true)).assertCountEquals(0)
         } finally {
             scenario.close()
+        }
+    }
+
+    /**
+     * The held transfer's notice says [headline], and [why] below it; across from font scale 1.3 on it keeps its first sentence,
+     * so the departure with its delay stays in view.
+     */
+    private fun assertHeldNotice(headline: String, why: String) {
+        val notice = compose.onNodeWithTag("transferHolds").inColumn().assertTextContains(headline)
+        if (largeFontAcross()) {
+            compose.onAllNodes(hasTestTag("transferHolds") and hasText(why, substring = true)).assertCountEquals(0)
+        } else {
+            notice.assertTextContains(why)
         }
     }
 
@@ -864,7 +876,10 @@ class TransitGuidanceFlowTest {
     private fun across() = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().isNotEmpty()
 
     /** Across from 1.3 times the font size the departure row gives way to a message, the band and the foot, which always stay. */
-    private fun departureMayGiveWay() = across() && compose.onRoot().fetchSemanticsNode().layoutInfo.density.fontScale >= 1.3f
+    private fun departureMayGiveWay() = largeFontAcross()
+
+    /** Across, at 1.3 times the font size or more. */
+    private fun largeFontAcross() = across() && compose.onRoot().fetchSemanticsNode().layoutInfo.density.fontScale >= 1.3f
 
     /** Across, the rows between head and foot scroll in the column: the node is scrolled into view there; upright nothing scrolls. */
     private fun SemanticsNodeInteraction.inColumn(): SemanticsNodeInteraction {

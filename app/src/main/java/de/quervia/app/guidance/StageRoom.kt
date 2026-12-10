@@ -25,14 +25,16 @@ import java.time.Instant
 /**
  * Where the rows below the head stand: [vertical] across, where in the vehicle the stops up to the one to get off at stand one
  * below the other in at most [stopsRoom] pixels and [stopsHeight] learns the height they take; the departure strip keeps its
- * second line where it fits whole in [detailRoom] pixels, and [detailHeight] learns the height it takes.
+ * second line where it fits whole in [detailRoom] pixels, and [detailHeight] learns the height it takes. [shortNotice]: a held
+ * transfer's notice keeps its first sentence, so the delay in the row above it stays in view.
  */
 internal class StageRoom(
     val vertical: Boolean = false,
     val stopsRoom: Int = Int.MAX_VALUE,
     val stopsHeight: (Int) -> Unit = {},
     val detailRoom: Int = Int.MAX_VALUE,
-    val detailHeight: (Int) -> Unit = {}
+    val detailHeight: (Int) -> Unit = {},
+    val shortNotice: Boolean = false
 )
 
 /**
@@ -52,10 +54,10 @@ internal fun TransitStageRow(
 ) {
     when (val stage = transit.stage) {
         is TransitStage.Walk -> if (stage.progress?.arrived != true) WalkStageRow(connection, transit, stage, now, room, offered)
-        is TransitStage.Wait -> if (stage.leg != offered) WaitStageRow(connection, transit, stage)
+        is TransitStage.Wait -> if (stage.leg != offered) WaitStageRow(connection, transit, stage, room)
         is TransitStage.Ride -> {
             if (stage.getOffNext) GetOffRow(connection, transit, stage, now, offered)
-            stageHoldNotice(connection, transit, offered)?.let { HoldRow(it) }
+            stageHoldNotice(connection, transit, offered)?.let { HoldRow(it, room.shortNotice) }
             if (room.vertical) {
                 StopColumn(stage, now, room.stopsRoom, room.stopsHeight)
             } else if (!stage.getOffNext) {
@@ -94,7 +96,7 @@ private fun WalkStageRow(
         else -> {
             val walk = stage.walkSeconds(legs, rideLeg)
             DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), room.detailRoom, room.detailHeight)
-            stageHoldNotice(connection, transit, offered)?.let { HoldRow(it) }
+            stageHoldNotice(connection, transit, offered)?.let { HoldRow(it, room.shortNotice) }
         }
     }
 }
@@ -119,13 +121,13 @@ private fun ThenRow(stage: TransitStage.Walk, ride: TransitLeg?, gone: String?) 
 }
 
 @Composable
-private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Wait) {
+private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress, stage: TransitStage.Wait, room: StageRoom) {
     val gone = stage.leg == transit.goneRide()
     val delay = transit.times.getOrNull(stage.leg)?.departureDelay
     val planned = stage.departure.minusSeconds(delay ?: 0L)
     val instead = delay?.let(::delayLabel)?.let { " statt ${clock(planned)}" }.orEmpty()
     DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
-    stageHoldNotice(connection, transit, offered = null)?.let { HoldRow(it) }
+    stageHoldNotice(connection, transit, offered = null)?.let { HoldRow(it, room.shortNotice) }
 }
 
 /** Before getting off with a ride ahead: the walk to it and its departure, or that it is gone. */

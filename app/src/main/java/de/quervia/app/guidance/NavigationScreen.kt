@@ -215,30 +215,33 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val larger = layout.largerHead
     val compact = layout.compactMessage
     val giveWay = layout.giveWay
-    val offerKey = (message as? GuidanceMessage.Offer)?.offer?.key
+    // What was given up belongs to the message: a new offer, or a message of another kind, starts whole.
+    val messageKey = (message as? GuidanceMessage.Offer)?.offer?.key ?: message?.let { it::class }
     val keepToHead = guidance.guide.head is GuidanceTop.Break
     val largeFont = density.fontScale > LARGE_FONT
-    SideEffect { layout.settle(key, fit, offerKey, keepToHead, largeFont) }
+    SideEffect { layout.settle(key, fit, messageKey, keepToHead, largeFont) }
     val inset = guidance.startInset()
     if (fit.pinned) {
         CourseOverColumn(guidance, inset)
         return
     }
-    // Where not even the first row fits, e.g. at twice the font size, the head scrolls with the rows above the message. Where
-    // the message stands cut short however settled, it is measured before the head, which keeps at least its first line of
-    // words and scrolls within that: the head never vanishes, and the message, the band, arrival and "Beenden" stay.
-    val headAfterMessage = fit.tight && fit.messageShown
+    // Where not even the first row fits, e.g. at twice the font size, the head scrolls within itself and keeps at least its first
+    // line of words. Without a message the rows below it take what they need above that; where the message stands cut
+    // short however settled, the message is measured before the head. The head never vanishes, and the message, the band,
+    // arrival and "Beenden" stay.
+    val headLeast = minOf(layout.head, maxOf(with(density) { GUIDANCE_ROWS_LEAST.roundToPx() }, layout.headLead))
     GuidanceStack(
         head = {
-            when {
-                headAfterMessage -> {
-                    val scroll = rememberScrollState()
-                    Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) { StepHead(guidance, larger) }
-                }
-                !fit.tight -> StepHead(guidance, larger)
+            if (fit.tight) {
+                val scroll = rememberScrollState()
+                Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) { StepHead(guidance, larger) }
+            } else {
+                StepHead(guidance, larger)
             }
         },
-        headLeast = if (headAfterMessage) maxOf(with(density) { GUIDANCE_ROWS_LEAST.roundToPx() }, layout.headLead) else null,
+        headLeast = if (fit.tight) headLeast else null,
+        // Without a message the first row may take the head down to its large line, never further.
+        headLeastForRows = if (fit.tight && !fit.messageShown) minOf(headLeast, layout.headLarge.takeIf { it > 0 } ?: headLeast) else null,
         // Between head and message the rows scroll, e.g. with the stops in the vehicle; the course opens in the same place.
         rows = {
             if (layout.timelineOpen) {
@@ -248,7 +251,6 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
                 Column(
                     Modifier.fillMaxWidth().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).testTag("guidanceRows")
                 ) {
-                    if (fit.tight && !headAfterMessage) StepHead(guidance, larger)
                     if (!fit.rowsGiveWay) ColumnRows(guidance, fit, Modifier.padding(start = inset))
                 }
             }
@@ -266,10 +268,21 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
 private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boolean, giveWay: OfferGiveWay, inset: Dp) {
     val scroll = rememberScrollState()
     Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")) {
-        // Outside the message's measure, which decides whether the rows give way: the notice would hold them off. It belongs to
-        // the first row, so it stands above the message as it does there.
-        if (fit.rowsGiveWay) guidance.navigation.heldTransfer()?.let { HoldRow(it) }
-        Column(Modifier.onSizeChanged { guidance.layout.message = it.height }) { GuidanceMessageBlock(guidance, compact, giveWay) }
+        Column(Modifier.onSizeChanged { guidance.layout.message = it.height }) {
+            // The notice belongs to the first row, so it stands above the message as it does there; short of room, and from font
+            // scale 1.3 on, it keeps its first sentence.
+            val held = guidance.navigation.heldTransfer()?.takeIf { fit.rowsGiveWay }
+            if (held == null) {
+                SideEffect { guidance.layout.notice = 0 }
+            } else {
+                Box(
+                    Modifier.onSizeChanged {
+                        guidance.layout.notice = it.height
+                    }
+                ) { HoldRow(held, short = giveWay.walkMayGo || LocalDensity.current.fontScale >= LARGE_FONT) }
+            }
+            GuidanceMessageBlock(guidance, compact, giveWay)
+        }
     }
 }
 
@@ -352,12 +365,15 @@ private fun CenterOnRider(guidance: GuidanceScreen, modifier: Modifier) {
  * The column of the guidance across: [head] at the top, [foot] at the bottom at its whole height, [message] at its whole height
  * above the foot's room, and [rows] in what is left between head and message, the message standing right below them. The foot
  * is measured first, then head and message, so nothing above ever pushes the foot off the screen or squeezes it. With
- * [headLeast] the message is measured before the head, leaving the head at least that much.
+ * [headLeast] the message is measured before the head, leaving the head at least that much. With [headLeastForRows] the rows
+ * are measured before the head as well: they take what they need above that much, and the head keeps [headLeast] where they
+ * leave it, else just that much.
  */
 @Composable
 private fun GuidanceStack(
     head: @Composable () -> Unit,
     headLeast: Int?,
+    headLeastForRows: Int?,
     rows: @Composable () -> Unit,
     message: @Composable () -> Unit,
     foot: @Composable () -> Unit
@@ -371,20 +387,35 @@ private fun GuidanceStack(
         fun upTo(height: Int) = Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = height.coerceAtLeast(0))
         val bottom = parts[3].map { it.measure(upTo(total)) }
         var used = bottom.sumOf { it.height }
-        val top: List<Placeable>
+        var top: List<Placeable> = emptyList()
+        var between: List<Placeable> = emptyList()
         val fixed: List<Placeable>
-        if (headLeast == null) {
-            top = parts[0].map { it.measure(upTo(total - used)) }
-            used += top.sumOf { it.height }
-            fixed = parts[2].map { it.measure(upTo(total - used)) }
-            used += fixed.sumOf { it.height }
-        } else {
-            fixed = parts[2].map { it.measure(upTo(total - used - headLeast)) }
-            used += fixed.sumOf { it.height }
+        fun measureTop() {
             top = parts[0].map { it.measure(upTo(total - used)) }
             used += top.sumOf { it.height }
         }
-        val between = parts[1].map { it.measure(upTo(total - used)) }
+        fun measureBetween(least: Int = 0) {
+            between = parts[1].map { it.measure(upTo(total - used - least)) }
+            used += between.sumOf { it.height }
+        }
+        if (headLeast == null) {
+            measureTop()
+            fixed = parts[2].map { it.measure(upTo(total - used)) }
+            used += fixed.sumOf { it.height }
+            measureBetween()
+        } else {
+            fixed = parts[2].map { it.measure(upTo(total - used - headLeast)) }
+            used += fixed.sumOf { it.height }
+            if (headLeastForRows != null) {
+                measureBetween(least = headLeastForRows)
+                val left = total - used
+                top = parts[0].map { it.measure(upTo(if (left >= headLeast) left else headLeastForRows)) }
+                used += top.sumOf { it.height }
+            } else {
+                measureTop()
+                measureBetween()
+            }
+        }
         layout(width, total) {
             var y = 0
             (top + between + fixed).forEach {

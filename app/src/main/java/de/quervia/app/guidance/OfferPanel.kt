@@ -161,8 +161,8 @@ private fun OfferCost(offer: OfferView) {
 
 /** A break with nothing found to replace it: why, above "Erneut suchen" and "Andere Wege". */
 @Composable
-internal fun StrandedPanel(failure: String) {
-    GuidanceRow {
+internal fun StrandedPanel(failure: String, compact: Boolean = false) {
+    GuidanceRow(compact = compact) {
         Text(failure, style = Quervia.type.body, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("replanFailure"))
     }
 }

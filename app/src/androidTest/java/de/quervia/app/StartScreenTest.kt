@@ -307,7 +307,7 @@ class StartScreenTest {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 // Fields side by side are the upright layout; across the saved destinations are rows in the column.
-                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                compose.turnTo(scenario, across = false)
                 waitForMap()
                 compose.waitUntil(
                     5_000
@@ -326,8 +326,7 @@ class StartScreenTest {
                     .map { image.getPixel(image.width - 1, it) }.filterNot { sameColour(it, surface) }
                 assertTrue("Reihe endet ohne Verlauf: ${edge.map { Integer.toHexString(it) }}", edge.isEmpty())
             } finally {
-                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
-                scenario.close()
+                scenario.closeUpright()
             }
         } finally {
             setFontScale(fontScale, ::shell)

@@ -127,7 +127,7 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 
     private fun giveWayFurther() {
         val steps = OfferGiveWay.steps(largeFont)
-        if (offerDrops < steps) offerDrops = if (offerDrops == 0 && !keepToHead && !largeFont) steps else offerDrops + 1
+        if (offerDrops < steps) offerDrops = if (offerDrops == 0) OfferGiveWay.firstStep(largeFont, keepToHead) else offerDrops + 1
     }
 
     companion object {

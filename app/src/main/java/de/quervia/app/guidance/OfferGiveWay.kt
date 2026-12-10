@@ -1,13 +1,14 @@
 package de.quervia.app.guidance
 
 /**
- * What the column across gives up, step by step, where head, an open offer and foot do not fit its height; the offer itself never
- * scrolls. Up to font scale 1.3 the offer drops its lines from the bottom: "Bleib in …", which the head of a break then says
- * ([keepInHead]), then "an … · … später" ([costDropped]), which the foot carries. Above 1.3 the design sets this order instead:
- * the head keeps only its first line, the buttons stand side by side in their short forms, the offer keeps only its first line
- * and its departure, its label goes where it would wrap that first line, the band turns compact, and last the band goes while
- * the offer is open. Never given up: the head's first line, the offer's first line and departure, both buttons with their verb,
- * the arrival, and the three controls with sign and word.
+ * What the column across gives up, step by step, where head, an open offer and foot do not fit its height; the offer itself
+ * never scrolls. The stops in the vehicle under the head have given way before any of this, at every font scale. Up to font
+ * scale 1.3 the offer drops its lines from the bottom: "Bleib in …", which the head of a break then says ([keepInHead]),
+ * then "an … · … später" ([costDropped]), which the foot carries; last the band turns compact, but stays. Above 1.3 the
+ * design sets this order instead: the head keeps only its first line, the buttons stand side by side in their short forms,
+ * the offer keeps only its first line and its departure, its label goes where it would wrap that first line, the band turns
+ * compact, and last the band goes while the offer is open. Never given up: the head's first line, the offer's first line and
+ * departure, both buttons with their verb, the arrival, and the three controls with sign and word.
  */
 internal data class OfferGiveWay(
     val keepInHead: Boolean = false,
@@ -45,7 +46,7 @@ internal data class OfferGiveWay(
                 bandGone = step >= BAND_GONE
             )
         } else {
-            OfferGiveWay(keepInHead = keepToHead && step >= 1, costDropped = step >= 2)
+            OfferGiveWay(keepInHead = keepToHead && step >= 1, costDropped = step >= 2, bandCompact = step >= SMALL_FONT_STEPS)
         }
 
         private const val HEAD_FIRST_LINE = 1
@@ -55,6 +56,10 @@ internal data class OfferGiveWay(
         private const val BAND_COMPACT = 5
         private const val BAND_GONE = 6
         private const val LARGE_FONT_STEPS = BAND_GONE
-        private const val SMALL_FONT_STEPS = 2
+        private const val SMALL_FONT_COST = 2
+        private const val SMALL_FONT_STEPS = 3
+
+        /** Up to 1.3, where the head cannot take "Bleib in …", the first step drops the cost line at once. */
+        fun firstStep(largeFont: Boolean, keepToHead: Boolean) = if (!largeFont && !keepToHead) SMALL_FONT_COST else 1
     }
 }

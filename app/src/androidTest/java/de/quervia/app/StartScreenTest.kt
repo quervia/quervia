@@ -525,7 +525,8 @@ class StartScreenTest {
 
     /**
      * A busy stop: across, its many lines stay in one row that scrolls sideways, so at least two whole departures stand above
-     * "Route hierhin"; upright the lines wrap. A direction too long for its row wraps instead of being cut.
+     * "Route hierhin"; upright the lines wrap. A direction too long for its row wraps instead of being cut. Across above 1.3
+     * two do not fit at once: there each can be scrolled into view whole.
      */
     @Test fun aBusyStopKeepsTwoWholeDeparturesInView() {
         application.testClock = { now }
@@ -544,7 +545,11 @@ class StartScreenTest {
             tapStop(scenario)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 4 }
             var across = false
-            scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+            var fontScale = 1f
+            scenario.onActivity {
+                across = it.window.decorView.let { v -> v.width > v.height }
+                fontScale = it.resources.configuration.fontScale
+            }
             val pill = compose.onAllNodesWithTag("lineBadge", useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
             val row = compose.onNodeWithTag("stopLines").getUnclippedBoundsInRoot()
             if (across) {
@@ -556,9 +561,13 @@ class StartScreenTest {
             }
             val button = compose.onNodeWithTag("placeRoute").getUnclippedBoundsInRoot()
             val rows = compose.onAllNodesWithTag("departureRow")
+            val headScrolls = across && fontScale > 1.3f
             for (k in 0..1) {
+                if (headScrolls) rows[k].performScrollTo()
                 val bounds = rows[k].assertIsDisplayed().getUnclippedBoundsInRoot()
                 assertTrue("Abfahrt $k nicht ganz zu sehen: $bounds über $button", bounds.bottom <= button.top)
+                val node = rows[k].fetchSemanticsNode()
+                assertEquals("Abfahrt $k beschnitten", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
             }
             // The long direction stands whole on two lines, the minutes on the first.
             compose.onNode(hasTestTag("departureHeadsign") and hasText("Görlinger-Zentrum", substring = true), useUnmergedTree = true)
@@ -615,7 +624,8 @@ class StartScreenTest {
             compose.onNodeWithTag("stopLines").assertIsDisplayed()
             compose.onNodeWithTag("departuresFailed", useUnmergedTree = true).assertIsDisplayed()
             failing.set(false)
-            compose.onNodeWithTag("departuresRetry").assertIsDisplayed().assertTextEquals("Erneut versuchen").performClick()
+            compose.onNodeWithTag("departuresRetry").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("Erneut versuchen").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
             assertEquals(3, asked.size)
         } finally {

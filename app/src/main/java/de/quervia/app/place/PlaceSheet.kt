@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -21,10 +22,12 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlaceDetails
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.map.metersBetween
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PointSelection
+import de.quervia.app.planner.StopBoard
 import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.kind
@@ -87,19 +90,7 @@ internal fun PlaceSheet(
         ) {
             val board = view.board
             if (board != null && stop != null) {
-                // A stop: name and lines stay, the departures scroll.
-                val ticking = departuresTicking(place.point, stop.load, stop.clock)
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
-                    PlaceTitle(place, here)
-                    StopLines(board, wrap = !column)
-                }
-                val departures = rememberScrollState()
-                Column(
-                    Modifier.weight(1f, fill = column).moreBelow(departures, colors.surface).verticalScroll(departures)
-                        .padding(horizontal = 16.dp)
-                ) {
-                    StopDepartureRows(board, ticking, stop.load)
-                }
+                StopContent(place, board, here, stop, column)
             } else {
                 Column(
                     Modifier.weight(1f, fill = column).verticalScroll(rememberScrollState())
@@ -111,6 +102,28 @@ internal fun PlaceSheet(
             }
             PlaceActions(view, favorite, use, toggleFavorite)
         }
+    }
+}
+
+/**
+ * A stop: name and lines stay, the departures scroll. In the [column] above 1.3 the head alone would leave them less than one
+ * row, so there it scrolls with them.
+ */
+@Composable
+private fun ColumnScope.StopContent(place: Place, board: StopBoard, here: MapPoint?, stop: StopActions, column: Boolean) {
+    val ticking = departuresTicking(place.point, stop.load, stop.clock)
+    val headScrolls = column && LocalDensity.current.fontScale > LARGE_FONT
+    val head: @Composable () -> Unit = {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+            PlaceTitle(place, here)
+            StopLines(board, wrap = !column)
+        }
+    }
+    if (!headScrolls) head()
+    val scroll = rememberScrollState()
+    Column(Modifier.weight(1f, fill = column).moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) {
+        if (headScrolls) head()
+        Column(Modifier.padding(horizontal = 16.dp)) { StopDepartureRows(board, ticking, stop.load) }
     }
 }
 

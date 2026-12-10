@@ -306,6 +306,7 @@ internal fun RoutePanel(
         }
     }
     val route = state.route.takeIf { !choosing && !state.loading && state.error == null }
+    val start = startPlace(state, route != null, column)
     frame {
         Column(Modifier.fillMaxWidth().heightIn(max = height)) {
             // In the column the panel fills the room above the switch, so "Begleiten" stands at its foot even when the route
@@ -335,10 +336,11 @@ internal fun RoutePanel(
                     state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
                     route != null -> RouteResult(state, route, model.now(), arrivalInLine)
                 }
+                if (start.inScroll) StartButton(navigate)
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })
                 if (route != null && column) FirstSteps(route.steps)
             }
-            if (route != null) StartButton(navigate)
+            if (start.atFoot) StartButton(navigate)
         }
     }
 }
@@ -361,7 +363,8 @@ private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDate
         fontWeight = FontWeight.Bold,
         modifier = Modifier.testTag("routeDuration")
     )
-    Row(Modifier.padding(top = 2.dp)) {
+    // At large fonts the facts do not fit one line; a plain row would squeeze the last of them out of its room.
+    FlowRow(Modifier.padding(top = 2.dp)) {
         Text(
             distanceLabel(route.meters),
             style = MaterialTheme.typography.bodyLarge,

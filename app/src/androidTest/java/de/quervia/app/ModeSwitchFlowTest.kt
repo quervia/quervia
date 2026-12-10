@@ -216,7 +216,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("routeLoading").assertDoesNotExist()
             compose.onNodeWithTag("modeCar").performClick()
             compose.onNodeWithTag("routeError").assertIsDisplayed().assertTextEquals(NO_CAR_ROUTE)
-            compose.onNodeWithTag("changeDestination").assertIsDisplayed()
+            compose.onNodeWithTag("changeDestination").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("startNavigation").assertDoesNotExist()
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("routeDuration").assertTextEquals("20 Min.")
@@ -266,9 +266,9 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("destinationField").assertTextContains("Bonn UN Campus")
             compose.onNodeWithTag("routeBar").assertDoesNotExist()
             // The route stays below the fields; the start is not the own position, so that is offered.
-            compose.onNodeWithTag("routeDuration").assertIsDisplayed().assertTextEquals("20 Min.")
+            compose.onNodeWithTag("routeDuration").performScrollTo().assertIsDisplayed().assertTextEquals("20 Min.")
             compose.onNodeWithTag("selectionHint").assertDoesNotExist()
-            compose.onNodeWithTag("useLocation").assertIsDisplayed()
+            compose.onNodeWithTag("useLocation").performScrollTo().assertIsDisplayed()
             // The saved destinations come with the search, once a field is tapped.
             compose.onNodeWithTag("searchList").assertDoesNotExist()
             // Back from the fields, by the arrow or the system, is PlannerViewModelTest's.
@@ -441,7 +441,7 @@ class ModeSwitchFlowTest {
             compose.assertEndpointsClearOfTheControls(scenario, map, listOf(bonn.point, zoo.point))
 
             // The chosen trip: head and band in the column, "Begleiten" fixed at its foot, the trip filling the map.
-            compose.onAllNodesWithTag("connection")[1].performClick()
+            compose.onAllNodesWithTag("connection")[1].performScrollTo().performClick()
             compose.onNodeWithTag("tripView").assertIsDisplayed()
             compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextContains("08:10 – 08:55", substring = true)
             compose.assertColumnBesideTheMap(scenario)

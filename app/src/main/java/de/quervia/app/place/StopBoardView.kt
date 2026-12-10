@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +33,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import de.quervia.app.QuerviaApplication
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.SECONDS_PER_MINUTE
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.planner.StopBoard
 import de.quervia.app.transit.Departure
 import de.quervia.app.transit.LineState
@@ -133,31 +135,52 @@ internal fun StopDepartureRows(board: StopBoard, now: Instant, retry: () -> Unit
 
 @Composable
 private fun DepartureRow(departure: Departure, now: Instant) {
-    val colors = Quervia.colors
-    // A long direction wraps to a second line instead of being cut; line and minutes stay on the first.
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp).testTag("departureRow")
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        NeutralPill(departure.line, if (departure.cancelled) LineState.CANCELLED else LineState.NEUTRAL)
-        Text(
-            departure.headsign.orEmpty(),
-            style = Quervia.type.body,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).testTag("departureHeadsign")
-        )
-        Text(
-            if (departure.cancelled) "fällt aus" else untilLabel(departure.time, now),
-            style = Quervia.type.body,
-            fontWeight = FontWeight.Bold,
-            color = colors.text,
-            maxLines = 1,
-            modifier = Modifier.testTag("departureIn")
-        )
+    val row = Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 10.dp).testTag("departureRow")
+        .semantics(mergeDescendants = true) {}
+    // A long direction wraps to a second line instead of being cut; line and minutes stay on the first. Above 1.3 pill and
+    // minutes leave it too little width even for single words, so it takes the whole width below them.
+    if (LocalDensity.current.fontScale > LARGE_FONT) {
+        Column(row) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                DepartureLine(departure)
+                DepartureIn(departure, now)
+            }
+            DepartureHeadsign(departure)
+        }
+    } else {
+        Row(row, verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            DepartureLine(departure)
+            DepartureHeadsign(departure, Modifier.weight(1f))
+            DepartureIn(departure, now)
+        }
     }
+}
+
+@Composable
+private fun DepartureLine(departure: Departure) =
+    NeutralPill(departure.line, if (departure.cancelled) LineState.CANCELLED else LineState.NEUTRAL)
+
+@Composable
+private fun DepartureHeadsign(departure: Departure, modifier: Modifier = Modifier) {
+    Text(
+        departure.headsign.orEmpty(),
+        style = Quervia.type.body,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.testTag("departureHeadsign")
+    )
+}
+
+@Composable
+private fun DepartureIn(departure: Departure, now: Instant) {
+    Text(
+        if (departure.cancelled) "fällt aus" else untilLabel(departure.time, now),
+        style = Quervia.type.body,
+        fontWeight = FontWeight.Bold,
+        color = Quervia.colors.text,
+        maxLines = 1,
+        modifier = Modifier.testTag("departureIn")
+    )
 }
 
 /** "jetzt" in the last minute, "4 Min." up to 59, then the clock time. */

@@ -16,6 +16,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.Lifecycle
@@ -188,11 +189,11 @@ class NavigationFlowTest {
             compose.onNodeWithTag("thenManeuver").assertTextContains("in 60 m", substring = true)
             compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 700 m")
             // The same three controls as on a connection, reached by their words.
-            listOf("Beenden", "Ton", "Schritte").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed() }
+            compose.assertFootControls()
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.9341), 6f, false))
             waitForText("maneuverText", "Ziel erreicht")
-            compose.onNodeWithTag("stopNavigation").assertTextEquals("Fertig").performClick()
+            compose.onNodeWithTag("stopNavigation").assert(isCalled("Fertig")).performClick()
 
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("maneuver").assertDoesNotExist()
@@ -247,7 +248,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("routeTraffic").assertTextEquals(" ·\u00A0ohne Verkehrslage")
             // The notes open in place; "Begleiten" stays where it was, above the switch.
             val start = compose.onNodeWithTag("startNavigation").getUnclippedBoundsInRoot()
-            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("transitAttribution").assertTextContains("ohne aktuelle Verkehrslage", substring = true)
             assertEquals(start, compose.onNodeWithTag("startNavigation").assertIsDisplayed().getUnclippedBoundsInRoot())
             assertEquals(1, cars.get())
@@ -302,11 +303,13 @@ class NavigationFlowTest {
             compose.waitUntil(
                 5_000
             ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("22 Min.")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("routeJams").assertIsDisplayed().assertTextEquals("Mit 12 Min. Stau auf der A 3")
-            compose.onNodeWithTag("routeClosures").assertIsDisplayed().assertTextEquals("Umfährt Vollsperrung auf der A 4")
+            compose.onNodeWithTag("routeJams").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("Mit 12 Min. Stau auf der A 3")
+            compose.onNodeWithTag("routeClosures").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("Umfährt Vollsperrung auf der A 4")
             // With the jams in the time it no longer says it knows no traffic.
             compose.onNodeWithTag("routeTraffic").assertDoesNotExist()
-            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("transitAttribution").performScrollTo().assertIsDisplayed()
                 .assertTextContains("Die Autobahn GmbH des Bundes", substring = true)
                 .assertTextContains("Verkehrsinformationszentrale NRW", substring = true)
@@ -319,8 +322,7 @@ class NavigationFlowTest {
                 compose.onAllNodes(hasTestTag("navigationNotice") and hasText("Stau in 200 m auf der A 3 · +12 Min.")).fetchSemanticsNodes()
                     .isNotEmpty()
             }
-            compose.onNode(hasTestTag("navigationNotice") and hasText("Stau", substring = true)).assertIsDisplayed()
-            compose.onNode(hasTestTag("navigationNotice") and hasText("Baustelle in 200 m auf der A 3")).assertIsDisplayed()
+            compose.assertNotices(scenario, "Stau in 200 m auf der A 3 · +12 Min.", "Baustelle in 200 m auf der A 3")
             // The jam is still ahead, so the rest of the way counts its twelve minutes.
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 21 Min.", substring = true)
 
@@ -343,12 +345,12 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
             compose.assertPanelRestsOnTheSwitch(scenario)
             compose.onNodeWithTag("startNavigation").performClick()
-            compose.onNodeWithTag("stopNavigation").assertTextEquals("Beenden").performClick()
+            compose.onNodeWithTag("stopNavigation").assert(isCalled("Beenden")).performClick()
             compose.onNodeWithTag("routeDuration").assertTextEquals("4 Min.")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Venloer Straße")
             // Back in the planner the panel rests on the switch as before, below the own-position button and the attribution.
             compose.assertPanelRestsOnTheSwitch(scenario)
-            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("planRoute").performScrollTo().performClick()
             compose.waitUntil(5_000) { planned.get() == 2 && compose.onAllNodesWithTag("routeLoading").fetchSemanticsNodes().isEmpty() }
             compose.assertPanelRestsOnTheSwitch(scenario)
@@ -944,4 +946,24 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFavoriteSays(
         .assert(if (inMenu) hasText(label, substring = true) else hasContentDescription(label, substring = true))
     if (inMenu) androidx.test.espresso.Espresso.pressBack()
     onNodeWithTag("toggleFavorite").let { if (inMenu) it.assertDoesNotExist() else it.assertIsDisplayed() }
+}
+
+/** A control of the foot shows its word, or at large fonts only its sign and carries the word as its name. */
+private fun isCalled(word: String, substring: Boolean = false) = hasText(word) or hasContentDescription(word, substring = substring)
+
+private fun ComposeTestRule.assertFootControls() {
+    for ((tag, word) in listOf("stopNavigation" to "Beenden", "muteNavigation" to "Ton", "showTimeline" to "Schritte")) {
+        onNodeWithTag(tag).assertIsDisplayed().assert(isCalled(word, substring = true))
+    }
+}
+
+/** Across the rows below the head scroll; upright they all stand at once. */
+private fun ComposeTestRule.assertNotices(scenario: ActivityScenario<MainActivity>, vararg notices: String) {
+    var across = false
+    scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+    for (notice in notices) {
+        val row = onNode(hasTestTag("navigationNotice") and hasText(notice))
+        if (across) row.performScrollTo()
+        row.assertIsDisplayed()
+    }
 }

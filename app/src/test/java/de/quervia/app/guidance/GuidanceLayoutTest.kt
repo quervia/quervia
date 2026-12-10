@@ -16,6 +16,16 @@ class GuidanceLayoutTest {
 
     private val space = ColumnSpace(total = 1000, least = 50f, course = 100f)
 
+    @Test fun theHeldTransfersNoticeInTheMessageCountsOnceForTheRowsComingBack() {
+        // 1000 - 300 - 200: the first row of 300 with its notice of 100 and a message of 200 just fit.
+        val shown = measured(message = 200, firstRow = 300)
+        assertFalse(space.fit(shown, ride = false, hasMessage = true).rowsGiveWay)
+        // Given way, the notice stands in the message: the same heights must bring the rows back.
+        val givenWay = measured(message = 300, firstRow = 300).apply { notice = 100 }
+        assertFalse(space.fit(givenWay, ride = false, hasMessage = true).rowsGiveWay)
+        assertTrue(space.fit(measured(message = 300, firstRow = 300), ride = false, hasMessage = true).rowsGiveWay)
+    }
+
     @Test fun withoutAMessageTheRowsGetWhatHeadAndFootLeave() {
         val fit = space.fit(measured(), ride = false, hasMessage = false)
         assertFalse(fit.messageShown)

@@ -6,6 +6,7 @@ import android.graphics.RectF
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -26,7 +27,8 @@ import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.MapStop
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PlannerState
-import de.quervia.app.planner.Vehicle
+import de.quervia.app.planner.RouteLook
+import de.quervia.app.planner.StopLabel
 import de.quervia.app.planner.label
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.cssHex
@@ -161,7 +163,8 @@ internal fun RouteMap(
     // Only the stops' names grow with the device's font size, up to 1.3 like the rest of the map's text would crowd it.
     val stopText = stopTextSize(LocalDensity.current.fontScale)
     val latestStopText by rememberUpdatedState(stopText)
-    val routeNames = remember { RouteNames() }
+    val shownNames = LocalShownNames.current
+    val routeNames = remember(shownNames) { RouteNames(shownNames) }
     fun fitLabels(style: Style, loaded: MapLibreMap) =
         routeNames.fit(style, loaded, latestState.mapRoute, latestNameCover.room(view.width, view.height), latestStopText * density)
     // Which transfers were drawn as capsules at the zoom last drawn at, so a camera at rest redraws the stops only when that changes.
@@ -566,12 +569,17 @@ internal fun RouteMap(
     // A finger on the map stops the following until "Zur Position": no jerk back while looking around.
     val following = navigating && follow
     val riding = route.vehicle
-    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding) {
+    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding, route.labels, stopText) {
         val loaded = map ?: return@LaunchedEffect
         // The compass would sit under the instruction banner; the map turns with the rider anyway.
         loaded.uiSettings.isCompassEnabled = !navigating
         if (!following) return@LaunchedEffect
-        if (riding != null && followVehicle(loaded, riding, cover, density)) return@LaunchedEffect
+        val textPx = stopText * density
+        val frame =
+            nextStopFrame(route, rider, heading, density) { FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx) }
+        if (frame != null && followFrame(loaded, frame, Size(view.width.toFloat(), view.height.toFloat()), cover, density)) {
+            return@LaunchedEffect
+        }
         val target = rider ?: state.navigation?.route?.points?.firstOrNull() ?: return@LaunchedEffect
         // The rider sits in the lower third of the map between the step at the top and the bar at the bottom, so more of
         // the road ahead shows; also in landscape, where little map is left between them.
@@ -665,28 +673,66 @@ internal fun RouteMap(
 private fun MapPoint.latLng() = LatLng(latitude, longitude)
 
 /**
- * On board the camera holds what [rideFrame] names, turned the way the vehicle goes, inside the free map under [cover] with
- * [RIDE_EDGE_DP] to its edges; no closer than street level. False where there is nothing ahead to frame.
+ * What the guidance of a trip keeps in view: on board the vehicle and what [rideFrame] names, on the way to a stop the rider, the
+ * walk there and the stop; with the name of the stop acted at next ([StopLabel.next]) whole beside it, never across a walk. Null
+ * outside a trip's guidance, where the camera follows the rider as before. [named] places a name as the map sets it.
  */
-private fun followVehicle(map: MapLibreMap, vehicle: Vehicle, cover: MapCover?, density: Float): Boolean {
-    val points = rideFrame(vehicle).takeIf { it.size >= 2 }
-    val edge = RIDE_EDGE_DP * density
-    val padding = intArrayOf(
-        (edge + (cover?.left ?: 0f)).toInt(),
-        (edge + (cover?.top ?: 0f)).toInt(),
-        (edge + (cover?.right ?: 0f)).toInt(),
-        (edge + (cover?.bottom ?: 0f)).toInt()
+private fun nextStopFrame(
+    route: MapRoute,
+    rider: MapPoint?,
+    heading: Double?,
+    density: Float,
+    named: (StopLabel) -> FramedName
+): NameFrame? {
+    val next = route.labels.firstOrNull { it.next }
+    val vehicle = route.vehicle
+    val walks = route.legs.filter { it.look.walked }
+    val points = when {
+        vehicle != null -> listOf(vehicle.at) + rideFrame(vehicle)
+        rider != null && next != null -> {
+            // The walk ahead that leads to the stop, not the one after the rides.
+            val toStop = route.legs.firstOrNull { it.look == RouteLook.WALK }?.points
+                ?.takeIf { it.isNotEmpty() && metersBetween(it.last(), next.at) < WALK_TO_STOP_METERS }
+            listOf(rider) + toStop.orEmpty()
+        }
+        else -> return null
+    }
+    val name = next?.let(named)
+    return NameFrame(
+        points + listOfNotNull(next?.at),
+        name,
+        walks.map { it.points },
+        bearing = vehicle?.heading ?: heading ?: 0.0,
+        pointEdge = RIDE_EDGE_DP * density,
+        nameEdge = NAME_EDGE_DP * density
     )
-    val line = points?.let { LineString.fromLngLats(it.map { p -> Point.fromLngLat(p.longitude, p.latitude) }) }
-    val fit = line?.let { map.getCameraForGeometry(it, padding, vehicle.heading, 0.0) } ?: return false
-    val camera = CameraPosition.Builder().target(fit.target).zoom(minOf(fit.zoom, FRAME_MAX_ZOOM)).tilt(0.0)
-        .bearing(vehicle.heading).padding(padding.map(Int::toDouble).toDoubleArray()).build()
+}
+
+/**
+ * Moves the camera, flat and turned the way the rider goes, to hold [frame] inside the free map under [cover] of a map of [size];
+ * no closer than street level. False where there is nothing to frame.
+ */
+private fun followFrame(map: MapLibreMap, frame: NameFrame, size: Size, cover: MapCover?, density: Float): Boolean {
+    val left = cover?.left ?: 0f
+    val top = cover?.top ?: 0f
+    val right = cover?.right ?: 0f
+    val bottom = cover?.bottom ?: 0f
+    val free = Size(size.width - left - right, size.height - top - bottom)
+    val fit = frameName(frame, free, density, FRAME_MAX_ZOOM) ?: return false
+    val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).tilt(0.0).bearing(frame.bearing)
+        .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
     map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), RIDE_MOVE_MS)
     return true
 }
 
-/** On board, the least room between what the camera holds and the edges of the free map. */
+/** On board and on the way to a stop, the least room between the vehicle or the rider and the edges of the free map. */
 private const val RIDE_EDGE_DP = 48f
+
+/** The least room between the next stop's name and the edges of the free map. */
+private const val NAME_EDGE_DP = 16f
+
+/** How close to the stop a walk must end to be the way there. */
+private const val WALK_TO_STOP_METERS = 200.0
 
 /** As long as the camera takes to follow the rider on foot. */
 private const val RIDE_MOVE_MS = 900

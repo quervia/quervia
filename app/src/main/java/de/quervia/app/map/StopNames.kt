@@ -4,10 +4,16 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import de.quervia.app.data.MapPoint
+import de.quervia.app.planner.MapLeg
 import de.quervia.app.planner.MapRoute
+import de.quervia.app.planner.RouteLook
 import de.quervia.app.planner.StopLabel
 import kotlin.math.ceil
 import org.maplibre.android.geometry.LatLng
@@ -169,10 +175,28 @@ private const val NAME_EDGE_EM = .25f
  * The sides each name of the route may take in the [room], by the names' order, each leaning towards the free map's middle
  * first; [place] puts a name beside its ring on the screen.
  */
-internal fun MapRoute.labelSides(place: (StopLabel) -> PlacedName, room: NameRoom): List<List<LabelSide>> = labels.map { label ->
+internal fun MapRoute.labelSides(
+    place: (StopLabel) -> PlacedName,
+    room: NameRoom,
+    course: RouteCourse = RouteCourse()
+): List<List<LabelSide>> = labels.map { label ->
     val name = place(label)
-    fittingSides(name, sideOrder(leansWest = name.at.x > room.free.center.x), room)
+    val order = sideOrder(leansWest = name.at.x > room.free.center.x)
+    if (label.next) {
+        // The stop acted at next: never across a walk, and where it can, clear of the rides too.
+        val sides = fittingSides(name, order, NameRoom(room.free, room.keepClear, room.lines + course.walks))
+        val (clear, onRide) = sides.partition { side -> course.rides.none { it.crosses(name.box(side)) } }
+        clear + onRide
+    } else {
+        fittingSides(name, order, room)
+    }
 }
+
+/** The route's lines on the screen: the [walks], dotted, and the [rides]. */
+internal class RouteCourse(val walks: List<Segment> = emptyList(), val rides: List<Segment> = emptyList())
+
+/** Whether a stretch of the route is walked. */
+internal val RouteLook.walked get() = this == RouteLook.WALK || this == RouteLook.WALKED
 
 /**
  * The map's room for the route's stop names: the free map under [cover], and a card over it such as the trip's inset to
@@ -196,10 +220,24 @@ internal data class NameCover(val cover: MapCover?, val keepClear: Rect? = null,
 internal val LocalNameCover = compositionLocalOf<NameCover?> { null }
 
 /**
+ * Where the route's stop names stand on the map, in pixels of the map, so that a note laid over it can keep clear of them; also
+ * the ring of the stop acted at next.
+ */
+internal class ShownNames {
+    var boxes by mutableStateOf(emptyList<Rect>())
+}
+
+/** The room a map's caller keeps for its notes over the map; the map tells it where its names stand. */
+internal val LocalShownNames = compositionLocalOf<ShownNames?> { null }
+
+/** Half the room a stop's ring takes on the map, in ems of its name. */
+private const val RING_EMS = 1f
+
+/**
  * Sets each stop name of the route on a side of its ring where it lies whole in the map's room, or leaves it out: MapLibre itself
  * only keeps names apart from each other and lets them run off the map or under a card. Sets the names only when that changes.
  */
-internal class RouteNames {
+internal class RouteNames(private val shown: ShownNames? = null) {
     private var fitted: List<List<LabelSide>>? = null
     private val regular = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
     private val bold = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
@@ -209,22 +247,39 @@ internal class RouteNames {
         fitted = null
     }
 
+    /** The size of [label]'s name at [textPx], as the map sets it. */
+    fun sizeOf(label: StopLabel, textPx: Float): Size = labelSize(label, textPx, regular, bold)
+
     fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
+        fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
+        val placed = route.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
         val sides = if (room == null) {
             route.labels.map { sideOrder(leansWest = false) }
         } else {
-            route.labelSides(
-                { label ->
-                    val at = map.projection.toScreenLocation(LatLng(label.at.latitude, label.at.longitude))
-                    PlacedName(Offset(at.x, at.y), labelSize(label, textPx, regular, bold), LABEL_OFFSET * textPx)
-                },
-                room
-            )
+            // Only the next stop's name keeps clear of the route's lines, so they are projected only where there is one.
+            val course = if (route.labels.any { it.next }) {
+                val (walks, rides) = route.legs.partition { it.look.walked }
+                fun List<MapLeg>.segments() = flatMap { leg -> leg.points.map(::screen).zipWithNext(::Segment) }
+                RouteCourse(walks.segments(), rides.segments())
+            } else {
+                RouteCourse()
+            }
+            val byLabel = route.labels.zip(placed).toMap()
+            route.labelSides(byLabel::getValue, room, course)
         }
+        shown?.boxes = if (room == null) emptyList() else shownBoxes(route, placed, sides, textPx)
         if (sides == fitted) return
         fitted = sides
         setLabels(style, route, sides)
     }
+
+    /** Where the names just set stand on the screen, and the ring of the stop acted at next, for what else lies on the map. */
+    private fun shownBoxes(route: MapRoute, placed: List<PlacedName>, sides: List<List<LabelSide>>, textPx: Float): List<Rect> =
+        route.labels.flatMapIndexed { i, label ->
+            val side = sides.getOrNull(i)?.firstOrNull() ?: return@flatMapIndexed emptyList()
+            val name = placed[i]
+            listOf(name.box(side)) + listOfNotNull(Rect(name.at, textPx * RING_EMS).takeIf { label.next })
+        }
 }
 
 /**

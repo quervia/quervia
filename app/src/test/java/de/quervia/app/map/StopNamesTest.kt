@@ -91,6 +91,20 @@ class StopNamesTest {
         assertEquals(listOf(listOf(LabelSide.EAST), listOf(LabelSide.WEST)), sides)
     }
 
+    @Test fun theNextStopsNameKeepsOffTheWalkAndPrefersSidesClearOfTheRide() {
+        // The walk comes in from the west, the ride leaves to the east; the other names of the route keep their old rule.
+        val at = Offset(540f, 800f)
+        val walk = Segment(Offset(100f, 800f), at)
+        val ride = Segment(at, Offset(1000f, 800f))
+        val route = MapRoute(
+            emptyList(),
+            labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true), StopLabel(MapPoint(0.0, 0.0), "Poststr."))
+        )
+        val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(listOf(walk), listOf(ride)))
+        assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE, LabelSide.EAST), sides[0])
+        assertEquals(sideOrder(leansWest = false), sides[1])
+    }
+
     // Each letter 10 px wide.
     private val measure = { text: String -> text.length * 10f }
 

@@ -218,8 +218,8 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     }
     // Where not even the first row fits, e.g. at twice the font size, the head scrolls within itself and keeps at least its first
     // line of words. Without a message the rows below it take what they need above that; where the message stands cut
-    // short however settled, the message is measured before the head. The head never vanishes, and the message, the band,
-    // arrival and "Beenden" stay.
+    // short however settled, the message is measured before the head. The head never vanishes, and the message, arrival and
+    // "Beenden" stay.
     val headLeast = minOf(layout.head, maxOf(with(density) { GUIDANCE_ROWS_LEAST.roundToPx() }, layout.headLead))
     GuidanceStack(
         head = {

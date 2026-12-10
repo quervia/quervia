@@ -81,32 +81,30 @@ internal fun ReplanPanel(
 }
 
 /**
- * A problem stands in a row of its own below the head, never in it, with "Andere Verbindungen" beside it. Nothing found: the block
- * closes with a cross at its top right.
+ * A problem stands in a row of its own below the head, never in it, with "Andere Verbindungen" beside it, above font scale 1.3 below
+ * it where both do not fit. Nothing found: the block closes with a cross at its top right.
  */
 @Composable
 private fun ReplanHeadline(shown: GuidanceMessage.Replan, replan: () -> Unit, dismiss: () -> Unit) {
-    val failed = shown.closable
-    val end = if (failed) 0.dp else 10.dp
-    val bottom = if (shown.offerReplan) 6.dp else 0.dp
     if (shown.offerReplan && LocalDensity.current.fontScale > LARGE_FONT) {
         // Beside the button the problem would break inside its words.
-        SideBySideOrStacked(Modifier.fillMaxWidth().padding(end = end, bottom = bottom), stretch = false, lastAtEnd = true) {
+        SideBySideOrStacked(Modifier.fillMaxWidth().padding(end = 10.dp, bottom = 6.dp), stretch = false, lastAtEnd = true) {
             ProblemText(shown)
             EdgeButton(REPLAN, "replanConnection", onClick = replan)
         }
-    } else {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(end = end, bottom = bottom)
-        ) {
-            ProblemText(shown, Modifier.weight(1f))
-            if (shown.offerReplan) EdgeButton(REPLAN, "replanConnection", onClick = replan)
-            if (failed) {
-                IconButton(onClick = dismiss, modifier = Modifier.size(48.dp).testTag("dismissReplan")) {
-                    Icon(Glyphs.Close, contentDescription = "Schließen", tint = Quervia.colors.text)
-                }
+        return
+    }
+    val failed = shown.closable
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(end = if (failed) 0.dp else 10.dp, bottom = if (shown.offerReplan) 6.dp else 0.dp)
+    ) {
+        ProblemText(shown, Modifier.weight(1f))
+        if (shown.offerReplan) EdgeButton(REPLAN, "replanConnection", onClick = replan)
+        if (failed) {
+            IconButton(onClick = dismiss, modifier = Modifier.size(48.dp).testTag("dismissReplan")) {
+                Icon(Glyphs.Close, contentDescription = "Schließen", tint = Quervia.colors.text)
             }
         }
     }

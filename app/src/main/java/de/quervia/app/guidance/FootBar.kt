@@ -54,7 +54,7 @@ internal fun FootBar(guidance: GuidanceScreen) {
             if (!layout.timelineOpen) HorizontalDivider(color = colors.line)
             // The decision on an offer stands at the thumb, above the band.
             val message = guidance.guide.message
-            // Across, where the column has to give way for a message, the band turns compact; above font scale 1.3 it last goes
+            // Across, where the column has to give way for a message, the band turns compact; above font scale 1.3 it may go
             // while the message stands, which is whole and never scrolls. The head's struck pill still shows a ride gone.
             val giveWay = if (guidance.wide && message != null && !layout.timelineOpen) layout.giveWay else OfferGiveWay.NONE
             when (message) {

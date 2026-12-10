@@ -129,7 +129,9 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
     val gone = stage.leg == transit.goneRide()
     val delay = transit.times.getOrNull(stage.leg)?.departureDelay
     val planned = stage.departure.minusSeconds(delay ?: 0L)
-    val instead = delay?.takeIf { !room.shortDeparture }?.let(::delayLabel)?.let { " statt ${clock(planned)}" }.orEmpty()
+    val late = delay?.let(::delayLabel)
+    // A ride that is gone has no "5 Min. später" beside it to say the same.
+    val instead = if (late == null || (room.shortDeparture && !gone)) "" else " statt ${clock(planned)}"
     DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
     stageHoldNotice(connection, transit, offered = null)?.let { HoldRow(it, room.shortNotice) }
 }

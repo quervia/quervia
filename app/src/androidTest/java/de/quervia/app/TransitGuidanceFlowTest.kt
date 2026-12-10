@@ -481,8 +481,7 @@ class TransitGuidanceFlowTest {
             // In the tram: the lost transfer is only foreseen, and the offer found on the way already names the ride to catch.
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
-            compose.waitForIdle()
+            waitForTheOffer()
             if (offerKeepsOnlyItsDeparture()) {
                 assertOfferLeavesFrom("ab Zoo/Flora")
             } else {
@@ -525,21 +524,27 @@ class TransitGuidanceFlowTest {
      * which then holds the 12's pill beside the minutes.
      */
     private fun waitForTheTram12AtTheStop() {
-        compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
-        compose.waitForIdle()
+        val direction = hasTestTag("maneuverText") and hasText("Richtung Merkenich", substring = true)
+        compose.waitUntil(5_000) {
+            application.navigation.state.value?.transit?.stage is TransitStage.Wait &&
+                (headLineGaveWayToTheOffer() || compose.onAllNodes(direction).fetchSemanticsNodes().isNotEmpty())
+        }
         if (headLineGaveWayToTheOffer()) {
             compose.onNodeWithTag("maneuverDistance").assertTextContains("in\u00A0", substring = true).assertIsDisplayed()
             lineNumberIn("maneuver", "12").assertIsDisplayed()
-        } else {
-            waitForText("maneuverText", "Richtung Merkenich")
         }
     }
 
-    /** Across at a [large] font the second line drops the line's name, which the pill above gives. */
-    private fun assertTheHeadSaysWhichRideIsCancelled(large: Boolean) {
+    /** Across at a large font the second line drops the line's name, which the pill above gives. */
+    private fun assertTheHeadSaysWhichRideIsCancelled() {
         compose.onNodeWithTag("maneuverText")
-            .assertTextContains(if (across() && large) "08:0" else "Stadtbahn 12 ·\u00A008:0", substring = true)
+            .assertTextContains(if (largeFontAcross()) "08:0" else "Stadtbahn 12 ·\u00A008:0", substring = true)
             .assertTextContains("ab Zollstockgürtel", substring = true)
+    }
+
+    private fun waitForTheOffer() {
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
     }
 
     /** Across above font scale 1.3, where an offer stands and does not fit otherwise, the head keeps only its first line. */
@@ -666,7 +671,7 @@ class TransitGuidanceFlowTest {
     /** Across, the guidance stands as a column beside the map. */
     private fun across() = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().isNotEmpty()
 
-    /** Across from 1.3 times the font size the departure row gives way to a message, the band and the foot, which always stay. */
+    /** Across from 1.3 times the font size the departure row gives way to a message, the band and the foot. */
     private fun departureMayGiveWay() = largeFontAcross()
 
     /** Across, at 1.3 times the font size or more. */
@@ -1047,7 +1052,8 @@ class TransitGuidanceFlowTest {
             waitForHead(palette.banner.toArgb(), "beim Ausfall")
             lineNumberIn("maneuver", "12").assertIsDisplayed()
             val large = fontScaleOf(scenario) >= LARGE_FONT
-            if (!headLineGaveWayToTheOffer()) assertTheHeadSaysWhichRideIsCancelled(large)
+            waitForTheOffer()
+            if (!headLineGaveWayToTheOffer()) assertTheHeadSaysWhichRideIsCancelled()
             // Searched again from the own position, and said in one go: the break, then the offer.
             assertEquals(home, searches.last())
             assertTrue(
@@ -1129,6 +1135,7 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverDistance", "schaffst du nicht")
             lineNumberIn("maneuver", "12").assertIsDisplayed()
+            waitForTheOffer()
             if (!headLineGaveWayToTheOffer()) {
                 compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
             }
@@ -1207,7 +1214,7 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("fällt aus")
-            // Across at a large font the departure row gives way to the message, the band and the foot, which always stay.
+            // Across at a large font the departure row gives way to the message, the band and the foot.
             if (!departureMayGiveWay() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
                 val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
                 departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
@@ -1239,15 +1246,15 @@ class TransitGuidanceFlowTest {
                 compose.onNodeWithTag("maneuverText").assertDoesNotExist()
             } else {
                 bands.assertCountEquals(1)
-                assertStruck12In("guidanceBand")
-            }
-            bands.fetchSemanticsNodes().forEach { node ->
-                assertTrue(
-                    "Band sagt nicht „fällt aus“",
-                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any {
-                        it.endsWith("Stadtbahn 12 fällt aus.")
-                    }
-                )
+                assertStruck12In("guidanceBand").assertIsDisplayed()
+                bands.fetchSemanticsNodes().forEach { node ->
+                    assertTrue(
+                        "Band sagt nicht „fällt aus“",
+                        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any {
+                            it.endsWith("Stadtbahn 12 fällt aus.")
+                        }
+                    )
+                }
             }
             // The message carries the new search; the foot does not offer it a second time.
             compose.onNodeWithTag("replanTransit").assertDoesNotExist()

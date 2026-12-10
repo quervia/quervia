@@ -78,8 +78,8 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     var sheetTop by mutableIntStateOf(0)
 
     private var column by mutableStateOf<Any?>(null)
-    private var uprightHeadFor by mutableStateOf<Any?>(null)
-    private var compactHeadFor by mutableStateOf<Any?>(null)
+    private var headSettledFor by mutableStateOf<Any?>(null)
+    private var headSteps by mutableIntStateOf(0)
     private var compactMessageFor by mutableStateOf<Any?>(null)
     private var offerDrops by mutableIntStateOf(0)
     private var droppedOf by mutableStateOf<Any?>(null)
@@ -101,36 +101,37 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     fun messageSettled() = !largerHead && compactMessage && offerDrops >= order.steps
 
     /** Across, the head is a size larger, unless in this column (its height and the font size) that leaves the rows too little room. */
-    val largerHead get() = column == null || uprightHeadFor != column
+    val largerHead get() = column == null || headSettledFor != column
 
     /** Across above font scale 1.3, where head and first row or message do not fit, the head tightens before any of it is hidden. */
-    val compactHead get() = column != null && compactHeadFor == column
+    val compactHead get() = !largerHead && headSteps >= COMPACT_HEAD
 
     /**
-     * Settles head and message for the column [key] after a layout with [fit]: the head only ever goes from larger to upright size
-     * and the message only ever tightens and drops lines, once per column, so the sizes never take turns. The lines dropped
-     * belong to the [offer] (its key) as well: a new offer starts whole. What goes when is the [order]'s; above font scale 1.3 the
-     * head tightens before that, except for an offer.
+     * Settles head and message for the column [key] after a layout with [fit]: the head only ever goes from larger to upright size,
+     * above font scale 1.3 and except for an offer on to a tight one, and the message only ever tightens and drops lines, once per
+     * column, so the sizes never take turns. The lines dropped belong to their [owner] as well: a new one starts whole. What goes
+     * when is the [order]'s.
      */
-    fun settle(key: Any, fit: ColumnFit, offer: Any? = null, order: GiveWayOrder = GiveWayOrder.KEEP_TO_HEAD) {
+    fun settle(key: Any, fit: ColumnFit, owner: Any? = null, order: GiveWayOrder = GiveWayOrder.KEEP_TO_HEAD) {
         val measured = head > 0 && foot > 0
         this.order = order
+        val tightens = order.tightensHead && fit.headShort
         when {
-            column != key -> {
+            column != key || droppedOf != owner -> {
                 column = key
-                offerDrops = 0
-                droppedOf = offer
-            }
-            droppedOf != offer -> {
-                droppedOf = offer
+                droppedOf = owner
                 offerDrops = 0
             }
             !measured -> Unit
-            (fit.short || fit.messageShort) && largerHead -> uprightHeadFor = key
-            order.tightensHead && fit.headShort && !compactHead -> compactHeadFor = key
+            (largerHead && (fit.short || fit.messageShort)) || (tightens && !compactHead) -> shrinkHead(key)
             fit.messageShort && !compactMessage -> compactMessageFor = key
             fit.messageShort -> giveWayFurther()
         }
+    }
+
+    private fun shrinkHead(key: Any) {
+        headSteps = if (largerHead) 1 else headSteps + 1
+        headSettledFor = key
     }
 
     private fun giveWayFurther() {
@@ -138,6 +139,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     }
 
     companion object {
+        /** Upright at 1; at 2 that size is measured before it tightens. */
+        private const val COMPACT_HEAD = 3
+
         /** Following and the open course survive a new activity; the measurements are taken again. */
         val saver = Saver<GuidanceLayout, List<Boolean>>(
             save = { listOf(it.following, it.timelineOpen) },
@@ -149,9 +153,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 /**
  * The column of the guidance across, [total] pixels high: [least] is about one row, [course] what the open course needs below its
  * top to show "Du bist hier" and the step after it.
- * From the top: head, rows, message, foot, in the order they stand upright. Head, message with its buttons, the band, arrival and
- * "Beenden" always stay in view: where the height does not hold everything, the rows give way, the stops in the vehicle first,
- * and with a message the first row as a whole. No row is left half in view.
+ * From the top: head, rows, message, foot, in the order they stand upright. Head, message with its buttons, the band (above font
+ * scale 1.3 it may go for a message), arrival and "Beenden" always stay in view: where the height does not hold everything, the
+ * rows give way, the stops in the vehicle first, and with a message the first row as a whole. No row is left half in view.
  */
 internal class ColumnSpace(private val total: Int, private val least: Float, private val course: Float) {
     fun fit(layout: GuidanceLayout, ride: Boolean, hasMessage: Boolean, offer: Boolean = false): ColumnFit {
@@ -203,7 +207,6 @@ internal data class ColumnFit(
     val short: Boolean,
     val messageCut: Boolean
 ) {
-    /** The message stands and is cut short. */
     val messageShort get() = messageShown && messageCut
 
     /** Without an offer, the head would have to scroll or lose a line. */

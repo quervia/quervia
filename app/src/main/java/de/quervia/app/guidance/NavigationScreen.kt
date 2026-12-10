@@ -232,7 +232,8 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
             }
         },
         headLeast = if (fit.tight) headLeast else null,
-        rowsBeforeHead = fit.tight && !fit.messageShown,
+        // Without a message the first row may take the head down to its large line, never further.
+        headLeastForRows = if (fit.tight && !fit.messageShown) minOf(headLeast, layout.headLarge.takeIf { it > 0 } ?: headLeast) else null,
         // Between head and message the rows scroll, e.g. with the stops in the vehicle; the course opens in the same place.
         rows = {
             if (layout.timelineOpen) {
@@ -352,13 +353,15 @@ private fun CenterOnRider(guidance: GuidanceScreen, modifier: Modifier) {
  * The column of the guidance across: [head] at the top, [foot] at the bottom at its whole height, [message] at its whole height
  * above the foot's room, and [rows] in what is left between head and message, the message standing right below them. The foot
  * is measured first, then head and message, so nothing above ever pushes the foot off the screen or squeezes it. With
- * [headLeast] the message, or with [rowsBeforeHead] the rows, are measured before the head, leaving the head at least that much.
+ * [headLeast] the message is measured before the head, leaving the head at least that much. With [headLeastForRows] the rows
+ * are measured before the head as well: they take what they need above that much, and the head keeps [headLeast] where they
+ * leave it, else just that much.
  */
 @Composable
 private fun GuidanceStack(
     head: @Composable () -> Unit,
     headLeast: Int?,
-    rowsBeforeHead: Boolean,
+    headLeastForRows: Int?,
     rows: @Composable () -> Unit,
     message: @Composable () -> Unit,
     foot: @Composable () -> Unit
@@ -391,9 +394,11 @@ private fun GuidanceStack(
         } else {
             fixed = parts[2].map { it.measure(upTo(total - used - headLeast)) }
             used += fixed.sumOf { it.height }
-            if (rowsBeforeHead) {
-                measureBetween(least = headLeast)
-                measureTop()
+            if (headLeastForRows != null) {
+                measureBetween(least = headLeastForRows)
+                val left = total - used
+                top = parts[0].map { it.measure(upTo(if (left >= headLeast) left else headLeastForRows)) }
+                used += top.sumOf { it.height }
             } else {
                 measureTop()
                 measureBetween()

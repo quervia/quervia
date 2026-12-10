@@ -287,6 +287,28 @@ class GuidanceColumnTest {
     @Test fun ridingTheHeadKeepsItsFirstLineAtTwiceTheFont() =
         assertHeadAndFirstRow(plain(TransitStage.Ride(1, tram12, 3, at(17, 22)), at(17, 10)), null, whole = false, "ride")
 
+    /** Walking to the stop, the tram a minute late: the departure row says so on a second line and is taller for it. */
+    private fun walkingToALateTram(): Navigation {
+        val legs = connection.legs
+        fun times(i: Int, late: Long) = LegTimes(legs[i].departure.plusSeconds(late), late, legs[i].arrival.plusSeconds(late), late)
+        return Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(
+                TransitStage.Walk(0, null, tram12, at(17, 4)),
+                null,
+                at(17, 49),
+                null,
+                listOf(times(0, 0), times(1, 60), times(2, 60), times(3, 0), times(4, 0)),
+                at(16, 59)
+            )
+        )
+    }
+
+    @Test fun walkingToALateTramTheDepartureStandsWholeAtTwiceTheFont() =
+        assertHeadAndFirstRow(walkingToALateTram(), "thenManeuver", whole = true, "walk, late")
+
     private companion object {
         /** 411 dp less 24 dp of status bar and 24 dp of navigation bar. */
         val COLUMN_HEIGHT = 363.dp

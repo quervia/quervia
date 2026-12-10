@@ -85,6 +85,9 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     private var largeFont by mutableStateOf(false)
     private var keepToHead by mutableStateOf(true)
 
+    /** The message's measured height at each step of [OfferGiveWay] this column and offer took, tightened. */
+    private val messageAt = mutableMapOf<Int, Int>()
+
     /** Across, where the message would be cut short in this column, its spacing tightens. */
     val compactMessage get() = column != null && compactMessageFor == column
 
@@ -114,21 +117,48 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
         val measured = head > 0 && foot > 0
         this.keepToHead = keepToHead
         this.largeFont = largeFont
+        if (measured && fit.messageShown && compactMessage) messageAt[offerDrops] = message
         when {
             column != key -> {
                 column = key
-                offerDrops = 0
-                droppedOf = offer
+                startOver(offer)
             }
-            droppedOf != offer -> {
-                droppedOf = offer
-                offerDrops = 0
-            }
-            !measured -> Unit
-            (fit.short || fit.messageShown && fit.messageCut) && largerHead -> uprightHeadFor = key
-            fit.messageShown && !compactMessage && fit.messageCut -> compactMessageFor = key
-            fit.messageShown && fit.messageCut -> giveWayFurther()
+            droppedOf != offer -> startOver(offer)
+            measured -> settleMeasured(key, fit)
         }
+    }
+
+    private fun startOver(offer: Any?) {
+        droppedOf = offer
+        offerDrops = 0
+        messageAt.clear()
+    }
+
+    private fun settleMeasured(key: Any, fit: ColumnFit) {
+        when {
+            (fit.short || fit.messageShown && fit.messageCut) && largerHead -> uprightHeadFor = key
+            !fit.messageShown -> Unit
+            !compactMessage && fit.messageCut -> compactMessageFor = key
+            fit.messageCut -> giveWayFurther()
+            compactMessage -> takeBack(fit.room + message)
+        }
+    }
+
+    /**
+     * Takes back the last step where the message, as measured at the step before, fits in [free] pixels again: a step dropped
+     * while the head was still larger, or before the rows gave way, comes back once there is room. Only a step that changed
+     * the message's own lines comes back; head and foot keep what they gave up, so the column does not take turns.
+     */
+    private fun takeBack(free: Int) {
+        if (offerDrops == 0) return
+        val first = OfferGiveWay.firstStep(largeFont, keepToHead)
+        val previous = if (offerDrops == first) 0 else offerDrops - 1
+        val before = messageAt[previous] ?: return
+        val now = OfferGiveWay.at(offerDrops, largeFont, keepToHead)
+        val then = OfferGiveWay.at(previous, largeFont, keepToHead)
+        val sameAround = now.copy(costDropped = false, factsDropped = false, walkMayGo = false) ==
+            then.copy(costDropped = false, factsDropped = false, walkMayGo = false)
+        if (sameAround && before <= free) offerDrops = previous
     }
 
     private fun giveWayFurther() {

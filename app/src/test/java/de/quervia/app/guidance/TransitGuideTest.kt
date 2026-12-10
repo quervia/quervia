@@ -363,9 +363,10 @@ class TransitGuideTest {
         assertNull(head(start))
         assertEquals(Turn.RIGHT, (start.stage as TransitStage.Walk).progress!!.next.turn)
 
-        // A single fix off the way may be a stray one.
+        // A single fix off the way may be a stray one, also when the clock ticks on without another fix.
         val stray = step(at(16, 52), MapPoint(50.8950, 6.9440))
         assertNull((stray.stage as TransitStage.Walk).away)
+        assertNull((guide.update(null, at(16, 52, 11)).stage as TransitStage.Walk).away)
 
         val here = MapPoint(50.8970, 6.9440)
         val off = step(at(16, 52, 15), here)
@@ -386,6 +387,8 @@ class TransitGuideTest {
         val walk = back.stage as TransitStage.Walk
         assertNull(walk.away)
         assertEquals(Turn.ARRIVE, walk.progress!!.next.turn)
+        // Said briefly, not the whole way to the stop once more.
+        assertEquals("Wieder auf dem geplanten Weg.", said.last().text)
     }
 
     @Test fun offThePlannedWayTheRiderAtThePlatformOfTheRideWaitsForIt() {
@@ -402,6 +405,17 @@ class TransitGuideTest {
         assertTrue(metersBetween(platform, a) in TransitGuide.NEAR_STOP..TransitGuide.PLATFORM_METERS)
         assertTrue(other.update(fix(platform), at(16, 55)).stage is TransitStage.Walk)
         assertTrue(other.update(fix(platform), at(16, 55, 15)).stage is TransitStage.Wait)
+    }
+
+    @Test fun offThePlannedWayNearTheStopAWalkToARentalBicycleDoesNotEnd() {
+        val guide = TransitGuide(rented)
+        guide.update(fix(home), at(16, 48))
+        val beside = MapPoint(50.9050, 6.9460)
+        assertTrue(metersBetween(beside, a) <= TransitGuide.PLATFORM_METERS)
+        guide.update(fix(beside), at(16, 49))
+        val walk = guide.update(fix(beside), at(16, 49, 15)).stage as TransitStage.Walk
+        assertEquals(0, walk.leg)
+        assertTrue(walk.away != null)
     }
 
     private val kvb = Rental("KVB Rad", "Zollstock Süd", "Zollstockgürtel/Höninger Weg", link = "https://nxtb.it/p/1")

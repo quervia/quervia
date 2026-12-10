@@ -129,21 +129,21 @@ class StartScreenTest {
     }
 
     /**
-     * A line pill the row's end cuts stands behind its fade: the row's last column of pixels, over the pill's height, is the
-     * surface, not the pill's frame or number.
+     * The row of line pills runs on past its end, and whatever stands at that end (a pill cut there, or the gap between two)
+     * lies behind its fade: the row's last column of pixels, over the row's height, is the surface, not a pill's frame or number.
      */
     private fun assertCutPillsFade(scenario: ActivityScenario<MainActivity>) {
         // The pills scroll under the row's viewport: the tagged content is clipped to it, the pills are not.
         val shown = compose.onNodeWithTag("stopLines").fetchSemanticsNode().boundsInRoot
-        val cut = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("stopLines")), useUnmergedTree = true)
+        val beyond = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("stopLines")), useUnmergedTree = true)
             .fetchSemanticsNodes().map { it.positionInRoot.let { at -> androidx.compose.ui.geometry.Rect(at, it.size.toSize()) } }
-            .filter { it.left < shown.right && it.right > shown.right + 0.5f }
-        assertTrue("14 Linien quer: keine Pille am Ende angeschnitten ($shown)", cut.isNotEmpty())
+            .filter { it.right > shown.right + 0.5f }
+        assertTrue("14 Linien quer: keine Pille reicht über das Ende der Reihe ($shown)", beyond.isNotEmpty())
         val image = compose.onRoot().captureToImage().asAndroidBitmap()
         val surface = paletteOf(scenario).surface.toArgb()
         val x = shown.right.toInt() - 1
-        val drawn = (cut[0].top.toInt() until cut[0].bottom.toInt()).map { image.getPixel(x, it) }.filterNot { sameColour(it, surface) }
-        assertTrue("Angeschnittene Pille ohne Verlauf am Ende: ${drawn.map { Integer.toHexString(it) }}", drawn.isEmpty())
+        val drawn = (shown.top.toInt() until shown.bottom.toInt()).map { image.getPixel(x, it) }.filterNot { sameColour(it, surface) }
+        assertTrue("Reihe der Linien endet ohne Verlauf: ${drawn.map { Integer.toHexString(it) }}", drawn.isEmpty())
     }
 
     private fun texts(node: SemanticsNode) = node.config[SemanticsProperties.Text].map { it.text }

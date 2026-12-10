@@ -92,7 +92,7 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
      * Whether head and message have given up all they can in this column: the head its larger size, the message its spacing
      * and, an [offer], its lines.
      */
-    fun messageSettled(offer: Boolean) = !largerHead && compactMessage && (!offer || offerDrops >= OfferGiveWay.steps(largeFont))
+    fun messageSettled() = !largerHead && compactMessage && offerDrops >= OfferGiveWay.steps(largeFont)
 
     /** Across, the head is a size larger, unless in this column (its height and the font size) that leaves the rows too little room. */
     val largerHead get() = column == null || uprightHeadFor != column
@@ -121,7 +121,7 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
             !measured -> Unit
             (fit.short || fit.messageShown && fit.messageCut) && largerHead -> uprightHeadFor = key
             fit.messageShown && !compactMessage && fit.messageCut -> compactMessageFor = key
-            fit.offerShown && fit.messageCut -> giveWayFurther()
+            fit.messageShown && fit.messageCut -> giveWayFurther()
         }
     }
 
@@ -168,10 +168,7 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
             pinned = layout.timelineOpen && room < layout.sheetTop + course,
             tight = !layout.timelineOpen &&
                 if (messageShown) {
-                    messageCut &&
-                        layout.messageSettled(
-                            offer
-                        )
+                    messageCut && layout.messageSettled()
                 } else {
                     room < maxOf(firstRow, least.toInt())
                 },

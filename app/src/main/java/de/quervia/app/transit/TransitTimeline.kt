@@ -56,8 +56,10 @@ import de.quervia.app.guidance.goal
 import de.quervia.app.guidance.inViewWhenPlaced
 import de.quervia.app.guidance.lineOf
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import de.quervia.app.ui.WithPalette
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -234,7 +236,7 @@ private fun LegRows(
             rental != null -> RentalLegRow(leg, rental, last, here, rail)
             leg.cycling -> BandRow(rail, railTag = "streetRail") {
                 val to = leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
-                Text(
+                JoinedText(
                     "Rad ${unbroken(
                         minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))
                     )}$SEP${unbroken(distanceLabel(leg.meters))}$to",
@@ -261,7 +263,7 @@ private fun LegRows(
                     leg.mode
                 )?.let { " zu $it" } ?: pickUp?.let { r -> r.pickUp?.let { " zur Leihradstation $it" } ?: " zum Leihrad" }
                     ?: if (last) " zum Ziel" else ""
-                Text(
+                JoinedText(
                     walkLine(leg.departure.until(leg.arrival, ChronoUnit.SECONDS), leg.meters, to),
                     style = SmallStyle,
                     color = colors.muted
@@ -428,7 +430,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
             }
         }
     ) {
-        Text(
+        JoinedText(
             buildAnnotatedString {
                 withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(place) }
                 status?.takeIf { !unknown }?.let { (text, style) -> withStyle(style) { append("$SEP$text") } }
@@ -642,7 +644,7 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
     val to = rental.dropOff?.let { " zur Station $it" } ?: leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
     BandRow(rail, railTag = "streetRail") {
         Column(Modifier.testTag("rentalLeg")) {
-            Text(
+            JoinedText(
                 "${if (rental.electric) "Leih-E-Bike" else "Leihrad"} ${minutes(
                     leg.departure.until(leg.arrival, ChronoUnit.SECONDS)
                 )}$SEP${distanceLabel(leg.meters)}$to",

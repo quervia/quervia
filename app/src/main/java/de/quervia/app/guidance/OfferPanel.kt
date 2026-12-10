@@ -25,7 +25,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import de.quervia.app.ui.inControl
 
 /**
@@ -79,16 +81,16 @@ private fun OfferFacts(offer: OfferView, othersOpen: Boolean, adopt: (TransitCon
         offer.keep != null -> OfferLine.Keep
         else -> OfferLine.Cost
     }
-    offer.where?.let { Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerWhere")) }
+    offer.where?.let { JoinedText(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerWhere")) }
     EndingWith(trailing.takeIf { last == OfferLine.Cost }) { OfferCost(offer) }
     offer.keep?.let {
         EndingWith(trailing.takeIf { last == OfferLine.Keep }) {
-            Text(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
+            JoinedText(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
         }
     }
     offer.leaveBy?.let {
         EndingWith(trailing.takeIf { last == OfferLine.LeaveBy }) {
-            Text(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("offerLeaveBy"))
+            JoinedText(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("offerLeaveBy"))
         }
     }
     if (othersOpen) offer.others.forEach { ReplanOption(it, adopt) }
@@ -112,7 +114,7 @@ private fun EndingWith(trailing: (@Composable () -> Unit)?, content: @Composable
 
 @Composable
 private fun OfferLabel(offer: OfferView) {
-    Text(offer.label, style = Quervia.type.label, color = Quervia.colors.muted, modifier = Modifier.testTag("offerLabel"))
+    JoinedText(offer.label, style = Quervia.type.label, color = Quervia.colors.muted, modifier = Modifier.testTag("offerLabel"))
 }
 
 /**
@@ -148,11 +150,9 @@ private fun OfferCost(offer: OfferView) {
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        Text(offer.cost, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
-        if (offer.then.isNotEmpty()) {
-            Text("${DOT.trim()} dann", style = Quervia.type.bodySmall, color = Quervia.colors.muted)
-            offer.then.forEach { RidePill(it, LineState.OFFERED) }
-        }
+        val cost = if (offer.then.isEmpty()) offer.cost else "${offer.cost}${SEP}dann"
+        JoinedText(cost, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
+        offer.then.forEach { RidePill(it, LineState.OFFERED) }
     }
 }
 

@@ -2,11 +2,11 @@ package de.quervia.app.guidance
 
 import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.transit.PlanningZone
-import de.quervia.app.transit.SEP
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
+import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -151,7 +151,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
         notificationsOff = notificationsOff && !arrived,
         foot = offered?.let { offeredFoot(it, arrived) } ?: GuidanceFoot(
             arrival = if (message is GuidanceMessage.Stranded) null else arrival(navigation, at),
-            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(DOT) },
+            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(SEP) },
             remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,

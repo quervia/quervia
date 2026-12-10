@@ -9,6 +9,7 @@ import de.quervia.app.guidance.EbertplatzTransfer.stopB
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.ui.SEP
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -204,7 +205,7 @@ class GuidanceViewTest {
             .offer
         assertEquals("Stattdessen", found.label)
         assertEquals("in${NBSP}20${NBSP}Min.", found.countdown)
-        assertEquals("an 17:55${DOT}6${NBSP}Min. später", found.cost)
+        assertEquals("an 17:55${SEP}6${NBSP}Min. später", found.cost)
         assertEquals("Linie 18 nehmen", found.take)
         assertTrue(found.keepOld)
         assertTrue(found.others.isEmpty())
@@ -231,8 +232,8 @@ class GuidanceViewTest {
         val walk = walking.walkSeconds(connection.legs, 1)
         val card = departureStrip(tram12, null, at(16, 59), at(16, 59), walk)
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
-        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${DOT}noch 7${NBSP}Min. Fußweg", card.detail)
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${DOT}7${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:03 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `walking to the stop of a replacement already led along the ride card and the offer count the same minutes`() {
@@ -246,8 +247,8 @@ class GuidanceViewTest {
         )
         val card = departureStrip(instead, null, at(16, 59), at(16, 59), walking.walkSeconds(later.legs, 1))
         val offer = (view(navigation, at(16, 59)).message as GuidanceMessage.Offer).offer
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${DOT}noch 7${NBSP}Min. Fußweg", card.detail)
-        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${DOT}7${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}noch 7${NBSP}Min. Fußweg", card.detail)
+        assertEquals("17:09 ab Zollstockgürtel, Gleis${NBSP}1${SEP}7${NBSP}Min. Fußweg", offer.where)
     }
 
     @Test fun `a break offers the replacement the guidance already leads along until it is taken`() {
@@ -269,9 +270,9 @@ class GuidanceViewTest {
         val offer = (pending.message as GuidanceMessage.Offer).offer
         assertEquals("Stattdessen", offer.label)
         assertFalse(offer.keepOld)
-        assertEquals(listOf("an 17:55${DOT}6${NBSP}Min. später"), offer.others.map { it.detail })
+        assertEquals(listOf("an 17:55${SEP}6${NBSP}Min. später"), offer.others.map { it.detail })
         assertTrue(pending.foot.offered)
-        assertEquals("mit Linie 18${DOT}statt 17:49", pending.foot.remaining)
+        assertEquals("mit Linie 18${SEP}statt 17:49", pending.foot.remaining)
         assertEquals("statt 17:49", pending.foot.remainingShort)
         assertEquals("17:55", pending.foot.arrivalText)
     }

@@ -16,7 +16,9 @@ import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.goneState
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
 
@@ -85,7 +87,7 @@ private fun WalkStageRow(
             val text = listOfNotNull(
                 "ab ${ride.from?.name?.let { "$it " }.orEmpty()}${clock(departure)}",
                 ride.from?.platform?.let(::platformLabel)
-            ).joinToString(DOT)
+            ).joinToString(SEP)
             DepartureRow(ride, text, null, why, cancelled = transit.cancelledAt(rideLeg))
         }
         rideLeg == offered -> Unit
@@ -102,12 +104,12 @@ private fun WalkStageRow(
 private fun ThenRow(stage: TransitStage.Walk, ride: TransitLeg?, gone: String?) {
     GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
         val departure = ride?.let {
-            val platform = it.from?.platform?.let { p -> "$DOT${platformLabel(p)}" }.orEmpty()
-            "${lineOf(it)}$platform$DOT${clock(stage.departure ?: it.departure)}"
+            val platform = it.from?.platform?.let { p -> "$SEP${platformLabel(p)}" }.orEmpty()
+            "${lineOf(it)}$platform$SEP${clock(stage.departure ?: it.departure)}"
         }
         val text = stage.then { departure.orEmpty() }
         // Only the ride is struck through; leaving the bicycle stays to do.
-        Text(
+        JoinedText(
             if (gone != null && departure != null) struckPart(text, departure, Quervia.colors.muted) else AnnotatedString(text),
             style = Quervia.type.body,
             fontWeight = FontWeight.Medium,
@@ -148,7 +150,7 @@ private fun GetOffRow(connection: TransitConnection, transit: TransitProgress, s
     TransferStrip(
         departureStrip(legs[next], transit.times.getOrNull(next), now, arrival, walkSeconds),
         walkTo = legs[next].from?.name?.takeIf { meters >= 1.0 },
-        walk = "${minutes(walkSeconds)}$DOT${distanceLabel(meters)}"
+        walk = "${minutes(walkSeconds)}$SEP${distanceLabel(meters)}"
     )
 }
 
@@ -162,7 +164,7 @@ private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: St
     GuidanceRow(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
         ride?.let { RidePill(it, if (gone != null) it.goneState(cancelled) else it.ownState()) }
         if (gone != null) {
-            Text(
+            JoinedText(
                 struckPart(text, text, colors.muted),
                 style = Quervia.type.body,
                 fontWeight = FontWeight.Medium,
@@ -171,7 +173,7 @@ private fun DepartureRow(ride: TransitLeg?, text: String, delay: Long?, gone: St
             )
             return@GuidanceRow
         }
-        Text(text, style = Quervia.type.body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+        JoinedText(text, style = Quervia.type.body, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
         delay?.let {
             val late = delayLabel(it)
             Text(

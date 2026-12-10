@@ -12,7 +12,9 @@ import de.quervia.app.transit.clock
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
 import de.quervia.app.transit.stopsLabel
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import java.time.Duration
 
 /** A row of "Danach" across: when, the ride's pill where it is one, and what happens ("2 Halte bis Barbarossaplatz"). */
@@ -34,22 +36,22 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
                 leg,
                 listOfNotNull(
                     leg.headsign?.let { "Richtung $it" },
-                    "${stopsLabel(leg).replace(' ', NBSP)} bis ${leg.to?.name ?: "Ausstieg"}${DOT}an ${clock(arrival)}"
-                ).joinToString(DOT)
+                    "${stopsLabel(leg).replace(' ', NBSP)} bis ${leg.to?.name ?: "Ausstieg"}${SEP}an ${clock(arrival)}"
+                ).joinToString(SEP)
             )
             index == legs.lastIndex -> null
             leg.meters < 1.0 -> null
             else -> LaterStep(
                 clock(departure),
                 null,
-                "Zu Fuß zu ${legs.getOrNull(index + 1)?.from?.name ?: leg.to?.name ?: "Haltestelle"}$DOT" +
+                "Zu Fuß zu ${legs.getOrNull(index + 1)?.from?.name ?: leg.to?.name ?: "Haltestelle"}$SEP" +
                     minutes(Duration.between(leg.departure, leg.arrival).seconds)
             )
         }
     }
     val end = legs.lastOrNull()?.let { last ->
         val arrival = times.getOrNull(legs.lastIndex)?.arrival ?: last.arrival
-        LaterStep(clock(arrival), null, listOfNotNull(last.to?.name, "dein Ziel").joinToString(DOT))
+        LaterStep(clock(arrival), null, listOfNotNull(last.to?.name, "dein Ziel").joinToString(SEP))
     }
     return steps.take(MAX_LATER - 1) + listOfNotNull(end)
 }
@@ -65,7 +67,7 @@ internal fun LaterRows(steps: List<LaterStep>) {
         GuidanceRow(Modifier.testTag("laterStep").semantics(mergeDescendants = true) {}) {
             Text(step.time, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
             step.ride?.let { RidePill(it, it.ownState()) }
-            Text(step.text, style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
+            JoinedText(step.text, style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
         }
     }
 }

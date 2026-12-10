@@ -88,6 +88,12 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** The message's measured height at each step of [OfferGiveWay] this column and offer took, tightened. */
     private val messageAt = mutableMapOf<Int, Int>()
 
+    /** The message across measured [height] high, composed at give-way [step] with its spacing tightened or not ([compact]). */
+    fun measuredMessage(height: Int, step: Int, compact: Boolean) {
+        message = height
+        if (compact) messageAt[step] = height
+    }
+
     /** Across, where the message would be cut short in this column, its spacing tightens. */
     val compactMessage get() = column != null && compactMessageFor == column
 
@@ -117,7 +123,6 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
         val measured = head > 0 && foot > 0
         this.keepToHead = keepToHead
         this.largeFont = largeFont
-        if (measured && fit.messageShown && compactMessage) messageAt[offerDrops] = message
         when {
             column != key -> {
                 column = key

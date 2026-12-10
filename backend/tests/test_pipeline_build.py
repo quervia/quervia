@@ -339,7 +339,7 @@ class BicycleGraphTest(unittest.TestCase):
         (self.inputs / "car.osm.pbf").write_bytes(pbf(1_794_787_200))
         self.commands = []
         # The height tiles as a stand-in server; the extract's bounds cover N50E005 to N51E007.
-        graphs.TILE_BYTES = 4096
+        graphs.TILE_BYTES = 32 * 32 * 2
         self.downloaded = []
         self.download = mock.patch.object(sources, "download", self.fetch_tile)
         self.download.start()
@@ -398,6 +398,30 @@ class BicycleGraphTest(unittest.TestCase):
         self.assertEqual(len(set(self.downloaded)), len(self.downloaded))
         self.assertEqual(199, len(self.downloaded))
 
+    def test_the_kept_tiles_lose_buildings_but_keep_hills(self):
+        side = 32
+        surface = [[30] * side for _ in range(side)]
+        for row in range(4, 7):
+            surface[row][4:7] = [60] * 3
+        for row in range(14, 30):
+            surface[row][14:30] = [200] * 16
+        tile = b"".join(height.to_bytes(2, "big", signed=True) for row in surface for height in row)
+
+        def download(url, target):
+            target.write_bytes(gzip.compress(tile))
+
+        with mock.patch.object(sources, "download", download), mock.patch.object(os, "chown"):
+            info = graphs.heights([5.5, 50.5, 5.6, 50.6])
+        kept = gzip.decompress((store.ELEVATION / "N50E005.hgt.gz").read_bytes())
+        ground = [
+            [int.from_bytes(kept[2 * (row * side + column) : 2 * (row * side + column) + 2], "big", signed=True) for column in range(side)]
+            for row in range(side)
+        ]
+        self.assertEqual(30, ground[5][5])
+        self.assertEqual([row[14:30] for row in surface[14:30]], [row[14:30] for row in ground[14:30]])
+        self.assertEqual(30, ground[10][10])
+        self.assertEqual(graphs.GROUND_WINDOW, info["ground_window"])
+
     def test_heights_that_do_not_arrive_whole_stop_the_build_and_leave_no_tile_behind(self):
         docker.run = self.importer
 
@@ -410,7 +434,7 @@ class BicycleGraphTest(unittest.TestCase):
         def broken(url, target):
             target.write_bytes(gzip.compress(b"\x01" * graphs.TILE_BYTES)[:-6])
 
-        for download, reason in ((refused, "403"), (short, "is not 4096 bytes"), (broken, "N50E005")):
+        for download, reason in ((refused, "403"), (short, "is not 2048 bytes"), (broken, "N50E005")):
             with (
                 mock.patch.object(sources, "download", download),
                 mock.patch.object(os, "chown"),

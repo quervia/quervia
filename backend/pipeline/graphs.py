@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import time
 import zlib
+from array import array
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -41,6 +42,11 @@ HEIGHTS = {
     "license": "Terrain Tiles (AWS open data): EU-DEM (Copernicus), SRTM (USGS) and others, attribution required",
 }
 TILE_BYTES = 3601 * 3601 * 2
+# EU-DEM and SRTM measure the surface, not the ground: in cities buildings and in parks trees stand up to 30 m above the streets,
+# so a flat route through Berlin climbed 91 m (10.12.2026). An opening (each height lowered to the least within the window, then
+# raised to the greatest of those) removes every bump narrower than the window and keeps slopes and valleys: 11 cells, about
+# 330 m north to south and 200 m east to west, took the Berlin route to 18 m and the climb to the Königstuhl from 484 m to 472 m.
+GROUND_WINDOW = 11
 # Ferry lines in Germany's extract end beyond its bounds, as far as Oslo and Helsinki; the import needs heights for their ends
 # too ([west, south, east, north], measured on the extract of 5.12.2026: 30 tiles, all inside). A ferry ending outside it
 # rejects the build with the coordinate it found no height for, and the renewal keeps the previous graph.
@@ -91,15 +97,53 @@ def heights(bounds):
         try:
             sources.download(HEIGHTS["url"] + name, temporary)
             with gzip.open(temporary) as tile:
-                whole = len(tile.read()) == TILE_BYTES
+                surface = tile.read()
         except (OSError, EOFError, zlib.error) as error:
-            temporary.unlink(missing_ok=True)
             raise Rejected(f"height tile {name}: {error}") from None
-        if not whole:
-            temporary.unlink()
+        finally:
+            temporary.unlink(missing_ok=True)
+        if len(surface) != TILE_BYTES:
             raise Rejected(f"height tile {name} is not {TILE_BYTES} bytes")
+        temporary.write_bytes(gzip.compress(ground(surface), 6))
         temporary.rename(path)
-    return {**HEIGHTS, "tiles": len(names)}
+    return {**HEIGHTS, "tiles": len(names), "ground_window": GROUND_WINDOW}
+
+
+def ground(surface):
+    """The big-endian square grid of 16-bit heights surface with every bump narrower than GROUND_WINDOW cells removed."""
+    heights = array("h", surface)
+    heights.byteswap()
+    side = math.isqrt(len(heights))
+    opened = spread(spread(heights.tolist(), side, min), side, max)
+    result = array("h", opened)
+    result.byteswap()
+    return result.tobytes()
+
+
+def spread(grid, side, pick):
+    """pick over the GROUND_WINDOW x GROUND_WINDOW cells around each cell of the side x side grid (a row-major list), the edge
+    rows and columns repeated beyond it."""
+    half = GROUND_WINDOW // 2
+    width = side + 2 * half
+    rows = [grid[start : start + side] for start in range(0, side * side, side)]
+    padded = []
+    for row in [rows[0]] * half + rows + [rows[-1]] * half:
+        padded += [row[0]] * half + row + [row[-1]] * half
+    # After both passes each padded cell holds pick over the window that starts there, which is the window around the cell
+    # half a window further on: the grid's own cell at the same row and column.
+    windowed = along(along(padded, 1, pick), width, pick)
+    return [height for start in range(0, side * width, width) for height in windowed[start : start + side]]
+
+
+def along(cells, offset, pick):
+    """pick over GROUND_WINDOW cells offset apart, starting at each cell; doubling the reach keeps it to four passes in C."""
+    reach = 1
+    while reach < GROUND_WINDOW:
+        shift = min(reach, GROUND_WINDOW - reach) * offset
+        # A window running past the end of a padded row or of the grid gives a cell the caller cuts off.
+        cells = list(map(pick, cells, cells[shift:] + cells[-shift:]))
+        reach += shift // offset
+    return cells
 
 
 def import_graph(kind, source, graph, name, elevation=False):

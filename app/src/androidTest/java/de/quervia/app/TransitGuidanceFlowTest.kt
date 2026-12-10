@@ -625,7 +625,6 @@ class TransitGuidanceFlowTest {
     ) {
         val map = compose.loadedMap(scenario)
         val seen = java.util.concurrent.atomic.AtomicReference("")
-        val shown = java.util.concurrent.atomic.AtomicReference<Rect?>(null)
         val named = runCatching {
             compose.waitUntil(10_000) {
                 val mapBounds = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
@@ -654,41 +653,54 @@ class TransitGuidanceFlowTest {
                         "frei $free, nächster Halt $nextNames, Fußweg quer: ${!offWalks}, Linie zum Einsteigen: $pill, " +
                             "Notiz $chip (Halt des Angebots außerhalb: $away) über $covered"
                     )
-                    shown.set(box?.translate(mapBounds.topLeft))
                     ok = inside && offWalks && pill && chipRight && covered.isEmpty()
                 }
                 ok
             }
         }
         assertTrue("$what: ${seen.get()}", named.isSuccess)
-        assertInkIn(shown.get()!!, what)
+        // The box is read again for each screenshot: a camera still settling would leave a box read before it behind the name.
+        assertInkIn(what) {
+            val mapBounds = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+            var box: Rect? = null
+            scenario.onActivity { activity ->
+                box = routeNamesOn(map, activity).singleOrNull { it.next }?.box?.translate(mapBounds.topLeft)
+            }
+            box?.let { it to mapBounds }
+        }
     }
 
     /**
-     * Waits until the screen shows ink, the colour of the next stop's name, inside [box] (in the pixels of the screen): the
-     * name is drawn where the map was asked to set it, not only planned there.
+     * Waits until the screen shows ink, the colour of the next stop's name, inside the box [placed] gives with the map's bounds (in
+     * the pixels of the screen): the name is drawn where the map was asked to set it, not only planned there. Fails with where
+     * ink lies on the map instead.
      */
-    private fun assertInkIn(box: Rect, what: String) {
+    private fun assertInkIn(what: String, placed: () -> Pair<Rect, Rect>?) {
         val night = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.uiMode and
             Configuration.UI_MODE_NIGHT_MASK
         val ink = paletteFor(dark = night == Configuration.UI_MODE_NIGHT_YES).text.toArgb()
+        fun inked(c: Int) = abs(android.graphics.Color.red(c) - android.graphics.Color.red(ink)) <= INK_SLACK &&
+            abs(android.graphics.Color.green(c) - android.graphics.Color.green(ink)) <= INK_SLACK &&
+            abs(android.graphics.Color.blue(c) - android.graphics.Color.blue(ink)) <= INK_SLACK
         var found = 0
+        var box: Rect? = null
+        var elsewhere = ""
         runCatching {
             compose.waitUntil(5_000) {
+                val (name, map) = placed() ?: return@waitUntil false
+                box = name
                 val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-                found = (box.left.toInt().coerceAtLeast(0) until box.right.toInt().coerceAtMost(shot.width)).sumOf { x ->
-                    (box.top.toInt().coerceAtLeast(0) until box.bottom.toInt().coerceAtMost(shot.height)).count { y ->
-                        val c = shot.getPixel(x, y)
-                        abs(android.graphics.Color.red(c) - android.graphics.Color.red(ink)) <= INK_SLACK &&
-                            abs(android.graphics.Color.green(c) - android.graphics.Color.green(ink)) <= INK_SLACK &&
-                            abs(android.graphics.Color.blue(c) - android.graphics.Color.blue(ink)) <= INK_SLACK
+                found = (name.left.toInt().coerceAtLeast(0) until name.right.toInt().coerceAtMost(shot.width)).sumOf { x ->
+                    (name.top.toInt().coerceAtLeast(0) until name.bottom.toInt().coerceAtMost(shot.height)).count { y ->
+                        inked(shot.getPixel(x, y))
                     }
                 }
+                if (found < MIN_INK_PIXELS) elsewhere = inkOn(shot, map, ::inked)
                 shot.recycle()
                 found >= MIN_INK_PIXELS
             }
         }
-        assertTrue("$what: Name nicht gezeichnet, $found Pixel Tinte in $box", found >= MIN_INK_PIXELS)
+        assertTrue("$what: Name nicht gezeichnet, $found Pixel Tinte in $box; Tinte auf der Karte: $elsewhere", found >= MIN_INK_PIXELS)
     }
 
     private fun marker() = compose.onNodeWithTag("hereMarker", useUnmergedTree = true)
@@ -1920,6 +1932,23 @@ private fun Rect.holds(box: Rect) = box.left >= left && box.top >= top && box.ri
 
 /** Where the offered ride leaves in the fixture of an offer after a lost transfer. */
 private val ZOO_POINT = MapPoint(50.9530, 6.9620)
+
+/** Where the [shot] shows ink inside [map], every fourth pixel: how many and their bounding box, to say where a name went. */
+private fun inkOn(shot: android.graphics.Bitmap, map: Rect, inked: (Int) -> Boolean): String {
+    var count = 0
+    var bounds: Rect? = null
+    for (x in map.left.toInt().coerceAtLeast(0) until map.right.toInt().coerceAtMost(shot.width) step 4) {
+        for (y in map.top.toInt().coerceAtLeast(0) until map.bottom.toInt().coerceAtMost(shot.height) step 4) {
+            if (!inked(shot.getPixel(x, y))) continue
+            count++
+            val dot = Rect(x.toFloat(), y.toFloat(), x + 1f, y + 1f)
+            bounds = bounds?.let {
+                Rect(minOf(it.left, dot.left), minOf(it.top, dot.top), maxOf(it.right, dot.right), maxOf(it.bottom, dot.bottom))
+            } ?: dot
+        }
+    }
+    return "$count Proben in $bounds (Bild ${shot.width}×${shot.height})"
+}
 
 /** How far a pixel may lie from the ink's colour in each channel and still count as the name's letters. */
 private const val INK_SLACK = 24

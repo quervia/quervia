@@ -158,7 +158,10 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
         )
     )
     // MapLibre places the symbols of the topmost layer first: added last, the next stop's name wins every collision.
-    style.addLayer(stopNames(NEXT_STOP_LABEL, colors, stopText).withFilter(Expression.get("next")).withProperties(textAllowOverlap(true)))
+    style.addLayer(
+        stopNames(NEXT_STOP_LABEL, colors, stopText).withFilter(Expression.get("next"))
+            .withProperties(textAllowOverlap(true), textVariableAnchorOffset(nextLabelAnchor))
+    )
 }
 
 /** A layer of the route's pills from [ROUTE_PILLS]: one at a stop hangs below the stop's ring and name, one on a track sits on it. */
@@ -277,3 +280,14 @@ internal fun updateVehicle(style: Style, vehicle: Vehicle?, colors: Palette, den
 /** The cancelled pill stands on its thin line 1.15 times the usual size. */
 private const val CANCELLED_PILL_SCALE = 1.15f
 private const val OPAQUE = 0xff000000.toInt()
+
+/**
+ * The one side the next stop's name takes: the first of its [SIDES]. Its layer sets the name even over others, and MapLibre
+ * would then keep the side it used before or take the first of a list of sides it does not know, not the one chosen here.
+ */
+private val nextLabelAnchor: Expression
+    get() {
+        val offset = { side: LabelSide -> "[\"literal\", [\"${side.anchor}\", [${side.x * LABEL_OFFSET}, ${side.y * LABEL_OFFSET}]]]" }
+        val cases = LabelSide.entries.joinToString(", ") { "\"${it.letter}\", ${offset(it)}" }
+        return Expression.raw("""["match", ["get", "$FIRST_SIDE"], $cases, ${offset(sideOrder(false).first())}]""")
+    }

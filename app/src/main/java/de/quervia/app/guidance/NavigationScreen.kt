@@ -281,7 +281,7 @@ private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boo
                     )
                 }
             }
-            GuidanceMessageBlock(guidance, compact || guidance.layout.squeezed, giveWay)
+            GuidanceMessageBlock(guidance, compact || held != null && guidance.layout.squeezed, giveWay)
         }
     }
 }

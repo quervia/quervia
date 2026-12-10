@@ -37,11 +37,11 @@ class GuidanceLayoutTest {
         }
         // 1000 - 300 - 200 - 300 = 200 for the rows, plus the notice's 40 leaving the message: the departure's 200 and 40 fit.
         assertFalse(space.fit(layout, ride = false, hasMessage = true).rowsGiveWay)
-        layout.notice = 100
-        assertTrue(
-            "with the whole notice they do not",
-            space.fit(layout.apply { firstRow = 360 }, ride = false, hasMessage = true).rowsGiveWay
-        )
+        // A departure of 260 measured with that notice of 100: with the notice of 40 it needs 300, more than the 240 left.
+        layout.firstRow = 360
+        assertTrue(space.fit(layout, ride = false, hasMessage = true).rowsGiveWay)
+        // In the vehicle the first row counts at its least, whatever the notice.
+        assertFalse(space.fit(layout, ride = true, hasMessage = true).rowsGiveWay)
     }
 
     @Test fun withoutAMessageTheRowsGetWhatHeadAndFootLeave() {

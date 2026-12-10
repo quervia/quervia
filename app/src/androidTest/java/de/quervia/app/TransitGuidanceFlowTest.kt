@@ -432,7 +432,7 @@ class TransitGuidanceFlowTest {
             whyShown -> notice.assertTextContains(why)
             else -> {
                 assertTrue("nur quer kürzt sich der Hinweis", across())
-                compose.onNodeWithTag("guidanceMessage").assertExists()
+                compose.onNodeWithTag("transitDelay").assertIsDisplayed()
                 compose.onNodeWithTag("thenManeuver").assertIsDisplayed()
             }
         }

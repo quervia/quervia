@@ -203,8 +203,9 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
         val messageShown = hasMessage && !layout.timelineOpen
         // The first row at its least: without the strip's second line, which gives way before the row does.
         val firstRow = if (ride) (least * 2).toInt() else (layout.firstRow - layout.detail).takeIf { it > 0 } ?: least.toInt()
-        // The notice in the message is the first row's own: with the rows back it stands there, as short as it is now.
-        val rowsNeed = firstRow - layout.rowNotice + if (layout.notice > 0) layout.notice else layout.rowNotice
+        // The notice in the message is the first row's own: with the rows back it stands there, as short as it is now. In the
+        // vehicle the first row counts at its least, without a notice.
+        val rowsNeed = if (ride) firstRow else firstRow - layout.rowNotice + if (layout.notice > 0) layout.notice else layout.rowNotice
         // The message's height stays measured after it leaves; only a message shown counts.
         val shownMessage = if (messageShown) minOf(layout.message, (total - layout.head - layout.foot).coerceAtLeast(0)) else 0
         val room = total - layout.head - layout.foot - shownMessage

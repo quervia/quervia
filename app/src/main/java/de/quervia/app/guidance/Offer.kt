@@ -36,6 +36,14 @@ internal data class OfferView(
 ) {
     /** Tells this offer from a new one: the trip of its ride, or what taking it says where the ride has no trip. */
     val key: String get() = ride?.trip ?: take
+
+    /** The last line shown with [keep], the [cost] and [leaveBy] where they still stand: where "Alte behalten" goes across. */
+    fun lastLine(keep: String?, cost: Boolean, leaveBy: Boolean = this.leaveBy != null) = when {
+        leaveBy -> OfferLine.LeaveBy
+        keep != null -> OfferLine.Keep
+        cost -> OfferLine.Cost
+        else -> OfferLine.Where
+    }
 }
 
 /**
@@ -189,3 +197,6 @@ private fun walkMinutes(seconds: Long) = (seconds.toDouble() / SECONDS_PER_MINUT
 internal const val FAR_SECONDS = 30L * SECONDS_PER_MINUTE
 
 private const val MINUTES_PER_HOUR = 60L
+
+/** The lines below an offer's departure, top to bottom. */
+internal enum class OfferLine { Where, Cost, Keep, LeaveBy }

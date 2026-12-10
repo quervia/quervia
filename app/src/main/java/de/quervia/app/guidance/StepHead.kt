@@ -266,7 +266,8 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                     stopsRoom = room - (layout.rows - layout.stops - layout.later),
                     stopsHeight = { layout.stops = it },
                     detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
-                    detailHeight = { layout.detail = it }
+                    detailHeight = { layout.detail = it },
+                    shortNotice = wide && LocalDensity.current.fontScale >= LARGE_FONT
                 ),
                 offered = guidance.navigation.offeredRide()
             )

@@ -261,13 +261,17 @@ private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boo
     val scroll = rememberScrollState()
     Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")) {
         Column(Modifier.onSizeChanged { guidance.layout.message = it.height }) {
-            // The notice belongs to the first row, so it stands above the message as it does there; short of room it keeps its
-            // first sentence.
+            // The notice belongs to the first row, so it stands above the message as it does there; short of room, and from font
+            // scale 1.3 on, it keeps its first sentence.
             val held = guidance.navigation.heldTransfer()?.takeIf { fit.rowsGiveWay }
             if (held == null) {
                 SideEffect { guidance.layout.notice = 0 }
             } else {
-                Box(Modifier.onSizeChanged { guidance.layout.notice = it.height }) { HoldRow(held, short = giveWay.walkMayGo) }
+                Box(
+                    Modifier.onSizeChanged {
+                        guidance.layout.notice = it.height
+                    }
+                ) { HoldRow(held, short = giveWay.walkMayGo || LocalDensity.current.fontScale >= LARGE_FONT) }
             }
             GuidanceMessageBlock(guidance, compact, giveWay)
         }

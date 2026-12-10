@@ -33,23 +33,15 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.NBSP
-import de.quervia.app.guidance.distanceLabel
-import de.quervia.app.guidance.durationLabel
-import de.quervia.app.guidance.routeArrival
-import de.quervia.app.guidance.routeClosuresLabel
-import de.quervia.app.guidance.routeJamsLabel
-import de.quervia.app.place.ArrivalNote
+import de.quervia.app.guidance.RouteStep
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceStatus
 import de.quervia.app.place.PlaceStatusText
 import de.quervia.app.place.STATUS_ICON
 import de.quervia.app.place.placeStatus
-import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TravelMode
-import de.quervia.app.transit.clock
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
@@ -57,7 +49,6 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
-import java.time.ZonedDateTime
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -297,8 +288,8 @@ internal fun RoutePanel(
 ) {
     val colors = Quervia.colors
     var panelHeight by remember { mutableIntStateOf(0) }
-    var firstStepsTop by remember { mutableIntStateOf(0) }
     val height = panelLimit(column)
+    val topPadding = with(LocalDensity.current) { PANEL_TOP.roundToPx() }
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
         if (column) {
             Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
@@ -316,7 +307,7 @@ internal fun RoutePanel(
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = column).onSizeChanged {
                     panelHeight = it.height
-                }.moreBelow(scroll, colors.surface).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
+                }.moreBelow(scroll, colors.surface).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = PANEL_TOP)
                     .testTag("routePanel")
             ) {
                 top?.invoke()
@@ -336,16 +327,16 @@ internal fun RoutePanel(
                         Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
                     }
                     state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                    route != null -> RouteResult(state, route, model.now(), arrivalInLine)
+                    route != null -> RouteResult(
+                        state,
+                        route,
+                        model.now(),
+                        arrivalInLine,
+                        room = factsRoom(column, panelHeight, topPadding)
+                    )
                 }
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })
-                if (route != null && column) {
-                    // In view below them: the panel's height less where they begin, below its top padding.
-                    val top = with(LocalDensity.current) { 14.dp.roundToPx() }
-                    Box(Modifier.onPlaced { firstStepsTop = top + it.positionInParent().y.roundToInt() }) {
-                        FirstSteps(route.steps, room = panelHeight - firstStepsTop)
-                    }
-                }
+                if (route != null && column) FirstStepsInView(route.steps, panelHeight)
             }
             if (route != null) StartButton(navigate)
         }
@@ -359,48 +350,16 @@ internal fun RoutePanel(
 @Composable
 private fun panelLimit(column: Boolean): Dp = if (column) Dp.Infinity else windowSize().height * (if (landscape()) 0.25f else 0.55f)
 
-/** The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic. */
+internal val PANEL_TOP = 14.dp
+
+/** The first steps below the facts, shown by what the panel's [panelHeight] leaves in view below where they begin. */
 @Composable
-private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean) {
-    val colors = Quervia.colors
-    val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
-    Text(
-        durationLabel(route.travelSeconds),
-        style = Quervia.type.display,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.testTag("routeDuration")
-    )
-    Row(Modifier.padding(top = 2.dp)) {
-        Text(
-            distanceLabel(route.meters),
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.muted,
-            modifier = Modifier.testTag("routeDistance")
-        )
-        // Long car routes can end the next day.
-        Text(
-            " ·\u00A0an ${clock(arrival.toInstant(), now.toInstant())}",
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.muted,
-            modifier = Modifier.testTag("routeArrival")
-        )
-        // Said until the time of a car route takes in the traffic; with jams known, their line says what it does take in.
-        if (state.mode == TravelMode.CAR && route.jams == null) {
-            Text(
-                " ·\u00A0ohne Verkehrslage",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.muted,
-                modifier = Modifier.testTag("routeTraffic")
-            )
-        }
+private fun FirstStepsInView(steps: List<RouteStep>, panelHeight: Int) {
+    var top by remember { mutableIntStateOf(0) }
+    val padding = with(LocalDensity.current) { PANEL_TOP.roundToPx() }
+    Box(Modifier.onPlaced { top = padding + it.positionInParent().y.roundToInt() }) {
+        FirstSteps(steps, room = panelHeight - top)
     }
-    for ((label, tag) in listOf(routeJamsLabel(route.jams) to "routeJams", routeClosuresLabel(route.incidents) to "routeClosures")) {
-        label?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.warn, modifier = Modifier.padding(top = 2.dp).testTag(tag))
-        }
-    }
-    // The line to the place says it instead, where it is shown.
-    if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
 }
 
 /** "Begleiten", the screen's one filled button, directly above the mode switch. */

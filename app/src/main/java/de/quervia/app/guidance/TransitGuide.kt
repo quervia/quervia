@@ -151,8 +151,8 @@ internal class TransitGuide private constructor(
     /** Since when precise fixes place the rider off the planned way of the current walk. */
     private var offWaySince: Instant? = null
 
-    /** The last verdict on whether the current walk ends too late, kept while no fresh fix says more. */
-    private var lateWalk: TransitProblem? = null
+    /** The last verdict on whether the current walk ends too late, kept while no fresh fix says more, with the departure it was for. */
+    private var lastLateWalk: Pair<TransitProblem?, Instant>? = null
     private var problem: TransitProblem? = null
 
     /** Rides whose stop or line a precise fix has reached since the walk to them ended. */
@@ -174,7 +174,7 @@ internal class TransitGuide private constructor(
             walkProgress = null
             walkSeen = null
             offWaySince = null
-            lateWalk = null
+            lastLateWalk = null
         }
         val leg = legs.getOrNull(index)
         val walker = leg?.takeIf { it.onStreet }?.let { walkers[it] }
@@ -377,8 +377,12 @@ internal class TransitGuide private constructor(
             }
         }
         // In a station the fixes fade and the last good one lies well behind the rider: without a fresh fix the last verdict stands.
-        if (walkSeen?.let { Duration.between(it, now).seconds <= FRESH_SECONDS } != true) return lateWalk
-        return lateWalk(now).also { lateWalk = it }
+        val departure = nextRide(index)?.let { departure(it.first) }
+        if (walkSeen?.let { Duration.between(it, now).seconds <= FRESH_SECONDS } != true) {
+            // A departure moved since says nothing about the rider's way; the old verdict named the old time.
+            return lastLateWalk?.takeIf { it.second == departure }?.first
+        }
+        return lateWalk(now).also { problem -> lastLateWalk = departure?.let { problem to it } }
     }
 
     /** Even at a brisk pace on foot, or at the planned one by bicycle, the rest of the way ends after the ride has left. */
@@ -389,15 +393,20 @@ internal class TransitGuide private constructor(
         val (ride, leg) = next
         // Off the planned way for a while, as through another entrance of a station, progress along it stands still and says
         // nothing; the way straight to the end of the walk is then the better guess. A single stray fix beside the way is not enough.
-        val offWay = offWaySince?.let { Duration.between(it, now).seconds >= OFF_WAY_SECONDS } == true
+        val offWay = offWaySince?.let { since -> walkSeen?.let { Duration.between(since, it).seconds >= OFF_WAY_SECONDS } } == true
         val meters = if (offWay) distance(walking.position, legs[index].points.last()) else walking.remainingMeters
+        // The rest at the planned pace.
         val planned = if (walking.remainingMeters > 0) walking.remainingSeconds * meters / walking.remainingMeters else 0.0
         val seconds = if (legs[index].cycling) planned else minOf(planned, meters / BRISK_WALK)
-        return TransitProblem(
-            "${lineOf(leg)} um ${Clock.format(departure(ride).atZone(PlanningZone))} ist zu Fuß kaum noch zu schaffen.",
-            certain = false,
-            leg = ride
-        ).takeIf { now.plusSeconds(seconds.toLong()).isAfter(departure(ride).plusSeconds(LATE_WALK_SECONDS)) }
+        return if (now.plusSeconds(seconds.toLong()).isAfter(departure(ride).plusSeconds(LATE_WALK_SECONDS))) {
+            TransitProblem(
+                "${lineOf(leg)} um ${Clock.format(departure(ride).atZone(PlanningZone))} ist zu Fuß kaum noch zu schaffen.",
+                certain = false,
+                leg = ride
+            )
+        } else {
+            null
+        }
     }
 
     /** The rider has been seen on the line of the ride of leg [i], well away from where it starts. */

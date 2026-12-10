@@ -257,6 +257,12 @@ class TransitGuideTest {
         byBicycle.update(fix(start), at(16, 54))
         byBicycle.update(fix(shortcutNorth), at(17, 0, 50))
         assertNull(byBicycle.update(fix(byTheStop), at(17, 1, 5)).problem)
+        // One fix beside the way by the stop, then the fixes fade: that one fix proves no detour, the warning stays.
+        val stray = TransitGuide(around)
+        stray.update(fix(start), at(16, 54))
+        assertEquals(lateWarning, stray.update(fix(start), at(17, 0, 50)).problem)
+        assertEquals(lateWarning, stray.update(fix(byTheStop), at(17, 1)).problem)
+        assertEquals(lateWarning, stray.update(null, at(17, 1, 30)).problem)
         // 400 m away on the same shortcut at 17:01 is too far even straight.
         val late = TransitGuide(around)
         late.update(fix(start), at(16, 54))

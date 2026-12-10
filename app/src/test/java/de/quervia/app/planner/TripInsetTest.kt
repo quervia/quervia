@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.MapCover
+import de.quervia.app.map.PlacedName
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
@@ -133,6 +134,28 @@ internal class TripInsetTest {
         assertEquals(
             Offset(828f, 112f),
             insetCorner(free, spot, emptyList(), emptyList(), InsetBeside(InsetSide.TOP, Rect(50f, 400f, 300f, 1450f)))
+        )
+    }
+
+    @Test fun `the card leaves each end name a side of its own, clear of the card and its line`() {
+        val route = Rect(400f, 1200f, 1000f, 1450f)
+        // The start's ring under the top left corner, where every side of its name lies under the card: the bottom left.
+        val start = PlacedName(Offset(130f, 200f), Size(200f, 40f), 10f)
+        assertEquals(
+            Offset(12f, 1302f),
+            insetCorner(free, spot, emptyList(), emptyList(), InsetBeside(InsetSide.LEFT, route, listOf(start)))
+        )
+        // A name beside the card keeps the corner, as long as the line to the frame does not cross its last free side.
+        val beside = PlacedName(Offset(400f, 200f), Size(200f, 40f), 10f)
+        assertEquals(
+            Offset(12f, 112f),
+            insetCorner(free, spot, emptyList(), emptyList(), InsetBeside(InsetSide.LEFT, route, listOf(beside)))
+        )
+        // With the frame to the right the card's line passes above the name: the corner stays.
+        val frame = listOf(Offset(700f, 150f), Offset(800f, 150f), Offset(800f, 250f), Offset(700f, 250f))
+        assertEquals(
+            Offset(12f, 112f),
+            insetCorner(free, spot, emptyList(), frame, InsetBeside(InsetSide.LEFT, route, listOf(beside)))
         )
     }
 

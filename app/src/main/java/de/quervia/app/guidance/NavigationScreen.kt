@@ -208,10 +208,9 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val compact = layout.compactMessage
     val compactHead = layout.compactHead
     val giveWay = layout.giveWay
-    // What was given up belongs to the message: a new offer, or a message of another kind, starts whole.
-    val messageKey = (message as? GuidanceMessage.Offer)?.offer?.key ?: message?.let { it::class }
     val order = GiveWayOrder.of(density.fontScale > LARGE_FONT, guidance.guide.head, message)
-    SideEffect { layout.settle(key, fit, messageKey, order) }
+    val owner = message?.let { order.owner(it, guidance.navigation.transit?.stage) }
+    SideEffect { layout.settle(key, fit, owner, order) }
     val inset = guidance.startInset()
     if (fit.pinned) {
         CourseOverColumn(guidance, inset)

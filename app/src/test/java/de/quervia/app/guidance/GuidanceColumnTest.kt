@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -71,17 +74,22 @@ class GuidanceColumnTest {
         )
     }
 
+    private var shownNavigation by mutableStateOf<Navigation?>(null)
+
+    /** The guidance goes on in the same column, which keeps what it settled on. */
+    private fun goOnTo(navigation: Navigation) {
+        shownNavigation = navigation
+        compose.waitForIdle()
+    }
+
     private fun showAcross(navigation: Navigation, fontScale: Float, timelineOpen: Boolean = false) {
-        val view = guidanceView(navigation, muted = false, notificationsOff = false, now = at(17, 10))
-        val screen = GuidanceScreen(
-            navigation,
-            view,
-            at(17, 10),
-            wide = true,
-            GuidanceLayout(timelineOpen = timelineOpen),
-            GuidanceActions({}, {}, {}, {}, {}, NavigationSession())
-        )
+        shownNavigation = navigation
+        val layout = GuidanceLayout(timelineOpen = timelineOpen)
+        val actions = GuidanceActions({}, {}, {}, {}, {}, NavigationSession())
         compose.setContent {
+            val current = shownNavigation ?: return@setContent
+            val view = guidanceView(current, muted = false, notificationsOff = false, now = at(17, 10))
+            val screen = GuidanceScreen(current, view, at(17, 10), wide = true, layout, actions)
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 QuerviaTheme(dark = false) {
@@ -329,9 +337,22 @@ class GuidanceColumnTest {
 
     /** With the delay's message the band goes before the line that names the ride, its direction and its platform. */
     @Test fun withADelayTheHeadStillNamesTheRideAtTwiceTheFont() {
-        val legs = connection.legs
-        val late = legs.map { LegTimes(it.departure.plusSeconds(300), null, it.arrival.plusSeconds(300), 300) }
-        showAcross(waiting(late), 2.0f)
+        showAcross(waitingWithADelay(), 2.0f)
+        assertTheRideIsNamedAboveTheDelay()
+    }
+
+    /** What the head gave up on the walk comes back at the stop, though the same kind of message stands on. */
+    @Test fun atTheStopTheHeadNamesTheRideAgainAfterAWalkThatLeftItOneLine() {
+        showAcross(delayed(), 2.0f)
+        assertTrue("the second line still fits on the walk: nothing to check here (${sizes()})", !shown("maneuverText"))
+        goOnTo(waitingWithADelay())
+        assertTheRideIsNamedAboveTheDelay()
+    }
+
+    private fun waitingWithADelay() =
+        waiting(connection.legs.map { LegTimes(it.departure.plusSeconds(300), null, it.arrival.plusSeconds(300), 300) })
+
+    private fun assertTheRideIsNamedAboveTheDelay() {
         assertTrue("no delay (${sizes()})", shown("transitDelay"))
         assertWhole("maneuverText", node("guidanceMessage").boundsInRoot.top)
         assertEquals("the message scrolls (${sizes()})", 0f, scrollRange("guidanceMessage"))

@@ -47,7 +47,7 @@ internal enum class GiveWayOrder(val steps: Int, val firstStep: Int = 1) {
 
     /**
      * Above 1.3 below a stage's head with a message that is no offer. A step is decided on the sizes measured before the last one:
-     * with an empty step between, nothing goes that still fits.
+     * the empty steps between keep the band and the head's second line from going where the step before already made the room.
      */
     LARGE_FONT_STAGE(steps = 5);
 
@@ -72,6 +72,16 @@ internal enum class GiveWayOrder(val steps: Int, val firstStep: Int = 1) {
             bandGone = step >= 5
         )
         LARGE_FONT_STAGE -> OfferGiveWay(bandCompact = step >= 1, bandGone = step >= 3, headFirstLineOnly = step >= 5)
+    }
+
+    /**
+     * What was given up belongs to the [message]: a new offer, or a message of another kind, starts whole. Above font scale 1.3
+     * another message also takes the head's second line, so there a new [stage] starts whole too: its head has other words to show.
+     */
+    fun owner(message: GuidanceMessage, stage: TransitStage?): Any = when {
+        message is GuidanceMessage.Offer -> message.offer.key
+        tightensHead -> listOf(message::class, this, stage?.let { it::class })
+        else -> message::class
     }
 
     companion object {

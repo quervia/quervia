@@ -554,7 +554,9 @@ class TransitGuidanceFlowTest {
     private fun offerKeepsOnlyItsDeparture() = aboveLargeFontAcross() &&
         listOf("offerKeep", "offerLeaveBy", "offerCost").all { compose.onAllNodesWithTag(it).fetchSemanticsNodes().isEmpty() }
 
+    /** The offer's other facts may only be gone once the head gave up its second line for it. */
     private fun assertOfferLeavesFrom(stop: String) {
+        compose.onNodeWithTag("maneuverText").assertDoesNotExist()
         compose.onNodeWithTag("offerWhere").assertTextContains(stop, substring = true)
         assertWholeInView("offerWhere")
     }
@@ -1229,11 +1231,13 @@ class TransitGuidanceFlowTest {
             }
             compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertDoesNotExist()
             // The head's pill is the cancelled one, struck, not the plain outline of a lost ride.
-            assertStruck12In("maneuver")
+            assertStruck12In("maneuver").assertIsDisplayed()
             // The band above the controls stands across as upright; only across above font scale 1.3 it may go for the message.
             val bands = compose.onAllNodes(hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")))
             val bandGone = aboveLargeFontAcross() && bands.fetchSemanticsNodes().isEmpty()
-            if (!bandGone) {
+            if (bandGone) {
+                compose.onNodeWithTag("maneuverText").assertDoesNotExist()
+            } else {
                 bands.assertCountEquals(1)
                 assertStruck12In("guidanceBand")
             }
@@ -1498,6 +1502,7 @@ class TransitGuidanceFlowTest {
             assertStruck12In("maneuver").assertIsDisplayed()
             if (aboveLargeFontAcross() && compose.onAllNodesWithTag("guidanceBand").fetchSemanticsNodes().isEmpty()) {
                 compose.onNodeWithTag("thenManeuver").assertDoesNotExist()
+                compose.onNodeWithTag("maneuverText").assertDoesNotExist()
             } else if (across() && compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isEmpty()) {
                 compose.onNode(
                     hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")) and

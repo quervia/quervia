@@ -6,9 +6,9 @@ package de.quervia.app.guidance
  * scale 1.3 the offer drops its lines from the bottom: "Bleib in …", which the head of a break then says ([keepInHead]),
  * then "an … · … später" ([costDropped]), which the foot carries; last the band turns compact, but stays. Above 1.3 the
  * design sets this order instead: the head keeps only its first line, the buttons stand side by side in their short forms,
- * the offer keeps only its first line and its departure, its label goes where it would wrap that first line, the band turns
- * compact, and last the band goes while the offer is open. Never given up: the head's first line, the offer's first line and
- * departure, both buttons with their verb, the arrival, and the three controls with sign and word.
+ * the offer keeps only its first line and its departure, the band turns compact, and last the band goes while the offer is
+ * open. Its label "Stattdessen" goes at every step where it would wrap the first line. Never given up: the head's first line,
+ * the offer's first line and departure, both buttons with their verb, the arrival, and the three controls with sign and word.
  */
 internal data class OfferGiveWay(
     val keepInHead: Boolean = false,
@@ -16,7 +16,6 @@ internal data class OfferGiveWay(
     val headFirstLineOnly: Boolean = false,
     val buttonsBeside: Boolean = false,
     val factsDropped: Boolean = false,
-    val labelMayGo: Boolean = false,
     val bandCompact: Boolean = false,
     val bandGone: Boolean = false
 ) {
@@ -41,7 +40,6 @@ internal data class OfferGiveWay(
                 headFirstLineOnly = step >= HEAD_FIRST_LINE,
                 buttonsBeside = step >= BUTTONS_BESIDE,
                 factsDropped = step >= FACTS,
-                labelMayGo = step >= LABEL,
                 bandCompact = step >= BAND_COMPACT,
                 bandGone = step >= BAND_GONE
             )
@@ -52,9 +50,8 @@ internal data class OfferGiveWay(
         private const val HEAD_FIRST_LINE = 1
         private const val BUTTONS_BESIDE = 2
         private const val FACTS = 3
-        private const val LABEL = 4
-        private const val BAND_COMPACT = 5
-        private const val BAND_GONE = 6
+        private const val BAND_COMPACT = 4
+        private const val BAND_GONE = 5
         private const val LARGE_FONT_STEPS = BAND_GONE
         private const val SMALL_FONT_COST = 2
         private const val SMALL_FONT_STEPS = 3

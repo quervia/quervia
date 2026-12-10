@@ -81,7 +81,15 @@ private fun OfferFacts(
     val last = offer.lastLine(keep, cost, leaveBy != null)
     offer.where?.let {
         EndingWith(trailing.takeIf { last == OfferLine.Where }) {
-            JoinedText(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerWhere"))
+            // Where the offer keeps only its departure, the walk there stays only on a line the stop leaves room on.
+            val (stop, walk) = if (giveWay.factsDropped) {
+                it.substringBefore(
+                    SEP
+                ) to it.substringAfter(SEP, "").ifEmpty { null }
+            } else {
+                it to null
+            }
+            JoinedText(stop, style = Quervia.type.bodySmall, color = colors.muted, spare = walk, modifier = Modifier.testTag("offerWhere"))
         }
     } ?: trailing.takeIf { last == OfferLine.Where }?.invoke()
     if (cost) EndingWith(trailing.takeIf { last == OfferLine.Cost }) { OfferCost(offer) }
@@ -179,6 +187,8 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
         sideTag = "otherOffers",
         sideEnabled = offer.others.isNotEmpty(),
         sideState = if (layout.othersOpen(offer)) "offen" else "zu",
+        short = offer.take.removePrefix("Linie "),
+        neverStacked = guidance.wide && layout.giveWay.buttonsBeside,
         onSide = { layout.toggleOthers(offer) }
     )
 }

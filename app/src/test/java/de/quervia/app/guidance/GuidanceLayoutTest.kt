@@ -219,16 +219,15 @@ class GuidanceLayoutTest {
         val steps = generateSequence {
             settle()
             layout.giveWay
-        }.take(6).toList()
+        }.take(5).toList()
         assertEquals(OfferGiveWay(headFirstLineOnly = true), steps[0])
         assertEquals(OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true), steps[1])
         assertEquals(OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true, factsDropped = true), steps[2])
-        assertTrue("then the label where it would wrap the first line", steps[3].labelMayGo && !steps[3].bandCompact)
-        assertTrue("then the band turns compact", steps[4].bandCompact && !steps[4].bandGone)
-        assertTrue("last the band goes", steps[5].bandGone)
+        assertTrue("then the band turns compact", steps[3].bandCompact && !steps[3].bandGone)
+        assertTrue("last the band goes", steps[4].bandGone)
         assertFalse("the head never takes „Bleib in …“ above 1.3", steps.any { it.keepInHead })
         repeat(3) { settle() }
-        assertEquals("nothing more to give up", steps[5], layout.giveWay)
+        assertEquals("nothing more to give up", steps[4], layout.giveWay)
         assertTrue("only then the head scrolls above the offer", fit().tight)
     }
 

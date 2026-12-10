@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -32,23 +33,16 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Recovery
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
-import de.quervia.app.guidance.distanceLabel
-import de.quervia.app.guidance.durationLabel
-import de.quervia.app.guidance.routeArrival
-import de.quervia.app.guidance.routeClosuresLabel
-import de.quervia.app.guidance.routeJamsLabel
-import de.quervia.app.place.ArrivalNote
+import de.quervia.app.guidance.RouteStep
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceStatus
 import de.quervia.app.place.PlaceStatusText
 import de.quervia.app.place.STATUS_ICON
 import de.quervia.app.place.placeStatus
-import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TravelMode
-import de.quervia.app.transit.clock
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
@@ -56,13 +50,13 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
-import java.time.ZonedDateTime
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
  * The route's header: back closes the planning, the destination with "von …" below it opens the fields to change start
- * and destination, then the star and the swap. In the [column] beside the map it keeps two lines at every font size:
- * the destination on one, and below "von …" with, for a [place], whether it is open; an "i" before the star opens the place view.
+ * and destination, then the star and the swap. With large fonts (across above 1.3) a long destination takes two lines. In the
+ * [column] beside the map "von …" stands below it with, for a [place], whether it is open; an "i" before the star opens the place view.
  */
 @Composable
 internal fun RouteHeader(
@@ -78,8 +72,10 @@ internal fun RouteHeader(
     val colors = Quervia.colors
     val destination = state.destination ?: return
     val start = state.start ?: return
-    // With large fonts a long destination may take two lines upright; the buttons beside it stay whole.
-    val lines = if (!column && LocalDensity.current.fontScale > LARGE_TYPE) 2 else 1
+    // With large fonts a long destination may take two lines rather than be cut, upright and, above 1.3, across, where the
+    // column keeps its header to two lines up to there; the buttons beside it stay whole.
+    val scale = LocalDensity.current.fontScale
+    val lines = if (scale > (if (column) LARGE_FONT else LARGE_TYPE)) 2 else 1
     val status = place?.let { placeStatus(destination, it.arrival) }
     Surface(Modifier.fillMaxWidth().testTag("routeBar"), color = colors.surface, contentColor = colors.text) {
         Column {
@@ -296,6 +292,7 @@ internal fun RoutePanel(
     val colors = Quervia.colors
     var panelHeight by remember { mutableIntStateOf(0) }
     val height = panelLimit(column)
+    val topPadding = with(LocalDensity.current) { PANEL_TOP.roundToPx() }
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
         if (column) {
             Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
@@ -314,7 +311,7 @@ internal fun RoutePanel(
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = column).onSizeChanged {
                     panelHeight = it.height
-                }.moreBelow(scroll, colors.surface).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = 14.dp)
+                }.moreBelow(scroll, colors.surface).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = PANEL_TOP)
                     .testTag("routePanel")
             ) {
                 top?.invoke()
@@ -334,11 +331,17 @@ internal fun RoutePanel(
                         Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
                     }
                     state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                    route != null -> RouteResult(state, route, model.now(), arrivalInLine)
+                    route != null -> RouteResult(
+                        state,
+                        route,
+                        model.now(),
+                        arrivalInLine,
+                        room = factsRoom(column, panelHeight, topPadding)
+                    )
                 }
                 if (start.inScroll) StartButton(navigate)
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })
-                if (route != null && column) FirstSteps(route.steps)
+                if (route != null && column) FirstStepsInView(route.steps, panelHeight)
             }
             if (start.atFoot) StartButton(navigate)
         }
@@ -352,49 +355,16 @@ internal fun RoutePanel(
 @Composable
 private fun panelLimit(column: Boolean): Dp = if (column) Dp.Infinity else windowSize().height * (if (landscape()) 0.25f else 0.55f)
 
-/** The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic. */
+internal val PANEL_TOP = 14.dp
+
+/** The first steps below the facts, shown by what the panel's [panelHeight] leaves in view below where they begin. */
 @Composable
-private fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean) {
-    val colors = Quervia.colors
-    val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
-    Text(
-        durationLabel(route.travelSeconds),
-        style = Quervia.type.display,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.testTag("routeDuration")
-    )
-    // At large fonts the facts do not fit one line; a plain row would squeeze the last of them out of its room.
-    FlowRow(Modifier.padding(top = 2.dp)) {
-        Text(
-            distanceLabel(route.meters),
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.muted,
-            modifier = Modifier.testTag("routeDistance")
-        )
-        // Long car routes can end the next day.
-        Text(
-            " ·\u00A0an ${clock(arrival.toInstant(), now.toInstant())}",
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.muted,
-            modifier = Modifier.testTag("routeArrival")
-        )
-        // Said until the time of a car route takes in the traffic; with jams known, their line says what it does take in.
-        if (state.mode == TravelMode.CAR && route.jams == null) {
-            Text(
-                " ·\u00A0ohne Verkehrslage",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.muted,
-                modifier = Modifier.testTag("routeTraffic")
-            )
-        }
+private fun FirstStepsInView(steps: List<RouteStep>, panelHeight: Int) {
+    var top by remember { mutableIntStateOf(0) }
+    val padding = with(LocalDensity.current) { PANEL_TOP.roundToPx() }
+    Box(Modifier.onPlaced { top = padding + it.positionInParent().y.roundToInt() }) {
+        FirstSteps(steps, room = panelHeight - top)
     }
-    for ((label, tag) in listOf(routeJamsLabel(route.jams) to "routeJams", routeClosuresLabel(route.incidents) to "routeClosures")) {
-        label?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.warn, modifier = Modifier.padding(top = 2.dp).testTag(tag))
-        }
-    }
-    // The line to the place says it instead, where it is shown.
-    if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
 }
 
 /** "Begleiten", the screen's one filled button, directly above the mode switch. */

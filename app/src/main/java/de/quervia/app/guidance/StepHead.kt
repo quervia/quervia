@@ -6,17 +6,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,6 +32,7 @@ import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import kotlin.math.roundToInt
 
 /** The head's colours: in a vehicle its line's (darkened at night), with a fine edge below a very light one; else the ink banner. */
 private class HeadTint(val background: Color, val content: Color, val edged: Boolean)
@@ -69,17 +74,40 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean) {
     val head = guidance.guide.head
     val tint = headTint(head)
     val wide = guidance.wide
-    Column(Modifier.fillMaxWidth().onSizeChanged { guidance.layout.head = it.height }.testTag("maneuver")) {
+    val lead = remember(guidance.layout) { HeadLead { guidance.layout.headLead = it } }
+    Column(Modifier.fillMaxWidth().onSizeChanged { guidance.layout.head = it.height }.onPlaced(lead::head).testTag("maneuver")) {
         Surface(shape = RectangleShape, color = tint.background, contentColor = tint.content, modifier = Modifier.fillMaxWidth()) {
             Column(
                 Modifier.then(if (wide) Modifier else Modifier.statusBarsPadding())
                     .padding(start = 16.dp + guidance.startInset(), end = 16.dp, top = 12.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column
+                // gives way above font scale 1.3, the head keeps only its first line, and a break there drops its sign for the
+                // words' room: the ink banner and the struck pill still say it.
+                val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
+                val giveWay = if (wide && offer != null) guidance.layout.giveWay else OfferGiveWay.NONE
                 val normal = Quervia.type.display.copy(fontWeight = FontWeight.Bold)
                 val largerStyle = Quervia.type.displayWide.copy(fontWeight = FontWeight.Bold)
-                HeadMain(head, if (larger) listOf(largerStyle, normal) else listOf(normal))
-                HeadLine(head, short = wide && LocalDensity.current.fontScale >= LARGE_FONT)
+                // Across, a large line that would wrap takes a smaller step instead: two lines of it would cost the column a row.
+                // A break's words beside the pill may go down to the size of the line below, which they then replace.
+                val smaller = when {
+                    !wide -> emptyList()
+                    giveWay.headFirstLineOnly -> listOf(Quervia.type.headline, Quervia.type.headlineSmall, Quervia.type.time)
+                    else -> listOf(Quervia.type.headline, Quervia.type.headlineSmall)
+                }.map { it.copy(fontWeight = FontWeight.Bold) }
+                val styles = (if (larger) listOf(largerStyle, normal) else listOf(normal)) + smaller
+                Box(Modifier.onPlaced(lead::main)) { HeadMain(head, styles, sign = !giveWay.headFirstLineOnly) }
+                if (!giveWay.headFirstLineOnly) {
+                    Box(Modifier.onPlaced(lead::line)) {
+                        HeadLine(
+                            head,
+                            short = wide && LocalDensity.current.fontScale >= LARGE_FONT,
+                            instead = offer?.keep?.takeIf { giveWay.keepInHead },
+                            firstLine = lead::firstLine
+                        )
+                    }
+                }
             }
         }
         if (tint.edged) HorizontalDivider(color = Quervia.colors.edge)
@@ -103,7 +131,7 @@ private fun headGlyph(head: GuidanceTop): ImageVector? = when (head) {
 
 /** The symbol and the large line of the head: the distance, the stage, or where the guidance stands. */
 @Composable
-private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
+private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, sign: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         headGlyph(head)?.let { Icon(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
         when (head) {
@@ -126,19 +154,21 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>) {
                 modifier = Modifier.testTag("maneuverText")
             )
             is GuidanceTop.Step -> FittingText(head.distance, large, Modifier.testTag("maneuverDistance"))
-            is GuidanceTop.Break -> BreakMain(head, large)
+            is GuidanceTop.Break -> BreakMain(head, large, sign)
         }
     }
 }
 
-/** The line below: the instruction, the destination reached, or the vehicle and its line. */
+/** The line below: the instruction, the destination reached, or the vehicle and its line; on a break [instead] where given. */
 @Composable
-private fun HeadLine(head: GuidanceTop, short: Boolean) {
+private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstLine: (Float) -> Unit) {
+    val measured = { text: TextLayoutResult -> firstLine(if (text.lineCount > 0) text.getLineBottom(0) else 0f) }
     when (head) {
         is GuidanceTop.Break -> JoinedText(
-            if (short && head.cancelled) head.short else head.line,
+            instead ?: if (short && head.cancelled) head.short else head.line,
             style = Quervia.type.time,
             fontWeight = FontWeight.Medium,
+            onTextLayout = measured,
             modifier = Modifier.testTag("maneuverText")
         )
         // The pill reads out as the vehicle and its line, the text after it on its own.
@@ -149,16 +179,20 @@ private fun HeadLine(head: GuidanceTop, short: Boolean) {
                     head.line,
                     style = Quervia.type.time,
                     fontWeight = FontWeight.Medium,
+                    onTextLayout = measured,
                     modifier = Modifier.testTag("maneuverText")
                 )
             }
         }
         GuidanceTop.Waiting -> Unit
-        is GuidanceTop.Arrived -> head.destination?.let { JoinedText(it, style = Quervia.type.time, fontWeight = FontWeight.Medium) }
+        is GuidanceTop.Arrived -> head.destination?.let {
+            JoinedText(it, style = Quervia.type.time, fontWeight = FontWeight.Medium, onTextLayout = measured)
+        }
         is GuidanceTop.Step -> Text(
             head.instruction,
             style = Quervia.type.time,
             fontWeight = FontWeight.Medium,
+            onTextLayout = measured,
             modifier = Modifier.testTag("maneuverText")
         )
     }
@@ -261,5 +295,45 @@ private fun WarningRow(text: String, tag: String) {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.testTag(tag)
         )
+    }
+}
+
+/**
+ * Where the head's first line of words ends, from the head's top: the bottom of the first line below the large one, or of the
+ * large one where there is none. Across, a head that has to scroll keeps at least this much in view.
+ */
+private class HeadLead(private val report: (Int) -> Unit) {
+    private var head: LayoutCoordinates? = null
+    private var main: LayoutCoordinates? = null
+    private var line: LayoutCoordinates? = null
+    private var lineBottom = 0f
+
+    fun head(at: LayoutCoordinates) {
+        head = at
+        update()
+    }
+
+    fun main(at: LayoutCoordinates) {
+        main = at
+        update()
+    }
+
+    fun line(at: LayoutCoordinates) {
+        line = at
+        update()
+    }
+
+    fun firstLine(bottom: Float) {
+        lineBottom = bottom
+    }
+
+    private fun update() {
+        val head = head?.takeIf { it.isAttached } ?: return
+        val main = main?.takeIf { it.isAttached }
+        val line = line?.takeIf { it.isAttached && it.size.height > 0 && lineBottom > 0f }
+        val end = line?.let { head.localPositionOf(it, Offset(0f, lineBottom)).y }
+            ?: main?.let { head.localPositionOf(it, Offset(0f, it.size.height.toFloat())).y }
+            ?: return
+        report(end.roundToInt())
     }
 }

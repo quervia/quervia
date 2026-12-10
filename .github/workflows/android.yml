@@ -10,12 +10,9 @@ on:
       - '!**/*.md'
       - '!docs/**'
       - 'docs/feature-map.md'
+  # No path filter here: the main ruleset requires the build check on every pull request, and a workflow that
+  # does not start leaves it pending forever. The changes job below decides instead.
   pull_request:
-    paths:
-      - '**'
-      - '!**/*.md'
-      - '!docs/**'
-      - 'docs/feature-map.md'
   workflow_dispatch:
 
 # A newer push to the same pull request cancels the outdated run.
@@ -28,7 +25,44 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Pure documentation changes need no build; keep in step with the push paths above.
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "$BASE...$HEAD" | grep -Ev '\.md$|^docs/' | grep -q . \
+            || git diff --name-only "$BASE...$HEAD" | grep -qx 'docs/feature-map.md'; then
+            echo 'code=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'code=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  # Same name as the build job, so the required check is met when only documentation changed.
+  build-skip:
+    needs: changes
+    if: needs.changes.outputs.code != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: build
+    steps:
+      - run: echo 'Only documentation changed, build not needed.'
+
   build:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     # Only GitHub-hosted runners: the repository is public, so pull requests from forks run here too, and standard
     # runners cost nothing for public repositories. Never a self-hosted runner: it would run any fork's code.
     runs-on: ubuntu-latest

@@ -85,6 +85,18 @@ class NameFrameTest {
         assertTrue(line.none { it.crosses(box) })
     }
 
+    @Test fun aNameKeepsOffTheSideFacingTheCardWhereAnotherFits() {
+        // The stop east of the rider would lean west, towards the middle and the card on the left; it takes another side.
+        val stop = MapPoint(50.9360, 6.9500)
+        fun framed(last: LabelSide?) =
+            NameFrame(listOf(rider, stop), listOf(FramedName(stop, name, offset, last)), pointEdge = pointEdge, nameEdge = nameEdge)
+        assertEquals(LabelSide.WEST, frameName(framed(null), free, density, maxZoom = 17.0)!!.side)
+        val facing = framed(LabelSide.WEST)
+        val camera = frameName(facing, free, density, maxZoom = 17.0)!!
+        assertNotEquals(LabelSide.WEST, camera.side)
+        assertFramed(facing, camera)
+    }
+
     @Test fun aTurnedMapFramesWhatItShowsTurned() {
         // Going east, the stop ahead stands above the rider on the screen.
         val stop = MapPoint(50.9360, 6.9560)

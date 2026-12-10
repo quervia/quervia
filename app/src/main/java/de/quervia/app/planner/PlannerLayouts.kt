@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.quervia.app.data.MapPoint
+import de.quervia.app.map.LabelSide
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalNameCover
 import de.quervia.app.map.LocalStopTap
@@ -322,7 +323,13 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     }
     Box(Modifier.fillMaxSize()) {
         // The route's stop names keep to the free map beside the inset's card and its line, not to the band the route is framed beside.
-        val names = card.takeIf { inset != null }.let { NameCover(free, it?.card, listOfNotNull(it?.pointer)) }
+        // The card's line runs to its area from the card's side: the names there try that side last.
+        val facing = when (place?.side) {
+            InsetSide.LEFT -> LabelSide.WEST
+            InsetSide.TOP -> LabelSide.ABOVE
+            null -> null
+        }
+        val names = card.takeIf { inset != null }.let { NameCover(free, it?.card, listOfNotNull(it?.pointer), facing) }
         CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap, LocalNameCover provides names) {
             RouteMap(
                 style,

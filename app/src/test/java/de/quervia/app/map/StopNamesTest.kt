@@ -21,6 +21,14 @@ class StopNamesTest {
         assertEquals(LabelSide.EAST, sideOrder(leansWest = false).first())
     }
 
+    @Test fun theSideFacingTheCardIsTriedLast() {
+        assertEquals(
+            listOf(LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE, LabelSide.WEST),
+            sideOrder(leansWest = true, last = LabelSide.WEST)
+        )
+        assertEquals(sideOrder(leansWest = false), sideOrder(leansWest = false, last = LabelSide.ABOVE))
+    }
+
     @Test fun aNameThatWouldRunOffTheRightEdgeStandsWestOfItsRing() {
         // A boarding stop near the right edge, as in the guidance map: east the name would be cut.
         val at = Offset(980f, 1150f)

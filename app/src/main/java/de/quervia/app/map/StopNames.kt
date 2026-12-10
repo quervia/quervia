@@ -45,12 +45,15 @@ internal enum class LabelSide(val letter: Char, val anchor: String, val x: Float
     ABOVE('A', "bottom", 0f, -1f)
 }
 
-/** Towards the middle of the free map first, then away from it, then below and above the ring. */
-internal fun sideOrder(leansWest: Boolean): List<LabelSide> = if (leansWest) {
+/**
+ * Towards the middle of the free map first, then away from it, then below and above the ring; the side facing a card on the map,
+ * [last], after all others, since the card's line to its area runs through that side.
+ */
+internal fun sideOrder(leansWest: Boolean, last: LabelSide? = null): List<LabelSide> = if (leansWest) {
     listOf(LabelSide.WEST, LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE)
 } else {
     listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.BELOW, LabelSide.ABOVE)
-}
+}.sortedBy { it == last }
 
 /** A name of [size] beside its ring at [at] on the screen, [offset] pixels away from the ring. */
 internal class PlacedName(val at: Offset, val size: Size, val offset: Float) {
@@ -94,9 +97,9 @@ internal data class Segment(val from: Offset, val to: Offset) {
 
 /**
  * Where the route's names may stand on the screen: whole on the [free] map, never over [keepClear], such as a card on it, nor
- * across one of the [lines] drawn over the map.
+ * across one of the [lines] drawn over the map; the side facing that card, [last], is tried last.
  */
-internal class NameRoom(val free: Rect, val keepClear: Rect? = null, val lines: List<Segment> = emptyList())
+internal class NameRoom(val free: Rect, val keepClear: Rect? = null, val lines: List<Segment> = emptyList(), val last: LabelSide? = null)
 
 /**
  * Of the sides in [order], those on which [name] lies whole in the [room]; none where it fits nowhere, and the name is then left
@@ -181,10 +184,10 @@ internal fun MapRoute.labelSides(
     course: RouteCourse = RouteCourse()
 ): List<List<LabelSide>> = labels.map { label ->
     val name = place(label)
-    val order = sideOrder(leansWest = name.at.x > room.free.center.x)
+    val order = sideOrder(leansWest = name.at.x > room.free.center.x, room.last)
     if (label.next) {
         // The stop acted at next: never across a walk, and where it can, clear of the rides too.
-        val sides = fittingSides(name, order, NameRoom(room.free, room.keepClear, room.lines + course.walks))
+        val sides = fittingSides(name, order, NameRoom(room.free, room.keepClear, room.lines + course.walks, room.last))
         val (clear, onRide) = sides.partition { side -> course.rides.none { it.crosses(name.box(side)) } }
         clear + onRide
     } else {
@@ -200,16 +203,22 @@ internal val RouteLook.walked get() = this == RouteLook.WALK || this == RouteLoo
 
 /**
  * The map's room for the route's stop names: the free map under [cover], and a card over it such as the trip's inset to
- * [keepClear] of, with the [lines] drawn from it. Passed this way, so that [RouteMap]'s signature stays as it is.
+ * [keepClear] of, with the [lines] drawn from it, on the side [last] of the names where it stands. Passed this way, so that
+ * [RouteMap]'s signature stays as it is.
  */
 @Immutable
-internal data class NameCover(val cover: MapCover?, val keepClear: Rect? = null, val lines: List<Segment> = emptyList()) {
+internal data class NameCover(
+    val cover: MapCover?,
+    val keepClear: Rect? = null,
+    val lines: List<Segment> = emptyList(),
+    val last: LabelSide? = null
+) {
     /** The room on a map view of [width] x [height] pixels; none before it is laid out. */
     fun room(width: Int, height: Int): NameRoom? = if (width <= 0 || height <= 0) {
         null
     } else {
         val free = Rect(cover?.left ?: 0f, cover?.top ?: 0f, width - (cover?.right ?: 0f), height - (cover?.bottom ?: 0f))
-        NameRoom(free, keepClear, lines)
+        NameRoom(free, keepClear, lines, last)
     }
 }
 
@@ -300,7 +309,7 @@ internal fun labelAnchors(): Expression {
     // filled up to all four with its last side, which MapLibre then only tries again.
     fun offsets(sides: List<LabelSide>) = (sides + List(LabelSide.entries.size - sides.size) { sides.last() })
         .joinToString(", ") { "\"${it.anchor}\", [${it.x * LABEL_OFFSET}, ${it.y * LABEL_OFFSET}]" }
-    val orders = listOf(sideOrder(true), sideOrder(false))
+    val orders = listOf(true, false).flatMap { west -> (listOf(null) + LabelSide.entries).map { sideOrder(west, it) } }
     val keys = orders.flatMap { order ->
         (1 until (1 shl order.size)).map { mask -> order.filterIndexed { i, _ -> mask and (1 shl i) != 0 } }
     }.distinct()

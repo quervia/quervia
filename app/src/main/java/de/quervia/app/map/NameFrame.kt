@@ -13,8 +13,11 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.tan
 
-/** A stop's name the map frames with the route: its stop [at] on the map, the name [size] pixels large and [offset] from its ring. */
-internal data class FramedName(val at: MapPoint, val size: Size, val offset: Float)
+/**
+ * A stop's name the map frames with the route: its stop [at] on the map, the name [size] pixels large and [offset] from its ring;
+ * on the side [last], the one facing a card on the map, only where no zoom fits it on another.
+ */
+internal data class FramedName(val at: MapPoint, val size: Size, val offset: Float, val last: LabelSide? = null)
 
 /**
  * A camera worked out without the map: [target] in the middle of the free map, at [zoom], and the [sides] the framed names fit
@@ -47,14 +50,11 @@ internal fun frameName(frame: NameFrame, free: Size, density: Float, maxZoom: Do
     if (frame.points.isEmpty() || free.width <= 0f || free.height <= 0f) return null
     val world = WorldScreen(frame.bearing, density, frame.points.first())
     val zooms = generateSequence(maxZoom) { it - ZOOM_STEP }.takeWhile { it >= minZoom - ZOOM_STEP / 2 }
+    // First every zoom with each name off its side facing a card, only then on it.
+    val passes = if (frame.names.any { it.last != null }) listOf(true, false) else listOf(false)
     val named = frame.names.takeIf { it.isNotEmpty() }?.let {
-        zooms.firstNotNullOfOrNull { zoom ->
-            fitWithNames(
-                frame,
-                world,
-                free,
-                zoom
-            )
+        passes.firstNotNullOfOrNull { withoutLast ->
+            zooms.firstNotNullOfOrNull { zoom -> fitWithNames(frame, world, free, zoom, withoutLast) }
         }
     }
     return named ?: zooms.map { it to spread(frame, world, it) }.firstOrNull { (_, spread) -> spread.fits(free) }?.let { (zoom, spread) ->
@@ -70,9 +70,9 @@ private fun spread(frame: NameFrame, world: WorldScreen, zoom: Double): Bounds {
 
 /**
  * The camera at [zoom] that holds the points and each name on the first of its sides where it fits clear of the walks and of the
- * names before it; null if one fits nowhere.
+ * names before it, [withoutLast] not on its [FramedName.last]; null if one fits nowhere.
  */
-private fun fitWithNames(frame: NameFrame, world: WorldScreen, free: Size, zoom: Double): NameCamera? {
+private fun fitWithNames(frame: NameFrame, world: WorldScreen, free: Size, zoom: Double, withoutLast: Boolean): NameCamera? {
     val scale = 2.0.pow(zoom).toFloat()
     var all = spread(frame, world, zoom)
     val middle = all.center
@@ -80,7 +80,7 @@ private fun fitWithNames(frame: NameFrame, world: WorldScreen, free: Size, zoom:
     val boxes = mutableListOf<Rect>()
     val sides = frame.names.map { name ->
         val ring = world.at(name.at) * scale
-        sideOrder(leansWest = ring.x > middle.x).firstOrNull { side ->
+        sideOrder(leansWest = ring.x > middle.x, name.last).filter { !withoutLast || it != name.last }.firstOrNull { side ->
             val box = PlacedName(ring, name.size, name.offset).box(side)
             val grown = all.with(box, frame.nameEdge)
             val clear = crossing.none { it.crosses(box) } && boxes.none { it.overlaps(box) }

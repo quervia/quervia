@@ -681,11 +681,7 @@ internal fun RouteMap(
             val textPx = latestStopText * density
             val ends = if (latestTrip) {
                 route.endLabels.map {
-                    FramedName(
-                        it.at,
-                        routeNames.sizeOf(it, textPx),
-                        LABEL_OFFSET * textPx
-                    )
+                    FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx, latestNameCover.last)
                 }
             } else {
                 emptyList()

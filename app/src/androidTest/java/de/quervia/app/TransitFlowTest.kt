@@ -823,14 +823,15 @@ class TransitFlowTest {
                 scenario.onActivity {
                     val names = routeNamesOn(shown, context)
                     astray.set(
-                        ends.filter { end ->
+                        ends.mapNotNull { end ->
                             val box = names.firstOrNull { it.text.startsWith(end) }?.box
-                            box == null ||
-                                box.left < 0f ||
-                                box.top < 0f ||
-                                box.right > map.width ||
-                                box.bottom > map.height ||
-                                box.overlaps(card)
+                            when {
+                                box == null -> "$end nicht gesetzt"
+                                box.left < 0f || box.top < 0f || box.right > map.width || box.bottom > map.height ->
+                                    "$end bei $box außerhalb der Karte ${map.size}"
+                                box.overlaps(card) -> "$end bei $box unter dem Ausschnitt $card"
+                                else -> null
+                            }
                         }
                     )
                 }

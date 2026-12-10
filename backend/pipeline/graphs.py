@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 import zlib
 from array import array
@@ -42,10 +43,10 @@ HEIGHTS = {
     "license": "Terrain Tiles (AWS open data): EU-DEM (Copernicus), SRTM (USGS) and others, attribution required",
 }
 TILE_BYTES = 3601 * 3601 * 2
-# EU-DEM and SRTM measure the surface, not the ground: in cities buildings and in parks trees stand up to 30 m above the streets,
-# so a flat route through Berlin climbed 91 m (10.12.2026). An opening (each height lowered to the least within the window, then
-# raised to the greatest of those) removes every bump narrower than the window and keeps slopes and valleys: 11 cells, about
-# 330 m north to south and 200 m east to west, took the Berlin route to 18 m and the climb to the Königstuhl from 484 m to 472 m.
+# EU-DEM and SRTM measure the surface, not the ground: buildings in cities and trees in parks stand up to 30 m above the streets,
+# which made flat routes climb. An opening (each height lowered to the least within the window, then raised to the greatest of
+# those) removes every bump narrower than the window and keeps slopes and valleys; 11 cells are about 330 m north to south and
+# 200 m east to west. Measured effect in docs/hosting.md.
 GROUND_WINDOW = 11
 # Ferry lines in Germany's extract end beyond its bounds, as far as Oslo and Helsinki; the import needs heights for their ends
 # too ([west, south, east, north], measured on the extract of 5.12.2026: 30 tiles, all inside). A ferry ending outside it
@@ -104,19 +105,27 @@ def heights(bounds):
             temporary.unlink(missing_ok=True)
         if len(surface) != TILE_BYTES:
             raise Rejected(f"height tile {name} is not {TILE_BYTES} bytes")
-        temporary.write_bytes(gzip.compress(ground(surface), 6))
-        temporary.rename(path)
+        # Not the download's name, which a later download would resume from.
+        filtered = path.with_name(path.name + ".ground")
+        try:
+            filtered.write_bytes(gzip.compress(ground(surface), 6))
+            filtered.rename(path)
+        finally:
+            filtered.unlink(missing_ok=True)
     return {**HEIGHTS, "tiles": len(names), "ground_window": GROUND_WINDOW}
 
 
 def ground(surface):
-    """The big-endian square grid of 16-bit heights surface with every bump narrower than GROUND_WINDOW cells removed."""
+    """The big-endian square grid of 16-bit heights surface with every bump narrower than GROUND_WINDOW cells removed; within
+    half a window of the edge a bump touching it stays when it reaches further in than that, for the tiles are filtered one by
+    one."""
     heights = array("h", surface)
-    heights.byteswap()
+    if sys.byteorder == "little":
+        heights.byteswap()
     side = math.isqrt(len(heights))
-    opened = spread(spread(heights.tolist(), side, min), side, max)
-    result = array("h", opened)
-    result.byteswap()
+    result = array("h", spread(spread(heights.tolist(), side, min), side, max))
+    if sys.byteorder == "little":
+        result.byteswap()
     return result.tobytes()
 
 

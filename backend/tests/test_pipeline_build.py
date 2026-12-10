@@ -399,12 +399,14 @@ class BicycleGraphTest(unittest.TestCase):
         self.assertEqual(199, len(self.downloaded))
 
     def test_the_kept_tiles_lose_buildings_but_keep_hills(self):
-        side = 32
+        side = 40
+        graphs.TILE_BYTES = side * side * 2
         surface = [[30] * side for _ in range(side)]
-        for row in range(4, 7):
-            surface[row][4:7] = [60] * 3
-        for row in range(14, 30):
-            surface[row][14:30] = [200] * 16
+        # A block one cell narrower than the window goes, one as wide as the window stays.
+        for row in range(6, 16):
+            surface[row][6:16] = [60] * 10
+        for row in range(20, 31):
+            surface[row][20:31] = [200] * 11
         tile = b"".join(height.to_bytes(2, "big", signed=True) for row in surface for height in row)
 
         def download(url, target):
@@ -414,12 +416,12 @@ class BicycleGraphTest(unittest.TestCase):
             info = graphs.heights([5.5, 50.5, 5.6, 50.6])
         kept = gzip.decompress((store.ELEVATION / "N50E005.hgt.gz").read_bytes())
         ground = [
-            [int.from_bytes(kept[2 * (row * side + column) : 2 * (row * side + column) + 2], "big", signed=True) for column in range(side)]
-            for row in range(side)
+            [int.from_bytes(kept[at : at + 2], "big", signed=True) for at in range(start, start + 2 * side, 2)]
+            for start in range(0, len(kept), 2 * side)
         ]
-        self.assertEqual(30, ground[5][5])
-        self.assertEqual([row[14:30] for row in surface[14:30]], [row[14:30] for row in ground[14:30]])
-        self.assertEqual(30, ground[10][10])
+        hill = [[200 if 20 <= row < 31 and 20 <= column < 31 else 30 for column in range(side)] for row in range(side)]
+        self.assertEqual(hill, ground)
+        self.assertEqual([], [path.name for path in store.ELEVATION.iterdir() if not path.name.endswith(".hgt.gz")])
         self.assertEqual(graphs.GROUND_WINDOW, info["ground_window"])
 
     def test_heights_that_do_not_arrive_whole_stop_the_build_and_leave_no_tile_behind(self):

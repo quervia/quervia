@@ -165,7 +165,7 @@ internal fun RouteMap(
     val stopText = stopTextSize(LocalDensity.current.fontScale)
     val latestStopText by rememberUpdatedState(stopText)
     val shownNames = LocalShownNames.current
-    val routeNames = remember(shownNames) { RouteNames(shownNames) }
+    val routeNames = remember(shownNames, density) { RouteNames(shownNames, density) { it.boardingPillBox(context) } }
     fun fitLabels(style: Style, loaded: MapLibreMap) =
         routeNames.fit(style, loaded, latestState.mapRoute, latestNameCover.room(view.width, view.height), latestStopText * density)
     // Which transfers were drawn as capsules at the zoom last drawn at, so a camera at rest redraws the stops only when that changes.
@@ -190,7 +190,7 @@ internal fun RouteMap(
         }
         if (pills == shownPills[0]) return
         shownPills[0] = pills
-        setPills(style, pills, latestColors, context)
+        setPills(style, pills, route.boardingPills(), latestColors, context)
     }
     fun saveCamera(loaded: MapLibreMap) {
         val position = loaded.cameraPosition
@@ -594,7 +594,9 @@ internal fun RouteMap(
         if (!following) return@LaunchedEffect
         val textPx = stopText * density
         val frame =
-            nextStopFrame(route, rider, heading, density) { FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx) }
+            nextStopFrame(route, rider, heading, density) {
+                FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx, pill = route.boardingPillBox(context))
+            }
         if (frame != null && followFrame(loaded, frame, Size(view.width.toFloat(), view.height.toFloat()), cover, density)) {
             return@LaunchedEffect
         }
@@ -719,9 +721,9 @@ private fun nextStopFrame(
 ): NameFrame? {
     val next = route.labels.firstOrNull { it.next }
     val vehicle = route.vehicle
-    val walks = route.legs.filter { it.look.walked }
+    val (walks, rides) = route.legs.partition { it.look.walked }
     val points = when {
-        vehicle != null -> listOf(vehicle.at) + rideFrame(vehicle)
+        vehicle != null -> rideFrame(vehicle)
         rider != null && next != null -> {
             // The walk ahead that leads to the stop, not the one after the rides.
             val toStop = route.legs.firstOrNull { it.look == RouteLook.WALK }?.points
@@ -733,7 +735,7 @@ private fun nextStopFrame(
     return NameFrame(
         points + listOfNotNull(next?.at),
         listOfNotNull(next?.let(named)),
-        walks.map { it.points },
+        FrameCourse(walks.map { it.points }, rides.map { it.points } + listOfNotNull(vehicle?.ahead)),
         bearing = vehicle?.heading ?: heading ?: 0.0,
         pointEdge = RIDE_EDGE_DP * density,
         nameEdge = NAME_EDGE_DP * density
@@ -765,16 +767,17 @@ private const val PILL_CLEAR_DP = 16f
 
 /**
  * Moves the camera to hold the chosen trip's [frame] in the free map under [cover] of a map of [size], below the card the cover
- * holds at its top, no closer than street level. False where it cannot be worked out.
+ * holds at its top, no closer than street level. False where it cannot be worked out or not every name fits.
  */
 private fun frameTrip(map: MapLibreMap, size: Size, frame: NameFrame, cover: MapCover?, density: Float): Boolean {
     val left = cover?.left ?: 0f
     val top = maxOf(cover?.top ?: 0f, cover?.held ?: 0f)
     val right = cover?.right ?: 0f
     val bottom = cover?.bottom ?: 0f
-    val turned =
-        NameFrame(frame.points, frame.names, bearing = map.cameraPosition.bearing, pointEdge = frame.pointEdge, nameEdge = frame.nameEdge)
-    val fit = frameName(turned, Size(size.width - left - right, size.height - top - bottom), density, FRAME_MAX_ZOOM) ?: return false
+    val turned = NameFrame(frame.points, frame.names, frame.course, map.cameraPosition.bearing, frame.pointEdge, frame.nameEdge)
+    // Where a name fits nowhere, this frame would hold the points alone: the usual framing keeps the names whole or leaves them out.
+    val fit = frameName(turned, Size(size.width - left - right, size.height - top - bottom), density, FRAME_MAX_ZOOM)
+        ?.takeIf { it.sides.size == frame.names.size } ?: return false
     val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).bearing(turned.bearing).tilt(0.0)
         .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
     map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), CAMERA_MOVE_MS)

@@ -1,19 +1,13 @@
 package de.quervia.app.map
 
-import android.content.Context
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.content.res.ResourcesCompat
-import de.quervia.app.R
 import de.quervia.app.planner.MapLeg
 import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.RouteLook
-import de.quervia.app.planner.RoutePill
 import de.quervia.app.planner.Vehicle
-import de.quervia.app.transit.LineState
 import de.quervia.app.transit.asColor
 import de.quervia.app.transit.cssHex
 import de.quervia.app.transit.mix
-import de.quervia.app.transit.pillLook
 import de.quervia.app.ui.Palette
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -61,6 +55,8 @@ internal const val WALK_ROUTE = "walk-route"
 internal const val WALKED_ROUTE = "walked-route"
 internal const val ROUTE_PILLS = "route-pills"
 internal const val ROUTE_LABELS = "route-labels"
+internal const val BOARDING_PILL = "boarding-pill"
+internal const val BOARDING = "boarding"
 internal const val NEXT_STOP_LABEL = "next-stop-label"
 internal const val VEHICLE = "vehicle"
 
@@ -141,18 +137,10 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     // The trip's order: where two names would overlap, the earlier one stays.
     style.addLayer(stopNames(ROUTE_LABELS, colors, stopText).withFilter(Expression.not(Expression.get("next"))))
     style.addSource(GeoJsonSource(ROUTE_PILLS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
-    // A pill at a stop hangs below the stop's ring and name, as what to do there; one on a track sits on it.
-    val atStop = Expression.get("atStop")
-    style.addLayer(
-        SymbolLayer(ROUTE_PILLS, ROUTE_PILLS).withProperties(
-            iconImage(Expression.get("image")),
-            iconAllowOverlap(false),
-            iconAnchor(
-                Expression.switchCase(atStop, Expression.literal(Property.ICON_ANCHOR_TOP), Expression.literal(Property.ICON_ANCHOR_CENTER))
-            ),
-            iconOffset(Expression.switchCase(atStop, Expression.literal(arrayOf(0f, PILL_BELOW)), Expression.literal(arrayOf(0f, 0f))))
-        )
-    )
+    val boarding = Expression.get(BOARDING)
+    style.addLayer(pills(ROUTE_PILLS).withFilter(Expression.not(boarding)))
+    // The line to board at the stop acted at next always shows: that stop's name takes a side clear of it.
+    style.addLayer(pills(BOARDING_PILL).withFilter(boarding).withProperties(iconAllowOverlap(true)))
     style.addSource(GeoJsonSource(VEHICLE, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     style.addLayer(
         SymbolLayer(VEHICLE, VEHICLE).withProperties(
@@ -166,6 +154,19 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     )
     // MapLibre places the symbols of the topmost layer first: added last, the next stop's name wins every collision.
     style.addLayer(stopNames(NEXT_STOP_LABEL, colors, stopText).withFilter(Expression.get("next")).withProperties(textAllowOverlap(true)))
+}
+
+/** A layer of the route's pills from [ROUTE_PILLS]: one at a stop hangs below the stop's ring and name, one on a track sits on it. */
+private fun pills(id: String): SymbolLayer {
+    val atStop = Expression.get("atStop")
+    return SymbolLayer(id, ROUTE_PILLS).withProperties(
+        iconImage(Expression.get("image")),
+        iconAllowOverlap(false),
+        iconAnchor(
+            Expression.switchCase(atStop, Expression.literal(Property.ICON_ANCHOR_TOP), Expression.literal(Property.ICON_ANCHOR_CENTER))
+        ),
+        iconOffset(Expression.switchCase(atStop, Expression.literal(arrayOf(0f, PILL_BELOW)), Expression.literal(arrayOf(0f, 0f))))
+    )
 }
 
 /** A layer of the route's stop names from [ROUTE_LABELS]: the next stop's in bold and ink, the others quiet. */
@@ -207,8 +208,8 @@ internal fun MapLeg.drawnColor(colors: Palette): Int? {
 
 private const val OFFER_SHARE = .5f
 
-/** How far below its stop a pill hangs, in pixels of the image: clear of the ring and a line of its name. */
-private const val PILL_BELOW = 26f
+/** How far below its stop a pill hangs, in dp: clear of the ring and a line of its name. */
+internal const val PILL_BELOW = 26f
 private const val LABEL_HALO = 1.5f
 
 /** Room kept clear around a stop's name, in dp. */
@@ -231,30 +232,6 @@ internal fun updateRoute(style: Style, route: MapRoute, colors: Palette) {
     style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(routeFeatures(route.legs, colors))
 }
 
-/** Sets the route's [pills]; images of pills are made once per line and state. */
-internal fun setPills(style: Style, pills: List<RoutePill>, colors: Palette, context: Context) {
-    val densityDpi = context.resources.displayMetrics.densityDpi
-    val typeface by lazy { ResourcesCompat.getFont(context, R.font.barlow_semicondensed_bold) }
-    style.getSourceAs<GeoJsonSource>(ROUTE_PILLS)?.setGeoJson(
-        FeatureCollection.fromFeatures(
-            pills.map { pill ->
-                val image = "pill-${pill.label}-${pill.state}-${pill.line.background}-${colors.dark}"
-                if (style.getImage(image) == null) {
-                    val look = pillLook(pill.line, pill.state, colors)
-                    val scale = if (pill.state == LineState.CANCELLED) CANCELLED_PILL_SCALE else 1f
-                    style.addImage(image, pillMark(densityDpi, pill.label, look, PillInk(colors.surface.toArgb(), typeface), scale))
-                }
-                Feature.fromGeometry(Point.fromLngLat(pill.at.longitude, pill.at.latitude)).also {
-                    it.addStringProperty("image", image)
-                    it.addStringProperty("label", pill.label)
-                    it.addStringProperty("state", pill.state.name)
-                    it.addBooleanProperty("atStop", pill.atStop)
-                }
-            }.toTypedArray()
-        )
-    )
-}
-
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */
 internal fun updateVehicle(style: Style, vehicle: Vehicle?, colors: Palette, densityDpi: Int) {
     val features = listOfNotNull(vehicle).map { v ->
@@ -271,5 +248,4 @@ internal fun updateVehicle(style: Style, vehicle: Vehicle?, colors: Palette, den
 }
 
 /** The cancelled pill stands on its thin line 1.15 times the usual size. */
-private const val CANCELLED_PILL_SCALE = 1.15f
 private const val OPAQUE = 0xff000000.toInt()

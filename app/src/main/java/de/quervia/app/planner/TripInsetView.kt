@@ -153,8 +153,12 @@ private fun BoxScope.InsetOnMap(
     val avoid = state.mapRoute.pills.map { it.at } + listOfNotNull(state.destination?.point)
     fun screen(point: MapPoint) = main.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
     // The card's map keeps its points below the title „In Köln“ in its corner, the own position's halo included.
-    val title = rememberTextMeasurer().measure(inset.label, Quervia.type.label.copy(fontWeight = FontWeight.SemiBold))
-    val fixed = FixedView(inset.points, with(density) { title.size.height.toDp().value } + TITLE_EDGE + FIXED_VIEW_PADDING_DP)
+    val measurer = rememberTextMeasurer()
+    val titleStyle = Quervia.type.label.copy(fontWeight = FontWeight.SemiBold)
+    val fixed = remember(inset, density, titleStyle) {
+        val title = measurer.measure(inset.label, titleStyle)
+        FixedView(inset.points, with(density) { title.size.height.toDp().value } + TITLE_EDGE + FIXED_VIEW_PADDING_DP)
+    }
     val frame = remember(rests, size, fixed) {
         frameOf(fixed, view, FIXED_VIEW_PADDING_DP).map(::screen)
     }

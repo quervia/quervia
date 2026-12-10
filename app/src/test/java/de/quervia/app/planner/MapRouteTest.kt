@@ -1,5 +1,6 @@
 package de.quervia.app.planner
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
@@ -7,7 +8,10 @@ import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.guidance.TransitProblem
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
+import de.quervia.app.map.Segment
+import de.quervia.app.map.distanceTo
 import de.quervia.app.map.drawnColor
+import de.quervia.app.map.pillsOnScreen
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -43,6 +47,24 @@ class MapRouteTest {
 
     private fun progress(stage: TransitStage, problem: TransitProblem? = null) =
         TransitProgress(stage, null, start.plusSeconds(2400), problem)
+
+    @Test fun `each pill the map shows stands on its own leg, a short ride on a long one's track gets none`() {
+        // The 16 runs a long way north; the 18 rides only its first stretch, too short for a pill, then the 16 goes on alone.
+        val long = leg("TRAM", "16", (0..10).map { p(50.930 + it * .002, 6.940) }, 0L to 20L)
+        val short = leg("TRAM", "18", listOf(p(50.9302, 6.940), p(50.9304, 6.940)), 20L to 22L)
+        val rail = leg("RAIL", "RE5", listOf(p(50.950, 6.940), p(50.950, 6.960), p(50.950, 6.980)), 25L to 40L)
+        val route = TransitConnection(start, start.plusSeconds(2400), listOf(long, short, rail)).mapRoute(null, null)
+
+        // A flat screen at street level: a ten-thousandth of a degree is about two pixels.
+        fun screen(point: MapPoint) = Offset((point.longitude * 20_000).toFloat(), (-point.latitude * 20_000).toFloat())
+        val shown = pillsOnScreen(route.pills, route.legs, ::screen, least = 24f, clear = 16f)
+        assertEquals(listOf("16", "RE5"), shown.map { it.label })
+        for (pill in shown) {
+            val own = listOf(long, rail).single { it.lineLabel == pill.label }.points.map(::screen).zipWithNext(::Segment)
+            val off = own.minOf { it.distanceTo(screen(pill.at)) }
+            assertTrue("${pill.label} $off px from its own leg", off < .5f)
+        }
+    }
 
     @Test fun `in planning every ride is ahead in its colour and walks are dotted`() {
         val route = connection.mapRoute(null, null)

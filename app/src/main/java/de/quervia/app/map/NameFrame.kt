@@ -15,9 +15,13 @@ import kotlin.math.tan
 
 /**
  * A stop's name the map frames with the route: its stop [at] on the map, the name [size] pixels large and [offset] from its ring;
- * on the side [last], the one facing a card on the map, only where no zoom fits it on another.
+ * on the side [last], the one facing a card on the map, only where another side would cost more than [PREFERENCE_ZOOMS] of zoom;
+ * [pill], relative to the ring, the line to board hanging there, which the name keeps clear of.
  */
-internal data class FramedName(val at: MapPoint, val size: Size, val offset: Float, val last: LabelSide? = null)
+internal data class FramedName(val at: MapPoint, val size: Size, val offset: Float, val last: LabelSide? = null, val pill: Rect? = null)
+
+/** The route's lines near a framed name: the [walks], which never run through it, and the [rides], which it keeps off where it can. */
+internal class FrameCourse(val walks: List<List<MapPoint>> = emptyList(), val rides: List<List<MapPoint>> = emptyList())
 
 /**
  * A camera worked out without the map: [target] in the middle of the free map, at [zoom], and the [sides] the framed names fit
@@ -30,12 +34,12 @@ internal data class NameCamera(val target: MapPoint, val zoom: Double, val sides
 
 /**
  * What a map frames: [points] each [pointEdge] pixels clear of the free map's edges, and [names] whole on a side of their rings,
- * [nameEdge] clear of them, apart from each other, and none crossed by one of the [walks]. The map turns to [bearing].
+ * [nameEdge] clear of them, apart from each other and off the lines of the [course]. The map turns to [bearing].
  */
 internal class NameFrame(
     val points: List<MapPoint>,
     val names: List<FramedName>,
-    val walks: List<List<MapPoint>> = emptyList(),
+    val course: FrameCourse = FrameCourse(),
     val bearing: Double = 0.0,
     val pointEdge: Float,
     val nameEdge: Float
@@ -50,16 +54,29 @@ internal fun frameName(frame: NameFrame, free: Size, density: Float, maxZoom: Do
     if (frame.points.isEmpty() || free.width <= 0f || free.height <= 0f) return null
     val world = WorldScreen(frame.bearing, density, frame.points.first())
     val zooms = generateSequence(maxZoom) { it - ZOOM_STEP }.takeWhile { it >= minZoom - ZOOM_STEP / 2 }
-    // First every zoom with each name off its side facing a card, only then on it.
-    val passes = if (frame.names.any { it.last != null }) listOf(true, false) else listOf(false)
-    val named = frame.names.takeIf { it.isNotEmpty() }?.let {
-        passes.firstNotNullOfOrNull { withoutLast ->
-            zooms.firstNotNullOfOrNull { zoom -> fitWithNames(frame, world, free, zoom, withoutLast) }
-        }
-    }
+    val named = if (frame.names.isEmpty()) null else withNames(frame, world, free, zooms)
     return named ?: zooms.map { it to spread(frame, world, it) }.firstOrNull { (_, spread) -> spread.fits(free) }?.let { (zoom, spread) ->
         world.camera(spread.center / 2.0.pow(zoom).toFloat(), zoom, emptyList())
     }
+}
+
+/**
+ * The closest of the [zooms] that holds the points and the names: each name off its side facing a card and off the rides is
+ * worth up to [PREFERENCE_ZOOMS] of zoom; past that the closest fit that gives up a preference stands.
+ */
+private fun withNames(frame: NameFrame, world: WorldScreen, free: Size, zooms: Sequence<Double>): NameCamera? {
+    var loose: Pair<Double, NameCamera>? = null
+    return zooms.firstNotNullOfOrNull { zoom ->
+        val earlier = loose
+        if (earlier != null && zoom < earlier.first - PREFERENCE_ZOOMS) {
+            earlier.second
+        } else {
+            fitWithNames(frame, world, free, zoom, strict = true) ?: run {
+                if (earlier == null) loose = fitWithNames(frame, world, free, zoom, strict = false)?.let { zoom to it }
+                null
+            }
+        }
+    } ?: loose?.second
 }
 
 /** The points of [frame] at [zoom], each with its room. */
@@ -69,21 +86,23 @@ private fun spread(frame: NameFrame, world: WorldScreen, zoom: Double): Bounds {
 }
 
 /**
- * The camera at [zoom] that holds the points and each name on the first of its sides where it fits clear of the walks and of the
- * names before it, [withoutLast] not on its [FramedName.last]; null if one fits nowhere.
+ * The camera at [zoom] that holds the points and each name on the first of its sides where it fits clear of the walks, of its line
+ * to board and of the names before it, [strict]ly also not on its [FramedName.last] nor across a ride; null if one fits nowhere.
  */
-private fun fitWithNames(frame: NameFrame, world: WorldScreen, free: Size, zoom: Double, withoutLast: Boolean): NameCamera? {
+private fun fitWithNames(frame: NameFrame, world: WorldScreen, free: Size, zoom: Double, strict: Boolean): NameCamera? {
     val scale = 2.0.pow(zoom).toFloat()
     var all = spread(frame, world, zoom)
     val middle = all.center
-    val crossing = frame.walks.flatMap { walk -> walk.map { world.at(it) * scale }.zipWithNext(::Segment) }
+    fun List<List<MapPoint>>.segments() = flatMap { line -> line.map { world.at(it) * scale }.zipWithNext(::Segment) }
+    val walks = frame.course.walks.segments()
+    val rides = if (strict) frame.course.rides.segments() else emptyList()
     val boxes = mutableListOf<Rect>()
     val sides = frame.names.map { name ->
-        val ring = world.at(name.at) * scale
-        sideOrder(leansWest = ring.x > middle.x, name.last).filter { !withoutLast || it != name.last }.firstOrNull { side ->
-            val box = PlacedName(ring, name.size, name.offset).box(side)
+        val placed = PlacedName(world.at(name.at) * scale, name.size, name.offset, name.pill)
+        sideOrder(leansWest = placed.at.x > middle.x, name.last).filter { !strict || it != name.last }.firstOrNull { side ->
+            val box = placed.box(side)
             val grown = all.with(box, frame.nameEdge)
-            val clear = crossing.none { it.crosses(box) } && boxes.none { it.overlaps(box) }
+            val clear = (walks + rides).none { it.crosses(box) } && placed.clearOfPill(side) && boxes.none { it.overlaps(box) }
             (clear && grown.fits(free)).also { fits ->
                 if (fits) {
                     all = grown
@@ -160,6 +179,9 @@ private const val HALF_CIRCLE = 180.0
 
 /** How finely the zoom steps down until the frame fits. */
 private const val ZOOM_STEP = .1
+
+/** How much zoom keeping a name off the side facing a card and off the rides is worth. */
+private const val PREFERENCE_ZOOMS = 1.0
 
 /** Below this the next stop's name is given up rather than the map zoomed out to a whole country. */
 private const val NAME_FRAME_MIN_ZOOM = 5.0

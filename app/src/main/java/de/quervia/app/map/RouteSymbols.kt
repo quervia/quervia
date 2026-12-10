@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.DisplayMetrics
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
@@ -60,13 +61,9 @@ internal data class PillInk(val halo: Int, val typeface: Typeface?)
  */
 internal fun pillMark(densityDpi: Int, label: String, look: PillLook, ink: PillInk, scale: Float = 1f): Bitmap {
     val dp = scaleOf(densityDpi) * scale
-    val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = ink.typeface
-        textSize = PILL_TEXT_DP * dp
-        textAlign = Paint.Align.CENTER
-    }
+    val text = pillText(ink.typeface, dp)
     val ring = PILL_HALO_DP * dp
-    val width = maxOf(PILL_MIN_WIDTH_DP * dp, text.measureText(label) + 2 * PILL_PADDING_DP * dp)
+    val width = pillWidth(label, text, dp)
     val bitmap = createBitmap((width + 2 * ring).toInt(), (PILL_HEIGHT_DP * dp + 2 * ring).toInt(), Bitmap.Config.ARGB_8888)
         .apply { density = densityDpi }
     val canvas = Canvas(bitmap)
@@ -77,6 +74,22 @@ internal fun pillMark(densityDpi: Int, label: String, look: PillLook, ink: PillI
     look.strike?.let { canvas.drawStrike(box, it.toArgb(), dp) }
     return bitmap
 }
+
+/** The size [pillMark] gives [label]'s pill at [densityDpi], its ring included, in pixels. */
+internal fun pillSize(densityDpi: Int, label: String, typeface: Typeface?, scale: Float = 1f): Size {
+    val dp = scaleOf(densityDpi) * scale
+    val ring = PILL_HALO_DP * dp
+    return Size(pillWidth(label, pillText(typeface, dp), dp) + 2 * ring, PILL_HEIGHT_DP * dp + 2 * ring)
+}
+
+private fun pillText(typeface: Typeface?, dp: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    this.typeface = typeface
+    textSize = PILL_TEXT_DP * dp
+    textAlign = Paint.Align.CENTER
+}
+
+private fun pillWidth(label: String, text: Paint, dp: Float) =
+    maxOf(PILL_MIN_WIDTH_DP * dp, text.measureText(label) + 2 * PILL_PADDING_DP * dp)
 
 private fun Canvas.drawPillShape(box: RectF, ring: Float, look: PillLook, halo: Int, dp: Float) {
     val radius = box.height() / 2

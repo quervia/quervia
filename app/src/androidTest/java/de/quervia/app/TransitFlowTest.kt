@@ -1080,8 +1080,8 @@ class TransitFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("rideRail", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
             val rails = compose.onAllNodesWithTag("rideRail", useUnmergedTree = true)
             // The band scrolls between the trip's head and "Begleiten"; each rail is captured where it is in view.
-            assertTrue("Schiene RB 26", sameColour(middlePixel(rails[0].performScrollTo()), 0xffc82e.opaque()))
-            assertTrue("Schiene 18", sameColour(middlePixel(rails[1].performScrollTo()), 0xd4007a.opaque()))
+            assertTrue("Schiene RB 26", railDrawnIn(rails[0].performScrollTo(), 0xffc82e.opaque()))
+            assertTrue("Schiene 18", railDrawnIn(rails[1].performScrollTo(), 0xd4007a.opaque()))
             assertMapShows(scenario, listOf(ridePoints[1], tramPoints.last()))
             val map = compose.loadedMap(scenario)
             val drawn = AtomicReference<Set<Pair<String, String>>>()
@@ -1158,6 +1158,16 @@ class TransitFlowTest {
             waitUntil(10_000) { drawn() == (rings to transfers) }
         } catch (_: ComposeTimeoutException) { }
         assertEquals("Karte zeigt $seen", rings to transfers, drawn())
+    }
+
+    /**
+     * Whether the rail of [node] is drawn in [colour] down its middle. Scrolled into view, a long rail may run under the end of the
+     * course, which covers the part below its last whole row; so it counts where at least a third of its height shows the colour.
+     */
+    private fun railDrawnIn(node: SemanticsNodeInteraction, colour: Int): Boolean {
+        val image = node.captureToImage().asAndroidBitmap()
+        val drawn = (0 until image.height).count { sameColour(image.getPixel(image.width / 2, it), colour) }
+        return drawn * 3 >= image.height
     }
 
     private fun middlePixel(node: SemanticsNodeInteraction): Int {

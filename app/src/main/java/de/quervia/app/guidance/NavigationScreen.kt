@@ -216,8 +216,8 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         return
     }
     // Where not even the first row fits, e.g. at twice the font size, the head scrolls with the rows above the message. Where
-    // the message stands cut short however settled, it is measured before the head, which keeps at least about one row and
-    // scrolls within that: the head never vanishes, and the message, the band, arrival and "Beenden" stay.
+    // the message stands cut short however settled, it is measured before the head, which keeps at least its first line of
+    // words and scrolls within that: the head never vanishes, and the message, the band, arrival and "Beenden" stay.
     val headAfterMessage = fit.tight && fit.messageShown
     GuidanceStack(
         head = {
@@ -229,7 +229,7 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
                 !fit.tight -> StepHead(guidance, larger)
             }
         },
-        headLeast = if (headAfterMessage) with(density) { GUIDANCE_ROWS_LEAST.roundToPx() } else null,
+        headLeast = if (headAfterMessage) maxOf(with(density) { GUIDANCE_ROWS_LEAST.roundToPx() }, layout.headLead) else null,
         // Between head and message the rows scroll, e.g. with the stops in the vehicle; the course opens in the same place.
         rows = {
             if (layout.timelineOpen) {

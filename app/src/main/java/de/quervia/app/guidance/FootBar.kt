@@ -54,8 +54,9 @@ internal fun FootBar(guidance: GuidanceScreen) {
             if (!layout.timelineOpen) HorizontalDivider(color = colors.line)
             // The decision on an offer stands at the thumb, above the band.
             val message = guidance.guide.message
-            // Across, where the column has to give way for an open offer, the band turns compact and last goes until it is decided.
-            val giveWay = if (guidance.wide && message is GuidanceMessage.Offer) layout.giveWay else OfferGiveWay.NONE
+            // Across, where the column has to give way for a message, the band turns compact; above font scale 1.3 it last goes
+            // while the message stands, which is whole and never scrolls. The head's struck pill still shows a ride gone.
+            val giveWay = if (guidance.wide && message != null && !layout.timelineOpen) layout.giveWay else OfferGiveWay.NONE
             when (message) {
                 is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
                 is GuidanceMessage.Stranded -> StrandedButtons(guidance)
@@ -104,16 +105,17 @@ private fun FootRow(guidance: GuidanceScreen) {
     val measurer = rememberTextMeasurer()
     val note = Quervia.type.note
     val time = Quervia.type.time.copy(fontWeight = FontWeight.Bold)
+    val open = Quervia.type.bodySmall
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Where the time at its smallest size would not stand whole beside the controls, they give up their padding: the time
-        // never breaks and the words stay.
+        // Where the time at its smallest size, or "Ankunft offen", would not stand whole beside the controls, they give up their
+        // padding: the time never breaks and the words stay.
         val controls = with(density) {
             listOf(foot.finish, SOUND, STEPS).sumOf { word ->
                 val wordWidth = measurer.measure(word, note, density = density.upToLargeFont()).size.width
                 maxOf(CONTROL_WIDTH.roundToPx(), wordWidth + 2 * CONTROL_PADDING.roundToPx())
             } + ROW_PADDING.roundToPx()
         }
-        val timeWidth = foot.arrivalText?.let { measurer.measure(it, time).size.width } ?: 0
+        val timeWidth = (foot.arrivalText?.let { measurer.measure(it, time) } ?: measurer.measure(OPEN_ARRIVAL, open)).size.width
         val compact = constraints.maxWidth - controls < timeWidth
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar),

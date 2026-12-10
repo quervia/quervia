@@ -148,13 +148,18 @@ internal const val DELAY_ROW_SECONDS = 180L
 
 /**
  * A row below the head of the guidance: on the surface, or on [background], over the full width, parted from the next by a
- * hairline, for what comes then and for notes and warnings.
+ * hairline, for what comes then and for notes and warnings; [compact] closer above and below.
  */
 @Composable
-internal fun GuidanceRow(modifier: Modifier = Modifier, background: Color? = null, content: @Composable RowScope.() -> Unit) {
+internal fun GuidanceRow(
+    modifier: Modifier = Modifier,
+    background: Color? = null,
+    compact: Boolean = false,
+    content: @Composable RowScope.() -> Unit
+) {
     GuidanceBlock(modifier, background) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             content = content

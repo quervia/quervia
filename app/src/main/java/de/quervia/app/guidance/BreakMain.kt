@@ -21,13 +21,11 @@ import kotlin.math.roundToInt
 /** A break: the warning sign ([sign]), the only one in the app, the ride's pill as cancelled or lost, and the two words. */
 @Composable
 internal fun BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, sign: Boolean) {
-    if (sign) {
-        Icon(Glyphs.Alert, contentDescription = WARNING, tint = Quervia.colors.alarmOnBanner, modifier = Modifier.size(32.dp))
-    } else {
-        // Without the sign TalkBack still says it first.
-        Box(Modifier.semantics { contentDescription = WARNING })
+    if (sign) Icon(Glyphs.Alert, contentDescription = WARNING, tint = Quervia.colors.alarmOnBanner, modifier = Modifier.size(32.dp))
+    // Without the sign TalkBack still says it first, from around the pill: an empty part of its own would take the row's spacing.
+    Box(if (sign) Modifier else Modifier.semantics { contentDescription = WARNING }) {
+        RidePill(head.ride, if (head.cancelled) LineState.CANCELLED else LineState.LOST, Modifier.grown(BREAK_PILL), PillGround.BANNER)
     }
-    RidePill(head.ride, if (head.cancelled) LineState.CANCELLED else LineState.LOST, Modifier.grown(BREAK_PILL), PillGround.BANNER)
     FittingText(head.words, large, Modifier.testTag("maneuverDistance"))
 }
 

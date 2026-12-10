@@ -31,6 +31,7 @@ import de.quervia.app.transit.bandPieceOfLegs
 import de.quervia.app.transit.bandSpot
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 
 /**
@@ -164,15 +165,21 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken },
                 oneLine = true
             )
-            (if (short) foot.remainingShort else foot.remaining)?.let {
-                Text(
-                    it,
-                    style = Quervia.type.bodySmall,
-                    color = colors.muted,
-                    modifier = Modifier.testTag("navigationRemaining")
-                )
-            }
+            (if (short) foot.remainingShort else foot.remaining)?.let { FootPhrase(it) }
         }
+    }
+}
+
+/** A single word ("angekommen") takes a smaller size where the room beside the controls is narrow, rather than break inside. */
+@Composable
+private fun FootPhrase(phrase: String) {
+    val type = Quervia.type
+    val muted = Quervia.colors.muted
+    val tagged = Modifier.testTag("navigationRemaining")
+    if (' ' in phrase) {
+        JoinedText(phrase, tagged, style = type.bodySmall, color = muted)
+    } else {
+        FittingText(phrase, listOf(type.bodySmall, type.note, type.label).map { it.copy(color = muted) }, tagged)
     }
 }
 

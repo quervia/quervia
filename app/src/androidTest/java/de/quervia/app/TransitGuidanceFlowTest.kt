@@ -584,6 +584,9 @@ class TransitGuidanceFlowTest {
     /** Across, the guidance stands as a column beside the map. */
     private fun across() = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().isNotEmpty()
 
+    /** Across from 1.3 times the font size the departure row gives way to a message, the band and the foot, which always stay. */
+    private fun departureMayGiveWay() = across() && compose.onRoot().fetchSemanticsNode().layoutInfo.density.fontScale >= 1.3f
+
     /** Across, the rows between head and foot scroll in the column: the node is scrolled into view there; upright nothing scrolls. */
     private fun SemanticsNodeInteraction.inColumn(): SemanticsNodeInteraction {
         if (!across()) return this
@@ -601,7 +604,7 @@ class TransitGuidanceFlowTest {
     private fun rowsArea(): Pair<Float, Float> {
         val head = compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().firstOrNull()
         var parent = head?.parent
-        while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+        while (parent != null && parent.config.getOrNull(SemanticsProperties.TestTag) != "guidanceRows") parent = parent.parent
         val from = if (head == null) {
             compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot.top
         } else if (parent != null) {
@@ -626,9 +629,20 @@ class TransitGuidanceFlowTest {
         val node = compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes()[index]
         val top = node.positionInRoot.y
         val bottom = top + node.size.height
-        // What the message below the rows says shows in the message, not in the rows above it.
-        val (from, to) = messageArea(node) ?: rowsArea()
+        // What the message below the rows says shows in the message, not in the rows above it; the buttons of an offer or of
+        // a break without a connection stand in the foot, above the band.
+        val (from, to) = messageArea(node) ?: footArea(node) ?: rowsArea()
         return "$tag[$index] $top..$bottom, zu sehen $from..$to".takeIf { top < from - 1 || bottom > to + 1 }
+    }
+
+    private fun SemanticsNode.scrolls() = (config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f) > 0f
+
+    /** Where [node] lies in the foot: the foot, which always stands whole at the bottom. */
+    private fun footArea(node: SemanticsNode): Pair<Float, Float>? {
+        var parent = node.parent
+        while (parent != null && parent.config.getOrNull(SemanticsProperties.TestTag) != "guidanceFoot") parent = parent.parent
+        val foot = parent?.boundsInRoot ?: return null
+        return foot.top to foot.bottom
     }
 
     /** Across, where [node] lies in the message below the rows: the part of the screen the message shows, down to the foot. */
@@ -657,9 +671,10 @@ class TransitGuidanceFlowTest {
     private fun assertWholeOnScreen(tag: String) {
         val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
         val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+        // A head that scrolls by nothing stands whole, though in a scroll container.
         val bar = compose.onNodeWithTag("maneuver").fetchSemanticsNode().let { head ->
             var parent = head.parent
-            while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+            while (parent != null && !parent.scrolls()) parent = parent.parent
             parent
         }
         val top = node.positionInRoot.y
@@ -1041,7 +1056,7 @@ class TransitGuidanceFlowTest {
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("fällt aus")
             // Across at a large font the departure row gives way to the message, the band and the foot, which always stay.
-            if (!across() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
+            if (!departureMayGiveWay() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
                 val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
                 departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
                 val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
@@ -1678,7 +1693,9 @@ class TransitGuidanceFlowTest {
             assertEquals(palette.text, delayColor)
             // In view with its button, also across in the short column.
             assertWholeInView("replanDelay")
-            compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("·\u00A05\u00A0Min. später")
+            if (!departureMayGiveWay() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("·\u00A05\u00A0Min. später")
+            }
             // The phrase below the time of arrival says it in the same words.
             compose.onNodeWithTag("navigationRemaining").assertTextContains("5\u00A0Min. später", substring = true)
             compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")
@@ -1760,6 +1777,45 @@ class TransitGuidanceFlowTest {
         } finally {
             cancelled = emptySet()
             delays = emptyMap()
+        }
+    }
+
+    /**
+     * Across at twice the font size, where head and offer together are higher than the column: the head keeps at least its first
+     * line in view, the offer its departure and both buttons, and the band stands above the foot.
+     */
+    @Test fun acrossAtTwiceTheFontSizeABreakKeepsTheHeadTheDepartureAndTheButtons() {
+        try {
+            atFontScales("2.0") { scale -> listOf(Break.CANCELLED, Break.LOST).forEach { headStaysAcross(scale, it) } }
+        } finally {
+            cancelled = emptySet()
+            delays = emptyMap()
+        }
+    }
+
+    private fun headStaysAcross(scale: String, kind: Break) {
+        now = at(7, 58)
+        asked.clear()
+        searches.clear()
+        cancelled = if (kind == Break.CANCELLED) setOf("nv:t1") else emptySet()
+        delays = emptyMap()
+        replacement = later()
+        guided { scenario ->
+            compose.turnTo(scenario, across = true)
+            bringAbout(kind)
+            val what = "$scale, $kind"
+            val head = compose.onNodeWithTag("maneuverText").fetchSemanticsNode()
+            val firstLine = mutableListOf<TextLayoutResult>().also {
+                head.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+            }.single().getLineBottom(0)
+            val shown = head.boundsInRoot
+            assertTrue(
+                "$what: Kopf nicht mit seiner ersten Zeile zu sehen: ${shown.height} von $firstLine px (${columnSizes()})",
+                shown.top <= head.positionInRoot.y + 1 && shown.height >= firstLine - 1
+            )
+            compose.onNodeWithTag("offerDeparture").assertIsDisplayed()
+            cutShort("offerCountdown")?.let { fail("$what: Abfahrt gekürzt: $it") }
+            listOf("takeOffer", "otherOffers", "guidanceBand").forEach { compose.onNodeWithTag(it).assertIsDisplayed() }
         }
     }
 
@@ -1888,15 +1944,22 @@ class TransitGuidanceFlowTest {
 
     private fun assertStepsTopFixedAndWholeRow(scenario: ActivityScenario<MainActivity>, what: String) {
         fun course() = compose.onNodeWithTag("timeline").fetchSemanticsNode().boundsInRoot
+        fun marker() = compose.onAllNodesWithTag("hereMarker", useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()
+
+        // Whole where it fits; where the course shows less than the marker is high (across at twice the font size, below the
+        // sheet's fixed top and above the foot), the marker stands at the course's top.
         fun markerInCourse(): Boolean {
-            val nodes = compose.onAllNodesWithTag("hereMarker", useUnmergedTree = true).fetchSemanticsNodes()
-            val marker = nodes.firstOrNull() ?: return false
+            val marker = marker() ?: return false
             val top = marker.positionInRoot.y
-            return top >= course().top - 1 && top + marker.size.height <= course().bottom + 1
+            val bottom = top + minOf(marker.size.height.toFloat(), course().height)
+            return top >= course().top - 1 && bottom <= course().bottom + 1
         }
         runCatching { compose.waitUntil(3_000) { markerInCourse() } }
         compose.waitForIdle()
-        assertTrue("$what: „Du bist hier“ nicht ganz im Verlauf ${course()}", markerInCourse())
+        assertTrue(
+            "$what: „Du bist hier“ nicht ganz im Verlauf ${course()}: ${marker()?.let { "${it.positionInRoot.y}+${it.size.height}" }}",
+            markerInCourse()
+        )
         val statusBar = statusBarHeight(scenario)
         val sheet = compose.onNodeWithTag("timelineSheet").fetchSemanticsNode()
         assertTrue(

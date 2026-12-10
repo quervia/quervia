@@ -834,8 +834,16 @@ private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFirstStepsOnly
             top >= panel.top - 1 && bottom <= panel.bottom + 1
         )
     }
-    // Shown, then with the label and at least the first step; else nothing of it at all.
-    if (texts.isNotEmpty()) {
+    // Shown, then with the label and at least the first step; else nothing of it at all, and then only where the label and the
+    // first step, as measured, would not have stood whole above the panel's end.
+    if (texts.isEmpty()) {
+        val steps = onNodeWithTag("firstSteps", useUnmergedTree = true).fetchSemanticsNode()
+        val (label, first) = steps.children.take(2).map { it.size.height }
+        assertTrue(
+            "„Zuerst, ab Start“ fehlt, obwohl Platz ist: ab ${steps.positionInRoot.y}, $label + $first px, Feld $panel",
+            steps.positionInRoot.y + label + first > panel.bottom + 1
+        )
+    } else {
         onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Zuerst, ab Start")).assertIsDisplayed()
         onNode(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("Start", substring = false)).assertIsDisplayed()
         val second = onAllNodes(hasAnyAncestor(hasTestTag("firstSteps")) and hasText("500 m")).fetchSemanticsNodes()

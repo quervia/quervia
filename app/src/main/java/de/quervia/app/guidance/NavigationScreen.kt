@@ -18,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -206,16 +207,29 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val larger = layout.largerHead
     val compact = layout.compactMessage
     val dropped = layout.offerDropped
-    SideEffect { layout.settle(key, fit) }
+    val offerKey = (message as? GuidanceMessage.Offer)?.offer?.key
+    val keepToHead = guidance.guide.head is GuidanceTop.Break
+    SideEffect { layout.settle(key, fit, offerKey, keepToHead) }
     val inset = guidance.startInset()
     if (fit.pinned) {
         CourseOverColumn(guidance, inset)
         return
     }
-    // Where not even the first row fits, e.g. at twice the font size, or the message stands cut short however settled, the head
-    // scrolls with the rows above the message; the message, the band, arrival and "Beenden" always stay.
+    // Where not even the first row fits, e.g. at twice the font size, the head scrolls with the rows above the message. Where
+    // the message stands cut short however settled, it is measured before the head, which keeps at least about one row and
+    // scrolls within that: the head never vanishes, and the message, the band, arrival and "Beenden" stay.
+    val headAfterMessage = fit.tight && fit.messageShown
     GuidanceStack(
-        head = { if (!fit.tight) StepHead(guidance, larger) },
+        head = {
+            when {
+                headAfterMessage -> {
+                    val scroll = rememberScrollState()
+                    Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) { StepHead(guidance, larger) }
+                }
+                !fit.tight -> StepHead(guidance, larger)
+            }
+        },
+        headLeast = if (headAfterMessage) with(density) { GUIDANCE_ROWS_LEAST.roundToPx() } else null,
         // Between head and message the rows scroll, e.g. with the stops in the vehicle; the course opens in the same place.
         rows = {
             if (layout.timelineOpen) {
@@ -225,7 +239,7 @@ private fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
                 Column(
                     Modifier.fillMaxWidth().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).testTag("guidanceRows")
                 ) {
-                    if (fit.tight) StepHead(guidance, larger)
+                    if (fit.tight && !headAfterMessage) StepHead(guidance, larger)
                     if (!fit.rowsGiveWay) ColumnRows(guidance, fit, Modifier.padding(start = inset))
                 }
             }
@@ -328,11 +342,13 @@ private fun CenterOnRider(guidance: GuidanceScreen, modifier: Modifier) {
 /**
  * The column of the guidance across: [head] at the top, [foot] at the bottom at its whole height, [message] at its whole height
  * above the foot's room, and [rows] in what is left between head and message, the message standing right below them. The foot
- * is measured first, then head and message, so nothing above ever pushes the foot off the screen or squeezes it.
+ * is measured first, then head and message, so nothing above ever pushes the foot off the screen or squeezes it. With
+ * [headLeast] the message is measured before the head, leaving the head at least that much.
  */
 @Composable
 private fun GuidanceStack(
     head: @Composable () -> Unit,
+    headLeast: Int?,
     rows: @Composable () -> Unit,
     message: @Composable () -> Unit,
     foot: @Composable () -> Unit
@@ -346,10 +362,19 @@ private fun GuidanceStack(
         fun upTo(height: Int) = Constraints(minWidth = width, maxWidth = width, minHeight = 0, maxHeight = height.coerceAtLeast(0))
         val bottom = parts[3].map { it.measure(upTo(total)) }
         var used = bottom.sumOf { it.height }
-        val top = parts[0].map { it.measure(upTo(total - used)) }
-        used += top.sumOf { it.height }
-        val fixed = parts[2].map { it.measure(upTo(total - used)) }
-        used += fixed.sumOf { it.height }
+        val top: List<Placeable>
+        val fixed: List<Placeable>
+        if (headLeast == null) {
+            top = parts[0].map { it.measure(upTo(total - used)) }
+            used += top.sumOf { it.height }
+            fixed = parts[2].map { it.measure(upTo(total - used)) }
+            used += fixed.sumOf { it.height }
+        } else {
+            fixed = parts[2].map { it.measure(upTo(total - used - headLeast)) }
+            used += fixed.sumOf { it.height }
+            top = parts[0].map { it.measure(upTo(total - used)) }
+            used += top.sumOf { it.height }
+        }
         val between = parts[1].map { it.measure(upTo(total - used)) }
         layout(width, total) {
             var y = 0

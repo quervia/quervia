@@ -3,6 +3,7 @@ package de.quervia.app.guidance
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.clock
+import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.roundToLong
@@ -78,7 +79,7 @@ internal fun offeredFoot(offered: OfferedArrival, arrived: Boolean): GuidanceFoo
     val phrase = "mit ${offered.name}"
     return GuidanceFoot(
         arrival = offered.connection.arrival.atZone(PlanningZone),
-        remaining = listOfNotNull(phrase, offered.instead?.let { "statt ${clock(it)}" }).joinToString(DOT),
+        remaining = listOfNotNull(phrase, offered.instead?.let { "statt ${clock(it)}" }).joinToString(SEP),
         // Shortened it keeps what the change costs; the line stands in the button and the offer already.
         remainingShort = offered.instead?.let { "statt ${clock(it)}" } ?: phrase,
         replan = !arrived,
@@ -126,12 +127,12 @@ private fun replanMessage(navigation: Navigation): GuidanceMessage.Replan {
 
 internal fun choice(option: TransitConnection, followed: Instant?): ReplanChoice {
     val later = followed?.let { Duration.between(it, option.arrival).seconds }
-    val compared = later?.let { "$DOT${compareText(it)}" }.orEmpty()
+    val compared = later?.let { "$SEP${compareText(it)}" }.orEmpty()
     val ride = option.firstRideText() ?: "Zu Fuß"
     return ReplanChoice(
         option,
         ride,
-        "an ${clock(option.arrival)}$compared${if (option.transfers > 0) "$DOT${option.transfers}× umsteigen" else ""}",
+        "an ${clock(option.arrival)}$compared${if (option.transfers > 0) "$SEP${option.transfers}× umsteigen" else ""}",
         "Übernehmen: $ride, Ankunft ${clock(option.arrival)}"
     )
 }

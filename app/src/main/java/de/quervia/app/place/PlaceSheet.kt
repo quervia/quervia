@@ -31,6 +31,7 @@ import de.quervia.app.transit.kind
 import de.quervia.app.transit.planned
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 import de.quervia.app.ui.moreBelow
@@ -213,7 +214,7 @@ private fun PlaceTitle(place: Place, here: MapPoint?) {
     if (kind != null || distance != null) {
         Row(Modifier.padding(top = 2.dp)) {
             kind?.let {
-                Text(
+                JoinedText(
                     it,
                     style = Quervia.type.note,
                     color = colors.muted,

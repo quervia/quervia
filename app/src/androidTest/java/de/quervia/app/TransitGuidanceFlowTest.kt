@@ -55,6 +55,7 @@ import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.modeColor
 import de.quervia.app.ui.Palette
+import de.quervia.app.ui.SEP
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
@@ -264,11 +265,20 @@ class TransitGuidanceFlowTest {
             // Below the head the ride walked to as a deadline: its number, the countdown, how much later it leaves, whether the way
             // there is enough, and the live departure against the timetable with stop and platform. At the walk's planned pace
             // (111 m in 5 min) the last 100 m take 4.5 min, which leaves 1.5 of the 6 min: less than the 3 min of a sure transfer.
-            compose.onNodeWithTag("thenManeuver").assertTextContains("in\u00A06\u00A0Min.")
+            compose.onNodeWithTag("thenManeuver").assertTextContains("in\u00A06\u00A0Min. ·\u00A01\u00A0Min. später")
             compose.onNodeWithTag("thenManeuver").assertTextContains("knapp")
-            compose.onNodeWithTag("thenManeuver").assertTextContains("08:04 statt 08:03 ab Zollstockgürtel, Gleis\u00A01")
+            // The detail line, joined with the direction only where that fits on its line (then it is part of the same text).
+            val detail = "08:04 statt 08:03 ab Zollstockgürtel, Gleis\u00A01"
+            val texts = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].map { it.text }
+            assertTrue(
+                "Abfahrtszeile fehlt: $texts",
+                texts.any { it == detail || it == "$detail${SEP}Richtung Merkenich" }
+            )
             lineNumberIn("thenManeuver", "12").assertIsDisplayed()
-            compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("·\u00A01\u00A0Min. später")
+            compose.onNodeWithTag(
+                "departureCountdown",
+                useUnmergedTree = true
+            ).assertTextEquals("in\u00A06\u00A0Min. ·\u00A01\u00A0Min. später")
 
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
@@ -736,10 +746,10 @@ class TransitGuidanceFlowTest {
     /** Across, the departure strip stands whole above the foot, its delay included: the band in the foot gives way for it. */
     private fun assertTheDelayStandsAboveTheFoot() {
         compose.waitForIdle()
-        val later = compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val later = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).getUnclippedBoundsInRoot()
         val foot = compose.onNodeWithTag("guidanceFoot").getUnclippedBoundsInRoot()
         assertTrue("„später“ $later, Fuß $foot", later.bottom <= foot.top)
-        cutShort("departurePunctuality")?.let { fail("Verspätung gekürzt: $it") }
+        cutShort("departureCountdown")?.let { fail("Verspätung gekürzt: $it") }
     }
 
     /** At twice the font size the open course leaves the current step in view, and the time of arrival stays on one line. */
@@ -785,6 +795,65 @@ class TransitGuidanceFlowTest {
         } finally {
             setFontScale(fontScale, ::shell)
         }
+    }
+
+    /**
+     * At a larger font the rows of facts wrap: in the vehicle, at „Gleich aussteigen“ and in the open steps no line begins or
+     * ends with „·“; the dot goes where the line wraps.
+     */
+    @Test fun atALargerFontNoLineBeginsOrEndsWithTheDot() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        setFontScale("1.3", ::shell)
+        try {
+            val scenario = startGuidance()
+            val wrapped = mutableSetOf<String>()
+            try {
+                compose.waitUntil(5_000) { asked.isNotEmpty() }
+                fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+                waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+                assertNoDotAtBreakIn(scenario, wrapped)
+
+                now = at(8, 5)
+                fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+                waitForText("maneuverDistance", "Noch 3 Halte")
+                assertNoDotAtBreakIn(scenario, wrapped)
+                compose.onNodeWithTag("showTimeline").inColumn().performClick()
+                compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
+                assertNoDotAtBreakIn(scenario, wrapped)
+                compose.onNodeWithTag("closeTimeline").performClick()
+
+                now = at(8, 17)
+                fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+                waitForText("maneuverDistance", "Gleich aussteigen")
+                compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
+                assertNoDotAtBreakIn(scenario, wrapped)
+                // Without a wrapped row of facts the checks above would hold for any joining.
+                assertTrue("kein Text mit „·“ bricht um", wrapped.isNotEmpty())
+            } finally {
+                scenario.close()
+            }
+        } finally {
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    /** No line on screen begins or ends with „·“; texts joined by it that wrap onto more lines are added to [wrapped]. */
+    private fun assertNoDotAtBreakIn(scenario: ActivityScenario<MainActivity>, wrapped: MutableSet<String>) {
+        compose.waitForIdle()
+        lateinit var activity: MainActivity
+        scenario.onActivity { activity = it }
+        assertNoDotAtBreak(activity)
+        compose.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .flatMap { node ->
+                mutableListOf<TextLayoutResult>().also {
+                    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(
+                        it
+                    )
+                }
+            }
+            .filter { layout -> layout.lineCount > 1 && layout.layoutInput.text.text.let { "·" in it || "\n" in it } }
+            .forEach { wrapped += it.layoutInput.text.text }
     }
 
     private fun waitForNotification(title: String) = compose.waitUntil(5_000) {
@@ -1629,7 +1698,10 @@ class TransitGuidanceFlowTest {
             assertEquals(palette.text, delayColor)
             // In view with its button, also across in the short column.
             assertWholeInView("replanDelay")
-            compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertTextEquals("·\u00A05\u00A0Min. später")
+            compose.onNodeWithTag(
+                "departureCountdown",
+                useUnmergedTree = true
+            ).assertTextEquals("in\u00A010\u00A0Min. ·\u00A05\u00A0Min. später")
             // The phrase below the time of arrival says it in the same words.
             compose.onNodeWithTag("navigationRemaining").assertTextContains("5\u00A0Min. später", substring = true)
             compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")

@@ -6,6 +6,7 @@ import de.quervia.app.guidance.EbertplatzTransfer.connection
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.ui.SEP
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,7 +41,7 @@ class OfferTest {
         assertEquals("Erst wie geplant: 12 bis Ebertplatz, 1${NBSP}Min. zu Fuß.", offer.keep)
         // Walked to only after the tram: no time to set off from here.
         assertNull(offer.leaveBy)
-        assertEquals("an 17:58${DOT}9${NBSP}Min. später", offer.cost)
+        assertEquals("an 17:58${SEP}9${NBSP}Min. später", offer.cost)
         assertEquals("Linie 16 nehmen", offer.take)
         assertEquals("mit der 12", offer.chip!!.how)
         assertEquals("ab Ebertplatz", offer.chip!!.stop)
@@ -51,10 +52,10 @@ class OfferTest {
         val walk = connection.legs[0].copy(departure = at(18, 5), arrival = at(18, 15))
         val replacement = TransitConnection(at(18, 5), at(18, 40), listOf(walk, late))
         val offer = offerView(replacement, base, OfferRider(at(17, 20)), emptyList(), keepOld = false)
-        assertEquals("Stattdessen${DOT}nichts fährt früher", offer.label)
+        assertEquals("Stattdessen${SEP}nichts fährt früher", offer.label)
         assertEquals("um 18:20", offer.countdown)
-        assertEquals("Losgehen spätestens 18:10${DOT}10${NBSP}Min. Fußweg", offer.leaveBy)
-        assertEquals("an 18:40${DOT}51${NBSP}Min. später", offer.cost)
+        assertEquals("Losgehen spätestens 18:10${SEP}10${NBSP}Min. Fußweg", offer.leaveBy)
+        assertEquals("an 18:40${SEP}51${NBSP}Min. später", offer.cost)
         assertEquals("RE5 nehmen", offer.take)
         assertEquals("10${NBSP}Min. zu Fuß", offer.chip!!.how)
         assertEquals("Stattdessen RE5 um 18:20 ab Gleis 2.", offerSpoken(replacement, trips, at(17, 20)))
@@ -73,7 +74,7 @@ class OfferTest {
             )
         assertEquals("in${NBSP}10${NBSP}Min.", offer.countdown)
         assertEquals(false, offer.tight)
-        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${DOT}2${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}2${NBSP}Min. Fußweg", offer.where)
         assertTrue(offer.keepOld)
         assertNull(offer.keep)
         assertEquals(
@@ -88,7 +89,7 @@ class OfferTest {
         val replacement = TransitConnection(at(17, 0), at(17, 45), listOf(walk, three))
         // The plan says 2 minutes; the rider's way on foot knows 3 are left, as the strip would have said.
         val offer = offerView(replacement, base, OfferRider(at(17, 0), walkLeft = 180), emptyList(), keepOld = false)
-        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${DOT}3${NBSP}Min. Fußweg", offer.where)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}3${NBSP}Min. Fußweg", offer.where)
         assertEquals("3${NBSP}Min. zu Fuß", offer.chip!!.how)
     }
 

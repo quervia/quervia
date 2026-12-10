@@ -223,11 +223,10 @@ class TransitGuideTest {
         assertNull(guide.update(fix(MapPoint(a.latitude - 0.0036, a.longitude)), at(16, 58)).problem)
         assertNull(guide.update(null, at(17, 1)).problem)
         assertNull(guide.update(LocationOutcome.Fix(a, 120f, false), at(17, 1, 30)).problem)
-        // A fresh fix still 300 m away says it.
-        assertEquals(
-            TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1),
-            guide.update(fix(MapPoint(a.latitude - 0.0027, a.longitude)), at(17, 1, 40)).problem
-        )
+        // A fresh fix still 300 m away says it, and while the fixes fade again the warning stands.
+        val late = TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1)
+        assertEquals(late, guide.update(fix(MapPoint(a.latitude - 0.0027, a.longitude)), at(17, 1, 40)).problem)
+        assertEquals(late, guide.update(null, at(17, 2, 28)).problem)
     }
 
     @Test fun offThePlannedWayToTheStopTheWayStraightThereCounts() {
@@ -244,21 +243,25 @@ class TransitGuideTest {
                 )
             ) + connection.legs.drop(1)
         )
+        val lateWarning = TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1)
+        val shortcutNorth = MapPoint(a.latitude - 0.0020, a.longitude)
+        val byTheStop = MapPoint(a.latitude - 0.0005, a.longitude)
         // Straight north instead, 55 m short of the stop at 17:01: on the planned way that would still be over a kilometre.
         val shortcut = TransitGuide(around)
         shortcut.update(fix(start), at(16, 54))
-        assertNull(shortcut.update(fix(MapPoint(a.latitude - 0.0005, a.longitude)), at(17, 1)).problem)
+        // A first fix off the way may have strayed: the planned way still counts.
+        assertEquals(lateWarning, shortcut.update(fix(shortcutNorth), at(17, 0, 50)).problem)
+        assertNull(shortcut.update(fix(byTheStop), at(17, 1, 5)).problem)
         // The same by bicycle: still at the first turn of the planned way, the rider is already by the stop.
         val byBicycle = TransitGuide(around.copy(legs = listOf(around.legs[0].copy(mode = "BICYCLE")) + around.legs.drop(1)))
         byBicycle.update(fix(start), at(16, 54))
-        assertNull(byBicycle.update(fix(MapPoint(a.latitude - 0.0005, a.longitude)), at(17, 1)).problem)
+        byBicycle.update(fix(shortcutNorth), at(17, 0, 50))
+        assertNull(byBicycle.update(fix(byTheStop), at(17, 1, 5)).problem)
         // 400 m away on the same shortcut at 17:01 is too far even straight.
         val late = TransitGuide(around)
         late.update(fix(start), at(16, 54))
-        assertEquals(
-            TransitProblem("Stadtbahn 12 um 17:03 ist zu Fuß kaum noch zu schaffen.", certain = false, leg = 1),
-            late.update(fix(MapPoint(a.latitude - 0.0036, a.longitude)), at(17, 1)).problem
-        )
+        late.update(fix(MapPoint(a.latitude - 0.0040, a.longitude)), at(17, 0, 45))
+        assertEquals(lateWarning, late.update(fix(MapPoint(a.latitude - 0.0036, a.longitude)), at(17, 1)).problem)
     }
 
     @Test fun inATramTheSearchStartsAtTheStopToGetOffAtWithTheLiveArrival() {
@@ -651,8 +654,13 @@ class TransitGuideTest {
 
     @Test fun fixesBesideTheLineSayNothingAboutTheRideAndTheClockCounts() {
         // Two kilometres east of the line once on board, as with a line drawn far from the track: the timetable counts as before.
+        // Off the train at Köln West the fixes are back where the rider is.
         val beside = rideToKoelnWest(TripStatus(false, null, null)) {
-            if (it.isBefore(on28(12, 33))) rbLine.first() else MapPoint(train(it, 180).latitude, train(it, 180).longitude + 0.03)
+            when {
+                it.isBefore(on28(12, 33)) -> rbLine.first()
+                it.isBefore(on28(13, 0)) -> MapPoint(train(it, 180).latitude, train(it, 180).longitude + 0.03)
+                else -> rbLine.last()
+            }
         }
         val byClock = rideToKoelnWest(TripStatus(false, null, null)) { null }
 

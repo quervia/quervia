@@ -1283,6 +1283,8 @@ class TransitGuidanceFlowTest {
             assertEquals(null, application.navigation.state.value)
             // The planning is open with its ways to choose from, for the same destination, from the position now.
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeSwitch").fetchSemanticsNodes().isNotEmpty() }
+            // The header names the destination once the start from the position stands, which can take a moment after the switch.
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("routeTitle").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeTitle").assertTextContains("Köln Zoo", substring = true).assertIsDisplayed()
             // Bike and car stand at the thumb beside the transit field, each a way on of its own.
             compose.onNodeWithTag("modeSwitch").assertIsDisplayed()

@@ -1028,21 +1028,28 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("fällt aus")
-            val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
-            departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
-            val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
-            assertTrue("Noch Minuten bis zur Abfahrt: $texts", texts.none { "Min." in it.text })
-            assertTrue(
-                "Abfahrt nicht durchgestrichen: $texts",
-                texts.any { text ->
-                    text.spanStyles.any { it.item.textDecoration == TextDecoration.LineThrough && it.start == 0 && it.end == text.length }
-                }
-            )
-            departure.assert(
-                SemanticsMatcher("TalkBack hört „fällt aus“") { node ->
-                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") }
-                }
-            )
+            // Across at a large font the departure row gives way to the message, the band and the foot, which always stay.
+            if (!across() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
+                val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
+                departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
+                val texts = departure.fetchSemanticsNode().config[SemanticsProperties.Text]
+                assertTrue("Noch Minuten bis zur Abfahrt: $texts", texts.none { "Min." in it.text })
+                assertTrue(
+                    "Abfahrt nicht durchgestrichen: $texts",
+                    texts.any { text ->
+                        text.spanStyles.any {
+                            it.item.textDecoration == TextDecoration.LineThrough && it.start == 0 && it.end == text.length
+                        }
+                    }
+                )
+                departure.assert(
+                    SemanticsMatcher("TalkBack hört „fällt aus“") { node ->
+                        node.config.getOrNull(
+                            SemanticsProperties.ContentDescription
+                        ).orEmpty().any { it.endsWith("Stadtbahn 12 fällt aus.") }
+                    }
+                )
+            }
             compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertDoesNotExist()
             // The band above the controls stands in every state, across as upright.
             val bands = compose.onAllNodes(hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")))

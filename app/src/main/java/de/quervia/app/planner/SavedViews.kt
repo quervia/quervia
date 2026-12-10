@@ -20,6 +20,7 @@ import de.quervia.app.data.SavedDestinations
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.moreAfter
 
 /**
  * Across, the saved destinations stand as rows in the column below the search, favourites first, then the recent ones; a tap
@@ -72,9 +73,11 @@ internal fun SavedColumn(saved: SavedDestinations, choose: (Endpoint) -> Unit, m
 @Composable
 internal fun SavedRow(saved: SavedDestinations, choose: (Endpoint) -> Unit) {
     val entries = saved.favorites.map { it to "Favorit" } + saved.recents.filterNot(saved::isFavorite).map { it to "Zuletzt" }
+    val scroll = rememberScrollState()
     BottomBar {
         Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min).navigationBarsPadding().horizontalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).navigationBarsPadding().moreAfter(scroll, Quervia.colors.surface)
+                .horizontalScroll(scroll)
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 12.dp).testTag("savedRow"),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -101,7 +104,8 @@ private fun SavedField(kind: String, name: String, tag: String, action: String, 
                 role = Role.Button,
                 onClick = onClick
             ).testTag(tag).padding(horizontal = 14.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.Center
+        // Label at the top: in a row of fields as high as the tallest, the labels share a line.
+        verticalArrangement = Arrangement.Top
     ) {
         Text(kind, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = colors.muted, maxLines = 1)
         Text(

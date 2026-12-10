@@ -8,6 +8,9 @@ import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
 import de.quervia.app.guidance.CornerRide.route
 import de.quervia.app.guidance.CornerRide.start
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -230,6 +233,21 @@ class AnnouncerTest {
         assertEquals("5 Std. 14 Min.", durationLabel(18_834.0))
         assertEquals("59 Min.", durationLabel(3_540.0))
         assertEquals("2 Std.", durationLabel(7_200.0))
+    }
+
+    @Test fun theArrivalIsTheShownStartPlusTheShownDuration() {
+        // Planning at 10:00 (with seconds past it, as the clock runs) for a car of 24:12 and a bicycle of 1:44:20.
+        val start = ZonedDateTime.of(2026, 12, 10, 10, 0, 40, 0, ZoneId.of("Europe/Berlin"))
+        for (seconds in listOf(24 * 60 + 12.0, 104 * 60 + 20.0, 25 * 60.0, 59.4, 7_200.0)) {
+            val shown = durationLabel(seconds)
+            val minutes = Regex("""(?:(\d+) Std\.)? ?(?:(\d+) Min\.)?""").matchEntire(shown)!!.groupValues.let { (_, h, m) ->
+                (h.toIntOrNull() ?: 0) * 60 + (m.toIntOrNull() ?: 0)
+            }
+            val arrival = routeArrival(start, seconds)
+            assertEquals("$shown from 10:00", start.withSecond(0).plusMinutes(minutes.toLong()), arrival)
+        }
+        assertEquals("25 Min.", durationLabel(24 * 60 + 12.0))
+        assertEquals(LocalTime.of(10, 25), routeArrival(start, 24 * 60 + 12.0).toLocalTime())
     }
 
     @Test fun distancesAndExitsAreSpokenAsWords() {

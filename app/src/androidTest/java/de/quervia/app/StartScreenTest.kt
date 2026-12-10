@@ -7,6 +7,8 @@ import android.os.PatternMatcher
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -22,6 +24,7 @@ import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.toSize
 import androidx.core.graphics.toColorInt
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -62,6 +65,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -123,6 +127,24 @@ class StartScreenTest {
         hasTestTag(
             "quickDestination"
         ) and hasText(name) and hasAnyAncestor(hasTestTag(if (kind == "Favorit") "savedFavorites" else "savedRecents"))
+    }
+
+    /**
+     * The row of line pills runs on past its end, and whatever stands at that end (a pill cut there, or the gap between two)
+     * lies behind its fade: the row's last column of pixels, over the row's height, is the surface, not a pill's frame or number.
+     */
+    private fun assertCutPillsFade(scenario: ActivityScenario<MainActivity>) {
+        // The pills scroll under the row's viewport: the tagged content is clipped to it, the pills are not.
+        val shown = compose.onNodeWithTag("stopLines").fetchSemanticsNode().boundsInRoot
+        val beyond = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("stopLines")), useUnmergedTree = true)
+            .fetchSemanticsNodes().map { it.positionInRoot.let { at -> androidx.compose.ui.geometry.Rect(at, it.size.toSize()) } }
+            .filter { it.right > shown.right + 0.5f }
+        assertTrue("14 Linien quer: keine Pille reicht über das Ende der Reihe ($shown)", beyond.isNotEmpty())
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val surface = paletteOf(scenario).surface.toArgb()
+        val x = shown.right.toInt() - 1
+        val drawn = (shown.top.toInt() until shown.bottom.toInt()).map { image.getPixel(x, it) }.filterNot { sameColour(it, surface) }
+        assertTrue("Reihe der Linien endet ohne Verlauf: ${drawn.map { Integer.toHexString(it) }}", drawn.isEmpty())
     }
 
     private fun texts(node: SemanticsNode) = node.config[SemanticsProperties.Text].map { it.text }
@@ -266,6 +288,59 @@ class StartScreenTest {
     }
 
     /**
+     * At a larger font a long name takes two lines: the fields of the row still share the height of the tallest, their labels
+     * one line, and the row fades out where it runs on under the edge.
+     */
+    @Test fun atALargerFontTheSavedFieldsShareOneHeight() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        setFontScale("1.3", ::shell)
+        try {
+            PreferencesDestinationStore(application).save(
+                SavedDestinations(
+                    favorites = listOf(
+                        Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hauptbahnhof", station = true),
+                        Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")
+                    ),
+                    recents = listOf(Endpoint(MapPoint(50.9330, 6.9300), "Rathenauplatz"), Endpoint(zoo.point, zoo.name, station = true))
+                )
+            )
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                // Fields side by side are the upright layout; across the saved destinations are rows in the column.
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                waitForMap()
+                compose.waitUntil(
+                    5_000
+                ) { compose.besideColumn() == null && compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 4 }
+                val fields = compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes()
+                val heights = fields.map { it.size.height }
+                assertTrue("Felder verschieden hoch: $heights", heights.max() - heights.min() <= 1)
+                val labels = compose.onAllNodes(hasText("Favorit") or hasText("Zuletzt"), useUnmergedTree = true)
+                    .fetchSemanticsNodes().map { it.positionInWindow.y }
+                assertTrue("Beschriftungen nicht auf einer Linie: $labels", labels.max() - labels.min() <= 1f)
+                // The fade lies over the row's viewport, whose end is the screen's edge; the tagged content scrolls under it.
+                val row = compose.onNodeWithTag("savedRow").fetchSemanticsNode().boundsInRoot
+                val image = compose.onRoot().captureToImage().asAndroidBitmap()
+                val surface = paletteOf(scenario).surface.toArgb()
+                val edge = (row.top.toInt() until row.bottom.toInt().coerceAtMost(image.height))
+                    .map { image.getPixel(image.width - 1, it) }.filterNot { sameColour(it, surface) }
+                assertTrue("Reihe endet ohne Verlauf: ${edge.map { Integer.toHexString(it) }}", edge.isEmpty())
+            } finally {
+                scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+                scenario.close()
+            }
+        } finally {
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun shell(command: String) = String(
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ).use { it.readBytes() }
+    ).trim()
+
+    /**
      * The page about Quervia opens from the end of the search's saved lists and from the notes below a plan. It names the
      * version and the data sources, its rows open source code, imprint and privacy in the browser, and back returns to where it
      * was opened.
@@ -297,7 +372,7 @@ class StartScreenTest {
             compose.onNodeWithTag("searchList").assertDoesNotExist()
             // A real key event, which leaves touch mode as a keyboard does; Tab goes through the page's controls in order.
             for (tag in listOf("closeAbout", "aboutSource", "aboutImprint", "aboutPrivacy")) {
-                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+                pressTab(instrumentation, tag)
                 compose.onNode(isFocused()).assert(hasTestTag(tag) and hasAnyAncestor(hasTestTag("aboutScreen")))
             }
             assertEquals(
@@ -332,6 +407,12 @@ class StartScreenTest {
             // The Tab keys left touch mode for the whole display; later runs on this emulator would start without it.
             instrumentation.setInTouchMode(true)
         }
+    }
+
+    /** A Tab key, then the control [tag] is awaited focused: the semantics follow the focus a frame later. */
+    private fun pressTab(instrumentation: android.app.Instrumentation, tag: String) {
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
+        compose.waitUntilFocused(tag)
     }
 
     /** Testers never see the adb-reverse address; development builds keep it. */
@@ -472,6 +553,7 @@ class StartScreenTest {
                     "Linien quer in mehr als einer Reihe: $row, Pille $pill",
                     row.bottom - row.top < (pill.bottom - pill.top) * 2
                 )
+                assertCutPillsFade(scenario)
             }
             val button = compose.onNodeWithTag("placeRoute").getUnclippedBoundsInRoot()
             val rows = compose.onAllNodesWithTag("departureRow")
@@ -701,27 +783,41 @@ class StartScreenTest {
         // Close in on the symbol where it stands: the start view depends on where earlier tests left the map, and from afar the
         // stop beside the café would lie under the same finger. Zooming around the symbol keeps it clear of the search card.
         compose.waitForStillCamera(scenario, map.get())
-        scenario.onActivity {
-            val camera = map.get()
-            val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-            val closer = TAP_ZOOM - camera.cameraPosition.zoom
-            if (closer > 0) camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
-        }
-        compose.waitForStillCamera(scenario, map.get())
         val symbol = AtomicReference<android.graphics.PointF>()
-        compose.waitUntil(10_000) {
-            scenario.onActivity { activity ->
-                val view = findMapView(activity.window.decorView)!!
-                val at = map.get().projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-                if (map.get().queryRenderedFeatures(at, layer).isNotEmpty() && at.x in 0f..view.width.toFloat()) symbol.set(at)
+        // The map's own start flight can still carry the camera away after a stall, so the zoom is applied again until the symbol
+        // stands drawn, and the symbol must still stand there once the camera rests: a late flight moves it from under the finger.
+        var tries = 0
+        while (symbol.get() == null && tries++ < 3) {
+            compose.waitUntil(15_000) {
+                scenario.onActivity { activity ->
+                    val camera = map.get()
+                    val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+                    val closer = TAP_ZOOM - camera.cameraPosition.zoom
+                    if (closer > 0) {
+                        camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
+                    } else {
+                        symbol.set(drawnSymbolAt(activity, camera, layer, point))
+                    }
+                }
+                symbol.get() != null
             }
-            symbol.get() != null
+            compose.waitForStillCamera(scenario, map.get())
+            scenario.onActivity { activity -> symbol.set(drawnSymbolAt(activity, map.get(), layer, point)) }
         }
+        assertNotNull("Symbol $layer nicht gezeichnet bei Zoom ${map.get().cameraPosition.zoom}", symbol.get())
         compose.onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }
     }
 }
 
 private const val RELOAD_IN_TEST = 400L
+
+/** Where [layer] draws its symbol for [point] on screen, or null while none stands there inside the map. */
+private fun drawnSymbolAt(activity: MainActivity, map: MapLibreMap, layer: String, point: MapPoint): android.graphics.PointF? {
+    val view = findMapView(activity.window.decorView)!!
+    val at = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+    val inside = at.x in 0f..view.width.toFloat() && at.y in 0f..view.height.toFloat()
+    return at.takeIf { inside && map.queryRenderedFeatures(it, layer).isNotEmpty() }
+}
 
 // Below zoom 16, where the stops beyond walking distance turn from dots into H.
 private const val TAP_ZOOM = 15.5

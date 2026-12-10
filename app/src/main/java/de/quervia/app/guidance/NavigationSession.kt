@@ -535,7 +535,7 @@ internal class NavigationSession(
     private fun switchTo(option: TransitConnection, from: ReplanStart, opening: String): Boolean {
         val previous = guide ?: return false
         val continued = from.ride?.let { previous.continueWith(it, option) }
-        val next = continued ?: TransitGuide(option)
+        val next = continued ?: TransitGuide(option, previous.walkPace())
         guide = next
         transitAnnouncer = TransitAnnouncer(opening, clock)
         declined = null

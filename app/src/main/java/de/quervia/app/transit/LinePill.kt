@@ -67,8 +67,8 @@ internal data class PillLook(
 /** The state a ride's own data gives it, before the guidance knows where the rider is. */
 internal fun TransitLeg.ownState() = if (cancelled) LineState.CANCELLED else LineState.AHEAD
 
-/** The state of a ride gone for sure during guidance: cancelled if it was, else out of reach. */
-internal fun TransitLeg.goneState() = if (cancelled) LineState.CANCELLED else LineState.LOST
+/** A ride the rider will not take: struck as cancelled when the timetable or the live data ([cancelledLive]) say so, else lost. */
+internal fun TransitLeg.goneState(cancelledLive: Boolean = false) = if (cancelled || cancelledLive) LineState.CANCELLED else LineState.LOST
 
 /** The pill's look for a line in [colors] in [state] on [ground], in the light or dark design of [palette]. */
 internal fun pillLook(colors: LineColors, state: LineState, palette: Palette, ground: PillGround = PillGround.SURFACE): PillLook =

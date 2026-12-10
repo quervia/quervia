@@ -2,6 +2,7 @@ package de.quervia.app.guidance
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -212,10 +213,31 @@ internal fun TransferStrip(strip: DepartureStrip, walkTo: String?, walk: String?
     GuidanceBlock(Modifier.testTag("transferNext").inViewWhenPlaced(Unit).semantics(mergeDescendants = true) {}) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (walkTo != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Glyphs.Walk, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text("Zu Fuß zu $walkTo", style = Quervia.type.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    walk?.let { Text(it, style = Quervia.type.bodySmall, color = Quervia.colors.muted, maxLines = 1) }
+                // The walk's minutes and metres move below the stop's name where both do not fit in one line, so the name keeps
+                // the whole width rather than breaking into a narrow column beside them.
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Glyphs.Walk, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(
+                            "Zu Fuß zu $walkTo",
+                            style = Quervia.type.title,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("transferWalkTo")
+                        )
+                    }
+                    walk?.let {
+                        Text(
+                            it,
+                            style = Quervia.type.bodySmall,
+                            color = Quervia.colors.muted,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp).testTag("transferWalk")
+                        )
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

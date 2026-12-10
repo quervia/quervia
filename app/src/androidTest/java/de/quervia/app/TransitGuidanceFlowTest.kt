@@ -861,10 +861,7 @@ class TransitGuidanceFlowTest {
                 }
             }
             // The boarding stop lies in view: no chip at the map's edge once the camera has come to the rider and rests there.
-            runCatching {
-                compose.waitUntil(10_000) { compose.onAllNodesWithTag("offerChip", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
-            }
-            compose.waitForStillCamera(scenario, compose.loadedMap(scenario))
+            waitForTheOfferChipToLeave(scenario)
             compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
             assertEquals(
                 "Pillen auf der Karte",
@@ -1501,6 +1498,13 @@ class TransitGuidanceFlowTest {
 
     /** The line number [line] drawn inside the node tagged [tag]. */
     /** The pills the map draws on the route, once at least [count] of them are rendered: each line's label with its state. */
+    private fun waitForTheOfferChipToLeave(scenario: ActivityScenario<MainActivity>) {
+        runCatching {
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("offerChip", useUnmergedTree = true).fetchSemanticsNodes().isEmpty() }
+        }
+        compose.waitForStillCamera(scenario, compose.loadedMap(scenario))
+    }
+
     private fun routePills(scenario: ActivityScenario<MainActivity>, count: Int): Set<Pair<String?, String?>> {
         val map = compose.loadedMap(scenario)
         val pills = java.util.concurrent.atomic.AtomicReference<Set<Pair<String?, String?>>>(emptySet())

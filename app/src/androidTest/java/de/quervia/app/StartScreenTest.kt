@@ -705,8 +705,8 @@ class StartScreenTest {
         val symbol = AtomicReference<android.graphics.PointF>()
         // The map's own start flight can still carry the camera away after a stall, so the zoom is applied again until the symbol
         // stands drawn, and the symbol must still stand there once the camera rests: a late flight moves it from under the finger.
-        for (attempt in 1..3) {
-            symbol.set(null)
+        var tries = 0
+        while (symbol.get() == null && tries++ < 3) {
             compose.waitUntil(15_000) {
                 scenario.onActivity { activity ->
                     val camera = map.get()
@@ -722,7 +722,6 @@ class StartScreenTest {
             }
             compose.waitForStillCamera(scenario, map.get())
             scenario.onActivity { activity -> symbol.set(drawnSymbolAt(activity, map.get(), layer, point)) }
-            if (symbol.get() != null) break
         }
         assertNotNull("Symbol $layer nicht gezeichnet bei Zoom ${map.get().cameraPosition.zoom}", symbol.get())
         compose.onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }

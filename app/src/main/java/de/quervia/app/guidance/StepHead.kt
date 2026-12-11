@@ -253,6 +253,8 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
     val wide = guidance.wide
     Column {
         // Only the stage's row: the "Danach" rows below it give way before it does.
+        // Without a notice in the row, none counts in it: a height from an earlier stage would let the rows come back too early.
+        if (stageHoldNotice(connection, transit, guidance.navigation.offeredRide()) == null) SideEffect { layout.rowNotice = 0 }
         Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
             TransitStageRow(
                 connection,
@@ -265,7 +267,11 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                     stopsHeight = { layout.stops = it },
                     detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
                     detailHeight = { layout.detail = it },
-                    fontScale = LocalDensity.current.fontScale
+                    notice = NoticeForm(
+                        short = wide && (LocalDensity.current.fontScale >= LARGE_FONT || layout.squeezed),
+                        compact = wide && layout.squeezed,
+                        height = { layout.rowNotice = it }
+                    )
                 ),
                 offered = guidance.navigation.offeredRide()
             )

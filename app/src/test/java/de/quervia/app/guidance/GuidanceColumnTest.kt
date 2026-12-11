@@ -388,7 +388,9 @@ class GuidanceColumnTest {
     @Test fun theLateDepartureLeavesOutTheTimetablesTimeOnlyWhileTheRideRuns() {
         var progress by mutableStateOf(waitingWithADelay().transit!!)
         compose.setContent {
-            QuerviaTheme(dark = false) { TransitStageRow(connection, progress, at(16, 59), StageRoom(vertical = true, fontScale = 2.0f)) }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2.0f)) {
+                QuerviaTheme(dark = false) { TransitStageRow(connection, progress, at(16, 59), StageRoom(vertical = true)) }
+            }
         }
         compose.onAllNodes(hasText("statt", substring = true), useUnmergedTree = true).assertCountEquals(0)
         progress = progress.copy(problem = TransitProblem("Stadtbahn 12 fällt aus.", certain = true, leg = 1, cancelled = true))
@@ -452,27 +454,29 @@ class GuidanceColumnTest {
     }
 
     /**
-     * A held transfer's notice stands whole above the foot, below the departure or in the delay's message, which does not
-     * scroll. From font scale 1.3 on, the notice keeps its first sentence; the times stand in the departure row and the foot.
+     * A held transfer's notice stands whole above the foot, below the departure, which stands whole as well, also with the
+     * delay's message below them. From font scale 1.3 on, and with the delay's message, the notice keeps its first sentence; the
+     * times stand in the departure row and the foot.
      */
     private fun assertHeldTransferNotice(fontScale: Float, lateAtTheEnd: Long = 480) {
         showAcross(walkingWithAHeldTransfer(lateAtTheEnd), fontScale)
         val where = "$fontScale (${sizes()})"
         val notice = compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().single()
         val words = notice.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
+        val message = shown("guidanceMessage")
         assertTrue("$where: notice „$words“", words.contains("Anschluss 18 bleibt erreichbar."))
-        assertEquals("$where: notice „$words“", fontScale < LARGE_FONT, words.contains("18 fährt selbst später: 17:42 statt 17:34."))
+        val whole = fontScale < LARGE_FONT && !message
+        assertEquals("$where: notice „$words“", whole, words.contains("18 fährt selbst später: 17:42 statt 17:34."))
         val foot = node("guidanceFoot").boundsInRoot.top
         assertTrue("$where: the notice ${notice.boundsInRoot} below the foot $foot", notice.boundsInRoot.bottom <= foot + 1)
-        if (shown("guidanceMessage")) {
-            assertEquals("$where: the message scrolls", 0f, scrollRange("guidanceMessage"))
-        } else {
+        if (message) assertEquals("$where: the message scrolls", 0f, scrollRange("guidanceMessage"))
+        if (fontScale < LARGE_FONT) {
             val row = node("thenManeuver").boundsInRoot
             assertTrue("$where: the departure $row not whole above the notice", row.top >= 0f && row.bottom <= notice.boundsInRoot.top + 1)
         }
     }
 
-    @Test fun aHeldTransfersNoticeStandsWholeAtTheUsualFont() = assertHeldTransferNotice(1.0f)
+    @Test fun withADelayTheDepartureStaysAboveTheNoticesFirstSentenceAtTheUsualFont() = assertHeldTransferNotice(1.0f)
 
     @Test fun aHeldTransfersNoticeKeepsItsFirstSentenceAt13() = assertHeldTransferNotice(1.3f)
 

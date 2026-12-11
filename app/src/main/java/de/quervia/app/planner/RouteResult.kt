@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Climb
@@ -21,6 +22,7 @@ import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.clock
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.SEP
 import java.time.ZonedDateTime
 
 /**
@@ -57,7 +59,25 @@ internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDat
 
 @Composable
 private fun RouteFacts(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrival: ZonedDateTime) {
-    FactsLine(state, route, now, arrival)
+    // Long car routes can end the next day.
+    val facts = mutableListOf(
+        Fact(distanceLabel(route.meters), "routeDistance"),
+        Fact("an ${clock(arrival.toInstant(), now.toInstant())}", "routeArrival")
+    )
+    // Said until the time of a car route takes in the traffic; with jams known, their line says what it does take in.
+    if (state.mode == TravelMode.CAR && route.jams == null) facts += Fact("ohne Verkehrslage", "routeTraffic")
+    val style = MaterialTheme.typography.bodyLarge
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.padding(top = 2.dp)) {
+        val lines = factLines(facts) { measurer.measure(it, style).size.width <= constraints.maxWidth }
+        Column {
+            lines.forEach { line ->
+                Row {
+                    line.forEach { Text(it.text, style = style, color = Quervia.colors.muted, modifier = Modifier.testTag(it.tag)) }
+                }
+            }
+        }
+    }
     // One text, so a large font wraps it instead of cutting the second half.
     route.climb?.let {
         Text(
@@ -69,33 +89,21 @@ private fun RouteFacts(state: PlannerState, route: BicycleRoute, now: ZonedDateT
     }
 }
 
-@Composable
-private fun FactsLine(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrival: ZonedDateTime) {
-    val colors = Quervia.colors
-    Row(Modifier.padding(top = 2.dp)) {
-        Text(
-            distanceLabel(route.meters),
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.muted,
-            modifier = Modifier.testTag("routeDistance")
-        )
-        // Long car routes can end the next day.
-        Text(
-            " ·\u00A0an ${clock(arrival.toInstant(), now.toInstant())}",
-            style = MaterialTheme.typography.bodyLarge,
-            color = colors.muted,
-            modifier = Modifier.testTag("routeArrival")
-        )
-        // Said until the time of a car route takes in the traffic; with jams known, their line says what it does take in.
-        if (state.mode == TravelMode.CAR && route.jams == null) {
-            Text(
-                " ·\u00A0ohne Verkehrslage",
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.muted,
-                modifier = Modifier.testTag("routeTraffic")
-            )
+internal data class Fact(val text: String, val tag: String)
+
+/** The facts in as few lines as they need, joined with „·“; a fact that opens a line goes without, so no line starts with it. */
+internal fun factLines(facts: List<Fact>, fits: (String) -> Boolean): List<List<Fact>> {
+    val lines = mutableListOf<List<Fact>>()
+    for (fact in facts) {
+        val line = lines.lastOrNull()
+        val longer = line?.plus(fact.copy(text = SEP + fact.text))
+        if (longer != null && fits(longer.joinToString("") { it.text })) {
+            lines[lines.lastIndex] = longer
+        } else {
+            lines += listOf(fact)
         }
     }
+    return lines
 }
 
 @Composable

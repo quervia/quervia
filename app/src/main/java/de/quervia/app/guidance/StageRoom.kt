@@ -3,6 +3,7 @@ package de.quervia.app.guidance
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -25,9 +26,8 @@ import java.time.Instant
 /**
  * Where the rows below the head stand: [vertical] across, where in the vehicle the stops up to the one to get off at stand one
  * below the other in at most [stopsRoom] pixels and [stopsHeight] learns the height they take; the departure strip keeps its
- * second line where it fits whole in [detailRoom] pixels, and [detailHeight] learns the height it takes. [shortNotice]: a held
- * transfer's notice keeps its first sentence, so the delay in the row above it stays in view. [shortDeparture]: waiting, the late
- * departure leaves out "statt 10:24", which "5 Min. später" beside it says, so the row keeps to one line.
+ * second line where it fits whole in [detailRoom] pixels, and [detailHeight] learns the height it takes. A held transfer's notice
+ * takes the [notice] form.
  */
 internal class StageRoom(
     val vertical: Boolean = false,
@@ -35,11 +35,8 @@ internal class StageRoom(
     val stopsHeight: (Int) -> Unit = {},
     val detailRoom: Int = Int.MAX_VALUE,
     val detailHeight: (Int) -> Unit = {},
-    fontScale: Float = 1f
-) {
-    val shortNotice = vertical && fontScale >= LARGE_FONT
-    val shortDeparture = vertical && fontScale > LARGE_FONT
-}
+    val notice: NoticeForm = NoticeForm()
+)
 
 /**
  * The row below the head for the stage of a connection: on the way to a stop the departure strip of the ride there, at the stop
@@ -61,7 +58,7 @@ internal fun TransitStageRow(
         is TransitStage.Wait -> if (stage.leg != offered) WaitStageRow(connection, transit, stage, room)
         is TransitStage.Ride -> {
             if (stage.getOffNext) GetOffRow(connection, transit, stage, now, offered)
-            stageHoldNotice(connection, transit, offered)?.let { HoldRow(it, room.shortNotice) }
+            stageHoldNotice(connection, transit, offered)?.let { RowNotice(it, room.notice) }
             if (room.vertical) {
                 StopColumn(stage, now, room.stopsRoom, room.stopsHeight)
             } else if (!stage.getOffNext) {
@@ -100,7 +97,7 @@ private fun WalkStageRow(
         else -> {
             val walk = stage.walkSeconds(legs, rideLeg)
             DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), room.detailRoom, room.detailHeight)
-            stageHoldNotice(connection, transit, offered)?.let { HoldRow(it, room.shortNotice) }
+            stageHoldNotice(connection, transit, offered)?.let { RowNotice(it, room.notice) }
         }
     }
 }
@@ -130,10 +127,12 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
     val delay = transit.times.getOrNull(stage.leg)?.departureDelay
     val planned = stage.departure.minusSeconds(delay ?: 0L)
     val late = delay?.let(::delayLabel)
+    // Waiting across above font scale 1.3 the late departure leaves out "statt 10:24", which "5 Min. später" beside it says.
+    val shortDeparture = room.vertical && LocalDensity.current.fontScale > LARGE_FONT
     // A ride that is gone has no "5 Min. später" beside it to say the same.
-    val instead = if (late == null || (room.shortDeparture && !gone)) "" else " statt ${clock(planned)}"
+    val instead = if (late == null || (shortDeparture && !gone)) "" else " statt ${clock(planned)}"
     DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
-    stageHoldNotice(connection, transit, offered = null)?.let { HoldRow(it, room.shortNotice) }
+    stageHoldNotice(connection, transit, offered = null)?.let { RowNotice(it, room.notice) }
 }
 
 /** Before getting off with a ride ahead: the walk to it and its departure, or that it is gone. */

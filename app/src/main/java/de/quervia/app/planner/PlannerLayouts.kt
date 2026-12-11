@@ -104,25 +104,23 @@ private fun WideMap(planner: Planner, style: String, frame: MapFrame, modifier: 
 private fun ColumnScope.PlannerColumn(planner: Planner) {
     val state = planner.state
     val model = planner.model
-    if (state.chipsShown) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) { QuickChips(planner) }
-    }
+    val panelShown = state.view == PlannerView.ROUTE || state.view == PlannerView.CHOOSING
+    val chipsInPanel = state.chipsShown && panelShown && fieldsCrowdTheColumn(state)
+    if (state.chipsShown && !chipsInPanel) ColumnChips(planner, Modifier.padding(horizontal = 16.dp, vertical = 10.dp))
     state.locationNotice?.let { LocationNotice(it, model::dismissLocationNotice, Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) }
-    ColumnSheet(planner)
+    ColumnSheet(planner, chipsInPanel)
     if (state.modeSwitchShown) ModeSwitch(state, model::selectMode, column = true)
 }
 
 /** What fills the column: the place, the chosen trip, the connections, the route's panel, or the saved destinations. */
 @Composable
-private fun ColumnScope.ColumnSheet(planner: Planner) {
+private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
     val state = planner.state
     val model = planner.model
     val placeView = state.placeView
     val trip = state.trip
     val rest = Modifier.weight(1f)
+    val chips: @Composable () -> Unit = { ColumnChips(planner, Modifier.padding(bottom = 10.dp)) }
     when {
         placeView != null -> PlannerPlace(planner, placeView, column = true, modifier = rest)
         trip != null -> TripSheet(
@@ -148,7 +146,8 @@ private fun ColumnScope.ColumnSheet(planner: Planner) {
             arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.panel,
             column = true,
-            modifier = rest
+            modifier = rest,
+            top = chips.takeIf { chipsInPanel }
         )
         else -> SavedColumn(state.saved, choose = planner.released<Endpoint> { model.chooseSaved(it) }, modifier = rest)
     }

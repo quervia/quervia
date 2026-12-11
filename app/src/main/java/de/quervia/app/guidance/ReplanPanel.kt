@@ -34,7 +34,7 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, gi
     }
     when (shown) {
         is GuidanceMessage.Replan -> ReplanPanel(shown, actions.replan, actions.dismissReplan, actions.searchAgain, compact = compact)
-        is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = actions.replan)
+        is GuidanceMessage.Delay -> DelayRow(shown.seconds, searching = false, replan = actions.replan, compact = compact)
         is GuidanceMessage.Offer -> OfferPanel(
             shown.offer,
             layout.othersOpen(shown.offer),

@@ -271,8 +271,9 @@ internal fun EndpointFields(
 
 /**
  * Bicycle or car: the duration large with distance and arrival below it, the row with "Hinweise", which fold out in place, and
- * "Begleiten" fixed at the foot, which no note pushes away. While start or destination is [choosing], it says how to choose it
- * instead. In the [column] beside the map the first steps of the route follow the facts.
+ * "Begleiten" fixed at the foot, which no note pushes away; in a column crowded by the open fields it scrolls with the route.
+ * While start or destination is [choosing], it says how to choose it instead. In the [column] beside the map the first steps of
+ * the route follow the facts.
  */
 @Composable
 internal fun RoutePanel(
@@ -303,6 +304,8 @@ internal fun RoutePanel(
         }
     }
     val route = state.route.takeIf { !choosing && !state.loading && state.error == null }
+    val start = startButtonSpot(state, route != null, column)
+    val startScrolls = start == StartButtonSpot.IN_SCROLL
     frame {
         Column(Modifier.fillMaxWidth().heightIn(max = height)) {
             // In the column the panel fills the room above the switch, so "Begleiten" stands at its foot even when the route
@@ -335,13 +338,14 @@ internal fun RoutePanel(
                         route,
                         model.now(),
                         arrivalInLine,
-                        room = factsRoom(column, panelHeight, topPadding)
+                        room = factsRoom(column, panelHeight, topPadding).takeUnless { startScrolls }
                     )
                 }
+                if (startScrolls) StartButton(navigate, inset = 0.dp)
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })
                 if (route != null && column) FirstStepsInView(route.steps, panelHeight)
             }
-            if (route != null) StartButton(navigate)
+            if (start == StartButtonSpot.AT_FOOT) StartButton(navigate)
         }
     }
 }
@@ -365,13 +369,13 @@ private fun FirstStepsInView(steps: List<RouteStep>, panelHeight: Int) {
     }
 }
 
-/** "Begleiten", the screen's one filled button, directly above the mode switch. */
+/** "Begleiten", the screen's one filled button. [inset] is what its surroundings do not already keep to the sides. */
 @Composable
-private fun StartButton(navigate: (Int?) -> Unit) {
+private fun StartButton(navigate: (Int?) -> Unit, inset: Dp = 10.dp) {
     Button(
         onClick = { navigate(null) },
         shape = RoundedCornerShape(26.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(top = 10.dp).heightIn(min = 52.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 10.dp).heightIn(min = 52.dp)
             .testTag("startNavigation")
     ) {
         Icon(Glyphs.Go, contentDescription = null, modifier = Modifier.size(20.dp))

@@ -261,9 +261,11 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
 private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boolean, giveWay: OfferGiveWay, inset: Dp) {
     val scroll = rememberScrollState()
     Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")) {
-        Column(Modifier.onSizeChanged { guidance.layout.message = it.height }) {
+        // The step this message is composed with, not the one the column may have moved on to before it is laid out.
+        val step = guidance.layout.offerDropped
+        Column(Modifier.onSizeChanged { guidance.layout.measuredMessage(it.height, step, compact) }) {
             // The notice belongs to the first row, so it stands above the message as it does there; short of room, and from font
-            // scale 1.3 on, it keeps its first sentence.
+            // scale 1.3 on, it keeps its first sentence. Squeezed for the departure, the notice and a delay tighten as well.
             val held = guidance.navigation.heldTransfer()?.takeIf { fit.rowsGiveWay }
             if (held == null) {
                 SideEffect { guidance.layout.notice = 0 }
@@ -272,9 +274,15 @@ private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boo
                     Modifier.onSizeChanged {
                         guidance.layout.notice = it.height
                     }
-                ) { HoldRow(held, short = giveWay.walkMayGo || LocalDensity.current.fontScale >= LARGE_FONT) }
+                ) {
+                    HoldRow(
+                        held,
+                        short = giveWay.walkMayGo || LocalDensity.current.fontScale >= LARGE_FONT || guidance.layout.squeezed,
+                        compact = guidance.layout.squeezed
+                    )
+                }
             }
-            GuidanceMessageBlock(guidance, compact, giveWay)
+            GuidanceMessageBlock(guidance, compact || held != null && guidance.layout.squeezed, giveWay)
         }
     }
 }

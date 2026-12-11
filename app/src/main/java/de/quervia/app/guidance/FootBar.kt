@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +32,7 @@ import de.quervia.app.transit.bandPieceOfLegs
 import de.quervia.app.transit.bandSpot
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 
 /**
@@ -164,15 +166,25 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken },
                 oneLine = true
             )
-            (if (short) foot.remainingShort else foot.remaining)?.let {
-                Text(
-                    it,
-                    style = Quervia.type.bodySmall,
-                    color = colors.muted,
-                    modifier = Modifier.testTag("navigationRemaining")
-                )
-            }
+            (if (short) foot.remainingShort else foot.remaining)?.let { FootRemaining(it) }
         }
+    }
+}
+
+/**
+ * The phrase below the time: it wraps between its words, never at a „·“, and takes a smaller size where one word alone would not
+ * fit the room.
+ */
+@Composable
+private fun FootRemaining(phrase: String) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints {
+        val words = phrase.split(' ')
+        val styles = listOf(Quervia.type.bodySmall, Quervia.type.note, Quervia.type.label)
+        val style = styles.firstOrNull { candidate ->
+            words.all { measurer.measure(it, candidate, constraints = Constraints(maxWidth = constraints.maxWidth)).lineCount == 1 }
+        } ?: styles.last()
+        JoinedText(phrase, Modifier.testTag("navigationRemaining"), style = style, color = Quervia.colors.muted)
     }
 }
 

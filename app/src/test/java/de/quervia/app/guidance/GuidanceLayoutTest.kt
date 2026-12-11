@@ -18,12 +18,30 @@ class GuidanceLayoutTest {
 
     @Test fun theHeldTransfersNoticeInTheMessageCountsOnceForTheRowsComingBack() {
         // 1000 - 300 - 200: the first row of 300 with its notice of 100 and a message of 200 just fit.
-        val shown = measured(message = 200, firstRow = 300)
+        val shown = measured(message = 200, firstRow = 300).apply { rowNotice = 100 }
         assertFalse(space.fit(shown, ride = false, hasMessage = true).rowsGiveWay)
         // Given way, the notice stands in the message: the same heights must bring the rows back.
-        val givenWay = measured(message = 300, firstRow = 300).apply { notice = 100 }
+        val givenWay = measured(message = 300, firstRow = 300).apply {
+            rowNotice = 100
+            notice = 100
+        }
         assertFalse(space.fit(givenWay, ride = false, hasMessage = true).rowsGiveWay)
         assertTrue(space.fit(measured(message = 300, firstRow = 300), ride = false, hasMessage = true).rowsGiveWay)
+    }
+
+    @Test fun theRowsComeBackWithTheNoticeAsShortAsItIsInTheMessage() {
+        // The first row of 300 was measured with a notice of 100; in the message the notice now takes 40, its first sentence.
+        val layout = measured(message = 300, firstRow = 300).apply {
+            rowNotice = 100
+            notice = 40
+        }
+        // 1000 - 300 - 200 - 300 = 200 for the rows, plus the notice's 40 leaving the message: the departure's 200 and 40 fit.
+        assertFalse(space.fit(layout, ride = false, hasMessage = true).rowsGiveWay)
+        // A departure of 260 measured with that notice of 100: with the notice of 40 it needs 300, more than the 240 left.
+        layout.firstRow = 360
+        assertTrue(space.fit(layout, ride = false, hasMessage = true).rowsGiveWay)
+        // In the vehicle the first row counts at its least, whatever the notice.
+        assertFalse(space.fit(layout, ride = true, hasMessage = true).rowsGiveWay)
     }
 
     @Test fun withoutAMessageTheRowsGetWhatHeadAndFootLeave() {
@@ -167,6 +185,48 @@ class GuidanceLayoutTest {
         assertEquals("never the departure", 4, layout.offerDropped)
         layout.settle("other column", fit)
         assertEquals("a new column starts whole", 0, layout.offerDropped)
+    }
+
+    @Test fun aLineDroppedWhileTheHeadWasLargerComesBackOnceThereIsRoomAndStays() {
+        // 1000 - 300 - 200 leaves 500: an offer of 560 is cut and gives up "Bleib in …", then the cost line. Each layout measures
+        // the message at the step it was composed with.
+        val layout = measured(message = 560)
+        fun frame(height: Int, step: Int = layout.offerDropped) {
+            layout.measuredMessage(height, step, layout.compactMessage)
+            layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), owner = "offer")
+        }
+        repeat(4) { frame(560) }
+        assertEquals("„Bleib in …“ into the head", 1, layout.offerDropped)
+        frame(520)
+        assertEquals("the cost line as well", 2, layout.offerDropped)
+        // Measured at step 1 once more, as composed before the step: it counts for step 1 and takes nothing back.
+        layout.measuredMessage(520, 1, compact = true)
+        frame(480)
+        assertEquals("without room for step 1 the cost line stays away", 2, layout.offerDropped)
+        // The head turns smaller (another message left it): the offer as measured at step 1 fits again.
+        layout.head = 250
+        frame(480)
+        assertEquals("the cost line comes back", 1, layout.offerDropped)
+        repeat(4) { frame(520) }
+        assertEquals("and stays: no turns", 1, layout.offerDropped)
+        assertFalse("„Bleib in …“ stays in the head", layout.giveWay.keepShown)
+    }
+
+    @Test fun aboveFontScale13ABandThatTurnedCompactForAMessageStaysSoOnceItFits() {
+        val layout = measured(message = 560)
+        fun frame(height: Int) {
+            layout.measuredMessage(height, layout.offerDropped, layout.compactMessage)
+            layout.settle("column", space.fit(layout, ride = false, hasMessage = true), owner = "delay", order = GiveWayOrder.BAND_FIRST)
+        }
+        repeat(7) { frame(560) }
+        assertEquals(2, layout.offerDropped)
+        assertEquals(OfferGiveWay(bandCompact = true), layout.giveWay)
+        // The compact band made the foot smaller: the message as measured a step before fits now.
+        layout.foot = 100
+        repeat(6) {
+            frame(540)
+            assertEquals("no turns, the band does not grow back", OfferGiveWay(bandCompact = true), layout.giveWay)
+        }
     }
 
     @Test fun aNewOfferStartsWholeInTheSameColumn() {

@@ -18,12 +18,30 @@ class GuidanceLayoutTest {
 
     @Test fun theHeldTransfersNoticeInTheMessageCountsOnceForTheRowsComingBack() {
         // 1000 - 300 - 200: the first row of 300 with its notice of 100 and a message of 200 just fit.
-        val shown = measured(message = 200, firstRow = 300)
+        val shown = measured(message = 200, firstRow = 300).apply { rowNotice = 100 }
         assertFalse(space.fit(shown, ride = false, hasMessage = true).rowsGiveWay)
         // Given way, the notice stands in the message: the same heights must bring the rows back.
-        val givenWay = measured(message = 300, firstRow = 300).apply { notice = 100 }
+        val givenWay = measured(message = 300, firstRow = 300).apply {
+            rowNotice = 100
+            notice = 100
+        }
         assertFalse(space.fit(givenWay, ride = false, hasMessage = true).rowsGiveWay)
         assertTrue(space.fit(measured(message = 300, firstRow = 300), ride = false, hasMessage = true).rowsGiveWay)
+    }
+
+    @Test fun theRowsComeBackWithTheNoticeAsShortAsItIsInTheMessage() {
+        // The first row of 300 was measured with a notice of 100; in the message the notice now takes 40, its first sentence.
+        val layout = measured(message = 300, firstRow = 300).apply {
+            rowNotice = 100
+            notice = 40
+        }
+        // 1000 - 300 - 200 - 300 = 200 for the rows, plus the notice's 40 leaving the message: the departure's 200 and 40 fit.
+        assertFalse(space.fit(layout, ride = false, hasMessage = true).rowsGiveWay)
+        // A departure of 260 measured with that notice of 100: with the notice of 40 it needs 300, more than the 240 left.
+        layout.firstRow = 360
+        assertTrue(space.fit(layout, ride = false, hasMessage = true).rowsGiveWay)
+        // In the vehicle the first row counts at its least, whatever the notice.
+        assertFalse(space.fit(layout, ride = true, hasMessage = true).rowsGiveWay)
     }
 
     @Test fun withoutAMessageTheRowsGetWhatHeadAndFootLeave() {

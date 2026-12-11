@@ -70,6 +70,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -419,15 +420,21 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * The held transfer's notice says [headline], and [why] below it; across from font scale 1.3 on it keeps its first sentence,
-     * so the departure with its delay stays in view.
+     * The held transfer's notice says [headline], and [why] below it. Across from font scale 1.3 on it keeps its first sentence,
+     * so the departure with its delay stays in view; at the usual font only where a delay's message would otherwise push the
+     * departure out of the column, and then the departure stands in view.
      */
     private fun assertHeldNotice(headline: String, why: String) {
         val notice = compose.onNodeWithTag("transferHolds").inColumn().assertTextContains(headline)
-        if (largeFontAcross()) {
-            compose.onAllNodes(hasTestTag("transferHolds") and hasText(why, substring = true)).assertCountEquals(0)
-        } else {
-            notice.assertTextContains(why)
+        val whyShown = compose.onAllNodes(hasTestTag("transferHolds") and hasText(why, substring = true)).fetchSemanticsNodes().isNotEmpty()
+        when {
+            largeFontAcross() -> assertFalse("„$why“ quer ab 1,3", whyShown)
+            whyShown -> notice.assertTextContains(why)
+            else -> {
+                assertTrue("nur quer kürzt sich der Hinweis", across())
+                compose.onNodeWithTag("transitDelay").assertIsDisplayed()
+                compose.onNodeWithTag("thenManeuver").assertIsDisplayed()
+            }
         }
     }
 

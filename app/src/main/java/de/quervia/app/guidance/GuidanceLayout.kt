@@ -81,13 +81,12 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     var sheetTop by mutableIntStateOf(0)
 
     private var column by mutableStateOf<Any?>(null)
-    private var uprightHeadFor by mutableStateOf<Any?>(null)
+    private val headSize = HeadSize()
     private var compactMessageFor by mutableStateOf<Any?>(null)
     private var squeezedFor by mutableStateOf<Any?>(null)
     private var offerDrops by mutableIntStateOf(0)
     private var droppedOf by mutableStateOf<Any?>(null)
-    private var largeFont by mutableStateOf(false)
-    private var keepToHead by mutableStateOf(true)
+    private var order by mutableStateOf(GiveWayOrder.KEEP_TO_HEAD)
 
     /** The message's measured height at each step of [OfferGiveWay] this column and offer took, tightened. */
     private val messageAt = mutableMapOf<Int, Int>()
@@ -111,47 +110,48 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     val offerDropped get() = if (compactMessage) offerDrops else 0
 
     /** What the column has given up for the offer so far. */
-    val giveWay get() = OfferGiveWay.at(offerDropped, largeFont, keepToHead)
+    val giveWay get() = order.at(offerDropped)
 
     /**
      * Whether head and message have given up all they can in this column: the head its larger size, the message its spacing
      * and, an [offer], its lines.
      */
-    fun messageSettled() = !largerHead && compactMessage && offerDrops >= OfferGiveWay.steps(largeFont)
+    fun messageSettled() = !largerHead && compactMessage && offerDrops >= order.steps
 
     /** Across, the head is a size larger, unless in this column (its height and the font size) that leaves the rows too little room. */
-    val largerHead get() = column == null || uprightHeadFor != column
+    val largerHead get() = headSize.larger(column)
+
+    /** Across above font scale 1.3, where head and first row or message do not fit, the head tightens before any of it is hidden. */
+    val compactHead get() = headSize.compact(column)
 
     /**
-     * Settles head and message for the column [key] after a layout with [fit]: the head only ever goes from larger to upright size
-     * and the message only ever tightens and drops lines, once per column, so the sizes never take turns. The lines dropped
-     * belong to the [offer] (its key) as well: a new offer starts whole. Where the head cannot take "Bleib in …" ([keepToHead]
-     * false), that line stays and the first drop leaves out "an … · … später" at once. Above font scale 1.3 ([largeFont]) the
-     * steps are those [OfferGiveWay] sets for it.
+     * Settles head and message for the column [key] after a layout with [fit]: the head only ever goes from larger to upright size,
+     * above font scale 1.3 and except for an offer on to a tight one, and the message only ever tightens and drops lines, once per
+     * column, so the sizes never take turns. The lines dropped belong to their [owner] as well: a new one starts whole. What goes
+     * when is the [order]'s.
      */
-    fun settle(key: Any, fit: ColumnFit, offer: Any? = null, keepToHead: Boolean = true, largeFont: Boolean = false) {
+    fun settle(key: Any, fit: ColumnFit, owner: Any? = null, order: GiveWayOrder = GiveWayOrder.KEEP_TO_HEAD) {
         val measured = head > 0 && foot > 0
-        this.keepToHead = keepToHead
-        this.largeFont = largeFont
+        this.order = order
         when {
             column != key -> {
                 column = key
-                startOver(offer)
+                startOver(owner)
             }
-            droppedOf != offer -> startOver(offer)
+            droppedOf != owner -> startOver(owner)
             measured -> settleMeasured(key, fit)
         }
     }
 
-    private fun startOver(offer: Any?) {
-        droppedOf = offer
+    private fun startOver(owner: Any?) {
+        droppedOf = owner
         offerDrops = 0
         messageAt.clear()
     }
 
     private fun settleMeasured(key: Any, fit: ColumnFit) {
         when {
-            (fit.short || fit.messageShown && fit.messageCut) && largerHead -> uprightHeadFor = key
+            headSize.shrinks(column, fit, order) -> headSize.shrink(key, column)
             fit.rowsGiveWay && notice > 0 && !squeezed -> squeezedFor = key
             !fit.messageShown -> Unit
             !compactMessage && fit.messageCut -> compactMessageFor = key
@@ -167,19 +167,17 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
      */
     private fun takeBack(free: Int) {
         if (offerDrops == 0) return
-        val first = OfferGiveWay.firstStep(largeFont, keepToHead)
-        val previous = if (offerDrops == first) 0 else offerDrops - 1
+        val previous = if (offerDrops == order.firstStep) 0 else offerDrops - 1
         val before = messageAt[previous] ?: return
-        val now = OfferGiveWay.at(offerDrops, largeFont, keepToHead)
-        val then = OfferGiveWay.at(previous, largeFont, keepToHead)
+        val now = order.at(offerDrops)
+        val then = order.at(previous)
         val sameAround = now.copy(costDropped = false, factsDropped = false, walkMayGo = false) ==
             then.copy(costDropped = false, factsDropped = false, walkMayGo = false)
         if (sameAround && before <= free) offerDrops = previous
     }
 
     private fun giveWayFurther() {
-        val steps = OfferGiveWay.steps(largeFont)
-        if (offerDrops < steps) offerDrops = if (offerDrops == 0) OfferGiveWay.firstStep(largeFont, keepToHead) else offerDrops + 1
+        if (offerDrops < order.steps) offerDrops = if (offerDrops == 0) order.firstStep else offerDrops + 1
     }
 
     companion object {
@@ -192,11 +190,37 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 }
 
 /**
+ * The head's size across, settled once per column: larger, then upright where the rows have too little room, and above font scale
+ * 1.3, except for an offer, tight where even that does not fit. Tight comes a step after upright, so that size is measured first.
+ */
+private class HeadSize {
+    private var settledFor by mutableStateOf<Any?>(null)
+    private var steps by mutableIntStateOf(0)
+
+    fun larger(column: Any?) = column == null || settledFor != column
+
+    fun compact(column: Any?) = !larger(column) && steps >= COMPACT
+
+    fun shrinks(column: Any?, fit: ColumnFit, order: GiveWayOrder) = (larger(column) && (fit.short || fit.messageShort)) ||
+        (order.tightensHead && fit.headShort && !compact(column))
+
+    fun shrink(key: Any, column: Any?) {
+        steps = if (larger(column)) 1 else steps + 1
+        settledFor = key
+    }
+
+    private companion object {
+        /** Upright at 1; at 2 that size is measured before it tightens. */
+        const val COMPACT = 3
+    }
+}
+
+/**
  * The column of the guidance across, [total] pixels high: [least] is about one row, [course] what the open course needs below its
  * top to show "Du bist hier" and the step after it.
- * From the top: head, rows, message, foot, in the order they stand upright. Head, message with its buttons, the band, arrival and
- * "Beenden" always stay in view: where the height does not hold everything, the rows give way, the stops in the vehicle first,
- * and with a message the first row as a whole. No row is left half in view.
+ * From the top: head, rows, message, foot, in the order they stand upright. Head, message with its buttons, the band (above font
+ * scale 1.3 it may go for a message), arrival and "Beenden" always stay in view: where the height does not hold everything, the
+ * rows give way, the stops in the vehicle first, and with a message the first row as a whole. No row is left half in view.
  */
 internal class ColumnSpace(private val total: Int, private val least: Float, private val course: Float) {
     fun fit(layout: GuidanceLayout, ride: Boolean, hasMessage: Boolean, offer: Boolean = false): ColumnFit {
@@ -250,4 +274,9 @@ internal data class ColumnFit(
     val tight: Boolean,
     val short: Boolean,
     val messageCut: Boolean
-)
+) {
+    val messageShort get() = messageShown && messageCut
+
+    /** Without an offer, the head would have to scroll or lose a line. */
+    val headShort get() = !offerShown && (tight || messageShort)
+}

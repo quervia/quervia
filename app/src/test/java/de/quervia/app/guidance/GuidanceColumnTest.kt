@@ -5,11 +5,18 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
@@ -69,17 +76,22 @@ class GuidanceColumnTest {
         )
     }
 
+    private var shownNavigation by mutableStateOf<Navigation?>(null)
+
+    /** The guidance goes on in the same column, which keeps what it settled on. */
+    private fun goOnTo(navigation: Navigation) {
+        shownNavigation = navigation
+        compose.waitForIdle()
+    }
+
     private fun showAcross(navigation: Navigation, fontScale: Float, timelineOpen: Boolean = false) {
-        val view = guidanceView(navigation, muted = false, notificationsOff = false, now = at(17, 10))
-        val screen = GuidanceScreen(
-            navigation,
-            view,
-            at(17, 10),
-            wide = true,
-            GuidanceLayout(timelineOpen = timelineOpen),
-            GuidanceActions({}, {}, {}, {}, {}, NavigationSession())
-        )
+        shownNavigation = navigation
+        val layout = GuidanceLayout(timelineOpen = timelineOpen)
+        val actions = GuidanceActions({}, {}, {}, {}, {}, NavigationSession())
         compose.setContent {
+            val current = shownNavigation ?: return@setContent
+            val view = guidanceView(current, muted = false, notificationsOff = false, now = at(17, 10))
+            val screen = GuidanceScreen(current, view, at(17, 10), wide = true, layout, actions)
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 QuerviaTheme(dark = false) {
@@ -195,12 +207,13 @@ class GuidanceColumnTest {
         replan = TransitReplan(failure = "Keine andere Verbindung gefunden.")
     )
 
-    private fun plain(stage: TransitStage, now: java.time.Instant) = Navigation(
-        BicycleRoute(listOf(a, b), 2_000.0, 600.0),
-        "Slabystr.",
-        connection = connection,
-        transit = TransitProgress(stage, null, at(17, 49), null, emptyList(), now)
-    )
+    private fun plain(stage: TransitStage, now: java.time.Instant, times: List<LegTimes> = emptyList(), problem: TransitProblem? = null) =
+        Navigation(
+            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
+            "Slabystr.",
+            connection = connection,
+            transit = TransitProgress(stage, null, at(17, 49), problem, times, now)
+        )
 
     private fun scrollRange(tag: String) = node(tag).config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)?.maxValue() ?: 0f
 
@@ -233,7 +246,7 @@ class GuidanceColumnTest {
         assertTrue("$where: the head's first line cut", node("maneuverDistance").boundsInRoot.bottom <= message.top + 1)
         assertTrue("$where: the message runs into the foot", message.bottom <= node("guidanceFoot").boundsInRoot.top + 1)
         if (fontScale <= LARGE_FONT) assertTrue("$where: the head scrolls", !headScrolls())
-        // Above 1.3 the band is the last to give way, while the message stands: there it may go.
+        // Above 1.3 the band may go while the message stands.
         if (fontScale <= LARGE_FONT) assertTrue("$where: no band", shown("guidanceBand"))
         val arrival = textOf("navigationArrival")
         val needs = arrival.multiParagraph.intrinsics.maxIntrinsicWidth
@@ -324,22 +337,100 @@ class GuidanceColumnTest {
         assertHeadAndFirstRow(plain(TransitStage.Ride(1, tram12, 3, at(17, 22)), at(17, 10)), null, whole = false, "ride")
 
     /** Walking to the stop, the tram a minute late: the departure row says so on a second line and is taller for it. */
-    private fun walkingToALateTram(): Navigation {
-        val legs = connection.legs
-        fun times(i: Int, late: Long) = LegTimes(legs[i].departure.plusSeconds(late), late, legs[i].arrival.plusSeconds(late), late)
-        return Navigation(
-            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
-            "Slabystr.",
-            connection = connection,
-            transit = TransitProgress(
-                TransitStage.Walk(0, null, tram12, at(17, 4)),
-                null,
-                at(17, 49),
-                null,
-                listOf(times(0, 0), times(1, 60), times(2, 60), times(3, 0), times(4, 0)),
-                at(16, 59)
-            )
+    private fun walkingToALateTram() = plain(TransitStage.Walk(0, null, tram12, at(17, 4)), at(16, 59), tramAMinuteLate)
+
+    private val tramAMinuteLate = connection.legs.zip(listOf(0L, 60L, 60L, 0L, 0L)) { leg, late ->
+        LegTimes(leg.departure.plusSeconds(late), late, leg.arrival.plusSeconds(late), late)
+    }
+
+    private fun waiting(times: List<LegTimes> = emptyList(), problem: TransitProblem? = null) =
+        plain(TransitStage.Wait(1, tram12, at(17, 4)), at(16, 59), times, problem)
+
+    private fun assertWhole(tag: String, until: Float) {
+        val node = node(tag)
+        val top = node.positionInRoot.y
+        assertTrue("$tag $top+${node.size.height} not whole above $until (${sizes()})", top >= -1 && top + node.size.height <= until + 1)
+    }
+
+    /** At the stop the head names line, direction and platform whole above the departure, which keeps to one line. */
+    @Test fun waitingForALateTramTheHeadNamesItWholeAtTwiceTheFont() {
+        showAcross(waiting(tramAMinuteLate), 2.0f)
+        assertWhole("maneuverText", node("thenManeuver").boundsInRoot.top)
+        assertWhole("thenManeuver", node("guidanceFoot").boundsInRoot.top)
+        assertTrue("the head scrolls (${sizes()})", !headScrolls())
+        assertTrue("no band", shown("guidanceBand"))
+    }
+
+    /** With the delay's message the band goes before the line that names the ride, its direction and its platform. */
+    @Test fun withADelayTheHeadStillNamesTheRideAtTwiceTheFont() {
+        showAcross(waitingWithADelay(), 2.0f)
+        assertTheRideIsNamedAboveTheDelay()
+    }
+
+    /** What the head gave up on the walk comes back at the stop, though the same kind of message stands on. */
+    @Test fun atTheStopTheHeadNamesTheRideAgainAfterAWalkThatLeftItOneLine() {
+        showAcross(delayed(), 2.0f)
+        assertTrue("the second line still fits on the walk: nothing to check here (${sizes()})", !shown("maneuverText"))
+        goOnTo(waitingWithADelay())
+        assertTheRideIsNamedAboveTheDelay()
+    }
+
+    /** Turn by turn the second line is the turn itself: the band goes before it. */
+    @Test fun walkingTurnByTurnWithADelayTheTurnStaysWholeAtTwiceTheFont() {
+        val turn = NavigationProgress(a, 0.0, 0.0, RouteStep(Turn.RIGHT, "Hugo-Passage", b, 120.0), 120.0, null, null, 300.0, 240.0, false)
+        showAcross(plain(TransitStage.Walk(0, turn, tram12, at(17, 4)), at(16, 59), allFiveMinutesLate).copy(progress = turn), 2.0f)
+        assertTrue("no delay (${sizes()})", shown("transitDelay"))
+        assertTrue("not the turn (${textOf("maneuverText").layoutInput.text})", "Hugo-Passage" in textOf("maneuverText").layoutInput.text)
+        assertWhole("maneuverText", node("guidanceMessage").boundsInRoot.top)
+    }
+
+    /** The timetable's time goes only where "5 Min. später" beside the departure says the same, not on a ride that is gone. */
+    @Test fun theLateDepartureLeavesOutTheTimetablesTimeOnlyWhileTheRideRuns() {
+        var progress by mutableStateOf(waitingWithADelay().transit!!)
+        compose.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 2.0f)) {
+                QuerviaTheme(dark = false) { TransitStageRow(connection, progress, at(16, 59), StageRoom(vertical = true)) }
+            }
+        }
+        compose.onAllNodes(hasText("statt", substring = true), useUnmergedTree = true).assertCountEquals(0)
+        progress = progress.copy(problem = TransitProblem("Stadtbahn 12 fällt aus.", certain = true, leg = 1, cancelled = true))
+        compose.onAllNodes(hasText("statt", substring = true), useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    private val allFiveMinutesLate =
+        connection.legs.map { LegTimes(it.departure.plusSeconds(300), 300, it.arrival.plusSeconds(300), 300) }
+
+    private fun waitingWithADelay() = waiting(allFiveMinutesLate)
+
+    private fun assertTheRideIsNamedAboveTheDelay() {
+        assertTrue("no delay (${sizes()})", shown("transitDelay"))
+        assertWhole("maneuverText", node("guidanceMessage").boundsInRoot.top)
+        assertEquals("the message scrolls (${sizes()})", 0f, scrollRange("guidanceMessage"))
+    }
+
+    private val foreseen = TransitProblem("Anschluss 18 nicht erreichbar.", certain = false, leg = 3)
+
+    @Test fun aForeseenProblemLeavesThePillInTheHeadAtTwiceTheFont() {
+        showAcross(waiting(problem = foreseen), 2.0f)
+        assertTrue("the second line still fits: nothing to check here (${sizes()})", !shown("maneuverText"))
+        val pill = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("maneuver")), useUnmergedTree = true)
+            .fetchSemanticsNodes().single()
+        val bottom = pill.positionInRoot.y + pill.size.height
+        assertTrue(
+            "the pill down to $bottom not whole in the head",
+            pill.size.height > 0 && bottom <= node("maneuver").boundsInRoot.bottom + 1
         )
+    }
+
+    @Test fun aForeseenProblemsWordsStayWholeAtTwiceTheFont() {
+        showAcross(waiting(problem = foreseen), 2.0f)
+        val problem = textOf("transitProblem")
+        val text = problem.layoutInput.text
+        (1 until problem.lineCount).map(problem::getLineStart).forEach {
+            assertTrue("„$text“ broken inside a word at $it", text[it - 1] == ' ')
+        }
+        assertWhole("replanConnection", node("guidanceFoot").boundsInRoot.top)
     }
 
     @Test fun walkingToALateTramTheDepartureStandsWholeAtTwiceTheFont() =

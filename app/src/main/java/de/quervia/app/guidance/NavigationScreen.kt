@@ -206,12 +206,11 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     // Read here, so that each step of settling composes the column again and the next step follows in the same frame.
     val larger = layout.largerHead
     val compact = layout.compactMessage
+    val compactHead = layout.compactHead
     val giveWay = layout.giveWay
-    // What was given up belongs to the message: a new offer, or a message of another kind, starts whole.
-    val messageKey = (message as? GuidanceMessage.Offer)?.offer?.key ?: message?.let { it::class }
-    val keepToHead = guidance.guide.head is GuidanceTop.Break
-    val largeFont = density.fontScale > LARGE_FONT
-    SideEffect { layout.settle(key, fit, messageKey, keepToHead, largeFont) }
+    val order = GiveWayOrder.of(density.fontScale > LARGE_FONT, guidance.guide.head, message)
+    val owner = message?.let { order.owner(it, guidance.navigation.transit?.stage) }
+    SideEffect { layout.settle(key, fit, owner, order) }
     val inset = guidance.startInset()
     if (fit.pinned) {
         CourseOverColumn(guidance, inset)
@@ -219,16 +218,18 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     }
     // Where not even the first row fits, e.g. at twice the font size, the head scrolls within itself and keeps at least its first
     // line of words. Without a message the rows below it take what they need above that; where the message stands cut
-    // short however settled, the message is measured before the head. The head never vanishes, and the message, the band,
-    // arrival and "Beenden" stay.
+    // short however settled, the message is measured before the head. The head never vanishes, and the message, arrival and
+    // "Beenden" stay.
     val headLeast = minOf(layout.head, maxOf(with(density) { GUIDANCE_ROWS_LEAST.roundToPx() }, layout.headLead))
     GuidanceStack(
         head = {
             if (fit.tight) {
                 val scroll = rememberScrollState()
-                Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) { StepHead(guidance, larger) }
+                Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) {
+                    StepHead(guidance, larger, compactHead)
+                }
             } else {
-                StepHead(guidance, larger)
+                StepHead(guidance, larger, compactHead)
             }
         },
         headLeast = if (fit.tight) headLeast else null,

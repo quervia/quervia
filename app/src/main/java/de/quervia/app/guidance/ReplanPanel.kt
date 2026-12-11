@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -80,32 +81,44 @@ internal fun ReplanPanel(
 }
 
 /**
- * A problem stands in a row of its own below the head, never in it, with "Andere Verbindungen" beside it. Nothing found: the block
- * closes with a cross at its top right.
+ * A problem stands in a row of its own below the head, never in it, with "Andere Verbindungen" beside it, above font scale 1.3 below
+ * it where both do not fit. Nothing found: the block closes with a cross at its top right.
  */
 @Composable
 private fun ReplanHeadline(shown: GuidanceMessage.Replan, replan: () -> Unit, dismiss: () -> Unit) {
-    val colors = Quervia.colors
+    if (shown.offerReplan && LocalDensity.current.fontScale > LARGE_FONT) {
+        // Beside the button the problem would break inside its words.
+        SideBySideOrStacked(Modifier.fillMaxWidth().padding(end = 10.dp, bottom = 6.dp), stretch = false, lastAtEnd = true) {
+            ProblemText(shown)
+            EdgeButton(REPLAN, "replanConnection", onClick = replan)
+        }
+        return
+    }
     val failed = shown.closable
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.padding(end = if (failed) 0.dp else 10.dp, bottom = if (shown.offerReplan) 6.dp else 0.dp)
     ) {
-        Text(
-            shown.headline.orEmpty(),
-            style = if (shown.certain) Quervia.type.title else Quervia.type.body,
-            fontWeight = FontWeight.SemiBold,
-            color = colors.text,
-            modifier = Modifier.weight(1f).testTag("transitProblem")
-        )
+        ProblemText(shown, Modifier.weight(1f))
         if (shown.offerReplan) EdgeButton(REPLAN, "replanConnection", onClick = replan)
         if (failed) {
             IconButton(onClick = dismiss, modifier = Modifier.size(48.dp).testTag("dismissReplan")) {
-                Icon(Glyphs.Close, contentDescription = "Schließen", tint = colors.text)
+                Icon(Glyphs.Close, contentDescription = "Schließen", tint = Quervia.colors.text)
             }
         }
     }
+}
+
+@Composable
+private fun ProblemText(shown: GuidanceMessage.Replan, modifier: Modifier = Modifier) {
+    Text(
+        shown.headline.orEmpty(),
+        style = if (shown.certain) Quervia.type.title else Quervia.type.body,
+        fontWeight = FontWeight.SemiBold,
+        color = Quervia.colors.text,
+        modifier = modifier.testTag("transitProblem")
+    )
 }
 
 /**

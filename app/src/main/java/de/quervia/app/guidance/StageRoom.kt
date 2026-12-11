@@ -3,6 +3,7 @@ package de.quervia.app.guidance
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -125,7 +126,11 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
     val gone = stage.leg == transit.goneRide()
     val delay = transit.times.getOrNull(stage.leg)?.departureDelay
     val planned = stage.departure.minusSeconds(delay ?: 0L)
-    val instead = delay?.let(::delayLabel)?.let { " statt ${clock(planned)}" }.orEmpty()
+    val late = delay?.let(::delayLabel)
+    // Across above font scale 1.3 "5 Min. später" beside the departure says it, so the row keeps to one line; a ride that is gone
+    // has none beside it.
+    val short = room.vertical && LocalDensity.current.fontScale > LARGE_FONT && !gone
+    val instead = if (late == null || short) "" else " statt ${clock(planned)}"
     DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
     stageHoldNotice(connection, transit, offered = null)?.let { RowNotice(it, room.notice) }
 }

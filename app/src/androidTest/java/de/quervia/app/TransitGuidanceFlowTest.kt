@@ -484,12 +484,16 @@ class TransitGuidanceFlowTest {
         try {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
-            waitForText("maneuverText", "Richtung Merkenich")
+            waitForTheTram12AtTheStop()
             // In the tram: the lost transfer is only foreseen, and the offer found on the way already names the ride to catch.
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals("Bleib in der 12 bis Zoo/Flora.")
+            waitForTheOffer()
+            if (offerKeepsOnlyItsDeparture()) {
+                assertOfferLeavesFrom("ab Zoo/Flora")
+            } else {
+                compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals("Bleib in der 12 bis Zoo/Flora.")
+            }
             lineNumberIn("offerDeparture", "18").assertIsDisplayed()
             assertTakes("18")
 
@@ -500,7 +504,7 @@ class TransitGuidanceFlowTest {
             compose.waitUntil(5_000) {
                 application.navigation.state.value?.connection?.rides?.map { it.line } == listOf("12", "18")
             }
-            assertKeepSays("Bleib in der 12 bis Zoo/Flora.")
+            if (offerKeepsOnlyItsDeparture()) assertOfferLeavesFrom("ab Zoo/Flora") else assertKeepSays("Bleib in der 12 bis Zoo/Flora.")
             assertTakes("18")
             compose.onAllNodes(hasTestTag("takeOffer") and hasText("12", substring = true)).assertCountEquals(0)
             assertTrue(said.joinToString { it.text }, said.any { "Bleib in der 12 bis Zoo/Flora, dann Linie 18 in" in it.text })
@@ -520,6 +524,53 @@ class TransitGuidanceFlowTest {
             assertTrue("„$text“ fehlt im Angebot und quer im Kopf", across())
             compose.onNodeWithTag("maneuverText").assertTextEquals(text)
         }
+    }
+
+    /**
+     * At the stop the head names the 12 with its direction; across above font scale 1.3 an open offer leaves the head one line,
+     * which then holds the 12's pill beside the minutes.
+     */
+    private fun waitForTheTram12AtTheStop() {
+        val direction = hasTestTag("maneuverText") and hasText("Richtung Merkenich", substring = true)
+        compose.waitUntil(5_000) {
+            application.navigation.state.value?.transit?.stage is TransitStage.Wait &&
+                (headLineGaveWayToTheOffer() || compose.onAllNodes(direction).fetchSemanticsNodes().isNotEmpty())
+        }
+        if (headLineGaveWayToTheOffer()) {
+            compose.onNodeWithTag("maneuverDistance").assertTextContains("in\u00A0", substring = true).assertIsDisplayed()
+            lineNumberIn("maneuver", "12").assertIsDisplayed()
+        }
+    }
+
+    /** Across at a large font the second line drops the line's name, which the pill above gives. */
+    private fun assertTheHeadSaysWhichRideIsCancelled() {
+        compose.onNodeWithTag("maneuverText")
+            .assertTextContains(if (largeFontAcross()) "08:0" else "Stadtbahn 12 ·\u00A008:0", substring = true)
+            .assertTextContains("ab Zollstockgürtel", substring = true)
+    }
+
+    private fun waitForTheOffer() {
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+    }
+
+    /** Across above font scale 1.3, where an offer stands and does not fit otherwise, the head keeps only its first line. */
+    private fun headLineGaveWayToTheOffer() = aboveLargeFontAcross() &&
+        compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() &&
+        compose.onAllNodesWithTag("maneuverText").fetchSemanticsNodes().isEmpty()
+
+    /**
+     * Across above font scale 1.3, where the offer does not fit otherwise, it keeps only its first line and where and when the ride
+     * leaves: all its other facts go together.
+     */
+    private fun offerKeepsOnlyItsDeparture() = aboveLargeFontAcross() &&
+        listOf("offerKeep", "offerLeaveBy", "offerCost").all { compose.onAllNodesWithTag(it).fetchSemanticsNodes().isEmpty() }
+
+    /** The offer's other facts may only be gone once the head gave up its second line for it. */
+    private fun assertOfferLeavesFrom(stop: String) {
+        compose.onNodeWithTag("maneuverText").assertDoesNotExist()
+        compose.onNodeWithTag("offerWhere").assertTextContains(stop, substring = true)
+        assertWholeInView("offerWhere")
     }
 
     private fun marker() = compose.onNodeWithTag("hereMarker", useUnmergedTree = true)
@@ -627,11 +678,16 @@ class TransitGuidanceFlowTest {
     /** Across, the guidance stands as a column beside the map. */
     private fun across() = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().isNotEmpty()
 
-    /** Across from 1.3 times the font size the departure row gives way to a message, the band and the foot, which always stay. */
+    /** Across from 1.3 times the font size the departure row gives way to a message, the band and the foot. */
     private fun departureMayGiveWay() = largeFontAcross()
 
     /** Across, at 1.3 times the font size or more. */
-    private fun largeFontAcross() = across() && compose.onRoot().fetchSemanticsNode().layoutInfo.density.fontScale >= 1.3f
+    private fun largeFontAcross() = across() && shownFontScale() >= LARGE_FONT
+
+    /** Across, above 1.3 times the font size, where the column gives way in the order the design set for it. */
+    private fun aboveLargeFontAcross() = across() && shownFontScale() > LARGE_FONT
+
+    private fun shownFontScale() = compose.onRoot().fetchSemanticsNode().layoutInfo.density.fontScale
 
     /** Across, the rows between head and foot scroll in the column: the node is scrolled into view there; upright nothing scrolls. */
     private fun SemanticsNodeInteraction.inColumn(): SemanticsNodeInteraction {
@@ -1002,12 +1058,9 @@ class TransitGuidanceFlowTest {
             waitForText("maneuverDistance", "fällt aus")
             waitForHead(palette.banner.toArgb(), "beim Ausfall")
             lineNumberIn("maneuver", "12").assertIsDisplayed()
-            // Across at a large font the second line drops the line's name, which the pill above gives.
             val large = fontScaleOf(scenario) >= LARGE_FONT
-            compose.onNodeWithTag(
-                "maneuverText"
-            ).assertTextContains(if (across() && large) "08:0" else "Stadtbahn 12 ·\u00A008:0", substring = true)
-                .assertTextContains("ab Zollstockgürtel", substring = true)
+            waitForTheOffer()
+            if (!headLineGaveWayToTheOffer()) assertTheHeadSaysWhichRideIsCancelled()
             // Searched again from the own position, and said in one go: the break, then the offer.
             assertEquals(home, searches.last())
             assertTrue(
@@ -1088,7 +1141,11 @@ class TransitGuidanceFlowTest {
             now = at(8, 10)
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverDistance", "schaffst du nicht")
-            compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
+            lineNumberIn("maneuver", "12").assertIsDisplayed()
+            waitForTheOffer()
+            if (!headLineGaveWayToTheOffer()) {
+                compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
+            }
             assertEquals(stopPoint, searches.last())
             compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen")
             assertTakes("16")
@@ -1136,7 +1193,11 @@ class TransitGuidanceFlowTest {
             waitForText("maneuverDistance", "fällt aus")
             compose.onNodeWithTag("offerLabel").assertTextEquals("Stattdessen ·\u00A0nichts fährt früher")
             compose.onNodeWithTag("offerDeparture").assertTextContains("um 08:4", substring = true)
-            compose.onNodeWithTag("offerLeaveBy").assertTextContains("Losgehen spätestens 08:4", substring = true)
+            if (offerKeepsOnlyItsDeparture()) {
+                assertOfferLeavesFrom("ab Zollstockgürtel")
+            } else {
+                compose.onNodeWithTag("offerLeaveBy").assertTextContains("Losgehen spätestens 08:4", substring = true)
+            }
             assertTrue(said.joinToString { it.text }, said.any { "Stattdessen Linie 16 um 08:4" in it.text })
 
             compose.onNodeWithTag("takeOffer").inColumn().performClick()
@@ -1160,7 +1221,7 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("replanFailure", "Keine andere Verbindung gefunden.")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("fällt aus")
-            // Across at a large font the departure row gives way to the message, the band and the foot, which always stay.
+            // Across at a large font the departure row gives way to the message, the band and the foot.
             if (!departureMayGiveWay() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
                 val departure = compose.onNodeWithTag("thenManeuver").inColumn().assertIsDisplayed()
                 departure.assertTextContains("ab Zollstockgürtel 08:04", substring = true)
@@ -1183,21 +1244,24 @@ class TransitGuidanceFlowTest {
                 )
             }
             compose.onNodeWithTag("departurePunctuality", useUnmergedTree = true).assertDoesNotExist()
-            // The band above the controls stands in every state, across as upright.
+            // The head's pill is the cancelled one, struck, not the plain outline of a lost ride.
+            assertStruck12In("maneuver").assertIsDisplayed()
+            // The band above the controls stands across as upright; only across above font scale 1.3 it may go for the message.
             val bands = compose.onAllNodes(hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")))
-            bands.assertCountEquals(1)
-            // Its pill in the band is the cancelled one, struck as in the head and on the map, not the plain outline of a lost ride.
-            compose.onAllNodes(
-                hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag("guidanceBand")),
-                useUnmergedTree = true
-            ).assertCountEquals(1)
-            bands.fetchSemanticsNodes().forEach { node ->
-                assertTrue(
-                    "Band sagt nicht „fällt aus“",
-                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any {
-                        it.endsWith("Stadtbahn 12 fällt aus.")
-                    }
-                )
+            val bandGone = aboveLargeFontAcross() && bands.fetchSemanticsNodes().isEmpty()
+            if (bandGone) {
+                compose.onNodeWithTag("maneuverText").assertDoesNotExist()
+            } else {
+                bands.assertCountEquals(1)
+                assertStruck12In("guidanceBand").assertIsDisplayed()
+                bands.fetchSemanticsNodes().forEach { node ->
+                    assertTrue(
+                        "Band sagt nicht „fällt aus“",
+                        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any {
+                            it.endsWith("Stadtbahn 12 fällt aus.")
+                        }
+                    )
+                }
             }
             // The message carries the new search; the foot does not offer it a second time.
             compose.onNodeWithTag("replanTransit").assertDoesNotExist()
@@ -1447,18 +1511,20 @@ class TransitGuidanceFlowTest {
             assertWholeInView("replanConnection")
             assertWholeInView("otherWays")
             // The row of the ride that is gone shows the cancelled pill, struck, not the outline of a ride merely missed. Across
-            // with the message the rows may give way as a whole; the band in the foot still shows the ride struck.
-            if (across() && compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isEmpty()) {
+            // with the message the rows may give way as a whole; the band in the foot still shows the ride struck, and above font
+            // scale 1.3, where the band may go as well, the head.
+            assertStruck12In("maneuver").assertIsDisplayed()
+            if (aboveLargeFontAcross() && compose.onAllNodesWithTag("guidanceBand").fetchSemanticsNodes().isEmpty()) {
+                compose.onNodeWithTag("thenManeuver").assertDoesNotExist()
+                compose.onNodeWithTag("maneuverText").assertDoesNotExist()
+            } else if (across() && compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isEmpty()) {
                 compose.onNode(
                     hasTestTag("lineBand") and hasAnyAncestor(hasTestTag("guidanceBand")) and
                         hasContentDescription("Stadtbahn 12 fällt aus", substring = true),
                     useUnmergedTree = true
                 ).assertIsDisplayed()
             } else {
-                compose.onAllNodes(
-                    hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag("thenManeuver")),
-                    useUnmergedTree = true
-                ).assertCountEquals(1).onFirst().assertIsDisplayed()
+                assertStruck12In("thenManeuver").assertIsDisplayed()
             }
             compose.onAllNodes(hasContentDescription("Linie 12, nicht mehr erreichbar"), useUnmergedTree = true).assertCountEquals(0)
             val before = searches.size
@@ -1710,6 +1776,12 @@ class TransitGuidanceFlowTest {
         compose.waitForStillCamera(scenario, compose.loadedMap(scenario))
         compose.onNodeWithTag("offerChip", useUnmergedTree = true).assertDoesNotExist()
     }
+
+    /** The one pill of the cancelled 12 inside the node tagged [tag], struck. */
+    private fun assertStruck12In(tag: String) = compose.onAllNodes(
+        hasContentDescription("Linie 12, fällt aus") and hasAnyAncestor(hasTestTag(tag)),
+        useUnmergedTree = true
+    ).assertCountEquals(1).onFirst()
 
     /** The line number [line] drawn inside the node tagged [tag]. */
     /** The pills the map draws on the route, once at least [count] of them are rendered: each line's label with its state. */

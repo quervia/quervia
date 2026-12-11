@@ -339,7 +339,7 @@ class BicycleGraphTest(unittest.TestCase):
         (self.inputs / "car.osm.pbf").write_bytes(pbf(1_794_787_200))
         self.commands = []
         # The height tiles as a stand-in server; the extract's bounds cover N50E005 to N51E007.
-        graphs.TILE_BYTES = 4096
+        graphs.TILE_BYTES = 32 * 32 * 2
         self.downloaded = []
         self.download = mock.patch.object(sources, "download", self.fetch_tile)
         self.download.start()
@@ -374,11 +374,14 @@ class BicycleGraphTest(unittest.TestCase):
         docker.run = self.importer
         with mock.patch.object(os, "chown"):
             info = graphs.street_graph("bicycle", self.inputs)
-        tiles = [f"N{lat}/N{lat}E00{lon}.hgt.gz" for lat in (50, 51) for lon in (5, 6, 7)]
-        self.assertEqual(tiles, self.downloaded)
+        extract = {f"N{lat}/N{lat}E00{lon}.hgt.gz" for lat in (50, 51) for lon in (5, 6, 7)}
+        # Ferry lines end as far as Oslo (N59E010) and Helsinki (N60E025): 7 x 16 tiles more.
+        ferries = {"N59/N59E010.hgt.gz", "N60/N60E025.hgt.gz", "N54/N54E010.hgt.gz"}
+        self.assertTrue(extract | ferries <= set(self.downloaded))
+        self.assertEqual(6 + 7 * 16, len(self.downloaded))
         # Where GraphHopper's skadi provider looks for them, by the name of their download.
-        self.assertEqual({tile.split("/")[1] for tile in tiles}, {path.name for path in store.ELEVATION.iterdir()})
-        self.assertEqual((6, graphs.HEIGHTS["license"]), (info["elevation"]["tiles"], info["elevation"]["license"]))
+        self.assertEqual({tile.split("/")[1] for tile in self.downloaded}, {path.name for path in store.ELEVATION.iterdir()})
+        self.assertEqual((118, graphs.HEIGHTS["license"]), (info["elevation"]["tiles"], info["elevation"]["license"]))
         importer = self.commands[-1]
         self.assertIn(f"{store.ELEVATION}:/elevation", importer)
         self.assertEqual(["import", "/opt/bicycle-elevation.yml"], importer[-2:])
@@ -387,6 +390,39 @@ class BicycleGraphTest(unittest.TestCase):
         with mock.patch.object(os, "chown"):
             graphs.street_graph("bicycle", self.inputs)
         self.assertEqual([], self.downloaded)
+
+    def test_the_tiles_germany_and_the_ferry_area_share_are_fetched_once(self):
+        with mock.patch.object(os, "chown"):
+            info = graphs.heights([5.86, 47.27, 15.04, 55.06])
+        self.assertEqual(99 + 112 - 12, info["tiles"])
+        self.assertEqual(len(set(self.downloaded)), len(self.downloaded))
+        self.assertEqual(199, len(self.downloaded))
+
+    def test_the_kept_tiles_lose_buildings_but_keep_hills(self):
+        side = 40
+        graphs.TILE_BYTES = side * side * 2
+        surface = [[30] * side for _ in range(side)]
+        # A block one cell narrower than the window goes, one as wide as the window stays.
+        for row in range(6, 16):
+            surface[row][6:16] = [60] * 10
+        for row in range(20, 31):
+            surface[row][20:31] = [200] * 11
+        tile = b"".join(height.to_bytes(2, "big", signed=True) for row in surface for height in row)
+
+        def download(url, target):
+            target.write_bytes(gzip.compress(tile))
+
+        with mock.patch.object(sources, "download", download), mock.patch.object(os, "chown"):
+            info = graphs.heights([5.5, 50.5, 5.6, 50.6])
+        kept = gzip.decompress((store.ELEVATION / "N50E005.hgt.gz").read_bytes())
+        ground = [
+            [int.from_bytes(kept[at : at + 2], "big", signed=True) for at in range(start, start + 2 * side, 2)]
+            for start in range(0, len(kept), 2 * side)
+        ]
+        hill = [[200 if 20 <= row < 31 and 20 <= column < 31 else 30 for column in range(side)] for row in range(side)]
+        self.assertEqual(hill, ground)
+        self.assertEqual([], [path.name for path in store.ELEVATION.iterdir() if not path.name.endswith(".hgt.gz")])
+        self.assertEqual(graphs.GROUND_WINDOW, info["ground_window"])
 
     def test_heights_that_do_not_arrive_whole_stop_the_build_and_leave_no_tile_behind(self):
         docker.run = self.importer
@@ -400,7 +436,7 @@ class BicycleGraphTest(unittest.TestCase):
         def broken(url, target):
             target.write_bytes(gzip.compress(b"\x01" * graphs.TILE_BYTES)[:-6])
 
-        for download, reason in ((refused, "403"), (short, "is not 4096 bytes"), (broken, "N50E005")):
+        for download, reason in ((refused, "403"), (short, "is not 2048 bytes"), (broken, "N50E005")):
             with (
                 mock.patch.object(sources, "download", download),
                 mock.patch.object(os, "chown"),
@@ -433,15 +469,35 @@ class BicycleGraphTest(unittest.TestCase):
         self.assertIn("-Xmx6g", java)
         self.assertIn("-Ddw.graphhopper.graph.dataaccess.default_type=MMAP", java)
 
-    def test_a_failed_import_leaves_nothing_behind(self):
+    def test_a_failed_import_leaves_nothing_behind_and_says_why(self):
         def broken(command, **options):
             if command[:2] == ["docker", "run"]:
                 raise subprocess.CalledProcessError(1, command)
 
         docker.run = broken
-        with mock.patch.object(os, "chown"), self.assertRaisesRegex(pipeline.Rejected, "bicycle graph build failed"):
+        with mock.patch.object(os, "chown"), self.assertRaisesRegex(pipeline.Rejected, "bicycle graph build failed: exit code 1"):
             graphs.street_graph("bicycle", self.inputs)
         self.assertEqual([], list(store.BICYCLE.iterdir()))
+
+        output = (
+            b"INFO start\njava.lang.RuntimeException: There was an issue with /elevation/dem147191 looking up the coordinates "
+            b"57.08,11.66\n\tat com.graphhopper.X\nCaused by: java.net.UnknownHostException: elevation-tiles-prod.s3.amazonaws.com\n"
+            b"\tat io.dropwizard.ExceptionMapper.run(ExceptionMapper.java:9)\n"
+        )
+
+        def missing_tile(command, **options):
+            if command[:2] == ["docker", "run"]:
+                (store.ELEVATION / "dem147191").write_bytes(b"converted")
+                raise subprocess.CalledProcessError(1, command, output=output, stderr=b"")
+
+        docker.run = missing_tile
+        with mock.patch.object(os, "chown"), self.assertRaises(pipeline.Rejected) as failed:
+            graphs.street_graph("bicycle", self.inputs)
+        self.assertIn("looking up the coordinates 57.08,11.66", str(failed.exception))
+        self.assertIn("UnknownHostException", str(failed.exception))
+        # Its converted tiles go, the downloaded ones stay for the next build.
+        self.assertEqual([], list(store.ELEVATION.glob("dem*")))
+        self.assertTrue(list(store.ELEVATION.glob("*.hgt.gz")))
 
     def test_the_graph_is_renewed_only_in_a_full_refresh_once_a_month_old_and_kept_when_that_fails(self):
         now = datetime(2026, 12, 20, 2, 0, tzinfo=UTC)

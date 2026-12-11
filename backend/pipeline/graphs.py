@@ -5,10 +5,13 @@ import gzip
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
+import sys
 import time
 import zlib
+from array import array
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -40,6 +43,15 @@ HEIGHTS = {
     "license": "Terrain Tiles (AWS open data): EU-DEM (Copernicus), SRTM (USGS) and others, attribution required",
 }
 TILE_BYTES = 3601 * 3601 * 2
+# EU-DEM and SRTM measure the surface, not the ground: buildings in cities and trees in parks stand up to 30 m above the streets,
+# which made flat routes climb. An opening (each height lowered to the least within the window, then raised to the greatest of
+# those) removes every bump narrower than the window and keeps slopes and valleys; 11 cells are about 330 m north to south and
+# 200 m east to west. Measured effect in docs/hosting.md.
+GROUND_WINDOW = 11
+# Ferry lines in Germany's extract end beyond its bounds, as far as Oslo and Helsinki; the import needs heights for their ends
+# too ([west, south, east, north], measured on the extract of 5.12.2026: 30 tiles, all inside). A ferry ending outside it
+# rejects the build with the coordinate it found no height for, and the renewal keeps the previous graph.
+FERRY_AREA = (10, 54, 25, 60)
 
 
 def extract(kind, source, inputs=None):
@@ -58,6 +70,16 @@ def extract(kind, source, inputs=None):
     return details, osm
 
 
+def tiles(box):
+    """The height tiles covering box ([west, south, east, north]), by their path under HEIGHTS["url"]."""
+    west, south, east, north = box
+    return [
+        f"N{lat:02d}/N{lat:02d}E{lon:03d}.hgt.gz"
+        for lat in range(math.floor(south), math.floor(north) + 1)
+        for lon in range(math.floor(west), math.floor(east) + 1)
+    ]
+
+
 def heights(bounds):
     """The height tiles covering bounds ([west, south, east, north]) in store.ELEVATION, where the offline import reads them;
     downloaded once, for the heights do not change, and kept only when whole. Returns what the graph's info records of them."""
@@ -66,11 +88,7 @@ def heights(bounds):
         raise Rejected(f"no height tiles for the bounds {bounds}")
     store.ELEVATION.mkdir(parents=True, exist_ok=True)
     os.chown(store.ELEVATION, docker.UNPRIVILEGED, docker.UNPRIVILEGED)
-    names = [
-        f"N{lat:02d}/N{lat:02d}E{lon:03d}.hgt.gz"
-        for lat in range(math.floor(south), math.floor(north) + 1)
-        for lon in range(math.floor(west), math.floor(east) + 1)
-    ]
+    names = sorted(set(tiles(bounds)) | set(tiles(FERRY_AREA)))
     for name in names:
         path = store.ELEVATION / Path(name).name
         if path.exists():
@@ -80,15 +98,61 @@ def heights(bounds):
         try:
             sources.download(HEIGHTS["url"] + name, temporary)
             with gzip.open(temporary) as tile:
-                whole = len(tile.read()) == TILE_BYTES
+                surface = tile.read()
         except (OSError, EOFError, zlib.error) as error:
-            temporary.unlink(missing_ok=True)
             raise Rejected(f"height tile {name}: {error}") from None
-        if not whole:
-            temporary.unlink()
+        finally:
+            temporary.unlink(missing_ok=True)
+        if len(surface) != TILE_BYTES:
             raise Rejected(f"height tile {name} is not {TILE_BYTES} bytes")
-        temporary.rename(path)
-    return {**HEIGHTS, "tiles": len(names)}
+        # Not the download's name, which a later download would resume from.
+        filtered = path.with_name(path.name + ".ground")
+        try:
+            filtered.write_bytes(gzip.compress(ground(surface), 6))
+            filtered.rename(path)
+        finally:
+            filtered.unlink(missing_ok=True)
+    return {**HEIGHTS, "tiles": len(names), "ground_window": GROUND_WINDOW}
+
+
+def ground(surface):
+    """The big-endian square grid of 16-bit heights surface with every bump narrower than GROUND_WINDOW cells removed; within
+    half a window of the edge a bump touching it stays when it reaches further in than that, for the tiles are filtered one by
+    one."""
+    heights = array("h", surface)
+    if sys.byteorder == "little":
+        heights.byteswap()
+    side = math.isqrt(len(heights))
+    result = array("h", spread(spread(heights.tolist(), side, min), side, max))
+    if sys.byteorder == "little":
+        result.byteswap()
+    return result.tobytes()
+
+
+def spread(grid, side, pick):
+    """pick over the GROUND_WINDOW x GROUND_WINDOW cells around each cell of the side x side grid (a row-major list), the edge
+    rows and columns repeated beyond it."""
+    half = GROUND_WINDOW // 2
+    width = side + 2 * half
+    rows = [grid[start : start + side] for start in range(0, side * side, side)]
+    padded = []
+    for row in [rows[0]] * half + rows + [rows[-1]] * half:
+        padded += [row[0]] * half + row + [row[-1]] * half
+    # After both passes each padded cell holds pick over the window that starts there, which is the window around the cell
+    # half a window further on: the grid's own cell at the same row and column.
+    windowed = along(along(padded, 1, pick), width, pick)
+    return [height for start in range(0, side * width, width) for height in windowed[start : start + side]]
+
+
+def along(cells, offset, pick):
+    """pick over GROUND_WINDOW cells offset apart, starting at each cell; doubling the reach keeps it to four passes in C."""
+    reach = 1
+    while reach < GROUND_WINDOW:
+        shift = min(reach, GROUND_WINDOW - reach) * offset
+        # A window running past the end of a padded row or of the grid gives a cell the caller cuts off.
+        cells = list(map(pick, cells, cells[shift:] + cells[-shift:]))
+        reach += shift // offset
+    return cells
 
 
 def import_graph(kind, source, graph, name, elevation=False):
@@ -112,10 +176,24 @@ def import_graph(kind, source, graph, name, elevation=False):
             ],
             capture_output=True,
         )
-    except subprocess.CalledProcessError:
-        raise Rejected(f"{kind} graph build failed") from None
+    except subprocess.CalledProcessError as error:
+        # The importer removes its converted tiles (dem*, 25 MB each) only when it finishes.
+        for converted in store.ELEVATION.glob("dem*") if elevation else []:
+            converted.unlink()
+        raise Rejected(f"{kind} graph build failed: {cause(error)}") from None
     if not (graph / "properties").exists():
         raise Rejected(f"{kind} graph missing")
+
+
+# A thrown exception as Java prints it, not a stack frame ("at …") that names an exception class.
+THROWN = re.compile(r"^\s*(Caused by: )?[\w.$]+(Exception|Error)\b")
+
+
+def cause(error):
+    """The last two exceptions the importer names, such as where it found no height tile and why, or its exit code."""
+    lines = (error.stderr or b"").decode(errors="replace").splitlines() + (error.stdout or b"").decode(errors="replace").splitlines()
+    named = [line.strip() for line in lines if THROWN.match(line)]
+    return " / ".join(named[-2:])[:500] if named else f"exit code {error.returncode}"
 
 
 def street_graph(kind, inputs=None):

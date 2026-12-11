@@ -43,6 +43,7 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.endpointHint
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.PIN_EDGE_DP
 import de.quervia.app.map.PIN_HEAD_ABOVE_TIP_DP
@@ -525,7 +526,8 @@ class StartScreenTest {
 
     /**
      * A busy stop: across, its many lines stay in one row that scrolls sideways, so at least two whole departures stand above
-     * "Route hierhin"; upright the lines wrap. A direction too long for its row wraps instead of being cut.
+     * "Route hierhin"; upright the lines wrap. A direction too long for its row wraps instead of being cut. Across at large fonts
+     * two do not fit at once: there each can be scrolled into view whole.
      */
     @Test fun aBusyStopKeepsTwoWholeDeparturesInView() {
         application.testClock = { now }
@@ -543,8 +545,7 @@ class StartScreenTest {
         try {
             tapStop(scenario)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 4 }
-            var across = false
-            scenario.onActivity { across = it.window.decorView.let { v -> v.width > v.height } }
+            val across = scenario.across()
             val pill = compose.onAllNodesWithTag("lineBadge", useUnmergedTree = true)[0].getUnclippedBoundsInRoot()
             val row = compose.onNodeWithTag("stopLines").getUnclippedBoundsInRoot()
             if (across) {
@@ -556,11 +557,14 @@ class StartScreenTest {
             }
             val button = compose.onNodeWithTag("placeRoute").getUnclippedBoundsInRoot()
             val rows = compose.onAllNodesWithTag("departureRow")
+            val headScrolls = across && scenario.fontScale() > LARGE_FONT
             for (k in 0..1) {
-                val bounds = rows[k].assertIsDisplayed().getUnclippedBoundsInRoot()
+                val bounds = rows[k].scrolledToWhere(headScrolls).assertIsDisplayed().getUnclippedBoundsInRoot()
                 assertTrue("Abfahrt $k nicht ganz zu sehen: $bounds über $button", bounds.bottom <= button.top)
+                val node = rows[k].fetchSemanticsNode()
+                assertEquals("Abfahrt $k beschnitten", node.size.height.toFloat(), node.boundsInRoot.height, 1f)
             }
-            // The long direction stands whole on two lines, the minutes on the first.
+            // The long direction stands whole on at most two lines.
             compose.onNode(hasTestTag("departureHeadsign") and hasText("Görlinger-Zentrum", substring = true), useUnmergedTree = true)
                 .assert(
                     SemanticsMatcher("ganz, ohne Auslassung") { node ->
@@ -615,7 +619,8 @@ class StartScreenTest {
             compose.onNodeWithTag("stopLines").assertIsDisplayed()
             compose.onNodeWithTag("departuresFailed", useUnmergedTree = true).assertIsDisplayed()
             failing.set(false)
-            compose.onNodeWithTag("departuresRetry").assertIsDisplayed().assertTextEquals("Erneut versuchen").performClick()
+            compose.onNodeWithTag("departuresRetry").scrolledToWhere(scenario.across()).assertIsDisplayed()
+                .assertTextEquals("Erneut versuchen").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().size == 2 }
             assertEquals(3, asked.size)
         } finally {

@@ -158,6 +158,13 @@ class StartScreenTest {
         compose.searchAndPick("destinationField", "Zoo")
     }
 
+    // TEMPORARY probe for the hang guard, removed before merge: blocks the main thread like the emulator deadlock.
+    @Test fun hangGuardProbeBlocksTheMainThread() {
+        ActivityScenario.launch(MainActivity::class.java)
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { Thread.sleep(Long.MAX_VALUE) }
+    }
+
     @Test fun onlyTheSearchShowsUntilADestinationIsChosenAndClosingOrBackReturnsToIt() {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {

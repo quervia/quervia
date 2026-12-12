@@ -11,6 +11,7 @@ on:
       - 'gradle.properties'
       - '.claude/verify.sh'
       - '.claude/device-variant.sh'
+      - '.claude/hang-guard.sh'
       - '.claude/emulator-lock.sh'
       - '.github/workflows/android-device.yml'
   # No path filter here: the main ruleset requires the three device checks on every pull request, and a workflow that
@@ -44,7 +45,7 @@ jobs:
         run: |
           if [ "$EVENT" != pull_request ]; then
             echo 'app=true' >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE...$HEAD" | grep -Eq '^(app/|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.claude/(verify|device-variant|emulator-lock)\.sh$|\.github/workflows/android-device\.yml$)'; then
+          elif git diff --name-only "$BASE...$HEAD" | grep -Eq '^(app/|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.claude/(verify|device-variant|emulator-lock|hang-guard)\.sh$|\.github/workflows/android-device\.yml$)'; then
             echo 'app=true' >> "$GITHUB_OUTPUT"
           else
             echo 'app=false' >> "$GITHUB_OUTPUT"

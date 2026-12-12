@@ -19,16 +19,20 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import de.quervia.app.data.MapPoint
+import de.quervia.app.map.LabelSide
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalNameCover
 import de.quervia.app.map.LocalStopTap
 import de.quervia.app.map.NameCover
 import de.quervia.app.map.RouteMap
+import de.quervia.app.map.RouteNames
+import de.quervia.app.map.stopTextSize
 import de.quervia.app.transit.TripSheet
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.ModeSwitch
 import de.quervia.app.ui.Panel
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.mapStrip
 import de.quervia.app.ui.tripMap
@@ -82,6 +86,7 @@ private fun WideMap(planner: Planner, style: String, frame: MapFrame, modifier: 
     val mapBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Box(modifier.onGloballyPositioned { frame.map = it.boundsInWindow() }) {
         PlannerMap(planner, style, frame, beside, strip = false)
+        StatusBarGround()
         MapAttribution(
             state.roughStart && state.idle,
             frame.map,
@@ -301,9 +306,14 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val free = frame.cover(beside, listShown = state.listShown, chipsShown = state.chipsShown)
     val mapSize = frame.map?.size
     val route = state.mapRoute
-    val place = remember(free, inset, mapSize, route) {
+    // The names of where the route's rides begin and end keep 16 dp from the free map's edges, as the framing keeps them.
+    val routeNames = remember { RouteNames() }
+    val names = remember(route.labels, density) {
+        routeNames.endsRoom(route, stopTextSize(density.fontScale) * density.density, END_NAME_EDGE.value * density.density)
+    }
+    val place = remember(free, inset, mapSize, route, names) {
         free?.takeIf { inset != null }?.let { base ->
-            mapSize?.let { with(density) { routeInsetPlace(it, base, route.legs.flatMap { leg -> leg.points }) } }
+            mapSize?.let { with(density) { routeInsetPlace(it, base, route.legs.flatMap { leg -> leg.points }, names) } }
         }
     }
     val cover = place?.cover ?: free
@@ -316,7 +326,13 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     }
     Box(Modifier.fillMaxSize()) {
         // The route's stop names keep to the free map beside the inset's card and its line, not to the band the route is framed beside.
-        val names = card.takeIf { inset != null }.let { NameCover(free, it?.card, listOfNotNull(it?.pointer)) }
+        // The card's line runs to its area from the card's side: the names there try that side last.
+        val facing = when (place?.side) {
+            InsetSide.LEFT -> LabelSide.WEST
+            InsetSide.TOP -> LabelSide.ABOVE
+            null -> null
+        }
+        val names = card.takeIf { inset != null }.let { NameCover(free, it?.card, listOfNotNull(it?.pointer), facing) }
         CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap, LocalNameCover provides names) {
             RouteMap(
                 style,
@@ -338,7 +354,7 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
             )
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
-        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place?.side) { card = it }
+        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place) { card = it }
     }
 }
 
@@ -352,6 +368,9 @@ private fun LocationNotice(notice: String, dismiss: () -> Unit, modifier: Modifi
         }
     }
 }
+
+/** The room the framing keeps between a name and the free map's edge. */
+private val END_NAME_EDGE = 16.dp
 
 /** What "Zur Position" takes at the end of the map's lower edge: the button, its margin and air beside it. */
 private val BESIDE_CENTER = 16.dp + 52.dp + 8.dp

@@ -31,14 +31,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.map.LocalMapReady
+import de.quervia.app.map.LocalShownNames
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.RouteMap
+import de.quervia.app.map.ShownNames
 import de.quervia.app.notificationsAllowed
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.wideWindow
 import java.time.Instant
@@ -132,7 +135,9 @@ internal class GuidanceScreen(
 private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: String, cover: MapCover?, chipTop: Float) {
     val layout = guidance.layout
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    CompositionLocalProvider(LocalMapReady provides { map = it }) {
+    // The chip at the map's edge keeps clear of the stop names the map sets.
+    val names = remember { ShownNames() }
+    CompositionLocalProvider(LocalMapReady provides { map = it }, LocalShownNames provides names) {
         RouteMap(
             style,
             state,
@@ -146,7 +151,9 @@ private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: St
     }
     // Where an offered ride leaves out of view, a chip at the edge of the map points there.
     val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
-    EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat())
+    CompositionLocalProvider(LocalShownNames provides names) {
+        EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat())
+    }
 }
 
 /** Across: the column beside the map, with the head, the message, the rows and the foot. */
@@ -166,6 +173,7 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = columnWidth)) {
             GuidanceMap(guidance, state, style, cover, cover.top)
+            StatusBarGround()
             // In the corner of the map away from the column, as in the planning.
             if (!guidance.layout.following) {
                 CenterOnRider(

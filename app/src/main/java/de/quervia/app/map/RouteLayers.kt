@@ -1,18 +1,13 @@
 package de.quervia.app.map
 
-import android.content.Context
 import androidx.compose.ui.graphics.toArgb
-import androidx.core.content.res.ResourcesCompat
-import de.quervia.app.R
 import de.quervia.app.planner.MapLeg
 import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.planner.Vehicle
-import de.quervia.app.transit.LineState
 import de.quervia.app.transit.asColor
 import de.quervia.app.transit.cssHex
 import de.quervia.app.transit.mix
-import de.quervia.app.transit.pillLook
 import de.quervia.app.ui.Palette
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -60,9 +55,13 @@ internal const val WALK_ROUTE = "walk-route"
 internal const val WALKED_ROUTE = "walked-route"
 internal const val ROUTE_PILLS = "route-pills"
 internal const val ROUTE_LABELS = "route-labels"
+internal const val BOARDING_PILL = "boarding-pill"
+internal const val BOARDING = "boarding"
+internal const val NEXT_STOP_LABEL = "next-stop-label"
 internal const val VEHICLE = "vehicle"
 
-private const val ROUTE = "route"
+/** The source of the route's stretches, each with its [LOOK]. */
+internal const val ROUTE_SOURCE = "route"
 private const val WALK_DOT = "walk-dot"
 private const val WALKED_DOT = "walked-dot"
 
@@ -102,69 +101,46 @@ private fun lookIs(look: RouteLook) = Expression.eq(Expression.get(LOOK), look.n
 internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, underNames: (Layer) -> Unit) {
     style.addImage(WALK_DOT, walkDot(densityDpi, colors.text.toArgb()))
     style.addImage(WALKED_DOT, walkDot(densityDpi, colors.ridden.toArgb()))
-    style.addSource(GeoJsonSource(ROUTE, FeatureCollection.fromFeatures(emptyArray<Feature>())))
+    style.addSource(GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     val round = arrayOf(lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND))
     underNames(
         LineLayer(
             ROUTE_CASING,
-            ROUTE
+            ROUTE_SOURCE
         ).withProperties(lineColor(Expression.toColor(Expression.get("casing"))), lineWidth(widthBy(CASING)), *round)
     )
     underNames(
-        LineLayer(ROUTE_LINE, ROUTE).withFilter(Expression.has("color"))
+        LineLayer(ROUTE_LINE, ROUTE_SOURCE).withFilter(Expression.has("color"))
             .withProperties(lineColor(Expression.toColor(Expression.get("color"))), lineWidth(widthBy(LINE)), *round)
     )
     underNames(
-        LineLayer(CAR_CORE, ROUTE).withFilter(lookIs(RouteLook.CAR))
+        LineLayer(CAR_CORE, ROUTE_SOURCE).withFilter(lookIs(RouteLook.CAR))
             .withProperties(lineColor(Expression.toColor(Expression.get("casing"))), lineWidth(CAR_CORE_DP), *round)
     )
     underNames(
-        LineLayer(WALK_ROUTE, ROUTE).withFilter(lookIs(RouteLook.WALK)).withProperties(linePattern(WALK_DOT), lineWidth(WALK_DOT_DP))
+        LineLayer(WALK_ROUTE, ROUTE_SOURCE).withFilter(lookIs(RouteLook.WALK)).withProperties(linePattern(WALK_DOT), lineWidth(WALK_DOT_DP))
     )
     underNames(
-        LineLayer(WALKED_ROUTE, ROUTE).withFilter(lookIs(RouteLook.WALKED)).withProperties(linePattern(WALKED_DOT), lineWidth(WALK_DOT_DP))
+        LineLayer(
+            WALKED_ROUTE,
+            ROUTE_SOURCE
+        ).withFilter(lookIs(RouteLook.WALKED)).withProperties(linePattern(WALKED_DOT), lineWidth(WALK_DOT_DP))
     )
 }
 
-/** Added last, above the names: the pills on the route and the names of its stops, each kept clear of the others. */
+/**
+ * Added last, above the names: the pills on the route, the vehicle and the names of its stops, each kept clear of the others. The
+ * name of the stop acted at next is placed first and always: the pills, the vehicle and the other names give way to it.
+ */
 internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     style.addSource(GeoJsonSource(ROUTE_LABELS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
-    val next = Expression.get("next")
-    style.addLayer(
-        SymbolLayer(ROUTE_LABELS, ROUTE_LABELS).withProperties(
-            textField(Expression.get("text")),
-            textFont(
-                Expression.switchCase(
-                    next,
-                    Expression.literal(arrayOf("Noto Sans Bold")),
-                    Expression.literal(arrayOf("Noto Sans Regular"))
-                )
-            ),
-            textSize(stopText),
-            textColor(Expression.switchCase(next, Expression.color(colors.text.toArgb()), Expression.color(colors.muted.toArgb()))),
-            textHaloColor(colors.surface.toArgb()),
-            textHaloWidth(LABEL_HALO),
-            textVariableAnchorOffset(labelAnchors()),
-            // Room around a stop's name, so a street name close to it gives way instead of touching it.
-            textPadding(LABEL_PADDING),
-            textJustify(Property.TEXT_JUSTIFY_AUTO),
-            // The name to act at next first, then the trip's order: where two would overlap, the earlier one stays.
-            symbolSortKey(Expression.switchCase(Expression.get("next"), Expression.literal(-1), Expression.get(ORDER)))
-        )
-    )
+    // The trip's order: where two names would overlap, the earlier one stays.
+    style.addLayer(stopNames(ROUTE_LABELS, colors, stopText).withFilter(Expression.not(Expression.get("next"))))
     style.addSource(GeoJsonSource(ROUTE_PILLS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
-    // A pill at a stop hangs below the stop's ring and name, as what to do there; one on a track sits on it.
-    val atStop = Expression.get("atStop")
-    style.addLayer(
-        SymbolLayer(ROUTE_PILLS, ROUTE_PILLS).withProperties(
-            iconImage(Expression.get("image")),
-            iconAllowOverlap(false),
-            iconAnchor(
-                Expression.switchCase(atStop, Expression.literal(Property.ICON_ANCHOR_TOP), Expression.literal(Property.ICON_ANCHOR_CENTER))
-            ),
-            iconOffset(Expression.switchCase(atStop, Expression.literal(arrayOf(0f, PILL_BELOW)), Expression.literal(arrayOf(0f, 0f))))
-        )
-    )
+    val boarding = Expression.get(BOARDING)
+    style.addLayer(pills(ROUTE_PILLS).withFilter(Expression.not(boarding)))
+    // The line to board at the stop acted at next always shows: that stop's name takes a side clear of it.
+    style.addLayer(pills(BOARDING_PILL).withFilter(boarding).withProperties(iconAllowOverlap(true)))
     style.addSource(GeoJsonSource(VEHICLE, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     style.addLayer(
         SymbolLayer(VEHICLE, VEHICLE).withProperties(
@@ -175,6 +151,48 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
             iconAllowOverlap(true),
             textAllowOverlap(true)
         )
+    )
+    // MapLibre places the symbols of the topmost layer first: added last, the next stop's name wins every collision.
+    style.addLayer(
+        stopNames(NEXT_STOP_LABEL, colors, stopText).withFilter(Expression.get("next"))
+            .withProperties(textAllowOverlap(true), textVariableAnchorOffset(nextLabelAnchor))
+    )
+}
+
+/** A layer of the route's pills from [ROUTE_PILLS]: one at a stop hangs below the stop's ring and name, one on a track sits on it. */
+private fun pills(id: String): SymbolLayer {
+    val atStop = Expression.get("atStop")
+    return SymbolLayer(id, ROUTE_PILLS).withProperties(
+        iconImage(Expression.get("image")),
+        iconAllowOverlap(false),
+        iconAnchor(
+            Expression.switchCase(atStop, Expression.literal(Property.ICON_ANCHOR_TOP), Expression.literal(Property.ICON_ANCHOR_CENTER))
+        ),
+        iconOffset(Expression.switchCase(atStop, Expression.literal(arrayOf(0f, PILL_BELOW)), Expression.literal(arrayOf(0f, 0f))))
+    )
+}
+
+/** A layer of the route's stop names from [ROUTE_LABELS]: the next stop's in bold and ink, the others quiet. */
+private fun stopNames(id: String, colors: Palette, stopText: Float): SymbolLayer {
+    val next = Expression.get("next")
+    return SymbolLayer(id, ROUTE_LABELS).withProperties(
+        textField(Expression.get("text")),
+        textFont(
+            Expression.switchCase(
+                next,
+                Expression.literal(arrayOf("Noto Sans Bold")),
+                Expression.literal(arrayOf("Noto Sans Regular"))
+            )
+        ),
+        textSize(stopText),
+        textColor(Expression.switchCase(next, Expression.color(colors.text.toArgb()), Expression.color(colors.muted.toArgb()))),
+        textHaloColor(colors.surface.toArgb()),
+        textHaloWidth(LABEL_HALO),
+        textVariableAnchorOffset(labelAnchors()),
+        // Room around a stop's name, so a street name close to it gives way instead of touching it.
+        textPadding(LABEL_PADDING),
+        textJustify(Property.TEXT_JUSTIFY_AUTO),
+        symbolSortKey(Expression.get(ORDER))
     )
 }
 
@@ -193,8 +211,8 @@ internal fun MapLeg.drawnColor(colors: Palette): Int? {
 
 private const val OFFER_SHARE = .5f
 
-/** How far below its stop a pill hangs, in pixels of the image: clear of the ring and a line of its name. */
-private const val PILL_BELOW = 26f
+/** How far below its stop a pill hangs, in dp: clear of the ring and a line of its name. */
+internal const val PILL_BELOW = 26f
 private const val LABEL_HALO = 1.5f
 
 /** Room kept clear around a stop's name, in dp. */
@@ -212,29 +230,9 @@ internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollecti
     }.toTypedArray()
 )
 
-/** Sets the route and its pills; images of pills are made once per line and state. The map sets the stop names where they fit. */
-internal fun updateRoute(style: Style, route: MapRoute, colors: Palette, context: Context) {
-    style.getSourceAs<GeoJsonSource>(ROUTE)?.setGeoJson(routeFeatures(route.legs, colors))
-    val densityDpi = context.resources.displayMetrics.densityDpi
-    val typeface by lazy { ResourcesCompat.getFont(context, R.font.barlow_semicondensed_bold) }
-    style.getSourceAs<GeoJsonSource>(ROUTE_PILLS)?.setGeoJson(
-        FeatureCollection.fromFeatures(
-            route.pills.map { pill ->
-                val image = "pill-${pill.label}-${pill.state}-${pill.line.background}-${colors.dark}"
-                if (style.getImage(image) == null) {
-                    val look = pillLook(pill.line, pill.state, colors)
-                    val scale = if (pill.state == LineState.CANCELLED) CANCELLED_PILL_SCALE else 1f
-                    style.addImage(image, pillMark(densityDpi, pill.label, look, PillInk(colors.surface.toArgb(), typeface), scale))
-                }
-                Feature.fromGeometry(Point.fromLngLat(pill.at.longitude, pill.at.latitude)).also {
-                    it.addStringProperty("image", image)
-                    it.addStringProperty("label", pill.label)
-                    it.addStringProperty("state", pill.state.name)
-                    it.addBooleanProperty("atStop", pill.atStop)
-                }
-            }.toTypedArray()
-        )
-    )
+/** Sets the route. The map sets its pills ([setPills]) and stop names where they fit. */
+internal fun updateRoute(style: Style, route: MapRoute, colors: Palette) {
+    style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(routeFeatures(route.legs, colors))
 }
 
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */
@@ -253,5 +251,15 @@ internal fun updateVehicle(style: Style, vehicle: Vehicle?, colors: Palette, den
 }
 
 /** The cancelled pill stands on its thin line 1.15 times the usual size. */
-private const val CANCELLED_PILL_SCALE = 1.15f
 private const val OPAQUE = 0xff000000.toInt()
+
+/**
+ * The one side the next stop's name takes: the first of its [SIDES]. Its layer sets the name even over others, and MapLibre
+ * would then keep the side it used before or take the first of a list of sides it does not know, not the one chosen here.
+ */
+private val nextLabelAnchor: Expression
+    get() {
+        val offset = { side: LabelSide -> "[\"literal\", [\"${side.anchor}\", [${side.x * LABEL_OFFSET}, ${side.y * LABEL_OFFSET}]]]" }
+        val cases = LabelSide.entries.joinToString(", ") { "\"${it.letter}\", ${offset(it)}" }
+        return Expression.raw("""["match", ["get", "$FIRST_SIDE"], $cases, ${offset(sideOrder(false).first())}]""")
+    }

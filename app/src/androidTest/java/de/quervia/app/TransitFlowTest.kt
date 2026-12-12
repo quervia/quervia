@@ -1,6 +1,7 @@
 package de.quervia.app
 
 import android.graphics.RectF
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -10,6 +11,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -773,6 +776,120 @@ class TransitFlowTest {
     }
 
     /**
+     * At every font size, upright and across, the chosen trip frames the names of where its rides begin and end whole in the map
+     * beside its inset, the inset's title keeps off the start's position and its halo, and across the status bar has a ground.
+     */
+    @Test fun theChosenTripKeepsTheNamesOfItsEndsBesideItsInsetAndItsTitleOffTheStart() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        answer(listOf(viaHbf, direct, unnamed))
+        try {
+            for (scale in listOf("1.0", "1.3")) {
+                setFontScale(scale, ::shell)
+                chosenTripUprightAndAcross(scale)
+            }
+        } finally {
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun chosenTripUprightAndAcross(scale: String) {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            chooseEndpointsAndSwitchToTransit()
+            compose.onAllNodesWithTag("connection")[0].performScrollTo().performClick()
+            for (across in listOf(false, true)) {
+                compose.turnTo(scenario, across)
+                val where = "${if (across) "quer" else "hochkant"} bei $scale"
+                assertEndsNamedBesideTheInset(scenario, where)
+                assertInsetTitleOffTheStart(scenario, where)
+                assertStatusBarGround(scenario, across, where)
+            }
+        } finally {
+            scenario.closeUpright()
+        }
+    }
+
+    /** The names of the stops the trip's rides begin and end at are set, whole inside the map and clear of the inset's card. */
+    private fun assertEndsNamedBesideTheInset(scenario: ActivityScenario<MainActivity>, where: String) {
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
+        val shown = compose.loadedMap(scenario)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val ends = listOf(unCampus.name, dom.name)
+        val astray = AtomicReference<List<String>>(emptyList())
+        val rested = runCatching {
+            compose.waitUntil(5_000) {
+                val map = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+                val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInRoot.translate(-map.topLeft)
+                scenario.onActivity {
+                    val names = routeNamesOn(shown, context)
+                    astray.set(
+                        ends.mapNotNull { end ->
+                            val box = names.firstOrNull { it.text.startsWith(end) }?.box
+                            when {
+                                box == null -> "$end nicht gesetzt"
+                                box.left < 0f || box.top < 0f || box.right > map.width || box.bottom > map.height ->
+                                    "$end bei $box außerhalb der Karte ${map.size}"
+                                box.overlaps(card) -> "$end bei $box unter dem Ausschnitt $card"
+                                else -> null
+                            }
+                        }
+                    )
+                }
+                astray.get().isEmpty()
+            }
+        }
+        assertTrue("Namen der Enden fehlen, angeschnitten oder unter dem Ausschnitt ($where): ${astray.get()}", rested.isSuccess)
+    }
+
+    /** In the inset's card the title and the start's position with its halo do not meet, and the card holds the halo whole. */
+    private fun assertInsetTitleOffTheStart(scenario: ActivityScenario<MainActivity>, where: String) {
+        val title = compose.onNodeWithTag("tripInsetLabel", useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+        val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInWindow
+        val halo = AtomicReference<Rect?>()
+        fun clear() = halo.get()?.let { !title.overlaps(it) && card.intersect(it) == it } == true
+        // The card's map frames its area once its style has loaded: until then the start may stand anywhere.
+        val framed = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity { activity ->
+                    val view = fixedMapIn(activity.window.decorView) ?: return@onActivity
+                    val origin = IntArray(2).also(view::getLocationInWindow)
+                    view.getMapAsync { map ->
+                        val at = map.projection.toScreenLocation(LatLng(bonn.point.latitude, bonn.point.longitude))
+                        val radius = HALO_DP * activity.resources.displayMetrics.density
+                        halo.set(Rect(Offset(origin[0] + at.x, origin[1] + at.y), radius))
+                    }
+                }
+                clear()
+            }
+        }
+        assertTrue("Titel $title auf dem Start ${halo.get()} oder dessen Halo vom Rand von $card angeschnitten ($where)", framed.isSuccess)
+    }
+
+    /** Across, the strip over the map under the status bar has the surface colour where its icons stand; upright there is none. */
+    private fun assertStatusBarGround(scenario: ActivityScenario<MainActivity>, across: Boolean, where: String) {
+        if (!across) {
+            compose.onNodeWithTag("statusBarGround").assertDoesNotExist()
+            return
+        }
+        var bar = 0
+        scenario.onActivity { activity ->
+            bar = ViewCompat.getRootWindowInsets(activity.window.decorView)!!
+                .getInsets(WindowInsetsCompat.Type.statusBars()).top
+        }
+        assertTrue("Keine Statusleiste quer", bar > 0)
+        val ground = compose.onNodeWithTag("statusBarGround").captureToImage().asAndroidBitmap()
+        val surface = paletteOf(scenario).surface.toArgb()
+        val icons = listOf(ground.width / 4, ground.width / 2, ground.width * 3 / 4).map { ground.getPixel(it, bar / 2) }
+        assertTrue("Statusleiste ohne Grund ($where): ${icons.map(Integer::toHexString)}", icons.all { sameColour(it, surface) })
+    }
+
+    private fun shell(command: String) = String(
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ).use { it.readBytes() }
+    ).trim()
+
+    /**
      * The walk to the first stop is too small to read beside 25 km of rail: it stands enlarged in a card named by its town,
      * which leaves the destination free, and the overview of the whole [route] is framed in the map beside it.
      */
@@ -1470,3 +1587,6 @@ internal fun ComposeTestRule.transitTimeInView(): SemanticsNodeInteraction {
 
 /** The cycled stretch of the Bike & Ride trip: numbers kept with their units. */
 private const val CYCLED_TO_THE_STOP = "Rad 8${NBSP}Min. ·${NBSP}3,2${NBSP}km zu Bonn UN Campus ·${NBSP}Gleis 1"
+
+/** The radius of the own position's halo on the map. */
+private const val HALO_DP = 20f

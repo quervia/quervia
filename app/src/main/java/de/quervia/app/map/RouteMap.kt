@@ -1,11 +1,12 @@
 package de.quervia.app.map
 
-import android.content.Context
 import android.graphics.PointF
 import android.graphics.RectF
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -26,7 +27,9 @@ import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.MapStop
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PlannerState
-import de.quervia.app.planner.Vehicle
+import de.quervia.app.planner.RouteLook
+import de.quervia.app.planner.RoutePill
+import de.quervia.app.planner.StopLabel
 import de.quervia.app.planner.label
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.cssHex
@@ -161,7 +164,8 @@ internal fun RouteMap(
     // Only the stops' names grow with the device's font size, up to 1.3 like the rest of the map's text would crowd it.
     val stopText = stopTextSize(LocalDensity.current.fontScale)
     val latestStopText by rememberUpdatedState(stopText)
-    val routeNames = remember { RouteNames() }
+    val shownNames = LocalShownNames.current
+    val routeNames = remember(shownNames, density) { RouteNames(shownNames, density) { it.boardingPillBox(context) } }
     fun fitLabels(style: Style, loaded: MapLibreMap) =
         routeNames.fit(style, loaded, latestState.mapRoute, latestNameCover.room(view.width, view.height), latestStopText * density)
     // Which transfers were drawn as capsules at the zoom last drawn at, so a camera at rest redraws the stops only when that changes.
@@ -172,6 +176,21 @@ internal fun RouteMap(
         if (drawn == capsules[0]) return
         capsules[0] = drawn
         updateStops(style, stops, colors, zoom)
+    }
+    // The pills drawn at the camera last at rest, so that they are set anew only when that changes.
+    val shownPills = remember { arrayOfNulls<List<RoutePill>>(1) }
+    fun pillsInView(style: Style, loaded: MapLibreMap?, fresh: Boolean = false) {
+        if (fresh) shownPills[0] = null
+        val route = latestState.mapRoute
+        val pills = if (loaded == null || view.width == 0) {
+            route.pills
+        } else {
+            fun screen(point: MapPoint) = loaded.projection.toScreenLocation(point.latLng()).let { Offset(it.x, it.y) }
+            pillsOnScreen(route.pills, route.legs, ::screen, PILL_LEAST_DP * density, PILL_CLEAR_DP * density)
+        }
+        if (pills == shownPills[0]) return
+        shownPills[0] = pills
+        setPills(style, pills, route.boardingPills(), latestColors, context)
     }
     fun saveCamera(loaded: MapLibreMap) {
         val position = loaded.cameraPosition
@@ -224,6 +243,7 @@ internal fun RouteMap(
                         readyStyle?.let {
                             fitLabels(it, loaded)
                             stopsAtZoom(it, loaded.cameraPosition.zoom, latestColors)
+                            pillsInView(it, loaded)
                         }
                         saveCamera(loaded)
                         loaded.cameraPosition.target?.let { latestOnCenter(MapPoint(it.latitude, it.longitude)) }
@@ -433,7 +453,8 @@ internal fun RouteMap(
             style.addLayer(SymbolLayer(RIDER_ROOM, "rider").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
             // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
-            updateMap(style, latestState, latestState.mapRoute, colors, context)
+            updateMap(style, latestState, latestState.mapRoute, colors)
+            pillsInView(style, map, fresh = true)
             capsules[0] = null
             stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
             routeNames.reset()
@@ -566,12 +587,19 @@ internal fun RouteMap(
     // A finger on the map stops the following until "Zur Position": no jerk back while looking around.
     val following = navigating && follow
     val riding = route.vehicle
-    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding) {
+    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding, route.labels, stopText) {
         val loaded = map ?: return@LaunchedEffect
         // The compass would sit under the instruction banner; the map turns with the rider anyway.
         loaded.uiSettings.isCompassEnabled = !navigating
         if (!following) return@LaunchedEffect
-        if (riding != null && followVehicle(loaded, riding, cover, density)) return@LaunchedEffect
+        val textPx = stopText * density
+        val frame =
+            nextStopFrame(route, rider, heading, density) {
+                FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx, pill = route.boardingPillBox(context))
+            }
+        if (frame != null && followFrame(loaded, frame, Size(view.width.toFloat(), view.height.toFloat()), cover, density)) {
+            return@LaunchedEffect
+        }
         val target = rider ?: state.navigation?.route?.points?.firstOrNull() ?: return@LaunchedEffect
         // The rider sits in the lower third of the map between the step at the top and the bar at the bottom, so more of
         // the road ahead shows; also in landscape, where little map is left between them.
@@ -589,7 +617,8 @@ internal fun RouteMap(
     val legs = route.legs
     LaunchedEffect(readyStyle, state.start, state.destination, route) {
         val style = readyStyle ?: return@LaunchedEffect
-        updateMap(style, state, route, colors, context)
+        updateMap(style, state, route, colors)
+        pillsInView(style, map, fresh = true)
         capsules[0] = null
         stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
         routeNames.reset()
@@ -602,12 +631,13 @@ internal fun RouteMap(
     }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
-    LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey) {
+    LaunchedEffect(map, state.start, state.destination, legs, mapSize, frameKey, fixedView) {
         val loaded = map ?: return@LaunchedEffect
         if (fixedView != null) {
             if (mapSize.width > 0 && mapSize.height > 0) {
-                val bounds = LatLngBounds.fromLatLngs(fixedView.map { it.latLng() })
-                loaded.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, (FIXED_VIEW_PADDING_DP * density).toInt()))
+                val bounds = LatLngBounds.fromLatLngs(fixedView.points.map { it.latLng() })
+                val side = (FIXED_VIEW_PADDING_DP * density).toInt()
+                loaded.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, side, (fixedView.top * density).toInt(), side, side))
             }
             return@LaunchedEffect
         }
@@ -649,6 +679,19 @@ internal fun RouteMap(
             // The own position as the start shows its accuracy around it; the circle is framed with it.
             val own = latestState.position?.takeIf { !it.approximate && it.point == state.start?.point }
             val reach = own?.accuracyMeters?.takeIf { it.isFinite() && it > 0f }?.let { circleReach(own.point, it.toDouble()) }.orEmpty()
+            // The chosen trip holds the names of where its rides begin and end beside its inset, not only its points.
+            val textPx = latestStopText * density
+            val ends = if (latestTrip) {
+                route.endLabels.map {
+                    FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx, latestNameCover.last)
+                }
+            } else {
+                emptyList()
+            }
+            val trip = NameFrame(points + reach, ends, pointEdge = FRAME_SYMBOL_DP * density, nameEdge = NAME_EDGE_DP * density)
+            if (ends.isNotEmpty() && frameTrip(loaded, Size(view.width.toFloat(), view.height.toFloat()), trip, latestCover, density)) {
+                return@LaunchedEffect
+            }
             keepVisibleBetweenOverlays(
                 loaded,
                 view.width.toFloat(),
@@ -665,28 +708,90 @@ internal fun RouteMap(
 private fun MapPoint.latLng() = LatLng(latitude, longitude)
 
 /**
- * On board the camera holds what [rideFrame] names, turned the way the vehicle goes, inside the free map under [cover] with
- * [RIDE_EDGE_DP] to its edges; no closer than street level. False where there is nothing ahead to frame.
+ * What the guidance of a trip keeps in view: on board the vehicle and what [rideFrame] names, on the way to a stop the rider, the
+ * walk there and the stop; with the name of the stop acted at next ([StopLabel.next]) whole beside it, never across a walk. Null
+ * outside a trip's guidance, where the camera follows the rider as before. [named] places a name as the map sets it.
  */
-private fun followVehicle(map: MapLibreMap, vehicle: Vehicle, cover: MapCover?, density: Float): Boolean {
-    val points = rideFrame(vehicle).takeIf { it.size >= 2 }
-    val edge = RIDE_EDGE_DP * density
-    val padding = intArrayOf(
-        (edge + (cover?.left ?: 0f)).toInt(),
-        (edge + (cover?.top ?: 0f)).toInt(),
-        (edge + (cover?.right ?: 0f)).toInt(),
-        (edge + (cover?.bottom ?: 0f)).toInt()
+private fun nextStopFrame(
+    route: MapRoute,
+    rider: MapPoint?,
+    heading: Double?,
+    density: Float,
+    named: (StopLabel) -> FramedName
+): NameFrame? {
+    val next = route.labels.firstOrNull { it.next }
+    val vehicle = route.vehicle
+    val (walks, rides) = route.legs.partition { it.look.walked }
+    val points = when {
+        vehicle != null -> rideFrame(vehicle)
+        rider != null && next != null -> {
+            // The walk ahead that leads to the stop, not the one after the rides.
+            val toStop = route.legs.firstOrNull { it.look == RouteLook.WALK }?.points
+                ?.takeIf { it.isNotEmpty() && metersBetween(it.last(), next.at) < WALK_TO_STOP_METERS }
+            listOf(rider) + toStop.orEmpty()
+        }
+        else -> return null
+    }
+    return NameFrame(
+        points + listOfNotNull(next?.at),
+        listOfNotNull(next?.let(named)),
+        FrameCourse(walks.map { it.points }, rides.map { it.points } + listOfNotNull(vehicle?.ahead)),
+        bearing = vehicle?.heading ?: heading ?: 0.0,
+        pointEdge = RIDE_EDGE_DP * density,
+        nameEdge = NAME_EDGE_DP * density
     )
-    val line = points?.let { LineString.fromLngLats(it.map { p -> Point.fromLngLat(p.longitude, p.latitude) }) }
-    val fit = line?.let { map.getCameraForGeometry(it, padding, vehicle.heading, 0.0) } ?: return false
-    val camera = CameraPosition.Builder().target(fit.target).zoom(minOf(fit.zoom, FRAME_MAX_ZOOM)).tilt(0.0)
-        .bearing(vehicle.heading).padding(padding.map(Int::toDouble).toDoubleArray()).build()
+}
+
+/**
+ * Moves the camera, flat and turned the way the rider goes, to hold [frame] inside the free map under [cover] of a map of [size];
+ * no closer than street level. False where there is nothing to frame.
+ */
+private fun followFrame(map: MapLibreMap, frame: NameFrame, size: Size, cover: MapCover?, density: Float): Boolean {
+    val left = cover?.left ?: 0f
+    val top = cover?.top ?: 0f
+    val right = cover?.right ?: 0f
+    val bottom = cover?.bottom ?: 0f
+    val free = Size(size.width - left - right, size.height - top - bottom)
+    val fit = frameName(frame, free, density, FRAME_MAX_ZOOM) ?: return false
+    val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).tilt(0.0).bearing(frame.bearing)
+        .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
     map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), RIDE_MOVE_MS)
     return true
 }
 
-/** On board, the least room between what the camera holds and the edges of the free map. */
+/** A pill only on a leg at least this long on the screen, in dp. */
+private const val PILL_LEAST_DP = 24f
+
+/** How far a cancelled ride's pill keeps from a ride over its track, in dp. */
+private const val PILL_CLEAR_DP = 16f
+
+/**
+ * Moves the camera to hold the chosen trip's [frame] in the free map under [cover] of a map of [size], below the card the cover
+ * holds at its top, no closer than street level. False where it cannot be worked out or not every name fits.
+ */
+private fun frameTrip(map: MapLibreMap, size: Size, frame: NameFrame, cover: MapCover?, density: Float): Boolean {
+    val left = cover?.left ?: 0f
+    val top = maxOf(cover?.top ?: 0f, cover?.held ?: 0f)
+    val right = cover?.right ?: 0f
+    val bottom = cover?.bottom ?: 0f
+    val turned = NameFrame(frame.points, frame.names, frame.course, map.cameraPosition.bearing, frame.pointEdge, frame.nameEdge)
+    // Where a name fits nowhere, this frame would hold the points alone: the usual framing keeps the names whole or leaves them out.
+    val fit = frameName(turned, Size(size.width - left - right, size.height - top - bottom), density, FRAME_MAX_ZOOM)
+        ?.takeIf { it.sides.size == frame.names.size } ?: return false
+    val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).bearing(turned.bearing).tilt(0.0)
+        .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
+    map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), CAMERA_MOVE_MS)
+    return true
+}
+
+/** On board and on the way to a stop, the least room between the vehicle or the rider and the edges of the free map. */
 private const val RIDE_EDGE_DP = 48f
+
+/** The least room between the next stop's name and the edges of the free map. */
+private const val NAME_EDGE_DP = 16f
+
+/** How close to the stop a walk must end to be the way there. */
+private const val WALK_TO_STOP_METERS = 200.0
 
 /** As long as the camera takes to follow the rider on foot. */
 private const val RIDE_MOVE_MS = 900
@@ -925,8 +1030,8 @@ private fun updatePlace(style: Style, view: PlaceView?) {
 /** A stop tapped on the map, which the place view shows with its departures. */
 private val PlaceView.isStop get() = board != null
 
-private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors: Palette, context: Context) {
-    updateRoute(style, route, colors, context)
+private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors: Palette) {
+    updateRoute(style, route, colors)
     val points =
         listOfNotNull(state.start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
     style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(

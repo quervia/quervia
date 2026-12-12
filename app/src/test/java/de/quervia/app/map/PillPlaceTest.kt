@@ -1,0 +1,56 @@
+package de.quervia.app.map
+
+import androidx.compose.ui.geometry.Offset
+import de.quervia.app.data.MapPoint
+import de.quervia.app.planner.MapLeg
+import de.quervia.app.planner.RouteLook
+import de.quervia.app.planner.RoutePill
+import de.quervia.app.transit.LineColors
+import de.quervia.app.transit.LineState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PillPlaceTest {
+    // A flat screen: a thousandth of a degree is a pixel.
+    private fun screen(point: MapPoint) = Offset((point.longitude * 1000).toFloat(), (-point.latitude * 1000).toFloat())
+    private val line = LineColors(0, 0)
+    private fun track(from: Double, to: Double, latitude: Double = 50.0) = (0..10).map { MapPoint(latitude, from + (to - from) * it / 10) }
+    private fun pill(points: List<MapPoint>, state: LineState = LineState.AHEAD) =
+        RoutePill("16", line, state, points[points.size / 2], leg = points)
+    private fun ride(points: List<MapPoint>, look: RouteLook) = MapLeg(points, street = false, line = line, look = look)
+
+    @Test fun aLegShorterThanTheLeastOnScreenHasNoPill() {
+        val short = track(6.000, 6.020) // 20 px
+        val long = track(6.020, 6.200) // 180 px
+        val shown = pillsOnScreen(listOf(pill(short), pill(long)), emptyList(), ::screen, least = 24f, clear = 16f)
+        assertEquals(listOf(pill(long)), shown)
+    }
+
+    @Test fun aPillStandsOnItsOwnLeg() {
+        val leg = track(6.000, 6.200)
+        val shown = pillsOnScreen(listOf(pill(leg)), emptyList(), ::screen, least = 24f, clear = 16f).single()
+        val on = leg.map(::screen).zipWithNext(::Segment).minOf { it.distanceTo(screen(shown.at)) }
+        assertTrue("$on px from its leg", on < .5f)
+    }
+
+    @Test fun aCancelledRideUnderAnOfferedOneHasNoPill() {
+        val leg = track(6.000, 6.200)
+        val cancelled = pill(leg, LineState.CANCELLED)
+        val shown = pillsOnScreen(listOf(cancelled), listOf(ride(leg, RouteLook.OFFERED)), ::screen, least = 24f, clear = 16f)
+        assertTrue(shown.isEmpty())
+    }
+
+    @Test fun aCancelledRidesPillMovesToWhereItsStrokeShowsByItself() {
+        val leg = track(6.000, 6.200)
+        // The offered ride shares the first half of the track and then turns away.
+        val offered = track(6.000, 6.100) + MapPoint(50.3, 6.1)
+        val cancelled = pill(leg, LineState.CANCELLED)
+        val shown = pillsOnScreen(listOf(cancelled), listOf(ride(offered, RouteLook.OFFERED)), ::screen, least = 24f, clear = 16f).single()
+        val away = offered.map(::screen).zipWithNext(::Segment).minOf { it.distanceTo(screen(shown.at)) }
+        assertTrue("$away px from the offered ride", away >= 16f)
+        val on = leg.map(::screen).zipWithNext(::Segment).minOf { it.distanceTo(screen(shown.at)) }
+        assertTrue(on < .5f)
+        assertEquals(LineState.CANCELLED, shown.state)
+    }
+}

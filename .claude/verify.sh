@@ -446,35 +446,70 @@ pick_emulator() {
 
 connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   local name="$1"; shift
-  local filter
+  local filter timeout v
   if [ -z "$SDK" ]; then record FAIL "$name" "angefordert, aber kein Android-SDK"; return; fi
   if [ -z "$(pick_emulator)" ]; then
     record FAIL "$name" "angefordert, aber kein laufender Emulator (adb devices); Pixel wird bewusst nicht genutzt"
     return
   fi
   filter=$(class_filter)
-  [ -n "$filter" ] && set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.class=$filter"
   [ -n "${VERIFY_TRANSIT_DATE:-}" ] && set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.transitDate=$VERIFY_TRANSIT_DATE"
-  # A test stuck in waitForIdle (Compose never idle) would otherwise eat the whole run's time limit without a name; with a
-  # limit per test it fails by its name and the others still run. Override with VERIFY_TEST_TIMEOUT (seconds).
-  set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.timeout_msec=$(( ${VERIFY_TEST_TIMEOUT:-300} * 1000 ))"
+  # A test that fails slowly ends by its name after this limit (VERIFY_TEST_TIMEOUT, seconds). A test whose app hangs
+  # outright (the emulator's graphics deadlock, #162) never reaches it; .claude/hang-guard.sh ends that one from outside
+  # a little later (VERIFY_TEST_HANG).
+  timeout=${VERIFY_TEST_TIMEOUT:-180}
+  set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.timeout_msec=$((timeout * 1000))"
+  export VERIFY_TEST_HANG="${VERIFY_TEST_HANG:-$((timeout + 30))}"
+  GRADLE_ARGS=("$@")
   # Several agents share a pool of emulators. The lock takes a free one and sets ANDROID_SERIAL for Gradle, so
   # runs, installs and adb input of different threads stay apart; it refuses a pinned ANDROID_SERIAL that is no emulator.
   # A variant turns the emulator and sets the font scale inside that lock and puts both back after (device-variant.sh).
   if [ -z "$VARIANTS" ]; then
-    rm -rf app/build/outputs/androidTest-results/connected
-    run "$name" "$ROOT/.claude/emulator-lock.sh" ./gradlew --console=plain connectedDebugAndroidTest "$@"
-    summarize_instrumented "$name"
+    device_run "$name" "" "$filter"
     return
   fi
-  local v
   for v in $VARIANTS; do
-    rm -rf app/build/outputs/androidTest-results/connected
-    run "$name-$v" "$ROOT/.claude/emulator-lock.sh" "$ROOT/.claude/device-variant.sh" "$v" \
-      ./gradlew --console=plain connectedDebugAndroidTest "$@"
-    summarize_instrumented "$name-$v"
-    keep_reports "$name-$v"
+    device_run "$name-$v" "$v" "$filter"
   done
+}
+
+# device_run NAME VARIANT FILTER: one instrumented run (VARIANT empty: the emulator as it stands), with GRADLE_ARGS.
+# If the hang guard had to end tests and they are the run's only failures, just those run once more: the hang lies in
+# the emulator's graphics driver (#162), not in the app. Green the second time is a WARN that names them; anything else,
+# or a second hang, is a FAIL.
+device_run() {
+  local name="$1" variant="$2" filter="$3"
+  local log="$OUT/$1.log" hung="$OUT/$1.hung" start end rc again
+  local cmd=("$ROOT/.claude/emulator-lock.sh")
+  [ -n "$variant" ] && cmd+=("$ROOT/.claude/device-variant.sh" "$variant")
+  cmd+=("$ROOT/.claude/hang-guard.sh" ./gradlew --console=plain connectedDebugAndroidTest "${GRADLE_ARGS[@]}")
+  rm -f "$hung"
+  rm -rf app/build/outputs/androidTest-results/connected
+  echo "==> $name: ${cmd[*]}"
+  start=$(date +%s)
+  VERIFY_HUNG_FILE="$hung" "${cmd[@]}" ${filter:+"-Pandroid.testInstrumentationRunnerArguments.class=$filter"} >"$log" 2>&1
+  rc=$?
+  end=$(date +%s)
+  summarize_instrumented "$name"
+  keep_reports "$name"
+  if [ $rc = 0 ]; then record PASS "$name" "$((end - start)) s"; return; fi
+  tail -n 40 "$log" | sed 's/^/    /'
+  if [ ! -s "$hung" ] || [ "$(failed_tests app/build/outputs/androidTest-results/connected)" != "$(sort -u "$hung")" ]; then
+    record FAIL "$name" "$((end - start)) s, Log: .claude/verify-out/$name.log"
+    return
+  fi
+  again=$(sort -u "$hung" | paste -sd, -)
+  echo "==> $name: hing im Emulator, einmal einzeln: $again"
+  rm -f "$hung"
+  rm -rf app/build/outputs/androidTest-results/connected
+  if VERIFY_HUNG_FILE="$hung" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
+      >"$OUT/$name-wiederholung.log" 2>&1 && [ -z "$(failed_tests app/build/outputs/androidTest-results/connected)" ] \
+      && [ -n "$(find app/build/outputs/androidTest-results/connected -name 'TEST-*.xml' 2>/dev/null)" ]; then
+    record WARN "$name" "$((end - start)) s; hing im Emulator-Grafiktreiber (#162), einzeln wiederholt grün: $again"
+  else
+    record FAIL "$name" "$((end - start)) s; hing (#162) und war auch einzeln rot: $again, Log: .claude/verify-out/$name-wiederholung.log"
+    tail -n 40 "$OUT/$name-wiederholung.log" | sed 's/^/    /'
+  fi
 }
 
 # Each variant's run overwrites Gradle's results; keep a copy per variant for the failure reports.
@@ -498,6 +533,16 @@ for path in sys.argv[1:]:
             for line in text[:8]:
                 print("      " + line)
 '
+}
+# Class#method of each failed test, sorted, in the form the runner's class argument takes.
+failed_tests() {
+  find "$1" -name 'TEST-*.xml' -print0 2>/dev/null | xargs -0 python3 -c '
+import sys, xml.etree.ElementTree as ET
+for path in sys.argv[1:]:
+    for case in ET.parse(path).iter("testcase"):
+        if case.find("failure") is not None or case.find("error") is not None:
+            print("%s#%s" % (case.get("classname", ""), case.get("name")))
+' | sort -u
 }
 summarize_instrumented() {
   local t=0 f=0 s=0 x serial

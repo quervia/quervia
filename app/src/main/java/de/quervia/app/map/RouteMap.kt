@@ -467,11 +467,6 @@ internal fun RouteMap(
                 )
             )
             addRouteMarks(style, colors, stopText)
-            // Room for start, destination and the own position: an empty symbol of the dot's size above the names and the route's
-            // pills and labels. Symbols above are placed first, so a town's name or a pill moves beside the dot or yields instead
-            // of covering it.
-            style.addLayer(SymbolLayer(ENDPOINTS_ROOM, "points").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
-            style.addLayer(SymbolLayer(RIDER_ROOM, "rider").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
             // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             updateMap(style, latestState, latestState.mapRoute, colors)
@@ -1127,8 +1122,6 @@ internal enum class PointKind(val key: String) { START("start"), DESTINATION("de
 /** The place symbol layers of [WORLD_LAYERS], stops first, as they lie above the other places. */
 private val PLACE_LAYERS = arrayOf("stops-near", "stops", "stops-dot", "poi-major", "poi", "poi-shop", "poi-other")
 
-internal const val ENDPOINTS_ROOM = "endpoints-room"
-internal const val RIDER_ROOM = "rider-room"
 private const val RIDE_STOPS = "ride-stops"
 
 private const val TRANSFERS = "transfers"

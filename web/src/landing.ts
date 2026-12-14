@@ -53,17 +53,28 @@ function phoneSwitch() {
     }
   };
 
-  // While nobody has picked one, the photo goes through the three modes, but only on screen and without reduced motion.
+  // While nobody has picked one, the photo goes through the three modes, but only on screen, without reduced motion and
+  // never under the pointer or the keyboard focus, so nothing changes while someone is about to choose.
   let tour: number | undefined;
   let visible = false;
+  let held = false;
   const stopTour = () => {
     window.clearInterval(tour);
     tour = undefined;
   };
   const startTour = () => {
-    if (tour !== undefined || reducedMotion.matches || !visible) return;
+    if (tour !== undefined || reducedMotion.matches || !visible || held || chosen) return;
     tour = window.setInterval(() => show(MODES[(MODES.indexOf(current) + 1) % MODES.length]), TOUR_MS);
   };
+  const hold = (on: boolean) => {
+    held = on;
+    if (on) stopTour();
+    else startTour();
+  };
+  phone.addEventListener("pointerenter", () => hold(true));
+  phone.addEventListener("pointerleave", () => hold(false));
+  phone.addEventListener("focusin", () => hold(true));
+  phone.addEventListener("focusout", () => hold(false));
   let chosen = false;
   const choose = (mode: ShownMode) => {
     chosen = true;
@@ -86,7 +97,7 @@ function phoneSwitch() {
   if ("IntersectionObserver" in window) {
     new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
-      if (visible && !chosen) startTour();
+      if (visible) startTour();
       else stopTour();
     }).observe(phone);
   }

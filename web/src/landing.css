@@ -370,6 +370,10 @@ figcaption {
   display: block;
   transition: opacity 0.45s ease;
 }
+/* Without the script only the transit photo is there, for the eye and for a screen reader. */
+.screens .screen[hidden] {
+  display: none;
+}
 .screens .screen:not(.current) {
   position: absolute;
   inset: 0;
@@ -427,6 +431,13 @@ figcaption {
 .reveal-ready .reveal.shown {
   opacity: 1;
   transform: none;
+}
+/* On paper nothing scrolls into view, so everything is there at once. */
+@media print {
+  .reveal-ready .reveal {
+    opacity: 1;
+    transform: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .screens .screen {

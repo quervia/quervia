@@ -64,6 +64,9 @@ test("says what Quervia is and leads to the map, which keeps working at its own 
 });
 
 test("the app's own switch on the photo shows bicycle, transit or car", async ({ page }) => {
+  // The page's clock stands still until the test moves it, so the tour through the modes only goes on when asked.
+  await page.clock.install({ time: new Date("2026-12-14T12:00:00") });
+  await page.clock.pauseAt(new Date("2026-12-14T12:00:01"));
   await page.goto("/");
   const phone = page.locator(".hero-shot");
   const tabs = phone.getByRole("tablist", { name: "Verkehrsmittel im Bild" });
@@ -71,6 +74,13 @@ test("the app's own switch on the photo shows bicycle, transit or car", async ({
   const shown = phone.locator('.screen:not([aria-hidden="true"]) img');
   await expect(tabs.getByRole("tab", { name: "Öffis" })).toHaveAttribute("aria-selected", "true");
   await expect(shown).toHaveAttribute("alt", /^Mit Bus und Bahn/);
+  // Left alone, the photo moves on to the next mode by itself.
+  await page.clock.runFor(5000);
+  await expect(shown).toHaveAttribute("alt", /^Mit dem Rad/);
+  // Under the pointer it holds still.
+  await phone.hover();
+  await page.clock.runFor(10_000);
+  await expect(shown).toHaveAttribute("alt", /^Mit dem Rad/);
   await tabs.getByRole("tab", { name: "Auto" }).click();
   await expect(shown).toHaveAttribute("alt", /^Mit dem Auto/);
   await expect(tabs.getByRole("tab", { name: "Auto" })).toHaveAttribute("aria-selected", "true");

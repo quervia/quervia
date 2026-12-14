@@ -50,6 +50,9 @@ test.describe("on a phone", () => {
     // The one thing that most often goes wrong: a different Google account in Play than in the group.
     await expect(page.getByText("dasselbe Google-Konto")).toBeVisible();
     await expect(page.getByText(/14 Tage am Stück/)).toBeVisible();
+    // Feedback goes to the group, where the testers read along; not everyone has the maintainer's number.
+    const feedback = page.getByRole("region", { name: "Rückmeldung" });
+    await expect(feedback.getByRole("link", { name: "Testgruppe" })).toHaveAttribute("href", GROUP);
     await page.getByRole("link", { name: "Zur Karte" }).click();
     await expect(page).toHaveURL(/\/$/);
   });

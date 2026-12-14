@@ -28,7 +28,8 @@ test("opens without the tester password, stays out of search engines and runs no
 
 test.describe("on a phone", () => {
   const { defaultBrowserType: _, ...pixel } = devices["Pixel 7"];
-  test.use({ ...pixel, httpCredentials: undefined });
+  // Wrong credentials: the browser would see a 401 if the page were behind the tester password.
+  test.use({ ...pixel, httpCredentials: { username: "not-a-tester", password: "wrong" } });
 
   test("leads through group, opt-in and install in that order, each link beside its step", async ({ page }) => {
     await page.goto("/testen");
@@ -56,7 +57,7 @@ test.describe("on a phone", () => {
 
 for (const scheme of ["light", "dark"] as const) {
   test.describe(`screen reader rules (${scheme})`, () => {
-    test.use({ colorScheme: scheme, bypassCSP: true, httpCredentials: undefined });
+    test.use({ colorScheme: scheme, bypassCSP: true, httpCredentials: { username: "not-a-tester", password: "wrong" } });
 
     test("hold on a phone, and nothing sticks out sideways at double text size", async ({ page }) => {
       await page.setViewportSize({ width: 360, height: 740 });

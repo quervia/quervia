@@ -60,7 +60,7 @@ for (const scheme of ["light", "dark"] as const) {
         .click();
       await expect(page.getByRole("list", { name: "Abbiegungen" })).toBeVisible();
       expect(await violations(page)).toEqual([]);
-      await page.getByRole("tab", { name: /^Bahn/ }).click();
+      await page.getByRole("tab", { name: /^Öffis/ }).click();
       // The list with its line bands, one trip opened from it, and the travel time form.
       await expect(page.locator(".connection .band").first()).toBeVisible();
       expect(await violations(page)).toEqual([]);
@@ -103,8 +103,8 @@ test("the whole route can be planned with the keyboard alone", async ({ page }) 
   const tab = page.getByRole("tab", { name: /^Rad/ });
   await tab.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: /^Bahn/ })).toBeFocused();
-  await expect(page.getByRole("tab", { name: /^Bahn/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: /^Öffis/ })).toBeFocused();
+  await expect(page.getByRole("tab", { name: /^Öffis/ })).toHaveAttribute("aria-selected", "true");
   await expect(tab).toHaveAttribute("tabindex", "-1");
   const row = page.locator(".connection button.row").first();
   await row.focus();
@@ -173,7 +173,7 @@ for (const viewport of [
     await expect(copy).toBeInViewport();
     expect(await fits(page)).toEqual([]);
     await page.getByRole("button", { name: "An die App senden" }).click();
-    await page.getByRole("tab", { name: /^Bahn/ }).click();
+    await page.getByRole("tab", { name: /^Öffis/ }).click();
     await expect(page.locator(".connection .band").first()).toBeVisible();
     expect(await fits(page)).toEqual([]);
     await page.locator(".connection button.row").first().click();

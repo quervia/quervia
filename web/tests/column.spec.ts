@@ -10,7 +10,7 @@ const STATUS = {
   release: { id: "r", planningAreas: { search: "Deutschland", bicycle: "Deutschland", car: "Deutschland", transit: "Deutschland" } },
 };
 const STOP = { name: "Köln Zoo/Flora", platform: null, id: "a" };
-/** 14:04 – 14:38 and 14:10 – 14:31: the quicker one (21 minutes) is what the Bahn field shows. */
+/** 14:04 – 14:38 and 14:10 – 14:31: the quicker one (21 minutes) is what the Öffis field shows. */
 const CONNECTIONS = [
   {
     departure: at(4),
@@ -83,7 +83,7 @@ async function setUp(page: Page, options: { hold?: boolean; car?: null } = {}) {
   return { asked, release: (mode: Mode) => opened[mode]() };
 }
 
-const field = (page: Page, name: "Bahn" | "Rad" | "Auto") => page.getByRole("tab", { name: new RegExp(`^${name}`) });
+const field = (page: Page, name: "Öffis" | "Rad" | "Auto") => page.getByRole("tab", { name: new RegExp(`^${name}`) });
 const durations = (page: Page) => page.locator("[role=tab]:not([hidden]) .time");
 
 test.describe("on a computer", () => {
@@ -129,7 +129,7 @@ test.describe("on a computer", () => {
     const modes = (await page.getByRole("tablist", { name: "Verkehrsmittel" }).boundingBox())!;
     expect(header.y).toBe(0);
     expect(modes.y).toBeCloseTo(header.y + header.height, 0);
-    await expect(page.locator("[role=tab]:not([hidden]) .name")).toHaveText(["Bahn", "Rad", "Auto"]);
+    await expect(page.locator("[role=tab]:not([hidden]) .name")).toHaveText(["Öffis", "Rad", "Auto"]);
     const send = (await page.getByRole("button", { name: "An die App senden" }).boundingBox())!;
     expect(send.y + send.height).toBeGreaterThan(740);
     expect(send.y + send.height).toBeLessThanOrEqual(800);
@@ -153,7 +153,7 @@ test("all three modes are asked at once; each field shows … until its answer a
   await expect(field(page, "Auto")).toHaveAccessibleName("Auto 1:32 Std.");
 
   // Switching only shows the kept answer; nothing is asked again.
-  await field(page, "Bahn").click();
+  await field(page, "Öffis").click();
   await expect(page.locator(".connection")).toHaveCount(2);
   await field(page, "Auto").click();
   await expect(page.getByRole("region", { name: "Autoroute" })).toContainText("1 Std. 32 Min.");
@@ -212,7 +212,7 @@ test.describe("on a phone", () => {
     expect(map.y).toBeCloseTo(header.height, 0);
     expect(map.height).toBeGreaterThan(844 / 2);
 
-    await field(page, "Bahn").click();
+    await field(page, "Öffis").click();
     await expect(page.locator(".connection")).toHaveCount(2);
     await expect.poll(async () => (await page.locator("#map").boundingBox())!.height).toBeCloseTo(160, 0);
     map = (await page.locator("#map").boundingBox())!;

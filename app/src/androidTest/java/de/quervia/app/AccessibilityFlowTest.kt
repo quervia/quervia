@@ -350,7 +350,7 @@ class AccessibilityFlowTest {
                 .assert(
                     SemanticsMatcher("names its action") { it.config.getOrNull(SemanticsActions.OnClick)?.label == "Start und Ziel ändern" }
                 )
-            // The switch is a group of tabs; "Bahn" is read out as bus and train, a duration still loading or missing says so.
+            // The switch is a group of tabs; "Öffis" is read out as bus and train, a duration still loading or missing says so.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) {
                 compose.onNodeWithTag(
                     tag

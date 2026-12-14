@@ -27,10 +27,10 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: What you did, step by step. For a route or a search, the start, destination, mode (Bahn, Rad, Auto) and the date and time you asked for.
+      description: What you did, step by step. For a route or a search, the start, destination, mode (Öffis, Rad, Auto) and the date and time you asked for.
       placeholder: |
         1. Search „Köln Hbf“, pick the first suggestion
-        2. Field „Bahn“, time „Ab 08:15“ on Monday 7 Dec
+        2. Field „Öffis“, time „Ab 08:15“ on Monday 7 Dec
         3. Open the second connection
     validations:
       required: true

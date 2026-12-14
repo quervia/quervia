@@ -193,8 +193,8 @@ private fun BikeRows(state: PlannerState, model: PlannerViewModel, times: RowTim
     val leave = running.minByOrNull { it.departure }?.let { leaveLabel(it.departure, times.now) }
     val minute = SECONDS_PER_MINUTE.toLong()
     val seconds = ((running.minOfOrNull { it.seconds } ?: 0L) - minute).coerceAtLeast(minute)
-    if (state.bikeAndRideLoading) PendingRow("Rad + Bahn wird gesucht …", "bikeAndRidePending", liveColumn, leave, seconds, BIKE_WAY)
-    if (state.rentalLoading) PendingRow("Leihrad + Bahn wird gesucht …", "rentalPending", liveColumn, leave, seconds, RENTAL_WAY)
+    if (state.bikeAndRideLoading) PendingRow("Rad + Öffis wird gesucht …", "bikeAndRidePending", liveColumn, leave, seconds, BIKE_WAY)
+    if (state.rentalLoading) PendingRow("Leihrad + Öffis wird gesucht …", "rentalPending", liveColumn, leave, seconds, RENTAL_WAY)
 }
 
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */

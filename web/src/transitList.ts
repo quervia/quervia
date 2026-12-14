@@ -186,9 +186,9 @@ export class TransitList {
   private suggestionRows(row: (connection: Connection, note?: string | null) => HTMLLIElement): HTMLLIElement[] {
     const { bikeAndRide, rental, askingBikeAndRide, askingRental } = this.search.state;
     const rows: HTMLLIElement[] = [];
-    if (askingBikeAndRide) rows.push(pendingRow("Rad + Bahn wird gesucht …"));
+    if (askingBikeAndRide) rows.push(pendingRow("Rad + Öffis wird gesucht …"));
     else if (bikeAndRide) rows.push(row(bikeAndRide));
-    if (askingRental) rows.push(pendingRow("Leihrad + Bahn wird gesucht …"));
+    if (askingRental) rows.push(pendingRow("Leihrad + Öffis wird gesucht …"));
     else if (rental) {
       // No own bicycle is needed, but an account with each system on the way.
       const systems = [...new Set(rental.legs.flatMap((leg) => (leg.rental?.system ? [leg.rental.system] : [])))].join(", ");

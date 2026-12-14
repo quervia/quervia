@@ -351,7 +351,7 @@ class TransitFlowTest {
         try {
             chooseEndpointsAndSwitchToTransit()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("bikeAndRidePending").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Bahn wird gesucht …")
+            compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Öffis wird gesucht …")
             val rows = { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map(::whole) }
             val before = rows()
             assertEquals(3, before.size)
@@ -368,8 +368,8 @@ class TransitFlowTest {
             val after = rows()
             assertEquals(4, after.size)
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
-            assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
-            assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
+            assertEquals("Rad + Öffis steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
+            assertEquals("Rad + Öffis so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             if (compose.besideColumn() == null) assertPlaceholderHeightUpright(scenario, before[1], pending)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
             assertRowsWholeAtFontScale(scenario, after)

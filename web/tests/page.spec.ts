@@ -756,9 +756,9 @@ test.describe("bicycle route", () => {
     expect(bodies.map((body) => (body as RouteBody & { mode?: string }).mode ?? "bicycle")).toEqual(["bicycle", "car"]);
     await expect.poll(() => routeDrawn(page)).toBe(true);
 
-    // The arrows move on in the order Bahn, Rad, Auto and wrap around.
+    // The arrows move on in the order Öffis, Rad, Auto and wrap around.
     await page.getByRole("tab", { name: /^Auto/ }).press("ArrowRight");
-    await expect(page.getByRole("tab", { name: /^Bahn/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: /^Öffis/ })).toHaveAttribute("aria-selected", "true");
   });
 
   test("without a car area the service plans no cars and the page offers none", async ({ page }) => {
@@ -769,7 +769,7 @@ test.describe("bicycle route", () => {
     await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
     await expect(page.getByRole("region", { name: "Fahrradroute" })).toContainText("13 Min.");
-    await expect(page.locator("[role=tab] .name").filter({ visible: true })).toHaveText(["Bahn", "Rad"]);
+    await expect(page.locator("[role=tab] .name").filter({ visible: true })).toHaveText(["Öffis", "Rad"]);
   });
 
   test("a click on the map sets the start, the next one a new destination", async ({ page }) => {
@@ -888,7 +888,7 @@ test.describe("bicycle route", () => {
     await choose(page, "Wohin?", "Kölner Zoo", /Kölner Zoo/);
     await expect(page.getByRole("searchbox", { name: "Start" })).toBeVisible();
     await expect(bicycle).toBeVisible();
-    for (const name of ["Bahn", "Rad"]) await expect(page.getByRole("tab", { name: new RegExp(`^${name}`) })).toHaveText(name);
+    for (const name of ["Öffis", "Rad"]) await expect(page.getByRole("tab", { name: new RegExp(`^${name}`) })).toHaveText(name);
   });
 
   test("explains a destination outside the area and lets the next click replace it", async ({ page }) => {

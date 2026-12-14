@@ -309,6 +309,11 @@ internal class RouteNames(
             val byLabel = route.labels.zip(placed).toMap()
             route.labelSides(byLabel::getValue, room, course)
         }
+        android.util.Log.d(
+            "EndNames",
+            "fit zoom=${map.cameraPosition.zoom} free=${room?.free} card=${room?.keepClear} lines=${room?.lines} " +
+                route.labels.zip(placed).zip(sides).joinToString { (lp, s) -> "${lp.first.text}@${lp.second.at} ${lp.second.size} -> $s" }
+        )
         shown?.boxes = if (room == null) emptyList() else shownBoxes(route, placed, sides)
         if (sides == fitted) return
         fitted = sides

@@ -37,6 +37,7 @@ test("says what Quervia is and leads to the map, which keeps working at its own 
     await expect(page.getByRole("heading", { level: 2, name: heading })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "Android-App testen" })).toHaveAttribute("href", "/testen");
+  expect((await get(WEB, "/testen")).status).toBe(200);
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: "Impressum" })).toHaveAttribute("href", "/impressum");
   await expect(footer.getByRole("link", { name: "Datenschutz" })).toHaveAttribute("href", "/datenschutz");

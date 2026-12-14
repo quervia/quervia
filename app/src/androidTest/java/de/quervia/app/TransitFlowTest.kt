@@ -1307,23 +1307,24 @@ class TransitFlowTest {
      * Scrolled to the top of its list, as far as the list goes: with large type only a row or two of the course stand whole
      * between the trip's head and "Begleiten", and below the last whole row the list shows only the surface.
      */
-    private fun atTopOfItsList(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
-        node.performScrollTo()
-        return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top }
-    }
+    private fun atTopOfItsList(node: SemanticsNodeInteraction): SemanticsNodeInteraction =
+        scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top }
 
     private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
-        node.performScrollTo()
         // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
         val fade = MORE_BELOW.value * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade) }
     }
 
-    /** Scrolls the list that holds [node] on by [distance] from that list, where it is positive; a node in no list stays. */
+    /**
+     * Scrolls [node] into view in the list that holds it, then on by [distance] from that list where it is positive; a node in
+     * no list stays as it is.
+     */
     private fun scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
         var parent = node.fetchSemanticsNode().parent
         while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
         val scroller = parent ?: return node
+        node.performScrollTo()
         val by = distance(scroller)
         if (by > 0) {
             compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, by) }

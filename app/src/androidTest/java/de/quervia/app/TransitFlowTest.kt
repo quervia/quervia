@@ -809,7 +809,7 @@ class TransitFlowTest {
         }
     }
 
-    /** The names of the stops the trip's rides begin and end at are set, whole inside the map and clear of the inset's card. */
+    /** The names of the stops the trip's rides begin and end at are drawn, whole inside the map and clear of the inset's card. */
     private fun assertEndsNamedBesideTheInset(scenario: ActivityScenario<MainActivity>, where: String) {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
         val shown = compose.loadedMap(scenario)
@@ -822,11 +822,17 @@ class TransitFlowTest {
                 val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInRoot.translate(-map.topLeft)
                 scenario.onActivity {
                     val names = routeNamesOn(shown, context)
+                    // What MapLibre drew: a name it set may still give way to another symbol where their boxes meet.
+                    val drawn = shown.queryRenderedFeatures(
+                        RectF(0f, 0f, map.width, map.height),
+                        de.quervia.app.map.END_STOP_LABELS
+                    ).map { it.getStringProperty("text") }
                     astray.set(
                         ends.mapNotNull { end ->
                             val box = names.firstOrNull { it.text.startsWith(end) }?.box
                             when {
                                 box == null -> "$end nicht gesetzt"
+                                drawn.none { it.startsWith(end) } -> "$end gesetzt, aber nicht gezeichnet (gezeichnet: $drawn)"
                                 box.left < 0f || box.top < 0f || box.right > map.width || box.bottom > map.height ->
                                     "$end bei $box außerhalb der Karte ${map.size}"
                                 box.overlaps(card) -> "$end bei $box unter dem Ausschnitt $card"
@@ -921,8 +927,13 @@ class TransitFlowTest {
         assertTrue("Route unter dem Ausschnitt $inset oder neben der Karte: ${astray.get()}", rested.isSuccess)
         // MapLibre took the sides the stop names try: a property it cannot read it drops, and the names would sit on their rings.
         scenario.onActivity {
-            val names = shown.style!!.getLayer(de.quervia.app.map.ROUTE_LABELS) as org.maplibre.android.style.layers.SymbolLayer
-            assertTrue("Seiten der Haltestellennamen: ${names.textVariableAnchorOffset}", names.textVariableAnchorOffset.isExpression)
+            for (id in listOf(de.quervia.app.map.ROUTE_LABELS, de.quervia.app.map.END_STOP_LABELS)) {
+                val names = shown.style!!.getLayer(id) as org.maplibre.android.style.layers.SymbolLayer
+                assertTrue(
+                    "Seiten der Haltestellennamen in $id: ${names.textVariableAnchorOffset}",
+                    names.textVariableAnchorOffset.isExpression
+                )
+            }
         }
         assertRouteNamesWhole(scenario, shown, mapBounds)
         // The card's own map shows where the trip begins.

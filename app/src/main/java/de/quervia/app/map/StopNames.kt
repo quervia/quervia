@@ -307,7 +307,7 @@ internal class RouteNames(
             val next = route.labels.any { it.next }
             val course = RouteCourse(walks.segments(), if (next) rides.segments() else emptyList(), route.vehicle?.let { screen(it.at) })
             val byLabel = route.labels.zip(placed).toMap()
-            route.labelSides(byLabel::getValue, room, course)
+            endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
         }
         shown?.boxes = if (room == null) emptyList() else shownBoxes(route, placed, sides)
         if (sides == fitted) return
@@ -352,6 +352,7 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
                 Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
                     it.addStringProperty("text", listOfNotNull(label.text, label.action).joinToString("\n"))
                     it.addBooleanProperty("next", label.next)
+                    it.addBooleanProperty(END, i == 0 || i == route.labels.lastIndex)
                     it.addNumberProperty(ORDER, i)
                     it.addStringProperty(SIDES, shown.key())
                     it.addStringProperty(FIRST_SIDE, shown.first().letter.toString())

@@ -47,7 +47,9 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
             TimesText(
                 times,
                 decoration = struck,
-                modifier = if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier
+                modifier = Modifier.testTag("connectionTimes").then(
+                    if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier
+                )
             )
         },
         leave = {

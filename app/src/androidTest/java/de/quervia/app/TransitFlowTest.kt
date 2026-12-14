@@ -25,6 +25,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.TRANSIT_PREFERENCES
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.map.WALK_ROUTE
@@ -43,7 +44,6 @@ import java.time.ZonedDateTime
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -370,21 +370,40 @@ class TransitFlowTest {
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
-            // Upright the placeholder is as high as the rows above wherever its head is laid out like theirs. In the narrow column
-            // across, "62 Min. · mit dem Rad" leaves no room for "Los in 3 Min." beside it, and with large type upright it does
-            // not fit beside the times: that head takes another line, and so does the placeholder's, unlike the rows above.
-            val durationBelowTop = { row: Int ->
-                compose.onAllNodesWithTag("connectionDuration", useUnmergedTree = true)[row].fetchSemanticsNode().positionInRoot.y -
-                    after[row].top
-            }
-            if (compose.besideColumn() == null && abs(durationBelowTop(3) - durationBelowTop(1)) < 2f) {
-                assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
-            }
+            if (compose.besideColumn() == null) assertPlaceholderHeightUpright(scenario, before[1], pending)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
             assertRowsWholeAtFontScale(scenario, after)
         } finally {
             scenario.close()
         }
+    }
+
+    /**
+     * Upright the placeholder is as high as the rows above, up to font scale 1.3. With larger type "62 Min. · mit dem Rad" no
+     * longer fits beside the times: the head of the bike and ride row, and so the placeholder, takes exactly the duration's line
+     * more than a row whose duration stands beside its times. (In the narrow column across "Los in 3 Min." already takes a line.)
+     */
+    private fun assertPlaceholderHeightUpright(scenario: ActivityScenario<MainActivity>, row: Rect, pending: Rect) {
+        var fontScale = 1f
+        scenario.onActivity { fontScale = it.resources.configuration.fontScale }
+        if (fontScale <= LARGE_FONT) {
+            assertEquals("Platzhalter so hoch wie eine Zeile", row.height, pending.height, 2f)
+            return
+        }
+        val part = { tag: String, index: Int ->
+            compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode().let(::whole)
+        }
+        val times = part("connectionTimes", 3)
+        val duration = part("connectionDuration", 3)
+        assertTrue("Dauer $duration unter den Zeiten $times", duration.top >= times.bottom)
+        val rowFirstLine = maxOf(part("connectionTimes", 1).height, part("connectionDuration", 1).height)
+        val line = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        assertEquals(
+            "Platzhalter eine Zeile der Dauer höher als eine Zeile",
+            row.height - rowFirstLine + times.height + line + duration.height,
+            pending.height,
+            2f
+        )
     }
 
     /** A node measured whole, not cut to what the list shows: across the low column shows fewer rows at once. */
@@ -773,6 +792,8 @@ class TransitFlowTest {
                     tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), zoom))
                     zoom -= .25
                 } while (!(onFreeMap(ridePoints.last()) && onFreeMap(tramPoints.first())) && zoom >= 14.0)
+                assertTrue("Köln Hbf auf der freien Karte bei Zoom ${zoom + .25}", onFreeMap(ridePoints.last()))
+                assertTrue("Köln Dom/Hbf (U) auf der freien Karte bei Zoom ${zoom + .25}", onFreeMap(tramPoints.first()))
             }
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
             // Close to the streets there is room: the transfer's names are drawn, still whole and clear of the card and its line.
@@ -1288,27 +1309,24 @@ class TransitFlowTest {
      */
     private fun atTopOfItsList(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
         node.performScrollTo()
-        var parent = node.fetchSemanticsNode().parent
-        while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-        val scroller = parent ?: return node
-        val below = node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top
-        if (below > 0) {
-            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, below) }
-            compose.waitForIdle()
-        }
-        return node
+        return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top }
     }
 
     private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
-        var parent = node.fetchSemanticsNode().parent
-        while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
-        val scroller = parent ?: return node
         node.performScrollTo()
         // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
         val fade = MORE_BELOW.value * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-        val under = node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade)
-        if (under > 0) {
-            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, under) }
+        return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade) }
+    }
+
+    /** Scrolls the list that holds [node] on by [distance] from that list, where it is positive; a node in no list stays. */
+    private fun scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
+        var parent = node.fetchSemanticsNode().parent
+        while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+        val scroller = parent ?: return node
+        val by = distance(scroller)
+        if (by > 0) {
+            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, by) }
             compose.waitForIdle()
         }
         return node

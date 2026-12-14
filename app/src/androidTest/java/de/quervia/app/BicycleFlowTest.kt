@@ -38,6 +38,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
@@ -92,22 +93,22 @@ class BicycleFlowTest {
             // The first tap chose the destination, the second the start; the map draws each like its field.
             val (start, destination) = routes.last()
             compose.assertEndpointsLikeTheFields(scenario, originalMap.get(), start, destination)
-            // With large type the taller panel may have framed the route anew; it still lies in Bonn, away from the default
-            // Cologne viewport.
-            val shown = compose.shownAtRest(scenario, originalMap.get())
-            assertEquals(50.733, shown.first.latitude, .01)
-            assertEquals(7.099, shown.first.longitude, .01)
+            // With large type the taller panel may frame the route anew: either way both ends lie on the free map.
+            compose.assertEndpointsClearOfTheControls(scenario, originalMap.get(), listOf(start, destination))
+            val shown = compose.viewCentre(scenario, originalMap.get())
+            val zoom = AtomicReference<Double>()
+            scenario.onActivity { zoom.set(originalMap.get().cameraPosition.zoom) }
             scenario.recreate()
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             val restoredMap = AtomicReference<MapLibreMap>()
             scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { restoredMap.set(it) } }
             compose.waitUntil(5_000) { restoredMap.get() != null }
-            compose.runOnIdle {
-                val position = restoredMap.get().cameraPosition
-                assertEquals(shown.first.latitude, position.target!!.latitude, .0001)
-                assertEquals(shown.first.longitude, position.target!!.longitude, .0001)
-                assertEquals(shown.second, position.zoom, .001)
-            }
+            // The rebuilt map shows the same place in the middle of the view at the same zoom, and the route as before.
+            val restored = compose.viewCentre(scenario, restoredMap.get())
+            assertEquals(shown.latitude, restored.latitude, .0001)
+            assertEquals(shown.longitude, restored.longitude, .0001)
+            scenario.onActivity { assertEquals(zoom.get(), restoredMap.get().cameraPosition.zoom, .001) }
+            compose.assertEndpointsClearOfTheControls(scenario, restoredMap.get(), listOf(start, destination))
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
             compose.assertEndpointsLikeTheFields(scenario, restoredMap.get(), start, destination)
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("von Kartenpunkt", substring = true)
@@ -190,23 +191,15 @@ internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
 internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
 
-/**
- * What [map] shows once its camera has come to rest (framing animates): the point in the middle of the view and the zoom, which a
- * recreated map restores.
- */
-internal fun ComposeTestRule.shownAtRest(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): Pair<LatLng, Double> {
-    val camera = { AtomicReference<CameraPosition>().also { c -> scenario.onActivity { c.set(map.cameraPosition) } }.get() }
-    waitUntil(5_000) {
-        val first = camera()
-        SystemClock.sleep(300)
-        first == camera()
-    }
-    val shown = AtomicReference<Pair<LatLng, Double>>()
+/** The point in the middle of [map]'s view, once its camera stands still. */
+internal fun ComposeTestRule.viewCentre(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): LatLng {
+    waitForStillCamera(scenario, map)
+    val centre = AtomicReference<LatLng>()
     scenario.onActivity { activity ->
         val view = findMapView(activity.window.decorView)!!
-        shown.set(map.projection.fromScreenLocation(PointF(view.width / 2f, view.height / 2f)) to map.cameraPosition.zoom)
+        centre.set(map.projection.fromScreenLocation(PointF(view.width / 2f, view.height / 2f)))
     }
-    return shown.get()
+    return centre.get()
 }
 
 /**
@@ -217,6 +210,9 @@ internal fun ComposeTestRule.assertMapAttributionShown() {
     waitForIdle()
     val sign = onNodeWithTag("mapAttribution").assertIsDisplayed().fetchSemanticsNode()
         .config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Quellen der Karte")
+    // The line grows with the system font up to 1.3; at the usual font it fits the maps of these flows.
+    val fontScale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
+    assertFalse("„i“ statt der Quellenzeile bei Schrift $fontScale", sign && fontScale <= 1f)
     if (sign) {
         onNodeWithTag("mapAttribution").performClick()
         onNode(hasText(MAP_ATTRIBUTION) and hasAnyAncestor(hasTestTag("mapAttributionText"))).assertIsDisplayed()

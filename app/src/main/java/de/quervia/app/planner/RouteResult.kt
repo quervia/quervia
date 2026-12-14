@@ -4,12 +4,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Climb
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
@@ -27,14 +29,16 @@ import java.time.ZonedDateTime
 /**
  * The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic, by bicycle how
  * far it climbs. Nothing here gives way: where the panel is low, as across at large fonts, what follows distance and arrival
- * scrolls under the button's fade and stays reachable.
+ * scrolls under the button's fade and stays reachable. In the [column] above font scale 1.3 the duration takes a smaller step,
+ * so distance and arrival still stand whole above the fade.
  */
 @Composable
-internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean) {
+internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean, column: Boolean) {
     val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
+    val tight = column && LocalDensity.current.fontScale > LARGE_FONT
     Text(
         durationLabel(route.travelSeconds),
-        style = Quervia.type.display,
+        style = if (tight) Quervia.type.headline else Quervia.type.display,
         fontWeight = FontWeight.Bold,
         modifier = Modifier.testTag("routeDuration")
     )

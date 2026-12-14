@@ -332,7 +332,7 @@ internal fun RoutePanel(
                         Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
                     }
                     state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                    route != null -> RouteResult(state, route, model.now(), arrivalInLine)
+                    route != null -> RouteResult(state, route, model.now(), arrivalInLine, column)
                 }
                 if (startScrolls) StartButton(navigate, inset = 0.dp)
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })

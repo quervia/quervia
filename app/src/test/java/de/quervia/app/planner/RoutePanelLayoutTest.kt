@@ -20,6 +20,7 @@ import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Climb
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.PlanningService
+import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.QuerviaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -152,8 +153,11 @@ class RoutePanelLayoutTest {
         room.intValue = 150
         compose.waitForIdle()
         val panel = checkNotNull(placed("routePanel"))
-        assertNotNull(placed("routeDistance"))
-        assertNotNull(placed("routeArrival"))
+        val fade = with(compose.density) { MORE_BELOW.toPx() }
+        for (tag in listOf("routeDistance", "routeArrival")) {
+            val line = checkNotNull(placed(tag)) { tag }
+            assertTrue("$tag stands whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
+        }
         val climb = checkNotNull(placed("routeClimb"))
         assertTrue("the climb starts below the panel's edge: $climb in $panel", climb.bottom > panel.bottom)
         compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()

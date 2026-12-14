@@ -50,10 +50,16 @@ internal class TripMapFit {
     /** The map's height, at most [full]. */
     fun height(full: Dp, least: Dp): Dp = (given ?: full).coerceAtMost(full).coerceAtLeast(least)
 
+    /** The map's height in px as last laid out, the height against which the course measured its spare. */
+    var laidOut: Int? = null
+
     /** The course has [spare] px beyond its whole rows, or lacks them where negative: the map gives or takes as much. */
     fun spare(spare: Float, density: Density, full: Dp, least: Dp) {
         val now = height(full, least)
-        val next = (now + with(density) { spare.toDp() }).coerceAtMost(full).coerceAtLeast(least)
+        // Every row reports in the same pass against the same layout: counting from the map as laid out, not from the height already
+        // asked for, keeps them from shrinking it once each.
+        val base = laidOut?.let { with(density) { it.toDp() } } ?: now
+        val next = (base + with(density) { spare.toDp() }).coerceAtMost(full).coerceAtLeast(least)
         if (abs((next - now).value) >= MIN_STEP) given = next
     }
 

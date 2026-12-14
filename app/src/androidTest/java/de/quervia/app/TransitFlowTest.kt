@@ -1212,7 +1212,13 @@ class TransitFlowTest {
             while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
             val viewport = parent!!.boundsInRoot
             val rows = compose.onAllNodesWithTag("courseRow", useUnmergedTree = true).fetchSemanticsNodes()
-                .map { it.boundsInRoot }.sortedBy { it.top }
+                // Unclipped: boundsInRoot of a row the viewport hides entirely is Rect.Zero and would sort first.
+                .map {
+                    androidx.compose.ui.geometry.Rect(
+                        it.positionInRoot,
+                        androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())
+                    )
+                }.sortedBy { it.top }
             rows.take(2).forEachIndexed { index, row ->
                 assertTrue(
                     "Zeile ${index + 1} $row ganz im Verlauf $viewport",

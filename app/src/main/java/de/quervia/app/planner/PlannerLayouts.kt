@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -197,7 +198,7 @@ private fun ColumnScope.UprightMap(planner: Planner, style: String, frame: MapFr
         0.dp
     }
     val height = when {
-        state.trip != null -> Modifier.height(fit.height(tripMap(), mapStrip()))
+        state.trip != null -> Modifier.height(fit.height(tripMap(), mapStrip())).onSizeChanged { fit.laidOut = it.height }
         listShown -> Modifier.height(mapStrip())
         else -> Modifier.weight(1f)
     }

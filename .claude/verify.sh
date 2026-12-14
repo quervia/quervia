@@ -454,8 +454,8 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
   fi
   filter=$(class_filter)
   [ -n "${VERIFY_TRANSIT_DATE:-}" ] && set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.transitDate=$VERIFY_TRANSIT_DATE"
-  # A test that fails slowly ends by its name after this limit (VERIFY_TEST_TIMEOUT, seconds). A test whose app hangs
-  # outright (the emulator's graphics deadlock, #162) never reaches it; .claude/hang-guard.sh ends that one from outside
+  # A test that fails slowly ends by its name after this limit (VERIFY_TEST_TIMEOUT, seconds; tests take seconds, the
+  # limit is far above them). A test whose app hangs outright (the emulator's graphics deadlock) never reaches it; .claude/hang-guard.sh ends that one from outside
   # a little later (VERIFY_TEST_HANG).
   timeout=${VERIFY_TEST_TIMEOUT:-180}
   set -- "$@" "-Pandroid.testInstrumentationRunnerArguments.timeout_msec=$((timeout * 1000))"
@@ -474,8 +474,8 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
 }
 
 # device_run NAME VARIANT FILTER: one instrumented run (VARIANT empty: the emulator as it stands), with GRADLE_ARGS.
-# If the hang guard had to end tests and they are the run's only failures, just those run once more: the hang lies in
-# the emulator's graphics driver (#162), not in the app. Green the second time is a WARN that names them; anything else,
+# If the hang guard had to end tests and they are the run's only failures, just those run once more: every such hang
+# so far lay in the emulator's graphics driver, not in the app. Green the second time is a WARN that names them; anything else,
 # or a second hang, is a FAIL.
 device_run() {
   local name="$1" variant="$2" filter="$3"
@@ -492,7 +492,7 @@ device_run() {
   end=$(date +%s)
   summarize_instrumented "$name"
   keep_reports "$name"
-  if [ $rc = 0 ]; then record PASS "$name" "$((end - start)) s"; return; fi
+  if [ $rc = 0 ]; then rm -f "$hung"; record PASS "$name" "$((end - start)) s"; return; fi
   tail -n 40 "$log" | sed 's/^/    /'
   if [ ! -s "$hung" ] || [ "$(failed_tests app/build/outputs/androidTest-results/connected)" != "$(sort -u "$hung")" ]; then
     record FAIL "$name" "$((end - start)) s, Log: .claude/verify-out/$name.log"
@@ -505,9 +505,10 @@ device_run() {
   if VERIFY_HUNG_FILE="$hung" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
       >"$OUT/$name-wiederholung.log" 2>&1 && [ -z "$(failed_tests app/build/outputs/androidTest-results/connected)" ] \
       && [ -n "$(find app/build/outputs/androidTest-results/connected -name 'TEST-*.xml' 2>/dev/null)" ]; then
-    record WARN "$name" "$((end - start)) s; hing im Emulator-Grafiktreiber (#162), einzeln wiederholt grün: $again"
+    rm -f "$hung"
+    record WARN "$name" "$((end - start)) s; hing ohne Ende (Muster Emulator-Grafiktreiber, #162), vom Wächter beendet, einzeln wiederholt grün: $again"
   else
-    record FAIL "$name" "$((end - start)) s; hing (#162) und war auch einzeln rot: $again, Log: .claude/verify-out/$name-wiederholung.log"
+    record FAIL "$name" "$((end - start)) s; hing und war auch einzeln rot$([ -s "$hung" ] && echo ' (hing wieder)'): $again, Log: .claude/verify-out/$name-wiederholung.log"
     tail -n 40 "$OUT/$name-wiederholung.log" | sed 's/^/    /'
   fi
 }

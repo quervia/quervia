@@ -4,13 +4,15 @@
 #
 #   .claude/hang-guard.sh COMMAND...
 #
-# Why from outside: the emulator's guest Vulkan driver can deadlock two map render threads (#162). The app's main thread
+# Why from outside: the emulator's guest Vulkan driver can deadlock two map render threads. The app's main thread
 # then waits forever in surfaceDestroyed, so neither waitUntil, nor the runner's timeout_msec, nor the rule's teardown ever
 # returns: the test never logs "finished" and the run sits until the CI job's limit. Ending the process is the only way out.
 # The app runs under the Test Orchestrator, one process per test: the orchestrator records the ended test as failed and
 # goes on with the next one in a fresh process.
 #
 # VERIFY_HUNG_FILE=PATH   the guard appends each test it ended there, one per line as Class#method (for verify.sh).
+# Only time between a test's start and end counts: a hang before "started" (process start, @BeforeClass) is left to
+# the outer limits (VERIFY_VARIANT_LIMIT, the CI job).
 # Runs inside the emulator lock (verify.sh calls it under .claude/emulator-lock.sh), so it only touches $ANDROID_SERIAL.
 set -uo pipefail
 
@@ -20,9 +22,13 @@ set -uo pipefail
 ADB="adb"
 if ! command -v adb >/dev/null 2>&1; then
   sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+  props="$(dirname "$0")/../local.properties"
+  [ -z "$sdk" ] && [ -f "$props" ] && sdk=$(sed -n 's/^sdk\.dir=//p' "$props" | tail -n 1)
   [ -z "$sdk" ] && for d in "$HOME/Library/Android/sdk" "$HOME/Android/Sdk"; do [ -d "$d" ] && { sdk=$d; break; }; done
   ADB="$sdk/platform-tools/adb"
 fi
+# Without adb the run would go on with no protection at all.
+[ -x "$ADB" ] || command -v "$ADB" >/dev/null 2>&1 || { echo "hang-guard: adb nicht gefunden ($ADB)" >&2; exit 2; }
 dev() { "$ADB" -s "$ANDROID_SERIAL" "$@"; }
 
 limit="${VERIFY_TEST_HANG:-210}"
@@ -55,7 +61,7 @@ while kill -0 "$command" 2>/dev/null; do
   [ -z "$test" ] || [ "$test" = "$ended" ] && continue
   if [ $(( $(date +%s) - since )) -ge "$limit" ]; then
     # "name(de.quervia.app.Class)" as logged by the runner; Class#name is what the runner's class argument takes.
-    method=${test%%(*}; class=${test#*(}; class=${class%)}
+    method=${test%(*}; class=${test##*(}; class=${class%)}
     echo "hang-guard: $class#$method läuft seit $limit s ohne Ende, App-Prozess wird beendet" >&2
     dev shell am force-stop "$app" >/dev/null 2>&1
     [ -n "${VERIFY_HUNG_FILE:-}" ] && echo "$class#$method" >> "$VERIFY_HUNG_FILE"

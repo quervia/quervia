@@ -938,7 +938,7 @@
       },
       {
         "name": "The Wording Rule",
-        "body": "A ride's delay is words, never „+4 Min.“: „4 Min. später“, „1 Min. früher“. A ride you cannot reach is „schaffst du nicht“, a cancelled one „fällt aus“. A replacement is always headed „Stattdessen“. The search for another connection is „Andere Verbindungen“ everywhere; leaving transit for bike or car is „Andere Wege“. One walk has one time on a screen, and duration and arrival add up. Current state: two places do not follow yet. The jam row of the car guidance ends in „· +6 Min.“, and a search by hand that finds nothing offers „In der Planung suchen“ for what is „Andere Wege“ after a break.",
+        "body": "A ride's delay is words, never „+4 Min.“: „4 Min. später“, „1 Min. früher“. A ride you cannot reach is „schaffst du nicht“, a cancelled one „fällt aus“. A replacement is always headed „Stattdessen“. The search for another connection is „Andere Verbindungen“ everywhere; leaving transit for bike or car is „Andere Wege“. One walk has one time on a screen, and duration and arrival add up.",
         "section": "typography"
       },
       {
@@ -968,7 +968,7 @@
       },
       {
         "name": "The Fade-Means-More Rule",
-        "body": "The only gradient is a fade of 16 dp to the colour of the surface, and it means \"more this way\": over the end of a column that scrolls on (under a fixed button or bar), over both ends of the course in „Schritte“, at the end of a row that scrolls sideways (saved places, the lines of a stop). The same fade ends the `surface` ground under the status bar where the map runs under it across, so clock and icons never stand on the map's names. A fade never separates layers and never decorates. Current state: the chip line above the connections fades over 24 dp, and the chips at start scroll sideways without a fade; both are to take the 16 dp fade.",
+        "body": "The only gradient is a fade of 16 dp to the colour of the surface, and it means \"more this way\": over the end of a column that scrolls on (under a fixed button or bar), over both ends of the course in „Schritte“, at the end of a row that scrolls sideways (saved places, the lines of a stop). The same fade ends the `surface` ground under the status bar where the map runs under it across, so clock and icons never stand on the map's names. A fade never separates layers and never decorates.",
         "section": "elevation"
       },
       {

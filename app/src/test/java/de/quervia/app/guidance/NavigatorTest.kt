@@ -129,11 +129,11 @@ class NavigatorTest {
         // Half the jam is behind, so half its delay is still to come.
         assertEquals(120.0 + 180.0, inside.remainingSeconds, 2.0)
         assertEquals(0.0, inside.jam!!.meters, 0.0)
-        assertEquals("Stau auf der A 59 · +6 Min.", jamLabel(inside.jam!!))
+        assertEquals("Stau auf der A 59 · 6 Min. länger", jamLabel(inside.jam!!))
         val past = navigator.update(at(8_000.0))!!
         assertEquals(60.0, past.remainingSeconds, 2.0)
         assertNull(past.jam)
-        assertEquals("Stau in 5,0 km auf der A 59 · +6 Min.", jamLabel(start.jam!!))
+        assertEquals("Stau in 5,0 km auf der A 59 · 6 Min. länger", jamLabel(start.jam!!))
     }
 
     @Test fun theNextIncidentIsTheFirstNotYetPassedAndAClosureOnTheRouteOutweighsOneAvoided() {

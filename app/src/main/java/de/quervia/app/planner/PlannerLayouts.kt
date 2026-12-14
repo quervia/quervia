@@ -33,6 +33,7 @@ import de.quervia.app.ui.ModeSwitch
 import de.quervia.app.ui.Panel
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.StatusBarGround
+import de.quervia.app.ui.fadeAfter
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.mapStrip
 import de.quervia.app.ui.tripMap
@@ -167,8 +168,9 @@ internal fun UprightPlanner(planner: Planner, style: String, frame: MapFrame) {
         PlannerBars(planner, wide = false)
         // Over the map strip of the connections, changed from the header, the quick choices would hide the strip.
         if (state.chipsShown && state.listShown) {
+            val chipScroll = rememberScrollState()
             Row(
-                Modifier.fillMaxWidth().background(Quervia.colors.surface).horizontalScroll(rememberScrollState())
+                Modifier.fillMaxWidth().background(Quervia.colors.surface).fadeAfter(chipScroll).horizontalScroll(chipScroll)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .onGloballyPositioned { frame.topControlsEnd = it.boundsInWindow().bottom },
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -236,8 +238,11 @@ private fun MapHints(planner: Planner, frame: MapFrame, bottomInset: Dp) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         if (state.chipsShown) {
+            val chipScroll = rememberScrollState()
             Row(
-                Modifier.horizontalScroll(rememberScrollState()).onGloballyPositioned { frame.topControlsEnd = it.boundsInWindow().bottom },
+                Modifier.fadeAfter(
+                    chipScroll
+                ).horizontalScroll(chipScroll).onGloballyPositioned { frame.topControlsEnd = it.boundsInWindow().bottom },
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) { QuickChips(planner) }
         }

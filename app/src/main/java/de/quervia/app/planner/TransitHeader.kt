@@ -9,12 +9,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -30,6 +24,7 @@ import de.quervia.app.transit.label
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.fadeAfter
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
@@ -156,19 +151,8 @@ private fun TransitHeaderNotes(state: PlannerState, today: LocalDate, withEarlie
 @Composable
 private fun FadingChipLine(modifier: Modifier, chips: @Composable () -> Unit) {
     val chipScroll = rememberScrollState()
-    val fade = with(LocalDensity.current) { 24.dp.toPx() }
     Row(
-        modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                if (chipScroll.canScrollForward) {
-                    drawRect(
-                        Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = size.width - fade, endX = size.width),
-                        blendMode = BlendMode.DstOut
-                    )
-                }
-            }
-            .horizontalScroll(chipScroll),
+        modifier.fadeAfter(chipScroll).horizontalScroll(chipScroll),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) { chips() }

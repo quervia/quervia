@@ -108,14 +108,27 @@ internal fun factLines(facts: List<Fact>, fits: (String) -> Boolean): List<List<
 
 @Composable
 private fun RouteWarnings(state: PlannerState, route: BicycleRoute, arrival: ZonedDateTime, arrivalInLine: Boolean) {
-    val colors = Quervia.colors
-    for ((label, tag) in listOf(routeJamsLabel(route.jams) to "routeJams", routeClosuresLabel(route.incidents) to "routeClosures")) {
-        label?.let {
-            Text(it, style = MaterialTheme.typography.bodyLarge, color = colors.warn, modifier = Modifier.padding(top = 2.dp).testTag(tag))
-        }
-    }
+    RouteTrafficLines(route)
     // The line to the place says it instead, where it is shown.
     if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
+}
+
+/**
+ * The lines under a car route about jams and closures. Red only where the route cannot be driven as shown; a jam is already in the
+ * duration and a detour around a closure is information.
+ */
+@Composable
+internal fun RouteTrafficLines(route: BicycleRoute) {
+    val colors = Quervia.colors
+    val throughClosure = route.incidents?.onRoute.orEmpty().any { it.closed }
+    for ((label, tag, color) in listOf(
+        Triple(routeJamsLabel(route.jams), "routeJams", colors.text),
+        Triple(routeClosuresLabel(route.incidents), "routeClosures", if (throughClosure) colors.warn else colors.text)
+    )) {
+        label?.let {
+            Text(it, style = MaterialTheme.typography.bodyLarge, color = color, modifier = Modifier.padding(top = 2.dp).testTag(tag))
+        }
+    }
 }
 
 /** How far a bicycle route climbs and descends, as „230 m bergauf, 180 m bergab“. */

@@ -89,6 +89,9 @@
 		# The Android download page.
 		rewrite /app /app.html
 		redir /app/ /app
+		# How testers join the Play test (Google Group, then the opt-in page). Public: only group members get in.
+		rewrite /testen /testen.html
+		redir /testen/ /testen
 		# The privacy page.
 		rewrite /datenschutz /datenschutz.html
 		# The imprint.

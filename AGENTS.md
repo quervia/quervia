@@ -28,7 +28,7 @@ Formatters decide layout; `verify.sh` and CI run ktlint, detekt, Biome (`web/`),
 - Iterate with `.claude/verify-fast.sh`; it never replaces the full run. Before every commit `.claude/verify.sh` ends without FAIL (CI runs the same).
 - UI/flow changes also `.claude/verify.sh --device <flow>` on an emulator per the `verify` skill. Emulators only, never a real phone; anything on one runs under `.claude/emulator-lock.sh <command>`, addressed only as `"$ANDROID_SERIAL"`; `verify.sh` locks itself, never wrap it.
 - A SKIP is not a pass. The final report says what was verified, what not, why. A check still failing after 3 fixes: stop and report.
-- Never skip, `@Ignore`, `assumeTrue` away, sleep around, retry until green, or loosen/remove an assertion; find the cause or report it (a really wrong test: say why in PR and report).
+- Never skip, `@Ignore`, `assumeTrue` away, sleep around, retry until green, or loosen/remove an assertion; find the cause or report it (a really wrong test: say why in PR and report). Only exception (maintainer, 14 Dec 2026): `verify.sh` runs a device test that `.claude/hang-guard.sh` had to end once more on its own; green then is a WARN naming it, never a PASS.
 - Tests check behaviour (what the user sees, what is stored, what reaches the server). No hard-coded expected values, special cases for test inputs, or fakes where the behaviour is checked. In doubt, ask.
 - Before a PR, go through each `.claude/reliability.md` entry whose trigger matches the diff.
 - Before merging: `/simplify`, then `/code-review` (reads `REVIEW.md`) in a fresh subagent/session given only PR or branch and `REVIEW.md`. Fix findings or say why not; one `Review: …` line per review in the PR.

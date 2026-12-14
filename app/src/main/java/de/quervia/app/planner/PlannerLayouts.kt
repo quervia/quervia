@@ -318,7 +318,9 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     }
     val place = remember(free, inset, mapSize, route, names) {
         free?.takeIf { inset != null }?.let { base ->
-            mapSize?.let { with(density) { routeInsetPlace(it, base, route.legs.flatMap { leg -> leg.points }, names) } }
+            mapSize?.let {
+                with(density) { routeInsetPlace(it, base, route.legs.flatMap { leg -> leg.points }, names, upright = beside == null) }
+            }
         }
     }
     val cover = place?.cover ?: free

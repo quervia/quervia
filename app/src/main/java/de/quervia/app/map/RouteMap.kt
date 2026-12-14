@@ -80,9 +80,17 @@ import org.maplibre.geojson.Polygon
  * the sheet with the map attribution and the button to the own position below. Framing keeps start and destination
  * with their symbols between them. Across, the map beside the column also runs under the navigation buttons on its [right].
  * On its [left] a card over the map, such as the chosen trip's inset, keeps the framed route clear of it; a card at its top
- * keeps the route below [held], which framing keeps whole however much of the map it takes.
+ * keeps the route below [held], which framing keeps whole however much of the map it takes. Below its top a [fade] of the status
+ * bar's ground, which framing keeps clear for the name of a start at the top of the route.
  */
-internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f, val left: Float = 0f, val held: Float = 0f)
+internal data class MapCover(
+    val top: Float,
+    val bottom: Float,
+    val right: Float = 0f,
+    val left: Float = 0f,
+    val held: Float = 0f,
+    val fade: Float = 0f
+)
 
 @Composable
 internal fun RouteMap(
@@ -180,6 +188,7 @@ internal fun RouteMap(
     }
     // The pills drawn at the camera last at rest, so that they are set anew only when that changes.
     val shownPills = remember { arrayOfNulls<List<RoutePill>>(1) }
+    val pillSizes = remember(context) { pillSizes(context) }
     fun pillsInView(style: Style, loaded: MapLibreMap?, fresh: Boolean = false) {
         if (fresh) shownPills[0] = null
         val route = latestState.mapRoute
@@ -187,7 +196,18 @@ internal fun RouteMap(
             route.pills
         } else {
             fun screen(point: MapPoint) = loaded.projection.toScreenLocation(point.latLng()).let { Offset(it.x, it.y) }
-            pillsOnScreen(route.pills, route.legs, ::screen, PILL_LEAST_DP * density, PILL_CLEAR_DP * density)
+            pillsOnScreen(
+                route.pills,
+                route.legs,
+                ::screen,
+                PillRoom(
+                    PILL_LEAST_DP * density,
+                    PILL_CLEAR_DP * density,
+                    latestNameCover.room(view.width, view.height)?.free,
+                    pillSizes,
+                    PILL_EDGE_DP * density
+                )
+            )
         }
         if (pills == shownPills[0]) return
         shownPills[0] = pills
@@ -625,10 +645,13 @@ internal fun RouteMap(
         routeNames.reset()
         map?.let { fitLabels(style, it) }
     }
-    // A card put over the map, a new free map or another font size: the names fit anew.
+    // A card put over the map, a new free map or another font size: the names fit anew, and the pills keep to the free map.
     LaunchedEffect(readyStyle, map, nameCover, stopText) {
         val style = readyStyle ?: return@LaunchedEffect
-        map?.let { fitLabels(style, it) }
+        map?.let {
+            fitLabels(style, it)
+            pillsInView(style, it)
+        }
     }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
@@ -699,7 +722,8 @@ internal fun RouteMap(
                 view.height.toFloat(),
                 density,
                 points + reach,
-                latestCover,
+                // The start's name keeps out of the status bar's fade only where the start is the northernmost point.
+                latestCover?.takeIf { points.first().latitude < points.maxOf { it.latitude } }?.copy(fade = 0f) ?: latestCover,
                 fillWhenSmall = fromStrip || latestTrip
             )
         }
@@ -735,7 +759,7 @@ private fun nextStopFrame(
     }
     return NameFrame(
         points + listOfNotNull(next?.at),
-        listOfNotNull(next?.let(named)),
+        listOfNotNull(next?.let(named)?.copy(from = vehicle?.at)),
         FrameCourse(walks.map { it.points }, rides.map { it.points } + listOfNotNull(vehicle?.ahead)),
         bearing = vehicle?.heading ?: heading ?: 0.0,
         pointEdge = RIDE_EDGE_DP * density,
@@ -753,7 +777,7 @@ private fun followFrame(map: MapLibreMap, frame: NameFrame, size: Size, cover: M
     val right = cover?.right ?: 0f
     val bottom = cover?.bottom ?: 0f
     val free = Size(size.width - left - right, size.height - top - bottom)
-    val fit = frameName(frame, free, density, FRAME_MAX_ZOOM) ?: return false
+    val fit = frameName(frame.onFree(free, density), free, density, FRAME_MAX_ZOOM) ?: return false
     val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).tilt(0.0).bearing(frame.bearing)
         .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
     map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), RIDE_MOVE_MS)
@@ -762,6 +786,9 @@ private fun followFrame(map: MapLibreMap, frame: NameFrame, size: Size, cover: M
 
 /** A pill only on a leg at least this long on the screen, in dp. */
 private const val PILL_LEAST_DP = 24f
+
+/** The room a pill keeps to every edge of the free map, in dp; the status bar's strip counts as covered. */
+private const val PILL_EDGE_DP = 8f
 
 /** How far a cancelled ride's pill keeps from a ride over its track, in dp. */
 private const val PILL_CLEAR_DP = 16f
@@ -909,7 +936,7 @@ private fun keepVisibleBetweenOverlays(
     // The bounds hold the points' centres; the symbols and a small gap must fit as well: the own position as the start is the widest,
     // with its halo of 20 dp.
     val symbol = FRAME_SYMBOL_DP * density
-    val top = maxOf(minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE), cover?.held ?: 0f)
+    val top = frameTop(cover, symbol, height, density)
     val bottom = minOf((cover?.bottom ?: (UNMEASURED_BOTTOM_DP * density)) + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     val right = side + (cover?.right ?: 0f)
     // A card beside the route brings its own gap.
@@ -930,6 +957,15 @@ private fun keepVisibleBetweenOverlays(
     val limit = maxOf(zoom, FRAME_MAX_ZOOM)
     val update = CameraUpdateFactory.newCameraPosition(if (fit.zoom > limit) CameraPosition.Builder(fit).zoom(limit).build() else fit)
     map.animateCamera(update, CAMERA_MOVE_MS)
+}
+
+/**
+ * The room framing keeps at the top of a map [height] pixels high: [cover]'s top or a guess before it is measured, with the
+ * [symbol]'s room and the cover's fade; never more than a share of the map, never less than the cover holds.
+ */
+internal fun frameTop(cover: MapCover?, symbol: Float, height: Float, density: Float): Float {
+    val top = (cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol + (cover?.fade ?: 0f)
+    return maxOf(minOf(top, height * FRAME_TOP_MAX_SHARE), cover?.held ?: 0f)
 }
 
 /**

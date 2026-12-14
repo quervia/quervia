@@ -99,7 +99,7 @@ class StopNamesTest {
         assertEquals(listOf(listOf(LabelSide.EAST), listOf(LabelSide.WEST)), sides)
     }
 
-    @Test fun theNextStopsNameKeepsOffTheWalkAndPrefersSidesClearOfTheRide() {
+    @Test fun theNextStopsNameKeepsOffTheWalkAndTheRide() {
         // The walk comes in from the west, the ride leaves to the east; the other names keep off the walk but not the ride.
         val at = Offset(540f, 800f)
         val walk = Segment(Offset(100f, 800f), at)
@@ -109,8 +109,25 @@ class StopNamesTest {
             labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true), StopLabel(MapPoint(0.0, 0.0), "Poststr."))
         )
         val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(listOf(walk), listOf(ride)))
-        assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE, LabelSide.EAST), sides[0])
+        assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE), sides[0])
         assertEquals(listOf(LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE), sides[1])
+    }
+
+    @Test fun theNextStopsNameTakesTheSideAcrossTheRideAwayFromTheVehicle() {
+        // The ride runs west to east through the stop; the vehicle comes from the west, a little below the line.
+        val at = Offset(540f, 800f)
+        val ride = Segment(Offset(100f, 800f), Offset(1000f, 800f))
+        val route = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true)))
+        val course = RouteCourse(rides = listOf(ride), vehicle = Offset(300f, 820f))
+        val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), course)
+        assertEquals(listOf(LabelSide.ABOVE, LabelSide.BELOW), sides[0])
+    }
+
+    @Test fun everyOrderOfSidesHasItsAnchors() {
+        val orders = LabelSide.orders()
+        assertEquals(4 + 12 + 24 + 24, orders.size)
+        assertTrue(listOf(LabelSide.ABOVE, LabelSide.BELOW) in orders)
+        assertTrue(listOf(LabelSide.ABOVE, LabelSide.EAST, LabelSide.WEST, LabelSide.BELOW) in orders)
     }
 
     @Test fun theNextStopsNameKeepsClearOfTheLineToBoardHangingBelowIt() {

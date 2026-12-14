@@ -85,9 +85,9 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("startField").assertDoesNotExist()
             // The field opens the search with the saved destinations; kind and place survive the restart.
             compose.onNodeWithTag("destinationField").performClick()
-            compose.onNodeWithText("Nur auf diesem Gerät gespeichert.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Nur auf diesem Gerät gespeichert.").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed()
             compose.onNodeWithTag("recentDestination").assertTextContains("Köln Zoo/Flora").assertTextContains("Haltestelle · Riehl, Köln")
-            compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora").performScrollTo().performClick()
+            compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora").scrolledToWhere(scenario.lowColumn()).performClick()
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             choose("startField", "Bonn UN Campus")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
@@ -119,8 +119,8 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("favorite").assertIsDisplayed()
             compose.onNodeWithTag("removeFavorite").performClick()
             compose.onNodeWithTag("noFavorites").assertIsDisplayed()
-            compose.onNodeWithTag("clearRecents").performScrollTo().performClick()
-            compose.onNodeWithTag("noRecents").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("clearRecents").scrolledToWhere(scenario.lowColumn()).performClick()
+            compose.onNodeWithTag("noRecents").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed()
             compose.onNodeWithTag("closeSearch").performClick()
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             compose.onNodeWithTag("closeEditing").performClick()

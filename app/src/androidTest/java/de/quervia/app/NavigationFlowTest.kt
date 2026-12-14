@@ -40,6 +40,7 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.guidance.Announcement
 import de.quervia.app.guidance.Guidance
 import de.quervia.app.guidance.Haptic
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
@@ -1010,6 +1011,9 @@ internal fun ActivityScenario<MainActivity>.fontScale(): Float {
     onActivity { scale = it.resources.configuration.fontScale }
     return scale
 }
+
+/** Across at a large font the column beside the map is so low that panels and lists scroll what stands in view elsewhere. */
+internal fun ActivityScenario<MainActivity>.lowColumn(): Boolean = across() && fontScale() > LARGE_FONT
 
 /** Scrolls to the node only where its column [scrolls] it out of view; elsewhere it has to stand in view as it is. */
 internal fun SemanticsNodeInteraction.scrolledToWhere(scrolls: Boolean): SemanticsNodeInteraction = if (scrolls) performScrollTo() else this

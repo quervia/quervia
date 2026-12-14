@@ -558,7 +558,8 @@ class TransitFlowTest {
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("welo: ausleihen, abstellen, wo es das System erlaubt")
-            compose.onNodeWithText("Leihrad 17 Min. ·\u00A04,4 km", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Leihrad 17 Min. ·\u00A04,4 km", useUnmergedTree = true).scrolledToWhere(scenario.lowColumn())
+                .assertIsDisplayed()
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
         } finally {
             scenario.close()

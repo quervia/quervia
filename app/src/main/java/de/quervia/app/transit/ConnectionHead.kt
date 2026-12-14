@@ -134,8 +134,11 @@ private fun HeadLayout(times: @Composable () -> Unit, leave: @Composable () -> U
             when {
                 besideTimes -> {
                     duration.place(width - duration.width, firstHeight - duration.height)
-                    if (oneLine) leaveShown.place(timesShown.width + gap, firstHeight - leaveShown.height)
-                    else leaveShown.place(0, secondTop)
+                    if (oneLine) {
+                        leaveShown.place(timesShown.width + gap, firstHeight - leaveShown.height)
+                    } else {
+                        leaveShown.place(0, secondTop)
+                    }
                 }
                 leaveBesideDuration -> {
                     duration.place(width - duration.width, secondTop + secondHeight - duration.height)

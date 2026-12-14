@@ -230,10 +230,11 @@ main > section,
   padding-bottom: 56px;
 }
 @media (min-width: 48rem) {
+  /* The phone at most about 600 px tall, so the hero fits a window 900 px high and the next part looks in below it. */
   .hero {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
     gap: 48px 64px;
-    padding-top: 64px;
+    padding-top: 40px;
   }
 }
 /* Text always on the left, the screen on the right, its top in line with the heading; below that width one under the
@@ -260,7 +261,7 @@ main > section,
 }
 .hero-shot {
   justify-self: center;
-  max-width: 20rem;
+  max-width: 17rem;
 }
 .hero-shot img {
   display: block;
@@ -287,6 +288,11 @@ main > section,
   .crops {
     min-width: min(26.25rem, 100%);
   }
+}
+.crop-label {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.875rem;
 }
 .crops img {
   display: block;
@@ -440,15 +446,10 @@ figcaption {
   white-space: nowrap;
 }
 
-/* The hint under the photo stands on its own surface, not on the map, and names the way one chooses on this device. */
+/* The hint under the photo, below the end of the map, names the way one chooses on this device. Plain muted text: an edge
+   and a round shape would say it can be tapped. */
 .switch-hint {
-  width: fit-content;
-  max-width: 100%;
-  margin: 12px auto 0;
-  padding: 4px 12px;
-  border: 1px solid var(--edge);
-  border-radius: 14px;
-  background: var(--surface);
+  margin-top: 16px;
 }
 .hint-pointer {
   display: none;

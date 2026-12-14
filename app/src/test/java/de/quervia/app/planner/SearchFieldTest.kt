@@ -17,6 +17,12 @@ class SearchFieldTest {
         assertEquals(tapped, typedValue(tapped, "Bonn Hbf", "Bonn Hbf", selectOnFocus = false))
     }
 
+    @Test fun aMapPointNeverBreaksNextToTheDot() {
+        val text = Endpoint(de.quervia.app.data.MapPoint(50.7355, 7.0939)).fieldText()
+        assertEquals("Kartenpunkt\u00A0·\u00A050.7355, 7.0939", text)
+        assertEquals("Köln Dom", Endpoint(de.quervia.app.data.MapPoint(50.9, 6.9), label = "Köln Dom").fieldText())
+    }
+
     @Test fun aCleanedTextPutsTheCursorAtItsEnd() {
         val pasted = TextFieldValue("Dom\n", TextRange(4))
         assertEquals(TextFieldValue("Dom", TextRange(3)), typedValue(pasted, searchText(pasted.text), "", selectOnFocus = false))

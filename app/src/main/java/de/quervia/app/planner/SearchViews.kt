@@ -18,6 +18,7 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.Recovery
 import de.quervia.app.data.isOwnPosition
+import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.map.metersBetween
 import de.quervia.app.place.StopLinePills
@@ -31,7 +32,7 @@ import java.util.Locale
 
 internal val PointSelection.label get() = if (this == PointSelection.START) "Start" else "Ziel"
 
-internal fun Endpoint.fieldText() = label ?: String.format(Locale.ROOT, "Kartenpunkt · %.4f, %.4f", point.latitude, point.longitude)
+internal fun Endpoint.fieldText() = label ?: String.format(Locale.ROOT, "Kartenpunkt$NBSP·$NBSP%.4f, %.4f", point.latitude, point.longitude)
 
 /**
  * One line of the search, at least 56 dp: symbol, name, kind and place below in muted, on the right the distance or an

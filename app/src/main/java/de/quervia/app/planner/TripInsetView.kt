@@ -109,13 +109,18 @@ internal fun insetPlace(map: Size, cover: MapCover, spans: Size, spot: InsetSpot
 
 /**
  * [insetPlace] for the route through [points], in dp of the screen's density, whose end [names] need that room beside the card:
- * where the card at full size leaves them none, a smaller card, before a name would be cut. Upright the card takes at most
- * [UPRIGHT_SHARE] of the free map's width, however large the font.
+ * where the card at full size leaves them none, a smaller card, before a name would be cut. On a phone held [upright] the card
+ * takes at most [UPRIGHT_SHARE] of the free map's width, however large the font.
  */
-internal fun Density.routeInsetPlace(map: Size, cover: MapCover, points: List<MapPoint>, names: Size = Size.Zero): InsetPlace? {
+internal fun Density.routeInsetPlace(
+    map: Size,
+    cover: MapCover,
+    points: List<MapPoint>,
+    names: Size = Size.Zero,
+    upright: Boolean = false
+): InsetPlace? {
     if (points.isEmpty()) return null
-    val free = Size(map.width - cover.left - cover.right, map.height - cover.top - cover.bottom)
-    val most = if (free.height > free.width) UPRIGHT_SHARE * free.width / INSET_WIDTH.dp.toPx() else 1f
+    val most = if (upright) UPRIGHT_SHARE * (map.width - cover.left - cover.right) / INSET_WIDTH.dp.toPx() else 1f
     val across = cos(Math.toRadians((points.minOf { it.latitude } + points.maxOf { it.latitude }) / 2))
     val spans = Size(
         ((points.maxOf { it.longitude } - points.minOf { it.longitude }) * across * METERS_PER_DEGREE).toFloat(),

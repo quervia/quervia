@@ -863,6 +863,15 @@ class TransitFlowTest {
             }
         }
         assertTrue("Titel $title auf dem Start ${halo.get()} oder dessen Halo vom Rand von $card angeschnitten ($where)", framed.isSuccess)
+        val covered = AtomicReference<List<Rect>>(emptyList())
+        val kept = runCatching {
+            compose.waitUntil(5_000) {
+                val names = compose.onNodeWithTag("tripInset").fetchSemanticsNode().config[de.quervia.app.planner.InsetNames]
+                covered.set(names.filter { it.top + card.top < title.bottom && it.left + card.left < title.right })
+                names.isNotEmpty() && covered.get().isEmpty()
+            }
+        }
+        assertTrue("Namen im Ausschnitt unter dem Titel $title: ${covered.get()} ($where)", kept.isSuccess)
     }
 
     /** Across, the strip over the map under the status bar has the surface colour where its icons stand; upright there is none. */

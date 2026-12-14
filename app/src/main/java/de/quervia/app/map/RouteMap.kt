@@ -712,7 +712,6 @@ internal fun RouteMap(
                 emptyList()
             }
             val trip = NameFrame(points + reach, ends, pointEdge = FRAME_SYMBOL_DP * density, nameEdge = NAME_EDGE_DP * density)
-            android.util.Log.d("EndNames", "framing trip=$latestTrip ends=${ends.size} cover=$latestCover")
             if (ends.isNotEmpty() && frameTrip(loaded, Size(view.width.toFloat(), view.height.toFloat()), trip, latestCover, density)) {
                 return@LaunchedEffect
             }
@@ -805,7 +804,6 @@ private fun frameTrip(map: MapLibreMap, size: Size, frame: NameFrame, cover: Map
     val turned = NameFrame(frame.points, frame.names, frame.course, map.cameraPosition.bearing, frame.pointEdge, frame.nameEdge)
     // Where a name fits nowhere, this frame would hold the points alone: the usual framing keeps the names whole or leaves them out.
     val fit = frameName(turned, Size(size.width - left - right, size.height - top - bottom), density, FRAME_MAX_ZOOM)
-        .also { android.util.Log.d("EndNames", "frameTrip size=$size cover=$cover names=${frame.names.map { it.size }} fit=$it") }
         ?.takeIf { it.sides.size == frame.names.size } ?: return false
     val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).bearing(turned.bearing).tilt(0.0)
         .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()

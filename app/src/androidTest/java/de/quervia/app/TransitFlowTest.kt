@@ -792,63 +792,6 @@ class TransitFlowTest {
         }
     }
 
-    // DIAGNOSTIC for #185, not to be merged.
-    @Test fun diagnoseEndNames() {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        answer(listOf(viaHbf, direct, unnamed))
-        try {
-            for (scale in listOf("1.0", "1.3")) {
-                setFontScale(scale, ::shell)
-                val scenario = ActivityScenario.launch(MainActivity::class.java)
-                try {
-                    chooseEndpointsAndSwitchToTransit()
-                    compose.onAllNodesWithTag("connection")[0].performScrollTo().performClick()
-                    compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
-                    Thread.sleep(4_000)
-                    val shown = compose.loadedMap(scenario)
-                    diagnose(scenario, shown, "$scale-rooms")
-                    scenario.onActivity {
-                        listOf(de.quervia.app.map.ENDPOINTS_ROOM, de.quervia.app.map.RIDER_ROOM).forEach { id ->
-                            shown.style!!.getLayer(id)?.setProperties(
-                                org.maplibre.android.style.layers.PropertyFactory.visibility(org.maplibre.android.style.layers.Property.NONE)
-                            )
-                        }
-                        shown.triggerRepaint()
-                    }
-                    Thread.sleep(2_000)
-                    diagnose(scenario, shown, "$scale-norooms")
-                } finally {
-                    scenario.close()
-                }
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
-        }
-    }
-
-    private fun diagnose(scenario: ActivityScenario<MainActivity>, shown: MapLibreMap, phase: String) {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        scenario.onActivity { activity ->
-            val view = activity.findViewById<android.view.View>(android.R.id.content)
-            val all = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
-            val rendered = shown.queryRenderedFeatures(all, de.quervia.app.map.ROUTE_LABELS).map { it.getStringProperty("text") }
-            val source = routeNamesOn(shown, context).map { "${it.text} ${it.box}" }
-            val points = shown.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>("points")!!
-                .querySourceFeatures(null).map { f ->
-                    val p = f.geometry() as org.maplibre.geojson.Point
-                    shown.projection.toScreenLocation(LatLng(p.latitude(), p.longitude()))
-                }
-            android.util.Log.d(
-                "EndNames",
-                "DIAG $phase camera=${shown.cameraPosition} rendered=$rendered source=$source points=$points"
-            )
-        }
-        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-        val file = java.io.File(context.getExternalFilesDir(null), "endnames-$phase.png")
-        file.outputStream().use { shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-        android.util.Log.d("EndNames", "DIAG shot ${file.absolutePath}")
-    }
-
     private fun chosenTripUprightAndAcross(scale: String) {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {

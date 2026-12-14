@@ -1,5 +1,5 @@
 name: Android device tests
-# The instrumented tests on an emulator, upright, across and across at font scale 1.3: most interface bugs that slipped
+# The instrumented tests on an emulator, upright, across, across at font scale 1.3 and at 2.0 both ways: most interface bugs that slipped
 # through showed only across or at a large font, and no check before a merge ran the device tests at all.
 on:
   push:
@@ -59,7 +59,7 @@ jobs:
     timeout-minutes: 5
     strategy:
       matrix:
-        variant: [hoch, quer, quer13]
+        variant: [hoch, quer, quer13, hoch20, quer20]
     name: device (${{ matrix.variant }})
     steps:
       - run: echo 'No app file changed, device tests not needed.'
@@ -74,7 +74,7 @@ jobs:
       # One variant failing must not hide what the others find.
       fail-fast: false
       matrix:
-        variant: [hoch, quer, quer13]
+        variant: [hoch, quer, quer13, hoch20, quer20]
     name: device (${{ matrix.variant }})
     steps:
       - uses: actions/checkout@v4

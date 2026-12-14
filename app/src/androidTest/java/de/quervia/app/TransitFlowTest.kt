@@ -25,6 +25,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.TRANSIT_PREFERENCES
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.map.WALK_ROUTE
@@ -355,9 +356,6 @@ class TransitFlowTest {
             val before = rows()
             assertEquals(3, before.size)
             val pending = whole(compose.onNodeWithTag("bikeAndRidePending").fetchSemanticsNode())
-            // Upright every head here fits one line. In the narrow column across, "62 Min. · mit dem Rad" leaves no room for
-            // "Los in 3 Min." beside it: that head takes two lines, and so does the placeholder's, unlike the rows above.
-            if (compose.besideColumn() == null) assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
             val band = { line: String ->
                 compose.onAllNodes(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)), useUnmergedTree = true)[0]
                     .fetchSemanticsNode().size.width.toFloat()
@@ -372,11 +370,40 @@ class TransitFlowTest {
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
+            if (compose.besideColumn() == null) assertPlaceholderHeightUpright(scenario, before[1], pending)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
             assertRowsWholeAtFontScale(scenario, after)
         } finally {
             scenario.close()
         }
+    }
+
+    /**
+     * Upright the placeholder is as high as the rows above, up to font scale 1.3. With larger type "62 Min. · mit dem Rad" no
+     * longer fits beside the times: the head of the bike and ride row, and so the placeholder, takes exactly the duration's line
+     * more than a row whose duration stands beside its times. (In the narrow column across "Los in 3 Min." already takes a line.)
+     */
+    private fun assertPlaceholderHeightUpright(scenario: ActivityScenario<MainActivity>, row: Rect, pending: Rect) {
+        var fontScale = 1f
+        scenario.onActivity { fontScale = it.resources.configuration.fontScale }
+        if (fontScale <= LARGE_FONT) {
+            assertEquals("Platzhalter so hoch wie eine Zeile", row.height, pending.height, 2f)
+            return
+        }
+        val part = { tag: String, index: Int ->
+            compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode().let(::whole)
+        }
+        val times = part("connectionTimes", 3)
+        val duration = part("connectionDuration", 3)
+        assertTrue("Dauer $duration unter den Zeiten $times", duration.top >= times.bottom)
+        val rowFirstLine = maxOf(part("connectionTimes", 1).height, part("connectionDuration", 1).height)
+        val line = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        assertEquals(
+            "Platzhalter eine Zeile der Dauer höher als eine Zeile",
+            row.height - rowFirstLine + times.height + line + duration.height,
+            pending.height,
+            2f
+        )
     }
 
     /** A node measured whole, not cut to what the list shows: across the low column shows fewer rows at once. */
@@ -745,12 +772,28 @@ class TransitFlowTest {
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
             assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
             // Zoomed in to the streets the transfer's two stops, about 180 m apart, are two dots and no bar; back out, one capsule.
-            // Zoom 16 keeps both on the free map also in landscape, where it is lowest.
+            // Zoom 16 keeps both on the free map also in landscape, where it is lowest. With large type upright the inset may take
+            // the top of the map instead of its side; the zoom then steps down until both stand on the free map, still apart.
             val tripMap = compose.loadedMap(scenario)
             val overview = AtomicReference<org.maplibre.android.camera.CameraPosition>()
-            scenario.onActivity {
+            scenario.onActivity { activity ->
                 overview.set(tripMap.cameraPosition)
-                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.0))
+                val view = findMapView(activity.window.decorView)!!
+                // Padding is left, top, right, bottom.
+                val free = tripMap.cameraPosition.padding!!.map { it.toFloat() }
+                val dot = 8 * activity.resources.displayMetrics.density
+                val onFreeMap = { point: MapPoint ->
+                    tripMap.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let {
+                        it.x in free[0] + dot..view.width - free[2] - dot && it.y in free[1] + dot..view.height - free[3] - dot
+                    }
+                }
+                var zoom = 16.0
+                do {
+                    tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), zoom))
+                    zoom -= .25
+                } while (!(onFreeMap(ridePoints.last()) && onFreeMap(tramPoints.first())) && zoom >= 14.0)
+                assertTrue("Köln Hbf auf der freien Karte bei Zoom ${zoom + .25}", onFreeMap(ridePoints.last()))
+                assertTrue("Köln Dom/Hbf (U) auf der freien Karte bei Zoom ${zoom + .25}", onFreeMap(tramPoints.first()))
             }
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
             // Close to the streets there is room: the transfer's names are drawn, still whole and clear of the card and its line.
@@ -1225,8 +1268,8 @@ class TransitFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("rideRail", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
             val rails = compose.onAllNodesWithTag("rideRail", useUnmergedTree = true)
             // The band scrolls between the trip's head and "Begleiten"; each rail is captured where it is in view.
-            assertTrue("Schiene RB 26", railDrawnIn(rails[0].performScrollTo(), 0xffc82e.opaque()))
-            assertTrue("Schiene 18", railDrawnIn(rails[1].performScrollTo(), 0xd4007a.opaque()))
+            assertTrue("Schiene RB 26", railDrawnIn(atTopOfItsList(rails[0]), 0xffc82e.opaque()))
+            assertTrue("Schiene 18", railDrawnIn(atTopOfItsList(rails[1]), 0xd4007a.opaque()))
             assertMapShows(scenario, listOf(ridePoints[1], tramPoints.last()))
             val map = compose.loadedMap(scenario)
             val casing = { colour: androidx.compose.ui.graphics.Color -> colour.toArgb().cssHex() }
@@ -1271,16 +1314,31 @@ class TransitFlowTest {
 
     private fun cornerPixel(node: SemanticsNodeInteraction): Int = inView(node).captureToImage().asAndroidBitmap().getPixel(3, 3)
 
+    /**
+     * Scrolled to the top of its list, as far as the list goes: with large type only a row or two of the course stand whole
+     * between the trip's head and "Begleiten", and below the last whole row the list shows only the surface.
+     */
+    private fun atTopOfItsList(node: SemanticsNodeInteraction): SemanticsNodeInteraction =
+        scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top }
+
     private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
+        // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
+        val fade = MORE_BELOW.value * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+        return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade) }
+    }
+
+    /**
+     * Scrolls [node] into view in the list that holds it, then on by [distance] from that list where it is positive; a node in
+     * no list stays as it is.
+     */
+    private fun scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
         var parent = node.fetchSemanticsNode().parent
         while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
         val scroller = parent ?: return node
         node.performScrollTo()
-        // Scrolled only until its lower edge shows, the node lies under the fade that says more is below: scroll it clear.
-        val fade = MORE_BELOW.value * InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-        val under = node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade)
-        if (under > 0) {
-            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, under) }
+        val by = distance(scroller)
+        if (by > 0) {
+            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, by) }
             compose.waitForIdle()
         }
         return node

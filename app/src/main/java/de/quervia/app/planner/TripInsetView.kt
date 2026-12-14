@@ -215,8 +215,11 @@ private fun InsetFrame(frame: List<Offset>, pointer: Segment) {
 internal val InsetPointer = SemanticsPropertyKey<Segment>("InsetPointer")
 private var SemanticsPropertyReceiver.insetPointer by InsetPointer
 
-/** Where the stop names stand in the card, in the card's pixels, for tests that check they keep clear of its title. */
-internal val InsetNames = SemanticsPropertyKey<List<Rect>>("InsetNames")
+/**
+ * Where the stop names stand in the card, in the card's pixels, for tests that check they keep clear of its title; none until the
+ * card's map has set them.
+ */
+internal val InsetNames = SemanticsPropertyKey<List<Rect>?>("InsetNames")
 private var SemanticsPropertyReceiver.insetNames by InsetNames
 
 /** Where the inset stands over the map: its [card] and the [pointer] from it to the area it shows. */

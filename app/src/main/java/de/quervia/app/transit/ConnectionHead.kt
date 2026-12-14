@@ -95,29 +95,56 @@ private fun LeaveText(text: String, modifier: Modifier = Modifier) {
     Text(text, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = modifier)
 }
 
-/** Times at the start and the duration at the end of one line; when to set off between them, or below the times where it does not fit. */
+/**
+ * Times at the start and the duration at the end of one line; when to set off between them, or below the times where it does not
+ * fit. Where the duration does not fit beside the times (large type) it drops to the line below, at the end, and when to set off
+ * shares that line or takes the next one.
+ */
 @Composable
 private fun HeadLayout(times: @Composable () -> Unit, leave: @Composable () -> Unit, duration: @Composable () -> Unit) {
     val stacked = LocalDensity.current.fontScale > LARGE_TYPE
     Layout(contents = listOf(times, leave, duration)) { (timesPart, leavePart, durationPart), constraints ->
         val width = constraints.maxWidth
         val gap = 10.dp.roundToPx()
+        val line = 1.dp.roundToPx()
         val loose = Constraints(maxWidth = width)
         val timesShown = timesPart.single().measure(loose)
-        val duration = durationPart.single().measure(Constraints(maxWidth = (width - timesShown.width - gap).coerceAtLeast(0)))
+        val durationWanted = durationPart.single().maxIntrinsicWidth(Constraints.Infinity)
+        val besideTimes = timesShown.width + gap + durationWanted <= width
+        val duration = durationPart.single().measure(
+            if (besideTimes) Constraints(maxWidth = width - timesShown.width - gap) else loose
+        )
         val leaveWidth = leavePart.single().maxIntrinsicWidth(Constraints.Infinity)
-        val oneLine = !stacked && timesShown.width + gap + leaveWidth + gap + duration.width <= width
+        val oneLine = !stacked && besideTimes && timesShown.width + gap + leaveWidth + gap + duration.width <= width
         val leaveShown = leavePart.single().measure(loose)
-        val firstHeight = maxOf(timesShown.height, duration.height, if (oneLine) leaveShown.height else 0)
-        val below = if (oneLine || leaveShown.height == 0) 0 else leaveShown.height + 1.dp.roundToPx()
-        layout(width, firstHeight + below) {
+        val hasLeave = leaveShown.height > 0
+        val firstHeight = maxOf(timesShown.height, if (besideTimes) duration.height else 0, if (oneLine) leaveShown.height else 0)
+        // Below the first line: the duration when it did not fit beside the times, and when to set off unless it sits in the first.
+        val leaveBesideDuration = !besideTimes && hasLeave && leaveWidth + gap + duration.width <= width
+        val secondHeight = when {
+            besideTimes -> if (oneLine || !hasLeave) 0 else leaveShown.height
+            leaveBesideDuration -> maxOf(duration.height, leaveShown.height)
+            else -> duration.height + if (hasLeave) line + leaveShown.height else 0
+        }
+        val total = firstHeight + if (secondHeight > 0) line + secondHeight else 0
+        layout(width, total) {
             // Aligned on the lower edge, as text on a common baseline would be.
             timesShown.place(0, firstHeight - timesShown.height)
-            duration.place(width - duration.width, firstHeight - duration.height)
-            if (oneLine) {
-                leaveShown.place(timesShown.width + gap, firstHeight - leaveShown.height)
-            } else {
-                leaveShown.place(0, firstHeight + 1.dp.roundToPx())
+            val secondTop = firstHeight + line
+            when {
+                besideTimes -> {
+                    duration.place(width - duration.width, firstHeight - duration.height)
+                    if (oneLine) leaveShown.place(timesShown.width + gap, firstHeight - leaveShown.height)
+                    else leaveShown.place(0, secondTop)
+                }
+                leaveBesideDuration -> {
+                    duration.place(width - duration.width, secondTop + secondHeight - duration.height)
+                    leaveShown.place(0, secondTop + secondHeight - leaveShown.height)
+                }
+                else -> {
+                    duration.place(width - duration.width, secondTop)
+                    leaveShown.place(0, secondTop + duration.height + line)
+                }
             }
         }
     }

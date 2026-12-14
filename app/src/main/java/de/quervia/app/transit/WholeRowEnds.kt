@@ -29,6 +29,7 @@ internal class WholeRowEnds : CourseRows {
 
     override fun left(row: Any) {
         rows.remove(row)
+        onLayout()
     }
 
     override fun here(at: LayoutCoordinates, below: Float) = Unit

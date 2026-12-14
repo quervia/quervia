@@ -176,7 +176,7 @@ internal fun UprightPlanner(planner: Planner, style: String, frame: MapFrame) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) { QuickChips(planner) }
         }
-        val fit = remember { TripMapFit() }
+        val fit = remember(state.trip == null) { TripMapFit() }
         UprightMap(planner, style, frame, fit)
         UprightSheet(planner, frame, fit)
         if (state.modeSwitchShown) ModeSwitch(state, planner.model::selectMode)

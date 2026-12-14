@@ -20,6 +20,10 @@ import de.quervia.app.ui.fadeAfter
 internal fun fieldsCrowdTheColumn(state: PlannerState): Boolean =
     state.bar == PlannerBar.FIELDS && LocalDensity.current.fontScale > LARGE_FONT
 
+/** In the [column] beside the map at large fonts a fixed head would leave what follows it hardly a row, so there it scrolls along. */
+@Composable
+internal fun headScrollsIn(column: Boolean): Boolean = column && LocalDensity.current.fontScale > LARGE_FONT
+
 internal enum class StartButtonSpot { NONE, IN_SCROLL, AT_FOOT }
 
 @Composable

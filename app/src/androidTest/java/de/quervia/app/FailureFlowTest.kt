@@ -398,11 +398,11 @@ class FailureFlowTest {
                 "routePanel"
             ).fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
             // A note taller than the panel (across at a large font, below the open fields) comes into view from its start.
-            val tallerThanPanel = notice.second - notice.first > panel.second - panel.first
-            assertTrue(
-                "first note $notice whole in the panel $panel",
-                notice.first >= panel.first && (notice.second <= panel.second || tallerThanPanel && notice.first < panel.second)
-            )
+            if (notice.second - notice.first > panel.second - panel.first) {
+                assertTrue("first note $notice starts in the panel $panel", notice.first >= panel.first && notice.first < panel.second)
+            } else {
+                assertTrue("first note $notice whole in the panel $panel", notice.first >= panel.first && notice.second <= panel.second)
+            }
             compose.onNodeWithText("VERSION_1", substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("mapDataStatus").performScrollTo().assertTextContains("Stand So 15.11.2026", substring = true)
         } finally {

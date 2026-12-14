@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -22,12 +21,12 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlaceDetails
-import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.map.metersBetween
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PointSelection
 import de.quervia.app.planner.StopBoard
+import de.quervia.app.planner.headScrollsIn
 import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.kind
@@ -112,7 +111,7 @@ internal fun PlaceSheet(
 @Composable
 private fun ColumnScope.StopContent(place: Place, board: StopBoard, here: MapPoint?, stop: StopActions, column: Boolean) {
     val ticking = departuresTicking(place.point, stop.load, stop.clock)
-    val headScrolls = column && LocalDensity.current.fontScale > LARGE_FONT
+    val headScrolls = headScrollsIn(column)
     if (!headScrolls) StopHead(place, board, here, column)
     val scroll = rememberScrollState()
     Column(Modifier.weight(1f, fill = column).moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) {

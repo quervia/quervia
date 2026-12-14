@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -38,8 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
+import de.quervia.app.planner.headScrollsIn
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import java.time.Instant
@@ -105,21 +104,19 @@ internal fun TripSheet(
     column: Boolean = false
 ) {
     val colors = Quervia.colors
-    val headScrolls = column && LocalDensity.current.fontScale > LARGE_FONT
+    val headScrolls = headScrollsIn(column)
+    val head: @Composable () -> Unit = {
+        TripHead(connection, day, now)
+        HorizontalDivider(color = colors.line)
+    }
     Surface(modifier.fillMaxWidth().testTag("tripView"), color = colors.surface, contentColor = colors.text) {
         Column {
-            if (!headScrolls) {
-                TripHead(connection, day, now)
-                HorizontalDivider(color = colors.line)
-            }
+            if (!headScrolls) head()
             val latestSpare by rememberUpdatedState(onSpare)
             val ends = remember { WholeRowEnds() }
             ends.onLayout = { ends.spareAfter(COURSE_ROWS_WHOLE, scroll.value)?.let { latestSpare(it) } }
             Column(with(ends) { Modifier.weight(1f).fadeBelowWholeRows(scroll, colors.surface) }.verticalScroll(scroll)) {
-                if (headScrolls) {
-                    TripHead(connection, day, now)
-                    HorizontalDivider(color = colors.line)
-                }
+                if (headScrolls) head()
                 Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection) }
                 // The times line up with the head's text.
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).testTag("legDetails")) {

@@ -27,7 +27,8 @@ From the project root on your own machine; `HOST` is the server's hostname. Firs
 ```sh
 ssh-copy-id root@HOST
 scp backend/server_setup.sh root@HOST:/root/ && ssh root@HOST sh /root/server_setup.sh
-rsync -a --delete --exclude data/ --exclude .env --exclude proxy.env --exclude 'proxy.env.bak*' --exclude __pycache__ backend/ root@HOST:/opt/open-maps/backend/
+# --inplace keeps the Caddyfile inode: the proxy mounts that single file
+rsync -a --inplace --delete --exclude data/ --exclude .env --exclude proxy.env --exclude 'proxy.env.bak*' --exclude __pycache__ backend/ root@HOST:/opt/open-maps/backend/
 ```
 
 `server_setup.sh` installs Docker from the official Docker repository, Python, `tmux` and automatic security updates. If root has a key, it turns off SSH password login; the hosting provider's console still takes the password. By default Docker stores no container logs, not even for containers started by hand. The firewall allows only SSH, HTTP and HTTPS. Docker publishes ports past `ufw`; the stack publishes only 80/443 (proxy) publicly and 18750 only on loopback.

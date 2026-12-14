@@ -43,6 +43,7 @@ import java.time.ZonedDateTime
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
@@ -355,9 +356,6 @@ class TransitFlowTest {
             val before = rows()
             assertEquals(3, before.size)
             val pending = whole(compose.onNodeWithTag("bikeAndRidePending").fetchSemanticsNode())
-            // Upright every head here fits one line. In the narrow column across, "62 Min. · mit dem Rad" leaves no room for
-            // "Los in 3 Min." beside it: that head takes two lines, and so does the placeholder's, unlike the rows above.
-            if (compose.besideColumn() == null) assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
             val band = { line: String ->
                 compose.onAllNodes(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)), useUnmergedTree = true)[0]
                     .fetchSemanticsNode().size.width.toFloat()
@@ -372,6 +370,16 @@ class TransitFlowTest {
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
             assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
+            // Upright the placeholder is as high as the rows above wherever its head is laid out like theirs. In the narrow column
+            // across, "62 Min. · mit dem Rad" leaves no room for "Los in 3 Min." beside it, and with large type upright it does
+            // not fit beside the times: that head takes another line, and so does the placeholder's, unlike the rows above.
+            val durationBelowTop = { row: Int ->
+                compose.onAllNodesWithTag("connectionDuration", useUnmergedTree = true)[row].fetchSemanticsNode().positionInRoot.y -
+                    after[row].top
+            }
+            if (compose.besideColumn() == null && abs(durationBelowTop(3) - durationBelowTop(1)) < 2f) {
+                assertEquals("Platzhalter so hoch wie eine Zeile", before[1].height, pending.height, 2f)
+            }
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
             assertRowsWholeAtFontScale(scenario, after)
         } finally {
@@ -745,12 +753,25 @@ class TransitFlowTest {
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
             assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
             // Zoomed in to the streets the transfer's two stops, about 180 m apart, are two dots and no bar; back out, one capsule.
-            // Zoom 16 keeps both on the free map also in landscape, where it is lowest.
+            // Zoom 16 keeps both on the free map also in landscape, where it is lowest. With large type upright the inset may take
+            // the top of the map instead of its side; the zoom then steps down until both stand on the free map, still apart.
             val tripMap = compose.loadedMap(scenario)
             val overview = AtomicReference<org.maplibre.android.camera.CameraPosition>()
-            scenario.onActivity {
+            scenario.onActivity { activity ->
                 overview.set(tripMap.cameraPosition)
-                tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), 16.0))
+                val view = findMapView(activity.window.decorView)!!
+                val (left, top, right, bottom) = tripMap.cameraPosition.padding!!.map { it.toFloat() }
+                val dot = 8 * activity.resources.displayMetrics.density
+                val onFreeMap = { point: MapPoint ->
+                    tripMap.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let {
+                        it.x in left + dot..view.width - right - dot && it.y in top + dot..view.height - bottom - dot
+                    }
+                }
+                var zoom = 16.0
+                do {
+                    tripMap.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(50.94225, 6.9585), zoom))
+                    zoom -= .25
+                } while (!(onFreeMap(ridePoints.last()) && onFreeMap(tramPoints.first())) && zoom >= 14.0)
             }
             compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 0)
             // Close to the streets there is room: the transfer's names are drawn, still whole and clear of the card and its line.
@@ -1214,8 +1235,8 @@ class TransitFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("rideRail", useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
             val rails = compose.onAllNodesWithTag("rideRail", useUnmergedTree = true)
             // The band scrolls between the trip's head and "Begleiten"; each rail is captured where it is in view.
-            assertTrue("Schiene RB 26", railDrawnIn(rails[0].performScrollTo(), 0xffc82e.opaque()))
-            assertTrue("Schiene 18", railDrawnIn(rails[1].performScrollTo(), 0xd4007a.opaque()))
+            assertTrue("Schiene RB 26", railDrawnIn(atTopOfItsList(rails[0]), 0xffc82e.opaque()))
+            assertTrue("Schiene 18", railDrawnIn(atTopOfItsList(rails[1]), 0xd4007a.opaque()))
             assertMapShows(scenario, listOf(ridePoints[1], tramPoints.last()))
             val map = compose.loadedMap(scenario)
             val casing = { colour: androidx.compose.ui.graphics.Color -> colour.toArgb().cssHex() }
@@ -1259,6 +1280,23 @@ class TransitFlowTest {
     )
 
     private fun cornerPixel(node: SemanticsNodeInteraction): Int = inView(node).captureToImage().asAndroidBitmap().getPixel(3, 3)
+
+    /**
+     * Scrolled to the top of its list, as far as the list goes: with large type only a row or two of the course stand whole
+     * between the trip's head and "Begleiten", and below the last whole row the list shows only the surface.
+     */
+    private fun atTopOfItsList(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
+        node.performScrollTo()
+        var parent = node.fetchSemanticsNode().parent
+        while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+        val scroller = parent ?: return node
+        val below = node.fetchSemanticsNode().boundsInRoot.top - scroller.boundsInRoot.top
+        if (below > 0) {
+            compose.runOnUiThread { scroller.config[androidx.compose.ui.semantics.SemanticsActions.ScrollBy].action?.invoke(0f, below) }
+            compose.waitForIdle()
+        }
+        return node
+    }
 
     private fun inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
         var parent = node.fetchSemanticsNode().parent

@@ -44,7 +44,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Only from now on (-T 1): device-variant.sh may be reading the same buffer, so it is not cleared here.
-dev logcat -v brief -T 1 TestRunner:I '*:S' > "$events" 2>/dev/null &
+dev logcat -v brief -T 1 TestRunner:I ActivityManager:E AndroidRuntime:E '*:S' > "$events" 2>/dev/null &
 logger=$!
 
 "$@" &
@@ -53,22 +53,45 @@ command=$!
 # The test running now: the last start or end line names a start. Times are taken on this side, so the device clock
 # does not matter.
 running() { grep -E 'TestRunner.*: (started|finished): ' "$events" | tail -n 1 | sed -n 's/.*: started: \(.*\)/\1/p'; }
-current=""; since=0; ended=""
+anrs() { grep -cF "ANR in $app" "$events"; }
+# "name(de.quervia.app.Class)" as logged by the runner; Class#name is what the runner's class argument takes.
+as_filter() { local method=${1%(*} class=${1##*(}; echo "${class%)}#$method"; }
+hung() { [ -n "${VERIFY_HUNG_FILE:-}" ] && echo "$1" >> "$VERIFY_HUNG_FILE"; return 0; }
+# A test that ended without "finished" lost its process. When the system had declared the app not responding while it
+# ran, its main thread hung (the same deadlock, only the system was faster than the limit): counted like a hang here.
+# Any other loss of the process (a crash) stays an ordinary failure.
+lost() {
+  echo "hang-guard: $(as_filter "$1") endete ohne Ergebnis (Prozess weg)" >&2
+  grep -E 'ActivityManager|AndroidRuntime' "$events" | tail -n 15 >&2
+  if [ "$(anrs)" -gt "$2" ]; then
+    echo "hang-guard: $(as_filter "$1") war blockiert (ANR), zählt als Hänger" >&2
+    hung "$(as_filter "$1")"
+  fi
+}
+current=""; since=0; ended=""; anr_base=0
+check_lost() {
+  [ -n "$current" ] && [ "$current" != "$ended" ] && ! grep -qF "finished: $current" "$events" && lost "$current" "$anr_base"
+  return 0
+}
 while kill -0 "$command" 2>/dev/null; do
   sleep 5
   test=$(running)
-  if [ "$test" != "$current" ]; then current=$test; since=$(date +%s); continue; fi
+  if [ "$test" != "$current" ]; then
+    check_lost
+    current=$test; since=$(date +%s); anr_base=$(anrs); continue
+  fi
   [ -z "$test" ] || [ "$test" = "$ended" ] && continue
   if [ $(( $(date +%s) - since )) -ge "$limit" ]; then
-    # "name(de.quervia.app.Class)" as logged by the runner; Class#name is what the runner's class argument takes.
-    method=${test%(*}; class=${test##*(}; class=${class%)}
-    echo "hang-guard: $class#$method läuft seit $limit s ohne Ende, App-Prozess wird beendet" >&2
+    echo "hang-guard: $(as_filter "$test") läuft seit $limit s ohne Ende, App-Prozess wird beendet" >&2
     dev shell am force-stop "$app" >/dev/null 2>&1
-    [ -n "${VERIFY_HUNG_FILE:-}" ] && echo "$class#$method" >> "$VERIFY_HUNG_FILE"
+    hung "$(as_filter "$test")"
     ended=$test
   fi
 done
 wait "$command"
 rc=$?
 command=""
+# The last test of the run may have lost its process too.
+sleep 2
+check_lost
 exit $rc

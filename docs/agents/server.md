@@ -28,10 +28,21 @@ Deploys the committed `HEAD`, so commit first.
 2. Own Bash call (add `-n` after `rsync` for a dry run first; `-rlpt` leaves owner and group alone on purpose):
 
    ```sh
-   ssh root@api.quervia.de 'set -e; T=$(mktemp -d); trap "rm -rf $T" EXIT; tar -xf - -C "$T"; rsync -c -rlpt -i --delete --exclude data/ --exclude .env --exclude proxy.env --exclude "proxy.env.bak*" --exclude __pycache__ "$T/backend/" /opt/open-maps/backend/ > "$T/log"; grep -v "^\." "$T/log" || true; echo deploy-ok' < <scratchpad>/backend.tar
+   ssh root@api.quervia.de 'set -e; T=$(mktemp -d); trap "rm -rf $T" EXIT; tar -xf - -C "$T"; rsync -c -rlpt --inplace -i --delete --exclude data/ --exclude .env --exclude proxy.env --exclude "proxy.env.bak*" --exclude __pycache__ "$T/backend/" /opt/open-maps/backend/ > "$T/log"; grep -v "^\." "$T/log" || true; echo deploy-ok' < <scratchpad>/backend.tar
    ```
 
-   It lists changed or deleted files, then `deploy-ok`; without `deploy-ok` the deploy failed.
-3. Restart only the affected services, e.g. `ssh root@api.quervia.de 'cd /opt/open-maps/backend && docker compose -f compose.yaml -p open-maps-app up -d --build gateway'`.
+   It lists changed or deleted files, then `deploy-ok`; without `deploy-ok` the deploy failed. `--inplace` keeps the inode of `Caddyfile`: the proxy mounts that single file, and a replaced file would leave it running the deleted old one.
+3. If the list names `Caddyfile`, the proxy still has to read it (`caddy reload` does not work, see `docs/hosting.md`): validate, then restart.
+
+   ```sh
+   ssh root@api.quervia.de 'cd /opt/open-maps/backend && docker compose -f compose.proxy.yaml --env-file proxy.env exec -T proxy caddy validate --config /etc/caddy/Caddyfile && docker compose -f compose.proxy.yaml --env-file proxy.env restart proxy'
+   ```
+
+   Check that the proxy sees the deployed file (silent if equal; `differ` means it runs a stale one):
+
+   ```sh
+   ssh root@api.quervia.de 'cd /opt/open-maps/backend && docker compose -f compose.proxy.yaml --env-file proxy.env exec -T proxy cat /etc/caddy/Caddyfile | cmp - Caddyfile && echo caddyfile-current'
+   ```
+4. Restart only the other affected services, e.g. `ssh root@api.quervia.de 'cd /opt/open-maps/backend && docker compose -f compose.yaml -p open-maps-app up -d --build gateway'`.
 
 If a call in this form is still blocked, report the exact command and the classifier's reason instead of rephrasing it until it passes.

@@ -152,11 +152,12 @@ class RoutePanelLayoutTest {
         fontScale.floatValue = 2f
         room.intValue = 150
         compose.waitForIdle()
-        val panel = checkNotNull(placed("routePanel"))
+        // Bounds clipped to what the panel shows: the tag lies on the scrolling content, whose own bounds run below the button.
+        val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
         val fade = with(compose.density) { MORE_BELOW.toPx() }
         for (tag in listOf("routeDistance", "routeArrival")) {
-            val line = checkNotNull(placed(tag)) { tag }
-            assertTrue("$tag stands whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
+            val line = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag stands whole above the fade: $line in $panel", line.height > 0 && line.bottom <= panel.bottom - fade)
         }
         compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("startNavigation").performScrollTo().assertIsDisplayed()

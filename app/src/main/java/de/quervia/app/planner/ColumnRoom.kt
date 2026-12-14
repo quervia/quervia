@@ -14,7 +14,7 @@ import de.quervia.app.ui.fadeAfter
 
 /**
  * In the column at large fonts the open start and destination fields leave the route's panel hardly any height: what would stand
- * fixed above or below it then scrolls with it.
+ * fixed above it then scrolls with it.
  */
 @Composable
 internal fun fieldsCrowdTheColumn(state: PlannerState): Boolean =

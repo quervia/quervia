@@ -240,10 +240,10 @@ internal val LocalNameCover = compositionLocalOf<NameCover?> { null }
 
 /**
  * Where the route's stop names stand on the map, in pixels of the map, so that a note laid over it can keep clear of them; also
- * the ring of the stop acted at next.
+ * the ring of the stop acted at next. None until the map has set them in a room.
  */
 internal class ShownNames {
-    var boxes by mutableStateOf(emptyList<Rect>())
+    var boxes by mutableStateOf<List<Rect>?>(null)
 }
 
 /** The room a map's caller keeps for its notes over the map; the map tells it where its names stand. */
@@ -298,7 +298,7 @@ internal class RouteNames(
             val byLabel = route.labels.zip(placed).toMap()
             route.labelSides(byLabel::getValue, room, course)
         }
-        shown?.boxes = if (room == null) emptyList() else shownBoxes(route, placed, sides)
+        shown?.boxes = room?.let { shownBoxes(route, placed, sides) }
         if (sides == fitted) return
         fitted = sides
         setLabels(style, route, sides)

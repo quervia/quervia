@@ -46,6 +46,7 @@ import de.quervia.app.transit.TravelMode
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.moreBelow
@@ -91,7 +92,8 @@ internal fun RouteHeader(
                         .testTag("routeHeader").padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Text(
+                    // A map point's title has a joint: „Kartenpunkt · 50.7380, 7.0952“.
+                    JoinedText(
                         destination.fieldText(),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,

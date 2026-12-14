@@ -33,8 +33,8 @@ import de.quervia.app.ui.ModeSwitch
 import de.quervia.app.ui.Panel
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.StatusBarGround
-import de.quervia.app.ui.landscape
 import de.quervia.app.ui.TripMapFit
+import de.quervia.app.ui.landscape
 import de.quervia.app.ui.mapStrip
 import de.quervia.app.ui.tripMap
 import org.maplibre.android.maps.MapLibreMap
@@ -135,8 +135,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             minuteNow { model.now().toInstant() },
             guide = planner::guide,
             modifier = rest,
-            scroll = planner.scrolls.trip,
-            onSpare = { fit.spare(it, density, full, least) }
+            scroll = planner.scrolls.trip
         )
         state.listShown -> ConnectionList(
             state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,

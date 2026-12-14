@@ -51,8 +51,7 @@ internal class WholeRowEnds : CourseRows {
         val ends = rows.values.filter { it.isAttached }
             .map { viewport.localPositionOf(it, Offset(0f, it.size.height.toFloat())).y + scrolled }
             .sorted()
-        if (ends.isEmpty()) return null
-        return viewport.size.height - ends[minOf(count, ends.size) - 1]
+        return ends.getOrNull(minOf(count, ends.size) - 1)?.let { viewport.size.height - it }
     }
 
     /**

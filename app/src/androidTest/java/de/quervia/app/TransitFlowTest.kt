@@ -1214,7 +1214,10 @@ class TransitFlowTest {
             val rows = compose.onAllNodesWithTag("courseRow", useUnmergedTree = true).fetchSemanticsNodes()
                 .map { it.boundsInRoot }.sortedBy { it.top }
             rows.take(2).forEachIndexed { index, row ->
-                assertTrue("Zeile ${index + 1} $row ganz im Verlauf $viewport", row.top >= viewport.top - 1f && row.bottom <= viewport.bottom + 1f)
+                assertTrue(
+                    "Zeile ${index + 1} $row ganz im Verlauf $viewport",
+                    row.top >= viewport.top - 1f && row.bottom <= viewport.bottom + 1f
+                )
             }
             val map = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
             val full = windowHeight * .4f
@@ -1223,7 +1226,10 @@ class TransitFlowTest {
             if (fontScale <= 1f) assertEquals("Karte behält ihre 40 %", full, map.height, 2f)
             // Nothing is left empty under the whole rows beyond the fade: what the course lacks is scrolled, not padded.
             if (map.height > 160 * density + 1f && map.height < full - 1f) {
-                assertTrue("Platz unter der zweiten Zeile ${viewport.bottom - rows[1].bottom}", viewport.bottom - rows[1].bottom < 2 * density)
+                assertTrue(
+                    "Platz unter der zweiten Zeile ${viewport.bottom - rows[1].bottom}",
+                    viewport.bottom - rows[1].bottom < 2 * density
+                )
             }
         } finally {
             scenario.close()

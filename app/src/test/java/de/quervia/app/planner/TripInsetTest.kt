@@ -187,7 +187,7 @@ internal class TripInsetTest {
         val scale = .4f * 411f / 240f
         assertEquals(
             InsetPlace(InsetSide.LEFT, cover.copy(left = 12f + 240f * scale + 16f), scale),
-            with(density) { routeInsetPlace(map, cover, route) }
+            with(density) { routeInsetPlace(map, cover, route, upright = true) }
         )
         // Names 160 wide do not fit the 143 beside the card: the card goes on the top, where the whole width is free.
         val wideNames = Size(160f, 60f)
@@ -196,7 +196,7 @@ internal class TripInsetTest {
         // With no room on the top either, a smaller card leaves them their room beside it.
         val low = Size(411f, 260f)
         assertNull(insetPlace(low, cover, spans, beside, wideNames))
-        val shrunk = with(density) { routeInsetPlace(low, cover, route, wideNames) }!!
+        val shrunk = with(density) { routeInsetPlace(low, cover, route, wideNames, upright = true) }!!
         assertTrue(shrunk.scale < 1f)
         assertTrue(low.width - shrunk.cover.left >= wideNames.width)
     }
@@ -207,9 +207,14 @@ internal class TripInsetTest {
         val map = Size(1080f, 1900f)
         val cover = MapCover(top = 0f, bottom = 0f)
         val route = listOf(de.quervia.app.data.MapPoint(50.94, 6.94), de.quervia.app.data.MapPoint(50.73, 6.96))
-        val place = with(density) { routeInsetPlace(map, cover, route, Size(300f, 150f)) }!!
+        val place = with(density) { routeInsetPlace(map, cover, route, Size(300f, 150f), upright = true) }!!
         assertEquals(InsetSide.LEFT, place.side)
         assertTrue(240f * 2.625f * place.scale <= .4f * 1080f + .5f)
         assertTrue(map.width - place.cover.left >= map.width / 2)
+        // Upright the map above the trip's sheet is a strip wider than high: the card keeps to 40 % all the same.
+        val strip = with(density) { routeInsetPlace(Size(1080f, 800f), cover, route, Size(300f, 150f), upright = true) }!!
+        assertTrue(240f * 2.625f * strip.scale <= .4f * 1080f + .5f)
+        val across = with(density) { routeInsetPlace(Size(1080f, 800f), cover, route, Size(300f, 150f)) }
+        assertTrue(across == null || across.scale > strip.scale)
     }
 }

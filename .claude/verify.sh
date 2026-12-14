@@ -367,7 +367,7 @@ fast_stage() {
       run schnell-web bash -c "cd web && npm run --silent lint && npx tsc --noEmit && npx tsc --noEmit -p tsconfig.tests.json && npm run --silent test"
     fi
   fi
-  [ -z "$py$kt$web" ] && record PASS schnell "nur Dateien ohne schnelle Prüfung geändert (Doku, Skripte); vor dem Commit verify.sh"
+  [ -z "$py$kt$web" ] && record PASS schnell "nur Dateien ohne schnelle Prüfung geändert (Doku, Skripte); vor dem PR verify.sh"
   return 0
 }
 

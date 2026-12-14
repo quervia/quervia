@@ -18,7 +18,7 @@ In auto mode a Bash call skips the classifier only if every part matches an allo
 
   Pipes, `2>&1`, loops and `cd` go inside the quotes. Local preparation (git, archive, checksums) gets its own Bash call.
 - Send a file as stdin instead of `scp`: `ssh root@… 'cat > /root/x/probe.py' < <scratchpad>/probe.py`. The file must lie in your session's own scratchpad (the absolute path from your system prompt), never `/tmp` or another session's folder, or the classifier decides.
-- The rules come from the folder the session started in (`~/Documents/open-maps`); a `cd` into a worktree does not change them.
+- The rules come from the folder the session started in; a `cd` into a worktree does not change them.
 
 ## Deploying `backend/` from any checkout
 

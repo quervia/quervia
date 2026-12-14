@@ -24,6 +24,7 @@ Collect the last 7 days:
 - Reverts and fix commits: `git log --since='7 days ago' --oneline -i --grep='revert' --grep='fix'` on `main`.
 - Bugs found after a merge: issues opened in the week (`issues?since=…`, also closed), reopened issues.
 - Failed CI runs: `actions/runs?status=failure&created=>=<date>`. Failed in CI but passed `verify.sh` locally = a gap in the local checks.
+- Open and recently closed issues labelled `agent-harness`: problems agents hit with their environment or rules.
 - Corrections in the project memory, where the session has it.
 
 A pattern becomes a proposal only if it happened at least twice and is recognisable from a diff. Each names its origin (issues, PRs, commits) and its place: `AGENTS.md` (how agents work), `REVIEW.md` (what a review looks for), `.claude/reliability.md` (a check with a trigger in the diff), or a new test. Also propose removing rules that no longer apply (code gone, problem fixed for good).

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-14T15:14:16Z",
+  "generatedAt": "2026-12-14T15:28:23Z",
   "title": "Design System: Quervia",
   "extensions": {
     "colorMeta": {
@@ -234,14 +234,14 @@
         "displayName": "Live dot",
         "canonical": "#0a6b35",
         "tonalRamp": [
-          "oklch(15% 0.080 152)",
-          "oklch(27% 0.092 152)",
-          "oklch(39% 0.103 152)",
-          "oklch(51% 0.115 152)",
-          "oklch(63% 0.111 152)",
-          "oklch(75% 0.099 152)",
-          "oklch(86% 0.089 152)",
-          "oklch(95% 0.080 152)"
+          "oklch(15% 0.083 152)",
+          "oklch(27% 0.095 152)",
+          "oklch(39% 0.107 152)",
+          "oklch(51% 0.119 152)",
+          "oklch(63% 0.115 152)",
+          "oklch(75% 0.102 152)",
+          "oklch(86% 0.091 152)",
+          "oklch(95% 0.083 152)"
         ]
       },
       "warn": {
@@ -639,14 +639,14 @@
         "displayName": "Live dot (dark)",
         "canonical": "#6fd49a",
         "tonalRamp": [
-          "oklch(15% 0.086 157)",
-          "oklch(27% 0.098 157)",
-          "oklch(39% 0.110 157)",
-          "oklch(51% 0.123 157)",
-          "oklch(63% 0.119 157)",
-          "oklch(75% 0.106 157)",
-          "oklch(86% 0.095 157)",
-          "oklch(95% 0.086 157)"
+          "oklch(15% 0.089 157)",
+          "oklch(27% 0.102 157)",
+          "oklch(39% 0.114 157)",
+          "oklch(51% 0.127 157)",
+          "oklch(63% 0.123 157)",
+          "oklch(75% 0.109 157)",
+          "oklch(86% 0.098 157)",
+          "oklch(95% 0.089 157)"
         ]
       },
       "warn-dark": {
@@ -854,7 +854,7 @@
       "name": "Break and offer",
       "kind": "custom",
       "refersTo": "guidance-head",
-      "description": "A break is the head: the banner, the only warning sign of the app, the ride's pill struck and two words. Below it, on the surface, the offer: „Stattdessen“, the offered pill with its countdown and „✓ reicht“, the facts in muted lines.",
+      "description": "A break is the head: the banner, the only red sign in the guidance, the ride's pill struck and two words. Below it, on the surface, the offer: „Stattdessen“, the offered pill with its countdown and „✓ reicht“, the facts in muted lines.",
       "html": "<div class=\"ds-break\"><div class=\"ds-break-head\"><b><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4l9 16H3z\"/><path d=\"M12 10v4M12 17v.5\"/></svg><span class=\"ds-break-pill\">16</span>fällt aus</b><p>10:24 ab Köln Neumarkt</p></div><div class=\"ds-offer\"><small>Stattdessen</small><p><span class=\"ds-offer-pill\">18</span><b>in 10 Min.</b><i>✓ reicht</i></p><span>10:34 ab Neumarkt, Gleis 1</span><span>an 11:05 · 11 Min. später</span></div></div>",
       "css": ".ds-break { font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-break-head { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px 14px; background: var(--banner, #111418); color: #ffffff; } .ds-break-head b { display: flex; align-items: center; gap: 10px; font-size: 2.25rem; line-height: 1.22; font-weight: 700; } .ds-break-head svg { width: 32px; height: 32px; fill: none; stroke: #ff8a7a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-break-pill { box-sizing: border-box; min-width: 45px; padding: 0 12px; border: 2px solid #8b929a; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 1.2rem; font-weight: 700; line-height: 29px; text-align: center; background: linear-gradient(#ffffff, #ffffff) center / calc(100% - 14px) 2px no-repeat; } .ds-break-head p { margin: 0; font-size: 1.125rem; font-weight: 500; } .ds-offer { display: flex; flex-direction: column; gap: 3px; padding: 10px 16px; background: var(--surface, #ffffff); color: var(--text, #111418); border-bottom: 1px solid var(--line, #e0e1dd); } .ds-offer small { font-size: 0.75rem; color: var(--muted, #5a6068); } .ds-offer p { display: flex; align-items: center; gap: 10px; margin: 0; } .ds-offer p b { flex: 1; font-size: 1.5rem; font-weight: 700; } .ds-offer p i { font-style: normal; font-size: 0.9375rem; font-weight: 600; } .ds-offer > span { font-size: 0.875rem; color: var(--muted, #5a6068); } .ds-offer-pill { box-sizing: border-box; min-width: 30px; padding: 0 8px; border: 2px dashed #d4007a; border-radius: 999px; background: color-mix(in srgb, #d4007a 16%, var(--surface, #ffffff)); font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 18px; text-align: center; }"
     },
@@ -864,7 +864,7 @@
       "refersTo": "foot-control",
       "description": "Fixed at the bottom edge in every state: the arrival with one phrase under it, and „Beenden“, „Ton“, „Schritte“, each a sign over its word. The words never give way to bare signs.",
       "html": "<div class=\"ds-foot\"><p><b>14:41</b><span>4 Min. später · noch 22 Min.</span></p><button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect class=\"ds-foot-stop\" x=\"4.5\" y=\"4.5\" width=\"15\" height=\"15\" rx=\"3\"/></svg>Beenden</button><button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 10v4h4l5 4V6l-5 4zM17 9a4 4 0 010 6\"/></svg>Ton</button><button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 5v14\"/><circle cx=\"7\" cy=\"5\" r=\"2\"/><circle cx=\"7\" cy=\"19\" r=\"2\"/><path d=\"M12 5h8M12 12h8M12 19h8\"/></svg>Schritte</button></div>",
-      "css": ".ds-foot { display: flex; align-items: center; gap: 4px; padding: 8px 24px; background: var(--surface, #ffffff); color: var(--text, #111418); border-top: 1px solid var(--line, #e0e1dd); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-foot p { flex: 1; display: flex; flex-direction: column; margin: 0; } .ds-foot p b { font-size: 1.75rem; line-height: 30px; font-weight: 700; } .ds-foot p span { font-size: 0.875rem; color: var(--muted, #5a6068); } .ds-foot button { min-width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; } .ds-foot svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-foot-stop { fill: currentColor; stroke: none; } .ds-foot button:hover { background: var(--track, #eeefeb); } .ds-foot button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: -2px; }"
+      "css": ".ds-foot { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; background: var(--surface, #ffffff); color: var(--text, #111418); border-top: 1px solid var(--line, #e0e1dd); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-foot p { flex: 1; display: flex; flex-direction: column; margin: 0; } .ds-foot p b { font-size: 1.75rem; line-height: 30px; font-weight: 700; } .ds-foot p span { font-size: 0.875rem; color: var(--muted, #5a6068); } .ds-foot button { min-width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; } .ds-foot svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-foot-stop { fill: currentColor; stroke: none; } .ds-foot button:hover { background: var(--track, #eeefeb); } .ds-foot button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: -2px; }"
     },
     {
       "name": "Zur Position",
@@ -882,7 +882,7 @@
       "No brand accent: `accent` is the ink the controls are drawn in.",
       "Line colour only for a ride of your trip that is ahead or running; a line named anywhere else is a neutral outline.",
       "One pill for a line everywhere, in six states: ahead, behind, offered, lost, cancelled, neutral.",
-      "A state is a sign and a word („✓ reicht“, „⚠ knapp“, „5 Min. später“); red appears only as the sign in the head of a break.",
+      "A state is a sign and a word („✓ reicht“, „⚠ knapp“, „5 Min. später“); in the guidance red appears only as the sign in the head of a break.",
       "One filled button per screen, at the thumb.",
       "Rows with hairlines instead of cards, surfaces without shadows.",
       "Barlow for everything, Barlow Semi Condensed for line numbers, tabular figures everywhere.",
@@ -908,7 +908,7 @@
       },
       {
         "name": "The Edge Rule",
-        "body": "A line colour that would disappear on the surface gets a fine border in `edge`: light ones below 3:1 against white, dark ones below 1.5:1 against `surface-dark`. As a rail or stop it is then drawn in ink.",
+        "body": "A line colour that would disappear on the surface gets a fine border in `edge`: light ones below 3:1 against white, dark ones below 1.5:1 against `surface-dark`. The stop rail of the guidance and the ring of a stop on the map are then drawn in ink; the rail of the course keeps the colour inside its border, and the track on the map keeps it on its halo.",
         "section": "colors"
       },
       {
@@ -938,7 +938,7 @@
       },
       {
         "name": "The Wording Rule",
-        "body": "A delay is words, never „+4 Min.“: „4 Min. später“, „1 Min. früher“. A ride you cannot reach is „schaffst du nicht“, a cancelled one „fällt aus“. A replacement is always headed „Stattdessen“. The search for another connection is „Andere Verbindungen“ everywhere; leaving transit for bike or car is „Andere Wege“. One walk has one time on a screen, and duration and arrival add up.",
+        "body": "A ride's delay is words, never „+4 Min.“: „4 Min. später“, „1 Min. früher“. A ride you cannot reach is „schaffst du nicht“, a cancelled one „fällt aus“. A replacement is always headed „Stattdessen“. The search for another connection is „Andere Verbindungen“ everywhere; leaving transit for bike or car is „Andere Wege“. One walk has one time on a screen, and duration and arrival add up. Current state: two places do not follow yet. The jam row of the car guidance ends in „· +6 Min.“, and a search by hand that finds nothing offers „In der Planung suchen“ for what is „Andere Wege“ after a break.",
         "section": "typography"
       },
       {
@@ -953,12 +953,12 @@
       },
       {
         "name": "The Fixed-Foot Rule",
-        "body": "The guidance footer stands in every state, upright and across, in the same order: the line band, then the arrival beside „Beenden“, „Ton“, „Schritte“. Head, message with its buttons, arrival and the three controls are never scrolled away.",
+        "body": "The guidance footer stands in every state, upright and across, in the same order: the line band, then the arrival beside „Beenden“, „Ton“, „Schritte“. Head, message with its buttons, arrival and the three controls are never scrolled away. Only the band may give way: across above font scale 1.3 it turns compact and, as the last step, goes while a message needs its room (the Give-Way Order).",
         "section": "layout"
       },
       {
         "name": "The Give-Way Order",
-        "body": "Across, where head, rows, message and footer do not fit the height, parts give way whole and in this order. Always first: the stops in the vehicle (the passed one, then the stops in between folded into „4 weitere Halte“, then the next stop, last the exit, which the head names anyway), then the „Danach“ rows, then the second line of the departure strip, and with a message the first row as a whole. Up to font scale 1.3 an open offer then drops lines from the bottom: „Bleib in …“ (the head of the break says it instead), „an … · … später“ (the footer carries it), the walk to the stop where it would take a line of its own; a held transfer's notice keeps only its first sentence; last the band turns compact (one line, without the marker) but stays. Above 1.3: the head keeps only its first line (with the ride's pill in it), the two buttons stand side by side in their short forms („18 nehmen“, „Andere“), the offer keeps only its first row and its departure, the word „Stattdessen“ goes where it would wrap that row, the band turns compact, and last the band goes while the offer is open. Never given up: the head's first line, the offer's first row and departure, both buttons with their verb, the arrival with „statt …“, and the three controls with sign and word. The offer never scrolls. What was given up comes back when there is room, and a new message starts whole.",
+        "body": "Across, where head, rows, message and footer do not fit the height, parts give way whole and in this order. Always first: the stops in the vehicle (the passed one, then the stops in between folded into „4 weitere Halte“, then the next stop, last the exit, which the head names anyway), then the „Danach“ rows, then the second line of the departure strip, and with a message the first row as a whole. Up to font scale 1.3 an open offer then drops lines from the bottom: „Bleib in …“ (the head of the break says it instead), „an … · … später“ (the footer carries it), the walk to the stop where it would take a line of its own; a held transfer's notice keeps only its first sentence; last the band turns compact (one line, without the marker) but stays. Above 1.3, for an offer and for any message under the head of a break: the head keeps only its first line (with the ride's pill in it), the two buttons stand side by side in their short forms („18 nehmen“, „Andere“), the offer keeps only its first row and its departure, the word „Stattdessen“ goes where it would wrap that row, the band turns compact, and last the band goes while the message is open. Above 1.3 with another message under a head that is not a break, whose second line alone says where to go or which ride to take, the band goes first: it turns compact, then goes, and only then the head keeps just its first line. Never given up: the head's first line, the offer's first row and departure, both buttons with their verb, the arrival with „statt …“, and the three controls with sign and word. The offer never scrolls. What was given up comes back when there is room, and a new message starts whole.",
         "section": "layout"
       },
       {
@@ -968,7 +968,7 @@
       },
       {
         "name": "The Fade-Means-More Rule",
-        "body": "The only gradient is a fade of 16 dp to the colour of the surface, and it means \"more this way\": over the end of a column that scrolls on (under a fixed button or bar), over both ends of the course in „Schritte“, at the end of a row that scrolls sideways (chips, saved places, the lines of a stop). The same fade ends the `surface` ground under the status bar where the map runs under it across, so clock and icons never stand on the map's names. A fade never separates layers and never decorates.",
+        "body": "The only gradient is a fade of 16 dp to the colour of the surface, and it means \"more this way\": over the end of a column that scrolls on (under a fixed button or bar), over both ends of the course in „Schritte“, at the end of a row that scrolls sideways (saved places, the lines of a stop). The same fade ends the `surface` ground under the status bar where the map runs under it across, so clock and icons never stand on the map's names. A fade never separates layers and never decorates. Current state: the chip line above the connections fades over 24 dp, and the chips at start scroll sideways without a fade; both are to take the 16 dp fade.",
         "section": "elevation"
       },
       {
@@ -978,7 +978,7 @@
       },
       {
         "name": "The Band Rule",
-        "body": "A ride is a pill or a bar in its line colour, a bike leg the same in ink, a walk a row of round ink dots. This holds in the list band, in the rail of the course (6 dp bar) and on the map (track 6 dp wide on a 10 dp halo in the surface colour, walk as dots of 4.4 dp every 8.5 dp). Nothing on the map is dashed: a dashed edge means an offer and belongs to its pill.",
+        "body": "A ride is a pill or a bar in its line colour, a bike leg the same in ink, a walk a row of round ink dots. This holds in the list band, in the rail of the course (6 dp bar) and on the map (track 6 dp wide on a 10 dp halo in the surface colour, walk as dots of 4.4 dp every 8.5 dp). Nothing of the route is dashed on the map: a dashed edge means an offer and belongs to its pill.",
         "section": "shapes"
       },
       {
@@ -1011,12 +1011,12 @@
       "Do give line colour only to a ride of the trip that is ahead or running, and show it the same everywhere: pill, rail, track, head in the vehicle.",
       "Do name a line with the one pill and pick its state from the six; a line outside the trip is neutral.",
       "Do say a state with a sign and a word in ink, and keep „pünktlich“ muted.",
-      "Do end every break in an offer: „Stattdessen“, the offered ride, and at the thumb „… nehmen“ beside „Andere“; with nothing found „Erneut suchen“ beside „Andere Wege“.",
+      "Do end every break in an offer: „Stattdessen“, the offered ride, and at the thumb „… nehmen“ beside „Andere“; with nothing found after a break „Erneut suchen“ beside „Andere Wege“.",
       "Do plan exactly one filled ink button per screen, fixed at the bottom edge or at the thumb.",
       "Do use colours only through the palette and check every surface in light and dark.",
       "Do separate surfaces with tone and hairline: `line` between rows, `edge` around a surface on the map, `control` around everything you tap.",
       "Do build every screen for font scales 1.0, 1.3 and 2.0, upright and across, and decide which part gives way first when room runs out.",
-      "Do keep the column across in the order of the upright screen, with the guidance footer (band, arrival, „Beenden“, „Ton“, „Schritte“) in every state.",
+      "Do keep the column across in the order of the upright screen, with the guidance footer (arrival, „Beenden“, „Ton“, „Schritte“, and the band above them while it has room) in every state.",
       "Do show a row, a block, a route stop's name and a pill whole or not at all, and end a cut list in the 16 dp fade.",
       "Do join facts with „ · “ through `JoinedText`, and keep a number with its unit.",
       "Do measure fixed columns in the actual font and keep placeholders at full row height, so nothing jumps.",
@@ -1028,7 +1028,7 @@
       "Don't introduce a brand colour or a colourful accent for buttons, links or headings.",
       "Don't put a head, a surface or a pill in a line colour for a ride that is not yours, not yet taken or already behind you.",
       "Don't write a state in green or red text. Red is the sign in the head of a break and what stops a plan; „Beenden“ is not red.",
-      "Don't write „+4 Min.“; say „4 Min. später“.",
+      "Don't write a ride's delay as „+4 Min.“; say „4 Min. später“.",
       "Don't fill a second part of a screen in ink beside its one button: the selected mode field is a frame.",
       "Don't let a line begin or end with „·“, and don't break „Gleis 2“ or „in 6 Min.“.",
       "Don't reduce „Beenden“, „Ton“ or „Schritte“ to bare signs, or drop the verb from „18 nehmen“, at any font scale.",

@@ -1,12 +1,12 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-03T12:00:00Z",
+  "generatedAt": "2026-12-14T15:28:23Z",
   "title": "Design System: Quervia",
   "extensions": {
     "colorMeta": {
       "accent": {
         "role": "primary",
-        "displayName": "Tinte (Bedienelemente)",
+        "displayName": "Ink (controls)",
         "canonical": "#111418",
         "tonalRamp": [
           "oklch(15% 0.006 256)",
@@ -21,7 +21,7 @@
       },
       "on-accent": {
         "role": "neutral",
-        "displayName": "Auf Tinte",
+        "displayName": "On ink",
         "canonical": "#ffffff",
         "tonalRamp": [
           "oklch(15% 0.000 90)",
@@ -36,7 +36,7 @@
       },
       "banner": {
         "role": "primary",
-        "displayName": "Kopf",
+        "displayName": "Head",
         "canonical": "#111418",
         "tonalRamp": [
           "oklch(15% 0.006 256)",
@@ -51,7 +51,7 @@
       },
       "ground": {
         "role": "neutral",
-        "displayName": "Kartengrau",
+        "displayName": "Map grey",
         "canonical": "#efefeb",
         "tonalRamp": [
           "oklch(15% 0.004 107)",
@@ -66,7 +66,7 @@
       },
       "surface": {
         "role": "neutral",
-        "displayName": "Fläche",
+        "displayName": "Surface",
         "canonical": "#ffffff",
         "tonalRamp": [
           "oklch(15% 0.000 90)",
@@ -81,7 +81,7 @@
       },
       "text": {
         "role": "neutral",
-        "displayName": "Tinte (Text)",
+        "displayName": "Ink (text)",
         "canonical": "#111418",
         "tonalRamp": [
           "oklch(15% 0.006 256)",
@@ -96,7 +96,7 @@
       },
       "muted": {
         "role": "neutral",
-        "displayName": "Gedämpft",
+        "displayName": "Muted",
         "canonical": "#5a6068",
         "tonalRamp": [
           "oklch(15% 0.010 256)",
@@ -111,7 +111,7 @@
       },
       "line": {
         "role": "neutral",
-        "displayName": "Linie",
+        "displayName": "Line",
         "canonical": "#e0e1dd",
         "tonalRamp": [
           "oklch(15% 0.004 118)",
@@ -126,7 +126,7 @@
       },
       "edge": {
         "role": "neutral",
-        "displayName": "Kante",
+        "displayName": "Edge",
         "canonical": "#c3c6c1",
         "tonalRamp": [
           "oklch(15% 0.005 132)",
@@ -141,7 +141,7 @@
       },
       "control": {
         "role": "neutral",
-        "displayName": "Bedienkante",
+        "displayName": "Control edge",
         "canonical": "#81868d",
         "tonalRamp": [
           "oklch(15% 0.008 257)",
@@ -156,7 +156,7 @@
       },
       "track": {
         "role": "neutral",
-        "displayName": "Spur",
+        "displayName": "Track",
         "canonical": "#eeefeb",
         "tonalRamp": [
           "oklch(15% 0.004 118)",
@@ -171,7 +171,7 @@
       },
       "walk": {
         "role": "neutral",
-        "displayName": "Fußweg-Grau",
+        "displayName": "No-live dot",
         "canonical": "#8e9399",
         "tonalRamp": [
           "oklch(15% 0.007 253)",
@@ -184,24 +184,69 @@
           "oklch(95% 0.007 253)"
         ]
       },
-      "live": {
+      "ridden": {
+        "role": "neutral",
+        "displayName": "Ridden",
+        "canonical": "#9a9fa5",
+        "tonalRamp": [
+          "oklch(15% 0.007 253)",
+          "oklch(27% 0.008 253)",
+          "oklch(39% 0.009 253)",
+          "oklch(51% 0.010 253)",
+          "oklch(63% 0.010 253)",
+          "oklch(75% 0.009 253)",
+          "oklch(86% 0.008 253)",
+          "oklch(95% 0.007 253)"
+        ]
+      },
+      "on-banner-outline": {
+        "role": "neutral",
+        "displayName": "On-banner outline",
+        "canonical": "#8b929a",
+        "tonalRamp": [
+          "oklch(15% 0.010 252)",
+          "oklch(27% 0.012 252)",
+          "oklch(39% 0.013 252)",
+          "oklch(51% 0.014 252)",
+          "oklch(63% 0.014 252)",
+          "oklch(75% 0.012 252)",
+          "oklch(86% 0.011 252)",
+          "oklch(95% 0.010 252)"
+        ]
+      },
+      "alarm-on-banner": {
         "role": "tertiary",
-        "displayName": "Pünktlich-Grün",
+        "displayName": "Alarm on the head",
+        "canonical": "#ff8a7a",
+        "tonalRamp": [
+          "oklch(15% 0.101 29)",
+          "oklch(27% 0.116 29)",
+          "oklch(39% 0.130 29)",
+          "oklch(51% 0.145 29)",
+          "oklch(63% 0.140 29)",
+          "oklch(75% 0.125 29)",
+          "oklch(86% 0.111 29)",
+          "oklch(95% 0.101 29)"
+        ]
+      },
+      "live-dot": {
+        "role": "tertiary",
+        "displayName": "Live dot",
         "canonical": "#0a6b35",
         "tonalRamp": [
-          "oklch(15% 0.080 152)",
-          "oklch(27% 0.092 152)",
-          "oklch(39% 0.103 152)",
-          "oklch(51% 0.115 152)",
-          "oklch(63% 0.111 152)",
-          "oklch(75% 0.099 152)",
-          "oklch(86% 0.089 152)",
-          "oklch(95% 0.080 152)"
+          "oklch(15% 0.083 152)",
+          "oklch(27% 0.095 152)",
+          "oklch(39% 0.107 152)",
+          "oklch(51% 0.119 152)",
+          "oklch(63% 0.115 152)",
+          "oklch(75% 0.102 152)",
+          "oklch(86% 0.091 152)",
+          "oklch(95% 0.083 152)"
         ]
       },
       "warn": {
         "role": "tertiary",
-        "displayName": "Warn-Rot",
+        "displayName": "Warning red",
         "canonical": "#b42318",
         "tonalRamp": [
           "oklch(15% 0.122 30)",
@@ -216,7 +261,7 @@
       },
       "warn-surface": {
         "role": "tertiary",
-        "displayName": "Warn-Fläche",
+        "displayName": "Warning surface",
         "canonical": "#fbeceb",
         "tonalRamp": [
           "oklch(15% 0.011 22)",
@@ -231,7 +276,7 @@
       },
       "transfer": {
         "role": "tertiary",
-        "displayName": "Umstiegs-Bernstein",
+        "displayName": "Transfer amber",
         "canonical": "#8a4b00",
         "tonalRamp": [
           "oklch(15% 0.076 60)",
@@ -244,24 +289,9 @@
           "oklch(95% 0.076 60)"
         ]
       },
-      "transfer-surface": {
-        "role": "tertiary",
-        "displayName": "Umstiegs-Fläche",
-        "canonical": "#fff1dc",
-        "tonalRamp": [
-          "oklch(15% 0.021 78)",
-          "oklch(27% 0.024 78)",
-          "oklch(39% 0.027 78)",
-          "oklch(51% 0.030 78)",
-          "oklch(63% 0.029 78)",
-          "oklch(75% 0.026 78)",
-          "oklch(86% 0.024 78)",
-          "oklch(95% 0.021 78)"
-        ]
-      },
       "stop-disc": {
         "role": "secondary",
-        "displayName": "Haltestellen-Gelb",
+        "displayName": "Stop yellow",
         "canonical": "#f7d117",
         "tonalRamp": [
           "oklch(15% 0.118 95)",
@@ -276,7 +306,7 @@
       },
       "stop-glyph": {
         "role": "secondary",
-        "displayName": "Haltestellen-Grün",
+        "displayName": "Stop green",
         "canonical": "#0a7a3b",
         "tonalRamp": [
           "oklch(15% 0.090 151)",
@@ -291,7 +321,7 @@
       },
       "line-long-distance": {
         "role": "secondary",
-        "displayName": "Linie Fernverkehr",
+        "displayName": "Line long distance",
         "canonical": "#a3122a",
         "tonalRamp": [
           "oklch(15% 0.118 21)",
@@ -306,7 +336,7 @@
       },
       "line-suburban": {
         "role": "secondary",
-        "displayName": "Linie S-Bahn",
+        "displayName": "Line S-Bahn",
         "canonical": "#1f7a3a",
         "tonalRamp": [
           "oklch(15% 0.087 149)",
@@ -321,7 +351,7 @@
       },
       "line-rail": {
         "role": "secondary",
-        "displayName": "Linie Bahn",
+        "displayName": "Line rail",
         "canonical": "#006e7a",
         "tonalRamp": [
           "oklch(15% 0.057 208)",
@@ -336,7 +366,7 @@
       },
       "line-subway": {
         "role": "secondary",
-        "displayName": "Linie U-Bahn",
+        "displayName": "Line U-Bahn",
         "canonical": "#1456b8",
         "tonalRamp": [
           "oklch(15% 0.113 259)",
@@ -351,7 +381,7 @@
       },
       "line-tram": {
         "role": "secondary",
-        "displayName": "Linie Straßenbahn",
+        "displayName": "Line tram",
         "canonical": "#d4007a",
         "tonalRamp": [
           "oklch(15% 0.156 356)",
@@ -366,7 +396,7 @@
       },
       "line-bus": {
         "role": "secondary",
-        "displayName": "Linie Bus",
+        "displayName": "Line bus",
         "canonical": "#7a3fa0",
         "tonalRamp": [
           "oklch(15% 0.105 310)",
@@ -381,7 +411,7 @@
       },
       "line-ferry": {
         "role": "secondary",
-        "displayName": "Linie Fähre",
+        "displayName": "Line ferry",
         "canonical": "#0a75a3",
         "tonalRamp": [
           "oklch(15% 0.075 235)",
@@ -396,7 +426,7 @@
       },
       "line-other": {
         "role": "secondary",
-        "displayName": "Linie sonstige",
+        "displayName": "Line other",
         "canonical": "#5a6068",
         "tonalRamp": [
           "oklch(15% 0.010 256)",
@@ -411,7 +441,7 @@
       },
       "accent-dark": {
         "role": "primary",
-        "displayName": "Tinte (Bedienelemente) (dunkel)",
+        "displayName": "Ink (controls) (dark)",
         "canonical": "#f1f2f3",
         "tonalRamp": [
           "oklch(15% 0.001 90)",
@@ -426,7 +456,7 @@
       },
       "on-accent-dark": {
         "role": "neutral",
-        "displayName": "Auf Tinte (dunkel)",
+        "displayName": "On ink (dark)",
         "canonical": "#101316",
         "tonalRamp": [
           "oklch(15% 0.005 248)",
@@ -441,7 +471,7 @@
       },
       "banner-dark": {
         "role": "primary",
-        "displayName": "Kopf (dunkel)",
+        "displayName": "Head (dark)",
         "canonical": "#2c323a",
         "tonalRamp": [
           "oklch(15% 0.011 256)",
@@ -456,7 +486,7 @@
       },
       "ground-dark": {
         "role": "neutral",
-        "displayName": "Kartengrau (dunkel)",
+        "displayName": "Map grey (dark)",
         "canonical": "#101316",
         "tonalRamp": [
           "oklch(15% 0.005 248)",
@@ -471,7 +501,7 @@
       },
       "surface-dark": {
         "role": "neutral",
-        "displayName": "Fläche (dunkel)",
+        "displayName": "Surface (dark)",
         "canonical": "#20252b",
         "tonalRamp": [
           "oklch(15% 0.009 253)",
@@ -486,7 +516,7 @@
       },
       "text-dark": {
         "role": "neutral",
-        "displayName": "Tinte (Text) (dunkel)",
+        "displayName": "Ink (text) (dark)",
         "canonical": "#f1f2f3",
         "tonalRamp": [
           "oklch(15% 0.001 90)",
@@ -501,7 +531,7 @@
       },
       "muted-dark": {
         "role": "neutral",
-        "displayName": "Gedämpft (dunkel)",
+        "displayName": "Muted (dark)",
         "canonical": "#a3a9b0",
         "tonalRamp": [
           "oklch(15% 0.008 252)",
@@ -516,7 +546,7 @@
       },
       "line-dark": {
         "role": "neutral",
-        "displayName": "Linie (dunkel)",
+        "displayName": "Line (dark)",
         "canonical": "#363c44",
         "tonalRamp": [
           "oklch(15% 0.011 256)",
@@ -531,7 +561,7 @@
       },
       "edge-dark": {
         "role": "neutral",
-        "displayName": "Kante (dunkel)",
+        "displayName": "Edge (dark)",
         "canonical": "#4a515b",
         "tonalRamp": [
           "oklch(15% 0.013 257)",
@@ -546,7 +576,7 @@
       },
       "control-dark": {
         "role": "neutral",
-        "displayName": "Bedienkante (dunkel)",
+        "displayName": "Control edge (dark)",
         "canonical": "#6f7680",
         "tonalRamp": [
           "oklch(15% 0.012 257)",
@@ -561,7 +591,7 @@
       },
       "track-dark": {
         "role": "neutral",
-        "displayName": "Spur (dunkel)",
+        "displayName": "Track (dark)",
         "canonical": "#171b1f",
         "tonalRamp": [
           "oklch(15% 0.007 248)",
@@ -576,7 +606,7 @@
       },
       "walk-dark": {
         "role": "neutral",
-        "displayName": "Fußweg-Grau (dunkel)",
+        "displayName": "No-live dot (dark)",
         "canonical": "#7d848c",
         "tonalRamp": [
           "oklch(15% 0.010 252)",
@@ -589,24 +619,39 @@
           "oklch(95% 0.010 252)"
         ]
       },
-      "live-dark": {
+      "ridden-dark": {
+        "role": "neutral",
+        "displayName": "Ridden (dark)",
+        "canonical": "#6f7680",
+        "tonalRamp": [
+          "oklch(15% 0.012 257)",
+          "oklch(27% 0.014 257)",
+          "oklch(39% 0.016 257)",
+          "oklch(51% 0.018 257)",
+          "oklch(63% 0.017 257)",
+          "oklch(75% 0.015 257)",
+          "oklch(86% 0.014 257)",
+          "oklch(95% 0.012 257)"
+        ]
+      },
+      "live-dot-dark": {
         "role": "tertiary",
-        "displayName": "Pünktlich-Grün (dunkel)",
+        "displayName": "Live dot (dark)",
         "canonical": "#6fd49a",
         "tonalRamp": [
-          "oklch(15% 0.086 157)",
-          "oklch(27% 0.098 157)",
-          "oklch(39% 0.110 157)",
-          "oklch(51% 0.123 157)",
-          "oklch(63% 0.119 157)",
-          "oklch(75% 0.106 157)",
-          "oklch(86% 0.095 157)",
-          "oklch(95% 0.086 157)"
+          "oklch(15% 0.089 157)",
+          "oklch(27% 0.102 157)",
+          "oklch(39% 0.114 157)",
+          "oklch(51% 0.127 157)",
+          "oklch(63% 0.123 157)",
+          "oklch(75% 0.109 157)",
+          "oklch(86% 0.098 157)",
+          "oklch(95% 0.089 157)"
         ]
       },
       "warn-dark": {
         "role": "tertiary",
-        "displayName": "Warn-Rot (dunkel)",
+        "displayName": "Warning red (dark)",
         "canonical": "#ff8a7a",
         "tonalRamp": [
           "oklch(15% 0.097 29)",
@@ -621,7 +666,7 @@
       },
       "warn-surface-dark": {
         "role": "tertiary",
-        "displayName": "Warn-Fläche (dunkel)",
+        "displayName": "Warning surface (dark)",
         "canonical": "#3a2220",
         "tonalRamp": [
           "oklch(15% 0.025 25)",
@@ -636,7 +681,7 @@
       },
       "transfer-dark": {
         "role": "tertiary",
-        "displayName": "Umstiegs-Bernstein (dunkel)",
+        "displayName": "Transfer amber (dark)",
         "canonical": "#f5b25a",
         "tonalRamp": [
           "oklch(15% 0.088 72)",
@@ -648,75 +693,56 @@
           "oklch(86% 0.097 72)",
           "oklch(95% 0.088 72)"
         ]
-      },
-      "transfer-surface-dark": {
-        "role": "tertiary",
-        "displayName": "Umstiegs-Fläche (dunkel)",
-        "canonical": "#33281a",
-        "tonalRamp": [
-          "oklch(15% 0.019 73)",
-          "oklch(27% 0.022 73)",
-          "oklch(39% 0.025 73)",
-          "oklch(51% 0.028 73)",
-          "oklch(63% 0.027 73)",
-          "oklch(75% 0.024 73)",
-          "oklch(86% 0.022 73)",
-          "oklch(95% 0.019 73)"
-        ]
       }
     },
     "typographyMeta": {
       "display-wide": {
-        "displayName": "Display quer",
-        "purpose": "Die große Angabe im Kopf der Begleitung in der Spalte quer, wo sie in eine Zeile passt."
+        "displayName": "Display across",
+        "purpose": "The large line of the guidance head in the column across, where it fits on one line."
       },
       "display": {
         "displayName": "Display",
-        "purpose": "Die eine Angabe, die jetzt zählt: Dauer der Route, Kopf der Begleitung."
+        "purpose": "The one thing that counts now: duration of a route, the large line of the guidance head."
       },
       "headline": {
         "displayName": "Headline",
-        "purpose": "Ankunftszeit im Fuß der Begleitung, „Ziel erreicht“, Zeiten im Kopf der Fahrt."
+        "purpose": "Arrival time in the guidance footer."
       },
       "headline-small": {
         "displayName": "Headline small",
-        "purpose": "Die Zeiten im Kopf der gewählten Fahrt (Stufe headlineSmall, 24 sp)."
+        "purpose": "Times in the head of the chosen trip, the countdown of a departure and of an offer."
       },
       "place-name": {
         "displayName": "Place name",
-        "purpose": "Der Name eines Ortes auf seiner Tafel (Stufe placeName, 22 sp)."
+        "purpose": "The name of a place or stop on its panel."
       },
       "time": {
         "displayName": "Time",
-        "purpose": "Abfahrt und Ankunft einer Verbindung in der Liste."
+        "purpose": "Departure and arrival of a connection in the list, the line under the large one in the guidance head."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Ziel in der oberen Leiste, Beschriftung der großen Knöpfe, Halt im Verlauf."
+        "purpose": "Destination in the top bar, labels of the big buttons, duration of a connection, a stop in the course."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "Zeilen der Begleitung, Ortsnamen in der Suche, die erste Linie im Kopf der Fahrt (Stufe body, 15 sp)."
+        "purpose": "Guidance rows, place names in search, departures at a stop."
       },
       "body-small": {
         "displayName": "Body small",
-        "purpose": "Die Arbeitsgröße für Dichtes: Dauer, Pünktlichkeit, Chips, Hinweise."
+        "purpose": "The working size for dense content: punctuality, chips, the facts of a departure or an offer."
       },
       "note": {
         "displayName": "Note",
-        "purpose": "Hinweise und Warnungen unter einer Zeile, Listenüberschriften (Stufe note, 13 sp)."
+        "purpose": "Notes and warnings under a row, list headings, the words under the controls of the guidance footer."
       },
       "label": {
         "displayName": "Label",
-        "purpose": "Wort im Feld des Schalters, „von …“, Quellen und Stände."
+        "purpose": "The word in a switch field, „von …“, sources and dates, „Stattdessen“."
       },
       "line-number": {
         "displayName": "Line number",
-        "purpose": "Liniennummer auf ihrer Linienfarbe, Barlow Semi Condensed Bold."
-      },
-      "line-badge": {
-        "displayName": "Line badge",
-        "purpose": "Liniennummer im Abzeichen (Stufe lineBadge, 14 sp)."
+        "purpose": "A line number in its pill, Barlow Semi Condensed Bold."
       }
     },
     "shadows": [],
@@ -724,12 +750,12 @@
       {
         "name": "camera-follow",
         "value": "900ms",
-        "purpose": "Die Karte der Begleitung folgt dem Pfeil mit einer Kamerafahrt (App und Android Auto)."
+        "purpose": "The map of the guidance follows the rider with a camera move (app and Android Auto)."
       },
       {
         "name": "place-progress",
         "value": "1.2s ease-in-out infinite",
-        "purpose": "Ladebalken der Ortsansicht im Web; bei prefers-reduced-motion steht er still."
+        "purpose": "Loading bar of the place view on the web; it stands still under prefers-reduced-motion."
       }
     ],
     "breakpoints": [
@@ -745,207 +771,275 @@
   },
   "components": [
     {
-      "name": "Hauptknopf",
+      "name": "Primary button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "Der eine gefüllte Knopf je Fläche, in Tinte: „Begleiten“, „Route hierhin“.",
+      "description": "The one filled button of a screen, in ink: „Begleiten“, „Route hierhin“.",
       "html": "<button class=\"ds-btn-primary\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3l7 17-7-4-7 4z\"/></svg>Begleiten</button>",
       "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 24px; border: 0; border-radius: 26px; background: var(--accent, #111418); color: var(--on-accent, #ffffff); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 600; cursor: pointer; } .ds-btn-primary svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-btn-primary:hover { opacity: 0.88; } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
     },
     {
-      "name": "Knopf mit Kante",
+      "name": "Buttons at the thumb",
+      "kind": "button",
+      "refersTo": "button-thumb",
+      "description": "In the guidance, directly above the footer: the filled button says what to do, the one with an edge the way around it. Every break ends in this pair.",
+      "html": "<div class=\"ds-thumb\"><button class=\"ds-thumb-main\">Linie 18 nehmen</button><button class=\"ds-thumb-side\">Andere</button></div>",
+      "css": ".ds-thumb { display: flex; gap: 8px; padding: 12px 16px 0; background: var(--surface, #ffffff); } .ds-thumb button { min-height: 56px; padding: 0 24px; border-radius: 28px; font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 1rem; font-weight: 600; cursor: pointer; } .ds-thumb-main { flex: 1; border: 0; background: var(--accent, #111418); color: var(--on-accent, #ffffff); } .ds-thumb-side { border: 1px solid var(--control, #81868d); background: var(--surface, #ffffff); color: var(--text, #111418); } .ds-thumb-main:hover { opacity: 0.88; } .ds-thumb-side:hover { background: var(--track, #eeefeb); } .ds-thumb button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    },
+    {
+      "name": "Button with an edge",
       "kind": "button",
       "refersTo": "button-edge",
-      "description": "Die kleine umrandete Form neben einer Meldung; der Rand in der Rolle control (3:1).",
-      "html": "<button class=\"ds-btn-edge\">Neu berechnen</button>",
+      "description": "The small outlined form next to a message; its border in the role control (3:1).",
+      "html": "<button class=\"ds-btn-edge\">Andere Verbindungen</button>",
       "css": ".ds-btn-edge { height: 40px; padding: 0 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.875rem; font-weight: 600; cursor: pointer; } .ds-btn-edge:hover { background: var(--track, #eeefeb); } .ds-btn-edge:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
     },
     {
       "name": "Chip",
       "kind": "chip",
       "refersTo": "chip-quick",
-      "description": "Vorschlag am Start und Zeitwahl: Fläche mit Bedienkante, Symbol in Tinte.",
+      "description": "Suggestion at start and time choice: surface with a control edge, icon in ink.",
       "html": "<button class=\"ds-chip\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/></svg>Mein Standort als Start</button>",
       "css": ".ds-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.875rem; font-weight: 500; cursor: pointer; } .ds-chip svg { width: 16px; height: 16px; fill: none; stroke: var(--accent, #111418); stroke-width: 2; stroke-linecap: round; } .ds-chip:hover { background: var(--track, #eeefeb); } .ds-chip:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
     },
     {
-      "name": "Verkehrsmittel-Schalter",
+      "name": "Mode switch",
       "kind": "nav",
       "refersTo": "mode-field",
-      "description": "Drei Felder am Daumen, jedes mit seiner Dauer; das gewählte in Tinte.",
+      "description": "Three fields at the thumb, each with its duration; the selected one is a frame in ink with a thick bottom edge, not a second filled part.",
       "html": "<div class=\"ds-modes\" role=\"tablist\"><button role=\"tab\" aria-selected=\"true\">Bahn<span>34 Min.</span></button><button role=\"tab\" aria-selected=\"false\">Rad<span>41 Min.</span></button><button role=\"tab\" aria-selected=\"false\">Auto<span>…</span></button></div>",
-      "css": ".ds-modes { display: flex; gap: 6px; padding: 8px 10px 12px; background: var(--surface, #ffffff); border-top: 1px solid var(--line, #e0e1dd); } .ds-modes button { flex: 1 1 0; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; border: 1px solid var(--control, #81868d); border-radius: 12px; background: var(--surface, #ffffff); color: var(--muted, #5a6068); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.75rem; font-weight: 600; cursor: pointer; } .ds-modes span { color: var(--text, #111418); font-size: 0.875rem; font-weight: 700; } .ds-modes button[aria-selected=\"true\"] { background: var(--accent, #111418); border-color: var(--accent, #111418); color: var(--on-accent, #ffffff); } .ds-modes button[aria-selected=\"true\"] span { color: var(--on-accent, #ffffff); } .ds-modes button:hover:not([aria-selected=\"true\"]) { background: var(--track, #eeefeb); } .ds-modes button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+      "css": ".ds-modes { display: flex; gap: 6px; padding: 8px 10px 12px; background: var(--surface, #ffffff); border-top: 1px solid var(--line, #e0e1dd); } .ds-modes button { flex: 1 1 0; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 4px; border: 1px solid var(--control, #81868d); border-radius: 12px; background: var(--surface, #ffffff); color: var(--muted, #5a6068); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.75rem; font-weight: 600; cursor: pointer; } .ds-modes span { color: var(--text, #111418); font-size: 0.875rem; font-weight: 700; } .ds-modes button[aria-selected=\"true\"] { padding: 4px 4px 8px; background: var(--ground, #efefeb); border: 2px solid var(--text, #111418); border-bottom-width: 5px; color: var(--text, #111418); font-weight: 700; } .ds-modes button:hover:not([aria-selected=\"true\"]) { background: var(--track, #eeefeb); } .ds-modes button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
     },
     {
-      "name": "Obere Leiste",
+      "name": "Top bar",
       "kind": "nav",
       "refersTo": "top-bar",
-      "description": "Zurück, das Ziel mit „von …“ darunter; eckig, mit Haarlinie zur Karte.",
+      "description": "Back, the destination with „von …“ under it; square, with a hairline towards the map.",
       "html": "<div class=\"ds-bar\"><button aria-label=\"Route schließen\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M19 12H5M11 6l-6 6 6 6\"/></svg></button><div><strong>Köln Hbf</strong><span>von Mein Standort</span></div></div>",
       "css": ".ds-bar { display: flex; align-items: center; gap: 4px; min-height: 64px; padding: 4px; background: var(--surface, #ffffff); color: var(--text, #111418); border-bottom: 1px solid var(--line, #e0e1dd); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-bar button { width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: inherit; cursor: pointer; } .ds-bar button:hover { background: var(--track, #eeefeb); } .ds-bar button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: -2px; } .ds-bar svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-bar div { display: flex; flex-direction: column; } .ds-bar strong { font-size: 1rem; font-weight: 600; } .ds-bar span { font-size: 0.75rem; color: var(--muted, #5a6068); }"
     },
     {
-      "name": "Verbindungszeile mit Linienband",
+      "name": "Line pill in six states",
+      "kind": "custom",
+      "refersTo": "line-pill",
+      "description": "The one pill for a line: ahead in its colour, behind grey, offered tinted with a dashed edge, lost and cancelled as outlines (cancelled with a level strike inside), neutral for a line outside the trip.",
+      "html": "<div class=\"ds-pills\"><span class=\"ds-pill\" style=\"background:#d4007a;color:#fff\">18</span><span class=\"ds-pill ds-pill-behind\">18</span><span class=\"ds-pill ds-pill-offered\">18</span><span class=\"ds-pill ds-pill-lost\">18</span><span class=\"ds-pill ds-pill-cancelled\">18</span><span class=\"ds-pill ds-pill-neutral\">18</span></div>",
+      "css": ".ds-pills { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; background: var(--surface, #ffffff); } .ds-pill { display: inline-block; box-sizing: border-box; min-width: 30px; min-height: 22px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 20px; text-align: center; white-space: nowrap; } .ds-pill.ds-pill-behind { background: var(--edge, #c3c6c1); color: var(--text, #111418); } .ds-pill.ds-pill-offered { background: color-mix(in srgb, #d4007a 16%, var(--surface, #ffffff)); border: 2px dashed #d4007a; line-height: 18px; color: var(--text, #111418); } .ds-pill.ds-pill-lost, .ds-pill.ds-pill-cancelled, .ds-pill.ds-pill-neutral { border: 1.5px solid var(--control, #81868d); line-height: 19px; color: var(--text, #111418); } .ds-pill.ds-pill-lost { color: var(--muted, #5a6068); } .ds-pill.ds-pill-cancelled { background: linear-gradient(var(--text, #111418), var(--text, #111418)) center / calc(100% - 10px) 1.5px no-repeat; }"
+    },
+    {
+      "name": "Connection row with line band",
       "kind": "custom",
       "refersTo": "connection-row",
-      "description": "Zeiten und Dauer, darunter das Linienband (Pillen nach Zeitanteil, Fußweg als Tintenpunkte) und rechts die Pünktlichkeit. Zeile statt Karte.",
-      "html": "<button class=\"ds-row\"><span class=\"ds-row-top\"><b>14:07 – 14:41</b><i>34 Min.</i></span><span class=\"ds-row-bottom\"><span class=\"ds-band\"><span class=\"ds-walk\" style=\"flex-grow:4\"></span><span class=\"ds-pill\" style=\"flex-grow:14;background:#d4007a;color:#fff\">18</span><span class=\"ds-pill\" style=\"flex-grow:12;background:#1f7a3a;color:#fff\">S 6</span><span class=\"ds-walk\" style=\"flex-grow:4\"></span></span><em>pünktlich</em></span></button>",
-      "css": ".ds-row { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 10px 16px 12px; border: 0; border-top: 1px solid var(--line, #e0e1dd); border-bottom: 1px solid var(--line, #e0e1dd); background: var(--surface, #ffffff); color: var(--text, #111418); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; } .ds-row:hover { background: var(--track, #eeefeb); } .ds-row:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: -2px; } .ds-row-top { display: flex; justify-content: space-between; align-items: baseline; } .ds-row-top b { font-size: 1.125rem; font-weight: 700; } .ds-row-top i { font-style: normal; font-size: 0.875rem; font-weight: 600; } .ds-row-bottom { display: flex; align-items: center; gap: 10px; } .ds-row-bottom em { flex: none; width: 4.7em; text-align: end; font-style: normal; font-size: 0.875rem; font-weight: 700; color: var(--live, #0a6b35); } .ds-band { flex: 1 1 auto; min-width: 0; display: flex; gap: 3px; } .ds-pill { flex-basis: 0; min-height: 22px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 20px; text-align: center; white-space: nowrap; } .ds-walk { flex-basis: 0; min-width: 10px; height: 22px; background: radial-gradient(circle, var(--text, #111418) 1.3px, transparent 1.6px) left center / 5.7px 22px repeat-x; }"
+      "description": "Times, when to set off and the duration; below them the line band (pills by share of time, walks as ink dots) and at the right the punctuality as a word: „pünktlich“ muted, a delay in bold ink. The row the „Bahn“ field stands for carries a 4 dp ink rule at its left edge. A row, not a card.",
+      "html": "<button class=\"ds-row ds-row-marked\"><span class=\"ds-row-top\"><b>14:07 – 14:41</b><u>Los in 6 Min.</u><i>34 Min.</i></span><span class=\"ds-row-bottom\"><span class=\"ds-band\"><span class=\"ds-walk\" style=\"flex-grow:4\"></span><span class=\"ds-pill\" style=\"flex-grow:14;background:#d4007a;color:#fff\">18</span><span class=\"ds-pill\" style=\"flex-grow:12;background:#1f7a3a;color:#fff\">S 6</span><span class=\"ds-walk\" style=\"flex-grow:4\"></span></span><em>pünktlich</em></span></button>",
+      "css": ".ds-row { display: flex; flex-direction: column; gap: 8px; width: 100%; padding: 10px 16px 12px; border: 0; border-top: 1px solid var(--line, #e0e1dd); border-bottom: 1px solid var(--line, #e0e1dd); background: var(--surface, #ffffff); color: var(--text, #111418); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; } .ds-row-marked { background-image: linear-gradient(var(--text, #111418), var(--text, #111418)); background-size: 4px 100%; background-repeat: no-repeat; } .ds-row:hover { background: var(--track, #eeefeb); } .ds-row:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: -2px; } .ds-row-top { display: flex; align-items: baseline; gap: 10px; } .ds-row-top b { font-size: 1.125rem; font-weight: 700; } .ds-row-top u { flex: 1; text-decoration: none; font-size: 0.875rem; font-weight: 600; } .ds-row-top i { font-style: normal; font-size: 1rem; font-weight: 700; } .ds-row-bottom { display: flex; align-items: center; gap: 10px; } .ds-row-bottom em { flex: none; text-align: end; font-style: normal; font-size: 0.875rem; font-weight: 700; color: var(--muted, #5a6068); } .ds-band { flex: 1 1 auto; min-width: 0; display: flex; gap: 3px; } .ds-band .ds-pill { flex-basis: 0; } .ds-pill { display: inline-block; box-sizing: border-box; min-width: 30px; min-height: 22px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 20px; text-align: center; white-space: nowrap; } .ds-walk { flex-basis: 0; min-width: 10px; height: 22px; background: radial-gradient(circle, var(--text, #111418) 1.3px, transparent 1.6px) left center / 5.7px 22px repeat-x; }"
     },
     {
-      "name": "Kopf der gewählten Fahrt",
+      "name": "Head of the chosen trip",
       "kind": "custom",
       "refersTo": "trip-head",
-      "description": "Eckiger Kopf in der Farbe der ersten Linie mit Zeiten, Dauer und der ersten Linie; eine Verspätung steht dort fett, nicht rot.",
-      "html": "<div class=\"ds-trip-head\" style=\"background:#d4007a;color:#fff\"><p><b>14:07 – 14:41</b><span>34 Min.</span></p><strong>Straßenbahn 18 · Richtung Thielenbruch · ab Barbarossaplatz</strong><small>1 Umstieg · pünktlich</small></div>",
-      "css": ".ds-trip-head { display: flex; flex-direction: column; padding: 12px 16px 14px; font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-trip-head p { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin: 0; } .ds-trip-head b { font-size: 1.5rem; font-weight: 700; } .ds-trip-head span { font-size: 1.125rem; font-weight: 700; } .ds-trip-head strong { margin-top: 4px; font-size: 0.9375rem; font-weight: 600; } .ds-trip-head small { margin-top: 2px; font-size: 0.875rem; }"
+      "description": "A neutral head on the surface: times, duration, the trip's line band and one line of facts. Never in a line colour: a full surface in a line colour means riding it.",
+      "html": "<div class=\"ds-trip-head\"><p><b>14:07 – 14:41</b><span>34 Min.</span></p><div class=\"ds-band\"><span class=\"ds-walk\" style=\"flex-grow:4\"></span><span class=\"ds-pill\" style=\"flex-grow:14;background:#d4007a;color:#fff\">18</span><span class=\"ds-pill\" style=\"flex-grow:12;background:#1f7a3a;color:#fff\">S 6</span></div><small><b>Los in 6 Min.</b><i>⚠ 1 Umstieg, knapp</i><span>pünktlich</span></small></div>",
+      "css": ".ds-trip-head { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; background: var(--surface, #ffffff); color: var(--text, #111418); border-bottom: 1px solid var(--line, #e0e1dd); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-trip-head p { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin: 0; } .ds-trip-head p b { font-size: 1.5rem; font-weight: 700; } .ds-trip-head p span { font-size: 1.125rem; font-weight: 700; } .ds-trip-head .ds-band { display: flex; gap: 3px; } .ds-trip-head .ds-pill { flex-basis: 0; } .ds-pill { display: inline-block; box-sizing: border-box; min-width: 30px; min-height: 22px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 20px; text-align: center; white-space: nowrap; } .ds-walk { flex-basis: 0; min-width: 10px; height: 22px; background: radial-gradient(circle, var(--text, #111418) 1.3px, transparent 1.6px) left center / 5.7px 22px repeat-x; } .ds-trip-head small { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 0.875rem; } .ds-trip-head small b { font-weight: 600; } .ds-trip-head small i { font-style: normal; font-weight: 600; color: var(--transfer, #8a4b00); } .ds-trip-head small span { color: var(--muted, #5a6068); }"
     },
     {
-      "name": "Kopf der Begleitung",
+      "name": "Guidance head",
+      "kind": "custom",
+      "refersTo": "guidance-head-ride",
+      "description": "On foot and by bike on the banner with an icon; in a vehicle in the line colour with the number as a pill in swapped colours. Below it a row on the surface: a delay is words in ink with „Andere Verbindungen“ beside it.",
+      "html": "<div class=\"ds-guide\"><div class=\"ds-guide-head\" style=\"background:#d4007a;color:#fff\"><b>Noch 3 Halte</b><p><span style=\"background:#fff;color:#d4007a\">18</span>Aussteigen: Neumarkt · 14:19</p></div><div class=\"ds-guide-row\"><em>Ankunft 4 Min. später</em><button>Andere Verbindungen</button></div></div>",
+      "css": ".ds-guide { font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-guide-head { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px 14px; } .ds-guide-head b { font-size: 2.25rem; line-height: 1.22; font-weight: 700; } .ds-guide-head p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.125rem; font-weight: 500; } .ds-guide-head span { min-width: 30px; min-height: 22px; box-sizing: border-box; padding: 0 8px; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 22px; text-align: center; } .ds-guide-row { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; background: var(--surface, #ffffff); border-bottom: 1px solid var(--line, #e0e1dd); } .ds-guide-row em { flex: 1; font-style: normal; font-size: 0.875rem; font-weight: 600; color: var(--text, #111418); } .ds-guide-row button { height: 40px; padding: 0 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; } .ds-guide-row button:hover { background: var(--track, #eeefeb); } .ds-guide-row button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+    },
+    {
+      "name": "Break and offer",
       "kind": "custom",
       "refersTo": "guidance-head",
-      "description": "Zu Fuß und mit dem Rad in Tinte mit Symbol, im Fahrzeug in der Linienfarbe mit der Nummer als Pille in vertauschten Farben. Probleme stehen als Zeile darunter, nie im Kopf.",
-      "html": "<div class=\"ds-guide\"><div class=\"ds-guide-head\" style=\"background:#d4007a;color:#fff\"><b>Noch 3 Halte</b><p><span style=\"background:#fff;color:#d4007a\">18</span>Aussteigen: Neumarkt · 14:19</p></div><div class=\"ds-guide-row\"><em>+4 Min. · Ankunft später</em><button>Neu berechnen</button></div></div>",
-      "css": ".ds-guide { font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-guide-head { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px 14px; } .ds-guide-head b { font-size: 2.25rem; line-height: 1.22; font-weight: 700; } .ds-guide-head p { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.125rem; font-weight: 500; } .ds-guide-head span { min-height: 22px; padding: 0 8px; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 22px; } .ds-guide-row { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; background: var(--surface, #ffffff); border-bottom: 1px solid var(--line, #e0e1dd); } .ds-guide-row em { flex: 1; font-style: normal; font-size: 0.875rem; font-weight: 600; color: var(--warn, #b42318); } .ds-guide-row button { height: 40px; padding: 0 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; } .ds-guide-row button:hover { background: var(--track, #eeefeb); } .ds-guide-row button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
+      "description": "A break is the head: the banner, the only red sign in the guidance, the ride's pill struck and two words. Below it, on the surface, the offer: „Stattdessen“, the offered pill with its countdown and „✓ reicht“, the facts in muted lines.",
+      "html": "<div class=\"ds-break\"><div class=\"ds-break-head\"><b><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 4l9 16H3z\"/><path d=\"M12 10v4M12 17v.5\"/></svg><span class=\"ds-break-pill\">16</span>fällt aus</b><p>10:24 ab Köln Neumarkt</p></div><div class=\"ds-offer\"><small>Stattdessen</small><p><span class=\"ds-offer-pill\">18</span><b>in 10 Min.</b><i>✓ reicht</i></p><span>10:34 ab Neumarkt, Gleis 1</span><span>an 11:05 · 11 Min. später</span></div></div>",
+      "css": ".ds-break { font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-break-head { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px 14px; background: var(--banner, #111418); color: #ffffff; } .ds-break-head b { display: flex; align-items: center; gap: 10px; font-size: 2.25rem; line-height: 1.22; font-weight: 700; } .ds-break-head svg { width: 32px; height: 32px; fill: none; stroke: #ff8a7a; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-break-pill { box-sizing: border-box; min-width: 45px; padding: 0 12px; border: 2px solid #8b929a; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 1.2rem; font-weight: 700; line-height: 29px; text-align: center; background: linear-gradient(#ffffff, #ffffff) center / calc(100% - 14px) 2px no-repeat; } .ds-break-head p { margin: 0; font-size: 1.125rem; font-weight: 500; } .ds-offer { display: flex; flex-direction: column; gap: 3px; padding: 10px 16px; background: var(--surface, #ffffff); color: var(--text, #111418); border-bottom: 1px solid var(--line, #e0e1dd); } .ds-offer small { font-size: 0.75rem; color: var(--muted, #5a6068); } .ds-offer p { display: flex; align-items: center; gap: 10px; margin: 0; } .ds-offer p b { flex: 1; font-size: 1.5rem; font-weight: 700; } .ds-offer p i { font-style: normal; font-size: 0.9375rem; font-weight: 600; } .ds-offer > span { font-size: 0.875rem; color: var(--muted, #5a6068); } .ds-offer-pill { box-sizing: border-box; min-width: 30px; padding: 0 8px; border: 2px dashed #d4007a; border-radius: 999px; background: color-mix(in srgb, #d4007a 16%, var(--surface, #ffffff)); font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 18px; text-align: center; }"
     },
     {
-      "name": "Umstiegszeile",
+      "name": "Guidance footer",
       "kind": "custom",
-      "refersTo": "guidance-row-transfer",
-      "description": "Vor dem Aussteigen: die Zeile in den Umstiegsfarben mit Minuten, nächster Linie, Gleis und Abfahrt.",
-      "html": "<div class=\"ds-transfer\"><b>Umstieg 5 Min.</b><span style=\"background:#1f7a3a;color:#fff\">S 6</span><i>ab Gleis 11, 14:24</i></div>",
-      "css": ".ds-transfer { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 16px; background: var(--transfer-surface, #fff1dc); color: var(--transfer, #8a4b00); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; font-size: 0.9375rem; } .ds-transfer b { font-weight: 700; } .ds-transfer i { flex: 1; font-style: normal; font-weight: 600; } .ds-transfer span { min-height: 22px; padding: 0 8px; border-radius: 999px; font-family: var(--font-numbers, 'Barlow Semi Condensed', Barlow, system-ui, sans-serif); font-size: 0.8125rem; font-weight: 700; line-height: 22px; }"
+      "refersTo": "foot-control",
+      "description": "Fixed at the bottom edge in every state: the arrival with one phrase under it, and „Beenden“, „Ton“, „Schritte“, each a sign over its word. The words never give way to bare signs.",
+      "html": "<div class=\"ds-foot\"><p><b>14:41</b><span>4 Min. später · noch 22 Min.</span></p><button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><rect class=\"ds-foot-stop\" x=\"4.5\" y=\"4.5\" width=\"15\" height=\"15\" rx=\"3\"/></svg>Beenden</button><button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 10v4h4l5 4V6l-5 4zM17 9a4 4 0 010 6\"/></svg>Ton</button><button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M7 5v14\"/><circle cx=\"7\" cy=\"5\" r=\"2\"/><circle cx=\"7\" cy=\"19\" r=\"2\"/><path d=\"M12 5h8M12 12h8M12 19h8\"/></svg>Schritte</button></div>",
+      "css": ".ds-foot { display: flex; align-items: center; gap: 4px; padding: 8px 8px 8px 16px; background: var(--surface, #ffffff); color: var(--text, #111418); border-top: 1px solid var(--line, #e0e1dd); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-foot p { flex: 1; display: flex; flex-direction: column; margin: 0; } .ds-foot p b { font-size: 1.75rem; line-height: 30px; font-weight: 700; } .ds-foot p span { font-size: 0.875rem; color: var(--muted, #5a6068); } .ds-foot button { min-width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 4px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; font-size: 0.8125rem; cursor: pointer; } .ds-foot svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; } .ds-foot-stop { fill: currentColor; stroke: none; } .ds-foot button:hover { background: var(--track, #eeefeb); } .ds-foot button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: -2px; }"
     },
     {
       "name": "Zur Position",
       "kind": "button",
       "refersTo": "locate-button",
-      "description": "Der runde Knopf auf der Karte: Fläche mit Bedienkante, kein Schatten.",
+      "description": "The round button on the map: surface with a control edge, no shadow.",
       "html": "<button class=\"ds-locate\" aria-label=\"Karte auf meinen Standort\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3\"/></svg></button>",
       "css": ".ds-locate { width: 52px; height: 52px; display: grid; place-items: center; border: 1px solid var(--control, #81868d); border-radius: 26px; background: var(--surface, #ffffff); color: var(--accent, #111418); cursor: pointer; } .ds-locate svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; } .ds-locate:hover { background: var(--track, #eeefeb); } .ds-locate:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
-    },
-    {
-      "name": "Sichere Störung",
-      "kind": "custom",
-      "refersTo": "guidance-message-certain",
-      "description": "Die schwerste Meldung der Begleitung: eine Fahrt fällt sicher aus oder ist verpasst. Volle Breite auf warn-surface unter dem Kopf, der Knopf daneben bleibt auf der Fläche.",
-      "html": "<div class=\"ds-certain\"><b>S 6 fällt aus.</b><button>Neu berechnen</button></div>",
-      "css": ".ds-certain { display: flex; align-items: center; gap: 8px; padding: 10px 16px; background: var(--warn-surface, #fbeceb); font-family: var(--font, Barlow, system-ui, sans-serif); font-variant-numeric: tabular-nums; } .ds-certain b { flex: 1; font-size: 1rem; font-weight: 600; color: var(--warn, #b42318); } .ds-certain button { height: 40px; padding: 0 14px; border: 1px solid var(--control, #81868d); border-radius: 20px; background: var(--surface, #ffffff); color: var(--text, #111418); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; } .ds-certain button:hover { background: var(--track, #eeefeb); } .ds-certain button:focus-visible { outline: 2px solid var(--accent, #111418); outline-offset: 2px; }"
     }
   ],
   "narrative": {
-    "northStar": "Der Liniennetzplan, der erst Farbe bekommt, wenn du fährst",
-    "overview": "Quervia sieht aus wie ein Netzplan an der Haltestelle: Kartengrau, weiße Flächen, Tinte. Eine Markenfarbe gibt es nicht. Farbe gehört allein dem, was fährt. Solange kein Weg gewählt ist, schweigt die Karte und zeigt nur den eigenen Standort, den Ring für fünf Minuten zu Fuß und die Haltestellen darin als gelbes Schild mit grünem H. Erst die gewählte Verbindung bringt ihre Linienfarben mit, und zwar überall gleich: als Band in der Liste, als Schiene im Verlauf, als Strecke auf der Karte und als Kopf der Begleitung.\n\nDie Flächen liegen nicht über der Karte, sie stehen neben ihr. Oben eine Leiste, unten Liste oder Tafel und der Schalter für die drei Verkehrsmittel am Daumen. Die Karte bekommt den Platz dazwischen und wird nie von einer Fläche verdeckt. Schichten unterscheiden sich durch den Ton und eine Haarlinie, nie durch einen Schatten.\n\nDie Stimmung ist nüchtern und verlässlich wie ein Fahrplanaushang. Zeiten stehen fett und in Tabellenziffern untereinander, Liniennummern in der schmalen fetten Schrift der Schilder. Was nicht fährt und nichts meldet, bleibt Tinte oder Grau.",
+    "northStar": "The transit network map that only takes on colour once you ride",
+    "overview": "Quervia looks like the network map at a stop: map grey, white surfaces, ink. There is no brand colour. Colour belongs only to a ride of your own trip that is still ahead of you or running. Until a route is chosen the map stays quiet and shows your own position and the stops around it as a yellow sign with a green H. The chosen connection brings its line colours, and it brings them the same everywhere: as a pill in the list, as a rail in the course, as a track on the map and as the head of the guidance while you sit in that line. What lies behind you turns grey.\n\nSurfaces do not lie on top of the map, they stand next to it. A bar at the top, the list or panel at the bottom and the switch for the three modes under the thumb. The map gets the space in between. Layers differ by tone and a hairline, never by a shadow.\n\nThe mood is plain and dependable like a printed timetable. Times are bold and in tabular figures, one under the other; line numbers in the narrow bold face of the signs. A state is said by a sign and a word, not by a colour. When a trip breaks, the app does not stop at the alarm: every break ends in an offer with one filled button at the thumb.",
     "keyCharacteristics": [
-      "Kein Markenakzent: `accent` ist die Tinte, in der Bedienelemente gezeichnet sind.",
-      "Farbe nur für Linien, das Haltestellen-H und drei Zustände (pünktlich, Störung, Umstieg).",
-      "Dieselbe Verbindung sieht in Liste, Verlauf, Karte und Begleitung gleich aus.",
-      "Zeilen mit Haarlinien statt Karten, Flächen ohne Schatten.",
-      "Barlow für alles, Barlow Semi Condensed für Liniennummern, Tabellenziffern überall.",
-      "Die Karte liegt neben den Flächen, hochkant dazwischen, quer rechts von einer Spalte.",
-      "Hell und dunkel sind gleichwertig; die Linienfarben bleiben in beiden dieselben."
+      "No brand accent: `accent` is the ink the controls are drawn in.",
+      "Line colour only for a ride of your trip that is ahead or running; a line named anywhere else is a neutral outline.",
+      "One pill for a line everywhere, in six states: ahead, behind, offered, lost, cancelled, neutral.",
+      "A state is a sign and a word („✓ reicht“, „⚠ knapp“, „5 Min. später“); in the guidance red appears only as the sign in the head of a break.",
+      "One filled button per screen, at the thumb.",
+      "Rows with hairlines instead of cards, surfaces without shadows.",
+      "Barlow for everything, Barlow Semi Condensed for line numbers, tabular figures everywhere.",
+      "The map sits next to the surfaces: between them upright, right of a column across; the column keeps the order of the upright screen.",
+      "A name, a row or a block stands whole or is left out; nothing is cut by an edge without a fade.",
+      "Light and dark are equal; pills, band and map keep the same line colours in both."
     ],
     "rules": [
       {
-        "name": "Die Fahr-Farbe-Regel",
-        "body": "Bunt ist nur, was fährt: eine Linie in ihrer Farbe. Dazu das Haltestellen-H und die drei Zustände. Ein Knopf, eine Überschrift oder eine Zierfläche ist nie bunt.",
+        "name": "The Riding-Colour Rule",
+        "body": "Line colour means: a ride of your trip, ahead of you or running. A line named outside your trip (departures at a stop, search hits, the place view) is a neutral outline; a ride behind you is grey; an offer is a tint with a dashed edge until you take it. A full surface in a line colour means you sit in that line: only the guidance head in the vehicle has it. A button, a heading or a decorative surface is never colourful.",
         "section": "colors"
       },
       {
-        "name": "Die Kanten-Regel",
-        "body": "Eine Linienfarbe, die auf der Fläche verschwinden würde, bekommt eine feine Kante in `edge`: hell unter 3:1 gegen Weiß, dunkel unter 1,5:1 gegen `surface-dark`. Als Schiene oder Halt wird sie dann in Tinte gezeichnet.",
+        "name": "The Sign-and-Word Rule",
+        "body": "A state is said by a sign and a word in ink: „✓ reicht“, „pünktlich“ (muted, the quiet case), „5 Min. später“ (bold ink). There is no green text. Amber marks only a tight transfer and a place about to close, red only what stops a plan, and neither ever stands alone without its sign or word.",
         "section": "colors"
       },
       {
-        "name": "Die Zustand-neben-Linie-Regel",
-        "body": "Auf einer Linienfarbe gibt es kein Rot: Dort wäre es nur eine weitere Linienfarbe. Im farbigen Kopf steht eine Verspätung fett, nicht rot. Rot, Bernstein und Grün stehen auf der Fläche, in einer eigenen Zeile.",
+        "name": "The One-Alarm Rule",
+        "body": "A break („fällt aus“, „schaffst du nicht“) is the head of the guidance: the banner, the warning sign in `alarm-on-banner`, the ride's pill struck or lost. Nothing else in the guidance is red: not the message below it, not a delay, not „Beenden“.",
         "section": "colors"
       },
       {
-        "name": "Die Zwei-Designs-Regel",
-        "body": "Jede Rolle hat ein helles und ein dunkles Gegenstück. Farben kommen nur über die Palette (`Quervia.colors` in der App, `var(--…)` im Web), nie als fester Wert im Bauteil. Ausnahmen sind die Linienfarben aus den Daten und das Haltestellen-H.",
+        "name": "The Edge Rule",
+        "body": "A line colour that would disappear on the surface gets a fine border in `edge`: light ones below 3:1 against white, dark ones below 1.5:1 against `surface-dark`. The stop rail of the guidance and the ring of a stop on the map are then drawn in ink; the rail of the course keeps the colour inside its border, and the track on the map keeps it on its halo.",
         "section": "colors"
       },
       {
-        "name": "Die Tabellenziffern-Regel",
-        "body": "Ziffern sind überall gleich breit (`tnum`), denn Zeiten stehen in Listen untereinander. Die Laufweite ist überall 0.",
+        "name": "The Two-Themes Rule",
+        "body": "Every role has a light and a dark counterpart. Colours come only from the palette (`Quervia.colors` in the app, `var(--…)` on the web), never as a fixed value in a component. Exceptions are the line colours from the data, the stop H and white on a head. A control with an edge takes its edge and label from `edgeOf(enabled)` and `labelOf(enabled)`, so one that cannot be pressed looks it.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular-Figures Rule",
+        "body": "Figures have equal width everywhere (`tnum`), because times line up in lists. Letter spacing is 0 everywhere.",
         "section": "typography"
       },
       {
-        "name": "Die Schild-Regel",
-        "body": "Barlow Semi Condensed steht nur auf einer Linienfarbe oder der Rad-Pille. Kein Fließtext, keine Überschrift, kein Knopf.",
+        "name": "The Sign Rule",
+        "body": "Barlow Semi Condensed appears only in a line's pill or the bike pill. No body text, no heading, no button.",
         "section": "typography"
       },
       {
-        "name": "Die Mitwachsen-Regel",
-        "body": "Größen sind sp in der App und rem im Web. Feste Spalten für Zeiten und „pünktlich“ werden in der eigenen Schrift gemessen, nicht in sp oder dp gesetzt, weil Android große Schrift nicht linear vergrößert. Bis Schriftgröße 1,3 bricht alles um oder scrollt; nichts wird abgeschnitten.",
+        "name": "The Grow-Along Rule",
+        "body": "Sizes are sp in the app and rem on the web. Fixed columns for times and punctuality are measured in the actual font, not set in sp or dp, because Android does not scale large text linearly. Every screen is built for font scales 1.0, 1.3 and 2.0: text wraps or scrolls, and where room runs out a part gives way whole in a set order (see Layout); nothing is clipped. Short words in bars grow only up to 1.3, as the system's own bars do: the words under „Beenden“, „Ton“ and „Schritte“, the fields of the mode switch across, the names of route stops on the map and the attribution. They never give way to a bare sign. Where the attribution does not fit the map in one line, or would cover a tenth of it, an „i“ opens it instead.",
         "section": "typography"
       },
       {
-        "name": "Die Kein-Punkt-am-Zeilenanfang-Regel",
-        "body": "Teile einer Zeile trennt „ · “. Der Leerraum vor dem Punkt bricht nie um, also beginnt keine Zeile mit einem Trennpunkt. Auch „Gleis 2“, „in 6 Min.“, „+1 Min.“ und „1 Umstieg“ brechen nicht in sich um.",
+        "name": "The No-Dot-At-The-Edge Rule",
+        "body": "The parts of a row of facts are joined by „ · “ („Köln Neumarkt · Gleis 2 · 10:27“) and shown through `JoinedText`. No line begins or ends with the dot: where the line wraps, the dot is dropped. A part of up to three words („dein Ziel“, „2 Min. Fußweg“) never breaks inside; a number never parts from its unit („Gleis 2“, „in 6 Min.“, „5 Min. später“, „2,3 km“).",
         "section": "typography"
       },
       {
-        "name": "Die Ton-und-Haarlinie-Regel",
-        "body": "Schichten trennen sich durch Ton und eine Linie von 1 dp. Ein Schatten, ein Farbverlauf als Fläche oder eine Unschärfe kommt nicht vor. Die einzige Blende ist das Ausblenden einer Reihe, die seitlich weiterscrollt (die Chips vor „Früher“, 24 dp): Sie zeigt, dass es weitergeht, und trennt keine Schichten. Auch die Zoom-Knöpfe von MapLibre im Web sind dafür auf `box-shadow: none` gesetzt.",
+        "name": "The Wording Rule",
+        "body": "A ride's delay is words, never „+4 Min.“: „4 Min. später“, „1 Min. früher“. A ride you cannot reach is „schaffst du nicht“, a cancelled one „fällt aus“. A replacement is always headed „Stattdessen“. The search for another connection is „Andere Verbindungen“ everywhere; leaving transit for bike or car is „Andere Wege“. One walk has one time on a screen, and duration and arrival add up. Current state: two places do not follow yet. The jam row of the car guidance ends in „· +6 Min.“, and a search by hand that finds nothing offers „In der Planung suchen“ for what is „Andere Wege“ after a break.",
+        "section": "typography"
+      },
+      {
+        "name": "The Whole-or-Absent Rule",
+        "body": "A row, a labelled block, a stop's name on the route and a pill stand whole or are left out. A block under a fixed button shows its label and at least one whole row or nothing („Zuerst, ab Start“). Where a scrolling list is cut by what lies below it, the cut is a fade of 16 dp (see Elevation), and in the course of a trip the fade starts below the last whole row, never through its letters.",
+        "section": "layout"
+      },
+      {
+        "name": "The List Promise",
+        "body": "Upright at font scale 1.0 the list shows four connections without scrolling; up to 1.3 three whole and the next may be cut; beyond that two. Across at 1.0 it shows two whole and the third cut, so you see there is more; at larger fonts the list opens with the first connection at its top and the time row scrolled out above it. Wherever a row may be cut, it scrolls whole into view.",
+        "section": "layout"
+      },
+      {
+        "name": "The Fixed-Foot Rule",
+        "body": "The guidance footer stands in every state, upright and across, in the same order: the line band, then the arrival beside „Beenden“, „Ton“, „Schritte“. Head, message with its buttons, arrival and the three controls are never scrolled away. Only the band may give way: across above font scale 1.3 it turns compact and, as the last step, goes while a message needs its room (the Give-Way Order).",
+        "section": "layout"
+      },
+      {
+        "name": "The Give-Way Order",
+        "body": "Across, where head, rows, message and footer do not fit the height, parts give way whole and in this order. Always first: the stops in the vehicle (the passed one, then the stops in between folded into „4 weitere Halte“, then the next stop, last the exit, which the head names anyway), then the „Danach“ rows, then the second line of the departure strip, and with a message the first row as a whole. Up to font scale 1.3 an open offer then drops lines from the bottom: „Bleib in …“ (the head of the break says it instead), „an … · … später“ (the footer carries it), the walk to the stop where it would take a line of its own; a held transfer's notice keeps only its first sentence; last the band turns compact (one line, without the marker) but stays. Above 1.3, for an offer and for any message under the head of a break: the head keeps only its first line (with the ride's pill in it), the two buttons stand side by side in their short forms („18 nehmen“, „Andere“), the offer keeps only its first row and its departure, the word „Stattdessen“ goes where it would wrap that row, the band turns compact, and last the band goes while the message is open. Above 1.3 with another message under a head that is not a break, whose second line alone says where to go or which ride to take, the band goes first: it turns compact, then goes, and only then the head keeps just its first line. Never given up: the head's first line, the offer's first row and departure, both buttons with their verb, the arrival with „statt …“, and the three controls with sign and word. The offer never scrolls. What was given up comes back when there is room, and a new message starts whole.",
+        "section": "layout"
+      },
+      {
+        "name": "The Tone-and-Hairline Rule",
+        "body": "Layers separate by tone and a 1 dp line. A shadow, a gradient as a surface or a blur never appears. MapLibre's zoom buttons on the web are set to `box-shadow: none` for this reason.",
         "section": "elevation"
       },
       {
-        "name": "Die Neben-statt-über-Regel",
-        "body": "Inhalt bekommt eine eigene Zone neben der Karte. Auf der Karte liegen nur der Knopf „Zur Position“, die Quellenangabe, am Start die Chips und ein kurzer Hinweis.",
+        "name": "The Fade-Means-More Rule",
+        "body": "The only gradient is a fade of 16 dp to the colour of the surface, and it means \"more this way\": over the end of a column that scrolls on (under a fixed button or bar), over both ends of the course in „Schritte“, at the end of a row that scrolls sideways (saved places, the lines of a stop). The same fade ends the `surface` ground under the status bar where the map runs under it across, so clock and icons never stand on the map's names. A fade never separates layers and never decorates. Current state: the chip line above the connections fades over 24 dp, and the chips at start scroll sideways without a fade; both are to take the 16 dp fade.",
         "section": "elevation"
       },
       {
-        "name": "Die Band-Regel",
-        "body": "Eine Fahrt ist eine Pille oder ein Balken in ihrer Linienfarbe, eine Radstrecke dasselbe in Tinte, ein Fußweg eine Reihe runder Tintenpunkte. Das gilt im Band der Liste, in der Schiene des Verlaufs (Balken 6 dp) und auf der Karte (Strecke 6 breit mit Rand in Flächenfarbe 10 breit, Fußweg gestrichelt 4 breit).",
+        "name": "The Beside-Not-Over Rule",
+        "body": "Content gets its own zone next to the map. On the map sit only the „Zur Position“ button, the attribution, the chips at start, a short notice, the inset of the chosen trip and, during an offer, the chip at the edge that points to its stop. None of them covers a name of the route, the destination or a line's pill: a card takes a free corner or is left out.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Band Rule",
+        "body": "A ride is a pill or a bar in its line colour, a bike leg the same in ink, a walk a row of round ink dots. This holds in the list band, in the rail of the course (6 dp bar) and on the map (track 6 dp wide on a 10 dp halo in the surface colour, walk as dots of 4.4 dp every 8.5 dp). Nothing of the route is dashed on the map: a dashed edge means an offer and belongs to its pill.",
         "section": "shapes"
       },
       {
-        "name": "Die Halt-Regel",
-        "body": "Ein Halt ist ein weißer Punkt mit Ring: auf der Karte in der Linienfarbe, im Verlauf in Tinte. Ein Umstieg ist eine weiße Kapsel mit Tintenrand um den Halt der Ankunft und den der Abfahrt, auf der Karte wie im Verlauf.",
+        "name": "The Six-States Rule",
+        "body": "One pill names a line everywhere (`LinePill`), and its look says what the ride is to you. Ahead or running: filled in the line colour. Behind: filled in `edge` with an ink number. Offered: the surface tinted with the line colour (16 % light, 7 % dark) with a dashed 2 dp edge. Lost (out of reach): an outline in `control` with a muted number. Cancelled: the same outline with an ink number and a level 1.5 dp strike over the number that ends 5 dp inside each end of the pill and never leaves it. Neutral (a line outside your trip): the outline with an ink number. TalkBack hears the state as a word („Vorschlag“, „nicht mehr erreichbar“, „fällt aus“).",
         "section": "shapes"
       },
       {
-        "name": "Die Ring-und-Punkt-Regel",
-        "body": "Der Start ist ein hohler Ring, das Ziel ein gefüllter Punkt, in den Eingabefeldern wie auf der Karte und im Web.",
+        "name": "The Stop Rule",
+        "body": "A stop is a white dot with a ring: in the line colour on the map, in ink in the course. A transfer is a white capsule with an ink border around the stop you leave and the stop you board, in the course as on the map, where it is drawn only while the two stops lie at most 16 dp apart on screen; farther apart each stop keeps its dot and the dotted walk joins them.",
         "section": "shapes"
       },
       {
-        "name": "Die Pfeil-Regel",
-        "body": "Der eigene Standort ist ein Punkt in Tinte mit Rand in Flächenfarbe und durchscheinendem Hof. Sobald es eine Fahrtrichtung gibt, wird daraus ein Pfeil in derselben Farbe mit demselben Rand, flach auf der Karte in Fahrtrichtung gedreht.",
+        "name": "The Ring-and-Dot Rule",
+        "body": "The start is a hollow ring, the destination a filled dot, in the input fields as on the map and on the web.",
         "section": "shapes"
       },
       {
-        "name": "Die Weg-Regel",
-        "body": "Was nicht mehr fährt, ist durchgestrichen und auf 45 % gedämpft (`GONE_ALPHA`): eine ausgefallene Verbindung in der Liste, in der Begleitung die sicher ausgefallene oder verpasste Fahrt samt allem danach, im Band, in der Abfahrtszeile und auf der Karte gleich.",
+        "name": "The Arrow Rule",
+        "body": "Your own position is an ink dot with a surface-colour border and a translucent halo. As soon as there is a heading it becomes an arrow in the same colour with the same border, flat on the map and turned to the heading. On board you are the vehicle: a disc in the line's colour with a chevron in the direction of travel, on the map and on the stop rail.",
+        "section": "shapes"
+      },
+      {
+        "name": "The Pin Rule",
+        "body": "A place you tapped or opened is an ink pin with its tip on the place (head 24 dp, 35 dp tall, a 1.5 dp edge in the surface colour): a white dot in its head for a place, the stop's H for a stop. The stop's own H on the map is hidden under the pin and its name moves beside it. Position is a disc, a place is a pin; they are never confused.",
         "section": "shapes"
       }
     ],
     "dos": [
-      "Do Farbe allein dem geben, was fährt, und sie überall gleich zeigen: Band, Schiene, Strecke, Kopf.",
-      "Do Farben nur über die Palette benutzen und jede Fläche hell und dunkel prüfen.",
-      "Do Flächen mit Ton und Haarlinie trennen: `line` zwischen Zeilen, `edge` um eine Fläche auf der Karte, `control` um alles, was man antippt.",
-      "Do einer sehr hellen oder sehr dunklen Linienfarbe die feine Kante geben und ihre Schrift nach dem besseren Kontrast wählen.",
-      "Do neue Inhalte als Zeile, als Zone neben der Karte oder quer in der Spalte unterbringen.",
-      "Do je Fläche genau einen gefüllten Knopf in Tinte vorsehen, fest am unteren Rand.",
-      "Do Probleme in der Begleitung als eigene Zeile unter den Kopf setzen, mit der einen Handlung daneben.",
-      "Do Liniennummern in Barlow Semi Condensed Bold setzen und alle Ziffern als Tabellenziffern.",
-      "Do feste Spalten in der eigenen Schrift messen und Platzhalter in voller Zeilenhöhe halten, damit nichts springt und bis Schriftgröße 1,3 nichts abgeschnitten wird.",
-      "Do quer jede Zeile ganz zeigen oder gar nicht, und Kopf und Fuß der Begleitung immer ganz.",
-      "Do was nicht mehr fährt durchstreichen und auf 45 % dämpfen, in Band, Zeile und Karte gleich.",
-      "Do den Leerraum vor einem Trennpunkt und in „Gleis 2“ oder „in 6 Min.“ geschützt setzen.",
-      "Do neue Symbole als Linie auf dem 24er-Raster mit 2 Einheiten Strichstärke und runden Enden in `Glyphs.kt` zeichnen."
+      "Do give line colour only to a ride of the trip that is ahead or running, and show it the same everywhere: pill, rail, track, head in the vehicle.",
+      "Do name a line with the one pill and pick its state from the six; a line outside the trip is neutral.",
+      "Do say a state with a sign and a word in ink, and keep „pünktlich“ muted.",
+      "Do end every break in an offer: „Stattdessen“, the offered ride, and at the thumb „… nehmen“ beside „Andere“; with nothing found after a break „Erneut suchen“ beside „Andere Wege“.",
+      "Do plan exactly one filled ink button per screen, fixed at the bottom edge or at the thumb.",
+      "Do use colours only through the palette and check every surface in light and dark.",
+      "Do separate surfaces with tone and hairline: `line` between rows, `edge` around a surface on the map, `control` around everything you tap.",
+      "Do build every screen for font scales 1.0, 1.3 and 2.0, upright and across, and decide which part gives way first when room runs out.",
+      "Do keep the column across in the order of the upright screen, with the guidance footer (arrival, „Beenden“, „Ton“, „Schritte“, and the band above them while it has room) in every state.",
+      "Do show a row, a block, a route stop's name and a pill whole or not at all, and end a cut list in the 16 dp fade.",
+      "Do join facts with „ · “ through `JoinedText`, and keep a number with its unit.",
+      "Do measure fixed columns in the actual font and keep placeholders at full row height, so nothing jumps.",
+      "Do keep the next stop's name whole in the map of the guidance, and every card on the map clear of route names, destination and pills.",
+      "Do set line numbers in Barlow Semi Condensed Bold and all figures as tabular figures.",
+      "Do draw new icons as lines on the 24 grid with a 2-unit stroke and round caps in `Glyphs.kt`."
     ],
     "donts": [
-      "Don't eine Markenfarbe oder einen bunten Akzent für Knöpfe, Links oder Überschriften einführen.",
-      "Don't Schatten, Farbverläufe als Fläche oder Unschärfe verwenden.",
-      "Don't Rot, Bernstein oder Pünktlich-Grün auf eine Linienfarbe setzen oder für etwas anderes als ihren Zustand benutzen. „Beenden“ ist nicht rot.",
-      "Don't eine Störung in den Kopf der Begleitung schreiben oder eine Ankunftszeit zeigen, die es nicht mehr gibt.",
-      "Don't Listen als Karten mit Rundung und Rand bauen.",
-      "Don't die Karte mit einer Fläche verdecken oder die Antwort in einer Leiste verstecken, die erst hochgezogen werden muss.",
-      "Don't Ortssymbole oder Kartenflächen bunt machen: Die Karte bleibt nahe einem Grau.",
-      "Don't Schriften, Symbole, Bilder oder Stile von fremden Servern laden; im Web auch keine Inline-Skripte und Inline-Styles."
+      "Don't introduce a brand colour or a colourful accent for buttons, links or headings.",
+      "Don't put a head, a surface or a pill in a line colour for a ride that is not yours, not yet taken or already behind you.",
+      "Don't write a state in green or red text. Red is the sign in the head of a break and what stops a plan; „Beenden“ is not red.",
+      "Don't write a ride's delay as „+4 Min.“; say „4 Min. später“.",
+      "Don't fill a second part of a screen in ink beside its one button: the selected mode field is a frame.",
+      "Don't let a line begin or end with „·“, and don't break „Gleis 2“ or „in 6 Min.“.",
+      "Don't reduce „Beenden“, „Ton“ or „Schritte“ to bare signs, or drop the verb from „18 nehmen“, at any font scale.",
+      "Don't let an offer scroll, or hide its buttons, the arrival or the footer's controls.",
+      "Don't use shadows, gradients as surfaces or blur; a fade only where more lies beyond it.",
+      "Don't dash anything on the map, draw a ring around the position, or put a pill on a leg that is not its own.",
+      "Don't cut a route stop's name at the edge of the map or under a card; leave it out.",
+      "Don't build lists as cards with radius and border.",
+      "Don't cover the map with a surface or hide the answer in a sheet that has to be pulled up first.",
+      "Don't make place symbols or map areas colourful: the map stays close to grey.",
+      "Don't load fonts, icons, images or styles from third-party servers; on the web also no inline scripts and inline styles."
     ]
   }
 }

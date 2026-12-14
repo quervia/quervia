@@ -22,7 +22,6 @@
   --warn: #b42318;
   --warn-surface: #fbeceb;
   --transfer: #8a4b00;
-  --transfer-surface: #fff1dc;
   --walk: #8e9399;
   --banner: #111418;
   /* The app's Barlow, with the system's sans as long as it loads. Figures are tabular everywhere: times stand below each other. */
@@ -46,7 +45,6 @@
     --warn: #ff8a7a;
     --warn-surface: #3a2220;
     --transfer: #f5b25a;
-    --transfer-surface: #33281a;
     --walk: #7d848c;
     --banner: #2c323a;
   }

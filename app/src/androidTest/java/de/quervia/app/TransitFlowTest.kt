@@ -1211,7 +1211,11 @@ class TransitFlowTest {
             var parent = compose.onNodeWithTag("legDetails", useUnmergedTree = true).fetchSemanticsNode().parent
             while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
             val viewport = parent!!.boundsInRoot
-            val rows = compose.onAllNodesWithTag("courseRow", useUnmergedTree = true).fetchSemanticsNodes()
+            // A stop row clears its semantics down to "stopTime", so its "courseRow" tag is gone; the list's own course is not this one.
+            val rows = compose.onAllNodes(
+                (hasTestTag("courseRow") or hasTestTag("stopTime")) and hasAnyAncestor(hasTestTag("legDetails")),
+                useUnmergedTree = true
+            ).fetchSemanticsNodes()
                 // Unclipped: boundsInRoot of a row the viewport hides entirely is Rect.Zero and would sort first.
                 .map {
                     androidx.compose.ui.geometry.Rect(

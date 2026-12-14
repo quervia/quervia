@@ -156,9 +156,6 @@ main > section,
   margin: 0 auto;
   padding: 48px 16px;
 }
-main > section {
-  border-top: 1px solid var(--line);
-}
 
 /* The map of Köln behind the hero (rendered from /karte, light and dark), fading out towards the text and the page below,
    so it gives the first screen a place without competing with the words. */
@@ -332,7 +329,6 @@ figcaption {
 
 .foot {
   padding: 24px 16px 40px;
-  border-top: 1px solid var(--line);
   background: var(--ground);
   color: var(--muted);
   text-align: center;

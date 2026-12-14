@@ -71,7 +71,7 @@ test("the app's own switch on the photo shows bicycle, transit or car", async ({
   const tabs = phone.getByRole("tablist", { name: "Verkehrsmittel im Bild" });
   // One photo at a time is there for a screen reader: the one the switch shows.
   const shown = phone.locator('.screen:not([aria-hidden="true"]) img');
-  await expect(tabs.getByRole("tab", { name: "Bahn" })).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab", { name: "Öffis" })).toHaveAttribute("aria-selected", "true");
   await expect(shown).toHaveAttribute("alt", /^Mit Bus und Bahn/);
   await tabs.getByRole("tab", { name: "Auto" }).click();
   await expect(shown).toHaveAttribute("alt", /^Mit dem Auto/);
@@ -83,7 +83,7 @@ test("the app's own switch on the photo shows bicycle, transit or car", async ({
   await expect(tabs.getByRole("tab", { name: "Rad" })).toBeFocused();
   // Each tab lies on the field of its own name in the photo: the photo of that mode shows that field selected.
   for (const [name, mode] of [
-    ["Bahn", "transit"],
+    ["Öffis", "transit"],
     ["Rad", "bicycle"],
     ["Auto", "car"],
   ] as const) {

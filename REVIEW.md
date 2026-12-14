@@ -33,6 +33,7 @@ What a review in Quervia looks for. Reviews always read this file from `main`, n
 
 - Every tappable element has a readable label; selection and expanded states are announced.
 - At double system font size every step stays reachable.
+- A number and its unit (`Min.`, `m`, `km`, `Umstiege`) are joined by `NBSP` or `unbroken()`, never a plain space; facts joined by „·“ go through `SEP` and `JoinedText`, not `joinToString(" · ")` in a text that can wrap. At large fonts a plain space splits „11 Min.“ and leaves a line starting or ending with „·“.
 - New UI texts in German, in the same wording as the existing app.
 
 ## Backend and operation
@@ -57,6 +58,7 @@ What a review in Quervia looks for. Reviews always read this file from `main`, n
 
 - New logic has tests that check behaviour (what is shown, stored or sent to the server), not the implementation (which method how often). Only the outer boundary is replaced (planning boundary, location source, Docker), never the logic under test. UI flows have an interaction test with real touch events.
 - New test classes are assigned to a flow in `.claude/verify.sh`.
+- Device tests wait for the end state and check that it holds before they measure (pixel, colour, camera, bounds, request sent), never the first moment a condition is true: a camera still for a moment can be mid-flight, a plain pixel can be before the ripple reaches it, the last request can be the one before the debounced one.
 - Device tests check visible things with `assertIsDisplayed`, not just nodes in the tree (`assertExists`, `fetchSemanticsNodes`): a sheet pushed below the screen keeps all its nodes.
 - No new `@Ignore`, `assumeTrue`, `Thread.sleep` or retries to get a test green.
 - Test changes are **Important** unless the PR justifies them: removed or loosened assertions (value → `assertNotNull`, `assertIsDisplayed` → `assertExists`, `assertEquals` → `contains`), skipped tests (`@Ignore`, `assumeTrue`, `skipTest`, `test.skip`, `test.fixme`, `.only`), placeholders (`assertTrue(true)`, `toBeDefined()`, `toBeTruthy()`).

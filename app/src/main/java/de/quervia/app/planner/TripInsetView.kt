@@ -46,9 +46,13 @@ import de.quervia.app.map.FIXED_VIEW_PADDING_DP
 import de.quervia.app.map.FixedView
 import de.quervia.app.map.LocalFixedView
 import de.quervia.app.map.LocalMapReady
+import de.quervia.app.map.LocalNameCover
+import de.quervia.app.map.LocalShownNames
 import de.quervia.app.map.MapCover
+import de.quervia.app.map.NameCover
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.Segment
+import de.quervia.app.map.ShownNames
 import de.quervia.app.map.stopTextSize
 import de.quervia.app.ui.Quervia
 import kotlin.math.cos
@@ -221,6 +225,13 @@ private fun InsetFrame(frame: List<Offset>, pointer: Segment) {
 internal val InsetPointer = SemanticsPropertyKey<Segment>("InsetPointer")
 private var SemanticsPropertyReceiver.insetPointer by InsetPointer
 
+/**
+ * Where the stop names stand in the card, in the card's pixels, for tests that check they keep clear of its title; none until the
+ * card's map has set them.
+ */
+internal val InsetNames = SemanticsPropertyKey<List<Rect>?>("InsetNames")
+private var SemanticsPropertyReceiver.insetNames by InsetNames
+
 /** Where the inset stands over the map: its [card] and the [pointer] from it to the area it shows. */
 internal data class InsetMarks(val card: Rect, val pointer: Segment)
 
@@ -236,13 +247,25 @@ internal fun pointerLine(frame: List<Offset>, card: Rect): Segment {
 private fun InsetCard(state: PlannerState, style: String, inset: TripInset, fixed: FixedView, view: Size, at: Offset) {
     val colors = Quervia.colors
     val shape = RoundedCornerShape(14.dp)
+    val names = remember { ShownNames() }
     Box(
         Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(view.width.dp, view.height.dp)
             .border(2.dp, colors.surface, shape).clip(shape).testTag("tripInset")
-            .clearAndSetSemantics { contentDescription = "Ausschnitt: ${inset.label}" }
+            .clearAndSetSemantics {
+                contentDescription = "Ausschnitt: ${inset.label}"
+                insetNames = names.boxes
+            }
     ) {
         val shown = remember(state) { state.copy(recenter = null, placeView = null) }
-        CompositionLocalProvider(LocalFixedView provides fixed, LocalMapReady provides {}) {
+        // The title is no part of the map: its names keep to the map below it, whole or left out.
+        val density = LocalDensity.current
+        val cover = NameCover(MapCover(top = with(density) { (fixed.top - FIXED_VIEW_PADDING_DP).dp.toPx() }, bottom = 0f))
+        CompositionLocalProvider(
+            LocalFixedView provides fixed,
+            LocalMapReady provides {},
+            LocalNameCover provides cover,
+            LocalShownNames provides names
+        ) {
             RouteMap(style, shown, {}, Modifier.fillMaxSize(), saveKey = "inset")
         }
         Text(

@@ -176,11 +176,12 @@ internal fun RouteMap(
     val routeNames = remember(shownNames, density) { RouteNames(shownNames, density) { it.boardingPillBox(context) } }
     fun fitLabels(style: Style, loaded: MapLibreMap) =
         routeNames.fit(style, loaded, latestState.mapRoute, latestNameCover.room(view.width, view.height), latestStopText * density)
-    // Which transfers were drawn as capsules at the zoom last drawn at, so a camera at rest redraws the stops only when that changes.
-    val capsules = remember { arrayOfNulls<List<Boolean>>(1) }
+    // Which transfers were drawn as capsules, and which of those as rings, at the zoom last drawn at, so a camera at rest redraws
+    // the stops only when that changes.
+    val capsules = remember { arrayOfNulls<List<Pair<Boolean, Boolean>>>(1) }
     fun stopsAtZoom(style: Style, zoom: Double, colors: Palette) {
         val stops = latestState.mapStops
-        val drawn = stops.map { drawnAsCapsule(it, zoom) }
+        val drawn = stops.map { drawnAsCapsule(it, zoom) to capsuleAsRing(it, zoom) }
         if (drawn == capsules[0]) return
         capsules[0] = drawn
         updateStops(style, stops, colors, zoom)
@@ -1102,9 +1103,9 @@ private fun updateStops(style: Style, stops: List<MapStop>, colors: Palette, zoo
             capsuleStops(stops, zoom).mapIndexed { n, stop ->
                 val to = stop.transfer!!.point
                 val from = Point.fromLngLat(stop.point.longitude, stop.point.latitude)
-                // A line of no length draws nothing; the same stop is a ring instead.
+                // A line of no length draws nothing; the same stop, or one too close to keep its line, is a ring instead.
                 (
-                    if (metersBetween(stop.point, to) < 1.0) {
+                    if (metersBetween(stop.point, to) < 1.0 || capsuleAsRing(stop, zoom)) {
                         Feature.fromGeometry(from)
                     } else {
                         Feature.fromGeometry(LineString.fromLngLats(listOf(from, Point.fromLngLat(to.longitude, to.latitude))))

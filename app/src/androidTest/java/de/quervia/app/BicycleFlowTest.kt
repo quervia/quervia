@@ -3,12 +3,15 @@ package de.quervia.app
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.PointF
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -35,6 +38,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
@@ -89,23 +93,28 @@ class BicycleFlowTest {
             // The first tap chose the destination, the second the start; the map draws each like its field.
             val (start, destination) = routes.last()
             compose.assertEndpointsLikeTheFields(scenario, originalMap.get(), start, destination)
+            // With large type the taller panel may frame the route anew: either way both ends lie on the free map.
+            compose.assertEndpointsClearOfTheControls(scenario, originalMap.get(), listOf(start, destination))
+            val shown = compose.viewCentre(scenario, originalMap.get())
+            val zoom = AtomicReference<Double>()
+            scenario.onActivity { zoom.set(originalMap.get().cameraPosition.zoom) }
             scenario.recreate()
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             val restoredMap = AtomicReference<MapLibreMap>()
             scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { restoredMap.set(it) } }
             compose.waitUntil(5_000) { restoredMap.get() != null }
-            compose.runOnIdle {
-                val position = restoredMap.get().cameraPosition
-                assertEquals(50.733, position.target!!.latitude, .0001)
-                assertEquals(7.099, position.target!!.longitude, .0001)
-                assertEquals(13.5, position.zoom, .001)
-            }
+            // The rebuilt map shows the same place in the middle of the view at the same zoom, and the route as before.
+            val restored = compose.viewCentre(scenario, restoredMap.get())
+            assertEquals(shown.latitude, restored.latitude, .0001)
+            assertEquals(shown.longitude, restored.longitude, .0001)
+            scenario.onActivity { assertEquals(zoom.get(), restoredMap.get().cameraPosition.zoom, .001) }
+            compose.assertEndpointsClearOfTheControls(scenario, restoredMap.get(), listOf(start, destination))
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
             compose.assertEndpointsLikeTheFields(scenario, restoredMap.get(), start, destination)
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("von Kartenpunkt", substring = true)
             compose.onNodeWithTag("routeNotes").performClick()
             compose.onNodeWithTag("planRoute").performScrollTo().assertIsEnabled()
-            compose.onNodeWithText(MAP_ATTRIBUTION).assertIsDisplayed()
+            compose.assertMapAttributionShown()
         } finally {
             scenario.close()
             application.testService = null
@@ -181,6 +190,38 @@ internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds
 // Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
 internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
+
+/** The point in the middle of [map]'s view, once its camera stands still. */
+internal fun ComposeTestRule.viewCentre(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): LatLng {
+    waitForStillCamera(scenario, map)
+    val centre = AtomicReference<LatLng>()
+    scenario.onActivity { activity ->
+        val view = findMapView(activity.window.decorView)!!
+        centre.set(map.projection.fromScreenLocation(PointF(view.width / 2f, view.height / 2f)))
+    }
+    return centre.get()
+}
+
+/**
+ * The map's sources are shown: as their line, or, where the line does not fit the map (large type, a low map), as the "i"
+ * that opens them.
+ */
+internal fun ComposeTestRule.assertMapAttributionShown() {
+    waitForIdle()
+    val sign = onNodeWithTag("mapAttribution").assertIsDisplayed().fetchSemanticsNode()
+        .config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Quellen der Karte")
+    // The line grows with the system font up to 1.3; at the usual font it fits the maps of these flows.
+    val fontScale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
+    assertFalse("„i“ statt der Quellenzeile bei Schrift $fontScale", sign && fontScale <= 1f)
+    if (sign) {
+        onNodeWithTag("mapAttribution").performClick()
+        onNode(hasText(MAP_ATTRIBUTION) and hasAnyAncestor(hasTestTag("mapAttributionText"))).assertIsDisplayed()
+        onNodeWithText("Schließen").performClick()
+        onNodeWithTag("mapAttributionText").assertDoesNotExist()
+    } else {
+        onNodeWithText(MAP_ATTRIBUTION).assertIsDisplayed()
+    }
+}
 
 /** The main map; a fixed map over it, such as the trip's inset, is passed by. */
 internal fun findMapView(view: View): MapView? = (view as? MapView)?.takeIf { it.tag != FIXED_MAP_TAG }

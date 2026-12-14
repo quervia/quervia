@@ -13,8 +13,8 @@ MAINTENANCE = DATA / "state" / "maintenance"
 ENV = ROOT / ".env"
 WORLD = DATA / "world"
 BICYCLE = DATA / "bicycle"
-# SRTM height tiles for bicycle graphs, kept across builds.
-ELEVATION = DATA / "elevation"
+# Height tiles for bicycle graphs, with buildings and trees filtered out, kept across builds.
+ELEVATION = DATA / "ground-heights"
 CAR = DATA / "car"
 LEGACY_SEARCH_VOLUME = "open-maps-app_search-data"
 

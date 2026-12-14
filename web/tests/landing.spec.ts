@@ -66,8 +66,8 @@ test("the app's own switch on the photo shows bicycle, transit or car", async ({
   const tabs = phone.getByRole("tablist", { name: "Verkehrsmittel im Bild" });
   // One photo at a time is there for a screen reader: the one the switch shows.
   const shown = phone.locator('.screen:not([aria-hidden="true"]) img');
-  await expect(tabs.getByRole("tab", { name: "Rad" })).toHaveAttribute("aria-selected", "true");
-  await expect(shown).toHaveAttribute("alt", /^Mit dem Rad/);
+  await expect(tabs.getByRole("tab", { name: "Bahn" })).toHaveAttribute("aria-selected", "true");
+  await expect(shown).toHaveAttribute("alt", /^Mit Bus und Bahn/);
   await tabs.getByRole("tab", { name: "Auto" }).click();
   await expect(shown).toHaveAttribute("alt", /^Mit dem Auto/);
   await expect(tabs.getByRole("tab", { name: "Auto" })).toHaveAttribute("aria-selected", "true");
@@ -89,6 +89,20 @@ test("the app's own switch on the photo shows bicycle, transit or car", async ({
     expect(box.height, name).toBeGreaterThanOrEqual(44);
     expect(box.y + box.height, name).toBeLessThanOrEqual(image.y + image.height);
     expect(box.y, name).toBeGreaterThan(image.y + image.height * 0.85);
+  }
+});
+
+test("the map behind the phone never reaches under the text column", async ({ page }) => {
+  await page.goto("/");
+  for (const width of [768, 820, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [mapLeft, textRight] = await page.evaluate(() => {
+      const screens = document.querySelector(".hero-shot .screens") as HTMLElement;
+      const map = getComputedStyle(screens, "::before");
+      const text = (document.querySelector(".hero-text") as HTMLElement).getBoundingClientRect();
+      return [screens.getBoundingClientRect().left + Number.parseFloat(map.left), text.right];
+    });
+    expect(mapLeft, `${width} px`).toBeGreaterThan(textRight);
   }
 });
 

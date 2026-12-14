@@ -1,5 +1,5 @@
 // The page about Quervia (index.html): parts fade in as they scroll into view, and the switch on the photo of the
-// app's planning shows bicycle, transit or car. Without this script the page shows everything at once and the bicycle.
+// app's planning shows bicycle, transit or car. Without this script the page shows everything at once and transit.
 
 const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -25,7 +25,7 @@ function revealOnScroll() {
   document.documentElement.classList.add("reveal-ready");
 }
 
-const MODES = ["bicycle", "transit", "car"] as const;
+const MODES = ["transit", "bicycle", "car"] as const;
 type ShownMode = (typeof MODES)[number];
 /** How long each mode stays on the photo while nobody has chosen one. */
 const TOUR_MS = 4500;
@@ -37,7 +37,7 @@ function phoneSwitch() {
   if (!phone || !tabs) return;
   const screens = [...phone.querySelectorAll<HTMLElement>(".screen")];
   const buttons = [...tabs.querySelectorAll<HTMLButtonElement>("button")];
-  let current: ShownMode = "bicycle";
+  let current: ShownMode = "transit";
 
   const show = (mode: ShownMode) => {
     current = mode;

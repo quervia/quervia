@@ -166,36 +166,37 @@ main > section,
 .hero {
   max-width: 72rem;
   margin: 0 auto;
-  padding: 48px 16px;
+  padding: 40px 16px;
 }
 
-/* The map of Köln behind the hero (rendered from /karte, light and dark), fading out towards the text and the page below,
-   so it gives the first screen a place without competing with the words. */
+/* The map of Köln (rendered from /karte without any names, light and dark) stands only behind the phone: it gives the
+   first screen a place, and fades out in the gap before the text column, so no letter stands on it. */
 .hero-band {
   position: relative;
   overflow: hidden;
   isolation: isolate;
 }
-.hero-band::before {
+.hero-shot .screens::before {
   content: "";
   position: absolute;
-  inset: 0;
   z-index: -1;
-  background: url("./landing/karte-hell.webp") center / cover no-repeat;
-  opacity: 0.75;
-  mask-image: linear-gradient(to right, transparent 15%, #000 75%), linear-gradient(to bottom, #000 60%, transparent);
+  inset: -48px -100vw -40px -40px;
+  background: url("./landing/karte-hell.webp") left center / auto 140% no-repeat;
+  opacity: 0.58;
+  mask-image: linear-gradient(to right, transparent, #000 160px), linear-gradient(to bottom, transparent, #000 48px, #000 75%, transparent);
   mask-composite: intersect;
 }
 @media (prefers-color-scheme: dark) {
-  .hero-band::before {
+  .hero-shot .screens::before {
     background-image: url("./landing/karte-dunkel.webp");
   }
 }
-/* On a phone the text stands on its own and the map shows from behind the photo below it. */
+/* On a phone the column is the whole width: the map runs across behind the photo and ends above the hint. */
 @media (max-width: 47.99rem) {
-  .hero-band::before {
-    mask-image: linear-gradient(to bottom, transparent 30%, #000 60%, transparent);
-    mask-composite: add;
+  .hero-shot .screens::before {
+    inset: -40px -100vw 0;
+    background-position: center;
+    mask-image: linear-gradient(to bottom, transparent, #000 48px, #000 70%, transparent);
   }
 }
 .map-credit {
@@ -229,27 +230,19 @@ main > section,
   padding-bottom: 56px;
 }
 @media (min-width: 48rem) {
-  .hero,
-  .feature {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 17.5rem);
-    gap: 48px 64px;
-  }
   .hero {
     grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    gap: 48px 64px;
     padding-top: 64px;
   }
-  .feature-wide {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 32rem);
-  }
-  /* Text and photo change sides from one section to the next. */
-  .feature.flip {
-    grid-template-columns: minmax(0, 17.5rem) minmax(0, 1fr);
-  }
-  .feature-wide.flip {
-    grid-template-columns: minmax(0, 32rem) minmax(0, 1fr);
-  }
-  .flip .feature-text {
-    order: 2;
+}
+/* Text always on the left, the screen on the right, its top in line with the heading; below that width one under the
+   other, so the text keeps a readable measure beside a screen of 420 px and more. */
+@media (min-width: 60rem) {
+  .feature {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+    gap: 32px 64px;
+    align-items: start;
   }
 }
 .feature-text {
@@ -259,33 +252,49 @@ main > section,
   font-size: 1.0625rem;
 }
 
-/* A photo of the app: the phone's screen with a hairline edge on the map grey, never a shadow. */
+/* The whole phone appears only in the hero: its screen with a hairline, and a ring in the page's colour that keeps it off
+   the map behind it (an outline, never a shadow). */
 .shot {
   margin: 0;
-  justify-self: center;
   width: 100%;
 }
-.shot.phone {
-  max-width: 17.5rem;
-}
-.hero-shot.phone {
+.hero-shot {
+  justify-self: center;
   max-width: 20rem;
 }
-.shot.screen {
-  max-width: 32rem;
-}
-.shot img {
+.hero-shot img {
   display: block;
   width: 100%;
   height: auto;
   border: 1px solid var(--edge);
-  background: var(--ground);
-}
-.shot.phone img {
   border-radius: 24px;
+  background: var(--surface);
+  outline: 8px solid var(--surface);
 }
-.shot.screen img {
-  border-radius: 16px;
+/* Elsewhere a part of the screen in the size of the app (the screen is 1080 px for 411 dp), at least 420 px wide where
+   there is room: the full width of the screen, never cut at the sides, without the phone around it. */
+.crops {
+  display: grid;
+  gap: 16px;
+  max-width: 30rem;
+}
+@media (min-width: 60rem) {
+  .crops {
+    justify-self: end;
+  }
+}
+@media (min-width: 48rem) {
+  .crops {
+    min-width: min(26.25rem, 100%);
+  }
+}
+.crops img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
 }
 figcaption {
   margin-top: 8px;
@@ -293,11 +302,9 @@ figcaption {
   font-size: 0.875rem;
   text-align: center;
 }
-/* On a phone the photos stay small enough to scroll past; the text comes first. */
 @media (max-width: 47.99rem) {
-  .shot.phone,
-  .hero-shot.phone {
-    max-width: 15rem;
+  .hero-shot {
+    max-width: 16rem;
   }
 }
 
@@ -410,7 +417,7 @@ figcaption {
     opacity 0.7s ease,
     transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
-.reveal-ready .shot.reveal {
+.reveal-ready .crops.reveal {
   transform: translateY(40px) scale(0.97);
   transition-delay: 0.12s;
 }

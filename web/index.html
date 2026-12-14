@@ -88,18 +88,18 @@
             </p>
             <p class="note">Die Karte läuft hier im Browser, ohne Anmeldung. Die Android-App ist gerade im geschlossenen Test.</p>
           </div>
-          <!-- The app's own switch on the photo picks the photo (landing.ts); without the script the bicycle stays. -->
+          <!-- The app's own switch on the photo picks the photo (landing.ts); without the script transit stays. -->
           <figure class="shot phone hero-shot">
             <div class="screens">
-              <picture class="screen current" data-mode="bicycle">
-                <source srcset="/src/landing/rad-dunkel.webp" media="(prefers-color-scheme: dark)" />
-                <img src="/src/landing/rad-hell.webp" width="540" height="1200"
-                     alt="Mit dem Rad: eine Route von Köln nach Bonn auf der Karte, darunter 1 Std. 45 Min., Strecke, Ankunft und der Knopf „Begleiten“." />
-              </picture>
-              <picture class="screen" data-mode="transit" hidden>
+                <picture class="screen current" data-mode="transit">
                 <source srcset="/src/landing/bahn-dunkel.webp" media="(prefers-color-scheme: dark)" />
                 <img src="/src/landing/bahn-hell.webp" width="540" height="1200"
                      alt="Mit Bus und Bahn: Verbindungen von Köln nach Bonn mit Abfahrt, Ankunft, Dauer und den Linien als farbige Bänder." />
+              </picture>
+            <picture class="screen" data-mode="bicycle" hidden>
+                <source srcset="/src/landing/rad-dunkel.webp" media="(prefers-color-scheme: dark)" />
+                <img src="/src/landing/rad-hell.webp" width="540" height="1200"
+                     alt="Mit dem Rad: eine Route von Köln nach Bonn auf der Karte, darunter 1 Std. 45 Min., Strecke, Ankunft und der Knopf „Begleiten“." />
               </picture>
               <picture class="screen" data-mode="car" hidden>
                 <source srcset="/src/landing/auto-handy-dunkel.webp" media="(prefers-color-scheme: dark)" />
@@ -107,8 +107,8 @@
                      alt="Mit dem Auto: eine Route von Köln nach Bonn auf der Karte, darunter 25 Min., Strecke, Ankunft und der Knopf „Begleiten“." />
               </picture>
               <div class="phone-switch" role="tablist" aria-label="Verkehrsmittel im Bild" hidden>
-                <button type="button" role="tab" data-mode="transit" aria-selected="false" tabindex="-1"><span class="visually-hidden">Bahn</span></button>
-                <button type="button" role="tab" data-mode="bicycle" aria-selected="true"><span class="visually-hidden">Rad</span></button>
+                <button type="button" role="tab" data-mode="transit" aria-selected="true"><span class="visually-hidden">Bahn</span></button>
+                <button type="button" role="tab" data-mode="bicycle" aria-selected="false" tabindex="-1"><span class="visually-hidden">Rad</span></button>
                 <button type="button" role="tab" data-mode="car" aria-selected="false" tabindex="-1"><span class="visually-hidden">Auto</span></button>
               </div>
             </div>
@@ -121,7 +121,7 @@
         <p class="map-credit">Karte im Hintergrund: © OpenStreetMap-Mitwirkende, © OpenMapTiles</p>
       </div>
 
-      <section id="bahn" class="feature flip" aria-labelledby="bahn-title">
+      <section id="bahn" class="feature" aria-labelledby="bahn-title">
         <div class="feature-text reveal">
           <h2 id="bahn-title">Bus und Bahn, überall in Deutschland</h2>
           <p>
@@ -134,12 +134,12 @@
             <li>Vorschläge mit dem eigenen Rad und mit Leihrädern (nextbike, Call a Bike)</li>
           </ul>
         </div>
-        <figure class="shot phone reveal">
-          <picture>
-            <source srcset="/src/landing/bahn-dunkel.webp" media="(prefers-color-scheme: dark)" />
-            <img src="/src/landing/bahn-hell.webp" width="540" height="1200" loading="lazy"
-                 alt="Verbindungen von Köln nach Bonn: Abfahrt, Ankunft und Dauer, die Linien als farbige Bänder, knappe Umstiege markiert, darunter Vorschläge mit Rad und Leihrad." />
-          </picture>
+        <figure class="shot crops reveal">
+            <picture>
+              <source srcset="/src/landing/liste-dunkel.webp" media="(prefers-color-scheme: dark)" />
+              <img src="/src/landing/liste-hell.webp" width="1080" height="1162" loading="lazy"
+                   alt="Verbindungen nach Bonn: 10:16 bis 10:54 direkt mit dem RE5; die Fahrt um 10:20 ist durchgestrichen, darunter „Fällt aus: 16“; 10:26 mit der Linie 18 und „⚠ knapp“; darunter zwei Wege mit Leihrad und eigenem Rad zum RE5." />
+            </picture>
         </figure>
       </section>
 
@@ -147,24 +147,30 @@
         <div class="feature-text reveal">
           <h2 id="begleitung-title">Begleitung unterwegs</h2>
           <p>
-            Quervia fährt mit: „Noch 2 Halte“, „Gleich aussteigen“ und wie viel Zeit zum Umsteigen bleibt. Wird ein
-            Anschluss knapp oder fällt eine Fahrt aus, schlägt die App gleich eine andere Verbindung vor.
+            Quervia fährt mit: „Noch 2 Halte“, „Gleich aussteigen“ und wie viel Zeit zum Umsteigen bleibt. Fällt eine
+            Fahrt aus oder reicht ein Anschluss nicht, steht gleich darunter „Stattdessen“ die nächste Verbindung, mit
+            einem Tipp übernommen.
           </p>
           <ul>
             <li>Der Verlauf deiner Verbindung mit „Du bist hier“</li>
             <li>Hinweise auch auf dem Sperrbildschirm</li>
           </ul>
         </div>
-        <figure class="shot phone reveal">
-          <picture>
-            <source srcset="/src/landing/aussteigen-dunkel.webp" media="(prefers-color-scheme: dark)" />
-            <img src="/src/landing/aussteigen-hell.webp" width="540" height="1200" loading="lazy"
-                 alt="Begleitung in der Bahn: oben in der Farbe der Linie „Gleich aussteigen“ und der nächste Halt, darunter die Karte mit der Strecke und unten die Ankunftszeit." />
-          </picture>
+        <figure class="shot crops reveal">
+            <picture>
+              <source srcset="/src/landing/halte-dunkel.webp" media="(prefers-color-scheme: dark)" />
+              <img src="/src/landing/halte-hell.webp" width="1080" height="427" loading="lazy"
+                   alt="In der Linie 16: „Noch 2 Halte“, aussteigen in Köln Barbarossaplatz um 10:27, darunter das Band der Halte bis dorthin." />
+            </picture>
+            <picture>
+              <source srcset="/src/landing/ausfall-dunkel.webp" media="(prefers-color-scheme: dark)" />
+              <img src="/src/landing/ausfall-hell.webp" width="1080" height="600" loading="lazy"
+                   alt="„16 fällt aus“: Stadtbahn 16 um 10:24 ab Köln Neumarkt. Darunter „Stattdessen“ die Linie 18 in 10 Minuten, „reicht“, ab Gleis 2 mit 2 Minuten Fußweg, an 11:05, dann RB48." />
+            </picture>
         </figure>
       </section>
 
-      <section class="feature feature-wide flip" aria-labelledby="rad-title">
+      <section class="feature" aria-labelledby="rad-title">
         <div class="feature-text reveal">
           <h2 id="rad-title">Mit dem Rad und mit dem Auto</h2>
           <p>
@@ -173,12 +179,12 @@
             läuft sie auch in Android Auto.
           </p>
         </div>
-        <figure class="shot screen reveal">
-          <picture>
-            <source srcset="/src/landing/auto-dunkel.webp" media="(prefers-color-scheme: dark)" />
-            <img src="/src/landing/auto-hell.webp" width="800" height="400" loading="lazy"
-                 alt="Quervia in Android Auto: in 100 Metern rechts halten, die Route in Schwarz auf der Karte, unten noch 1 Minute bis zur Ankunft." />
-          </picture>
+        <figure class="shot crops reveal">
+            <picture>
+              <source srcset="/src/landing/auto-dunkel.webp" media="(prefers-color-scheme: dark)" />
+              <img src="/src/landing/auto-hell.webp" width="800" height="400" loading="lazy"
+                   alt="Quervia in Android Auto: in 100 Metern rechts halten auf den Neumarkt, die Route in Schwarz auf der Karte, unten noch 1 Minute, 550 Meter, Ankunft 11:42." />
+            </picture>
           <figcaption>Quervia in Android Auto</figcaption>
         </figure>
       </section>
@@ -195,12 +201,12 @@
             <li>Favoriten und letzte Ziele bleiben auf deinem Gerät</li>
           </ul>
         </div>
-        <figure class="shot phone reveal">
-          <picture>
-            <source srcset="/src/landing/ort-dunkel.webp" media="(prefers-color-scheme: dark)" />
-            <img src="/src/landing/ort-hell.webp" width="540" height="1200" loading="lazy"
-                 alt="Die Ortsansicht des Kölner Doms mit Öffnungszeiten, der nächsten Haltestelle und ihren Linien, Rollstuhl-Angabe, Telefon und Website." />
-          </picture>
+        <figure class="shot crops reveal">
+            <picture>
+              <source srcset="/src/landing/ort-dunkel.webp" media="(prefers-color-scheme: dark)" />
+              <img src="/src/landing/ort-hell.webp" width="1080" height="860" loading="lazy"
+                   alt="Kölner Dom, Gotteshaus im Andreasviertel: geöffnet bis 20:00, Mo–So 06:00–20:00; Köln Dom/Hbf 2 Minuten zu Fuß mit den Linien 5, 16 und 18; rollstuhlgerecht; Telefon und Website." />
+            </picture>
         </figure>
       </section>
 

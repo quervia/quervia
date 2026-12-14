@@ -44,7 +44,7 @@ export async function answerSearchAndRoute(page: Page, steps: unknown[] = []) {
 }
 
 export async function openPage(page: Page) {
-  await page.goto("/");
+  await page.goto("/karte");
   await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
 }
 

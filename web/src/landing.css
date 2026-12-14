@@ -1,0 +1,303 @@
+/* The page about Quervia at "/" (index.html): what the app and the website do, with photos of the app. Plain like the
+   app (DESIGN.md): map grey and white, ink, one filled button, hairlines instead of shadows. */
+@import "./theme.css";
+
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-padding-top: 5rem;
+}
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 100% / 1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Long German words wrap rather than push the page sideways at a large text size on a small phone. */
+main,
+.foot {
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+h1,
+h2 {
+  margin: 0 0 12px;
+  font-weight: 700;
+}
+h1 {
+  font-size: clamp(2.25rem, 1.6rem + 2.6vw, 3.5rem);
+  line-height: 1.08;
+}
+h2 {
+  font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  line-height: 1.15;
+}
+p,
+ul {
+  margin: 0 0 12px;
+}
+ul {
+  padding-left: 1.2em;
+}
+li + li {
+  margin-top: 6px;
+}
+
+/* --- Bar ------------------------------------------------------------------------------------------------------------- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 4rem;
+  padding: 8px max(16px, calc((100% - 72rem) / 2));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.375rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--text);
+}
+.brand img {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  font-weight: 600;
+}
+.top nav a {
+  display: inline-block;
+  padding: 10px 0;
+  text-decoration: none;
+}
+.top nav a:hover {
+  text-decoration: underline;
+}
+.top nav .nav-map {
+  padding: 8px 18px;
+  border: 1px solid var(--control);
+  border-radius: 999px;
+}
+/* On a phone the bar keeps the name and the map; the section links are one scroll away anyway. */
+@media (max-width: 40rem) {
+  .top nav a:not(.nav-map) {
+    display: none;
+  }
+}
+
+/* --- Buttons --------------------------------------------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+a.primary,
+a.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  max-width: 100%;
+  padding: 12px 26px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+a.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+a.primary:hover {
+  opacity: 0.88;
+}
+a.secondary {
+  border: 1px solid var(--control);
+  color: var(--accent);
+}
+a.secondary:hover,
+.top nav .nav-map:hover {
+  background: var(--track);
+  text-decoration: none;
+}
+
+/* --- Sections -------------------------------------------------------------------------------------------------------- */
+
+main > section {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 48px 16px;
+}
+main > section + section {
+  border-top: 1px solid var(--line);
+}
+.lead {
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.25rem);
+  color: var(--muted);
+  max-width: 34rem;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.hero,
+.feature {
+  display: grid;
+  /* One column that may shrink below its longest word, so a large text size wraps instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+}
+.hero {
+  padding-top: 40px;
+}
+@media (min-width: 48rem) {
+  .hero,
+  .feature {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 17.5rem);
+    gap: 48px 64px;
+  }
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 20rem);
+    padding-top: 64px;
+  }
+  .feature-wide {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 32rem);
+  }
+  /* Text and photo change sides from one section to the next. */
+  .feature.flip {
+    grid-template-columns: minmax(0, 17.5rem) minmax(0, 1fr);
+  }
+  .feature-wide.flip {
+    grid-template-columns: minmax(0, 32rem) minmax(0, 1fr);
+  }
+  .flip .feature-text {
+    order: 2;
+  }
+}
+.feature-text {
+  max-width: 34rem;
+}
+.feature-text p {
+  font-size: 1.0625rem;
+}
+
+/* A photo of the app: the phone's screen with a hairline edge on the map grey, never a shadow. */
+.shot {
+  margin: 0;
+  justify-self: center;
+  width: 100%;
+}
+.shot.phone {
+  max-width: 17.5rem;
+}
+.hero-shot.phone {
+  max-width: 20rem;
+}
+.shot.screen {
+  max-width: 32rem;
+}
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--edge);
+  background: var(--ground);
+}
+.shot.phone img {
+  border-radius: 24px;
+}
+.shot.screen img {
+  border-radius: 16px;
+}
+figcaption {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+/* On a phone the photos stay small enough to scroll past; the text comes first. */
+@media (max-width: 47.99rem) {
+  .shot.phone,
+  .hero-shot.phone {
+    max-width: 15rem;
+  }
+}
+
+.browser {
+  text-align: center;
+}
+.browser p {
+  max-width: 38rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+.browser .secondary {
+  margin-top: 8px;
+}
+
+.facts dl {
+  display: grid;
+  gap: 24px 48px;
+  margin: 24px 0 16px;
+}
+@media (min-width: 48rem) {
+  .facts dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.facts dt {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.facts dd {
+  margin: 0;
+}
+.more {
+  color: var(--muted);
+}
+
+.sources ul {
+  color: var(--text);
+}
+
+.foot {
+  padding: 24px 16px 40px;
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+  color: var(--muted);
+  text-align: center;
+}
+.foot a {
+  display: inline-block;
+  padding: 6px 0;
+}

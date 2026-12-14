@@ -61,11 +61,13 @@ function operator(): Plugin {
 export default defineConfig({
   plugins: [glyphs(), operator()],
   build: {
-    // The map (index.html), the Android download page (app.html, served as /app), the privacy page and the imprint
-    // (datenschutz.html and impressum.html, served as /datenschutz and /impressum without the password, backend/Caddyfile).
+    // The page about Quervia (index.html, served as /), the map (karte.html, served as /karte and /route), the Android
+    // download page (app.html, served as /app), the privacy page and the imprint (datenschutz.html and impressum.html,
+    // served as /datenschutz and /impressum; backend/Caddyfile).
     rollupOptions: {
       input: {
         main: join(__dirname, "index.html"),
+        karte: join(__dirname, "karte.html"),
         app: join(__dirname, "app.html"),
         datenschutz: join(__dirname, "datenschutz.html"),
         impressum: join(__dirname, "impressum.html"),

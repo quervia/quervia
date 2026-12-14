@@ -81,8 +81,11 @@
 
 	handle {
 		root * /srv/web
-		# A route link that no app took opens the page, which reads the route from the part after "#".
-		rewrite /route /index.html
+		# "/" is the page about Quervia (index.html); the map has its own address.
+		rewrite /karte /karte.html
+		redir /karte/ /karte
+		# A route link that no app took opens the map, which reads the route from the part after "#".
+		rewrite /route /karte.html
 		# The Android download page.
 		rewrite /app /app.html
 		redir /app/ /app

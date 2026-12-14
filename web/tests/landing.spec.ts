@@ -1,0 +1,125 @@
+import { expect, type Page, test } from "@playwright/test";
+import { violations } from "./fixtures";
+import { get } from "./http";
+
+// The page about Quervia at "/": what it does, the way to the map and to the app test, and what search engines read.
+
+const WEB = "web.localhost";
+
+/** Every image of the page, as loaded: the file the browser chose and whether it arrived. */
+function shots(page: Page) {
+  return page
+    .locator("main img")
+    .evaluateAll((images) =>
+      (images as HTMLImageElement[]).map((image) => ({ src: image.currentSrc, loaded: image.complete && image.naturalWidth > 0 })),
+    );
+}
+
+async function loadAll(page: Page) {
+  // Photos below the first screen load lazily; scrolling to each one loads it, as a reader would.
+  for (const image of await page.locator("main img").all()) await image.scrollIntoViewIfNeeded();
+  await expect.poll(async () => (await shots(page)).every((shot) => shot.loaded)).toBe(true);
+}
+
+test("says what Quervia is and leads to the map, which keeps working at its own address", async ({ page }) => {
+  const blocked: string[] = [];
+  page.on("console", (message) => {
+    if (/Content Security Policy/i.test(message.text())) blocked.push(message.text());
+  });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mit Rad, Bus und Bahn durch ganz Deutschland");
+  for (const heading of [
+    "Bus und Bahn, überall in Deutschland",
+    "Begleitung unterwegs",
+    "Mit dem Rad und mit dem Auto",
+    "Offen und ohne Tracking",
+  ]) {
+    await expect(page.getByRole("heading", { level: 2, name: heading })).toBeVisible();
+  }
+  await expect(page.getByRole("link", { name: "Android-App testen" })).toHaveAttribute("href", "/testen");
+  const footer = page.getByRole("contentinfo");
+  await expect(footer.getByRole("link", { name: "Impressum" })).toHaveAttribute("href", "/impressum");
+  await expect(footer.getByRole("link", { name: "Datenschutz" })).toHaveAttribute("href", "/datenschutz");
+  await expect(footer.getByRole("link", { name: "Quellcode" })).toHaveAttribute("href", "https://github.com/quervia/quervia");
+
+  await loadAll(page);
+  const origin = new URL(page.url()).origin;
+  for (const shot of await shots(page)) expect(new URL(shot.src).origin, shot.src).toBe(origin);
+  expect(blocked).toEqual([]);
+
+  // The one filled button of the first screen opens the map.
+  await page.getByRole("main").getByRole("link", { name: "Karte öffnen" }).first().click();
+  await expect(page).toHaveURL(/\/karte$/);
+  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+  await page.getByRole("link", { name: "Über Quervia" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("tells search engines what the page is about", async ({ page }) => {
+  await page.goto("/");
+  await expect(page).toHaveTitle("Quervia – mit Rad, Bus und Bahn durch ganz Deutschland");
+  const description = await page.locator('meta[name="description"]').getAttribute("content");
+  expect(description).toMatch(/Fahrrad.*Bus und Bahn.*ganz Deutschland/);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://quervia.de/");
+
+  // The preview image of a shared link is served from where the page says, as a PNG.
+  const image = await page.locator('meta[property="og:image"]').getAttribute("content");
+  const preview = await get(WEB, new URL(image ?? "").pathname);
+  expect(preview.status).toBe(200);
+  expect(preview.headers["content-type"]).toBe("image/png");
+
+  const data = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent()) ?? "") as {
+    "@graph": { "@type": string; name: string; operatingSystem?: string; url: string; offers?: { price: string } }[];
+  };
+  const app = data["@graph"].find((item) => item["@type"] === "MobileApplication");
+  expect(app).toMatchObject({ name: "Quervia", operatingSystem: "Android", offers: { price: "0" } });
+  const web = data["@graph"].find((item) => item["@type"] === "WebApplication");
+  expect(web?.url).toBe("https://quervia.de/karte");
+
+  const sitemap = await get(WEB, "/sitemap.xml");
+  expect(sitemap.status).toBe(200);
+  const listed = [...sitemap.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+  expect(listed).toEqual([
+    "https://quervia.de/",
+    "https://quervia.de/karte",
+    "https://quervia.de/datenschutz",
+    "https://quervia.de/impressum",
+  ]);
+  // Every listed page is there (on its own host here).
+  for (const url of listed) {
+    const answer = await get(WEB, new URL(url).pathname);
+    expect(answer.status, url).toBe(200);
+  }
+});
+
+for (const scheme of ["light", "dark"] as const) {
+  test.describe(`page about Quervia (${scheme})`, () => {
+    test.use({ colorScheme: scheme });
+
+    test("shows the app's photos in the same scheme", async ({ page }) => {
+      await page.goto("/");
+      await loadAll(page);
+      const word = scheme === "light" ? "-hell" : "-dunkel";
+      const sources = (await shots(page)).map((shot) => shot.src);
+      expect(sources.length).toBeGreaterThan(0);
+      for (const source of sources) expect(source, source).toContain(word);
+    });
+
+    test.describe("accessibility", () => {
+      // axe-core is injected as an inline script, which the page's own Content-Security-Policy forbids (fixtures.ts).
+      test.use({ bypassCSP: true });
+
+      test("passes axe-core and survives a doubled text size on a phone", async ({ page }) => {
+        await page.goto("/");
+        await loadAll(page);
+        expect(await violations(page)).toEqual([]);
+        await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+        for (const width of [360, 280]) {
+          await page.setViewportSize({ width, height: 740 });
+          const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+          expect(widths[0], `seitlich übersteht bei ${width} px`).toBeLessThanOrEqual(widths[1]);
+        }
+      });
+    });
+  });
+}

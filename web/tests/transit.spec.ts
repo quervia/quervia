@@ -365,7 +365,7 @@ test.describe("transit", () => {
   });
 
   test("goes through the proxy to the gateway", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/karte");
     await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
     // The stub gateway (tests/edge.Caddyfile) answers /search, /route and /transit; its /status has no live data.
     await choose(page, "Wohin?", "Stub", /Stub-Ort/);

@@ -14,7 +14,7 @@ import { loadRegionalOnly, storeRegionalOnly } from "./preferences";
 import { SavedView } from "./savedView";
 import { type Scene, sceneOf } from "./scene";
 import { PlaceSearch, type Target } from "./search";
-import { parseRoute, ROUTE_PATH, type SharedRoute } from "./share";
+import { MAP_PATH, parseRoute, ROUTE_PATH, type SharedRoute } from "./share";
 import { ShareCard } from "./shareCard";
 import { type Street, StreetRoutes } from "./streetRoutes";
 import { TimeForm } from "./timeForm";
@@ -457,8 +457,8 @@ function sharedRoute(): SharedRoute | null {
 function openSharedRoute() {
   if (window.location.pathname !== ROUTE_PATH) return;
   const route = parseRoute(window.location.hash);
-  // The address goes back to the start page either way, so a reload does not repeat it and nothing of it stays visible.
-  window.history.replaceState(null, "", "/");
+  // The address goes back to the map's own either way, so a reload does not repeat it and nothing of it stays visible.
+  window.history.replaceState(null, "", MAP_PATH);
   if (!route) {
     search.say("Der Link enthält keine gültige Route. Ziel bitte suchen oder auf der Karte wählen.", true);
     return;

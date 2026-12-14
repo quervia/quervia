@@ -123,7 +123,7 @@ test.describe("download page on a phone", () => {
     await open(page);
     await expect(page.getByRole("link", { name: /APK herunterladen/ })).toBeVisible();
     await page.getByRole("link", { name: "Zur Karte" }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/karte$/);
   });
 });
 

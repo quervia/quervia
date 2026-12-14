@@ -760,11 +760,12 @@ class TransitFlowTest {
             scenario.onActivity { activity ->
                 overview.set(tripMap.cameraPosition)
                 val view = findMapView(activity.window.decorView)!!
-                val (left, top, right, bottom) = tripMap.cameraPosition.padding!!.map { it.toFloat() }
+                // Padding is left, top, right, bottom.
+                val free = tripMap.cameraPosition.padding!!.map { it.toFloat() }
                 val dot = 8 * activity.resources.displayMetrics.density
                 val onFreeMap = { point: MapPoint ->
                     tripMap.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let {
-                        it.x in left + dot..view.width - right - dot && it.y in top + dot..view.height - bottom - dot
+                        it.x in free[0] + dot..view.width - free[2] - dot && it.y in free[1] + dot..view.height - free[3] - dot
                     }
                 }
                 var zoom = 16.0

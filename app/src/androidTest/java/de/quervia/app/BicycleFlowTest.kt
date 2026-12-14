@@ -92,32 +92,11 @@ class BicycleFlowTest {
             // The first tap chose the destination, the second the start; the map draws each like its field.
             val (start, destination) = routes.last()
             compose.assertEndpointsLikeTheFields(scenario, originalMap.get(), start, destination)
-            // What the map shows before recreation: the point in the middle of the view, and the zoom. With large type the
-            // taller panel may have framed the route anew; it still lies in Bonn, away from the default Cologne viewport.
-            val shown = AtomicReference<Pair<LatLng, Double>>()
-            val camera = {
-                AtomicReference<CameraPosition>().also { c ->
-                    scenario.onActivity {
-                        c.set(
-                            originalMap.get().cameraPosition
-                        )
-                    }
-                }.get()
-            }
-            // Framing animates: the view is read once the camera has come to rest.
-            compose.waitUntil(5_000) {
-                camera().let { first ->
-                    SystemClock.sleep(300)
-                    first == camera()
-                }
-            }
-            scenario.onActivity { activity ->
-                val view = findMapView(activity.window.decorView)!!
-                val map = originalMap.get()
-                shown.set(map.projection.fromScreenLocation(PointF(view.width / 2f, view.height / 2f)) to map.cameraPosition.zoom)
-            }
-            assertEquals(50.733, shown.get().first.latitude, .01)
-            assertEquals(7.099, shown.get().first.longitude, .01)
+            // With large type the taller panel may have framed the route anew; it still lies in Bonn, away from the default
+            // Cologne viewport.
+            val shown = compose.shownAtRest(scenario, originalMap.get())
+            assertEquals(50.733, shown.first.latitude, .01)
+            assertEquals(7.099, shown.first.longitude, .01)
             scenario.recreate()
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             val restoredMap = AtomicReference<MapLibreMap>()
@@ -125,9 +104,9 @@ class BicycleFlowTest {
             compose.waitUntil(5_000) { restoredMap.get() != null }
             compose.runOnIdle {
                 val position = restoredMap.get().cameraPosition
-                assertEquals(shown.get().first.latitude, position.target!!.latitude, .0001)
-                assertEquals(shown.get().first.longitude, position.target!!.longitude, .0001)
-                assertEquals(shown.get().second, position.zoom, .001)
+                assertEquals(shown.first.latitude, position.target!!.latitude, .0001)
+                assertEquals(shown.first.longitude, position.target!!.longitude, .0001)
+                assertEquals(shown.second, position.zoom, .001)
             }
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
             compose.assertEndpointsLikeTheFields(scenario, restoredMap.get(), start, destination)
@@ -210,6 +189,25 @@ internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds
 // Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
 internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
+
+/**
+ * What [map] shows once its camera has come to rest (framing animates): the point in the middle of the view and the zoom, which a
+ * recreated map restores.
+ */
+internal fun ComposeTestRule.shownAtRest(scenario: ActivityScenario<MainActivity>, map: MapLibreMap): Pair<LatLng, Double> {
+    val camera = { AtomicReference<CameraPosition>().also { c -> scenario.onActivity { c.set(map.cameraPosition) } }.get() }
+    waitUntil(5_000) {
+        val first = camera()
+        SystemClock.sleep(300)
+        first == camera()
+    }
+    val shown = AtomicReference<Pair<LatLng, Double>>()
+    scenario.onActivity { activity ->
+        val view = findMapView(activity.window.decorView)!!
+        shown.set(map.projection.fromScreenLocation(PointF(view.width / 2f, view.height / 2f)) to map.cameraPosition.zoom)
+    }
+    return shown.get()
+}
 
 /**
  * The map's sources are shown: as their line, or, where the line does not fit the map (large type, a low map), as the "i"

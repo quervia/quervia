@@ -11,6 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -105,49 +108,63 @@ private fun HeadLayout(times: @Composable () -> Unit, leave: @Composable () -> U
     val stacked = LocalDensity.current.fontScale > LARGE_TYPE
     Layout(contents = listOf(times, leave, duration)) { (timesPart, leavePart, durationPart), constraints ->
         val width = constraints.maxWidth
-        val gap = 10.dp.roundToPx()
-        val line = 1.dp.roundToPx()
+        val gap = HEAD_GAP.roundToPx()
         val loose = Constraints(maxWidth = width)
         val timesShown = timesPart.single().measure(loose)
-        val durationWanted = durationPart.single().maxIntrinsicWidth(Constraints.Infinity)
-        val besideTimes = timesShown.width + gap + durationWanted <= width
-        val duration = durationPart.single().measure(
+        val leaveShown = leavePart.single().measure(loose)
+        val besideTimes = timesShown.width + gap + durationPart.single().maxIntrinsicWidth(Constraints.Infinity) <= width
+        val durationShown = durationPart.single().measure(
             if (besideTimes) Constraints(maxWidth = width - timesShown.width - gap) else loose
         )
         val leaveWidth = leavePart.single().maxIntrinsicWidth(Constraints.Infinity)
-        val oneLine = !stacked && besideTimes && timesShown.width + gap + leaveWidth + gap + duration.width <= width
-        val leaveShown = leavePart.single().measure(loose)
-        val hasLeave = leaveShown.height > 0
-        val firstHeight = maxOf(timesShown.height, if (besideTimes) duration.height else 0, if (oneLine) leaveShown.height else 0)
-        // Below the first line: the duration when it did not fit beside the times, and when to set off unless it sits in the first.
-        val leaveBesideDuration = !besideTimes && hasLeave && leaveWidth + gap + duration.width <= width
-        val secondHeight = when {
-            besideTimes -> if (oneLine || !hasLeave) 0 else leaveShown.height
-            leaveBesideDuration -> maxOf(duration.height, leaveShown.height)
-            else -> duration.height + if (hasLeave) line + leaveShown.height else 0
+        val shape = when {
+            besideTimes && !stacked && timesShown.width + gap + leaveWidth + gap + durationShown.width <= width -> HeadShape.ONE_LINE
+            besideTimes -> HeadShape.LEAVE_BELOW
+            leaveShown.height > 0 && leaveWidth + gap + durationShown.width <= width -> HeadShape.DURATION_BELOW_BESIDE_LEAVE
+            else -> HeadShape.DURATION_BELOW_THEN_LEAVE
         }
-        val total = firstHeight + if (secondHeight > 0) line + secondHeight else 0
-        layout(width, total) {
-            // Aligned on the lower edge, as text on a common baseline would be.
-            timesShown.place(0, firstHeight - timesShown.height)
-            val secondTop = firstHeight + line
-            when {
-                besideTimes -> {
-                    duration.place(width - duration.width, firstHeight - duration.height)
-                    if (oneLine) {
-                        leaveShown.place(timesShown.width + gap, firstHeight - leaveShown.height)
-                    } else {
-                        leaveShown.place(0, secondTop)
-                    }
-                }
-                leaveBesideDuration -> {
-                    duration.place(width - duration.width, secondTop + secondHeight - duration.height)
-                    leaveShown.place(0, secondTop + secondHeight - leaveShown.height)
-                }
-                else -> {
-                    duration.place(width - duration.width, secondTop)
-                    leaveShown.place(0, secondTop + duration.height + line)
-                }
+        placeHead(shape, width, timesShown, leaveShown, durationShown)
+    }
+}
+
+private val HEAD_GAP = 10.dp
+
+private enum class HeadShape { ONE_LINE, LEAVE_BELOW, DURATION_BELOW_BESIDE_LEAVE, DURATION_BELOW_THEN_LEAVE }
+
+private fun MeasureScope.placeHead(shape: HeadShape, width: Int, times: Placeable, leave: Placeable, duration: Placeable): MeasureResult {
+    val line = 1.dp.roundToPx()
+    val gap = HEAD_GAP.roundToPx()
+    val first = when (shape) {
+        HeadShape.ONE_LINE -> maxOf(times.height, duration.height, leave.height)
+        HeadShape.LEAVE_BELOW -> maxOf(times.height, duration.height)
+        else -> times.height
+    }
+    val second = when (shape) {
+        HeadShape.ONE_LINE -> 0
+        HeadShape.LEAVE_BELOW -> leave.height
+        HeadShape.DURATION_BELOW_BESIDE_LEAVE -> maxOf(duration.height, leave.height)
+        HeadShape.DURATION_BELOW_THEN_LEAVE -> duration.height + if (leave.height > 0) line + leave.height else 0
+    }
+    val secondTop = first + line
+    return layout(width, first + if (second > 0) line + second else 0) {
+        // Aligned on the lower edge, as text on a common baseline would be.
+        times.place(0, first - times.height)
+        when (shape) {
+            HeadShape.ONE_LINE -> {
+                duration.place(width - duration.width, first - duration.height)
+                leave.place(times.width + gap, first - leave.height)
+            }
+            HeadShape.LEAVE_BELOW -> {
+                duration.place(width - duration.width, first - duration.height)
+                leave.place(0, secondTop)
+            }
+            HeadShape.DURATION_BELOW_BESIDE_LEAVE -> {
+                duration.place(width - duration.width, secondTop + second - duration.height)
+                leave.place(0, secondTop + second - leave.height)
+            }
+            HeadShape.DURATION_BELOW_THEN_LEAVE -> {
+                duration.place(width - duration.width, secondTop)
+                leave.place(0, secondTop + duration.height + line)
             }
         }
     }

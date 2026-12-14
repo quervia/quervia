@@ -137,7 +137,8 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             minuteNow { model.now().toInstant() },
             guide = planner::guide,
             modifier = rest,
-            scroll = planner.scrolls.trip
+            scroll = planner.scrolls.trip,
+            column = true
         )
         state.listShown -> ConnectionList(
             state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,

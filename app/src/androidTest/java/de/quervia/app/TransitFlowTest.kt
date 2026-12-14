@@ -293,7 +293,7 @@ class TransitFlowTest {
             assertTrue(
                 "Radabschnitt in Tinte",
                 sameColour(
-                    middlePixel(compose.onAllNodesWithTag("streetRail", useUnmergedTree = true)[0]),
+                    middlePixel(inView(compose.onAllNodesWithTag("streetRail", useUnmergedTree = true)[0])),
                     paletteOf(scenario).text.toArgb()
                 )
             )
@@ -558,7 +558,7 @@ class TransitFlowTest {
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("welo: ausleihen, abstellen, wo es das System erlaubt")
-            compose.onNodeWithText("Leihrad 17 Min. ·\u00A04,4 km", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Leihrad 17 Min. ·\u00A04,4 km", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
         } finally {
             scenario.close()

@@ -23,11 +23,23 @@ a {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* Long German words wrap rather than push the page sideways at a large text size on a small phone. */
+/* Long German words wrap rather than push the page sideways at a large text size on a small phone. Only there are they
+   hyphenated, and only long words with enough on each side; headings never. */
 main,
 .foot {
   overflow-wrap: break-word;
-  hyphens: auto;
+}
+@media (max-width: 47.99rem) {
+  main,
+  .foot {
+    hyphens: auto;
+    hyphenate-limit-chars: 10 4 4;
+  }
+}
+h1,
+h2,
+dt {
+  hyphens: manual;
 }
 h1,
 h2 {
@@ -360,10 +372,12 @@ figcaption {
   inset: 90.75% 0 auto;
   height: 5.3%;
 }
+/* Each button covers its field and is at least 44 px tall to tap, centred on the field when the photo is small. */
 .phone-switch button {
   position: absolute;
-  top: 0;
-  height: 100%;
+  top: 50%;
+  height: max(100%, 44px);
+  transform: translateY(-50%);
   width: 30.6%;
   padding: 0;
   border: 0;
@@ -417,4 +431,26 @@ figcaption {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* The hint under the photo stands on its own surface, not on the map, and names the way one chooses on this device. */
+.switch-hint {
+  width: fit-content;
+  max-width: 100%;
+  margin: 12px auto 0;
+  padding: 4px 12px;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.hint-pointer {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hint-touch {
+    display: none;
+  }
+  .hint-pointer {
+    display: inline;
+  }
 }

@@ -85,6 +85,8 @@ test("the app's own switch on the photo shows bicycle, transit or car", async ({
     const box = await tabs.getByRole("tab", { name }).boundingBox();
     const image = await phone.locator(`.screen[data-mode="${mode}"] img`).boundingBox();
     if (!box || !image) throw new Error(`${name}: tab or photo not laid out`);
+    // A finger hits it even where the photo is small.
+    expect(box.height, name).toBeGreaterThanOrEqual(44);
     expect(box.y + box.height, name).toBeLessThanOrEqual(image.y + image.height);
     expect(box.y, name).toBeGreaterThan(image.y + image.height * 0.85);
   }

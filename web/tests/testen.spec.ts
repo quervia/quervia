@@ -1,11 +1,11 @@
 import { createRequire } from "node:module";
 import { devices, expect, test } from "@playwright/test";
-import { get } from "./http";
+import { expectNoSidewaysOverflowAtDoubleText } from "./fixtures";
+import { get, WEB } from "./http";
 
 // The Play test page (quervia.de/testen): where the maintainer sends testers to join the Google Group, then opt in to the
 // closed test, then install from Play. Public, unlike /app: Google lets only group members in, whoever opens the links.
 
-const WEB = "web.localhost";
 const GROUP = "https://groups.google.com/g/quervia";
 const OPT_IN = "https://play.google.com/apps/testing/de.quervia.app";
 const STORE = "https://play.google.com/store/apps/details?id=de.quervia.app";
@@ -76,12 +76,7 @@ for (const scheme of ["light", "dark"] as const) {
         return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
       });
       expect(found).toEqual([]);
-      await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
-      for (const width of [360, 280]) {
-        await page.setViewportSize({ width, height: 740 });
-        const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-        expect(widths[0], `seitlich übersteht bei ${width} px`).toBeLessThanOrEqual(widths[1]);
-      }
+      await expectNoSidewaysOverflowAtDoubleText(page);
     });
   });
 }

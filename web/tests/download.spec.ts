@@ -4,13 +4,12 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { devices, expect, type Page, test } from "@playwright/test";
 import jsQR from "jsqr";
-import { openPage } from "./fixtures";
-import { get } from "./http";
+import { expectNoSidewaysOverflowAtDoubleText, openPage } from "./fixtures";
+import { get, WEB } from "./http";
 
 // The Android download page (quervia.de/app): the tester APK that scripts/publish-apk.sh uploaded into the proxy's
 // /downloads folder, here the one web/tests/e2e.sh prepared.
 
-const WEB = "web.localhost";
 const DOWNLOADS = process.env.E2E_DOWNLOADS ?? "";
 const release = () => JSON.parse(readFileSync(join(DOWNLOADS, "latest.json"), "utf8")) as { file: string; sha256: string; bytes: number };
 const AXE = createRequire(import.meta.url).resolve("axe-core/axe.min.js");
@@ -175,13 +174,7 @@ for (const scheme of ["light", "dark"] as const) {
         return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
       });
       expect(found).toEqual([]);
-      await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
-      // Fonts differ between machines (CI had wider ones than a Mac), so a narrower phone too.
-      for (const width of [360, 280]) {
-        await page.setViewportSize({ width, height: 740 });
-        const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-        expect(widths[0], `seitlich übersteht bei ${width} px`).toBeLessThanOrEqual(widths[1]);
-      }
+      await expectNoSidewaysOverflowAtDoubleText(page);
     });
   });
 }

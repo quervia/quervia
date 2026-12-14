@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { fillOperator, loadOperator } from "../operator";
-import { get } from "./http";
+import { get, WEB } from "./http";
 
-const WEB = "web.localhost";
 const API = "api.localhost";
 
 test.describe("app endpoint stays as it was", () => {

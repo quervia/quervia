@@ -229,7 +229,6 @@ main > section,
   align-items: center;
 }
 .hero {
-  padding-top: 40px;
   padding-bottom: 56px;
 }
 @media (min-width: 48rem) {
@@ -237,7 +236,6 @@ main > section,
   .hero {
     grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
     gap: 48px 64px;
-    padding-top: 40px;
   }
 }
 /* Text always on the left, the screen on the right, its top in line with the heading; below that width one under the
@@ -349,10 +347,6 @@ figcaption {
 }
 .more {
   color: var(--muted);
-}
-
-.sources ul {
-  color: var(--text);
 }
 
 .foot {

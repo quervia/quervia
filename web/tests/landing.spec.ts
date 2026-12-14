@@ -1,10 +1,8 @@
 import { expect, type Page, test } from "@playwright/test";
-import { violations } from "./fixtures";
-import { get } from "./http";
+import { expectNoSidewaysOverflowAtDoubleText, violations } from "./fixtures";
+import { get, WEB } from "./http";
 
 // The page about Quervia at "/": what it does, the way to the map and to the app test, and what search engines read.
-
-const WEB = "web.localhost";
 
 /** Every image of the page, as loaded: the file the browser chose and whether it arrived. */
 function shots(page: Page) {
@@ -190,12 +188,7 @@ for (const scheme of ["light", "dark"] as const) {
         await page.goto("/");
         await loadAll(page);
         expect(await violations(page)).toEqual([]);
-        await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
-        for (const width of [360, 280]) {
-          await page.setViewportSize({ width, height: 740 });
-          const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
-          expect(widths[0], `seitlich übersteht bei ${width} px`).toBeLessThanOrEqual(widths[1]);
-        }
+        await expectNoSidewaysOverflowAtDoubleText(page);
       });
     });
   });

@@ -85,21 +85,21 @@
             <p class="note">Die Karte läuft hier im Browser, ohne Anmeldung. Die Android-App ist gerade im geschlossenen Test.</p>
           </div>
           <!-- The app's own switch on the photo picks the photo (landing.ts); without the script transit stays. -->
-          <figure class="shot phone hero-shot">
+          <figure class="shot hero-shot">
             <div class="screens">
                 <picture class="screen current" data-mode="transit">
                 <source srcset="/src/landing/bahn-dunkel.webp" media="(prefers-color-scheme: dark)" />
-                <img src="/src/landing/bahn-hell.webp" width="540" height="1200"
+                <img src="/src/landing/bahn-hell.webp" width="540" height="1200" fetchpriority="high"
                      alt="Mit Bus und Bahn: Verbindungen von Köln nach Bonn mit Abfahrt, Ankunft, Dauer und den Linien als farbige Bänder." />
               </picture>
             <picture class="screen" data-mode="bicycle" hidden>
                 <source srcset="/src/landing/rad-dunkel.webp" media="(prefers-color-scheme: dark)" />
-                <img src="/src/landing/rad-hell.webp" width="540" height="1200"
+                <img src="/src/landing/rad-hell.webp" width="540" height="1200" fetchpriority="low"
                      alt="Mit dem Rad: eine Route von Köln nach Bonn auf der Karte, darunter 1 Std. 45 Min., Strecke, Ankunft und der Knopf „Begleiten“." />
               </picture>
               <picture class="screen" data-mode="car" hidden>
                 <source srcset="/src/landing/auto-handy-dunkel.webp" media="(prefers-color-scheme: dark)" />
-                <img src="/src/landing/auto-handy-hell.webp" width="540" height="1200"
+                <img src="/src/landing/auto-handy-hell.webp" width="540" height="1200" fetchpriority="low"
                      alt="Mit dem Auto: eine Route von Köln nach Bonn auf der Karte, darunter 25 Min., Strecke, Ankunft und der Knopf „Begleiten“." />
               </picture>
               <div class="phone-switch" role="tablist" aria-label="Verkehrsmittel im Bild" hidden>

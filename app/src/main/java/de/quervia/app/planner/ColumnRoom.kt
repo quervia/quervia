@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.LARGE_FONT
+import de.quervia.app.ui.fadeAfter
 
 /**
  * In the column at large fonts the open start and destination fields leave the route's panel hardly any height: what would stand
@@ -34,8 +35,9 @@ internal fun startButtonSpot(route: Boolean, column: Boolean): StartButtonSpot =
 
 @Composable
 internal fun ColumnChips(planner: Planner, modifier: Modifier) {
+    val scroll = rememberScrollState()
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).then(modifier),
+        Modifier.fillMaxWidth().fadeAfter(scroll).horizontalScroll(scroll).then(modifier),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) { QuickChips(planner) }
 }

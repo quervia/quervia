@@ -322,10 +322,12 @@ class NavigationFlowTest {
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             compose.waitUntil(5_000) {
-                compose.onAllNodes(hasTestTag("navigationNotice") and hasText("Stau in 200 m auf der A 3 · +12 Min.")).fetchSemanticsNodes()
+                compose.onAllNodes(
+                    hasTestTag("navigationNotice") and hasText("Stau in 200 m auf der A 3 · 12 Min. länger")
+                ).fetchSemanticsNodes()
                     .isNotEmpty()
             }
-            compose.assertNotices(scenario, "Stau in 200 m auf der A 3 · +12 Min.", "Baustelle in 200 m auf der A 3")
+            compose.assertNotices(scenario, "Stau in 200 m auf der A 3 · 12 Min. länger", "Baustelle in 200 m auf der A 3")
             // The jam is still ahead, so the rest of the way counts its twelve minutes.
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 21 Min.", substring = true)
 

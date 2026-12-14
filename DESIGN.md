@@ -397,7 +397,7 @@ Current state: the steps are named styles in `Theme.kt` (`Quervia.type`: `displa
 Upright the parts stack and share the height instead of overlapping:
 
 - **Top** a bar on `surface`, at least 64 dp, with a hairline below. At start the search „Wohin?“ with a magnifier. After choosing a destination, in the same place: back, the destination with „von …“ under it, star, swap.
-- **In between** the map. At start and for bike and car it takes the whole free height. For bus and rail the list leads, and the map is a 160 dp strip above it. Above the chosen trip it gets about 40 % of the height.
+- **In between** the map. At start and for bike and car it takes the whole free height. For bus and rail the list leads, and the map is a 160 dp strip above it. Above the chosen trip it gets about 40 % of the height; with large type it gives way down to 160 dp, so the course under the head keeps two whole rows.
 - **Below** the answer: the list of connections, the chosen trip, or for bike and car a panel with duration, distance, arrival and „Begleiten“ (at most 55 % of the height). A tapped place or stop is a sheet of at most 60 %.
 - **At the very bottom** the switch with three fields, Bahn, Rad, Auto, each with its duration. At start its place holds the row of saved places in the same form.
 - **On the map** sits very little: „Zur Position“ at the bottom right (16 dp from the edge), the attribution at the bottom left, at start one row of chips, over the chosen trip the inset.
@@ -413,7 +413,7 @@ The web has the same structure: from 700 px a fixed column on the left (23.75 re
 ### Named Rules
 **The Whole-or-Absent Rule.** A row, a labelled block, a stop's name on the route and a pill stand whole or are left out. A block under a fixed button shows its label and at least one whole row or nothing („Zuerst, ab Start“). Where a scrolling list is cut by what lies below it, the cut is a fade of 16 dp (see Elevation), and in the course of a trip the fade starts below the last whole row, never through its letters.
 
-**The List Promise.** Upright at font scale 1.0 the list shows four connections without scrolling; up to 1.3 three whole and the next may be cut; beyond that two. Across at 1.0 it shows two whole and the third cut, so you see there is more; at larger fonts the list opens with the first connection at its top and the time row scrolled out above it. Wherever a row may be cut, it scrolls whole into view.
+**The List Promise.** The course of the chosen trip upright shows two whole rows at every font scale where the map can give way down to its 160 dp, the third may be cut. Upright at font scale 1.0 the list shows four connections without scrolling; up to 1.3 three whole and the next may be cut; beyond that two. Across at 1.0 it shows two whole and the third cut, so you see there is more; at larger fonts the list opens with the first connection at its top and the time row scrolled out above it. Wherever a row may be cut, it scrolls whole into view.
 
 **The Fixed-Foot Rule.** The guidance footer stands in every state, upright and across, in the same order: the line band, then the arrival beside „Beenden“, „Ton“, „Schritte“. Head, message with its buttons, arrival and the three controls are never scrolled away. Only the band may give way: across above font scale 1.3 it turns compact and, as the last step, goes while a message needs its room (the Give-Way Order).
 

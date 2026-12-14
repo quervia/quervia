@@ -16,6 +16,36 @@ class StopNamesTest {
     private val name = Size(300f, 80f)
     private val offset = 30f
 
+    @Test fun theRoutesEndsTakeSidesApartWhereTheyWouldMeet() {
+        // A trip whose start lies just below its last stop, as the trip view frames Bonn to Köln at font 1.3: west of their
+        // rings the two names would touch, and MapLibre would drop the later one.
+        val start = PlacedName(Offset(590f, 784f), Size(349f, 119f), 38f)
+        val transfer = PlacedName(Offset(538f, 666f), Size(191f, 70f), 38f)
+        val last = PlacedName(Offset(538f, 666f), Size(302f, 119f), 38f)
+        val gap = 2 * LABEL_PADDING * 2.625f
+        val sides = endsApart(
+            listOf(listOf(LabelSide.WEST, LabelSide.EAST), listOf(LabelSide.WEST), listOf(LabelSide.WEST)),
+            listOf(start, transfer, last),
+            gap
+        )
+        assertEquals(listOf(LabelSide.EAST, LabelSide.WEST), sides[0])
+        assertEquals(listOf(LabelSide.WEST), sides[2])
+        assertFalse(start.box(sides[0].first()).inflate(gap).overlaps(last.box(sides[2].first())))
+    }
+
+    @Test fun theFirstEndKeepsItsChoiceWhereTheEndsStandApart() {
+        val start = PlacedName(Offset(300f, 1200f), name, offset)
+        val last = PlacedName(Offset(700f, 300f), name, offset)
+        val sides = listOf(listOf(LabelSide.WEST, LabelSide.EAST), listOf(LabelSide.EAST, LabelSide.WEST))
+        assertEquals(sides, endsApart(sides, listOf(start, last), 30f))
+    }
+
+    @Test fun endsThatMeetOnEverySideKeepTheirOrder() {
+        val at = Offset(500f, 800f)
+        val sides = listOf(listOf(LabelSide.WEST), listOf(LabelSide.WEST))
+        assertEquals(sides, endsApart(sides, listOf(PlacedName(at, name, offset), PlacedName(at, name, offset)), 30f))
+    }
+
     @Test fun aNameLeansTowardsTheMiddleFirst() {
         assertEquals(LabelSide.WEST, sideOrder(leansWest = true).first())
         assertEquals(LabelSide.EAST, sideOrder(leansWest = false).first())
@@ -99,7 +129,7 @@ class StopNamesTest {
         assertEquals(listOf(listOf(LabelSide.EAST), listOf(LabelSide.WEST)), sides)
     }
 
-    @Test fun theNextStopsNameKeepsOffTheWalkAndPrefersSidesClearOfTheRide() {
+    @Test fun theNextStopsNameKeepsOffTheWalkAndTheRide() {
         // The walk comes in from the west, the ride leaves to the east; the other names keep off the walk but not the ride.
         val at = Offset(540f, 800f)
         val walk = Segment(Offset(100f, 800f), at)
@@ -109,8 +139,25 @@ class StopNamesTest {
             labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true), StopLabel(MapPoint(0.0, 0.0), "Poststr."))
         )
         val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(listOf(walk), listOf(ride)))
-        assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE, LabelSide.EAST), sides[0])
+        assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE), sides[0])
         assertEquals(listOf(LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE), sides[1])
+    }
+
+    @Test fun theNextStopsNameTakesTheSideAcrossTheRideAwayFromTheVehicle() {
+        // The ride runs west to east through the stop; the vehicle comes from the west, a little below the line.
+        val at = Offset(540f, 800f)
+        val ride = Segment(Offset(100f, 800f), Offset(1000f, 800f))
+        val route = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true)))
+        val course = RouteCourse(rides = listOf(ride), vehicle = Offset(300f, 820f))
+        val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), course)
+        assertEquals(listOf(LabelSide.ABOVE, LabelSide.BELOW), sides[0])
+    }
+
+    @Test fun everyOrderOfSidesHasItsAnchors() {
+        val orders = LabelSide.orders()
+        assertEquals(4 + 12 + 24 + 24, orders.size)
+        assertTrue(listOf(LabelSide.ABOVE, LabelSide.BELOW) in orders)
+        assertTrue(listOf(LabelSide.ABOVE, LabelSide.EAST, LabelSide.WEST, LabelSide.BELOW) in orders)
     }
 
     @Test fun theNextStopsNameKeepsClearOfTheLineToBoardHangingBelowIt() {

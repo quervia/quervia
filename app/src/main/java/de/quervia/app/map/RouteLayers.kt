@@ -58,6 +58,12 @@ internal const val ROUTE_LABELS = "route-labels"
 internal const val BOARDING_PILL = "boarding-pill"
 internal const val BOARDING = "boarding"
 internal const val NEXT_STOP_LABEL = "next-stop-label"
+internal const val END_STOP_LABELS = "end-stop-labels"
+internal const val ENDPOINTS_ROOM = "endpoints-room"
+internal const val RIDER_ROOM = "rider-room"
+
+/** Whether a stop's name is that of where the route's rides begin or end. */
+internal const val END = "end"
 internal const val VEHICLE = "vehicle"
 
 /** The source of the route's stretches, each with its [LOOK]. */
@@ -129,13 +135,17 @@ internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, unde
 }
 
 /**
- * Added last, above the names: the pills on the route, the vehicle and the names of its stops, each kept clear of the others. The
- * name of the stop acted at next is placed first and always: the pills, the vehicle and the other names give way to it.
+ * Added last, above the names: the pills on the route, the vehicle, room for start, destination and the own position, and the
+ * names of the stops, each kept clear of the others. MapLibre places the symbols of the topmost layer first: the name of the stop
+ * acted at next always stands, and the names of where the rides begin and end ([END]) come before the room around the dots, the
+ * pills and the other names, which give way to them.
  */
 internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     style.addSource(GeoJsonSource(ROUTE_LABELS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
+    val next = Expression.get("next")
+    val end = Expression.get(END)
     // The trip's order: where two names would overlap, the earlier one stays.
-    style.addLayer(stopNames(ROUTE_LABELS, colors, stopText).withFilter(Expression.not(Expression.get("next"))))
+    style.addLayer(stopNames(ROUTE_LABELS, colors, stopText).withFilter(Expression.all(Expression.not(next), Expression.not(end))))
     style.addSource(GeoJsonSource(ROUTE_PILLS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     val boarding = Expression.get(BOARDING)
     style.addLayer(pills(ROUTE_PILLS).withFilter(Expression.not(boarding)))
@@ -152,9 +162,15 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
             textAllowOverlap(true)
         )
     )
-    // MapLibre places the symbols of the topmost layer first: added last, the next stop's name wins every collision.
+    // An empty symbol of the dot's size: a town's name, a pill or another stop's name moves beside the dot or yields.
+    style.addLayer(SymbolLayer(ENDPOINTS_ROOM, "points").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
+    style.addLayer(SymbolLayer(RIDER_ROOM, "rider").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
+    // Above the dots' room: the name of the stop where a ride begins or ends stands beside its ring, which is often the start's
+    // or the destination's dot, closer than that room reaches at small fonts; its side is already chosen clear of the map's edges.
+    style.addLayer(stopNames(END_STOP_LABELS, colors, stopText).withFilter(Expression.all(Expression.not(next), end)))
+    // Added last, the next stop's name wins every collision.
     style.addLayer(
-        stopNames(NEXT_STOP_LABEL, colors, stopText).withFilter(Expression.get("next"))
+        stopNames(NEXT_STOP_LABEL, colors, stopText).withFilter(next)
             .withProperties(textAllowOverlap(true), textVariableAnchorOffset(nextLabelAnchor))
     )
 }
@@ -216,7 +232,7 @@ internal const val PILL_BELOW = 26f
 private const val LABEL_HALO = 1.5f
 
 /** Room kept clear around a stop's name, in dp. */
-private const val LABEL_PADDING = 6f
+internal const val LABEL_PADDING = 6f
 
 /** The stretches of the route as features: their look, their colour and the halo they lie on. */
 internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollection = FeatureCollection.fromFeatures(

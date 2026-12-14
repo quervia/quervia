@@ -54,7 +54,7 @@ internal class MapFrame {
         return if (beside == null) {
             MapCover(maxOf(0f, top - map.top), under)
         } else {
-            MapCover(maxOf(0f, beside.statusBar - map.top) + beside.air, under, right = beside.end)
+            MapCover(maxOf(0f, beside.statusBar - map.top) + beside.air, under, right = beside.end, fade = beside.air)
         }
     }
 

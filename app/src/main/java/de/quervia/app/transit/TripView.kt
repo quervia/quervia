@@ -25,7 +25,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -79,6 +81,9 @@ internal fun TripBar(destination: String, start: String, back: () -> Unit) {
     }
 }
 
+/** The rows of the course that stand whole under the head at every font scale. */
+internal const val COURSE_ROWS_WHOLE = 2
+
 /**
  * The chosen trip below the map: a neutral head with the times, the duration, the trip's line band, when to set off and a tight
  * transfer, then the vertical line band of all its legs scrolling under "Begleiten", fixed at the bottom edge as in the panel for
@@ -92,14 +97,17 @@ internal fun TripSheet(
     now: Instant,
     guide: () -> Unit,
     modifier: Modifier = Modifier,
-    scroll: ScrollState = rememberScrollState()
+    scroll: ScrollState = rememberScrollState(),
+    onSpare: (Float) -> Unit = {}
 ) {
     val colors = Quervia.colors
     Surface(modifier.fillMaxWidth().testTag("tripView"), color = colors.surface, contentColor = colors.text) {
         Column {
             TripHead(connection, day, now)
             HorizontalDivider(color = colors.line)
+            val latestSpare by rememberUpdatedState(onSpare)
             val ends = remember { WholeRowEnds() }
+            ends.onLayout = { ends.spareAfter(COURSE_ROWS_WHOLE, scroll.value)?.let { latestSpare(it) } }
             Column(with(ends) { Modifier.weight(1f).fadeBelowWholeRows(scroll, colors.surface) }.verticalScroll(scroll)) {
                 Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection) }
                 // The times line up with the head's text.

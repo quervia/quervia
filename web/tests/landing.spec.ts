@@ -31,7 +31,7 @@ test("says what Quervia is and leads to the map, which keeps working at its own 
     if (/Content Security Policy/i.test(message.text())) blocked.push(message.text());
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mit Rad, Bus und Bahn durch ganz Deutschland");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mit Rad, Öffis oder Auto durch ganz Deutschland");
   for (const heading of [
     "Bus und Bahn, überall in Deutschland",
     "Begleitung unterwegs",
@@ -41,8 +41,8 @@ test("says what Quervia is and leads to the map, which keeps working at its own 
     await expect(page.getByRole("heading", { level: 2, name: heading })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "Android-App testen" })).toHaveAttribute("href", "/testen");
-  // The map behind the phone names its source right beside it, with the licence one click away.
-  await expect(page.locator(".hero-shot").getByRole("link", { name: "© OpenStreetMap" })).toHaveAttribute(
+  // The map behind the phone names its source in its corner, with the licence one click away.
+  await expect(page.locator(".hero-band").getByRole("link", { name: "© OpenStreetMap" })).toHaveAttribute(
     "href",
     "https://www.openstreetmap.org/copyright",
   );
@@ -134,7 +134,7 @@ test("parts below the first screen fade in once they scroll into view", async ({
 
 test("tells search engines what the page is about", async ({ page }) => {
   await page.goto("/");
-  await expect(page).toHaveTitle("Quervia – mit Rad, Bus und Bahn durch ganz Deutschland");
+  await expect(page).toHaveTitle("Quervia – mit Rad, Öffis oder Auto durch ganz Deutschland");
   const description = await page.locator('meta[name="description"]').getAttribute("content");
   expect(description).toMatch(/Fahrrad.*Bus und Bahn.*ganz Deutschland/);
   await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://quervia.de/");

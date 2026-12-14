@@ -35,7 +35,7 @@ test.describe("public website", () => {
 
   test("the page about Quervia and the map are served for search engines and with a strict content security policy", async () => {
     for (const [path, title] of [
-      ["/", "<title>Quervia – mit Rad, Bus und Bahn durch ganz Deutschland</title>"],
+      ["/", "<title>Quervia – mit Rad, Öffis oder Auto durch ganz Deutschland</title>"],
       ["/karte", "<title>Karte · Quervia</title>"],
     ]) {
       const page = await get(WEB, path);

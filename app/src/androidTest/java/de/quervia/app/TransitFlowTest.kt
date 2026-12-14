@@ -868,8 +868,8 @@ class TransitFlowTest {
             compose.waitUntil(5_000) {
                 val names = compose.onNodeWithTag("tripInset").fetchSemanticsNode().config[de.quervia.app.planner.InsetNames]
                     ?: return@waitUntil false
-                // Each name stands whole below the title or is left out, so a card without any is no overlap.
-                covered.set(names.filter { it.top + card.top < title.bottom && it.left + card.left < title.right })
+                // Names are clear of the title or left out; an empty list is fine.
+                covered.set(names.filter { title.overlaps(it.translate(card.topLeft)) })
                 covered.get().isEmpty()
             }
         }

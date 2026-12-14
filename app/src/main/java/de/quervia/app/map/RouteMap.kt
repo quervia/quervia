@@ -80,9 +80,17 @@ import org.maplibre.geojson.Polygon
  * the sheet with the map attribution and the button to the own position below. Framing keeps start and destination
  * with their symbols between them. Across, the map beside the column also runs under the navigation buttons on its [right].
  * On its [left] a card over the map, such as the chosen trip's inset, keeps the framed route clear of it; a card at its top
- * keeps the route below [held], which framing keeps whole however much of the map it takes.
+ * keeps the route below [held], which framing keeps whole however much of the map it takes. Below its top a [fade] of the status
+ * bar's ground, under which framing keeps the start's name too where the start is the route's northernmost point.
  */
-internal data class MapCover(val top: Float, val bottom: Float, val right: Float = 0f, val left: Float = 0f, val held: Float = 0f)
+internal data class MapCover(
+    val top: Float,
+    val bottom: Float,
+    val right: Float = 0f,
+    val left: Float = 0f,
+    val held: Float = 0f,
+    val fade: Float = 0f
+)
 
 @Composable
 internal fun RouteMap(
@@ -744,7 +752,7 @@ private fun nextStopFrame(
     }
     return NameFrame(
         points + listOfNotNull(next?.at),
-        listOfNotNull(next?.let(named)),
+        listOfNotNull(next?.let(named)?.copy(from = vehicle?.at)),
         FrameCourse(walks.map { it.points }, rides.map { it.points } + listOfNotNull(vehicle?.ahead)),
         bearing = vehicle?.heading ?: heading ?: 0.0,
         pointEdge = RIDE_EDGE_DP * density,
@@ -762,7 +770,7 @@ private fun followFrame(map: MapLibreMap, frame: NameFrame, size: Size, cover: M
     val right = cover?.right ?: 0f
     val bottom = cover?.bottom ?: 0f
     val free = Size(size.width - left - right, size.height - top - bottom)
-    val fit = frameName(frame, free, density, FRAME_MAX_ZOOM) ?: return false
+    val fit = frameName(frame.onFree(free, density), free, density, FRAME_MAX_ZOOM) ?: return false
     val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).tilt(0.0).bearing(frame.bearing)
         .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
     map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), RIDE_MOVE_MS)
@@ -922,7 +930,8 @@ private fun keepVisibleBetweenOverlays(
     // The bounds hold the points' centres; the symbols and a small gap must fit as well: the own position as the start is the widest,
     // with its halo of 20 dp.
     val symbol = FRAME_SYMBOL_DP * density
-    val top = maxOf(minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol, height * FRAME_TOP_MAX_SHARE), cover?.held ?: 0f)
+    val startOnTop = points.isNotEmpty() && points.first().latitude >= points.maxOf { it.latitude }
+    val top = frameTop(cover, symbol, height, density, startOnTop)
     val bottom = minOf((cover?.bottom ?: (UNMEASURED_BOTTOM_DP * density)) + symbol, height * FRAME_BOTTOM_MAX_SHARE)
     val right = side + (cover?.right ?: 0f)
     // A card beside the route brings its own gap.
@@ -943,6 +952,16 @@ private fun keepVisibleBetweenOverlays(
     val limit = maxOf(zoom, FRAME_MAX_ZOOM)
     val update = CameraUpdateFactory.newCameraPosition(if (fit.zoom > limit) CameraPosition.Builder(fit).zoom(limit).build() else fit)
     map.animateCamera(update, CAMERA_MOVE_MS)
+}
+
+/**
+ * The room framing keeps at the top of a map [height] pixels high: [cover]'s top or a guess before it is measured, with the
+ * [symbol]'s room and, where the start is the northernmost point ([startOnTop]), the cover's fade, so the start's name stays
+ * clear of it; never more than a share of the map, never less than the cover holds.
+ */
+internal fun frameTop(cover: MapCover?, symbol: Float, height: Float, density: Float, startOnTop: Boolean): Float {
+    val fade = if (startOnTop) cover?.fade ?: 0f else 0f
+    return maxOf(minOf((cover?.top ?: (UNMEASURED_TOP_DP * density)) + symbol + fade, height * FRAME_TOP_MAX_SHARE), cover?.held ?: 0f)
 }
 
 /**

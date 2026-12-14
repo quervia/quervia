@@ -12,11 +12,11 @@ import de.quervia.app.transit.LineState
 
 /**
  * The pills the map shows as it stands, with [screen] placing a point on it: a pill only on its own leg, where that leg is at
- * least [PillRoom.least] long on the screen; the band in the list carries the line otherwise. A cancelled ride's pill stands where
- * its thin stroke shows by itself, [PillRoom.clear] from every ride of the [legs] still to be taken or offered, the nearer the
- * better to where it was meant to stand; where such a ride covers all of it, it has no pill. A pill, apart from one hanging at a
- * stop, stands whole inside [PillRoom.within] with [PillRoom.half] of room around it: one that would stand cut under the status
- * bar or at the map's edge is left out, and a cancelled ride's moves to a spot that is whole.
+ * least [PillRoom.least] long on the screen or the longest of the legs; the band in the list carries the line otherwise. A
+ * cancelled ride's pill stands where its thin stroke shows by itself, [PillRoom.clear] from every ride of the [legs] still to be
+ * taken or offered, the nearer the better to where it was meant to stand; where such a ride covers all of it, it has no pill. A
+ * pill, apart from one hanging at a stop, stands whole inside [PillRoom.within] with [PillRoom.half] of room around it: one that
+ * would stand cut under the status bar or at the map's edge is left out, and a cancelled ride's moves to a spot that is whole.
  */
 internal fun pillsOnScreen(pills: List<RoutePill>, legs: List<MapLeg>, screen: (MapPoint) -> Offset, room: PillRoom): List<RoutePill> {
     val (least, clear) = room
@@ -29,11 +29,12 @@ internal fun pillsOnScreen(pills: List<RoutePill>, legs: List<MapLeg>, screen: (
             ).zipWithNext(::Segment)
         }
     }
-    return pills.mapNotNull { pill ->
-        val own = pill.leg.map(screen)
-        val length = own.zipWithNext { a, b -> (b - a).getDistance() }.sum()
+    val lengths = pills.map { pill -> pill.leg.map(screen).zipWithNext { a, b -> (b - a).getDistance() }.sum() }
+    val longest = lengths.indices.maxByOrNull { lengths[it] }?.takeIf { lengths[it] > 0f }
+    return pills.mapIndexedNotNull { i, pill ->
+        val length = lengths[i]
         when {
-            own.size < 2 || length < least -> null
+            length < least && i != longest -> null
             pill.atStop -> pill
             pill.state != LineState.CANCELLED -> pill.takeIf { whole(screen(it.at)) }
             else -> {

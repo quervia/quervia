@@ -31,9 +31,9 @@ class MapFrameTest {
 
     @Test fun besideTheColumnTheStatusBarWithAirAndTheNavigationButtonsCount() {
         val beside = BesideColumn(statusBar = 250f, end = 120f, air = 40f)
-        assertEquals(MapCover(90f, 150f, right = 120f), measured().cover(beside, listShown = true, chipsShown = true))
+        assertEquals(MapCover(90f, 150f, right = 120f, fade = 40f), measured().cover(beside, listShown = true, chipsShown = true))
         val below = BesideColumn(statusBar = 100f, end = 0f, air = 40f)
-        assertEquals(MapCover(40f, 150f), measured().cover(below, listShown = false, chipsShown = false))
+        assertEquals(MapCover(40f, 150f, fade = 40f), measured().cover(below, listShown = false, chipsShown = false))
     }
 
     @Test fun thePlaceIsFramedOnceTheMapHasMadeRoomForItsSheet() {

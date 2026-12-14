@@ -86,8 +86,8 @@ internal data class InsetPlace(val side: InsetSide, val cover: MapCover, val sca
 /**
  * Where the inset stands in the free [map] under [cover], for a route spanning [spans] (east-west and north-south, in metres):
  * on its left or its top, whichever leaves the route the larger scale. The padding on that side is the card with its margin
- * and its gap. Null where neither side holds the card and still leaves the route its strip beside it, at least as wide and as
- * high as the route's end [names] need.
+ * and its gap. Null where neither side holds the card and still leaves the route its strip beside it, as wide and as high as the
+ * route's end [names] need and, beside a card on the left, at least half the free map's width.
  */
 internal fun insetPlace(map: Size, cover: MapCover, spans: Size, spot: InsetSpot, names: Size = Size.Zero): InsetPlace? {
     val width = map.width - cover.left - cover.right
@@ -96,7 +96,7 @@ internal fun insetPlace(map: Size, cover: MapCover, spans: Size, spot: InsetSpot
     val top = spot.margin + spot.card.height + spot.gap
     fun scale(w: Float, h: Float) = minOf(w / spans.width, h / spans.height)
     val places = buildList {
-        if (height >= spot.card.height + 2 * spot.margin && width - left >= maxOf(spot.beside, names.width)) {
+        if (height >= spot.card.height + 2 * spot.margin && width - left >= maxOf(spot.beside, names.width, width / 2)) {
             add(InsetPlace(InsetSide.LEFT, cover.copy(left = cover.left + left)) to scale(width - left, height))
         }
         if (width >= spot.card.width + 2 * spot.margin && height - top >= maxOf(spot.beside, names.height)) {
@@ -109,16 +109,21 @@ internal fun insetPlace(map: Size, cover: MapCover, spans: Size, spot: InsetSpot
 
 /**
  * [insetPlace] for the route through [points], in dp of the screen's density, whose end [names] need that room beside the card:
- * where the card at full size leaves them none, a smaller card, before a name would be cut.
+ * where the card at full size leaves them none, a smaller card, before a name would be cut. Upright the card takes at most
+ * [UPRIGHT_SHARE] of the free map's width, however large the font.
  */
 internal fun Density.routeInsetPlace(map: Size, cover: MapCover, points: List<MapPoint>, names: Size = Size.Zero): InsetPlace? {
     if (points.isEmpty()) return null
+    val free = Size(map.width - cover.left - cover.right, map.height - cover.top - cover.bottom)
+    val most = if (free.height > free.width) UPRIGHT_SHARE * free.width / INSET_WIDTH.dp.toPx() else 1f
     val across = cos(Math.toRadians((points.minOf { it.latitude } + points.maxOf { it.latitude }) / 2))
     val spans = Size(
         ((points.maxOf { it.longitude } - points.minOf { it.longitude }) * across * METERS_PER_DEGREE).toFloat(),
         ((points.maxOf { it.latitude } - points.minOf { it.latitude }) * METERS_PER_DEGREE).toFloat()
     )
-    return INSET_SCALES.firstNotNullOfOrNull { scale -> insetPlace(map, cover, spans, insetSpot(scale), names)?.copy(scale = scale) }
+    return INSET_SCALES.map { minOf(it, most) }.distinct().firstNotNullOfOrNull { scale ->
+        insetPlace(map, cover, spans, insetSpot(scale), names)?.copy(scale = scale)
+    }
 }
 
 private fun Density.insetSpot(scale: Float = 1f) = InsetSpot(
@@ -284,6 +289,8 @@ private const val INSET_MARGIN = 12
 
 // The card's sizes tried in turn; smaller than this its map would be too small to read.
 private val INSET_SCALES = listOf(1f, .85f, .7f)
+
+private const val UPRIGHT_SHARE = .4f
 
 // Around the title „In Köln“ in the card's corner: its margin from the card's edge and its own padding above and below.
 private const val TITLE_MARGIN = 6

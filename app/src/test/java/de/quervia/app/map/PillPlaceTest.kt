@@ -78,4 +78,11 @@ class PillPlaceTest {
         val shown = pillsOnScreen(listOf(cancelled), emptyList(), ::screen, PillRoom(24f, 16f, free, half)).single()
         assertTrue(screen(shown.at).y >= free.top + half.height)
     }
+
+    @Test fun whereEveryLegIsShortTheLongestKeepsItsPill() {
+        val shorter = track(6.000, 6.010) // 10 px
+        val longer = track(6.010, 6.030) // 20 px
+        val shown = pillsOnScreen(listOf(pill(shorter), pill(longer)), emptyList(), ::screen, PillRoom(24f, 16f))
+        assertEquals(listOf(pill(longer)), shown)
+    }
 }

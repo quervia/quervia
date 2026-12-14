@@ -18,7 +18,7 @@ import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import kotlin.math.roundToInt
 
-/** A break: the warning sign ([sign]), the only one in the app, the ride's pill as cancelled or lost, and the two words. */
+/** A break: the warning sign ([sign]), the ride's pill as cancelled or lost, and the two words. */
 @Composable
 internal fun BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, sign: Boolean) {
     if (sign) Icon(Glyphs.Alert, contentDescription = WARNING, tint = Quervia.colors.alarmOnBanner, modifier = Modifier.size(32.dp))

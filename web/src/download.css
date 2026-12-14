@@ -94,6 +94,37 @@ a.primary {
 a.primary:hover {
   opacity: 0.88;
 }
+a.secondary {
+  display: inline-block;
+  max-width: 100%;
+  margin: 4px 0 8px;
+  padding: 10px 18px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* The tester page's numbered steps: each with its own link, close to the words that explain it. */
+.steps {
+  padding-left: 1.5rem;
+  margin-top: 12px;
+}
+.steps > li + li {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.steps > li::marker {
+  font-weight: 600;
+}
+.steps h3 {
+  margin-top: 0;
+}
+.steps a.primary {
+  margin-bottom: 0;
+}
 
 details {
   margin-top: 12px;

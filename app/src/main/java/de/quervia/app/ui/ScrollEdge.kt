@@ -5,8 +5,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
 /**
@@ -39,6 +42,21 @@ internal fun Modifier.moreBothWays(scroll: ScrollState, color: Color) = drawWith
         )
     }
 }.moreBelow(scroll, color)
+
+/**
+ * The same fade for a row over a background that is not one colour, such as the map: the end of the row is made transparent while
+ * more lies after it. Goes before the scroll modifier.
+ */
+internal fun Modifier.fadeAfter(scroll: ScrollState) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
+    drawContent()
+    if (scroll.canScrollForward) {
+        val fade = MORE_BELOW.toPx()
+        drawRect(
+            Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = size.width - fade, endX = size.width),
+            blendMode = BlendMode.DstOut
+        )
+    }
+}
 
 /**
  * The same at the end of a row that scrolls sideways: a fade of 16 dp to [color] while more lies after it, so a field or pill cut

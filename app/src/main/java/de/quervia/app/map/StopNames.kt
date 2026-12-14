@@ -345,6 +345,7 @@ internal fun firstSide(key: String): LabelSide? = LabelSide.entries.firstOrNull 
 
 /** Sets the stop names of [route], each with the sides in [sides] by the names' order; a name with none is left out. */
 internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide>>) {
+    val ends = route.endLabels
     style.getSourceAs<GeoJsonSource>(ROUTE_LABELS)?.setGeoJson(
         FeatureCollection.fromFeatures(
             route.labels.mapIndexedNotNull { i, label ->
@@ -352,7 +353,7 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
                 Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
                     it.addStringProperty("text", listOfNotNull(label.text, label.action).joinToString("\n"))
                     it.addBooleanProperty("next", label.next)
-                    it.addBooleanProperty(END, i == 0 || i == route.labels.lastIndex)
+                    it.addBooleanProperty(END, label in ends)
                     it.addNumberProperty(ORDER, i)
                     it.addStringProperty(SIDES, shown.key())
                     it.addStringProperty(FIRST_SIDE, shown.first().letter.toString())

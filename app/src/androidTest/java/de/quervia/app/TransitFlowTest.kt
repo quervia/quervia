@@ -822,8 +822,8 @@ class TransitFlowTest {
                 val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInRoot.translate(-map.topLeft)
                 scenario.onActivity {
                     val names = routeNamesOn(shown, context)
-                    // What MapLibre drew: a name it set may still give way to another symbol where their boxes meet. Asked
-                    // over the whole map, since it does not report such a name at the box it was drawn in.
+                    // What MapLibre drew: a name it set may still give way to another symbol. Asked over the whole map,
+                    // as routeNamesOn says.
                     val drawn = shown.queryRenderedFeatures(
                         RectF(0f, 0f, map.width, map.height),
                         de.quervia.app.map.END_STOP_LABELS

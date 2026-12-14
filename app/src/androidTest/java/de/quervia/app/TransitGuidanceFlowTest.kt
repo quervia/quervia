@@ -2504,8 +2504,8 @@ internal class MapName(val text: String, val next: Boolean, val box: Rect)
 
 /**
  * The route's stop names as the map sets them, each on the side it was given first. MapLibre reports names placed with variable
- * anchor offsets to queryRenderedFeatures, but not at the box they were drawn in, so each box is worked out from that side and the name's size, as the map
- * measures it. Call on the main thread.
+ * anchor offsets to queryRenderedFeatures, but not at the box they were drawn in: only a query over the whole map finds them.
+ * So each box is worked out from that side and the name's size, as the map measures it. Call on the main thread.
  */
 internal fun routeNamesOn(map: MapLibreMap, context: Context): List<MapName> {
     val metrics = context.resources.displayMetrics

@@ -1121,8 +1121,6 @@ internal enum class PointKind(val key: String) { START("start"), DESTINATION("de
 /** The place symbol layers of [WORLD_LAYERS], stops first, as they lie above the other places. */
 private val PLACE_LAYERS = arrayOf("stops-near", "stops", "stops-dot", "poi-major", "poi", "poi-shop", "poi-other")
 
-internal const val ENDPOINTS_ROOM = "endpoints-room"
-internal const val RIDER_ROOM = "rider-room"
 private const val RIDE_STOPS = "ride-stops"
 
 private const val TRANSFERS = "transfers"

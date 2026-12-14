@@ -59,6 +59,8 @@ internal const val BOARDING_PILL = "boarding-pill"
 internal const val BOARDING = "boarding"
 internal const val NEXT_STOP_LABEL = "next-stop-label"
 internal const val END_STOP_LABELS = "end-stop-labels"
+internal const val ENDPOINTS_ROOM = "endpoints-room"
+internal const val RIDER_ROOM = "rider-room"
 
 /** Whether a stop's name is that of where the route's rides begin or end. */
 internal const val END = "end"

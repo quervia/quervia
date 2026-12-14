@@ -85,7 +85,12 @@ android {
     // app/lint.xml switches off, with the reason, what the app does on purpose.
     lint { warningsAsErrors = true }
     // Robolectric reads the app's resources for the car screen's icons.
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // One process per device test: a test hung in the emulator's graphics driver can then be ended from outside
+        // (.claude/hang-guard.sh) without taking the rest of the run with it.
+        execution = "ANDROIDX_TEST_ORCHESTRATOR"
+    }
 }
 dependencies {
     // Compose 1.12 on (BOM 2026.08.00) and Lifecycle 2.11 need Android Gradle plugin 9.1 and compileSdk 37.
@@ -118,6 +123,7 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestUtil("androidx.test:orchestrator:1.6.1")
     // Compose pulls in Espresso 3.5, which fails on Android 17 (InputManager.getInstance no longer exists).
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
     // Same version MapLibre ships at runtime; the network test records every map request through it.

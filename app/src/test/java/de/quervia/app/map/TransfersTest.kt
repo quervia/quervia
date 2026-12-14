@@ -54,6 +54,18 @@ class TransfersTest {
         assertTrue(drawnAsCapsule(same, 20.0))
     }
 
+    @Test fun aTransferTooShortForTheTilesIsARingOfTheCapsulesSize() {
+        // About 180 m between Köln Hbf and the tram stop below it: at zoom 6.5 the tiles of zoom 6 drop a line of 0.3 dp.
+        val hbf = MapStop(MapPoint(50.9430, 6.9590), train, transfer = MapStop(MapPoint(50.9415, 6.9580), tram))
+        assertTrue(drawnAsCapsule(hbf, 6.5))
+        assertTrue(capsuleAsRing(hbf, 6.5))
+        assertEquals(listOf(hbf), capsuleStops(listOf(hbf), 6.5))
+        // From zoom 9 it is a few dp long and keeps its line.
+        assertFalse(capsuleAsRing(hbf, 9.0))
+        assertFalse(capsuleAsRing(walk, 9.5))
+        assertFalse(capsuleAsRing(MapStop(tramStop, tram), 6.0))
+    }
+
     @Test fun aStopOfARideIsAlwaysADot() {
         val board = MapStop(tramStop, tram)
         assertFalse(drawnAsCapsule(board, 16.0))

@@ -31,18 +31,20 @@ Deploys the committed `HEAD`, so commit first.
    ssh root@api.quervia.de 'set -e; T=$(mktemp -d); trap "rm -rf $T" EXIT; tar -xf - -C "$T"; rsync -c -rlpt --inplace -i --delete --exclude data/ --exclude .env --exclude proxy.env --exclude "proxy.env.bak*" --exclude __pycache__ "$T/backend/" /opt/open-maps/backend/ > "$T/log"; grep -v "^\." "$T/log" || true; echo deploy-ok' < <scratchpad>/backend.tar
    ```
 
-   It lists changed or deleted files, then `deploy-ok`; without `deploy-ok` the deploy failed. `--inplace` keeps the inode of `Caddyfile`: the proxy mounts that single file, and a replaced file would leave it running the deleted old one.
-3. If the list names `Caddyfile`, the proxy still has to read it (`caddy reload` does not work, see `docs/hosting.md`): validate, then restart.
+   It lists changed or deleted files, then `deploy-ok`; without `deploy-ok` the deploy failed. `--inplace` keeps the inode of `Caddyfile`: the proxy mounts that single file, and a replaced file would leave it on the deleted old one. It is not atomic: after a failed or interrupted deploy, run step 2 again (`-c` makes that safe).
+3. Check on every deploy that the proxy mounts the live `Caddyfile` (silent if equal; `differ` means it holds a replaced, stale file):
+
+   ```sh
+   ssh root@api.quervia.de 'cd /opt/open-maps/backend && docker compose -f compose.proxy.yaml --env-file proxy.env exec -T proxy cat /etc/caddy/Caddyfile | cmp - Caddyfile && echo caddyfile-current'
+   ```
+
+   If the list in step 2 names `Caddyfile`, or the check says `differ`, the proxy has to read the file anew (`caddy reload` does not work, see `docs/hosting.md`): validate, then restart.
 
    ```sh
    ssh root@api.quervia.de 'cd /opt/open-maps/backend && docker compose -f compose.proxy.yaml --env-file proxy.env exec -T proxy caddy validate --config /etc/caddy/Caddyfile && docker compose -f compose.proxy.yaml --env-file proxy.env restart proxy'
    ```
 
-   Check that the proxy sees the deployed file (silent if equal; `differ` means it runs a stale one):
-
-   ```sh
-   ssh root@api.quervia.de 'cd /opt/open-maps/backend && docker compose -f compose.proxy.yaml --env-file proxy.env exec -T proxy cat /etc/caddy/Caddyfile | cmp - Caddyfile && echo caddyfile-current'
-   ```
+   After a restart that follows `differ`, run the check again: it still says `differ` while the container keeps the old inode, then `up -d --force-recreate proxy` is needed (it recreates only the proxy).
 4. Restart only the other affected services, e.g. `ssh root@api.quervia.de 'cd /opt/open-maps/backend && docker compose -f compose.yaml -p open-maps-app up -d --build gateway'`.
 
 If a call in this form is still blocked, report the exact command and the classifier's reason instead of rephrasing it until it passes.

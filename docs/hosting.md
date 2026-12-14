@@ -27,6 +27,7 @@ From the project root on your own machine; `HOST` is the server's hostname. Firs
 ```sh
 ssh-copy-id root@HOST
 scp backend/server_setup.sh root@HOST:/root/ && ssh root@HOST sh /root/server_setup.sh
+# --inplace keeps the Caddyfile inode: the proxy mounts that single file
 rsync -a --inplace --delete --exclude data/ --exclude .env --exclude proxy.env --exclude 'proxy.env.bak*' --exclude __pycache__ backend/ root@HOST:/opt/open-maps/backend/
 ```
 

@@ -150,13 +150,52 @@ a.secondary:hover,
 
 /* --- Sections -------------------------------------------------------------------------------------------------------- */
 
-main > section {
+main > section,
+.hero {
   max-width: 72rem;
   margin: 0 auto;
   padding: 48px 16px;
 }
-main > section + section {
+main > section {
   border-top: 1px solid var(--line);
+}
+
+/* The map of Köln behind the hero (rendered from /karte, light and dark), fading out towards the text and the page below,
+   so it gives the first screen a place without competing with the words. */
+.hero-band {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.hero-band::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("./landing/karte-hell.webp") center / cover no-repeat;
+  opacity: 0.75;
+  mask-image: linear-gradient(to right, transparent 15%, #000 75%), linear-gradient(to bottom, #000 60%, transparent);
+  mask-composite: intersect;
+}
+@media (prefers-color-scheme: dark) {
+  .hero-band::before {
+    background-image: url("./landing/karte-dunkel.webp");
+  }
+}
+/* On a phone the text stands on its own and the map shows from behind the photo below it. */
+@media (max-width: 47.99rem) {
+  .hero-band::before {
+    mask-image: linear-gradient(to bottom, transparent 30%, #000 60%, transparent);
+    mask-composite: add;
+  }
+}
+.map-credit {
+  position: absolute;
+  right: 16px;
+  bottom: 4px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
 }
 .lead {
   font-size: clamp(1.125rem, 1rem + 0.5vw, 1.25rem);
@@ -178,6 +217,7 @@ main > section + section {
 }
 .hero {
   padding-top: 40px;
+  padding-bottom: 56px;
 }
 @media (min-width: 48rem) {
   .hero,
@@ -300,4 +340,85 @@ figcaption {
 .foot a {
   display: inline-block;
   padding: 6px 0;
+}
+
+/* --- The switch on the photo ------------------------------------------------------------------------------------------ */
+
+.screens {
+  position: relative;
+}
+/* The three photos lie on top of each other; the chosen one fades in. */
+.screens .screen {
+  display: block;
+  transition: opacity 0.45s ease;
+}
+.screens .screen:not(.current) {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+/* Invisible buttons right over the app's own three fields at the bottom of the photo (measured on the 1080 × 2400
+   screenshots: from 90.75 % of the height, 5.3 % high; fields from 2.4 %, 34.6 % and 66.9 % of the width, 30.6 % wide). */
+.phone-switch {
+  position: absolute;
+  inset: 90.75% 0 auto;
+  height: 5.3%;
+}
+.phone-switch button {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  width: 30.6%;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+.phone-switch button[data-mode="transit"] {
+  left: 2.4%;
+}
+.phone-switch button[data-mode="bicycle"] {
+  left: 34.6%;
+}
+.phone-switch button[data-mode="car"] {
+  left: 66.9%;
+}
+.phone-switch button:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.phone-switch button:focus-visible {
+  outline-offset: 1px;
+}
+
+/* --- Parts fading in on scrolling (landing.ts; nothing moves with reduced motion or without the script) ------------ */
+
+.reveal-ready .reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.7s ease,
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reveal-ready .shot.reveal {
+  transform: translateY(40px) scale(0.97);
+  transition-delay: 0.12s;
+}
+.reveal-ready .reveal.shown {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .screens .screen {
+    transition: none;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

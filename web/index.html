@@ -22,6 +22,7 @@
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/src/landing.css" />
+    <script type="module" src="/src/landing.ts"></script>
     <!-- Structured data for search engines. Never run as a script, so the Content-Security-Policy does not concern it. -->
     <script type="application/ld+json">
       {
@@ -72,30 +73,53 @@
     </header>
 
     <main>
-      <section class="hero" aria-labelledby="title">
-        <div class="hero-text">
-          <h1 id="title">Mit Rad, Bus und Bahn durch ganz Deutschland</h1>
-          <p class="lead">
-            Quervia plant deine Wege mit dem Fahrrad, mit Bus und Bahn und mit dem Auto und begleitet dich unterwegs. Ohne
-            Werbung, ohne Konto, ohne Tracking, und der Quellcode ist offen.
-          </p>
-          <p class="actions">
-            <a class="primary" href="/karte">Karte öffnen</a>
-            <a class="secondary" href="/testen">Android-App testen</a>
-          </p>
-          <p class="note">Die Karte läuft hier im Browser, ohne Anmeldung. Die Android-App ist gerade im geschlossenen Test.</p>
-        </div>
-        <figure class="shot phone hero-shot">
-          <picture>
-            <source srcset="/src/landing/rad-dunkel.webp" media="(prefers-color-scheme: dark)" />
-            <img src="/src/landing/rad-hell.webp" width="540" height="1200"
-                 alt="Die App zeigt eine Fahrradroute von Köln nach Bonn auf der Karte, darunter 1 Std. 45 Min., Strecke, Ankunft und den Knopf „Begleiten“; unten die Dauer mit Bahn, Rad und Auto." />
-          </picture>
-        </figure>
-      </section>
+      <!-- The hero stands on a band with the map of Köln fading in behind it (landing.css). -->
+      <div class="hero-band">
+        <section class="hero" aria-labelledby="title">
+          <div class="hero-text">
+            <h1 id="title">Mit Rad, Bus und Bahn durch ganz Deutschland</h1>
+            <p class="lead">
+              Quervia plant deine Wege mit dem Fahrrad, mit Bus und Bahn und mit dem Auto und begleitet dich unterwegs. Ohne
+              Werbung, ohne Konto, ohne Tracking, und der Quellcode ist offen.
+            </p>
+            <p class="actions">
+              <a class="primary" href="/karte">Karte öffnen</a>
+              <a class="secondary" href="/testen">Android-App testen</a>
+            </p>
+            <p class="note">Die Karte läuft hier im Browser, ohne Anmeldung. Die Android-App ist gerade im geschlossenen Test.</p>
+          </div>
+          <!-- The app's own switch on the photo picks the photo (landing.ts); without the script the bicycle stays. -->
+          <figure class="shot phone hero-shot">
+            <div class="screens">
+              <picture class="screen current" data-mode="bicycle">
+                <source srcset="/src/landing/rad-dunkel.webp" media="(prefers-color-scheme: dark)" />
+                <img src="/src/landing/rad-hell.webp" width="540" height="1200"
+                     alt="Mit dem Rad: eine Route von Köln nach Bonn auf der Karte, darunter 1 Std. 45 Min., Strecke, Ankunft und der Knopf „Begleiten“." />
+              </picture>
+              <picture class="screen" data-mode="transit" hidden>
+                <source srcset="/src/landing/bahn-dunkel.webp" media="(prefers-color-scheme: dark)" />
+                <img src="/src/landing/bahn-hell.webp" width="540" height="1200"
+                     alt="Mit Bus und Bahn: Verbindungen von Köln nach Bonn mit Abfahrt, Ankunft, Dauer und den Linien als farbige Bänder." />
+              </picture>
+              <picture class="screen" data-mode="car" hidden>
+                <source srcset="/src/landing/auto-handy-dunkel.webp" media="(prefers-color-scheme: dark)" />
+                <img src="/src/landing/auto-handy-hell.webp" width="540" height="1200"
+                     alt="Mit dem Auto: eine Route von Köln nach Bonn auf der Karte, darunter 25 Min., Strecke, Ankunft und der Knopf „Begleiten“." />
+              </picture>
+              <div class="phone-switch" role="tablist" aria-label="Verkehrsmittel im Bild" hidden>
+                <button type="button" role="tab" data-mode="transit" aria-selected="false" tabindex="-1"><span class="visually-hidden">Bahn</span></button>
+                <button type="button" role="tab" data-mode="bicycle" aria-selected="true"><span class="visually-hidden">Rad</span></button>
+                <button type="button" role="tab" data-mode="car" aria-selected="false" tabindex="-1"><span class="visually-hidden">Auto</span></button>
+              </div>
+            </div>
+            <figcaption class="switch-hint" hidden>Tippe unten im Bild auf Bahn, Rad oder Auto.</figcaption>
+          </figure>
+        </section>
+        <p class="map-credit">Karte im Hintergrund: © OpenStreetMap-Mitwirkende, © OpenMapTiles</p>
+      </div>
 
       <section id="bahn" class="feature flip" aria-labelledby="bahn-title">
-        <div class="feature-text">
+        <div class="feature-text reveal">
           <h2 id="bahn-title">Bus und Bahn, überall in Deutschland</h2>
           <p>
             Verbindungen für den ganzen Nah- und Fernverkehr, mit Verspätungen und Ausfällen in Echtzeit, wo die
@@ -107,7 +131,7 @@
             <li>Vorschläge mit dem eigenen Rad und mit Leihrädern (nextbike, Call a Bike)</li>
           </ul>
         </div>
-        <figure class="shot phone">
+        <figure class="shot phone reveal">
           <picture>
             <source srcset="/src/landing/bahn-dunkel.webp" media="(prefers-color-scheme: dark)" />
             <img src="/src/landing/bahn-hell.webp" width="540" height="1200" loading="lazy"
@@ -117,7 +141,7 @@
       </section>
 
       <section class="feature" aria-labelledby="begleitung-title">
-        <div class="feature-text">
+        <div class="feature-text reveal">
           <h2 id="begleitung-title">Begleitung unterwegs</h2>
           <p>
             Quervia fährt mit: „Noch 2 Halte“, „Gleich aussteigen“ und wie viel Zeit zum Umsteigen bleibt. Wird ein
@@ -128,7 +152,7 @@
             <li>Hinweise auch auf dem Sperrbildschirm</li>
           </ul>
         </div>
-        <figure class="shot phone">
+        <figure class="shot phone reveal">
           <picture>
             <source srcset="/src/landing/aussteigen-dunkel.webp" media="(prefers-color-scheme: dark)" />
             <img src="/src/landing/aussteigen-hell.webp" width="540" height="1200" loading="lazy"
@@ -138,7 +162,7 @@
       </section>
 
       <section class="feature feature-wide flip" aria-labelledby="rad-title">
-        <div class="feature-text">
+        <div class="feature-text reveal">
           <h2 id="rad-title">Mit dem Rad und mit dem Auto</h2>
           <p>
             Routen in ganz Deutschland, mit dem Rad auch über Radwege und ruhige Nebenstraßen. Die Navigation sagt jede
@@ -146,7 +170,7 @@
             läuft sie auch in Android Auto.
           </p>
         </div>
-        <figure class="shot screen">
+        <figure class="shot screen reveal">
           <picture>
             <source srcset="/src/landing/auto-dunkel.webp" media="(prefers-color-scheme: dark)" />
             <img src="/src/landing/auto-hell.webp" width="800" height="400" loading="lazy"
@@ -157,7 +181,7 @@
       </section>
 
       <section class="feature" aria-labelledby="orte-title">
-        <div class="feature-text">
+        <div class="feature-text reveal">
           <h2 id="orte-title">Orte und Haltestellen</h2>
           <p>
             Suche nach Adressen, Haltestellen und Orten in ganz Deutschland. Zu Orten zeigt Quervia aus OpenStreetMap
@@ -168,7 +192,7 @@
             <li>Favoriten und letzte Ziele bleiben auf deinem Gerät</li>
           </ul>
         </div>
-        <figure class="shot phone">
+        <figure class="shot phone reveal">
           <picture>
             <source srcset="/src/landing/ort-dunkel.webp" media="(prefers-color-scheme: dark)" />
             <img src="/src/landing/ort-hell.webp" width="540" height="1200" loading="lazy"
@@ -177,7 +201,7 @@
         </figure>
       </section>
 
-      <section class="browser" aria-labelledby="browser-title">
+      <section class="browser reveal" aria-labelledby="browser-title">
         <h2 id="browser-title">Im Browser planen, mit dem Handy fahren</h2>
         <p>
           Auf quervia.de planst du am Computer in Ruhe, mit derselben Karte, Suche und Planung wie in der App. Die fertige
@@ -188,7 +212,7 @@
 
       <section id="offen" class="facts" aria-labelledby="offen-title">
         <h2 id="offen-title">Offen und ohne Tracking</h2>
-        <dl>
+        <dl class="reveal">
           <div>
             <dt>Nichts gespeichert</dt>
             <dd>

@@ -16,9 +16,13 @@ function shots(page: Page) {
 }
 
 async function loadAll(page: Page) {
-  // Photos below the first screen load lazily; scrolling to each one loads it, as a reader would.
-  for (const image of await page.locator("main img").all()) await image.scrollIntoViewIfNeeded();
+  // Photos below the first screen load lazily and parts fade in on scrolling; scrolling to each one, as a reader would.
+  for (const part of await page.locator("main img, .reveal").all()) await part.scrollIntoViewIfNeeded();
   await expect.poll(async () => (await shots(page)).every((shot) => shot.loaded)).toBe(true);
+  // A part fading in is checked once it stands there whole, as a reader sees it.
+  await expect
+    .poll(() => page.locator(".reveal").evaluateAll((parts) => parts.every((part) => getComputedStyle(part).opacity === "1")))
+    .toBe(true);
 }
 
 test("says what Quervia is and leads to the map, which keeps working at its own address", async ({ page }) => {
@@ -54,6 +58,58 @@ test("says what Quervia is and leads to the map, which keeps working at its own 
   await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
   await page.getByRole("link", { name: "Über Quervia" }).click();
   await expect(page).toHaveURL(/\/$/);
+});
+
+test("the app's own switch on the photo shows bicycle, transit or car", async ({ page }) => {
+  await page.goto("/");
+  const phone = page.locator(".hero-shot");
+  const tabs = phone.getByRole("tablist", { name: "Verkehrsmittel im Bild" });
+  // One photo at a time is there for a screen reader: the one the switch shows.
+  const shown = phone.locator('.screen:not([aria-hidden="true"]) img');
+  await expect(tabs.getByRole("tab", { name: "Rad" })).toHaveAttribute("aria-selected", "true");
+  await expect(shown).toHaveAttribute("alt", /^Mit dem Rad/);
+  await tabs.getByRole("tab", { name: "Auto" }).click();
+  await expect(shown).toHaveAttribute("alt", /^Mit dem Auto/);
+  await expect(tabs.getByRole("tab", { name: "Auto" })).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab", { name: "Rad" })).toHaveAttribute("aria-selected", "false");
+  // The keyboard moves along the switch like any tab list.
+  await page.keyboard.press("ArrowLeft");
+  await expect(shown).toHaveAttribute("alt", /^Mit dem Rad/);
+  await expect(tabs.getByRole("tab", { name: "Rad" })).toBeFocused();
+  // Each tab lies on the field of its own name in the photo: the photo of that mode shows that field selected.
+  for (const [name, mode] of [
+    ["Bahn", "transit"],
+    ["Rad", "bicycle"],
+    ["Auto", "car"],
+  ] as const) {
+    const box = await tabs.getByRole("tab", { name }).boundingBox();
+    const image = await phone.locator(`.screen[data-mode="${mode}"] img`).boundingBox();
+    expect(box && image, name).toBeTruthy();
+    if (!box || !image) continue;
+    expect(box.y + box.height, name).toBeLessThanOrEqual(image.y + image.height);
+    expect(box.y, name).toBeGreaterThan(image.y + image.height * 0.85);
+  }
+});
+
+test.describe("with reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("everything stands still and is there at once", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("html")).not.toHaveClass(/reveal-ready/);
+    await page.locator("footer").scrollIntoViewIfNeeded();
+    for (const part of await page.locator(".reveal").all()) await expect(part).toHaveCSS("opacity", "1");
+  });
+});
+
+test("parts below the first screen fade in once they scroll into view", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveClass(/reveal-ready/);
+  const later = page.locator(".facts .reveal");
+  await expect(later).not.toHaveClass(/shown/);
+  await later.scrollIntoViewIfNeeded();
+  await expect(later).toHaveClass(/shown/);
+  await expect(later).toHaveCSS("opacity", "1");
 });
 
 test("tells search engines what the page is about", async ({ page }) => {

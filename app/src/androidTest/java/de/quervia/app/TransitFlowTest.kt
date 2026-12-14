@@ -822,7 +822,8 @@ class TransitFlowTest {
                 val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInRoot.translate(-map.topLeft)
                 scenario.onActivity {
                     val names = routeNamesOn(shown, context)
-                    // What MapLibre drew: a name it set may still give way to another symbol where their boxes meet.
+                    // What MapLibre drew: a name it set may still give way to another symbol where their boxes meet. Asked
+                    // over the whole map, since it does not report such a name at the box it was drawn in.
                     val drawn = shown.queryRenderedFeatures(
                         RectF(0f, 0f, map.width, map.height),
                         de.quervia.app.map.END_STOP_LABELS
@@ -948,8 +949,8 @@ class TransitFlowTest {
 
     /**
      * The route's stop names stand whole on the map, none under the inset's card or across its hairline: beside them, or left
-     * out. MapLibre does not report names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is
-     * worked out from the side it was given first and its size, as the map measures it.
+     * out. MapLibre reports names placed with variable anchor offsets to queryRenderedFeatures, but not at the box they were
+     * drawn in, so each name's box is worked out from the side it was given first and its size, as the map measures it.
      */
     private fun assertRouteNamesWhole(
         scenario: ActivityScenario<MainActivity>,

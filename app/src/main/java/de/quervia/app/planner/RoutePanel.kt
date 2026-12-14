@@ -271,7 +271,7 @@ internal fun EndpointFields(
 
 /**
  * Bicycle or car: the duration large with distance and arrival below it, the row with "Hinweise", which fold out in place, and
- * "Begleiten" fixed at the foot, which no note pushes away; in a column crowded by the open fields it scrolls with the route.
+ * "Begleiten" fixed at the foot, which no note pushes away; in the column above font scale 1.3 it scrolls with the route.
  * While start or destination is [choosing], it says how to choose it instead. In the [column] beside the map the first steps of
  * the route follow the facts.
  */
@@ -303,7 +303,7 @@ internal fun RoutePanel(
         }
     }
     val route = state.route.takeIf { !choosing && !state.loading && state.error == null }
-    val start = startButtonSpot(state, route != null, column)
+    val start = startButtonSpot(route != null, column)
     val startScrolls = start == StartButtonSpot.IN_SCROLL
     frame {
         Column(Modifier.fillMaxWidth().heightIn(max = height)) {
@@ -332,7 +332,7 @@ internal fun RoutePanel(
                         Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
                     }
                     state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                    route != null -> RouteResult(state, route, model.now(), arrivalInLine, column)
+                    route != null -> RouteResult(state, route, model.now(), arrivalInLine)
                 }
                 if (startScrolls) StartButton(navigate, inset = 0.dp)
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })

@@ -105,7 +105,7 @@ class RoutePanelLayoutTest {
         compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun theFactsStayAndTheClimbIsReachedByScrollingAboveTheButton() {
+    @Test fun theFactsStayAndTheClimbIsReachedByScrolling() {
         show()
         for (scale in listOf(1f, 1.3f, 2f)) {
             fontScale.floatValue = scale
@@ -147,7 +147,7 @@ class RoutePanelLayoutTest {
         assertEquals(listOf("8,0 km", "an 08:20", "ohne Verkehrslage"), shown(10))
     }
 
-    @Test fun whereTheButtonLeavesLittleRoomTheClimbScrollsUnderItsFade() {
+    @Test fun atLargeFontsBegleitenScrollsWithTheRouteSoTheFactsStandWhole() {
         show()
         fontScale.floatValue = 2f
         room.intValue = 150
@@ -158,8 +158,7 @@ class RoutePanelLayoutTest {
             val line = checkNotNull(placed(tag)) { tag }
             assertTrue("$tag stands whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
         }
-        val climb = checkNotNull(placed("routeClimb"))
-        assertTrue("the climb starts below the panel's edge: $climb in $panel", climb.bottom > panel.bottom)
         compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("startNavigation").performScrollTo().assertIsDisplayed()
     }
 }

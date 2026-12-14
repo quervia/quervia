@@ -106,7 +106,7 @@ class BicycleFlowTest {
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
             compose.assertEndpointsLikeTheFields(scenario, restoredMap.get(), start, destination)
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("von Kartenpunkt", substring = true)
-            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("planRoute").performScrollTo().assertIsEnabled()
             compose.onNodeWithText(MAP_ATTRIBUTION).assertIsDisplayed()
         } finally {

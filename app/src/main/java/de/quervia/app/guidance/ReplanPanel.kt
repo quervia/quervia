@@ -136,7 +136,7 @@ private fun ReplanFailure(failure: String, replan: () -> Unit, searchAgain: () -
     val gap = if (compact) 4.dp else 8.dp
     SideBySideOrStacked(Modifier.fillMaxWidth().padding(top = gap, end = 10.dp, bottom = gap).inViewWhenPlaced(failure)) {
         EdgeButton("Erneut suchen", "replanConnection", onClick = replan)
-        EdgeButton("In der Planung suchen", "searchAgain", onClick = searchAgain)
+        EdgeButton("Andere Wege", "searchAgain", onClick = searchAgain)
     }
 }
 

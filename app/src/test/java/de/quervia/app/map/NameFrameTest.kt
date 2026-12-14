@@ -186,7 +186,7 @@ class NameFrameTest {
         val small = Size(300f, 60f)
         val frame = NameFrame(
             listOf(vehicle, stop),
-            listOf(FramedName(stop, small, offset)),
+            listOf(FramedName(stop, small, offset, from = vehicle)),
             pointEdge = pointEdge,
             nameEdge = nameEdge
         ).onFree(free, density)
@@ -201,7 +201,19 @@ class NameFrameTest {
     @Test fun aMapHighEnoughKeepsTheVehicleInTheFrame() {
         val stop = MapPoint(50.9360, 6.9500)
         val vehicle = MapPoint(50.9330, 6.9500)
-        val frame = NameFrame(listOf(vehicle, stop), listOf(FramedName(stop, name, offset)), pointEdge = pointEdge, nameEdge = nameEdge)
+        val frame =
+            NameFrame(
+                listOf(vehicle, stop),
+                listOf(FramedName(stop, name, offset, from = vehicle)),
+                pointEdge = pointEdge,
+                nameEdge = nameEdge
+            )
         assertEquals(frame, frame.onFree(Size(1080f, 96 * density), density))
+    }
+
+    @Test fun onFootTheRiderStaysFramedOnALowStrip() {
+        val stop = MapPoint(50.9360, 6.9500)
+        val frame = NameFrame(listOf(rider, stop), listOf(FramedName(stop, name, offset)), pointEdge = pointEdge, nameEdge = nameEdge)
+        assertEquals(frame, frame.onFree(Size(1080f, 60 * density), density))
     }
 }

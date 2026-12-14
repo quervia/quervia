@@ -287,7 +287,8 @@ private const val INSET_WIDTH = 240
 private const val INSET_HEIGHT = 186
 private const val INSET_MARGIN = 12
 
-// The card's sizes tried in turn; smaller than this its map would be too small to read.
+// The card's sizes tried in turn; smaller than this its map would be too small to read, except upright, where the route's room
+// beside it comes first.
 private val INSET_SCALES = listOf(1f, .85f, .7f)
 
 private const val UPRIGHT_SHARE = .4f

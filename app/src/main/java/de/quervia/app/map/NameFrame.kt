@@ -54,14 +54,15 @@ internal class NameFrame(
 )
 
 /**
- * This frame for a free map of [free] size, pixels at [density]: on a strip lower than [NARROW_FREE_DP], only the stops of the
- * names, each with its name, centred; the vehicle or the rider may then lie outside.
+ * This frame for a free map of [free] size, pixels at [density]: on board, on a strip lower than [NARROW_FREE_DP], only the stops
+ * of the names, each with its name, centred; the vehicle may then lie outside. On foot the rider stays framed.
  */
-internal fun NameFrame.onFree(free: Size, density: Float): NameFrame = if (names.isEmpty() || free.height >= NARROW_FREE_DP * density) {
-    this
-} else {
-    NameFrame(names.map { it.at }, names, course, bearing, pointEdge = nameEdge, nameEdge = nameEdge)
-}
+internal fun NameFrame.onFree(free: Size, density: Float): NameFrame =
+    if (names.none { it.from != null } || free.height >= NARROW_FREE_DP * density) {
+        this
+    } else {
+        NameFrame(names.map { it.at }, names, course, bearing, pointEdge = nameEdge, nameEdge = nameEdge)
+    }
 
 /**
  * The closest camera, no nearer than [maxZoom], that holds [frame] in a free map of [free] size, pixels at [density]: the zoom

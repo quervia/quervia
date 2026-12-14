@@ -16,6 +16,14 @@ internal fun middle(points: List<MapPoint>): MapPoint = along(points) { it / 2 }
  */
 internal fun nearStart(points: List<MapPoint>): MapPoint = along(points) { minOf(it / 2, PILL_ALONG_METERS) }
 
+/** Points every [step] metres along [points], from their first to their last. */
+internal fun everyAlong(points: List<MapPoint>, step: Double): List<MapPoint> {
+    val length = points.zipWithNext(::metersBetween).sum()
+    if (step <= 0.0 || length <= 0.0) return points.take(1)
+    val count = (length / step).toInt()
+    return (0..count).map { n -> along(points) { minOf(n * step, it) } } + points.last()
+}
+
 /** The point on [points] at the distance [at] gives for their whole length. */
 private fun along(points: List<MapPoint>, at: (Double) -> Double): MapPoint {
     val perLon = metersPerDegreeLongitude(points.first().latitude)

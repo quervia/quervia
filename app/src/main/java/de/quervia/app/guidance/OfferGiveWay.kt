@@ -1,5 +1,7 @@
 package de.quervia.app.guidance
 
+import kotlin.reflect.KClass
+
 /**
  * What the column across gives up, step by step, where head, an open offer and foot do not fit its height; the offer itself
  * never scrolls. The stops in the vehicle under the head have given way before any of this, at every font scale. Up to font
@@ -10,6 +12,7 @@ package de.quervia.app.guidance
  * the offer keeps only its first line and its departure, the band turns compact, and last the band goes while the offer is
  * open. Its label "Stattdessen" goes at every step where it would wrap the first line. Never given up: the head's first line,
  * the offer's first line and departure, both buttons with their verb, the arrival, and the three controls with sign and word.
+ * For another message the order differs: [GiveWayOrder] holds them all.
  */
 internal data class OfferGiveWay(
     val keepInHead: Boolean = false,
@@ -29,43 +32,73 @@ internal data class OfferGiveWay(
 
     companion object {
         val NONE = OfferGiveWay()
-
-        /** How many steps there are to give up, above font scale 1.3 ([largeFont]) or up to it. */
-        fun steps(largeFont: Boolean) = if (largeFont) LARGE_FONT_STEPS else SMALL_FONT_STEPS
-
-        /**
-         * What is given up after [step] steps. Up to 1.3, where the head cannot say "Bleib in …" ([keepToHead] false), the line
-         * stays and the first step leaves out "an … · … später" at once (the caller counts that step as both).
-         */
-        fun at(step: Int, largeFont: Boolean, keepToHead: Boolean) = if (largeFont) {
-            OfferGiveWay(
-                headFirstLineOnly = step >= HEAD_FIRST_LINE,
-                buttonsBeside = step >= BUTTONS_BESIDE,
-                factsDropped = step >= FACTS,
-                walkMayGo = step >= FACTS,
-                bandCompact = step >= BAND_COMPACT,
-                bandGone = step >= BAND_GONE
-            )
-        } else {
-            OfferGiveWay(
-                keepInHead = keepToHead && step >= 1,
-                costDropped = step >= SMALL_FONT_COST,
-                walkMayGo = step >= SMALL_FONT_WALK,
-                bandCompact = step >= SMALL_FONT_STEPS
-            )
-        }
-
-        private const val HEAD_FIRST_LINE = 1
-        private const val BUTTONS_BESIDE = 2
-        private const val FACTS = 3
-        private const val BAND_COMPACT = 4
-        private const val BAND_GONE = 5
-        private const val LARGE_FONT_STEPS = BAND_GONE
-        private const val SMALL_FONT_COST = 2
-        private const val SMALL_FONT_WALK = 3
-        private const val SMALL_FONT_STEPS = 4
-
-        /** Up to 1.3, where the head cannot take "Bleib in …", the first step drops the cost line at once. */
-        fun firstStep(largeFont: Boolean, keepToHead: Boolean) = if (!largeFont && !keepToHead) SMALL_FONT_COST else 1
     }
+}
+
+private typealias GiveUp = OfferGiveWay.() -> OfferGiveWay
+
+/** A step that gives up nothing: the next is decided on sizes measured after the one before. */
+private val MEASURE: GiveUp = { this }
+
+/** The order in which the column gives way, one entry of [gives] per step; [firstStep] is the one taken first. */
+internal enum class GiveWayOrder(private vararg val gives: GiveUp, val firstStep: Int = 1) {
+    /** Up to font scale 1.3 below a break, whose head takes "Bleib in …". */
+    KEEP_TO_HEAD({ copy(keepInHead = true) }, { copy(costDropped = true) }, { copy(walkMayGo = true) }, { copy(bandCompact = true) }),
+
+    /** Up to 1.3 below another head, which cannot: the line stays, and the first step leaves out "an … · … später" at once. */
+    KEEP_IN_OFFER(MEASURE, { copy(costDropped = true) }, { copy(walkMayGo = true) }, { copy(bandCompact = true) }, firstStep = 2),
+
+    /** Above 1.3 for an offer, as the design set it, and for any message below a break, whose pill says which ride is gone. */
+    HEAD_LINE_FIRST(
+        { copy(headFirstLineOnly = true) },
+        { copy(buttonsBeside = true) },
+        { copy(factsDropped = true, walkMayGo = true) },
+        { copy(bandCompact = true) },
+        { copy(bandGone = true) }
+    ),
+
+    /** Above 1.3 for another message below another head, whose second line alone says where to go or which ride to take. */
+    BAND_FIRST({ copy(bandCompact = true) }, MEASURE, { copy(bandGone = true) }, MEASURE, { copy(headFirstLineOnly = true) });
+
+    val steps get() = gives.size
+
+    /** Above 1.3 the head tightens before any of it is hidden. */
+    val tightensHead get() = this == HEAD_LINE_FIRST || this == BAND_FIRST
+
+    fun at(step: Int) = gives.take(step).fold(OfferGiveWay.NONE) { given, give -> given.give() }
+
+    /**
+     * What was given up belongs to the [message]: a new offer, or a message of another kind, starts whole. Above font scale 1.3
+     * another message also takes the head's second line, so there it starts whole too once the [stage] gives the head other words.
+     */
+    fun owner(message: GuidanceMessage, stage: TransitStage?): Any = when {
+        message is GuidanceMessage.Offer -> message.offer.key
+        tightensHead -> GiveWayOwner(message::class, this, stage?.headWords())
+        else -> message::class
+    }
+
+    companion object {
+        fun of(largeFont: Boolean, head: GuidanceTop, message: GuidanceMessage?) = when {
+            largeFont && head !is GuidanceTop.Break && message !is GuidanceMessage.Offer -> BAND_FIRST
+            largeFont -> HEAD_LINE_FIRST
+            head is GuidanceTop.Break -> KEEP_TO_HEAD
+            else -> KEEP_IN_OFFER
+        }
+    }
+}
+
+private data class GiveWayOwner(val message: KClass<out GuidanceMessage>, val order: GiveWayOrder, val words: HeadWords?)
+
+private data class HeadWords(
+    val stage: KClass<out TransitStage>,
+    val leg: Int? = null,
+    val getOffNext: Boolean = false,
+    val exitSoon: Boolean = false
+)
+
+private fun TransitStage.headWords() = when (this) {
+    is TransitStage.Walk -> HeadWords(this::class, leg)
+    is TransitStage.Wait -> HeadWords(this::class, leg)
+    is TransitStage.Ride -> HeadWords(this::class, leg, getOffNext, exitSoon)
+    TransitStage.Arrived -> HeadWords(this::class)
 }

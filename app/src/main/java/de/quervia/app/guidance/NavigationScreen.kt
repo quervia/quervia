@@ -31,14 +31,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.map.LocalMapReady
+import de.quervia.app.map.LocalShownNames
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.RouteMap
+import de.quervia.app.map.ShownNames
 import de.quervia.app.notificationsAllowed
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.wideWindow
 import java.time.Instant
@@ -132,7 +135,9 @@ internal class GuidanceScreen(
 private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: String, cover: MapCover?, chipTop: Float) {
     val layout = guidance.layout
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    CompositionLocalProvider(LocalMapReady provides { map = it }) {
+    // The chip at the map's edge keeps clear of the stop names the map sets.
+    val names = remember { ShownNames() }
+    CompositionLocalProvider(LocalMapReady provides { map = it }, LocalShownNames provides names) {
         RouteMap(
             style,
             state,
@@ -146,7 +151,9 @@ private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: St
     }
     // Where an offered ride leaves out of view, a chip at the edge of the map points there.
     val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
-    EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat())
+    CompositionLocalProvider(LocalShownNames provides names) {
+        EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat())
+    }
 }
 
 /** Across: the column beside the map, with the head, the message, the rows and the foot. */
@@ -166,6 +173,7 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = columnWidth)) {
             GuidanceMap(guidance, state, style, cover, cover.top)
+            StatusBarGround()
             // In the corner of the map away from the column, as in the planning.
             if (!guidance.layout.following) {
                 CenterOnRider(
@@ -206,12 +214,11 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     // Read here, so that each step of settling composes the column again and the next step follows in the same frame.
     val larger = layout.largerHead
     val compact = layout.compactMessage
+    val compactHead = layout.compactHead
     val giveWay = layout.giveWay
-    // What was given up belongs to the message: a new offer, or a message of another kind, starts whole.
-    val messageKey = (message as? GuidanceMessage.Offer)?.offer?.key ?: message?.let { it::class }
-    val keepToHead = guidance.guide.head is GuidanceTop.Break
-    val largeFont = density.fontScale > LARGE_FONT
-    SideEffect { layout.settle(key, fit, messageKey, keepToHead, largeFont) }
+    val order = GiveWayOrder.of(density.fontScale > LARGE_FONT, guidance.guide.head, message)
+    val owner = message?.let { order.owner(it, guidance.navigation.transit?.stage) }
+    SideEffect { layout.settle(key, fit, owner, order) }
     val inset = guidance.startInset()
     if (fit.pinned) {
         CourseOverColumn(guidance, inset)
@@ -219,16 +226,18 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     }
     // Where not even the first row fits, e.g. at twice the font size, the head scrolls within itself and keeps at least its first
     // line of words. Without a message the rows below it take what they need above that; where the message stands cut
-    // short however settled, the message is measured before the head. The head never vanishes, and the message, the band,
-    // arrival and "Beenden" stay.
+    // short however settled, the message is measured before the head. The head never vanishes, and the message, arrival and
+    // "Beenden" stay.
     val headLeast = minOf(layout.head, maxOf(with(density) { GUIDANCE_ROWS_LEAST.roundToPx() }, layout.headLead))
     GuidanceStack(
         head = {
             if (fit.tight) {
                 val scroll = rememberScrollState()
-                Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) { StepHead(guidance, larger) }
+                Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) {
+                    StepHead(guidance, larger, compactHead)
+                }
             } else {
-                StepHead(guidance, larger)
+                StepHead(guidance, larger, compactHead)
             }
         },
         headLeast = if (fit.tight) headLeast else null,
@@ -260,9 +269,11 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
 private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boolean, giveWay: OfferGiveWay, inset: Dp) {
     val scroll = rememberScrollState()
     Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).padding(start = inset).testTag("guidanceMessage")) {
-        Column(Modifier.onSizeChanged { guidance.layout.message = it.height }) {
+        // The step this message is composed with, not the one the column may have moved on to before it is laid out.
+        val step = guidance.layout.offerDropped
+        Column(Modifier.onSizeChanged { guidance.layout.measuredMessage(it.height, step, compact) }) {
             // The notice belongs to the first row, so it stands above the message as it does there; short of room, and from font
-            // scale 1.3 on, it keeps its first sentence.
+            // scale 1.3 on, it keeps its first sentence. Squeezed for the departure, the notice and a delay tighten as well.
             val held = guidance.navigation.heldTransfer()?.takeIf { fit.rowsGiveWay }
             if (held == null) {
                 SideEffect { guidance.layout.notice = 0 }
@@ -271,9 +282,15 @@ private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boo
                     Modifier.onSizeChanged {
                         guidance.layout.notice = it.height
                     }
-                ) { HoldRow(held, short = giveWay.walkMayGo || LocalDensity.current.fontScale >= LARGE_FONT) }
+                ) {
+                    HoldRow(
+                        held,
+                        short = giveWay.walkMayGo || LocalDensity.current.fontScale >= LARGE_FONT || guidance.layout.squeezed,
+                        compact = guidance.layout.squeezed
+                    )
+                }
             }
-            GuidanceMessageBlock(guidance, compact, giveWay)
+            GuidanceMessageBlock(guidance, compact || held != null && guidance.layout.squeezed, giveWay)
         }
     }
 }

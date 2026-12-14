@@ -21,6 +21,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import de.quervia.app.map.LocalShownNames
 import de.quervia.app.transit.LineState
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
@@ -73,8 +76,41 @@ internal fun edgeSpot(x: Float, y: Float, area: EdgeArea, half: IntSize): EdgeSp
 }
 
 /**
+ * The spot for a target at [x], [y] on screen where the chip covers none of [avoid], such as the names on the map: on the edge
+ * [edgeSpot] picks, moved along it as little as it takes, its arrow pointing from there to the target. Null while the target is
+ * in view, and where no spot on that edge is clear: the chip is then left out.
+ */
+internal fun clearEdgeSpot(x: Float, y: Float, area: EdgeArea, half: IntSize, avoid: List<Rect>): EdgeSpot? {
+    val spot = edgeSpot(x, y, area, half) ?: return null
+    val left = area.margin + half.width
+    val right = area.width - area.margin - half.width
+    val top = area.top + area.margin + half.height
+    val bottom = area.height - area.bottom - area.margin - half.height
+    // A spot on the left or right edge slides up and down, one on the top or bottom edge sideways.
+    val upright = abs(spot.x - left) < 1f || abs(spot.x - right) < 1f
+    val step = maxOf(if (upright) half.height else half.width, MIN_STEP_PX).toFloat()
+    val (from, to) = if (upright) top to bottom else left to right
+    val start = if (upright) spot.y else spot.x
+    val reach = maxOf(start - from, to - start)
+    val steps = (reach / step).toInt() + 1
+    return (0..steps).asSequence().flatMap { k -> if (k == 0) sequenceOf(0f) else sequenceOf(k * step, -k * step) }
+        .map { start + it }
+        .filter { it in from..to }
+        .map { along -> if (upright) Offset(spot.x, along) else Offset(along, spot.y) }
+        .firstOrNull { at ->
+            val chip = Rect(at.x - half.width, at.y - half.height, at.x + half.width, at.y + half.height)
+            avoid.none { it.overlaps(chip) }
+        }
+        ?.let { at -> EdgeSpot(at.x, at.y, Math.toDegrees(atan2((x - at.x).toDouble(), (at.y - y).toDouble())).toFloat()) }
+}
+
+/** The least a chip slides along the edge at a time, in pixels. */
+private const val MIN_STEP_PX = 8
+
+/**
  * The chip at the edge of the [map] naming where the offered ride leaves while that stop is out of view: the offered pill, "ab
- * ‹Haltestelle›", how to get there, and an arrow pointing there. [top] and [bottom]: the map covered by head and foot, in pixels.
+ * ‹Haltestelle›", how to get there, and an arrow pointing there; never over a name on the map, else not at all. [top] and
+ * [bottom]: the map covered by head and foot, in pixels.
  */
 @Composable
 internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom: Float) {
@@ -93,6 +129,7 @@ internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom
     }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
+    val names = LocalShownNames.current
     BoxWithConstraints {
         val width = constraints.maxWidth.toFloat()
         val height = constraints.maxHeight.toFloat()
@@ -100,7 +137,7 @@ internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom
         val target = remember(moved, chip, width, height) { map.projection.toScreenLocation(LatLng(chip.at.latitude, chip.at.longitude)) }
         val half = IntSize(size.width / 2, size.height / 2)
         val area = EdgeArea(width, height, top, bottom, with(density) { 12.dp.toPx() })
-        val spot = edgeSpot(target.x, target.y, area, half) ?: return@BoxWithConstraints
+        val spot = clearEdgeSpot(target.x, target.y, area, half, names?.boxes.orEmpty()) ?: return@BoxWithConstraints
         ChipBody(
             chip,
             spot.angle,

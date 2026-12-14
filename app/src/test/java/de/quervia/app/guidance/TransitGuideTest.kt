@@ -682,8 +682,13 @@ class TransitGuideTest {
 
     @Test fun fixesBesideTheLineSayNothingAboutTheRideAndTheClockCounts() {
         // Two kilometres east of the line once on board, as with a line drawn far from the track: the timetable counts as before.
+        // Off the train at Köln West the fixes are back where the rider is.
         val beside = rideToKoelnWest(TripStatus(false, null, null)) {
-            if (it.isBefore(on28(12, 33))) rbLine.first() else MapPoint(train(it, 180).latitude, train(it, 180).longitude + 0.03)
+            when {
+                it.isBefore(on28(12, 33)) -> rbLine.first()
+                it.isBefore(on28(13, 0)) -> MapPoint(train(it, 180).latitude, train(it, 180).longitude + 0.03)
+                else -> rbLine.last()
+            }
         }
         val byClock = rideToKoelnWest(TripStatus(false, null, null)) { null }
 

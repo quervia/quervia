@@ -1,7 +1,9 @@
 package de.quervia.app.guidance
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -184,12 +187,12 @@ internal fun StripState(tight: Boolean) {
 /**
  * "✓ Anschluss RE5 bleibt erreichbar." and below it, muted, why; a transfer left tight is "⚠ Anschluss RE5 wird knapp." in the
  * colour "knapp" has everywhere, so a check mark never stands beside no minute to spare. TalkBack reads the words. [short]: the
- * first sentence alone.
+ * first sentence alone; [compact]: with tight spacing.
  */
 @Composable
-internal fun HoldRow(notice: HoldNotice, short: Boolean = false) {
+internal fun HoldRow(notice: HoldNotice, short: Boolean = false, compact: Boolean = false) {
     val color = if (notice.tight) Quervia.colors.transfer else Quervia.colors.text
-    GuidanceRow(Modifier.testTag("transferHolds").semantics(mergeDescendants = true) {}) {
+    GuidanceRow(Modifier.testTag("transferHolds").semantics(mergeDescendants = true) {}, compact = compact) {
         Icon(
             if (notice.tight) Glyphs.Alert else Glyphs.Check,
             contentDescription = null,
@@ -204,6 +207,18 @@ internal fun HoldRow(notice: HoldNotice, short: Boolean = false) {
 }
 
 /**
+ * How a held transfer's notice stands below the stage's row: [short], its first sentence alone; [compact], with tight spacing.
+ * [height] learns the height it takes.
+ */
+internal class NoticeForm(val short: Boolean = false, val compact: Boolean = false, val height: (Int) -> Unit = {})
+
+/** A held transfer's notice below the stage's row in [form]. */
+@Composable
+internal fun RowNotice(notice: HoldNotice, form: NoticeForm) {
+    Box(Modifier.onSizeChanged { form.height(it.height) }) { HoldRow(notice, form.short, form.compact) }
+}
+
+/**
  * Getting off with a ride ahead: the walk to it ("Zu Fuß zu Köln Süd Bf", "10 Min. · 745 m"), when there is one, then the next
  * ride's departure in one row.
  */
@@ -212,10 +227,31 @@ internal fun TransferStrip(strip: DepartureStrip, walkTo: String?, walk: String?
     GuidanceBlock(Modifier.testTag("transferNext").inViewWhenPlaced(Unit).semantics(mergeDescendants = true) {}) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             if (walkTo != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Glyphs.Walk, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Text("Zu Fuß zu $walkTo", style = Quervia.type.title, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                    walk?.let { Text(it, style = Quervia.type.bodySmall, color = Quervia.colors.muted, maxLines = 1) }
+                // The walk's minutes and metres move below the stop's name where both do not fit in one line, so the name keeps
+                // the whole width rather than breaking into a narrow column beside them.
+                FlowRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    itemVerticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Glyphs.Walk, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(
+                            "Zu Fuß zu $walkTo",
+                            style = Quervia.type.title,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.testTag("transferWalkTo")
+                        )
+                    }
+                    walk?.let {
+                        Text(
+                            it,
+                            style = Quervia.type.bodySmall,
+                            color = Quervia.colors.muted,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp).testTag("transferWalk")
+                        )
+                    }
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -9,8 +9,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.BicycleRoute
@@ -24,6 +27,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -62,10 +66,11 @@ class RoutePanelLayoutTest {
 
     private val fontScale = androidx.compose.runtime.mutableFloatStateOf(1f)
 
-    private fun show() {
+    private fun show(editing: Boolean = false) {
         val state = PlannerState(
             start = Endpoint(start, "Start"),
             destination = Endpoint(end, "Ziel"),
+            editing = editing,
             bicycle = RouteAnswer(route = BicycleRoute(listOf(start, end), 30_400.0, 5_400.0, climb = Climb(230, 180)))
         )
         compose.setContent {
@@ -123,6 +128,24 @@ class RoutePanelLayoutTest {
             assertNotNull("arrival at $scale", placed("routeArrival"))
             assertNotNull("climb at $scale", placed("routeClimb"))
         }
+    }
+
+    @Test fun withTheFieldsOpenAtLargeFontsTheFactsStayAndBegleitenScrollsWithThem() {
+        show(editing = true)
+        fontScale.floatValue = 2f
+        room.intValue = 150
+        compose.waitForIdle()
+        assertNotNull(placed("routeDistance"))
+        assertNotNull(placed("routeArrival"))
+        compose.onNodeWithTag("startNavigation").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun aFactThatOpensALineGoesWithoutItsDot() {
+        val facts = listOf(Fact("8,0 km", "a"), Fact("an 08:20", "b"), Fact("ohne Verkehrslage", "c"))
+        fun shown(width: Int) = factLines(facts) { it.length <= width }.map { line -> line.joinToString("") { it.text } }
+        assertEquals(listOf("8,0 km ·\u00A0an 08:20 ·\u00A0ohne Verkehrslage"), shown(60))
+        assertEquals(listOf("8,0 km ·\u00A0an 08:20", "ohne Verkehrslage"), shown(20))
+        assertEquals(listOf("8,0 km", "an 08:20", "ohne Verkehrslage"), shown(10))
     }
 
     @Test fun theLineGivesWayWhereTheButtonLeavesNoRoomForIt() {

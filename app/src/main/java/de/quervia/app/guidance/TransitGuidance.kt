@@ -365,11 +365,11 @@ internal fun bandColumns(stops: List<BandStop>, total: Float, least: Float): Lis
  * is no break: the text stays in ink.
  */
 @Composable
-internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit) {
+internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit, compact: Boolean = false) {
     // Across, where the column is short, it is scrolled into view when it comes up.
     GuidanceBlock(Modifier.inViewWhenPlaced(Unit)) {
         SideBySideOrStacked(
-            Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 8.dp),
             stretch = false,
             lastAtEnd = true
         ) {

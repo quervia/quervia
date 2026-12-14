@@ -5,12 +5,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.MapCover
+import de.quervia.app.map.PlacedName
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import java.time.Instant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 internal class TripInsetTest {
@@ -135,6 +137,28 @@ internal class TripInsetTest {
         )
     }
 
+    @Test fun `the card leaves each end name a side of its own, clear of the card and its line`() {
+        val route = Rect(400f, 1200f, 1000f, 1450f)
+        // The start's ring under the top left corner, where every side of its name lies under the card: the bottom left.
+        val start = PlacedName(Offset(130f, 200f), Size(200f, 40f), 10f)
+        assertEquals(
+            Offset(12f, 1302f),
+            insetCorner(free, spot, emptyList(), emptyList(), InsetBeside(InsetSide.LEFT, route, listOf(start)))
+        )
+        // A name beside the card keeps the corner, as long as the line to the frame does not cross its last free side.
+        val beside = PlacedName(Offset(400f, 200f), Size(200f, 40f), 10f)
+        assertEquals(
+            Offset(12f, 112f),
+            insetCorner(free, spot, emptyList(), emptyList(), InsetBeside(InsetSide.LEFT, route, listOf(beside)))
+        )
+        // With the frame to the right the card's line passes above the name: the corner stays.
+        val frame = listOf(Offset(700f, 150f), Offset(800f, 150f), Offset(800f, 250f), Offset(700f, 250f))
+        assertEquals(
+            Offset(12f, 112f),
+            insetCorner(free, spot, emptyList(), frame, InsetBeside(InsetSide.LEFT, route, listOf(beside)))
+        )
+    }
+
     @Test fun `the overview is framed beside the inset, on the side that leaves the route the larger scale`() {
         val map = Size(1080f, 1500f)
         val wide = InsetSpot(spot.card, spot.margin, spot.room, gap = 16f, beside = 96f)
@@ -150,5 +174,26 @@ internal class TripInsetTest {
         assertEquals(across.cover.top, across.cover.held)
         // Too little room either way: no inset.
         assertNull(insetPlace(Size(300f, 300f), cover, Size(1f, 1f), wide))
+    }
+
+    @Test fun `the route's end names keep their room beside the card, the card shrinks before they lose it`() {
+        // A phone upright at 1 px per dp, a route running north to south.
+        val map = Size(411f, 700f)
+        val cover = MapCover(top = 0f, bottom = 0f)
+        val spans = Size(10_000f, 25_000f)
+        val density = androidx.compose.ui.unit.Density(1f)
+        val route = listOf(de.quervia.app.data.MapPoint(50.94, 6.94), de.quervia.app.data.MapPoint(50.73, 6.96))
+        // Narrow names: the card stands beside the route at full size.
+        assertEquals(InsetPlace(InsetSide.LEFT, cover.copy(left = 12f + 240f + 16f)), with(density) { routeInsetPlace(map, cover, route) })
+        // Names 160 wide do not fit the 143 beside the card: the card goes on the top, where the whole width is free.
+        val wideNames = Size(160f, 60f)
+        val beside = InsetSpot(Size(240f, 186f), 12f, 24f, gap = 16f, beside = 96f)
+        assertEquals(InsetSide.TOP, insetPlace(map, cover, spans, beside, wideNames)!!.side)
+        // With no room on the top either, a smaller card leaves them their room beside it.
+        val low = Size(411f, 260f)
+        assertNull(insetPlace(low, cover, spans, beside, wideNames))
+        val shrunk = with(density) { routeInsetPlace(low, cover, route, wideNames) }!!
+        assertTrue(shrunk.scale < 1f)
+        assertTrue(low.width - shrunk.cover.left >= wideNames.width)
     }
 }

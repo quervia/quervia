@@ -21,6 +21,14 @@ class StopNamesTest {
         assertEquals(LabelSide.EAST, sideOrder(leansWest = false).first())
     }
 
+    @Test fun theSideFacingTheCardIsTriedLast() {
+        assertEquals(
+            listOf(LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE, LabelSide.WEST),
+            sideOrder(leansWest = true, last = LabelSide.WEST)
+        )
+        assertEquals(sideOrder(leansWest = false), sideOrder(leansWest = false, last = LabelSide.ABOVE))
+    }
+
     @Test fun aNameThatWouldRunOffTheRightEdgeStandsWestOfItsRing() {
         // A boarding stop near the right edge, as in the guidance map: east the name would be cut.
         val at = Offset(980f, 1150f)
@@ -89,6 +97,30 @@ class StopNamesTest {
         val screen = mapOf("West" to Offset(100f, 800f), "Ost" to Offset(1000f, 800f))
         val sides = route.labelSides({ PlacedName(screen.getValue(it.text), name, offset) }, NameRoom(map))
         assertEquals(listOf(listOf(LabelSide.EAST), listOf(LabelSide.WEST)), sides)
+    }
+
+    @Test fun theNextStopsNameKeepsOffTheWalkAndPrefersSidesClearOfTheRide() {
+        // The walk comes in from the west, the ride leaves to the east; the other names keep off the walk but not the ride.
+        val at = Offset(540f, 800f)
+        val walk = Segment(Offset(100f, 800f), at)
+        val ride = Segment(at, Offset(1000f, 800f))
+        val route = MapRoute(
+            emptyList(),
+            labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true), StopLabel(MapPoint(0.0, 0.0), "Poststr."))
+        )
+        val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(listOf(walk), listOf(ride)))
+        assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE, LabelSide.EAST), sides[0])
+        assertEquals(listOf(LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE), sides[1])
+    }
+
+    @Test fun theNextStopsNameKeepsClearOfTheLineToBoardHangingBelowIt() {
+        val at = Offset(540f, 800f)
+        // The pill hangs 26 dp below the ring, wider than the ring.
+        val pill = Rect(-60f, 68f, 60f, 130f)
+        val route = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true)))
+        val sides = route.labelSides({ PlacedName(at, name, offset, pill) }, NameRoom(map))
+        assertEquals(listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.ABOVE), sides[0])
+        assertFalse(PlacedName(at, name, offset, pill).clearOfPill(LabelSide.BELOW))
     }
 
     // Each letter 10 px wide.

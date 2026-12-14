@@ -13,16 +13,9 @@ on:
       - '.claude/device-variant.sh'
       - '.claude/emulator-lock.sh'
       - '.github/workflows/android-device.yml'
+  # No path filter here: the main ruleset requires the three device checks on every pull request, and a workflow that
+  # does not start leaves them pending forever. The changes job below decides instead.
   pull_request:
-    paths:
-      - 'app/**'
-      - 'gradle/**'
-      - '*.gradle.kts'
-      - 'gradle.properties'
-      - '.claude/verify.sh'
-      - '.claude/device-variant.sh'
-      - '.claude/emulator-lock.sh'
-      - '.github/workflows/android-device.yml'
   workflow_dispatch:
 
 concurrency:
@@ -33,7 +26,47 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.diff.outputs.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # Keep the pattern in step with the push paths above.
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo 'app=true' >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "$BASE...$HEAD" | grep -Eq '^(app/|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.claude/(verify|device-variant|emulator-lock)\.sh$|\.github/workflows/android-device\.yml$)'; then
+            echo 'app=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'app=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  # Same names as the device jobs, so the required checks are met without an emulator when no app file changed.
+  # A skipped matrix job would report the unexpanded name, which no ruleset matches.
+  device-skip:
+    needs: changes
+    if: needs.changes.outputs.app != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        variant: [hoch, quer, quer13]
+    name: device (${{ matrix.variant }})
+    steps:
+      - run: echo 'No app file changed, device tests not needed.'
+
   device:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
     # Only GitHub-hosted runners (see android.yml). Their Linux runners have KVM, so the emulator runs accelerated.
     runs-on: ubuntu-latest
     timeout-minutes: 75

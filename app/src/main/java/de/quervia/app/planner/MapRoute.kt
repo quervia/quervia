@@ -21,8 +21,18 @@ import de.quervia.app.transit.lineColors
  */
 internal enum class RouteLook { RIDE, RIDDEN, OFFERED, CANCELLED, SCHEMATIC, WALK, WALKED, BIKE, CAR }
 
-/** A line's pill drawn on the route: its [label] in [state], standing at [at], below the stop's name where it is [atStop]. */
-internal data class RoutePill(val label: String, val line: LineColors, val state: LineState, val at: MapPoint, val atStop: Boolean = false)
+/**
+ * A line's pill drawn on the route: its [label] in [state], standing at [at] on its own [leg], below the stop's name where it is
+ * [atStop].
+ */
+internal data class RoutePill(
+    val label: String,
+    val line: LineColors,
+    val state: LineState,
+    val at: MapPoint,
+    val atStop: Boolean = false,
+    val leg: List<MapPoint> = emptyList()
+)
 
 /**
  * A stop's name on the route: [next] is the stop the rider acts at next, in bold with its [action] below it; the others are
@@ -105,11 +115,19 @@ private fun TransitConnection.routePills(planning: Boolean, current: Int, boardi
                 leg.lineLabel,
                 line,
                 LineState.CANCELLED,
-                if (planning) middle(leg.points) else nearStart(leg.points)
+                if (planning) middle(leg.points) else nearStart(leg.points),
+                leg = leg.points
             )
             leg.cancelled || (gone != null && i >= gone) -> null
-            planning && i != first -> RoutePill(leg.lineLabel, line, LineState.AHEAD, middle(leg.points))
-            planning || i == boarding -> RoutePill(leg.lineLabel, line, LineState.AHEAD, leg.points.first(), atStop = true)
+            planning && i != first -> RoutePill(leg.lineLabel, line, LineState.AHEAD, middle(leg.points), leg = leg.points)
+            planning || i == boarding -> RoutePill(
+                leg.lineLabel,
+                line,
+                LineState.AHEAD,
+                leg.points.first(),
+                atStop = true,
+                leg = leg.points
+            )
             else -> null
         }
     }

@@ -22,10 +22,12 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.validateEndpoint
+import de.quervia.app.map.BOARDING_PILL
 import de.quervia.app.map.CAR_CORE
 import de.quervia.app.map.ENDPOINTS_ROOM
 import de.quervia.app.map.FOUNTAIN_WORDS
 import de.quervia.app.map.LABEL
+import de.quervia.app.map.NEXT_STOP_LABEL
 import de.quervia.app.map.RIDER_ROOM
 import de.quervia.app.map.ROUTE_CASING
 import de.quervia.app.map.ROUTE_LABELS
@@ -276,7 +278,8 @@ class WorldMapTest {
                                 )}, Namen ab $firstName)"
                             }
                         }
-                        for (id in listOf("endpoints", "rider", ENDPOINTS_ROOM, RIDER_ROOM, ROUTE_LABELS, ROUTE_PILLS, VEHICLE)) {
+                        val marks = listOf(ROUTE_LABELS, ROUTE_PILLS, BOARDING_PILL, VEHICLE, NEXT_STOP_LABEL)
+                        for (id in listOf("endpoints", "rider", ENDPOINTS_ROOM, RIDER_ROOM) + marks) {
                             if (order.indexOf(id) < order.indexOf("stops-near")) problems += "$name: $id liegt unter den Namen"
                         }
                         for (point in listOf(neumarkt, bonn.point)) {

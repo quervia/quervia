@@ -889,6 +889,7 @@ test.describe("bicycle route", () => {
     await expect(page.getByRole("searchbox", { name: "Start" })).toBeVisible();
     await expect(bicycle).toBeVisible();
     for (const name of ["Öffis", "Rad"]) await expect(page.getByRole("tab", { name: new RegExp(`^${name}`) })).toHaveText(name);
+    await expect(page.getByRole("tab", { name: /^Öffis/ })).toHaveAccessibleDescription("Bus und Bahn");
   });
 
   test("explains a destination outside the area and lets the next click replace it", async ({ page }) => {

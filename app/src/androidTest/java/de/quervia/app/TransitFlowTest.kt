@@ -1191,6 +1191,45 @@ class TransitFlowTest {
         }
     }
 
+    @Test fun theCourseOfTheChosenTripShowsTwoWholeRowsAndTheMapGivesWayForThem() {
+        answer(listOf(viaHbf, direct))
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            chooseEndpointsAndSwitchToTransit()
+            compose.onAllNodesWithTag("connection")[0].performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("courseRow", useUnmergedTree = true).fetchSemanticsNodes().size >= 2 }
+            compose.waitForIdle()
+            var fontScale = 1f
+            var density = 1f
+            var windowHeight = 0f
+            scenario.onActivity {
+                fontScale = it.resources.configuration.fontScale
+                density = it.resources.displayMetrics.density
+                windowHeight = it.resources.configuration.screenHeightDp * density
+            }
+            if (compose.besideColumn() != null) return
+            var parent = compose.onNodeWithTag("legDetails", useUnmergedTree = true).fetchSemanticsNode().parent
+            while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+            val viewport = parent!!.boundsInRoot
+            val rows = compose.onAllNodesWithTag("courseRow", useUnmergedTree = true).fetchSemanticsNodes()
+                .map { it.boundsInRoot }.sortedBy { it.top }
+            rows.take(2).forEachIndexed { index, row ->
+                assertTrue("Zeile ${index + 1} $row ganz im Verlauf $viewport", row.top >= viewport.top - 1f && row.bottom <= viewport.bottom + 1f)
+            }
+            val map = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+            val full = windowHeight * .4f
+            assertTrue("Karte ${map.height} nicht unter 160 dp", map.height >= 160 * density - 1f)
+            assertTrue("Karte ${map.height} höher als 40 %", map.height <= full + 1f)
+            if (fontScale <= 1f) assertEquals("Karte behält ihre 40 %", full, map.height, 2f)
+            // Nothing is left empty under the whole rows beyond the fade: what the course lacks is scrolled, not padded.
+            if (map.height > 160 * density + 1f && map.height < full - 1f) {
+                assertTrue("Platz unter der zweiten Zeile ${viewport.bottom - rows[1].bottom}", viewport.bottom - rows[1].bottom < 2 * density)
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
     @Test fun linesAreDrawnInTheirOwnColourOrElseInTheColourOfTheirVehicleType() {
         // RB 26 brings its operator's yellow with black text; tram 18 has no colour in the data and takes the tram colour.
         val coloured = viaHbf.copy(

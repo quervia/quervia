@@ -34,6 +34,7 @@ import de.quervia.app.ui.Panel
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.landscape
+import de.quervia.app.ui.TripMapFit
 import de.quervia.app.ui.mapStrip
 import de.quervia.app.ui.tripMap
 import org.maplibre.android.maps.MapLibreMap
@@ -134,7 +135,8 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             minuteNow { model.now().toInstant() },
             guide = planner::guide,
             modifier = rest,
-            scroll = planner.scrolls.trip
+            scroll = planner.scrolls.trip,
+            onSpare = { fit.spare(it, density, full, least) }
         )
         state.listShown -> ConnectionList(
             state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
@@ -174,8 +176,9 @@ internal fun UprightPlanner(planner: Planner, style: String, frame: MapFrame) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) { QuickChips(planner) }
         }
-        UprightMap(planner, style, frame)
-        UprightSheet(planner, frame)
+        val fit = remember { TripMapFit() }
+        UprightMap(planner, style, frame, fit)
+        UprightSheet(planner, frame, fit)
         if (state.modeSwitchShown) ModeSwitch(state, planner.model::selectMode)
         if (state.savedRowShown) {
             SavedRow(state.saved, choose = planner.released<Endpoint> { planner.model.chooseSaved(it) })
@@ -185,7 +188,7 @@ internal fun UprightPlanner(planner: Planner, style: String, frame: MapFrame) {
 
 /** One place in the tree for the map in every upright layout, so it keeps its camera when the layout changes. */
 @Composable
-private fun ColumnScope.UprightMap(planner: Planner, style: String, frame: MapFrame) {
+private fun ColumnScope.UprightMap(planner: Planner, style: String, frame: MapFrame, fit: TripMapFit) {
     val state = planner.state
     val listShown = state.listShown
     // Without the row of saved destinations the map reaches the bottom edge, so its controls keep clear of the system bar.
@@ -195,7 +198,7 @@ private fun ColumnScope.UprightMap(planner: Planner, style: String, frame: MapFr
         0.dp
     }
     val height = when {
-        state.trip != null -> Modifier.height(tripMap())
+        state.trip != null -> Modifier.height(fit.height(tripMap(), mapStrip()))
         listShown -> Modifier.height(mapStrip())
         else -> Modifier.weight(1f)
     }
@@ -247,7 +250,10 @@ private fun MapHints(planner: Planner, frame: MapFrame, bottomInset: Dp) {
 
 /** Below the upright map: the place line and the place, the chosen trip, the connections or the route's panel. */
 @Composable
-private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame) {
+private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: TripMapFit) {
+    val density = LocalDensity.current
+    val full = tripMap()
+    val least = mapStrip()
     val state = planner.state
     val model = planner.model
     val placeView = state.placeView
@@ -274,7 +280,8 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame) {
             minuteNow { planner.model.now().toInstant() },
             guide = planner::guide,
             modifier = Modifier.weight(1f),
-            scroll = planner.scrolls.trip
+            scroll = planner.scrolls.trip,
+            onSpare = { fit.spare(it, density, full, least) }
         )
         state.listShown -> ConnectionList(
             state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,

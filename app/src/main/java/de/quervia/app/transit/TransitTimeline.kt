@@ -465,7 +465,7 @@ private fun BandRow(
     val row = remember { Any() }
     DisposableEffect(rows) { onDispose { rows?.left(row) } }
     val placed = if (rows == null) Modifier else Modifier.onPlaced { rows.placed(row, it) }
-    Row(modifier.then(placed).fillMaxWidth().height(IntrinsicSize.Min)) {
+    Row(modifier.then(placed).fillMaxWidth().height(IntrinsicSize.Min).testTag("courseRow")) {
         Column(Modifier.width(timeColumnWidth()).padding(top = ROW_TOP), horizontalAlignment = Alignment.End, content = time)
         Canvas(
             Modifier.width(RAIL_WIDTH).fillMaxHeight().then(if (railTag != null) Modifier.testTag(railTag) else Modifier)

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.DpRect
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -40,6 +41,7 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.guidance.Announcement
 import de.quervia.app.guidance.Guidance
 import de.quervia.app.guidance.Haptic
+import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
@@ -251,12 +253,12 @@ class NavigationFlowTest {
             val start = compose.onNodeWithTag("startNavigation").getUnclippedBoundsInRoot()
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("transitAttribution").assertTextContains("ohne aktuelle Verkehrslage", substring = true)
-            assertEquals(start, compose.onNodeWithTag("startNavigation").assertIsDisplayed().getUnclippedBoundsInRoot())
+            compose.assertStartStays(scenario, start)
             assertEquals(1, cars.get())
             // Choosing the car asked nothing again.
             val bicycleRoutes = planned.get()
             assertEquals(1, bicycleRoutes)
-            compose.onNodeWithTag("startNavigation").performClick()
+            compose.onNodeWithTag("startNavigation").scrolledToWhere(scenario.startScrolls()).performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
@@ -314,8 +316,8 @@ class NavigationFlowTest {
             compose.onNodeWithTag("transitAttribution").performScrollTo().assertIsDisplayed()
                 .assertTextContains("Die Autobahn GmbH des Bundes", substring = true)
                 .assertTextContains("Verkehrsinformationszentrale NRW", substring = true)
-            // "Begleiten" stays at the foot while the notes are open, also across.
-            compose.onNodeWithTag("startNavigation").performClick()
+            // "Begleiten" stays at the foot while the notes are open, also across; above font scale 1.3 there it scrolls with them.
+            compose.onNodeWithTag("startNavigation").scrolledToWhere(scenario.startScrolls()).performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
@@ -1009,6 +1011,15 @@ internal fun ActivityScenario<MainActivity>.fontScale(): Float {
     var scale = 1f
     onActivity { scale = it.resources.configuration.fontScale }
     return scale
+}
+
+/** Whether "Begleiten" scrolls with the route: in the column beside the map above font scale 1.3. */
+internal fun ActivityScenario<MainActivity>.startScrolls(): Boolean = across() && fontScale() > LARGE_FONT
+
+/** A fixed "Begleiten" stays at [start]; one that scrolls with the route is reached there instead. */
+private fun ComposeTestRule.assertStartStays(scenario: ActivityScenario<MainActivity>, start: DpRect) {
+    val shown = onNodeWithTag("startNavigation").scrolledToWhere(scenario.startScrolls()).assertIsDisplayed().getUnclippedBoundsInRoot()
+    if (!scenario.startScrolls()) assertEquals(start, shown)
 }
 
 /** Scrolls to the node only where its column [scrolls] it out of view; elsewhere it has to stand in view as it is. */

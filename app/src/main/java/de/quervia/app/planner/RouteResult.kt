@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -27,34 +26,20 @@ import java.time.ZonedDateTime
 
 /**
  * The bicycle or car route: the duration, below it distance and arrival, by car that the time knows no traffic, by bicycle how
- * far it climbs. With a [room] in pixels, as in the column where the button leaves the scrolling facts little height, these
- * facts stand whole under the duration or give way whole instead of running under the button's edge. Warnings and notes below it
- * always stay: they are reached by scrolling.
+ * far it climbs. Nothing here gives way: where the panel is low, as across at large fonts, what follows distance and arrival
+ * scrolls under the button's fade and stays reachable.
  */
 @Composable
-internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean, room: Int?) {
+internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean) {
     val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
-    Layout({
-        Column {
-            Text(
-                durationLabel(route.travelSeconds),
-                style = Quervia.type.display,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("routeDuration")
-            )
-        }
-        Column { RouteFacts(state, route, now, arrival) }
-        Column { RouteWarnings(state, route, arrival, arrivalInLine) }
-    }) { measurables, constraints ->
-        val loose = constraints.copy(minHeight = 0)
-        val (head, facts, warnings) = measurables.map { it.measure(loose) }
-        val factsHeight = if (room == null || head.height + facts.height <= room) facts.height else 0
-        layout(maxOf(head.width, facts.width, warnings.width), head.height + factsHeight + warnings.height) {
-            head.placeRelative(0, 0)
-            if (factsHeight > 0) facts.placeRelative(0, head.height)
-            warnings.placeRelative(0, head.height + factsHeight)
-        }
-    }
+    Text(
+        durationLabel(route.travelSeconds),
+        style = Quervia.type.display,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.testTag("routeDuration")
+    )
+    RouteFacts(state, route, now, arrival)
+    RouteWarnings(state, route, arrival, arrivalInLine)
 }
 
 @Composable
@@ -133,7 +118,3 @@ internal fun RouteTrafficLines(route: BicycleRoute) {
 
 /** How far a bicycle route climbs and descends, as „230 m bergauf, 180 m bergab“. */
 internal fun climbLabel(climb: Climb): String = "${climb.upMeters}${NBSP}m bergauf, ${climb.downMeters}${NBSP}m bergab"
-
-/** The height the facts may take in the scrolling panel, null where no room is known or the panel grows with them. */
-internal fun factsRoom(column: Boolean, panelHeight: Int, topPadding: Int): Int? =
-    if (column && panelHeight > 0) panelHeight - topPadding else null

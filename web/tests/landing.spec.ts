@@ -41,6 +41,11 @@ test("says what Quervia is and leads to the map, which keeps working at its own 
     await expect(page.getByRole("heading", { level: 2, name: heading })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "Android-App testen" })).toHaveAttribute("href", "/testen");
+  // The map behind the phone names its source right beside it, with the licence one click away.
+  await expect(page.locator(".hero-shot").getByRole("link", { name: "© OpenStreetMap" })).toHaveAttribute(
+    "href",
+    "https://www.openstreetmap.org/copyright",
+  );
   expect((await get(WEB, "/testen")).status).toBe(200);
   const footer = page.getByRole("contentinfo");
   await expect(footer.getByRole("link", { name: "Impressum" })).toHaveAttribute("href", "/impressum");

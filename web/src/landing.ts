@@ -93,8 +93,6 @@ function phoneSwitch() {
 
   for (const screen of screens) screen.hidden = false;
   tabs.hidden = false;
-  const hint = phone.querySelector<HTMLElement>(".switch-hint");
-  if (hint) hint.hidden = false;
   show(current);
 }
 

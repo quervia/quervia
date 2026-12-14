@@ -188,6 +188,9 @@ internal fun OfferButtons(offer: OfferView, guidance: GuidanceScreen) {
     )
 }
 
+/** The one label for leaving transit for bicycle or car, wherever the guidance offers it. */
+internal const val OTHER_WAYS = "Andere Wege"
+
 /**
  * With nothing found: "Erneut suchen", and "Andere Wege", which ends the guidance and opens the planning to the same destination
  * from here, where bicycle and car stand beside transit. "Beenden" stays in the foot.
@@ -198,7 +201,7 @@ internal fun StrandedButtons(guidance: GuidanceScreen) {
         main = "Erneut suchen",
         mainTag = "replanConnection",
         onMain = { guidance.actions.session.searchAgain() },
-        side = "Andere Wege",
+        side = OTHER_WAYS,
         sideTag = "otherWays",
         sideEnabled = true,
         onSide = guidance.actions.searchAgain

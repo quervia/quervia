@@ -84,8 +84,11 @@ class BicycleFlowTest {
             compose.onNodeWithTag("map").performTouchInput { click(Offset(width * .65f, height * .47f)) }
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
-            compose.onNodeWithTag("routeDistance").assertTextEquals("3,2 km")
-            compose.onNodeWithTag("routeClimb").assertIsDisplayed().assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
+            // Distance and arrival stay under the duration in every layout; the climb may scroll under the button's fade.
+            compose.onNodeWithTag("routeDistance").assertIsDisplayed().assertTextEquals("3,2 km")
+            compose.onNodeWithTag("routeArrival").assertIsDisplayed()
+            compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
             // The first tap chose the destination, the second the start; the map draws each like its field.
             val (start, destination) = routes.last()
             compose.assertEndpointsLikeTheFields(scenario, originalMap.get(), start, destination)

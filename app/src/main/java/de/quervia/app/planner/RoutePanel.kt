@@ -293,7 +293,6 @@ internal fun RoutePanel(
     val colors = Quervia.colors
     var panelHeight by remember { mutableIntStateOf(0) }
     val height = panelLimit(column)
-    val topPadding = with(LocalDensity.current) { PANEL_TOP.roundToPx() }
     val frame: @Composable (@Composable ColumnScope.() -> Unit) -> Unit = { content ->
         if (column) {
             Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
@@ -333,13 +332,7 @@ internal fun RoutePanel(
                         Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
                     }
                     state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                    route != null -> RouteResult(
-                        state,
-                        route,
-                        model.now(),
-                        arrivalInLine,
-                        room = factsRoom(column, panelHeight, topPadding).takeUnless { startScrolls }
-                    )
+                    route != null -> RouteResult(state, route, model.now(), arrivalInLine)
                 }
                 if (startScrolls) StartButton(navigate, inset = 0.dp)
                 RouteNotes(state, model, settings, panelHeight = { panelHeight })

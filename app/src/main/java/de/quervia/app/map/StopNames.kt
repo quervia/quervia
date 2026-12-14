@@ -45,18 +45,25 @@ internal enum class LabelSide(val letter: Char, val anchor: String, val x: Float
     WEST('W', "right", -1f, 0f),
     EAST('E', "left", 1f, 0f),
     BELOW('B', "top", 0f, 1f),
-    ABOVE('A', "bottom", 0f, -1f)
+    ABOVE('A', "bottom", 0f, -1f);
+
+    companion object {
+        /** Every order of every set of the [sides]: a name may turn away from its vehicle in any direction. */
+        fun orders(sides: List<LabelSide> = entries): List<List<LabelSide>> =
+            sides.flatMap { side -> listOf(listOf(side)) + orders(sides - side).map { listOf(side) + it } }
+    }
 }
 
 /**
- * Towards the middle of the free map first, then away from it, then below and above the ring; the side facing a card on the map,
- * [last], after all others, since the card's line to its area runs through that side.
+ * Towards the middle of the free map first, then away from it, then below and above the ring; the sides pointing along [away],
+ * such as from the vehicle to the stop it runs to, before those pointing back; the side facing a card on the map, [last], after
+ * all others, since the card's line to its area runs through that side.
  */
-internal fun sideOrder(leansWest: Boolean, last: LabelSide? = null): List<LabelSide> = if (leansWest) {
+internal fun sideOrder(leansWest: Boolean, last: LabelSide? = null, away: Offset = Offset.Zero): List<LabelSide> = if (leansWest) {
     listOf(LabelSide.WEST, LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE)
 } else {
     listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.BELOW, LabelSide.ABOVE)
-}.sortedBy { it == last }
+}.sortedByDescending { it.x * away.x + it.y * away.y }.sortedBy { it == last }
 
 /**
  * A name of [size] beside its ring at [at] on the screen, [offset] pixels away from the ring; [pill], relative to the ring, is
@@ -193,20 +200,23 @@ internal fun MapRoute.labelSides(
     course: RouteCourse = RouteCourse()
 ): List<List<LabelSide>> = labels.map { label ->
     val name = place(label)
-    val order = sideOrder(leansWest = name.at.x > room.free.center.x, room.last)
+    val away = course.vehicle?.takeIf { label.next }?.let { name.at - it } ?: Offset.Zero
+    val order = sideOrder(leansWest = name.at.x > room.free.center.x, room.last, away)
     // No name across a walk: the dots would run through its letters.
     val sides = fittingSides(name, order, NameRoom(room.free, room.keepClear, room.lines + course.walks, room.last))
     if (label.next) {
-        // The stop acted at next: clear of the line to board there, and where it can, of the rides too.
-        val (clear, onRide) = sides.filter(name::clearOfPill).partition { side -> course.rides.none { it.crosses(name.box(side)) } }
-        clear + onRide
+        // The stop acted at next: clear of the line to board there and of the rides, or left out.
+        sides.filter { side -> name.clearOfPill(side) && course.rides.none { it.crosses(name.box(side)) } }
     } else {
         sides
     }
 }
 
-/** The route's lines on the screen: the [walks], dotted, which no name crosses, and the [rides]. */
-internal class RouteCourse(val walks: List<Segment> = emptyList(), val rides: List<Segment> = emptyList())
+/**
+ * The route's lines on the screen: the [walks], dotted, which no name crosses, and the [rides], which the next stop's name keeps
+ * off; and the [vehicle] riding to that stop, whose side the name turns away from.
+ */
+internal class RouteCourse(val walks: List<Segment> = emptyList(), val rides: List<Segment> = emptyList(), val vehicle: Offset? = null)
 
 /** Whether a stretch of the route is walked. */
 internal val RouteLook.walked get() = this == RouteLook.WALK || this == RouteLook.WALKED
@@ -293,8 +303,9 @@ internal class RouteNames(
         } else {
             val (walks, rides) = route.legs.partition { it.look.walked }
             fun List<MapLeg>.segments() = flatMap { leg -> leg.points.map(::screen).zipWithNext(::Segment) }
-            // Only the next stop's name prefers sides clear of the rides, so they are projected only where there is one.
-            val course = RouteCourse(walks.segments(), if (route.labels.any { it.next }) rides.segments() else emptyList())
+            // Only the next stop's name keeps off the rides, so they are projected only where there is one.
+            val next = route.labels.any { it.next }
+            val course = RouteCourse(walks.segments(), if (next) rides.segments() else emptyList(), route.vehicle?.let { screen(it.at) })
             val byLabel = route.labels.zip(placed).toMap()
             route.labelSides(byLabel::getValue, room, course)
         }
@@ -322,10 +333,7 @@ internal fun labelAnchors(): Expression {
     // filled up to all four with its last side, which MapLibre then only tries again.
     fun offsets(sides: List<LabelSide>) = (sides + List(LabelSide.entries.size - sides.size) { sides.last() })
         .joinToString(", ") { "\"${it.anchor}\", [${it.x * LABEL_OFFSET}, ${it.y * LABEL_OFFSET}]" }
-    val orders = listOf(true, false).flatMap { west -> (listOf(null) + LabelSide.entries).map { sideOrder(west, it) } }
-    val keys = orders.flatMap { order ->
-        (1 until (1 shl order.size)).map { mask -> order.filterIndexed { i, _ -> mask and (1 shl i) != 0 } }
-    }.distinct()
+    val keys = LabelSide.orders()
     val cases = keys.joinToString(", ") { sides -> "\"${sides.key()}\", [\"literal\", [${offsets(sides)}]]" }
     return Expression.raw("""["match", ["get", "$SIDES"], $cases, ["literal", [${offsets(sideOrder(false))}]]]""")
 }

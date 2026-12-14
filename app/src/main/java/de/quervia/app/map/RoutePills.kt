@@ -2,6 +2,7 @@ package de.quervia.app.map
 
 import android.content.Context
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
 import de.quervia.app.R
@@ -61,6 +62,19 @@ internal fun setPills(style: Style, pills: List<RoutePill>, boarding: List<Route
             }.toTypedArray()
         )
     )
+}
+
+/** The size of a pill's image on the map, as [setPills] makes it, measured once per label and state. */
+internal fun pillSizes(context: Context): (RoutePill) -> Size {
+    val densityDpi = context.resources.displayMetrics.densityDpi
+    val typeface by lazy { ResourcesCompat.getFont(context, R.font.barlow_semicondensed_bold) }
+    val sizes = mutableMapOf<Pair<String, Boolean>, Size>()
+    return { pill ->
+        val cancelled = pill.state == LineState.CANCELLED
+        sizes.getOrPut(pill.label to cancelled) {
+            pillSize(densityDpi, pill.label, typeface, if (cancelled) CANCELLED_PILL_SCALE else 1f)
+        }
+    }
 }
 
 private const val CANCELLED_PILL_SCALE = 1.15f

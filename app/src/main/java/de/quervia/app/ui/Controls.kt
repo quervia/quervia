@@ -17,8 +17,13 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.coerceAtLeast
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 
 /** The column beside the map across: as wide as the phone upright. */
 internal val COLUMN_WIDTH = 360.dp
@@ -34,6 +39,34 @@ internal fun mapStrip() = if (landscape()) 96.dp else 160.dp
 /** The map over the chosen trip: about 40 % of the screen upright; across as low as the strip, so the trip keeps room. */
 @Composable
 internal fun tripMap() = if (landscape()) mapStrip() else windowSize().height * 0.4f
+
+/**
+ * The height of the map over the chosen trip upright: [tripMap] while the course under the head shows its whole rows, lower, down
+ * to [mapStrip], by what the course lacks for them. It grows back as the room does.
+ */
+internal class TripMapFit {
+    private var given by mutableStateOf<Dp?>(null)
+
+    /** The map's height, at most [full]. */
+    fun height(full: Dp, least: Dp): Dp = (given ?: full).coerceAtMost(full).coerceAtLeast(least)
+
+    /** The map's height in px as last laid out, the height against which the course measured its spare. */
+    var laidOut: Int? = null
+
+    /** The course has [spare] px beyond its whole rows, or lacks them where negative: the map gives or takes as much. */
+    fun spare(spare: Float, density: Density, full: Dp, least: Dp) {
+        val now = height(full, least)
+        // Every row reports in the same pass against the same layout: counting from the map as laid out, not from the height already
+        // asked for, keeps them from shrinking it once each.
+        val base = laidOut?.let { with(density) { it.toDp() } } ?: now
+        val next = (base + with(density) { spare.toDp() }).coerceAtMost(full).coerceAtLeast(least)
+        if (abs((next - now).value) >= MIN_STEP) given = next
+    }
+
+    private companion object {
+        const val MIN_STEP = 0.5f
+    }
+}
 
 /** Header, panel and switch share a low screen with the map; across, each of them must leave it room. */
 @Composable

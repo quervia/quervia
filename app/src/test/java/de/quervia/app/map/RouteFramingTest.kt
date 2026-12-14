@@ -64,4 +64,11 @@ class RouteFramingTest {
         assertEquals(2.625 * 512 * 32768 / 40_075_016.686, pixelsPerMeter(15.0, 0.0, 2.625f), 1e-9)
         assertEquals(pixelsPerMeter(15.0, 0.0, 1f) / Math.cos(Math.toRadians(50.94)), pixelsPerMeter(15.0, 50.94, 1f), 1e-9)
     }
+
+    @Test fun aStartAtTheTopKeepsItsNameOutOfTheStatusBarsFade() {
+        // Across: the status bar and 16 dp of air cover 105 px, the fade below the bar is those 16 dp (42 px).
+        val cover = MapCover(top = 105f, bottom = 100f, fade = 42f)
+        assertEquals(105f + 50f + 42f, frameTop(cover, symbol = 50f, height = 1080f, density = 2.625f), .01f)
+        assertEquals(105f + 50f, frameTop(cover.copy(fade = 0f), symbol = 50f, height = 1080f, density = 2.625f), .01f)
+    }
 }

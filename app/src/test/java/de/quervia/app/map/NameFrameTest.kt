@@ -146,4 +146,74 @@ class NameFrameTest {
         assertNull(camera!!.side)
         assertEquals(17.0, camera.zoom, 1e-9)
     }
+
+    @Test fun aNameNeverStandsAcrossTheRideEvenWhereItsOtherSidesFaceTheCard() {
+        // The ride runs through the east and west of the stop; only the side above, the one facing the card, is clear of it.
+        val stop = MapPoint(50.9360, 6.9500)
+        val ride = listOf(MapPoint(50.9360, 6.9470), stop, MapPoint(50.9360, 6.9530))
+        val frame = NameFrame(
+            listOf(rider, stop),
+            listOf(FramedName(stop, name, offset, last = LabelSide.ABOVE)),
+            FrameCourse(rides = listOf(ride)),
+            pointEdge = pointEdge,
+            nameEdge = nameEdge
+        )
+        val camera = frameName(frame, free, density, maxZoom = 17.0)!!
+        val box = PlacedName(screen(camera, stop), name, offset).box(camera.side!!)
+        assertTrue("${camera.side} on the ride", ride.map { screen(camera, it) }.zipWithNext(::Segment).none { it.crosses(box) })
+    }
+
+    @Test fun alongTheRideTheNameTakesTheSideAwayFromTheVehicle() {
+        // The line runs south to north through the stop; the vehicle comes from the south-west, so the name stands east.
+        val stop = MapPoint(50.9360, 6.9500)
+        val ride = listOf(MapPoint(50.9340, 6.9500), stop, MapPoint(50.9380, 6.9500))
+        val vehicle = MapPoint(50.9345, 6.9490)
+        val frame = NameFrame(
+            listOf(vehicle, stop),
+            listOf(FramedName(stop, name, offset, from = vehicle)),
+            FrameCourse(rides = listOf(ride)),
+            pointEdge = pointEdge,
+            nameEdge = nameEdge
+        )
+        assertEquals(LabelSide.EAST, frameName(frame, free, density, maxZoom = 17.0)!!.side)
+    }
+
+    @Test fun onAStripTooLowForTheVehicleTheStopIsFramedWithItsName() {
+        // 90 dp of free map: the vehicle 1.5 km away is given up, the stop and its name stand whole in the middle.
+        free = Size(1080f, 90 * density)
+        val stop = MapPoint(50.9360, 6.9500)
+        val vehicle = MapPoint(50.9230, 6.9500)
+        val small = Size(300f, 60f)
+        val frame = NameFrame(
+            listOf(vehicle, stop),
+            listOf(FramedName(stop, small, offset, from = vehicle)),
+            pointEdge = pointEdge,
+            nameEdge = nameEdge
+        ).onFree(free, density)
+        assertEquals(listOf(stop), frame.points)
+        val camera = frameName(frame, free, density, maxZoom = 17.0)!!
+        val at = screen(camera, stop)
+        val box = PlacedName(at, small, offset).box(camera.side!!)
+        assertTrue("name at $box", inside(box, 0f))
+        assertTrue("stop at $at", inside(Rect(at, at), 0f))
+    }
+
+    @Test fun aMapHighEnoughKeepsTheVehicleInTheFrame() {
+        val stop = MapPoint(50.9360, 6.9500)
+        val vehicle = MapPoint(50.9330, 6.9500)
+        val frame =
+            NameFrame(
+                listOf(vehicle, stop),
+                listOf(FramedName(stop, name, offset, from = vehicle)),
+                pointEdge = pointEdge,
+                nameEdge = nameEdge
+            )
+        assertEquals(frame, frame.onFree(Size(1080f, 96 * density), density))
+    }
+
+    @Test fun onFootTheRiderStaysFramedOnALowStrip() {
+        val stop = MapPoint(50.9360, 6.9500)
+        val frame = NameFrame(listOf(rider, stop), listOf(FramedName(stop, name, offset)), pointEdge = pointEdge, nameEdge = nameEdge)
+        assertEquals(frame, frame.onFree(Size(1080f, 60 * density), density))
+    }
 }

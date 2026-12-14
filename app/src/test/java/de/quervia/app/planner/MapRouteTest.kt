@@ -8,6 +8,7 @@ import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.guidance.TransitProblem
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
+import de.quervia.app.map.PillRoom
 import de.quervia.app.map.Segment
 import de.quervia.app.map.distanceTo
 import de.quervia.app.map.drawnColor
@@ -57,7 +58,7 @@ class MapRouteTest {
 
         // A flat screen at street level: a ten-thousandth of a degree is about two pixels.
         fun screen(point: MapPoint) = Offset((point.longitude * 20_000).toFloat(), (-point.latitude * 20_000).toFloat())
-        val shown = pillsOnScreen(route.pills, route.legs, ::screen, least = 24f, clear = 16f)
+        val shown = pillsOnScreen(route.pills, route.legs, ::screen, PillRoom(24f, 16f))
         assertEquals(listOf("16", "RE5"), shown.map { it.label })
         for (pill in shown) {
             val own = listOf(long, rail).single { it.lineLabel == pill.label }.points.map(::screen).zipWithNext(::Segment)

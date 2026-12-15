@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.quervia.app.guidance.LegTimes
-import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.distanceLabel
@@ -66,7 +65,6 @@ import de.quervia.app.ui.SEP
 import de.quervia.app.ui.WithPalette
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import kotlin.math.roundToInt
 
 /**
  * Where the rider is in a guided connection: on leg [leg], [waiting] at the first stop of its ride, or riding before stop
@@ -107,11 +105,11 @@ internal fun TransitProgress.here(): TimelineHere? = when (val current = stage) 
     }
     is TransitStage.Ride -> {
         val exit = current.ride.to?.name
-        val left = if (current.getOffNext) "nächste aussteigen" else "noch ${current.stopsLeft} Halte"
+        val left = if (current.getOffNext) "nächste aussteigen" else "noch ${stopsCount(current.stopsLeft)}"
         val next = if (current.getOffNext) {
             "nächste Haltestelle aussteigen: ${exit ?: "Ausstieg"}"
         } else {
-            "noch ${current.stopsLeft} Halte bis ${exit ?: "zum Ausstieg"}"
+            "noch ${stopsCount(current.stopsLeft)} bis ${exit ?: "zum Ausstieg"}"
         }
         TimelineHere(
             current.leg,
@@ -377,7 +375,10 @@ internal fun transferText(seconds: Long, walkSeconds: Long, tight: Boolean) = wh
 }
 
 /** The stops of a ride up to the one to get off at, which counts, as the guidance counts them: "1 Halt", "4 Halte". */
-internal fun stopsLabel(leg: TransitLeg) = (leg.stops.size + 1).let { if (it == 1) "1 Halt" else "$it Halte" }
+internal fun stopsLabel(leg: TransitLeg) = stopsCount(leg.stops.size + 1)
+
+/** A number of stops in words: "1 Halt", "4 Halte". */
+internal fun stopsCount(stops: Int) = if (stops == 1) "1 Halt" else "$stops Halte"
 
 /**
  * A stop where a ride is boarded ([verb] "ab") or left ("an"): the live time on the left with the timetable time struck through below
@@ -706,6 +707,6 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
     }
 }
 
-/** "Fußweg 5 Min. · 111 m zu Zollstockgürtel": a number never breaks from its unit. */
+/** "Fußweg 5 Min. · 110 m zu Zollstockgürtel": the length in the steps of [distanceLabel]; a number never breaks from its unit. */
 internal fun walkLine(seconds: Long, meters: Double, to: String) =
-    "Fußweg ${unbroken(minutes(seconds))}$SEP${meters.roundToInt()}${NBSP}m$to"
+    "Fußweg ${unbroken(minutes(seconds))}$SEP${unbroken(distanceLabel(meters))}$to"

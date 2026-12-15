@@ -14,6 +14,7 @@ import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.modeLabel
+import de.quervia.app.transit.stopsCount
 import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -48,12 +49,18 @@ internal sealed interface TransitStage {
     data class Wait(val leg: Int, val ride: TransitLeg, val departure: Instant) : TransitStage
 
     /**
-     * On board; [stopsLeft] counts the stops still to come including the one to get off at. [exitSoon]: the stop to get off at
-     * is next and close, within 200 m on the line or, without a usable position, 30 s before the arrival: time to get off.
+     * On board; [stopsLeft] counts the stops still to come including the one to get off at. [getOffNext]: that stop is next and
+     * the arrival there is near, „Gleich aussteigen“. [exitSoon]: the stop to get off at is next and close, within 200 m on the
+     * line or, without a usable position, 30 s before the arrival: time to get off.
      */
-    data class Ride(val leg: Int, val ride: TransitLeg, val stopsLeft: Int, val arrival: Instant, val exitSoon: Boolean = false) :
-        TransitStage {
-        val getOffNext get() = stopsLeft <= 1
+    data class Ride(
+        val leg: Int,
+        val ride: TransitLeg,
+        val stopsLeft: Int,
+        val arrival: Instant,
+        val exitSoon: Boolean = false,
+        val getOffNext: Boolean = stopsLeft <= 1
+    ) : TransitStage {
 
         /** Index in [TransitLeg.stops] of the next stop to pass; the size of the list when the stop to get off at is next. */
         val nextStop get() = ride.stops.size + 1 - stopsLeft
@@ -211,10 +218,11 @@ internal class TransitGuide private constructor(
                 )
             }
             now.isBefore(departure(index)) -> TransitStage.Wait(index, leg, departure(index))
-            else -> stopsLeft(
-                index,
-                now
-            ).let { left -> TransitStage.Ride(index, leg, left, arrival(index), exitSoon = left <= 1 && exitSoon(index, now)) }
+            else -> stopsLeft(index, now).let { left ->
+                val soon = left <= 1 && exitSoon(index, now)
+                val near = !now.isBefore(arrival(index).minusSeconds(GET_OFF_SECONDS))
+                TransitStage.Ride(index, leg, left, arrival(index), exitSoon = soon, getOffNext = left <= 1 && (soon || near))
+            }
         }
         problem = if (leg == null) null else problem(now)
         return TransitProgress(
@@ -503,6 +511,12 @@ internal class TransitGuide private constructor(
         const val SOON_METERS = 200.0
         const val SOON_SECONDS = 30L
 
+        /**
+         * „Gleich aussteigen“ this long before the live arrival at the stop to get off at, once it is the next stop; a ride with
+         * no stop between can take far longer, and until then it is „Noch 1 Halt“.
+         */
+        const val GET_OFF_SECONDS = 3 * 60L
+
         /** Seen this far along a ride's line, the rider is on board. */
         const val BOARDED_METERS = 300.0
         const val AT_STOP_METERS = 300.0
@@ -632,7 +646,7 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
         } else if (stage.getOffNext) {
             Announcement("Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
         } else {
-            Announcement("${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}.", null)
+            Announcement("${stopsCount(stage.stopsLeft)} bis ${stage.ride.to?.name ?: "zum Ausstieg"}.", null)
         }
         TransitStage.Arrived -> Announcement("Ziel erreicht.", Haptic.ARRIVE)
     }

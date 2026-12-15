@@ -24,7 +24,8 @@ class OfferTest {
         assertEquals("1${NBSP}Std. später", compareText(3_600))
         assertEquals("1${NBSP}Std. 5${NBSP}Min. später", compareText(3_900))
         assertEquals("2${NBSP}Min. früher", compareText(-120))
-        assertEquals("gleich", compareText(20))
+        // Never "gleich" alone: the guidance says that for "soon" ("Gleich aussteigen").
+        assertEquals("gleiche Ankunft", compareText(20))
         assertEquals("Linie 3", takeName(tram12.copy(line = "3")))
         assertEquals("RE5", takeName(tram12.copy(line = "RE5")))
     }
@@ -57,6 +58,8 @@ class OfferTest {
         assertEquals("Stattdessen${SEP}nichts fährt früher", offer.label)
         assertEquals("um 18:20", offer.countdown)
         assertEquals("Losgehen spätestens 18:10${SEP}10${NBSP}Min. Fußweg", offer.leaveBy)
+        // The clock time stands in the line above; below it only where.
+        assertEquals("ab Ebertplatz, Gleis${NBSP}2", offer.where)
         assertEquals("an 18:40${SEP}51${NBSP}Min. später", offer.cost)
         assertEquals("RE5 nehmen", offer.take)
         assertEquals("RE5 nehmen", offer.takeShort)
@@ -170,5 +173,50 @@ class OfferTest {
         assertEquals("Bleib in der S6 bis $to", stayIn(tram12.copy(mode = "SUBURBAN", line = "S6")))
         assertEquals("Bleib in der U18 bis $to", stayIn(tram12.copy(mode = "SUBWAY", line = "U18")))
         assertEquals("Bleib im RE5 bis $to", stayIn(tram12.copy(mode = "REGIONAL_RAIL", line = "RE5")))
+    }
+
+    /**
+     * Each further connection under "Andere" has the first offer's whole form: the clock time once, the way to its stop, and
+     * within half an hour whether that way is enough.
+     */
+    @Test fun aFurtherReplacementHasTheOffersWholeForm() {
+        val now = at(17, 0)
+        val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 5))
+        val soon = tram18.copy(line = "3", trip = "nv:t9", departure = at(17, 10), arrival = at(17, 40))
+        val near = choice(TransitConnection(now, at(17, 45), listOf(walk, soon)), base, OfferRider(now))
+        assertEquals("in${NBSP}10${NBSP}Min.", near.countdown)
+        assertEquals(false, near.tight)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}5${NBSP}Min. Fußweg", near.where)
+        assertNull(near.leaveBy)
+
+        val tight = choice(TransitConnection(now, at(17, 40), listOf(walk, soon.copy(departure = at(17, 5)))), base, OfferRider(now))
+        assertEquals(true, tight.tight)
+
+        // Far off, 25 minutes on foot: no countdown, so no verdict; the walk is named in when to set off.
+        val farWalk = walk.copy(arrival = at(17, 25))
+        val re5 = soon.copy(line = "RE5", departure = at(17, 39), arrival = at(17, 55))
+        val far = choice(TransitConnection(now, at(17, 55), listOf(farWalk, re5)), base, OfferRider(now))
+        assertEquals("um 17:39", far.countdown)
+        assertNull(far.tight)
+        assertEquals("ab Ebertplatz, Gleis${NBSP}2", far.where)
+        assertEquals("Losgehen spätestens 17:14${SEP}25${NBSP}Min. Fußweg", far.leaveBy)
+        assertEquals("an 17:55${SEP}6${NBSP}Min. später", far.cost)
+        assertEquals("RE5 nehmen", far.take)
+
+        for (option in listOf(near, tight, far)) {
+            val lines = listOfNotNull(option.countdown, option.where, option.cost, option.keep, option.leaveBy)
+            lines.zipWithNext().forEach { (above, below) ->
+                val times = Regex("""\d{1,2}:\d{2}""").findAll(above).map { it.value }.toSet()
+                assertTrue("$above / $below", times.none { it in below })
+            }
+        }
+    }
+
+    @Test fun anArrivalAtThePlannedMinuteIsTheSameArrivalNeverGleichAlone() {
+        val nine = tram18.copy(line = "9", trip = "nv:t9", departure = at(17, 30), arrival = at(17, 45))
+        val walk = connection.legs[0].copy(departure = at(17, 20), arrival = at(17, 25))
+        val offer =
+            offerView(TransitConnection(at(17, 20), at(17, 49), listOf(walk, nine)), base, OfferRider(at(17, 20)), emptyList(), false)
+        assertEquals("an 17:49${SEP}gleiche Ankunft", offer.cost)
     }
 }

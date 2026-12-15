@@ -65,10 +65,10 @@ internal fun TransitConnection.firstNewRide(trips: Set<String>): Int? =
 /** A line as the button names it: "Linie 3" for a bare number, else its name ("RE5"). */
 internal fun takeName(leg: TransitLeg) = leg.lineLabel.let { if (it.all(Char::isDigit)) "Linie $it" else it }
 
-/** An arrival at the compared one's minute, in [compareText]'s words. */
-internal const val SAME = "gleich"
+/** An arrival at the compared one's minute, in [compareText]'s words; never "gleich" alone, which the guidance says for "soon". */
+internal const val SAME = "gleiche Ankunft"
 
-/** A comparison in words: "11 Min. später", "1 Std. später", "5 Min. früher", "gleich". */
+/** A comparison in words: "11 Min. später", "1 Std. später", "5 Min. früher", "gleiche Ankunft". */
 internal fun compareText(seconds: Long): String {
     val minutes = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToLong()
     val size = Math.abs(minutes)
@@ -149,10 +149,16 @@ internal fun offerView(
     )
 }
 
-/** "10:30 ab Neumarkt, Gleis 1 · 2 Min. Fußweg"; far off without the walk, which [leaveBy] then names. */
+/**
+ * "10:30 ab Neumarkt, Gleis 1 · 2 Min. Fußweg"; far off "ab Neumarkt, Gleis 1", as the countdown above already is the clock time
+ * and [leaveBy] names the walk.
+ */
 private fun OfferParts.where(): String? = ride?.let { r ->
     val stop = listOfNotNull(r.from?.name?.let { "ab $it" }, r.from?.platform?.let(::platformLabel)).joinToString(", ")
-    listOfNotNull("${clock(r.departure)} $stop".trim(), walkText.takeIf { !far }).joinToString(SEP)
+    val departs = clock(r.departure).takeIf { !far }
+    listOfNotNull(listOfNotNull(departs, stop.ifEmpty { null }).joinToString(" ").ifEmpty { null }, walkText.takeIf { !far })
+        .joinToString(SEP)
+        .ifEmpty { null }
 }
 
 /**

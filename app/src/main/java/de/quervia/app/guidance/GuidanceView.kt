@@ -6,6 +6,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
+import de.quervia.app.transit.stopsCount
 import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
@@ -111,15 +112,20 @@ internal sealed interface GuidanceMessage {
 }
 
 /**
- * A further connection found, shown below the offer as a row of the same facts: its first new [ride] with its [countdown], [where]
- * it leaves, what it [cost]s, and the button that takes it ([take]); [spoken] is what TalkBack says for that button.
+ * A further connection found, shown below the offer in the offer's whole form: its first new [ride] with its [countdown] and,
+ * within half an hour, whether the way there is enough ([tight]), [where] it leaves, what it [cost]s, what stays as planned
+ * before it ([keep]), when to set off for a ride far off ([leaveBy]), and the button that takes it ([take]); [spoken] is what
+ * TalkBack says for that button.
  */
 internal data class ReplanChoice(
     val connection: TransitConnection,
     val ride: TransitLeg?,
     val countdown: String,
+    val tight: Boolean?,
     val where: String?,
     val cost: String,
+    val keep: String?,
+    val leaveBy: String?,
     val take: String,
     val spoken: String
 )
@@ -276,7 +282,7 @@ private fun transitNotification(transit: TransitProgress, destination: String?, 
         } else if (stage.getOffNext) {
             "Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: ""}".trim()
         } else {
-            "Noch ${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}"
+            "Noch ${stopsCount(stage.stopsLeft)} bis ${stage.ride.to?.name ?: "zum Ausstieg"}"
         }
         TransitStage.Arrived -> "Ziel erreicht"
     }
@@ -295,7 +301,7 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
         return when (val stage = transit.stage) {
             is TransitStage.Walk -> stage.metersShown?.let(::distanceLabel)
             is TransitStage.Wait -> Duration.between(at, stage.departure).toMinutes().let { if (it < 1) "jetzt" else "$it Min." }
-            is TransitStage.Ride -> if (stage.getOffNext) "Aussteigen" else "${stage.stopsLeft} Halte"
+            is TransitStage.Ride -> if (stage.getOffNext) "Aussteigen" else stopsCount(stage.stopsLeft)
             TransitStage.Arrived -> "Ziel"
         }
     }

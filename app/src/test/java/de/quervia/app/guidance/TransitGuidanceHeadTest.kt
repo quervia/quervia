@@ -97,6 +97,11 @@ class TransitGuidanceHeadTest {
             GuidanceHead("Noch 4 Halte", "Aussteigen: Ebertplatz${SEP}17:22", tram12),
             riding.head(null, at(17, 4), "Slabystr.")
         )
+        // Past the last stop before the exit, six minutes before the arrival: one stop left, not yet time to get ready.
+        assertEquals(
+            GuidanceHead("Noch 1 Halt", "Aussteigen: Ebertplatz${SEP}17:22", tram12),
+            guide.update(null, at(17, 16)).head(null, at(17, 16), "Slabystr.")
+        )
         assertEquals(
             GuidanceHead(
                 "Gleich aussteigen",
@@ -104,7 +109,7 @@ class TransitGuidanceHeadTest {
                 tram12,
                 spoken = "Nächster Halt Ebertplatz, dort aussteigen"
             ),
-            guide.update(null, at(17, 16)).head(null, at(17, 16), "Slabystr.")
+            guide.update(null, at(17, 19)).head(null, at(17, 19), "Slabystr.")
         )
         assertEquals(
             GuidanceHead("Jetzt aussteigen", "Ebertplatz${SEP}17:22", tram12),

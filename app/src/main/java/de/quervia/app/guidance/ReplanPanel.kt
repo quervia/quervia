@@ -138,16 +138,17 @@ private fun ReplanFailure(failure: String, replan: () -> Unit, searchAgain: () -
 }
 
 /**
- * A further connection found, in the offer's form one size smaller: the offered pill with its countdown, muted where it leaves and
- * what it costs, and at the right an edge button with the offer's verb ("RE5 nehmen"); the black button stays the first offer's.
- * Above font scale 1.3 the button stands below the facts, at the end, so they keep the width.
+ * A further connection found, in the offer's form one size smaller: the offered pill with its countdown and "reicht" or "knapp",
+ * muted where it leaves and what it costs, what stays as planned, when to set off, and at the right an edge button with the
+ * offer's verb ("RE5 nehmen"); the black button stays the first offer's. Above font scale 1.3 the button stands below the facts,
+ * at the end, so they keep the width.
  */
 @Composable
 internal fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Unit) {
     val colors = Quervia.colors
     val facts = @Composable { modifier: Modifier ->
         Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                 option.ride?.let { RidePill(it, LineState.OFFERED) }
                 Text(
                     option.countdown,
@@ -156,11 +157,23 @@ internal fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Un
                     maxLines = 1,
                     modifier = Modifier.testTag("replanOptionCountdown")
                 )
+                option.tight?.let { StripState(it) }
             }
             option.where?.let {
                 JoinedText(it, style = Quervia.type.note, color = colors.muted, modifier = Modifier.testTag("replanOptionWhere"))
             }
             JoinedText(option.cost, style = Quervia.type.note, color = colors.muted, modifier = Modifier.testTag("replanOptionCost"))
+            option.keep?.let {
+                JoinedText(it, style = Quervia.type.note, color = colors.muted, modifier = Modifier.testTag("replanOptionKeep"))
+            }
+            option.leaveBy?.let {
+                JoinedText(
+                    it,
+                    style = Quervia.type.note,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("replanOptionLeaveBy")
+                )
+            }
         }
     }
     val take = @Composable {

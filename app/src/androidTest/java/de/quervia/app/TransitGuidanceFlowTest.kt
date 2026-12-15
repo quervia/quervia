@@ -1490,6 +1490,9 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverDistance", "schaffst du nicht")
             lineNumberIn("maneuver", "12").assertIsDisplayed()
+            // Upright at the usual font the words step down rather than leave one alone on a second line; larger, nothing is cut.
+            if (!across() && shownFontScale() <= 1f) assertEquals(1, lineCount("maneuverDistance"))
+            assertEquals(null, cutShort("maneuverDistance"))
             waitForTheOffer()
             if (!headLineGaveWayToTheOffer()) {
                 compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
@@ -1506,6 +1509,10 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
             // The further replacement speaks the offer's language: where it leaves, and the offer's verb on an edge button.
             compose.onNodeWithTag("replanOptionWhere", useUnmergedTree = true).assertTextContains("ab Zollstockgürtel", substring = true)
+            // In the offer's whole form: the way to its stop, and within half an hour whether that way is enough.
+            compose.onNodeWithTag("replanOptionWhere", useUnmergedTree = true).assertTextContains("Fußweg", substring = true)
+            compose.onNode(hasTestTag("departureState") and hasAnyAncestor(hasTestTag("replanOption")), useUnmergedTree = true)
+                .assertIsDisplayed()
             compose.onNodeWithTag("adoptConnection").inColumn().assertTextEquals("Linie 16 nehmen")
             val take = compose.onNodeWithTag("adoptConnection").fetchSemanticsNode()
             assertTrue("button ${take.size.height} px high", take.size.height >= 48 * take.layoutInfo.density.density - 1)

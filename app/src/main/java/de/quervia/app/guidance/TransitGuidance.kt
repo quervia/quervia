@@ -52,6 +52,7 @@ import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.ownState
+import de.quervia.app.transit.stopsCount
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
 import de.quervia.app.ui.inControl
@@ -110,7 +111,7 @@ private fun TransitStage.Ride.head(last: Boolean): GuidanceHead {
         exitSoon -> GuidanceHead("Jetzt aussteigen", exit, ride)
         // Large stands what to do, in one line as in every other moment; below it where and when.
         getOffNext -> GuidanceHead("Gleich aussteigen", "Nächster Halt: $exit", ride, spoken = "Nächster Halt $name, dort aussteigen")
-        else -> GuidanceHead("Noch $stopsLeft Halte", if (last) exit else "Aussteigen: $exit", ride)
+        else -> GuidanceHead("Noch ${stopsCount(stopsLeft)}", if (last) exit else "Aussteigen: $exit", ride)
     }
 }
 

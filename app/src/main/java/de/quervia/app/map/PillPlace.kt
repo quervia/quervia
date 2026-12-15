@@ -21,8 +21,10 @@ import kotlin.math.ceil
  * [PillRoom.within] with [PillRoom.edge] of room around it, or is left out.
  */
 internal fun pillsOnScreen(pills: List<RoutePill>, legs: List<MapLeg>, screen: (MapPoint) -> Offset, room: PillRoom): List<RoutePill> {
+    // Every leg is placed on the screen once, however many pills look at it.
+    val placed by lazy { legs.map { it to it.points.map(screen).zipWithNext(::Segment) } }
     val covering by lazy {
-        legs.filter { it.look == RouteLook.RIDE || it.look == RouteLook.OFFERED }.flatMap { it.points.map(screen).zipWithNext(::Segment) }
+        placed.filter { (leg, _) -> leg.look == RouteLook.RIDE || leg.look == RouteLook.OFFERED }.flatMap { it.second }
     }
     return pills.mapNotNull { pill ->
         val track = pill.leg.map(screen)
@@ -38,7 +40,7 @@ internal fun pillsOnScreen(pills: List<RoutePill>, legs: List<MapLeg>, screen: (
                 room
             )
         } else {
-            runningSpot(pill, track, legs, screen, room)
+            runningSpot(pill, track, placed, screen, room)
         }
     }
 }
@@ -47,7 +49,7 @@ internal fun pillsOnScreen(pills: List<RoutePill>, legs: List<MapLeg>, screen: (
 private fun runningSpot(
     pill: RoutePill,
     track: List<Offset>,
-    legs: List<MapLeg>,
+    legs: List<Pair<MapLeg, List<Segment>>>,
     screen: (MapPoint) -> Offset,
     room: PillRoom
 ): RoutePill? {
@@ -56,7 +58,7 @@ private fun runningSpot(
     // A piece of the pill's own leg, such as the part ahead of the rider: its points are the leg's, but where it was cut.
     fun MapLeg.isOwn() = points.drop(1).dropLast(1).all { it in own } && (points.first() in own || points.last() in own)
     // The route's other lines: the walks, and every ride that is not this pill's own, whatever its look.
-    val others = legs.filter { it.look.walked || !it.isOwn() }.flatMap { it.points.map(screen).zipWithNext(::Segment) }
+    val others = legs.filter { (leg, _) -> leg.look.walked || !leg.isOwn() }.flatMap { it.second }
     val stop = track.first()
     val meant = screen(pill.at)
     val spots = spotsAlong(pill.leg, track, maxOf(MIN_STEP, room.least / STEPS_PER_LEAST))

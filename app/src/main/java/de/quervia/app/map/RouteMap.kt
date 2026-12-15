@@ -201,7 +201,7 @@ internal fun RouteMap(
             val marks = listOfNotNull(
                 now.navigation?.shownPosition ?: now.position?.point,
                 route.vehicle?.at,
-                now.start?.point?.takeIf { now.navigation == null }
+                now.drawnStart?.point
             ).map(::screen)
             pillsOnScreen(
                 route.pills,
@@ -1095,13 +1095,16 @@ private fun updatePlace(style: Style, view: PlaceView?) {
 /** A stop tapped on the map, which the place view shows with its departures. */
 private val PlaceView.isStop get() = board != null
 
+/** The start as the map draws it: not while a guidance runs. */
+private val PlannerState.drawnStart get() = start?.takeIf { navigation == null }
+
 /**
  * Sets the route and its ends. While a guidance runs the start is not drawn: next to the position it would be a second mark for
  * "here", and the walked dots in grey show where one came from.
  */
 private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors: Palette) {
     updateRoute(style, route, colors)
-    val start = state.start?.takeIf { state.navigation == null }
+    val start = state.drawnStart
     val points = listOfNotNull(start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
     style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(
         FeatureCollection.fromFeatures(

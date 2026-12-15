@@ -309,7 +309,7 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
             val vehicle = route.vehicle?.let { screen(it.at) }
             val ring = RING_DP * density
             val ends = listOfNotNull(route.legs.firstOrNull()?.points?.firstOrNull(), route.legs.lastOrNull()?.points?.lastOrNull())
-            val marks = (route.labels.map { it.at } + ends).map { Rect(screen(it), ring) } + listOfNotNull(vehicle?.let { Rect(it, ring) })
+            val marks = (placed.map { it.at } + ends.map(::screen) + listOfNotNull(vehicle)).map { Rect(it, ring) }
             val course = RouteCourse(walks.segments(), rides.segments(), vehicle, marks)
             val byLabel = route.labels.zip(placed).toMap()
             endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
@@ -356,7 +356,6 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
             route.labels.mapIndexedNotNull { i, label ->
                 val shown = sides.getOrElse(i) { sideOrder(false) }.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
                 Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
-                    it.addStringProperty("text", label.lines.joinToString("\n"))
                     it.addStringProperty(LABEL_NAME, label.text)
                     label.platform?.let { platform -> it.addStringProperty(LABEL_PLATFORM, platform) }
                     label.action?.let { action -> it.addStringProperty(LABEL_ACTION, action) }

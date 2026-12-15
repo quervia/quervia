@@ -64,6 +64,7 @@ import de.quervia.app.map.Segment
 import de.quervia.app.map.VEHICLE
 import de.quervia.app.map.WALKED_ROUTE
 import de.quervia.app.map.WALK_ROUTE
+import de.quervia.app.map.degreesOffNorth
 import de.quervia.app.map.distanceTo
 import de.quervia.app.map.firstSide
 import de.quervia.app.map.labelSize
@@ -552,11 +553,6 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * At 1.0, 1.3 and 2.0, as the device stands: on the way to the stop, at "Gleich aussteigen" with and without a transfer after
-     * it, and with an offer after the transfer is lost, the stop acted at next has its name whole on the free map, off the walks,
-     * and the chip of the offer at the map's edge covers no name.
-     */
-    /**
      * On board the map turns to the direction of travel and the north needle stands, turned by minus the map's bearing; a tap
      * turns the map north-up and stops the following, and the needle goes.
      */
@@ -576,30 +572,34 @@ class TransitGuidanceFlowTest {
                 return bearing.get()
             }
             fun turnOf(node: SemanticsNode) = node.config[de.quervia.app.map.NeedleTurn]
-            fun offNorth(degrees: Double) = ((degrees % 360) + 360) % 360
             val turned = runCatching {
                 compose.waitUntil(10_000) {
                     val needle = compose.onAllNodesWithTag("northNeedle").fetchSemanticsNodes().singleOrNull()
                     // The camera may still be turning: the needle follows it within a degree.
-                    needle != null && abs(offNorth(turnOf(needle).toDouble() + bearing()).let { minOf(it, 360 - it) }) < 1.0
+                    needle != null && degreesOffNorth(turnOf(needle).toDouble() + bearing()) < 1.0
                 }
             }
             assertTrue("Nadel fehlt oder ist nicht um minus ${bearing()}° gedreht", turned.isSuccess)
             compose.onNodeWithTag("northNeedle").assertContentDescriptionEquals("Karte nach Norden drehen").performClick()
-            compose.waitUntil(5_000) { offNorth(bearing()).let { minOf(it, 360 - it) } < .5 }
+            compose.waitUntil(5_000) { degreesOffNorth(bearing()) < .5 }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("northNeedle").fetchSemanticsNodes().isEmpty() }
             // The following stopped: "Zur Position" stands, and the next fix leaves the map north-up.
             compose.onNodeWithTag("centerOnPosition").assertIsDisplayed()
             now = at(8, 6)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             compose.waitForIdle()
-            assertTrue("Karte dreht sich nach dem Tipp wieder: ${bearing()}°", offNorth(bearing()).let { minOf(it, 360 - it) } < .5)
+            assertTrue("Karte dreht sich nach dem Tipp wieder: ${bearing()}°", degreesOffNorth(bearing()) < .5)
         } finally {
             application.navigation.stop()
             scenario.close()
         }
     }
 
+    /**
+     * At 1.0, 1.3 and 2.0, as the device stands: on the way to the stop, at "Gleich aussteigen" with and without a transfer after
+     * it, and with an offer after the transfer is lost, the stop acted at next has its name whole on the free map, off the walks,
+     * and the chip of the offer at the map's edge covers no name.
+     */
     @Test fun theNextStopKeepsItsNameWholeOnTheMapAtEveryFontSize() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {

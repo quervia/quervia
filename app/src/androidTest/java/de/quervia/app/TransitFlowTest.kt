@@ -889,7 +889,7 @@ class TransitFlowTest {
                     val drawn = shown.queryRenderedFeatures(
                         RectF(0f, 0f, map.width, map.height),
                         de.quervia.app.map.END_STOP_LABELS
-                    ).map { it.getStringProperty("text") }
+                    ).map { stopLabelOf(it).text }
                     astray.set(
                         inFrame + ends.mapNotNull { end ->
                             val box = names.firstOrNull { it.text.startsWith(end) }?.box

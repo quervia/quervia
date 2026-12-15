@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +35,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import de.quervia.app.ui.Quervia
-import kotlin.math.abs
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.maps.MapLibreMap
 
@@ -45,24 +45,31 @@ import org.maplibre.android.maps.MapLibreMap
  */
 @Composable
 internal fun NorthNeedle(map: MapLibreMap?, onNorth: () -> Unit, modifier: Modifier = Modifier) {
+    // The bearing of every frame is read only where the needle is drawn, so a turning map redraws it without composing it anew;
+    // whether it stands changes only at the threshold, and what it tells TalkBack only when the camera rests.
     var bearing by remember(map) { mutableDoubleStateOf(map?.cameraPosition?.bearing ?: 0.0) }
+    var rested by remember(map) { mutableDoubleStateOf(bearing) }
+    val shown by remember(map) { derivedStateOf { turnedFromNorth(bearing) } }
     val latestOnNorth by rememberUpdatedState(onNorth)
     DisposableEffect(map) {
         val loaded = map ?: return@DisposableEffect onDispose {}
         val moved = MapLibreMap.OnCameraMoveListener { bearing = loaded.cameraPosition.bearing }
-        val rested = MapLibreMap.OnCameraIdleListener { bearing = loaded.cameraPosition.bearing }
+        val rests = MapLibreMap.OnCameraIdleListener {
+            bearing = loaded.cameraPosition.bearing
+            rested = bearing
+        }
         loaded.addOnCameraMoveListener(moved)
-        loaded.addOnCameraIdleListener(rested)
+        loaded.addOnCameraIdleListener(rests)
         bearing = loaded.cameraPosition.bearing
+        rested = bearing
         onDispose {
             loaded.removeOnCameraMoveListener(moved)
-            loaded.removeOnCameraIdleListener(rested)
+            loaded.removeOnCameraIdleListener(rests)
         }
     }
     val colors = Quervia.colors
-    val turn = -bearing.toFloat()
     AnimatedVisibility(
-        turnedFromNorth(bearing),
+        shown,
         modifier,
         enter = fadeIn(tween(NEEDLE_FADE_MS)),
         exit = fadeOut(tween(NEEDLE_FADE_MS))
@@ -75,7 +82,7 @@ internal fun NorthNeedle(map: MapLibreMap?, onNorth: () -> Unit, modifier: Modif
             modifier = Modifier.size(40.dp).testTag("northNeedle").semantics {
                 contentDescription = "Karte nach Norden drehen"
                 role = Role.Button
-                needleTurn = turn
+                needleTurn = -rested.toFloat()
             },
             shape = CircleShape,
             color = colors.surface,
@@ -85,7 +92,7 @@ internal fun NorthNeedle(map: MapLibreMap?, onNorth: () -> Unit, modifier: Modif
                 val half = 12.dp.toPx()
                 val wide = 4.dp.toPx()
                 val c = center
-                rotate(turn, c) {
+                rotate(-bearing.toFloat(), c) {
                     drawPath(needleHalf(c, c.copy(y = c.y - half), wide), colors.text)
                     drawPath(needleHalf(c, c.copy(y = c.y + half), wide), colors.edge)
                 }
@@ -114,9 +121,12 @@ private fun needleHalf(center: Offset, tip: Offset, wide: Float) = Path().apply 
 }
 
 /** Whether a map at [bearing], in degrees, is turned far enough from north to show the needle. */
-internal fun turnedFromNorth(bearing: Double): Boolean {
-    val off = abs(((bearing % FULL_CIRCLE) + FULL_CIRCLE) % FULL_CIRCLE)
-    return minOf(off, FULL_CIRCLE - off) > NEEDLE_LEAST_DEGREES
+internal fun turnedFromNorth(bearing: Double): Boolean = degreesOffNorth(bearing) > NEEDLE_LEAST_DEGREES
+
+/** How far [bearing], in degrees, is from north either way: 0 to 180. */
+internal fun degreesOffNorth(bearing: Double): Double {
+    val off = ((bearing % FULL_CIRCLE) + FULL_CIRCLE) % FULL_CIRCLE
+    return minOf(off, FULL_CIRCLE - off)
 }
 
 /** How far the needle is turned on the screen, in degrees clockwise: minus the map's bearing, for tests. */

@@ -25,9 +25,7 @@ internal class PillRoom(
     /** Whether [pill] centred at [at] stands whole inside [within] with [edge] around it. */
     fun whole(pill: RoutePill, at: Offset): Boolean {
         val free = within ?: return true
-        val size = size(pill)
-        val x = size.width / 2 + edge
-        val y = size.height / 2 + edge
-        return Rect(free.left + x, free.top + y, free.right - x, free.bottom - y).contains(at)
+        val box = box(pill, at).inflate(edge)
+        return box.left >= free.left && box.top >= free.top && box.right <= free.right && box.bottom <= free.bottom
     }
 }

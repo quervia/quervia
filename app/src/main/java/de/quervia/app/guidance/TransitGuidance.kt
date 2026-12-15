@@ -34,11 +34,13 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -185,7 +187,14 @@ internal fun GuidanceBlock(modifier: Modifier = Modifier, background: Color? = n
 
 /** A button with an edge in the role `control`, as in the bar at the bottom, for "Andere Verbindungen" beside a delay. */
 @Composable
-internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun EdgeButton(
+    text: String,
+    tag: String,
+    enabled: Boolean = true,
+    height: Dp = 40.dp,
+    spoken: String? = null,
+    onClick: () -> Unit
+) {
     val colors = Quervia.colors
     // On the surface also where it stands on the tint of a warning.
     OutlinedButton(
@@ -195,7 +204,7 @@ internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, onCl
         border = BorderStroke(1.dp, colors.edgeOf(enabled)),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, disabledContainerColor = colors.surface),
         contentPadding = PaddingValues(horizontal = 14.dp),
-        modifier = Modifier.height(40.dp).testTag(tag)
+        modifier = Modifier.height(height).testTag(tag).then(spoken?.let { Modifier.semantics { contentDescription = it } } ?: Modifier)
     ) {
         Text(
             text,

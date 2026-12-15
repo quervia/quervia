@@ -32,7 +32,13 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
             followed,
             base,
             OfferRider(now, walkLeft(navigation, followed, replaced.trips), riding, navigation.liveArrivals),
-            search.options.map { choice(it, replaced.arrival) },
+            search.options.map {
+                choice(
+                    it,
+                    base,
+                    OfferRider(now, walkLeft(navigation, it, replaced.trips), riding, navigation.liveArrivals)
+                )
+            },
             keepOld = false
         )
     } else {
@@ -41,7 +47,10 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
             val broken = navigation.transit?.problem?.let { followed.legs.getOrNull(it.leg) }
             val base = OfferBase(followed.rides.mapNotNull { it.trip }.toSet(), arrival, broken?.departure)
             val rider = OfferRider(now, walkLeft(navigation, option, base.trips), riding, navigation.liveArrivals)
-            offerView(option, base, rider, search.options.drop(1).map { choice(it, arrival) }, keepOld = true)
+            val others = search.options.drop(1).map {
+                choice(it, base, OfferRider(now, walkLeft(navigation, it, base.trips), riding, navigation.liveArrivals))
+            }
+            offerView(option, base, rider, others, keepOld = true)
         }
     }
 }
@@ -83,20 +92,26 @@ internal fun offeredArrival(navigation: Navigation): OfferedArrival? {
     }
 }
 
-/** The foot while an offer is not taken: its arrival muted, named "mit Linie 3 · statt 10:54", short "statt 10:54". */
+/**
+ * The foot while an offer is not taken: its arrival muted, named "mit Linie 3 · statt 10:54", short "statt 10:54"; where it
+ * arrives at the planned minute, "mit Linie 9 · gleiche Ankunft", short "gleiche Ankunft".
+ */
 internal fun offeredFoot(offered: OfferedArrival, arrived: Boolean): GuidanceFoot {
     val phrase = "mit ${offered.name}"
+    val cost = offered.instead?.let { if (clock(it) == clock(offered.connection.arrival)) SAME_ARRIVAL else "statt ${clock(it)}" }
     return GuidanceFoot(
         arrival = offered.connection.arrival.atZone(PlanningZone),
-        remaining = listOfNotNull(phrase, offered.instead?.let { "statt ${clock(it)}" }).joinToString(SEP),
+        remaining = listOfNotNull(phrase, cost).joinToString(SEP),
         // Shortened it keeps what the change costs; the line stands in the button and the offer already.
-        remainingShort = offered.instead?.let { "statt ${clock(it)}" } ?: phrase,
+        remainingShort = cost ?: phrase,
         replan = !arrived,
         replanEnabled = true,
         finish = if (arrived) DONE else FINISH,
         offered = true
     )
 }
+
+private const val SAME_ARRIVAL = "gleiche Ankunft"
 
 internal fun message(navigation: Navigation, now: Instant): GuidanceMessage? {
     val transit = navigation.transit
@@ -134,14 +149,21 @@ private fun replanMessage(navigation: Navigation): GuidanceMessage.Replan {
     )
 }
 
-internal fun choice(option: TransitConnection, followed: Instant?): ReplanChoice {
-    val later = followed?.let { Duration.between(it, option.arrival).seconds }
-    val compared = later?.let { "$SEP${compareText(it)}" }.orEmpty()
-    val ride = option.firstRideText() ?: "Zu Fuß"
+/**
+ * A further connection found, in the offer's own words against the same [base], as the [rider] would take it: its countdown,
+ * where it leaves, what it costs with its transfers, and the button that takes it.
+ */
+internal fun choice(option: TransitConnection, base: OfferBase, rider: OfferRider): ReplanChoice {
+    val offer = offerView(option, base, rider, emptyList(), keepOld = false)
+    val transfers = if (option.transfers > 0) "$SEP${option.transfers}× umsteigen" else ""
+    val from = offer.ride?.let { listOfNotNull(it.from?.name?.let { name -> "ab $name" }, clock(it.departure)).joinToString(" ") }
     return ReplanChoice(
         option,
-        ride,
-        "an ${clock(option.arrival)}$compared${if (option.transfers > 0) "$SEP${option.transfers}× umsteigen" else ""}",
-        "Übernehmen: $ride, Ankunft ${clock(option.arrival)}"
+        offer.ride,
+        offer.countdown ?: "Zu Fuß",
+        offer.where,
+        offer.cost + transfers,
+        offer.take,
+        listOfNotNull(offer.take, from, "Ankunft ${clock(option.arrival)}").joinToString(", ")
     )
 }

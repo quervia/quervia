@@ -27,7 +27,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,33 +124,41 @@ internal fun RouteHeader(
 }
 
 /**
- * "von …" below the destination, on one line. With a [status] of the destination's place it follows after " · " where the start
- * fits beside it whole, if need be without its accuracy ("± 10 m"); else the status takes a line of its own below, so the start
- * is never cut for it (on its own line too it drops the accuracy before it would be cut). Only where even that line is too
- * short does "Schließt um …" drop when the user gets there.
+ * "von …" below the destination, on one line. Where it does not fit, the own position's accuracy („· ± 10 m“) goes whole first;
+ * the start then wraps to a second line before anything is cut, and a number is never cut. With a [status] of the destination's
+ * place it follows after " · " where the start fits beside it whole, if need be without its accuracy; else the status takes a
+ * line of its own below, so the start is never cut for it. Only where even that line is too short does "Schließt um …" drop
+ * when the user gets there.
  */
 @Composable
 private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val colors = Quervia.colors
     val style = MaterialTheme.typography.bodySmall
     val full = "von ${start.fieldText()}"
-    val fromText = @Composable { text: String, modifier: Modifier, laidOut: (TextLayoutResult) -> Unit ->
+    // Without the own position's accuracy ("± 10 m").
+    val plain = "von ${start.fieldText().substringBefore(" · ±")}"
+    val fromText = @Composable { text: String, modifier: Modifier, lines: Int ->
         Text(
             text,
             style = style,
             color = colors.muted,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = lines,
+            softWrap = lines > 1,
             overflow = TextOverflow.Ellipsis,
-            onTextLayout = laidOut,
             modifier = modifier.testTag("routeFrom").semantics { if (text != full) contentDescription = full }
         )
     }
-    if (status == null) return fromText(full, Modifier) {}
-    // Without the own position's accuracy ("± 10 m").
-    val plain = "von ${start.fieldText().substringBefore(" · ±")}"
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
+    if (status == null) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fits = remember(full, constraints.maxWidth, style, density) {
+                measurer.measure(full, style, maxLines = 1, softWrap = false).size.width <= constraints.maxWidth
+            }
+            fromText(if (fits) full else plain, Modifier, if (fits) 1 else 2)
+        }
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dot = "$NBSP· "
         val (shown, beside, said) = remember(
@@ -178,15 +185,14 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
         if (beside) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Should the measure above be off by a few pixels, the start gives way and the state stays whole.
-                fromText(shown, Modifier.weight(1f, fill = false)) {}
+                fromText(shown, Modifier.weight(1f, fill = false), 1)
                 Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         } else {
-            // The measure above can differ from the laid-out text by a few pixels; a start the line still cuts drops its accuracy.
-            var cut by remember(shown) { mutableStateOf(false) }
+            // On its own line the start wraps rather than be cut.
             Column {
-                fromText(if (cut) plain else shown, Modifier) { if (it.isLineEllipsized(0)) cut = true }
+                fromText(shown, Modifier, 2)
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         }

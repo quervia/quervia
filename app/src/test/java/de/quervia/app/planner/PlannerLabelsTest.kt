@@ -56,8 +56,9 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals("34${NBSP}Min.", switchDuration(34 * 60.0, transit = true))
         assertEquals("6${NBSP}Min.", switchDuration(5 * 60.0 + 1, transit = false))
         assertEquals("59${NBSP}Min.", switchDuration(59 * 60.0 + 20, transit = true))
-        assertEquals("1:32${NBSP}Std.", switchDuration(92 * 60.0, transit = true))
-        assertEquals("2:00${NBSP}Std.", switchDuration(119 * 60.0 + 30, transit = false))
+        assertEquals("1${NBSP}Std.${NBSP}32", switchDuration(92 * 60.0, transit = true))
+        assertEquals("1${NBSP}Std.${NBSP}50", switchDuration(110 * 60.0, transit = true))
+        assertEquals("2${NBSP}Std.", switchDuration(119 * 60.0 + 30, transit = false))
     }
 
     @Test fun `a time chosen before both points is used for the transit answer asked beside the route`() = runTest(dispatcher) {

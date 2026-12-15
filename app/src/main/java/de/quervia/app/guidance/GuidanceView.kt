@@ -110,8 +110,19 @@ internal sealed interface GuidanceMessage {
     }
 }
 
-/** A connection the search found: its first ride, its arrival compared with the one followed now, and what is read out. */
-internal data class ReplanChoice(val connection: TransitConnection, val ride: String, val detail: String, val spoken: String)
+/**
+ * A further connection found, shown below the offer as a row of the same facts: its first new [ride] with its [countdown], [where]
+ * it leaves, what it [cost]s, and the button that takes it ([take]); [spoken] is what TalkBack says for that button.
+ */
+internal data class ReplanChoice(
+    val connection: TransitConnection,
+    val ride: TransitLeg?,
+    val countdown: String,
+    val where: String?,
+    val cost: String,
+    val take: String,
+    val spoken: String
+)
 
 /**
  * The bar fixed at the bottom: the time of arrival, or none while a ride is gone for sure, what remains, and which

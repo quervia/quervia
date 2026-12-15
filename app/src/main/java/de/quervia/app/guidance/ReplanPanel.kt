@@ -7,12 +7,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import de.quervia.app.transit.LinePill
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.Glyphs
@@ -141,27 +138,47 @@ private fun ReplanFailure(failure: String, replan: () -> Unit, searchAgain: () -
 }
 
 /**
- * One connection found: its first ride, its pill in the state of an offer since it is not taken yet, its arrival and how it compares
- * with the one followed now.
+ * A further connection found, in the offer's form one size smaller: the offered pill with its countdown, muted where it leaves and
+ * what it costs, and at the right an edge button with the offer's verb ("RE5 nehmen"); the black button stays the first offer's.
+ * Above font scale 1.3 the button stands below the facts, at the end, so they keep the width.
  */
 @Composable
 internal fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Unit) {
     val colors = Quervia.colors
-    Row(
-        Modifier.fillMaxWidth().padding(top = 6.dp).testTag("replanOption").semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        // The text beside it names the line already; the pill is only seen.
-        option.connection.rides.firstOrNull()?.let { Box(Modifier.clearAndSetSemantics {}) { LinePill(it, state = LineState.OFFERED) } }
-        Column(Modifier.weight(1f)) {
-            JoinedText(option.ride, style = Quervia.type.bodySmall, fontWeight = FontWeight.Medium)
-            JoinedText(option.detail, style = Quervia.type.note, color = colors.muted)
+    val facts = @Composable { modifier: Modifier ->
+        Column(modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                option.ride?.let { RidePill(it, LineState.OFFERED) }
+                Text(
+                    option.countdown,
+                    style = Quervia.type.body,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    modifier = Modifier.testTag("replanOptionCountdown")
+                )
+            }
+            option.where?.let {
+                JoinedText(it, style = Quervia.type.note, color = colors.muted, modifier = Modifier.testTag("replanOptionWhere"))
+            }
+            JoinedText(option.cost, style = Quervia.type.note, color = colors.muted, modifier = Modifier.testTag("replanOptionCost"))
         }
-        TextButton(
-            onClick = { adopt(option.connection) },
-            modifier = Modifier.testTag("adoptConnection")
-                .semantics { contentDescription = option.spoken }
-        ) { Text("Übernehmen", color = colors.accent) }
+    }
+    val take = @Composable {
+        EdgeButton(option.take, "adoptConnection", height = TOUCH_HEIGHT, spoken = option.spoken) { adopt(option.connection) }
+    }
+    val row = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("replanOption")
+    if (LocalDensity.current.fontScale > LARGE_FONT) {
+        Column(row, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            facts(Modifier.fillMaxWidth())
+            take()
+        }
+    } else {
+        Row(row, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            facts(Modifier.weight(1f))
+            take()
+        }
     }
 }
+
+/** A button that takes a connection is at least as high as a thumb needs. */
+private val TOUCH_HEIGHT = 48.dp

@@ -302,11 +302,57 @@ class GuidanceViewTest {
         val offer = (pending.message as GuidanceMessage.Offer).offer
         assertEquals("Stattdessen", offer.label)
         assertFalse(offer.keepOld)
-        assertEquals(listOf("an 17:55${SEP}6${NBSP}Min. später"), offer.others.map { it.detail })
+        val other = offer.others.single()
+        assertEquals("in${NBSP}20${NBSP}Min.", other.countdown)
+        assertEquals("17:30 ab Ebertplatz, Gleis${NBSP}2", other.where)
+        assertEquals("an 17:55${SEP}6${NBSP}Min. später", other.cost)
+        assertEquals("Linie 18 nehmen", other.take)
+        assertEquals("Linie 18 nehmen, ab Ebertplatz 17:30, Ankunft 17:55", other.spoken)
         assertTrue(pending.foot.offered)
         assertEquals("mit Linie 18${SEP}statt 17:49", pending.foot.remaining)
         assertEquals("statt 17:49", pending.foot.remainingShort)
         assertEquals("17:55", pending.foot.arrivalText)
+    }
+
+    @Test fun `a replacement arriving at the planned minute says so instead of statt the same time`() {
+        val same = TransitConnection(
+            at(17, 30),
+            at(17, 49, 40),
+            listOf(tram18.copy(line = "9", departure = at(17, 30), arrival = at(17, 49, 40), trip = "nv:t9"))
+        )
+        val replaced = Replaced(tram12, cancelled = true, why = null, arrival = at(17, 49), trips = setOf("nv:t1", "nv:t2"))
+        val pending = view(
+            transit(TransitStage.Walk(0, null, null, null), now = at(17, 10)).copy(
+                connection = same,
+                replan = TransitReplan(reason = "Tram 12 fällt aus.", switched = true, options = listOf(same), replaced = replaced)
+            ),
+            at(17, 10)
+        )
+        assertEquals("mit Linie 9${SEP}gleiche Ankunft", pending.foot.remaining)
+        assertEquals("gleiche Ankunft", pending.foot.remainingShort)
+    }
+
+    @Test fun `a further replacement with a transfer counts it in its cost and names an RE by its name`() {
+        val re = tram18.copy(mode = "REGIONAL_RAIL", line = "RE5", departure = at(17, 30), arrival = at(17, 45), trip = "nv:t9")
+        val bus = tram18.copy(mode = "BUS", line = "130", departure = at(17, 48), arrival = at(18, 0), trip = "nv:t11")
+        val first = TransitConnection(at(17, 30), at(17, 55), listOf(tram18.copy(departure = at(17, 30), arrival = at(17, 55))))
+        val further = TransitConnection(at(17, 30), at(18, 0), listOf(re, bus))
+        val replaced = Replaced(tram12, cancelled = true, why = null, arrival = at(17, 49), trips = setOf("nv:t1", "nv:t2"))
+        val pending = view(
+            transit(TransitStage.Walk(0, null, null, null), now = at(17, 10)).copy(
+                connection = first,
+                replan = TransitReplan(
+                    reason = "Tram 12 fällt aus.",
+                    switched = true,
+                    options = listOf(first, further),
+                    replaced = replaced
+                )
+            ),
+            at(17, 10)
+        )
+        val other = (pending.message as GuidanceMessage.Offer).offer.others.last()
+        assertEquals("an 18:00${SEP}11${NBSP}Min. später${SEP}1× umsteigen", other.cost)
+        assertEquals("RE5 nehmen", other.take)
     }
 
     @Test fun `a delay at the destination is its own message from three minutes on, and none after arrival`() {

@@ -182,7 +182,8 @@ internal fun PlannerBars(planner: Planner, wide: Boolean) {
             model = model,
             searching = state.view == PlannerView.SEARCH,
             open = model::openSearch,
-            back = planner.released { model.back() }
+            back = planner.released { model.back() },
+            wide = wide
         )
     }
 }

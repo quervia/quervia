@@ -31,6 +31,7 @@ internal fun SearchField(
     endpoint: Endpoint?,
     active: Boolean,
     pill: Boolean = false,
+    compact: Boolean = false,
     query: String? = null,
     shown: String? = null,
     onFocus: () -> Unit,
@@ -76,8 +77,9 @@ internal fun SearchField(
                 selectOnFocus = false
             }
         },
-        label = { Text(fieldLabel(target, active, pill, text.isEmpty())) },
-        placeholder = { Text("Adresse, Ort oder Haltestelle") },
+        // Compact: one line high, the label stands as the hint of an empty field instead of above the text.
+        label = if (compact) null else ({ Text(fieldLabel(target, active, pill, text.isEmpty())) }),
+        placeholder = { Text(if (compact) target.label else "Adresse, Ort oder Haltestelle", maxLines = 1) },
         // The start screen's bar draws the magnifier or the back arrow beside the field.
         leadingIcon = if (pill) null else ({ EndpointDot(target, active) }),
         singleLine = true,

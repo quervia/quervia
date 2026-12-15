@@ -31,12 +31,12 @@ internal fun SearchField(
     target: PointSelection,
     endpoint: Endpoint?,
     active: Boolean,
+    modifier: Modifier = Modifier,
     pill: Boolean = false,
     query: String? = null,
     shown: String? = null,
     labelled: Boolean = true,
     onLabelHeight: (Int) -> Unit = {},
-    modifier: Modifier = Modifier,
     onFocus: () -> Unit,
     onType: (String) -> Unit,
     onSearch: (String) -> Unit

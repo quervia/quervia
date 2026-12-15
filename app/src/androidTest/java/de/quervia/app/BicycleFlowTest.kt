@@ -244,7 +244,7 @@ internal fun ComposeTestRule.searchAndPick(field: String, query: String, timeout
     onNodeWithTag(field).performTextInput(query)
     onNodeWithTag(field).performImeAction()
     waitUntil(timeoutMillis) { onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-    onAllNodesWithTag("searchResult")[0].performClick()
+    onAllNodesWithTag("searchResult")[0].performScrollTo().performClick()
 }
 
 internal fun ComposeTestRule.loadedMap(scenario: ActivityScenario<MainActivity>): MapLibreMap {

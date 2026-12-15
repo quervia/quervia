@@ -519,7 +519,7 @@ class StartScreenTest {
     }
 
     /**
-     * A busy stop: across, its many lines stay in one row that scrolls sideways, so at least two whole departures stand above
+     * A busy stop: across, its many lines stay in one row of whole pills ending in "+n", so at least two whole departures stand above
      * "Route hierhin"; upright the lines wrap. A direction too long for its row wraps instead of being cut. Across at large fonts
      * two do not fit at once: there each can be scrolled into view whole.
      */

@@ -74,7 +74,7 @@ private fun LinesInOneRow(lines: List<StopLine>, modifier: Modifier) {
         layout(constraints.maxWidth, height) {
             var x = 0
             placed.forEach {
-                it.place(x, (height - it.height) / 2)
+                it.placeRelative(x, (height - it.height) / 2)
                 x += it.width + gap
             }
         }

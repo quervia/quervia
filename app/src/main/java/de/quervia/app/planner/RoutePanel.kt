@@ -226,8 +226,8 @@ internal fun EndpointFields(
 ) {
     val colors = Quervia.colors
     val density = LocalDensity.current
-    // Across at large type the keyboard leaves less room than two labelled fields need; the fields then shrink to one line each.
-    val compact = wide && density.fontScale > LARGE_TYPE && WindowInsets.ime.getBottom(density) > 0
+    // Across at large type an open keyboard leaves less room than two labelled fields need; SearchField then drops the label.
+    val crowdable = wide && density.fontScale > LARGE_TYPE
     Surface(Modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
             Row(
@@ -262,7 +262,7 @@ internal fun EndpointFields(
                             target,
                             state.endpoint(target),
                             state.selection == target,
-                            compact = compact,
+                            crowdable = crowdable,
                             query = state.search?.takeIf { it.target == target }?.query,
                             onFocus = { open(target) },
                             onType = { model.suggest(target, it) },

@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -31,7 +32,7 @@ internal fun SearchField(
     endpoint: Endpoint?,
     active: Boolean,
     pill: Boolean = false,
-    compact: Boolean = false,
+    crowdable: Boolean = false,
     query: String? = null,
     shown: String? = null,
     onFocus: () -> Unit,
@@ -77,9 +78,13 @@ internal fun SearchField(
                 selectOnFocus = false
             }
         },
-        // Compact: one line high, the label stands as the hint of an empty field instead of above the text.
-        label = labelContent(target, active, pill, text.isEmpty(), compact),
-        placeholder = { Text(if (compact) target.label else "Adresse, Ort oder Haltestelle", maxLines = 1) },
+        label = { Text(fieldLabel(target, active, pill, text.isEmpty()), Modifier.whileKeyboardCrowds(crowdable, show = false)) },
+        placeholder = {
+            Box {
+                Text("Adresse, Ort oder Haltestelle", Modifier.whileKeyboardCrowds(crowdable, show = false))
+                Text(target.label, Modifier.whileKeyboardCrowds(crowdable, show = true), maxLines = 1)
+            }
+        },
         // The start screen's bar draws the magnifier or the back arrow beside the field.
         leadingIcon = if (pill) null else ({ EndpointDot(target, active) }),
         singleLine = true,
@@ -100,13 +105,23 @@ internal fun SearchField(
     )
 }
 
-private fun labelContent(
-    target: PointSelection,
-    active: Boolean,
-    pill: Boolean,
-    empty: Boolean,
-    compact: Boolean
-): (@Composable () -> Unit)? = if (compact) null else ({ Text(fieldLabel(target, active, pill, empty)) })
+/**
+ * Across at large type the keyboard leaves less room than two labelled fields need: with it open, the field loses the label above
+ * its text and an empty one names itself in the hint instead. Decided while measuring, so no frame shows the squeezed label.
+ */
+@Composable
+private fun Modifier.whileKeyboardCrowds(crowdable: Boolean, show: Boolean): Modifier {
+    val keyboard = WindowInsets.ime
+    return layout { measurable, constraints ->
+        val crowded = crowdable && keyboard.getBottom(this) > 0
+        if (crowded == show) {
+            val placeable = measurable.measure(constraints)
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        } else {
+            layout(0, 0) {}
+        }
+    }
+}
 
 /** What is searched for: the typed text without control characters, at most [MAX_SEARCH_LENGTH] characters. */
 internal fun searchText(raw: String) = raw.filterNot(Char::isISOControl).take(MAX_SEARCH_LENGTH)

@@ -78,7 +78,7 @@ internal fun SearchField(
             }
         },
         // Compact: one line high, the label stands as the hint of an empty field instead of above the text.
-        label = if (compact) null else ({ Text(fieldLabel(target, active, pill, text.isEmpty())) }),
+        label = labelContent(target, active, pill, text.isEmpty(), compact),
         placeholder = { Text(if (compact) target.label else "Adresse, Ort oder Haltestelle", maxLines = 1) },
         // The start screen's bar draws the magnifier or the back arrow beside the field.
         leadingIcon = if (pill) null else ({ EndpointDot(target, active) }),
@@ -99,6 +99,14 @@ internal fun SearchField(
         )
     )
 }
+
+private fun labelContent(
+    target: PointSelection,
+    active: Boolean,
+    pill: Boolean,
+    empty: Boolean,
+    compact: Boolean
+): (@Composable () -> Unit)? = if (compact) null else ({ Text(fieldLabel(target, active, pill, empty)) })
 
 /** What is searched for: the typed text without control characters, at most [MAX_SEARCH_LENGTH] characters. */
 internal fun searchText(raw: String) = raw.filterNot(Char::isISOControl).take(MAX_SEARCH_LENGTH)

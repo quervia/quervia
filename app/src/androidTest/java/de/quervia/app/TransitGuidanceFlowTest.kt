@@ -692,11 +692,17 @@ class TransitGuidanceFlowTest {
         val map = compose.loadedMap(scenario)
         if (mayBeNone) {
             compose.waitForStillCamera(scenario, map)
-            compose.waitForIdle()
+            // A slow frame can let the camera look still before it rests and the names are set for where it rests: wait for that
+            // state, and fail with what a walk still runs through after it.
             var crossed: List<String> = emptyList()
-            scenario.onActivity { activity ->
-                val walks = walksOn(map)
-                crossed = routeNamesOn(map, activity).filter { name -> walks.any { it.crosses(name.box) } }.map { it.text }
+            runCatching {
+                compose.waitUntil(10_000) {
+                    scenario.onActivity { activity ->
+                        val walks = walksOn(map)
+                        crossed = routeNamesOn(map, activity).filter { name -> walks.any { it.crosses(name.box) } }.map { it.text }
+                    }
+                    crossed.isEmpty()
+                }
             }
             assertEquals("$what: Fußweg durch Namen", emptyList<String>(), crossed)
             return

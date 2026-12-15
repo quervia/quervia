@@ -14,6 +14,7 @@ backend/proxy.env
 .claude/verify.log
 .claude/verify-out/
 .claude/verify-state
+.claude/verify-pr-state
 dist/
 web/node_modules/
 web/test-results/

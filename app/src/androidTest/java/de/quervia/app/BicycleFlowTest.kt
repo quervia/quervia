@@ -30,6 +30,7 @@ import de.quervia.app.map.FIXED_MAP_TAG
 import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.PointKind
 import de.quervia.app.transit.cssHex
+import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.paletteFor
 import java.util.Collections
@@ -39,6 +40,7 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
@@ -88,8 +90,18 @@ class BicycleFlowTest {
             compose.onNodeWithTag("map").performTouchInput { click(Offset(width * .65f, height * .47f)) }
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
-            compose.onNodeWithTag("routeDistance").assertTextEquals("3,2 km")
-            compose.onNodeWithTag("routeClimb").assertIsDisplayed().assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
+            // Distance and arrival stay under the duration in every layout; the climb may scroll under the button's fade.
+            compose.onNodeWithTag("routeDistance").assertIsDisplayed().assertTextEquals("3,2 km")
+            compose.onNodeWithTag("routeArrival").assertIsDisplayed()
+            // Whole above the fade, not only partly displayed: assertIsDisplayed passes for a line cut in half.
+            val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
+            val fade = with(compose.density) { MORE_BELOW.toPx() }
+            for (tag in listOf("routeDistance", "routeArrival")) {
+                val line = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+                assertTrue("$tag whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
+            }
+            compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
+                .assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
             // The first tap chose the destination, the second the start; the map draws each like its field.
             val (start, destination) = routes.last()
             compose.assertEndpointsLikeTheFields(scenario, originalMap.get(), start, destination)
@@ -112,7 +124,7 @@ class BicycleFlowTest {
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
             compose.assertEndpointsLikeTheFields(scenario, restoredMap.get(), start, destination)
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("von Kartenpunkt", substring = true)
-            compose.onNodeWithTag("routeNotes").performClick()
+            compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("planRoute").performScrollTo().assertIsEnabled()
             compose.assertMapAttributionShown()
         } finally {

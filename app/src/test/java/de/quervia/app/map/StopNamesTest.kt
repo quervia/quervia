@@ -16,6 +16,36 @@ class StopNamesTest {
     private val name = Size(300f, 80f)
     private val offset = 30f
 
+    @Test fun theRoutesEndsTakeSidesApartWhereTheyWouldMeet() {
+        // A trip whose start lies just below its last stop, as the trip view frames Bonn to Köln at font 1.3: west of their
+        // rings the two names would touch, and MapLibre would drop the later one.
+        val start = PlacedName(Offset(590f, 784f), Size(349f, 119f), 38f)
+        val transfer = PlacedName(Offset(538f, 666f), Size(191f, 70f), 38f)
+        val last = PlacedName(Offset(538f, 666f), Size(302f, 119f), 38f)
+        val gap = 2 * LABEL_PADDING * 2.625f
+        val sides = endsApart(
+            listOf(listOf(LabelSide.WEST, LabelSide.EAST), listOf(LabelSide.WEST), listOf(LabelSide.WEST)),
+            listOf(start, transfer, last),
+            gap
+        )
+        assertEquals(listOf(LabelSide.EAST, LabelSide.WEST), sides[0])
+        assertEquals(listOf(LabelSide.WEST), sides[2])
+        assertFalse(start.box(sides[0].first()).inflate(gap).overlaps(last.box(sides[2].first())))
+    }
+
+    @Test fun theFirstEndKeepsItsChoiceWhereTheEndsStandApart() {
+        val start = PlacedName(Offset(300f, 1200f), name, offset)
+        val last = PlacedName(Offset(700f, 300f), name, offset)
+        val sides = listOf(listOf(LabelSide.WEST, LabelSide.EAST), listOf(LabelSide.EAST, LabelSide.WEST))
+        assertEquals(sides, endsApart(sides, listOf(start, last), 30f))
+    }
+
+    @Test fun endsThatMeetOnEverySideKeepTheirOrder() {
+        val at = Offset(500f, 800f)
+        val sides = listOf(listOf(LabelSide.WEST), listOf(LabelSide.WEST))
+        assertEquals(sides, endsApart(sides, listOf(PlacedName(at, name, offset), PlacedName(at, name, offset)), 30f))
+    }
+
     @Test fun aNameLeansTowardsTheMiddleFirst() {
         assertEquals(LabelSide.WEST, sideOrder(leansWest = true).first())
         assertEquals(LabelSide.EAST, sideOrder(leansWest = false).first())

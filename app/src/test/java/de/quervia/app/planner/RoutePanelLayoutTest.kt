@@ -20,6 +20,7 @@ import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.Climb
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.PlanningService
+import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.QuerviaTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,7 +30,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -91,29 +91,28 @@ class RoutePanelLayoutTest {
             it.layoutInfo.isPlaced
         }?.let { Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
 
-    private fun assertFactsWhole(scale: Float, room: Int) {
-        val panel = checkNotNull(placed("routePanel")) { "panel" }
-        val button = checkNotNull(placed("startNavigation")) { "button" }
-        val duration = checkNotNull(placed("routeDuration")) { "the duration always stays" }
+    /**
+     * Distance and arrival follow the duration wherever the panel stands, and the climb is reached by scrolling: none of them
+     * gives way.
+     */
+    private fun assertFactsStay(scale: Float, room: Int) {
         val where = "at font scale $scale in $room dp"
-        assertTrue("the duration stands whole above the button $where", duration.bottom <= panel.bottom)
-        assertTrue("the button stands below the panel $where", button.top >= panel.bottom)
-        for (tag in listOf("routeDistance", "routeArrival", "routeClimb")) {
-            val line = placed(tag) ?: continue
-            assertTrue("$tag is whole or gone $where: $line in $panel", line.bottom <= panel.bottom && line.top >= panel.top)
-        }
-        val shown = listOf("routeDistance", "routeArrival", "routeClimb").map { placed(it) != null }
-        assertTrue("distance, arrival and climb give way together $where", shown.distinct().size == 1)
+        val duration = checkNotNull(placed("routeDuration")) { "the duration $where" }
+        val distance = checkNotNull(placed("routeDistance")) { "the distance $where" }
+        val arrival = checkNotNull(placed("routeArrival")) { "the arrival $where" }
+        assertTrue("the distance follows the duration $where", distance.top >= duration.bottom)
+        assertTrue("the arrival follows the duration $where", arrival.top >= duration.bottom)
+        compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
     }
 
-    @Test fun theFactsStandWholeOrGiveWayWholeAboveTheButton() {
+    @Test fun theFactsStayAndTheClimbIsReachedByScrolling() {
         show()
         for (scale in listOf(1f, 1.3f, 2f)) {
             fontScale.floatValue = scale
             for (r in 140..320 step 10) {
                 room.intValue = r
                 compose.waitForIdle()
-                assertFactsWhole(scale, r)
+                assertFactsStay(scale, r)
             }
         }
     }
@@ -148,12 +147,19 @@ class RoutePanelLayoutTest {
         assertEquals(listOf("8,0 km", "an 08:20", "ohne Verkehrslage"), shown(10))
     }
 
-    @Test fun theLineGivesWayWhereTheButtonLeavesNoRoomForIt() {
+    @Test fun atLargeFontsBegleitenScrollsWithTheRouteSoTheFactsStandWhole() {
         show()
         fontScale.floatValue = 2f
         room.intValue = 150
         compose.waitForIdle()
-        assertNull(placed("routeDistance"))
-        assertNotNull(placed("routeDuration"))
+        // Bounds clipped to what the panel shows: the tag lies on the scrolling content, whose own bounds run below the button.
+        val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
+        val fade = with(compose.density) { MORE_BELOW.toPx() }
+        for (tag in listOf("routeDistance", "routeArrival")) {
+            val line = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag stands whole above the fade: $line in $panel", line.height > 0 && line.bottom <= panel.bottom - fade)
+        }
+        compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag("startNavigation").performScrollTo().assertIsDisplayed()
     }
 }

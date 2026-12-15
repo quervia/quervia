@@ -25,6 +25,7 @@ import de.quervia.app.data.validateEndpoint
 import de.quervia.app.map.BOARDING_PILL
 import de.quervia.app.map.CAR_CORE
 import de.quervia.app.map.ENDPOINTS_ROOM
+import de.quervia.app.map.END_STOP_LABELS
 import de.quervia.app.map.FOUNTAIN_WORDS
 import de.quervia.app.map.LABEL
 import de.quervia.app.map.NEXT_STOP_LABEL
@@ -278,7 +279,7 @@ class WorldMapTest {
                                 )}, Namen ab $firstName)"
                             }
                         }
-                        val marks = listOf(ROUTE_LABELS, ROUTE_PILLS, BOARDING_PILL, VEHICLE, NEXT_STOP_LABEL)
+                        val marks = listOf(ROUTE_LABELS, ROUTE_PILLS, BOARDING_PILL, VEHICLE, END_STOP_LABELS, NEXT_STOP_LABEL)
                         for (id in listOf("endpoints", "rider", ENDPOINTS_ROOM, RIDER_ROOM) + marks) {
                             if (order.indexOf(id) < order.indexOf("stops-near")) problems += "$name: $id liegt unter den Namen"
                         }

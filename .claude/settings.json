@@ -9,6 +9,18 @@
     "VERIFY_MODE": "observe"
   },
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|mcp__.*__(create|merge|update)_pull_request",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/verify-before-pr.sh",
+            "timeout": 1800
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

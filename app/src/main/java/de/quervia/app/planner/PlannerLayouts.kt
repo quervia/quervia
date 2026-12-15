@@ -25,6 +25,7 @@ import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalNameCover
 import de.quervia.app.map.LocalStopTap
 import de.quervia.app.map.NameCover
+import de.quervia.app.map.NeedleInCorner
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.RouteNames
 import de.quervia.app.map.stopTextSize
@@ -351,7 +352,7 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
             InsetSide.TOP -> LabelSide.ABOVE
             null -> null
         }
-        val names = card.takeIf { inset != null }.let { NameCover(free, it?.card, listOfNotNull(it?.pointer), facing) }
+        val names = card.takeIf { inset != null }.let { NameCover(free, it?.card, listOfNotNull(it?.pointer), facing, it?.area) }
         CompositionLocalProvider(LocalMapReady provides { main = it }, LocalStopTap provides stopTap, LocalNameCover provides names) {
             RouteMap(
                 style,
@@ -374,6 +375,8 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
         if (inset != null) TripInsetOverlay(state, style, inset, main, free, place) { card = it }
+        // Planning has no following to end.
+        NeedleInCorner(main, free?.top, free?.right, card?.card) {}
     }
 }
 

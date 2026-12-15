@@ -79,11 +79,11 @@ class PillPlaceTest {
         assertTrue(screen(shown.at).y >= free.top + 14f)
     }
 
-    @Test fun whereEveryLegIsShortTheLongestKeepsItsPill() {
+    @Test fun whereEveryLegIsShortNoneHasAPill() {
         val shorter = track(6.000, 6.010) // 10 px
         val longer = track(6.010, 6.030) // 20 px
         val shown = pillsOnScreen(listOf(pill(shorter), pill(longer)), emptyList(), ::screen, PillRoom(24f, 16f))
-        assertEquals(listOf(pill(longer)), shown)
+        assertTrue(shown.isEmpty())
     }
 
     @Test fun aPillKeepsItsEdgeToTheFreeMap() {
@@ -92,5 +92,99 @@ class PillPlaceTest {
         assertTrue(pillsOnScreen(listOf(pill(near)), emptyList(), ::screen, PillRoom(24f, 16f, free, size, edge = 8f)).isEmpty())
         val clear = track(6.000, 6.200, latitude = -0.122)
         assertEquals(1, pillsOnScreen(listOf(pill(clear)), emptyList(), ::screen, PillRoom(24f, 16f, free, size, edge = 8f)).size)
+    }
+
+    private fun boarded(points: List<MapPoint>) = RoutePill("16", line, LineState.AHEAD, points.first(), nearBoarding = true, leg = points)
+
+    @Test fun theFirstPillSitsOnItsTrackAtLeastTheLeastPastTheStop() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        val shown = pillsOnScreen(listOf(boarded(leg)), emptyList(), ::screen, PillRoom(24f, 16f, free, size)).single()
+        val at = screen(shown.at)
+        val stop = screen(leg.first())
+        val box = Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f)
+        assertTrue("$box from $stop", box.distanceTo(stop) >= 24f)
+        // As close past the stop as that allows: within a step of it.
+        assertTrue("$box from $stop", box.distanceTo(stop) < 30f)
+        val on = leg.map(::screen).zipWithNext(::Segment).minOf { it.distanceTo(at) }
+        assertTrue(on < .5f)
+    }
+
+    @Test fun aPillNeverLiesOnAWalkOrBesideThePosition() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        // A walk crosses the track 60 px past the stop, the position stands 120 px past it.
+        val walk = MapLeg(listOf(MapPoint(-0.250, 6.060), MapPoint(-0.350, 6.060)), street = true, look = RouteLook.WALK)
+        val position = screen(MapPoint(-0.300, 6.120))
+        val shown = pillsOnScreen(
+            listOf(boarded(leg)),
+            listOf(walk),
+            ::screen,
+            PillRoom(24f, 16f, free, size, keepOff = KeepOff(listOf(position)))
+        )
+            .single()
+        val at = screen(shown.at)
+        val box = Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f)
+        assertTrue("$box on the walk", walk.points.map(::screen).zipWithNext(::Segment).none { it.crosses(box) })
+        assertTrue("$box beside the position", box.distanceTo(position) >= 16f)
+    }
+
+    @Test fun aPillNeverLiesOnAnotherRide() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        // Another line runs along the first half of the track.
+        val other = MapLeg(track(6.000, 6.100, latitude = -0.300), street = false, line = LineColors(1, 0), look = RouteLook.RIDE)
+        val shown = pillsOnScreen(listOf(pill(leg)), listOf(other), ::screen, PillRoom(24f, 16f, free, size)).single()
+        assertTrue(screen(shown.at).x - 28f > screen(MapPoint(-0.300, 6.100)).x)
+    }
+
+    @Test fun aStraightRideOfAnotherLineMeetingTheTrackAtItsStopsIsAnotherRide() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        // Two points, both stops of the track: no points in between to tell it from a piece of the pill's own leg.
+        val straight = listOf(leg.last(), leg[2])
+        val other = MapLeg(straight, street = false, line = LineColors(1, 0), look = RouteLook.SCHEMATIC)
+        assertTrue(pillsOnScreen(listOf(boarded(leg)), listOf(other), ::screen, PillRoom(24f, 16f, free, size)).isEmpty())
+        // The same piece of its own line is the part of the leg ahead, which the pill may stand on.
+        val ahead = MapLeg(straight, street = false, line = line, look = RouteLook.RIDE)
+        assertEquals(1, pillsOnScreen(listOf(boarded(leg)), listOf(ahead), ::screen, PillRoom(24f, 16f, free, size)).size)
+    }
+
+    @Test fun aPlacedPillIsStillTheBoardingOne() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        val shown = pillsOnScreen(listOf(boarded(leg)), emptyList(), ::screen, PillRoom(24f, 16f, free, size)).single()
+        assertTrue(shown.at != leg.first() && shown.isOneOf(listOf(boarded(leg))))
+        assertTrue(!pill(leg).isOneOf(listOf(boarded(leg))))
+    }
+
+    @Test fun aPillKeepsOffTheStopsNames() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        // A name stands on the track from 20 to 120 px past the stop: the pill goes past it.
+        val name = Rect(screen(MapPoint(-0.300, 6.020)).x, 280f, screen(MapPoint(-0.300, 6.120)).x, 320f)
+        for (pill in listOf(boarded(leg), pill(leg, LineState.CANCELLED))) {
+            val shown = pillsOnScreen(
+                listOf(pill),
+                emptyList(),
+                ::screen,
+                PillRoom(24f, 16f, free, size, keepOff = KeepOff(names = listOf(name)))
+            ).single()
+            val at = screen(shown.at)
+            assertTrue("${pill.state} at $at", !Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f).overlaps(name))
+        }
+    }
+
+    @Test fun aLegRunningBehindATiltedCameraIsPlacedOnlyWhereItIsInView() {
+        // From near the bottom of the free map north and on behind the camera, past latitude 0: the camera mirrors the far end
+        // below the screen, as if the leg ran off downwards.
+        val leg = listOf(MapPoint(-0.950, 6.000), MapPoint(0.500, 6.000))
+        fun tilted(point: MapPoint) = if (point.latitude > 0.0) Offset(6000f, 3000f) else screen(point)
+        val view = SeenArea(listOf(MapPoint(0.0, 5.0), MapPoint(0.0, 7.0), MapPoint(-2.0, 7.0), MapPoint(-2.0, 5.0)))
+        val cancelled = pill(leg, LineState.CANCELLED)
+        assertTrue(pillsOnScreen(listOf(cancelled), emptyList(), ::tilted, PillRoom(24f, 16f, free, size)).isEmpty())
+        val shown = pillsOnScreen(listOf(cancelled), emptyList(), ::tilted, PillRoom(24f, 16f, free, size), view).single()
+        assertTrue(shown.at.latitude in -0.950..0.0)
+        assertEquals(1, pillsOnScreen(listOf(boarded(leg)), emptyList(), ::tilted, PillRoom(24f, 16f, free, size), view).size)
+    }
+
+    @Test fun withLessThanTheLeastOfItsLegBesidesItAPillIsLeftOut() {
+        // 70 px of track for a pill 56 px wide: 14 px besides it.
+        val leg = track(6.000, 6.070, latitude = -0.300)
+        assertTrue(pillsOnScreen(listOf(pill(leg)), emptyList(), ::screen, PillRoom(24f, 16f, free, size)).isEmpty())
     }
 }

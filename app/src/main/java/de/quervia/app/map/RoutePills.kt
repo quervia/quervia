@@ -1,7 +1,6 @@
 package de.quervia.app.map
 
 import android.content.Context
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.core.content.res.ResourcesCompat
@@ -17,27 +16,11 @@ import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.Point
 
-/** The pills hanging at the stop acted at next: the line to board there. */
-internal fun MapRoute.boardingPills(): List<RoutePill> {
-    val next = labels.firstOrNull { it.next } ?: return emptyList()
-    return pills.filter { it.atStop && metersBetween(it.at, next.at) < SAME_STOP_METERS }
-}
+/** The pill of the ride boarded next, which stays on the map even where it would touch a name of the base map. */
+internal fun MapRoute.boardingPills(): List<RoutePill> = if (labels.any { it.next }) pills.filter { it.nearBoarding } else emptyList()
 
-/**
- * Where the line to board at the stop acted at next hangs, relative to that stop's ring, in pixels; null without one. The stop's
- * name keeps clear of it.
- */
-internal fun MapRoute.boardingPillBox(context: Context): Rect? {
-    val densityDpi = context.resources.displayMetrics.densityDpi
-    val typeface = ResourcesCompat.getFont(context, R.font.barlow_semicondensed_bold)
-    val below = PILL_BELOW * context.resources.displayMetrics.density
-    return boardingPills().map { pillSize(densityDpi, it.label, typeface) }.maxByOrNull { it.width }?.let {
-        Rect(-it.width / 2, below, it.width / 2, below + it.height)
-    }
-}
-
-/** How close a pill hangs to a stop's ring to be that stop's. */
-private const val SAME_STOP_METERS = 30.0
+/** Whether this pill is one of [pills] wherever it was placed: placing it on the screen moves it along its leg. */
+internal fun RoutePill.isOneOf(pills: List<RoutePill>) = pills.any { it.copy(at = at) == this }
 
 /** Sets the route's [pills], the [boarding] ones always shown; images of pills are made once per line and state. */
 internal fun setPills(style: Style, pills: List<RoutePill>, boarding: List<RoutePill>, colors: Palette, context: Context) {
@@ -56,8 +39,7 @@ internal fun setPills(style: Style, pills: List<RoutePill>, boarding: List<Route
                     it.addStringProperty("image", image)
                     it.addStringProperty("label", pill.label)
                     it.addStringProperty("state", pill.state.name)
-                    it.addBooleanProperty("atStop", pill.atStop)
-                    it.addBooleanProperty(BOARDING, pill in boarding)
+                    it.addBooleanProperty(BOARDING, pill.isOneOf(boarding))
                 }
             }.toTypedArray()
         )

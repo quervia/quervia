@@ -22,23 +22,32 @@ import de.quervia.app.transit.lineColors
 internal enum class RouteLook { RIDE, RIDDEN, OFFERED, CANCELLED, SCHEMATIC, WALK, WALKED, BIKE, CAR }
 
 /**
- * A line's pill drawn on the route: its [label] in [state], standing at [at] on its own [leg], below the stop's name where it is
- * [atStop].
+ * A line's pill drawn on the route: its [label] in [state], standing on its own [leg], as near to [at] as the map allows; the ride
+ * boarded first or next is [nearBoarding], its pill as close past the stop where it is boarded as it may stand.
  */
 internal data class RoutePill(
     val label: String,
     val line: LineColors,
     val state: LineState,
     val at: MapPoint,
-    val atStop: Boolean = false,
+    val nearBoarding: Boolean = false,
     val leg: List<MapPoint> = emptyList()
 )
 
 /**
  * A stop's name on the route: [next] is the stop the rider acts at next, in bold with its [action] below it; the others are
- * quiet.
+ * quiet. The [platform] stands on a line of its own below the name, in the regular weight.
  */
-internal data class StopLabel(val at: MapPoint, val text: String, val next: Boolean = false, val action: String? = null)
+internal data class StopLabel(
+    val at: MapPoint,
+    val text: String,
+    val next: Boolean = false,
+    val action: String? = null,
+    val platform: String? = null
+) {
+    /** The lines of the name as the map sets them, top to bottom. */
+    val lines get() = listOfNotNull(text, platform, action)
+}
 
 /** What the map draws of a connection: the stretches, the pills on them, the vehicle and the names of its stops. */
 internal data class MapRoute(
@@ -49,8 +58,8 @@ internal data class MapRoute(
 )
 
 /**
- * The connection as the map draws it. In planning ([progress] null) every ride is ahead and carries its pill: the first at the stop
- * where it is boarded, each further one on its own track. In the guidance what lies behind the rider at [rider] is grey, the ride
+ * The connection as the map draws it. In planning ([progress] null) every ride is ahead and carries its pill on its own track, the
+ * first one near the stop where it is boarded. In the guidance what lies behind the rider at [rider] is grey, the ride
  * the rider is on grey up to the vehicle, and a ride gone for sure and what comes after it thin and grey; only a cancelled ride
  * carries its pill there.
  */
@@ -100,9 +109,9 @@ private fun TransitConnection.legOf(stage: TransitStage) = when (stage) {
 }
 
 /**
- * The pills on the route: in [planning] each running ride's, the first under the stop where it is boarded, each further one on
- * its own track. In the guidance only the cancelled pill on a cancelled ride ahead (by timetable or live), and the pill of the
- * ride boarded next ([boarding]) under its stop, as what to do there; a ride out of reach since [gone] carries none.
+ * The pills on the route, each on its own track: in [planning] each running ride's, the first near the stop where it is boarded.
+ * In the guidance only the cancelled pill on a cancelled ride ahead (by timetable or live), and the pill of the ride boarded next
+ * ([boarding]) near its stop, as what to do there; a ride out of reach since [gone] carries none.
  */
 private fun TransitConnection.routePills(planning: Boolean, current: Int, boarding: Int?, gone: Int?): List<RoutePill> {
     // In planning the pill of the first ride that runs stands where it is boarded.
@@ -125,7 +134,7 @@ private fun TransitConnection.routePills(planning: Boolean, current: Int, boardi
                 line,
                 LineState.AHEAD,
                 leg.points.first(),
-                atStop = true,
+                nearBoarding = true,
                 leg = leg.points
             )
             else -> null
@@ -178,8 +187,7 @@ private fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?): List
     legs.forEachIndexed { i, leg ->
         if (leg.onStreet || leg.points.size < 2) return@forEachIndexed
         leg.from?.let { from ->
-            val name = listOfNotNull(from.name, from.platform?.let(::platformLabel)).joinToString(" · ")
-            labels += StopLabel(leg.points.first(), name, next = i == nextBoard)
+            labels += StopLabel(leg.points.first(), from.name, next = i == nextBoard, platform = from.platform?.let(::platformLabel))
         }
         if (i == riding) {
             leg.stops.forEach { stop -> stop.name?.let { labels += StopLabel(stop.point, it) } }

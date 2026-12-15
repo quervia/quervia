@@ -192,7 +192,8 @@ private fun BoxScope.InsetOnMap(
     val textPx = stopTextSize(density.fontScale) * density.density
     val names = remember(rests, size, state.mapRoute, textPx) { endNames(state.mapRoute, textPx, ::screen) }
     val at = insetCorner(free, spot, marks, frame, InsetBeside(place?.side, route, names)).takeIf { size != IntSize.Zero }
-    val placed = at?.let { Rect(it, spot.card) }?.let { InsetMarks(it, pointerLine(frame, it)) }
+    val area = hiddenAround(frame, HIDDEN_AROUND * density.density)
+    val placed = at?.let { Rect(it, spot.card) }?.let { InsetMarks(it, pointerLine(frame, it), area) }
     val latestOnCard by rememberUpdatedState(onCard)
     DisposableEffect(placed) {
         latestOnCard(placed)
@@ -200,17 +201,25 @@ private fun BoxScope.InsetOnMap(
     }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         placed?.let {
-            InsetFrame(frame, it.pointer)
+            InsetFrame(frame, it.pointer, it.area)
             InsetCard(state, style, inset, fixed, view, it.card.topLeft)
         }
     }
 }
 
-/** The frame on the main map around the inset's area, and the [pointer] from the card to it ([pointerLine]). */
+/**
+ * The frame on the main map around the inset's area, and the [pointer] from the card to it ([pointerLine]); [hidden] is where the
+ * main map names no route stop.
+ */
 @Composable
-private fun InsetFrame(frame: List<Offset>, pointer: Segment) {
+private fun InsetFrame(frame: List<Offset>, pointer: Segment, hidden: Rect) {
     val ink = Quervia.colors.text
-    Canvas(Modifier.fillMaxSize().semantics { insetPointer = pointer }) {
+    Canvas(
+        Modifier.fillMaxSize().semantics {
+            insetPointer = pointer
+            insetHidden = hidden
+        }
+    ) {
         val outline = Path().apply {
             moveTo(frame[0].x, frame[0].y)
             frame.drop(1).forEach { lineTo(it.x, it.y) }
@@ -225,6 +234,10 @@ private fun InsetFrame(frame: List<Offset>, pointer: Segment) {
 internal val InsetPointer = SemanticsPropertyKey<Segment>("InsetPointer")
 private var SemanticsPropertyReceiver.insetPointer by InsetPointer
 
+/** Where the main map names no route stop, in the overlay's pixels, for tests. */
+internal val InsetHidden = SemanticsPropertyKey<Rect>("InsetHidden")
+private var SemanticsPropertyReceiver.insetHidden by InsetHidden
+
 /**
  * Where the stop names stand in the card, in the card's pixels, for tests that check they keep clear of its title; none until the
  * card's map has set them.
@@ -232,8 +245,15 @@ private var SemanticsPropertyReceiver.insetPointer by InsetPointer
 internal val InsetNames = SemanticsPropertyKey<List<Rect>?>("InsetNames")
 private var SemanticsPropertyReceiver.insetNames by InsetNames
 
-/** Where the inset stands over the map: its [card] and the [pointer] from it to the area it shows. */
-internal data class InsetMarks(val card: Rect, val pointer: Segment)
+/**
+ * Where the inset stands over the map: its [card], the [pointer] from it to the area it shows, and the part of the main map
+ * where no route stop is named, since the card names them: that [area] and [HIDDEN_AROUND] around it.
+ */
+internal data class InsetMarks(val card: Rect, val pointer: Segment, val area: Rect)
+
+/** The box around the [frame]'s corners, grown by [around] on each side. */
+private fun hiddenAround(frame: List<Offset>, around: Float) =
+    Rect(frame.minOf { it.x }, frame.minOf { it.y }, frame.maxOf { it.x }, frame.maxOf { it.y }).inflate(around)
 
 /** The hairline from the [card]'s corner nearest the [frame]'s middle to the frame's corner nearest that. */
 internal fun pointerLine(frame: List<Offset>, card: Rect): Segment {
@@ -326,6 +346,9 @@ private const val TITLE_MARGIN = 6
 private const val TITLE_PADDING = 1
 private const val TITLE_EDGE = TITLE_MARGIN + 2f * TITLE_PADDING
 private const val MARK_ROOM = 24
+
+// Around the frame on the main map, in dp, where it names no route stop either: the card does.
+private const val HIDDEN_AROUND = 24
 
 // Between the card and the route framed beside it.
 private const val ROUTE_GAP = 16

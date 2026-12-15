@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import de.quervia.app.map.LocalShownNames
+import de.quervia.app.map.needleBox
 import de.quervia.app.transit.LineState
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
@@ -109,11 +110,11 @@ private const val MIN_STEP_PX = 8
 
 /**
  * The chip at the edge of the [map] naming where the offered ride leaves while that stop is out of view: the offered pill, "ab
- * ‹Haltestelle›", how to get there, and an arrow pointing there; never over a name on the map, else not at all. [top] and
- * [bottom]: the map covered by head and foot, in pixels.
+ * ‹Haltestelle›", how to get there, and an arrow pointing there; never over a name on the map or the north needle's corner, else
+ * not at all. [top], [bottom] and [right]: the map covered by head, foot and the side, in pixels.
  */
 @Composable
-internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom: Float) {
+internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom: Float, right: Float = 0f) {
     map ?: return
     chip ?: return
     var moved by remember { mutableIntStateOf(0) }
@@ -137,7 +138,8 @@ internal fun EdgeChip(map: MapLibreMap?, chip: EdgeChipView?, top: Float, bottom
         val target = remember(moved, chip, width, height) { map.projection.toScreenLocation(LatLng(chip.at.latitude, chip.at.longitude)) }
         val half = IntSize(size.width / 2, size.height / 2)
         val area = EdgeArea(width, height, top, bottom, with(density) { 12.dp.toPx() })
-        val spot = clearEdgeSpot(target.x, target.y, area, half, names?.boxes.orEmpty()) ?: return@BoxWithConstraints
+        val avoid = names?.boxes.orEmpty() + needleBox(width, top, right, density)
+        val spot = clearEdgeSpot(target.x, target.y, area, half, avoid) ?: return@BoxWithConstraints
         ChipBody(
             chip,
             spot.angle,

@@ -78,8 +78,8 @@ internal fun SearchField(
             }
         },
         // Compact: one line high, the label stands as the hint of an empty field instead of above the text.
-        label = if (compact) null else ({ Text(fieldLabel(target, active, pill, text.isEmpty())) }),
-        placeholder = { Text(if (compact) target.label else "Adresse, Ort oder Haltestelle", maxLines = 1) },
+        label = labelSlot(compact, fieldLabel(target, active, pill, text.isEmpty())),
+        placeholder = { Text(placeholderText(compact, target), maxLines = 1) },
         // The start screen's bar draws the magnifier or the back arrow beside the field.
         leadingIcon = if (pill) null else ({ EndpointDot(target, active) }),
         singleLine = true,
@@ -112,6 +112,10 @@ internal fun typedValue(next: TextFieldValue, typed: String, before: String, sel
     typed == next.text -> next
     else -> TextFieldValue(typed, TextRange(typed.length))
 }
+
+private fun labelSlot(compact: Boolean, label: String): (@Composable () -> Unit)? = if (compact) null else ({ Text(label) })
+
+private fun placeholderText(compact: Boolean, target: PointSelection) = if (compact) target.label else "Adresse, Ort oder Haltestelle"
 
 /** The field's label; the start screen's bar ([pill]) keeps its question while typing. */
 internal fun fieldLabel(target: PointSelection, active: Boolean, pill: Boolean, empty: Boolean) = when {

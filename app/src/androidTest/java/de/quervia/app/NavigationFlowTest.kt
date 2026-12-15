@@ -5,13 +5,16 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.RectF
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.provider.Settings
+import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
@@ -436,27 +439,6 @@ class NavigationFlowTest {
         return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
     }
 
-    private fun shows(node: AccessibilityNodeInfo?, text: String): Boolean {
-        if (node == null) return false
-        if (node.isVisibleToUser && node.text?.contains(text) == true) return true
-        return (0 until node.childCount).any { shows(node.getChild(it), text) }
-    }
-
-    private fun onLockScreen(text: String): Boolean {
-        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        // Without this flag the instrumentation sees no window but its own, not the lock screen of System UI.
-        automation.serviceInfo =
-            automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        val end = SystemClock.uptimeMillis() + 10_000
-        while (SystemClock.uptimeMillis() < end) {
-            val roots = automation.windows.mapNotNull { it.root } + listOfNotNull(automation.rootInActiveWindow)
-            // Walked by hand: System UI's own text search does not reach into its notification list.
-            if (roots.any { shows(it, text) }) return true
-            SystemClock.sleep(200)
-        }
-        return false
-    }
-
     /**
      * Locked with a PIN, set up like a Pixel: silent notifications hidden and sensitive content hidden. The next turn must
      * still be readable without unlocking; with the old silent channel nothing showed at all. Locked, the card is
@@ -465,43 +447,26 @@ class NavigationFlowTest {
     @Test fun theNextTurnIsReadableOnTheLockScreen() {
         val silent = shell("settings get secure lock_screen_show_silent_notifications").trim()
         val sensitive = shell("settings get secure lock_screen_allow_private_notifications").trim()
+        val lockScreen = LockScreen(application)
         val scenario = startNavigation()
         try {
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             waitForNotification("400 m · Rechts abbiegen auf Venloer Straße")
             shell("settings put secure lock_screen_show_silent_notifications 0")
             shell("settings put secure lock_screen_allow_private_notifications 0")
-            shell("locksettings set-pin $PIN")
-            shell("input keyevent KEYCODE_SLEEP")
-            SystemClock.sleep(1_000)
-            shell("input keyevent KEYCODE_WAKEUP")
-            assertTrue("Next turn on the lock screen", onLockScreen("Rechts abbiegen auf Venloer"))
+            lockScreen.lockWithPin()
+            assertTrue("Next turn on the lock screen", lockScreen.shows("Rechts abbiegen auf Venloer"))
             // Evidence for the pull request; the verify skill pulls and removes it.
             shell("screencap -p /sdcard/Download/quervia-sperrbildschirm.png")
         } finally {
-            shell("locksettings clear --old $PIN")
-            shell("settings put secure lock_screen_show_silent_notifications ${silent.takeUnless { it == "null" } ?: 1}")
-            shell("settings put secure lock_screen_allow_private_notifications ${sensitive.takeUnless { it == "null" } ?: 1}")
-            unlock()
-            scenario.close()
+            // Every step runs even when one before it fails: a device left locked fails every later test of the run.
+            runAll(
+                lockScreen::removePinAndUnlock,
+                { shell("settings put secure lock_screen_show_silent_notifications ${silent.takeUnless { it == "null" } ?: 1}") },
+                { shell("settings put secure lock_screen_allow_private_notifications ${sensitive.takeUnless { it == "null" } ?: 1}") },
+                { scenario.close() }
+            )
         }
-    }
-
-    /**
-     * Without the PIN, Android 16 still shows the PIN pad until the screen goes off once, and a later test would find no
-     * app window. Waits for the lock screen to be gone, and fails here rather than in the next test.
-     */
-    private fun unlock() {
-        val keyguard = application.getSystemService(KeyguardManager::class.java)
-        val end = SystemClock.uptimeMillis() + 15_000
-        while (keyguard.isKeyguardLocked && SystemClock.uptimeMillis() < end) {
-            shell("input keyevent KEYCODE_SLEEP")
-            SystemClock.sleep(500)
-            shell("input keyevent KEYCODE_WAKEUP")
-            shell("wm dismiss-keyguard")
-            SystemClock.sleep(1_000)
-        }
-        assertEquals("Lock screen gone after the test", false, keyguard.isKeyguardLocked)
     }
 
     @Test fun beendenInTheNotificationEndsTheNavigation() {
@@ -809,10 +774,6 @@ class NavigationFlowTest {
             scenario.closeUpright()
         }
     }
-
-    private companion object {
-        const val PIN = "1357"
-    }
 }
 
 /**
@@ -1082,3 +1043,81 @@ private fun ComposeTestRule.assertStartStays(scenario: ActivityScenario<MainActi
 
 /** Scrolls to the node only where its column [scrolls] it out of view; elsewhere it has to stand in view as it is. */
 internal fun SemanticsNodeInteraction.scrolledToWhere(scrolls: Boolean): SemanticsNodeInteraction = if (scrolls) performScrollTo() else this
+
+/**
+ * The emulator's lock screen for a test: locks it with a PIN, reads what System UI shows on it, and takes the PIN away
+ * again. Every step waits for the device's own state instead of a fixed time: on a slow emulator the screen takes seconds
+ * to go off and the lock screen seconds to fade out.
+ */
+internal class LockScreen(context: Context) {
+    private val keyguard = context.getSystemService(KeyguardManager::class.java)
+    private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
+    private val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
+
+    private fun waitFor(what: String, expected: Boolean, state: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + TIMEOUT_MS
+        while (state() != expected && SystemClock.uptimeMillis() < end) SystemClock.sleep(100)
+        assertEquals(what, expected, state())
+    }
+
+    private fun turnScreenOffAndOn() {
+        shell("input keyevent KEYCODE_SLEEP")
+        waitFor("Screen off", false) { display.state == Display.STATE_ON }
+        shell("input keyevent KEYCODE_WAKEUP")
+        waitFor("Screen on", true) { display.state == Display.STATE_ON }
+    }
+
+    /** Sets the PIN and turns the screen off and on, as a phone taken out of a pocket: the lock screen is up. */
+    fun lockWithPin() {
+        shell("locksettings set-pin $PIN")
+        turnScreenOffAndOn()
+        waitFor("Lock screen shown", true) { keyguard.isKeyguardLocked }
+    }
+
+    /** Whether System UI shows [text] on the lock screen, walked by hand: its own text search misses the notification list. */
+    fun shows(text: String): Boolean {
+        // Without this flag the instrumentation sees no window but its own, not the lock screen of System UI.
+        automation.serviceInfo =
+            automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        val end = SystemClock.uptimeMillis() + TIMEOUT_MS
+        var found = false
+        while (!found && SystemClock.uptimeMillis() < end) {
+            val roots = automation.windows.mapNotNull { it.root } + listOfNotNull(automation.rootInActiveWindow)
+            found = roots.any { shows(it, text) }
+            if (!found) SystemClock.sleep(200)
+        }
+        return found
+    }
+
+    private fun shows(node: AccessibilityNodeInfo?, text: String): Boolean = node != null &&
+        (node.isVisibleToUser && node.text?.contains(text) == true || (0 until node.childCount).any { shows(node.getChild(it), text) })
+
+    /**
+     * Takes the PIN away and leaves the device unlocked, or fails here rather than in every later test, which would find no
+     * app window. Without the PIN, Android 16 still shows the PIN pad until the screen goes off once. The screen goes off
+     * once and the lock screen is dismissed once: turning it off again while the lock screen still fades out locks it anew.
+     */
+    fun removePinAndUnlock() {
+        shell("locksettings clear --old $PIN")
+        turnScreenOffAndOn()
+        shell("wm dismiss-keyguard")
+        waitFor("Lock screen gone after the test", false) { keyguard.isKeyguardLocked }
+    }
+
+    private companion object {
+        const val PIN = "1357"
+        const val TIMEOUT_MS = 15_000L
+    }
+}
+
+/** Runs all [steps], also after one has failed, then throws the first failure with the later ones attached. */
+internal fun runAll(vararg steps: () -> Unit) {
+    val failures = steps.mapNotNull { runCatching(it).exceptionOrNull() }
+    failures.firstOrNull()?.let { first ->
+        failures.drop(1).forEach(first::addSuppressed)
+        throw first
+    }
+}

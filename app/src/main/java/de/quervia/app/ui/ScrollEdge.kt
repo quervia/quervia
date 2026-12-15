@@ -30,6 +30,9 @@ internal fun Modifier.moreBelow(scroll: ScrollState, color: Color) = drawWithCon
 
 internal val MORE_BELOW = 16.dp
 
+/** Wider than [MORE_BELOW]: a chip cut at the side has to read as "more this way" at a glance, at every font scale. */
+internal val MORE_SIDEWAYS = 24.dp
+
 /** Over both ends of a scrolling column a fade of 16 dp to [color] where more lies beyond that end. */
 internal fun Modifier.moreBothWays(scroll: ScrollState, color: Color) = drawWithContent {
     drawContent()
@@ -50,7 +53,7 @@ internal fun Modifier.moreBothWays(scroll: ScrollState, color: Color) = drawWith
 internal fun Modifier.fadeAfter(scroll: ScrollState) = graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen).drawWithContent {
     drawContent()
     if (scroll.canScrollForward) {
-        val fade = MORE_BELOW.toPx()
+        val fade = MORE_SIDEWAYS.toPx()
         drawRect(
             Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = size.width - fade, endX = size.width),
             blendMode = BlendMode.DstOut
@@ -59,13 +62,13 @@ internal fun Modifier.fadeAfter(scroll: ScrollState) = graphicsLayer(compositing
 }
 
 /**
- * The same at the end of a row that scrolls sideways: a fade of 16 dp to [color] while more lies after it, so a field or pill cut
+ * The same at the end of a row that scrolls sideways: a fade of 24 dp to [color] while more lies after it, so a field or pill cut
  * at the edge reads as "more", not as cut hard. Goes before the scroll modifier.
  */
 internal fun Modifier.moreAfter(scroll: ScrollState, color: Color) = drawWithContent {
     drawContent()
     if (scroll.canScrollForward) {
-        val fade = MORE_BELOW.toPx()
+        val fade = MORE_SIDEWAYS.toPx()
         drawRect(
             Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color), startX = size.width - fade, endX = size.width),
             Offset(size.width - fade, 0f),

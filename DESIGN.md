@@ -142,6 +142,7 @@ spacing:
   md: "12px"
   lg: "16px"
   fade: "16px"
+  fade-sideways: "24px"
 components:
   button-primary:
     backgroundColor: "{colors.accent}"
@@ -426,7 +427,7 @@ There are no shadows, neither in the app nor on the web. Depth has only two mean
 ### Named Rules
 **The Tone-and-Hairline Rule.** Layers separate by tone and a 1 dp line. A shadow, a gradient as a surface or a blur never appears. MapLibre's zoom buttons on the web are set to `box-shadow: none` for this reason.
 
-**The Fade-Means-More Rule.** The only gradient is a fade of 16 dp to the colour of the surface, and it means "more this way": over the end of a column that scrolls on (under a fixed button or bar), over both ends of the course in „Schritte“, at the end of a row that scrolls sideways (saved places, the lines of a stop). The same fade ends the `surface` ground under the status bar where the map runs under it across, so clock and icons never stand on the map's names. A fade never separates layers and never decorates.
+**The Fade-Means-More Rule.** The only gradient is a fade to the colour of the surface, and it means "more this way": 16 dp over the end of a column that scrolls on (under a fixed button or bar) and over both ends of the course in „Schritte“; 24 dp at the end of every chip row that scrolls sideways (saved places, the time choice), so a chip cut there reads as more, not as cut. The same fade ends the `surface` ground under the status bar where the map runs under it across, so clock and icons never stand on the map's names. A fade never separates layers and never decorates.
 
 **The Beside-Not-Over Rule.** Content gets its own zone next to the map. On the map sit only the „Zur Position“ button, the attribution, the chips at start, a short notice, the inset of the chosen trip and, during an offer, the chip at the edge that points to its stop. None of them covers a name of the route, the destination or a line's pill: a card takes a free corner or is left out.
 
@@ -504,7 +505,7 @@ The band: each ride a pill with its number, a bike leg the ink pill „Rad“, a
 A bar with back, the destination and „von …“; the map with the whole trip; under it a neutral head on the surface, 16 dp inside: the times (24 sp bold) with the duration on the right (18 sp bold), the trip's line band as in the list, then one line that wraps between its parts: „Los in 20 Min.“, „⚠ 1 Umstieg, knapp“, the punctuality. The head is never in a line colour: you are not riding yet. Below a hairline the course as a vertical band: on the left the times in a measured column, in the middle the rail (28 dp wide, 6 dp bar, stop radius 6 dp, transfer capsule), on the right stop, platform and punctuality, the line as the same pill as in the band, intermediate stops expandable behind „3 Halte“. A live time that differs stands above the struck timetable time. A tight transfer says why, with the sign: „Umstieg knapp: 11 Min. für 10 Min. Fußweg“. „Begleiten“ sits fixed at the bottom; a cancelled trip says so and has no „Begleiten“.
 
 ### Stop view
-A stop tapped on the map or chosen in the search opens as a place with its pin: the name, its lines as neutral pills in one row (it wraps; in the short column across it scrolls sideways and fades), then up to eight departures as rows of pill, direction and the time until it leaves („jetzt“, „4 Min.“, from an hour on the clock time), refreshed every minute. A long direction wraps to a second line. A note says when none of them has live data. Line colour stays out: these are not your rides yet. A place names its nearest stop the same way: the sign, „Neumarkt · 3 Min. zu Fuß“ and at most four neutral pills, then „+3“.
+A stop tapped on the map or chosen in the search opens as a place with its pin: the name, its lines as neutral pills (upright the row wraps; in the short column across it keeps one line of whole pills and ends in „+2“ for the rest, as the search hit does, and does not scroll; TalkBack reads the lines behind „+2“), then up to eight departures as rows of pill, direction and the time until it leaves („jetzt“, „4 Min.“, from an hour on the clock time), refreshed every minute. A long direction wraps to a second line. A note says when none of them has live data. Line colour stays out: these are not your rides yet. A place names its nearest stop the same way: the sign, „Neumarkt · 3 Min. zu Fuß“ and at most four neutral pills, then „+3“.
 
 ### Guidance
 - **Head:** square across the full width, up under the status bar. On foot, by bike and by car on the `banner` with an icon (40 dp): the turn, on the walk to the stop a walking person, on the bike the bicycle. In a vehicle in the line colour without an icon, because colour and number say enough. Large is the one thing that counts now; below it in 18 sp, 500, the where and when, in a vehicle preceded by the line's pill in swapped colours. Under a very light line colour an edge in `edge`. On board the head counts the stops up to the one to get off at („Noch 3 Halte“), then „Gleich aussteigen“ with „Nächster Halt: …“, and „Jetzt aussteigen“ only within 200 m of the stop or, without a usable position, 30 s before the arrival.

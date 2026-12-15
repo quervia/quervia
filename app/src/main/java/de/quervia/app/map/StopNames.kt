@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
 import de.quervia.app.planner.MapLeg
 import de.quervia.app.planner.MapRoute
+import de.quervia.app.planner.NameRank
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.planner.StopLabel
 import kotlin.math.ceil
@@ -28,8 +29,11 @@ import org.maplibre.geojson.Point
 /** How far a stop's name stands from its ring, in ems. */
 internal const val LABEL_OFFSET = .9f
 
-/** A stop name's place in the trip. */
+/** Which stop name the map keeps first where names collide: by its rank, then by its place in the trip. */
 internal const val ORDER = "order"
+
+/** The [NameRank] of a stop's name. */
+internal const val RANK = "rank"
 
 /** The sides a stop's name may take, as letters of [LabelSide] in the order MapLibre tries them. */
 internal const val SIDES = "sides"
@@ -107,18 +111,29 @@ internal data class Segment(val from: Offset, val to: Offset) {
 
 /**
  * Where the route's names may stand on the screen: whole on the [free] map, never over [keepClear], such as a card on it, nor
- * across one of the [lines] drawn over the map; the side facing that card, [last], is tried last. Over [hidden], such as the
- * area a card shows enlarged, no name stands and no stop in it is named.
+ * over one of the [obstacles], such as the position with its halo or a control laid over the map, nor across one of the [lines]
+ * drawn over the map; the side facing that card, [last], is tried last. Over [hidden], such as the area a card shows enlarged, no
+ * name stands and no stop in it is named. What else stands on the map, [around] it, the names keep clear of too.
  */
 internal class NameRoom(
     val free: Rect,
     val keepClear: Rect? = null,
     val lines: List<Segment> = emptyList(),
     val last: LabelSide? = null,
-    val hidden: Rect? = null
+    val hidden: Rect? = null,
+    val around: NamesAround = NamesAround()
 ) {
-    fun withLines(more: List<Segment>) = NameRoom(free, keepClear, lines + more, last, hidden)
+    fun withLines(more: List<Segment>) = NameRoom(free, keepClear, lines + more, last, hidden, around)
+
+    fun around(more: NamesAround) = NameRoom(free, keepClear, lines, last, hidden, more)
 }
+
+/**
+ * What stands on the map besides the route that its names keep clear of: the [obstacles], such as the position with its halo or a
+ * control laid over the map, each grown by its clearance; and where the map shows a whole trip above the list, the [spread] they
+ * keep apart.
+ */
+internal class NamesAround(val obstacles: List<Rect> = emptyList(), val spread: Spread? = null)
 
 /**
  * Of the sides in [order], those on which [name] lies whole in the [room]; none where it fits nowhere, and the name is then left
@@ -133,6 +148,7 @@ internal fun fittingSides(name: PlacedName, order: List<LabelSide>, room: NameRo
         box.bottom <= free.bottom &&
         room.keepClear?.overlaps(box) != true &&
         room.hidden?.overlaps(box) != true &&
+        room.around.obstacles.none { it.overlaps(box) } &&
         room.lines.none { it.crosses(box) }
 }
 
@@ -308,6 +324,7 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
     fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
         fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
         val placed = route.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
+        val spread = room?.around?.spread?.let { spreadNames(route.labels, placed.map { it.at }, it) }
         val sides = if (room == null) {
             route.labels.map { sideOrder(leansWest = false) }
         } else {
@@ -322,6 +339,7 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
             val course = RouteCourse(walks.segments(), rides.segments(), vehicle, marks)
             val byLabel = route.labels.zip(placed).toMap()
             endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
+                .mapIndexed { i, fitting -> if (spread == null || i in spread) fitting else emptyList() }
         }
         boxes = room?.let { shownBoxes(route, placed, sides) }.orEmpty()
         shown?.boxes = room?.let { boxes }
@@ -371,7 +389,8 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
                     label.action?.let { action -> it.addStringProperty(LABEL_ACTION, action) }
                     it.addBooleanProperty("next", label.next)
                     it.addBooleanProperty(END, label in ends)
-                    it.addNumberProperty(ORDER, i)
+                    it.addNumberProperty(ORDER, label.rank.ordinal * route.labels.size + i)
+                    it.addStringProperty(RANK, label.rank.name)
                     it.addStringProperty(SIDES, shown.key())
                     it.addStringProperty(FIRST_SIDE, shown.first().letter.toString())
                 }

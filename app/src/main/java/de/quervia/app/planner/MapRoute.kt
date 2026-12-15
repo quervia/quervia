@@ -6,7 +6,6 @@ import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.goneRide
-import de.quervia.app.guidance.platformLabel
 import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
@@ -34,21 +33,6 @@ internal data class RoutePill(
     val leg: List<MapPoint> = emptyList()
 )
 
-/**
- * A stop's name on the route: [next] is the stop the rider acts at next, in bold with its [action] below it; the others are
- * quiet. The [platform] stands on a line of its own below the name, in the regular weight.
- */
-internal data class StopLabel(
-    val at: MapPoint,
-    val text: String,
-    val next: Boolean = false,
-    val action: String? = null,
-    val platform: String? = null
-) {
-    /** The lines of the name as the map sets them, top to bottom. */
-    val lines get() = listOfNotNull(text, platform, action)
-}
-
 /** What the map draws of a connection: the stretches, the pills on them, the vehicle and the names of its stops. */
 internal data class MapRoute(
     val legs: List<MapLeg>,
@@ -60,8 +44,8 @@ internal data class MapRoute(
 /**
  * The connection as the map draws it. In planning ([progress] null) every ride is ahead and carries its pill on its own track, the
  * first one near the stop where it is boarded. In the guidance what lies behind the rider at [rider] is grey, the ride
- * the rider is on grey up to the vehicle, and a ride gone for sure and what comes after it thin and grey; only a cancelled ride
- * carries its pill there.
+ * the rider is on grey up to the vehicle, and a ride gone for sure and what comes after it thin and grey, with the walks that only
+ * lead to it; a walk whose stage is over is not drawn at all. Only a cancelled ride carries its pill there.
  */
 internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPoint?, replacement: Replacement? = null): MapRoute {
     val stage = progress?.stage
@@ -73,8 +57,9 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
     replacement?.broken?.takeIf { it.points.size >= 2 }?.let { drawn += it.mapLeg(RouteLook.CANCELLED, it.points) }
     legs.forEachIndexed { i, leg ->
         if (leg.points.size < 2) return@forEachIndexed
-        val ahead = if (replacement?.offers(leg) == true) RouteLook.OFFERED else leg.lookAhead(gone != null && i >= gone)
+        val ahead = lookAhead(i, gone, replacement)
         when {
+            i < current && leg.walking -> Unit
             i < current -> drawn += leg.mapLeg(behind(ahead), leg.points)
             i == current && rider != null && stage !is TransitStage.Wait -> {
                 val (before, after, heading) = splitAt(leg.points, rider, progress?.rideMeters)
@@ -88,7 +73,21 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
     val boarding = nextBoarding(stage, gone)
     val planned = withCalledOff(progress, replacement).routePills(planning = progress == null, current, boarding, gone)
     val pills = replacement?.let { replacedPills(planned, it, current, boarding) } ?: planned
-    return MapRoute(drawn, pills, vehicle, stopLabels(stage, gone))
+    return MapRoute(drawn, pills, vehicle, stopLabels(stage, gone, replacement))
+}
+
+/**
+ * How leg [i] is drawn while it lies ahead: offered where the [replacement] offers it; a walk that only leads to a ride gone for
+ * sure since [gone], or on from it, leads nowhere now and is grey like that ride.
+ */
+private fun TransitConnection.lookAhead(i: Int, gone: Int?, replacement: Replacement?): RouteLook {
+    val leg = legs[i]
+    val nextRide = (i until legs.size).firstOrNull { !legs[it].onStreet } ?: legs.size
+    return when {
+        replacement?.offers(leg) == true -> RouteLook.OFFERED
+        leg.walking && replacement == null && gone != null && nextRide >= gone -> RouteLook.WALKED
+        else -> leg.lookAhead(gone != null && i >= gone)
+    }
 }
 
 /**
@@ -101,7 +100,7 @@ private fun TransitConnection.withCalledOff(progress: TransitProgress?, replacem
 }
 
 /** The leg a stage of the guidance is on; past the last one at the destination. */
-private fun TransitConnection.legOf(stage: TransitStage) = when (stage) {
+internal fun TransitConnection.legOf(stage: TransitStage) = when (stage) {
     is TransitStage.Walk -> stage.leg
     is TransitStage.Wait -> stage.leg
     is TransitStage.Ride -> stage.leg
@@ -146,7 +145,7 @@ private fun TransitConnection.routePills(planning: Boolean, current: Int, boardi
 private val TransitLeg.drawnRide get() = !onStreet && points.size >= 2
 
 /** The ride boarded next: on the way to its stop or waiting there; none once it is gone for sure ([gone]). */
-private fun TransitConnection.nextBoarding(stage: TransitStage?, gone: Int? = null) = when (stage) {
+internal fun TransitConnection.nextBoarding(stage: TransitStage?, gone: Int? = null) = when (stage) {
     is TransitStage.Walk -> (stage.leg until legs.size).firstOrNull { !legs[it].onStreet }
     is TransitStage.Wait -> stage.leg
     else -> null
@@ -163,7 +162,7 @@ private fun TransitLeg.lookAhead(gone: Boolean) = when {
 
 /** The same stretch once it lies behind: walking as grey dots, everything else a grey line; a gone ride stays as it is. */
 private fun behind(look: RouteLook) = when (look) {
-    RouteLook.WALK -> RouteLook.WALKED
+    RouteLook.WALK, RouteLook.WALKED -> RouteLook.WALKED
     RouteLook.CANCELLED -> RouteLook.CANCELLED
     else -> RouteLook.RIDDEN
 }
@@ -175,34 +174,6 @@ private fun TransitLeg.mapLeg(look: RouteLook, points: List<MapPoint>) = MapLeg(
     cycled = cycling,
     look = look
 )
-
-/**
- * The names of the stops the trip boards and leaves at, and while riding of the stops on the ride. The stop the rider acts at
- * next stands out: the stop to board at on the way there, the stop to get off at in the vehicle, with "Aussteigen" below it.
- */
-private fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?): List<StopLabel> {
-    val labels = mutableListOf<StopLabel>()
-    val nextBoard = nextBoarding(stage, gone)
-    val riding = (stage as? TransitStage.Ride)?.leg
-    legs.forEachIndexed { i, leg ->
-        if (leg.onStreet || leg.points.size < 2) return@forEachIndexed
-        leg.from?.let { from ->
-            labels += StopLabel(leg.points.first(), from.name, next = i == nextBoard, platform = from.platform?.let(::platformLabel))
-        }
-        if (i == riding) {
-            leg.stops.forEach { stop -> stop.name?.let { labels += StopLabel(stop.point, it) } }
-        }
-        leg.to?.let { to ->
-            labels += StopLabel(
-                leg.points.last(),
-                to.name,
-                next = i == riding,
-                action = "Aussteigen".takeIf { i == riding }
-            )
-        }
-    }
-    return labels.distinctBy { it.at to it.text }
-}
 
 /**
  * [points] cut where [at] lies nearest to them, or [meters] along them where the rider's metres on the line are known: the part

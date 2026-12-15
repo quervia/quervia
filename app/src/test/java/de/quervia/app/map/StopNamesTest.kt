@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
 import de.quervia.app.planner.MapRoute
+import de.quervia.app.planner.NameRank
 import de.quervia.app.planner.StopLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +45,42 @@ class StopNamesTest {
         val at = Offset(500f, 800f)
         val sides = listOf(listOf(LabelSide.WEST), listOf(LabelSide.WEST))
         assertEquals(sides, endsApart(sides, listOf(PlacedName(at, name, offset), PlacedName(at, name, offset)), 30f))
+    }
+
+    @Test fun aNameTakesTheFirstSideClearOfTheObstaclesOrNone() {
+        val at = Offset(500f, 800f)
+        val placed = PlacedName(at, name, offset)
+        // The position's halo, grown by its clearance, lies east of the ring: the name turns west.
+        val halo = Rect(Offset(at.x + 100f, at.y), 40f)
+        val west = fittingSides(placed, sideOrder(leansWest = false), NameRoom(map, around = NamesAround(listOf(halo))))
+        assertEquals(LabelSide.WEST, west.first())
+        assertTrue(west.none { placed.box(it).overlaps(halo) })
+        // A control over the map on every side: no side is left, and the name is not set.
+        val around = listOf(Rect(at, 400f))
+        assertTrue(fittingSides(placed, sideOrder(leansWest = false), NameRoom(map, around = NamesAround(around))).isEmpty())
+        // The stop acted at next gives way to the obstacles too.
+        val next = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Köln Neumarkt", next = true)))
+        assertTrue(next.labelSides({ placed }, NameRoom(map, around = NamesAround(around))).single().isEmpty())
+    }
+
+    @Test fun theListsMapNamesStopsApartFromTheStartThePositionAndEachOther() {
+        val labels = listOf(
+            StopLabel(MapPoint(0.0, 0.0), "Start", rank = NameRank.TRANSFER),
+            StopLabel(MapPoint(0.0, 0.0), "Neumarkt", rank = NameRank.TRANSFER),
+            StopLabel(MapPoint(0.0, 0.0), "Heumarkt", rank = NameRank.TRANSFER),
+            StopLabel(MapPoint(0.0, 0.0), "Ziel", rank = NameRank.DESTINATION)
+        )
+        // The first stop 10 px from the start, the second 30 px, the third 40 px from the second, the destination at the start.
+        val start = Offset(100f, 100f)
+        val at = listOf(Offset(110f, 100f), Offset(130f, 100f), Offset(130f, 140f), Offset(105f, 100f))
+        val kept = spreadNames(labels, at, Spread(listOf(start), 24f))
+        assertEquals(setOf(1, 2, 3), kept)
+        // The destination is named whatever lies near it; every other kept name keeps its distance.
+        val named = kept - 3
+        for (i in named) {
+            assertTrue((at[i] - start).getDistance() >= 24f)
+            assertTrue(named.filter { it != i }.all { (at[it] - at[i]).getDistance() >= 24f })
+        }
     }
 
     @Test fun aNameLeansTowardsTheMiddleFirst() {

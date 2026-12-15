@@ -392,9 +392,18 @@ internal data class PlannerState(
         if (mode != TravelMode.TRANSIT) {
             emptyList()
         } else {
-            val riding = (navigation?.transit?.stage as? TransitStage.Ride)?.ride
-            (navigation?.connection?.mapStops(navigation.transit?.goneRide()) ?: shownConnection?.mapStops()).orEmpty() +
-                riding?.let { ride -> ride.stops.map { MapStop(it.point, ride.lineColors(), passed = true) } }.orEmpty()
+            val stage = navigation?.transit?.stage
+            val riding = stage as? TransitStage.Ride
+            val guided = navigation?.connection?.let { connection ->
+                connection.mapStops(navigation.transit?.goneRide(), stage?.let(connection::legOf) ?: -1, aboard = riding != null)
+            }
+            // The stops the vehicle has passed are grey like the track behind it.
+            (guided ?: shownConnection?.mapStops()).orEmpty() +
+                riding?.let { stage ->
+                    stage.ride.stops.mapIndexed { n, stop ->
+                        MapStop(stop.point, stage.ride.lineColors(), ridden = n < stage.nextStop, passed = true)
+                    }
+                }.orEmpty()
         }
 
     fun noConnectionProblem() = PlanningProblem(noConnection, Recovery.CHANGE_TIME)

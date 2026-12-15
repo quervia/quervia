@@ -172,23 +172,31 @@ internal fun TransitConnection.transferAfter(ride: TransitLeg): Transfer? {
 
 /**
  * The stops the map marks on a connection: each ride boarded and left, where it is not a transfer, and each transfer from the
- * end of one ride to the start of the next. Rides without a course on the map are left out.
+ * end of one ride to the start of the next. Rides without a course on the map are left out. A stop is grey where its ride is
+ * gone ([gone]) or left behind: every stop of a ride before leg [current], and where the ride at [current] was boarded once the
+ * rider is [aboard].
  */
-internal fun TransitConnection.mapStops(gone: Int? = null): List<MapStop> {
+internal fun TransitConnection.mapStops(gone: Int? = null, current: Int = -1, aboard: Boolean = false): List<MapStop> {
     val drawn = legs.indices.filter { !legs[it].onStreet && legs[it].points.isNotEmpty() }
+    fun grey(index: Int) = legs[index].cancelled || (gone != null && index >= gone)
+    fun boardedBehind(index: Int) = grey(index) || index < current || (aboard && index == current)
     val stops = mutableListOf<MapStop>()
     drawn.forEachIndexed { i, index ->
         val ride = legs[index]
         val line = ride.lineColors()
-        val grey = ride.cancelled || (gone != null && index >= gone)
-        if (i == 0) stops += MapStop(ride.points.first(), line, ridden = grey)
+        val left = grey(index) || index < current
+        if (i == 0) stops += MapStop(ride.points.first(), line, ridden = boardedBehind(index))
         val nextIndex = drawn.getOrNull(i + 1)
         val next = nextIndex?.let { legs[it] }
         stops += if (next == null) {
-            MapStop(ride.points.last(), line, ridden = grey)
+            MapStop(ride.points.last(), line, ridden = left)
         } else {
-            val nextGrey = next.cancelled || (gone != null && nextIndex >= gone)
-            MapStop(ride.points.last(), line, transfer = MapStop(next.points.first(), next.lineColors(), ridden = nextGrey), ridden = grey)
+            MapStop(
+                ride.points.last(),
+                line,
+                transfer = MapStop(next.points.first(), next.lineColors(), ridden = boardedBehind(nextIndex)),
+                ridden = left
+            )
         }
     }
     return stops

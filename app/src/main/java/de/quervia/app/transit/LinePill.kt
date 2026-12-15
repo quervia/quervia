@@ -157,7 +157,7 @@ internal fun Pill(label: String, look: PillLook, spoken: String?, modifier: Modi
 @Composable
 internal fun PillFrame(look: PillLook, modifier: Modifier, content: @Composable () -> Unit) {
     Box(
-        modifier.heightIn(min = 22.dp).widthIn(min = MIN_WIDTH).drawBehind { drawPill(look) }
+        modifier.heightIn(min = 22.dp).widthIn(min = PILL_MIN_WIDTH).drawBehind { drawPill(look) }
             .drawWithContent {
                 drawContent()
                 // Level over the number, squarely ending 5 dp inside each end of the pill: drawn, not a text decoration,
@@ -167,7 +167,7 @@ internal fun PillFrame(look: PillLook, modifier: Modifier, content: @Composable 
                     drawLine(it, Offset(inset, center.y), Offset(size.width - inset, center.y), STRIKE_WIDTH.toPx(), StrokeCap.Butt)
                 }
             }
-            .padding(horizontal = 8.dp, vertical = 1.dp),
+            .padding(horizontal = PILL_PADDING, vertical = 1.dp),
         contentAlignment = Alignment.Center
     ) { content() }
 }
@@ -188,7 +188,8 @@ private fun DrawScope.drawPill(look: PillLook) {
     }
 }
 
-private val MIN_WIDTH = 30.dp
+internal val PILL_MIN_WIDTH = 30.dp
+internal val PILL_PADDING = 8.dp
 private val EDGE = 1.dp
 private val OUTLINE = 1.5.dp
 private val OFFER_OUTLINE = 2.dp

@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -62,10 +63,26 @@ internal fun StopLinePills(lines: List<StopLine>, modifier: Modifier = Modifier,
     ) {
         lines.take(most).forEach { NeutralPill(it, LineState.NEUTRAL) }
         if (lines.size > most) {
-            Text("+${lines.size - most}", style = Quervia.type.note, fontWeight = FontWeight.SemiBold, color = Quervia.colors.muted)
+            MoreLines(lines.drop(most))
         }
     }
 }
+
+/** "+3" for the [rest] of a stop's lines left out of a row of pills; it speaks their lines. */
+@Composable
+internal fun MoreLines(rest: List<StopLine>, modifier: Modifier = Modifier) {
+    Text(
+        "+${rest.size}",
+        style = MORE_STYLE,
+        maxLines = 1,
+        color = Quervia.colors.muted,
+        modifier = modifier.semantics {
+            contentDescription = "weitere: " + rest.joinToString(", ") { pillSpoken(it.label, LineState.NEUTRAL) }
+        }
+    )
+}
+
+internal val MORE_STYLE @Composable get() = Quervia.type.note.copy(fontWeight = FontWeight.SemiBold)
 
 /** The sign of a stop as it stands at the street: a green H on a yellow disc with a green edge, as on the map. */
 @Composable

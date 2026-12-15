@@ -2,13 +2,17 @@ package de.quervia.app
 
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.PatternMatcher
 import android.os.SystemClock
 import android.view.KeyEvent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
@@ -17,11 +21,15 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.toSize
@@ -66,6 +74,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -128,24 +137,6 @@ class StartScreenTest {
         hasTestTag(
             "quickDestination"
         ) and hasText(name) and hasAnyAncestor(hasTestTag(if (kind == "Favorit") "savedFavorites" else "savedRecents"))
-    }
-
-    /**
-     * The row of line pills runs on past its end, and whatever stands at that end (a pill cut there, or the gap between two)
-     * lies behind its fade: the row's last column of pixels, over the row's height, is the surface, not a pill's frame or number.
-     */
-    private fun assertCutPillsFade(scenario: ActivityScenario<MainActivity>) {
-        // The pills scroll under the row's viewport: the tagged content is clipped to it, the pills are not.
-        val shown = compose.onNodeWithTag("stopLines").fetchSemanticsNode().boundsInRoot
-        val beyond = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("stopLines")), useUnmergedTree = true)
-            .fetchSemanticsNodes().map { it.positionInRoot.let { at -> androidx.compose.ui.geometry.Rect(at, it.size.toSize()) } }
-            .filter { it.right > shown.right + 0.5f }
-        assertTrue("14 Linien quer: keine Pille reicht über das Ende der Reihe ($shown)", beyond.isNotEmpty())
-        val image = compose.onRoot().captureToImage().asAndroidBitmap()
-        val surface = paletteOf(scenario).surface.toArgb()
-        val x = shown.right.toInt() - 1
-        val drawn = (shown.top.toInt() until shown.bottom.toInt()).map { image.getPixel(x, it) }.filterNot { sameColour(it, surface) }
-        assertTrue("Reihe der Linien endet ohne Verlauf: ${drawn.map { Integer.toHexString(it) }}", drawn.isEmpty())
     }
 
     private fun texts(node: SemanticsNode) = node.config[SemanticsProperties.Text].map { it.text }
@@ -326,6 +317,9 @@ class StartScreenTest {
                 val edge = (row.top.toInt() until row.bottom.toInt().coerceAtMost(image.height))
                     .map { image.getPixel(image.width - 1, it) }.filterNot { sameColour(it, surface) }
                 assertTrue("Reihe endet ohne Verlauf: ${edge.map { Integer.toHexString(it) }}", edge.isEmpty())
+                val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
+                val fade = fadeWidth(image, row, surface, density)
+                assertEquals("Verlauf am Ende der Reihe in dp", 24f, fade / density, 2f)
             } finally {
                 scenario.closeUpright()
             }
@@ -525,7 +519,7 @@ class StartScreenTest {
     }
 
     /**
-     * A busy stop: across, its many lines stay in one row that scrolls sideways, so at least two whole departures stand above
+     * A busy stop: across, its many lines stay in one row of whole pills ending in "+n", so at least two whole departures stand above
      * "Route hierhin"; upright the lines wrap. A direction too long for its row wraps instead of being cut. Across at large fonts
      * two do not fit at once: there each can be scrolled into view whole.
      */
@@ -553,7 +547,7 @@ class StartScreenTest {
                     "Linien quer in mehr als einer Reihe: $row, Pille $pill",
                     row.bottom - row.top < (pill.bottom - pill.top) * 2
                 )
-                assertCutPillsFade(scenario)
+                compose.assertWholePillsThenMore(lines)
             }
             val button = compose.onNodeWithTag("placeRoute").getUnclippedBoundsInRoot()
             val rows = compose.onAllNodesWithTag("departureRow")
@@ -833,3 +827,45 @@ private const val POI_TAP_ZOOM = 16.2
 
 /** Where the stops are drawn as H, not as dots. */
 private const val H_ZOOM = 16.5
+
+/**
+ * Across, the row of line pills is one line of whole pills, then "+n" for the n of [all] left out, which TalkBack reads as
+ * their lines; the row does not scroll.
+ */
+private fun ComposeTestRule.assertWholePillsThenMore(all: List<StopLine>) {
+    val row = onNodeWithTag("stopLines").fetchSemanticsNode()
+    val shown = row.boundsInRoot
+    assertFalse("Reihe der Linien scrollt quer", row.config.contains(SemanticsActions.ScrollBy))
+    val pills = onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("stopLines")), useUnmergedTree = true)
+        .fetchSemanticsNodes().map { Rect(it.positionInRoot, it.size.toSize()) }
+    assertTrue("keine Pille in der Reihe", pills.isNotEmpty())
+    assertTrue("nicht mehr als die Pillen, die fehlen: ${pills.size}", pills.size < all.size)
+    for (pill in pills) {
+        assertTrue("Pille $pill nicht ganz in der Reihe $shown", pill.left >= shown.left - 0.5f && pill.right <= shown.right + 0.5f)
+    }
+    val more = onNodeWithTag("stopLinesMore", useUnmergedTree = true).fetchSemanticsNode()
+    val rest = all.size - pills.size
+    assertEquals(listOf("+$rest"), more.config[SemanticsProperties.Text].map { it.text })
+    val moreBounds = Rect(more.positionInRoot, more.size.toSize())
+    assertTrue("„+$rest“ $moreBounds nicht nach der letzten Pille", moreBounds.left >= pills.maxOf { it.right })
+    assertTrue("„+$rest“ $moreBounds nicht ganz in der Reihe $shown", moreBounds.right <= shown.right + 0.5f)
+    val spoken = more.config[SemanticsProperties.ContentDescription].joinToString()
+    for (line in all.takeLast(rest)) assertTrue("„+$rest“ nennt Linie ${line.label} nicht: $spoken", "Linie ${line.label}" in spoken)
+}
+
+/**
+ * How wide the fade at the right edge of the [row] is: along the frame of the field cut there, the first pixel from the left of
+ * the last 40 dp that is no longer the frame's own colour starts it.
+ */
+private fun fadeWidth(image: Bitmap, row: Rect, surface: Int, density: Float): Float {
+    val clear = image.width - (40 * density).toInt()
+    // The frame's top edge, left of the fade: its first pixel down from the row's top, then the darkest of its stroke.
+    val top = (row.top.toInt() until row.bottom.toInt()).firstOrNull { !sameColour(image.getPixel(clear, it), surface) }
+    assertNotNull("kein Rahmen eines Feldes am Rand der Reihe", top)
+    val frameY = (top!!..top + 2).minBy { brightness(image.getPixel(clear, it)) }
+    val frame = image.getPixel(clear, frameY)
+    val start = (clear until image.width).first { !sameColour(image.getPixel(it, frameY), frame) }
+    return (image.width - start).toFloat()
+}
+
+private fun brightness(colour: Int) = Color.red(colour) + Color.green(colour) + Color.blue(colour)

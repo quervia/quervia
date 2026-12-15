@@ -69,7 +69,7 @@ internal data class TransitLeg(
     val arrival: Instant,
     val meters: Double,
     val points: List<MapPoint>,
-    /** Seconds from OTP's live estimate; null where the trip has no live data. [departure] and [arrival] already include them. */
+    /** Seconds from MOTIS' live estimate; null where the trip has no live data. [departure] and [arrival] already include them. */
     val departureDelay: Long? = null,
     val arrivalDelay: Long? = null,
     val cancelled: Boolean = false,
@@ -527,12 +527,12 @@ internal fun planningTime(local: LocalDateTime): ZonedDateTime {
 }
 
 /**
- * Local date/time sent to the own gateway, which hands it unchanged to OTP's legacy plan(). OTP resolves it like
- * ZonedDateTime.of(date, time, feedZone): inside the autumn overlap it assumes the earlier (summer time) offset.
+ * Local date/time sent to the own gateway, which converts it for MOTIS with fold=0 (backend/motis.py, motis_time):
+ * inside the autumn overlap it assumes the earlier (summer time) offset.
  * Planned times never fall into a gap or overlap ([planningTime] refuses them), but "now" can lie in the repeated
  * winter-time hour, which cannot be written as an unambiguous local time. Then a departure is sent as the end of the
  * overlap (never earlier than asked, so no connection that is already gone), and an arrival keeps its clock time,
- * which OTP reads one hour earlier (never later than asked).
+ * which the gateway reads one hour earlier (never later than asked).
  */
 internal fun requestLocalTime(time: ZonedDateTime, arriveBy: Boolean): LocalDateTime {
     val local = time.withZoneSameInstant(PlanningZone)

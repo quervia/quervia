@@ -144,7 +144,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         val summer = java.time.ZonedDateTime.ofStrict(LocalDateTime.of(2026, 10, 25, 2, 30), java.time.ZoneOffset.ofHours(2), zone)
         val winter = java.time.ZonedDateTime.ofStrict(LocalDateTime.of(2026, 10, 25, 2, 30), java.time.ZoneOffset.ofHours(1), zone)
         assertEquals(LocalDateTime.of(2026, 10, 25, 2, 30), requestLocalTime(summer, arriveBy = false))
-        // OTP would read 02:30 as summer time, an hour too early: depart from the first unambiguous minute instead.
+        // The gateway would read 02:30 as summer time, an hour too early: depart from the first unambiguous minute instead.
         assertEquals(LocalDateTime.of(2026, 10, 25, 3, 0), requestLocalTime(winter, arriveBy = false))
         assertEquals(LocalDateTime.of(2026, 10, 25, 2, 30), requestLocalTime(winter, arriveBy = true))
         // Instants given in another zone are sent as local time of the region, without seconds.

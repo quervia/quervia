@@ -340,7 +340,7 @@ class SnapshotTest(unittest.TestCase):
             str(self.path), realtime.split(feed(1_795_200_000, *map(trip_update, trips)), {"nv": dict.fromkeys(trips, 12)})
         )
 
-    def test_stale_or_missing_data_tells_otp_to_plan_by_timetable(self):
+    def test_stale_or_missing_data_leaves_planning_to_the_timetable(self):
         self.assertEqual([], entities(self.snapshot.message("nv")))
         self.assertFalse(self.snapshot.status()["fresh"])
         self.store("bus-7")

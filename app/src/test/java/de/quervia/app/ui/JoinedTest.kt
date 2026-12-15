@@ -35,7 +35,8 @@ class JoinedTest {
             shown.forEach {
                 assertTrue("„$it“ at $width", !it.trim().startsWith("·") && !it.trim().endsWith("·"))
             }
-            parts.filter { it.split(' ').size <= 3 }.forEach { part ->
+            // A short part longer than the line cannot stand whole on one; it wraps between its words instead.
+            parts.filter { it.split(' ').size <= 3 && it.length <= width }.forEach { part ->
                 assertTrue("„$part“ broken at $width: $shown", shown.any { part in it })
             }
         }
@@ -47,6 +48,18 @@ class JoinedTest {
             "Fußweg 4 Min.${SEP}210 m zu\nKöln Neumarkt${SEP}Gleis 2",
             broken("Fußweg 4 Min.${SEP}210 m zu Köln Neumarkt${SEP}Gleis 2", 27)
         )
+    }
+
+    @Test
+    fun aShortPartWiderThanTheLineWrapsBetweenItsWordsAndKeepsItsDot() {
+        assertEquals("Aussteigen: Köln\nDom/Hbf${SEP}10:11", broken("Aussteigen: Köln Dom/Hbf${SEP}10:11", 18))
+    }
+
+    @Test
+    fun noLineBreaksAfterTheSlashInAName() {
+        val kept = keepSlashed(AnnotatedString("Aussteigen: Köln Dom/Hbf${SEP}10:11"))
+        assertEquals("Aussteigen: Köln Dom/\u2060Hbf${SEP}10:11", kept.text)
+        assertEquals("Linie 1 / 7", keepSlashed(AnnotatedString("Linie 1 / 7")).text)
     }
 
     @Test

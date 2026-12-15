@@ -132,7 +132,7 @@ class GuidanceViewTest {
         // The chip has a few characters: without "in".
         assertEquals("4 Min.", waiting.chip)
         assertEquals("17:49", waiting.foot.arrivalText)
-        assertEquals("noch 50 Min.", waiting.foot.remaining)
+        assertEquals("noch 50\u00A0Min.", waiting.foot.remaining)
         assertTrue(waiting.foot.replan)
         assertTrue(waiting.foot.replanEnabled)
     }

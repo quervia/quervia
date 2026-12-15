@@ -93,7 +93,10 @@ class TransitGuidanceHeadTest {
         assertEquals(GuidanceHead("jetzt", "Richtung Merkenich${SEP}Gleis\u00A01", tram12), waiting.head(null, at(17, 2, 30), "Slabystr."))
 
         val riding = guide.update(null, at(17, 4))
-        assertEquals(GuidanceHead("Noch 4 Halte", "Aussteigen: Ebertplatz${SEP}17:22", tram12), riding.head(null, at(17, 4), "Slabystr."))
+        assertEquals(
+            GuidanceHead("Noch 4 Halte", "Aussteigen: Ebertplatz${SEP}17:22", tram12),
+            riding.head(null, at(17, 4), "Slabystr.")
+        )
         assertEquals(
             GuidanceHead(
                 "Gleich aussteigen",

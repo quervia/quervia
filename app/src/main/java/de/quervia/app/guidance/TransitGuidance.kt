@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 
 /**
  * What the head of the guidance says during a connection: [large] is the one thing that counts now, [line] stands below it.
- * With a [ride] the head takes that ride's line colour and its number stands before [line]; without, it is the ink banner.
+ * With a [ride] its pill stands before [line]; riding in it the head takes its line colour, else it is the ink banner.
  * [spoken] is what TalkBack says for [large] where the short words on screen need [line] to make a sentence.
  */
 internal data class GuidanceHead(val large: String, val line: String, val ride: TransitLeg? = null, val spoken: String? = null)
@@ -389,7 +389,8 @@ internal const val REPLAN = "Andere Verbindungen"
 
 /** The pill in the head of its own line colour, read out as the vehicle and its line. */
 @Composable
-internal fun HeadPill(ride: TransitLeg) = RidePill(ride, ride.ownState(), ground = PillGround.LINE)
+internal fun HeadPill(ride: TransitLeg, riding: Boolean, modifier: Modifier = Modifier) =
+    RidePill(ride, ride.ownState(), modifier, ground = if (riding) PillGround.LINE else PillGround.BANNER)
 
 /** A ride's pill in the guidance, read out as the vehicle and its line, and its state where the pill shows one. */
 @Composable

@@ -92,7 +92,7 @@ private fun aheadLook(colors: LineColors, palette: Palette, ground: PillGround):
     return when (ground) {
         // In the head of its own colour the colours swap, so the pill stands out from the head.
         PillGround.LINE -> PillLook(content, null, 0.dp, false, line, null)
-        PillGround.BANNER -> PillLook(line, null, 0.dp, false, content, null)
+        PillGround.BANNER -> PillLook(line, palette.onBannerOutline.takeIf { colors.edgedOn(palette.banner) }, EDGE, false, content, null)
         PillGround.SURFACE -> PillLook(line, palette.edge.takeIf { colors.edged(palette.dark) }, EDGE, false, content, null)
     }
 }

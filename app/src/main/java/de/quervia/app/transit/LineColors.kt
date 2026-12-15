@@ -17,6 +17,9 @@ internal data class LineColors(val background: Int, val content: Int) {
      */
     fun edged(dark: Boolean) = if (dark) contrast(background, DARK_SURFACE) < DARK_EDGE_BELOW else contrast(background, WHITE) < EDGE_BELOW
 
+    /** On a dark [ground] such as the head's banner, a line colour nearly as dark (below 1.5:1) gets the same fine edge. */
+    fun edgedOn(ground: Color) = contrast(background, ground.toArgb()) < DARK_EDGE_BELOW
+
     /**
      * The line colour as the surface of a head. In the dark design it is mixed a quarter toward black, so a full surface of it does
      * not glare at night, and its text is chosen anew to keep 4.5:1; pills, band and map keep the full colour.

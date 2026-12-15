@@ -4,10 +4,8 @@ import android.app.Activity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -26,27 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import de.quervia.app.transit.TransitConnection
-import de.quervia.app.transit.asColor
-import de.quervia.app.transit.lineColors
-import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import kotlin.math.roundToInt
-
-/** The head's colours: in a vehicle its line's (darkened at night), with a fine edge below a very light one; else the ink banner. */
-private class HeadTint(val background: Color, val content: Color, val edged: Boolean)
-
-@Composable
-private fun headTint(head: GuidanceTop): HeadTint {
-    val colors = Quervia.colors
-    val line = (head as? GuidanceTop.Stage)?.ride?.lineColors()?.asHead(colors.dark)
-    return HeadTint(
-        background = line?.background?.asColor() ?: colors.banner,
-        content = line?.content?.asColor() ?: Color.White,
-        edged = line?.edged(colors.dark) == true
-    )
-}
 
 /**
  * The step at the top lies under the status bar, so its symbols take the colour of the head's text. Across, the status bar runs
@@ -61,7 +42,7 @@ internal fun StatusBarSymbols(head: GuidanceTop, wide: Boolean) {
     DisposableEffect(bars) {
         onDispose { if (bars != null && barsBefore != null) bars.isAppearanceLightStatusBars = barsBefore }
     }
-    val darkSymbols = headTint(head).content.luminance() < .5f
+    val darkSymbols = headTint(head, colors).content.luminance() < .5f
     SideEffect { bars?.isAppearanceLightStatusBars = if (wide) !colors.dark else darkSymbols }
 }
 
@@ -73,7 +54,7 @@ internal fun StatusBarSymbols(head: GuidanceTop, wide: Boolean) {
 @Composable
 internal fun StepHead(guidance: GuidanceScreen, larger: Boolean, compact: Boolean = false) {
     val head = guidance.guide.head
-    val tint = headTint(head)
+    val tint = headTint(head, Quervia.colors)
     val wide = guidance.wide
     val lead = remember(guidance.layout) {
         HeadLead { lead, large ->
@@ -83,8 +64,8 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean, compact: Boolea
     }
     Column(Modifier.fillMaxWidth().onSizeChanged { guidance.layout.head = it.height }.onPlaced(lead::head).testTag("maneuver")) {
         // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column gives way
-        // for a message above font scale 1.3, the head keeps only its first line, closer to its top, and a break there drops its
-        // sign for the words' room: the ink banner and the struck pill still say it.
+        // for a message above font scale 1.3, the head keeps only its first line, closer to its top, with the ride's pill in it and,
+        // for a break, its sign.
         val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
         val shownMessage = wide && guidance.guide.message != null && !guidance.layout.timelineOpen
         val giveWay = if (shownMessage) guidance.layout.giveWay else OfferGiveWay.NONE
@@ -133,18 +114,20 @@ private fun headGlyph(head: GuidanceTop): ImageVector? = when (head) {
 
 /**
  * The symbol and the large line of the head: the distance, the stage, or where the guidance stands. [alone], without the line
- * below it, it carries the ride's pill, and a break leaves out its sign.
+ * below it, it carries the ride's pill. Sign and pill stand on the first line where the words wrap.
  */
 @Composable
 private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        headGlyph(head)?.let { Icon(it, contentDescription = null, modifier = Modifier.size(40.dp)) }
+    val words = remember { FirstLine() }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        headGlyph(head)?.let { Icon(it, contentDescription = null, modifier = Modifier.size(40.dp).alignBy(FirstLine.Beside)) }
         when (head) {
             is GuidanceTop.Stage -> {
-                if (alone) head.ride?.let { HeadPill(it) }
-                FittingText(
+                if (alone) head.ride?.let { HeadPill(it, head.riding, Modifier.alignBy(FirstLine.Beside)) }
+                FirstLineText(
                     head.large,
                     large,
+                    words,
                     Modifier.testTag("maneuverDistance")
                         .then(head.spoken?.let { spoken -> Modifier.semantics { contentDescription = spoken } } ?: Modifier)
                 )
@@ -153,16 +136,18 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) 
                 "Warte auf Standort …",
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag("maneuverText")
+                onTextLayout = words::laidOut,
+                modifier = Modifier.alignBy(FirstLine.Centre).then(words.line).testTag("maneuverText")
             )
             is GuidanceTop.Arrived -> Text(
                 "Ziel erreicht",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier.testTag("maneuverText")
+                onTextLayout = words::laidOut,
+                modifier = Modifier.alignBy(FirstLine.Centre).then(words.line).testTag("maneuverText")
             )
-            is GuidanceTop.Step -> FittingText(head.distance, large, Modifier.testTag("maneuverDistance"))
-            is GuidanceTop.Break -> BreakMain(head, large, sign = !alone)
+            is GuidanceTop.Step -> FirstLineText(head.distance, large, words, Modifier.testTag("maneuverDistance"))
+            is GuidanceTop.Break -> BreakMain(head, large, words, alone)
         }
     }
 }
@@ -181,14 +166,18 @@ private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstL
         )
         // The pill reads out as the vehicle and its line, the text after it on its own.
         is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                head.ride?.let { HeadPill(it) }
+            val words = remember { FirstLine() }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                head.ride?.let { HeadPill(it, head.riding, Modifier.alignBy(FirstLine.Beside)) }
                 JoinedText(
                     head.line,
                     style = Quervia.type.time,
                     fontWeight = FontWeight.Medium,
-                    onTextLayout = measured,
-                    modifier = Modifier.testTag("maneuverText")
+                    onTextLayout = {
+                        words.laidOut(it)
+                        measured(it)
+                    },
+                    modifier = Modifier.alignBy(FirstLine.Centre).then(words.line).testTag("maneuverText")
                 )
             }
         }

@@ -2098,7 +2098,7 @@ class TransitGuidanceFlowTest {
     private fun bandPill(line: String) = lineNumberIn("guidanceBand", line).getUnclippedBoundsInRoot()
 
     /**
-     * On foot the head is the ink banner, at the stop and in the tram it takes the tram's line colour, and the rider's dot on
+     * On foot and waiting at the stop the head is the ink banner, in the tram it takes the tram's line colour, and the rider's dot on
      * the line band at the bottom moves on with each stage: on the walk before the tram's pill, at its start while waiting, inside it
      * while riding, and further along it once the stops are passed.
      */
@@ -2117,7 +2117,7 @@ class TransitGuidanceFlowTest {
 
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
-            waitForHead(tram, "an der Haltestelle")
+            waitForHead(palette.banner.toArgb(), "an der Haltestelle")
             compose.waitUntil(5_000) { bandDot() > walking }
             val waiting = bandDot()
             assertTrue("Punkt an der Haltestelle $waiting am Anfang der 12 ${bandPill("12")}", waiting <= bandPill("12").left + 1.dp)

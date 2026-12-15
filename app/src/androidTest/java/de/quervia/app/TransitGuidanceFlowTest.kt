@@ -333,9 +333,21 @@ class TransitGuidanceFlowTest {
             // The next stops up to the one to get off at, after the stop left.
             stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
 
-            // Past Friesenplatz, the stop before Ebertplatz: the position, not only the clock, says the next stop is the one to get off at.
+            // Past Friesenplatz, the stop before Ebertplatz: the position, not only the clock, says the next stop is the one to get
+            // off at. Six minutes before the arrival it is one stop left, not yet the moment to get ready.
             now = at(8, 17)
             fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+            waitForText("maneuverDistance", "Noch 1 Halt")
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
+            assertEquals(0, said.count { it.text.startsWith("Nächste Haltestelle aussteigen") })
+            compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
+
+            // 260 m before Ebertplatz, two minutes before the arrival: „Gleich aussteigen“, but not yet the moment to get off.
+            now = at(8, 21)
+            fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
+            compose.waitUntil(5_000) {
+                application.navigation.state.value?.transit?.position?.let { metersBetween(it, at0821) < 5.0 } == true
+            }
             waitForText("maneuverDistance", "Gleich aussteigen")
             // From here on the map holds the stop to get off at beside the vehicle.
             assertInFreeMap(scenario, end)
@@ -346,17 +358,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("maneuverDistance").assertContentDescriptionEquals("Nächster Halt Ebertplatz, dort aussteigen")
             // Nothing to change to: the walk to the destination follows.
             compose.onNodeWithTag("transferNext").assertDoesNotExist()
-            assertTrue(said.contains(Announcement("Nächste Haltestelle aussteigen: Ebertplatz.", Haptic.ARRIVE)))
-            compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
-
-            // 260 m before Ebertplatz the stop is next, but not yet the moment to get off.
-            now = at(8, 21)
-            fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
-            compose.waitUntil(5_000) {
-                application.navigation.state.value?.transit?.position?.let { metersBetween(it, at0821) < 5.0 } == true
-            }
-            compose.waitForIdle()
-            compose.onNodeWithTag("maneuverDistance").assertTextEquals("Gleich aussteigen")
+            assertEquals(1, said.count { it == Announcement("Nächste Haltestelle aussteigen: Ebertplatz.", Haptic.ARRIVE) })
             assertEquals(0, said.count { it == Announcement("Jetzt aussteigen: Ebertplatz.", Haptic.ARRIVE) })
 
             // Within 200 m: time to get off, said once and shown.
@@ -633,8 +635,8 @@ class TransitGuidanceFlowTest {
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Halte")
-            now = at(8, 17)
-            fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+            now = at(8, 21)
+            fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
             waitForText("maneuverDistance", "Gleich aussteigen")
             assertNextStopNamed(scenario, "Gleich aussteigen${if (transfer) " mit Umstieg" else ""} bei $scale")
         } finally {
@@ -1333,8 +1335,8 @@ class TransitGuidanceFlowTest {
                 assertNoDotAtBreakIn(scenario, wrapped)
                 compose.onNodeWithTag("closeTimeline").performClick()
 
-                now = at(8, 17)
-                fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+                now = at(8, 21)
+                fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
                 waitForText("maneuverDistance", "Gleich aussteigen")
                 compose.onNodeWithTag("maneuverText").assertTextEquals("Nächster Halt: Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
                 assertNoDotAtBreakIn(scenario, wrapped)
@@ -1837,10 +1839,10 @@ class TransitGuidanceFlowTest {
             // Before getting off, the departure of the 16 in one row: minutes to it, its time and platform, and whether the
             // transfer is enough by the transfer rule: both rides a minute late, 4 minutes from the 12's arrival to the 16 and
             // no walk between leave more than the rule's 3.
-            now = at(8, 17)
-            fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+            now = at(8, 21)
+            fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
             waitForText("maneuverDistance", "Gleich aussteigen")
-            waitForText("transferNext", "in\u00A010\u00A0Min.")
+            waitForText("transferNext", "in\u00A06\u00A0Min.")
             compose.onNodeWithTag("transferNext").assertTextContains("08:27", substring = true)
             compose.onNodeWithTag("transferNext").assertTextContains("reicht")
             lineNumberIn("transferNext", "16").assertIsDisplayed()
@@ -2023,8 +2025,9 @@ class TransitGuidanceFlowTest {
                         }
                         compose.waitForIdle()
                         assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, unterwegs")
-                        now = at(8, 17)
-                        fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+                        // „Gleich aussteigen“ from three minutes before the live arrival, five minutes later when late.
+                        now = if (late) at(8, 25) else at(8, 21)
+                        fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
                         waitForText("maneuverDistance", "Gleich aussteigen")
                         compose.waitForIdle()
                         assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, gleich aussteigen")
@@ -2252,8 +2255,8 @@ class TransitGuidanceFlowTest {
                 riding > bandPill("12").left && riding < bandPill("12").right
             )
 
-            now = at(8, 17)
-            fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
+            now = at(8, 21)
+            fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
             waitForText("maneuverDistance", "Gleich aussteigen")
             compose.waitUntil(5_000) { bandDot() > riding }
             // Both stops between are behind: the dot stands in the last third of the pill, between Friesenplatz and Ebertplatz.

@@ -168,9 +168,9 @@ jobs:
           lookup-only: true
           fail-on-cache-miss: true
 
-  # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): a variant
-  # alone runs 35 to 50 minutes on one emulator, almost all of it test time, so the shards bring the wall clock down to about a third.
-  # Every test still runs in every variant, in exactly one shard (the split hashes the test's name).
+  # Each variant's tests are split into shards on runners of their own, by test class: a variant alone runs 35 to 50
+  # minutes on one emulator, almost all of it test time, so the shards bring the wall clock down to about a third.
+  # Every test class still runs in every variant, in exactly one shard (.github/ci/device-shards.py).
   # Keep the shard list in step with SHARD_COUNT at the top.
   device-shard:
     needs: [changes, emulator-snapshot]
@@ -209,14 +209,16 @@ jobs:
             echo 'systemProp.org.gradle.internal.repository.max.retries=6'
             echo 'systemProp.org.gradle.internal.repository.initial.backoff=2000'
           } >> ~/.gradle/gradle.properties
-      # Gradle hands these to the instrumentation runner on connectedDebugAndroidTest, also on verify.sh's single rerun of
-      # a hung test, which the same split keeps in this shard.
+      # The test classes of this shard (.github/ci/device-shards.txt, balanced by measured time). Gradle hands them to the
+      # instrumentation runner on connectedDebugAndroidTest; verify.sh's single rerun of a hung test names its own class,
+      # which belongs to this shard.
       - name: Select this shard
-        run: |
-          {
-            echo "android.testInstrumentationRunnerArguments.numShards=$SHARD_COUNT"
-            echo 'android.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }}'
-          } >> ~/.gradle/gradle.properties
+        run: python3 .github/ci/device-shards.py select ${{ matrix.shard }} "$SHARD_COUNT" | tee -a ~/.gradle/gradle.properties
+      # Build while the system image and the snapshot download; the emulator still starts only after the build, so the two
+      # do not compete for the runner's memory. "Wait for the build" ends with the build's result.
+      - name: Start the build
+        # Detached from the step's output, which the runner would otherwise hold open until the build ends.
+        run: (./gradlew --console=plain assembleDebug assembleDebugAndroidTest > /tmp/build.log 2>&1; echo $? > /tmp/build.rc) > /dev/null 2>&1 &
       # One system image for all variants. A cache hit skips the ~1 GB download; a miss downloads it with retries,
       # and only a job that passed saves the cache, so a corrupt download is never kept.
       - uses: actions/cache@v4
@@ -240,8 +242,11 @@ jobs:
           path: ${{ env.SNAPSHOT_PATHS }}
           key: ${{ needs.emulator-snapshot.outputs.key }}
           fail-on-cache-miss: true
-      # Build before the emulator starts, so the two do not compete for the runner's memory.
-      - run: ./gradlew --console=plain assembleDebug assembleDebugAndroidTest
+      - name: Wait for the build
+        run: |
+          while [ ! -f /tmp/build.rc ]; do sleep 2; done
+          cat /tmp/build.log
+          exit "$(cat /tmp/build.rc)"
       # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi.
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         id: tests
@@ -281,7 +286,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: device-results-${{ matrix.variant }}-${{ matrix.shard }}
-          path: .claude/verify-out/device-${{ matrix.variant }}-results/
+          path: .claude/verify-out/device-${{ matrix.variant }}-results/**/TEST-*.xml
           retention-days: 1
           if-no-files-found: ignore
       - name: Report failures across at font 2.0 as information

@@ -21,7 +21,8 @@ quervia.de is Quervia in the browser: the same map, search and planning for bike
 
 ## Operating Context
 
-- `/`: the home page is the map with the search field, not a marketing page; a subtle notice leads to the app.
+- `/`: the page about Quervia: what the app and the website do, with photos of the app, „Karte öffnen“ as its one filled button and a link to the app test (`/testen`); written for people and search engines (title, description, structured data, `sitemap.xml`).
+- `/karte`: the map with the search field; a route link `/route#…` opens it too.
 - „An die App senden“: link, QR code or, on Android, „In der App öffnen“. The route sits behind the `#` and never reaches the server.
 - `/app`: download the test version of the Android app, with version, date, „Neu“ and checksum.
 - `/datenschutz`: privacy policy for app and website, reachable without a password.

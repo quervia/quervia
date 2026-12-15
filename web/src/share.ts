@@ -16,6 +16,8 @@ export interface SharedRoute {
 }
 
 export const ROUTE_PATH = "/route";
+/** The map's own address (backend/Caddyfile); "/" is the page about Quervia. */
+export const MAP_PATH = "/karte";
 export const APP_PACKAGE = "de.quervia.app";
 const MAX_NAME = 200;
 

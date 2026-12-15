@@ -1,6 +1,8 @@
 import { request as httpsRequest } from "node:https";
 
 export const port = Number(process.env.E2E_HTTPS_PORT ?? "18444");
+/** Host name of the website behind the local proxy. */
+export const WEB = "web.localhost";
 export const password = process.env.E2E_PASSWORD ?? "";
 
 export interface Answer {

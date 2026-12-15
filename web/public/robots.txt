@@ -4,3 +4,5 @@ Disallow: /app$
 Disallow: /app.html
 Disallow: /app/
 Disallow: /downloads/
+
+Sitemap: https://quervia.de/sitemap.xml

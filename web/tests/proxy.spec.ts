@@ -1,9 +1,8 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { fillOperator, loadOperator } from "../operator";
-import { get } from "./http";
+import { get, WEB } from "./http";
 
-const WEB = "web.localhost";
 const API = "api.localhost";
 
 test.describe("app endpoint stays as it was", () => {
@@ -26,32 +25,50 @@ test.describe("app endpoint stays as it was", () => {
 test.describe("public website", () => {
   // Public: no password and nothing that keeps search engines out, except for the tester page (download.spec.ts).
   test("page, robots.txt and /api answer without a password", async () => {
-    for (const path of ["/", "/robots.txt", "/api/status"]) {
+    for (const path of ["/", "/karte", "/robots.txt", "/sitemap.xml", "/api/status"]) {
       const answer = await get(WEB, path);
       expect(answer.status, path).toBe(200);
       expect(answer.headers["www-authenticate"], path).toBeUndefined();
     }
   });
 
-  test("page is served for search engines and with a strict content security policy", async () => {
-    const page = await get(WEB, "/");
-    expect(page.status).toBe(200);
-    expect(page.body).toContain("<title>Quervia</title>");
-    expect(page.headers["x-robots-tag"]).toBeUndefined();
-    expect(page.body).not.toMatch(/<meta name="robots"/);
-    expect(page.headers["content-security-policy"]).toContain("default-src 'self'");
-    expect(page.headers["cache-control"]).toBe("no-cache");
-    expect(page.headers.server).toBeUndefined();
+  test("the page about Quervia and the map are served for search engines and with a strict content security policy", async () => {
+    for (const [path, title] of [
+      ["/", "<title>Quervia – mit Rad, Öffis oder Auto durch ganz Deutschland</title>"],
+      ["/karte", "<title>Karte · Quervia</title>"],
+    ]) {
+      const page = await get(WEB, path);
+      expect(page.status, path).toBe(200);
+      expect(page.body, path).toContain(title);
+      expect(page.headers["x-robots-tag"], path).toBeUndefined();
+      expect(page.body, path).not.toMatch(/<meta name="robots"/);
+      expect(page.headers["content-security-policy"], path).toContain("default-src 'self'");
+      expect(page.headers["cache-control"], path).toBe("no-cache");
+      expect(page.headers.server, path).toBeUndefined();
+    }
+  });
+
+  test("/karte/ leads to the map's own address", async () => {
+    const answer = await get(WEB, "/karte/");
+    expect(answer.status).toBe(302);
+    expect(answer.headers.location).toBe("/karte");
   });
 
   test("robots.txt lets crawlers in, except for the tester page and its downloads", async () => {
     const robots = await get(WEB, "/robots.txt");
     const rules = robots.body.split("\n").filter((line) => line && !line.startsWith("#"));
-    expect(rules).toEqual(["User-agent: *", "Disallow: /app$", "Disallow: /app.html", "Disallow: /app/", "Disallow: /downloads/"]);
+    expect(rules).toEqual([
+      "User-agent: *",
+      "Disallow: /app$",
+      "Disallow: /app.html",
+      "Disallow: /app/",
+      "Disallow: /downloads/",
+      "Sitemap: https://quervia.de/sitemap.xml",
+    ]);
   });
 
   test("hashed assets are cached for good", async () => {
-    const page = await get(WEB, "/");
+    const page = await get(WEB, "/karte");
     const script = page.body.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
     expect(script).toBeTruthy();
     const asset = await get(WEB, script!);
@@ -86,10 +103,10 @@ test.describe("public website", () => {
     expect(glyph.headers["content-type"]).toBe("application/x-protobuf");
   });
 
-  test("a route link opens the page without a password", async () => {
+  test("a route link opens the map without a password", async () => {
     const page = await get(WEB, "/route");
     expect(page.status).toBe(200);
-    expect(page.body).toContain("<title>Quervia</title>");
+    expect(page.body).toContain("<title>Karte · Quervia</title>");
     expect(page.headers["cache-control"]).toBe("no-cache");
   });
 

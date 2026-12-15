@@ -44,7 +44,7 @@ export async function answerSearchAndRoute(page: Page, steps: unknown[] = []) {
 }
 
 export async function openPage(page: Page) {
-  await page.goto("/");
+  await page.goto("/karte");
   await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
 }
 
@@ -82,4 +82,15 @@ export async function violations(page: Page) {
     );
     return result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`);
   });
+}
+
+/** Doubles the text size and checks that nothing sticks out sideways on a phone. Fonts differ between machines (CI had
+ *  wider ones than a Mac), so a narrower phone too. */
+export async function expectNoSidewaysOverflowAtDoubleText(page: Page) {
+  await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+  for (const width of [360, 280]) {
+    await page.setViewportSize({ width, height: 740 });
+    const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(widths[0], `seitlich übersteht bei ${width} px`).toBeLessThanOrEqual(widths[1]);
+  }
 }

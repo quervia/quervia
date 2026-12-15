@@ -8,7 +8,7 @@ import { choose, DOM, json, NOW, ZOO } from "./fixtures";
 type Body = Record<string, unknown>;
 
 /** Search answers by query; route and transit requests are kept (transit answers "none", which is enough here). */
-async function setUp(page: Page, path = "/") {
+async function setUp(page: Page, path = "/karte") {
   await page.clock.setFixedTime(NOW);
   const bicycle: Body[] = [];
   const transit: Body[] = [];
@@ -112,7 +112,7 @@ test.describe("route to the app", () => {
     });
     // Every mode is asked at once; the bicycle's answer waits for the switch.
     await expect.poll(() => sent.bicycle.length).toBe(1);
-    expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe("/");
+    expect(new URL(page.url()).pathname + new URL(page.url()).hash).toBe("/karte");
   });
 
   test("a car route travels as such and opens on the car tab", async ({ page }) => {

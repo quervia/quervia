@@ -1,0 +1,455 @@
+/* The page about Quervia at "/" (index.html): what the app and the website do, with photos of the app. Plain like the
+   app (DESIGN.md): map grey and white, ink, one filled button, hairlines instead of shadows. */
+@import "./theme.css";
+
+* {
+  box-sizing: border-box;
+}
+html {
+  scroll-padding-top: 5rem;
+}
+body {
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 100% / 1.5 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+a {
+  color: var(--accent);
+  text-underline-offset: 0.15em;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* Long German words wrap rather than push the page sideways at a large text size on a small phone. Only there are they
+   hyphenated, and only long words with enough on each side; headings never. */
+main,
+.foot {
+  overflow-wrap: break-word;
+}
+@media (max-width: 47.99rem) {
+  main,
+  .foot {
+    hyphens: auto;
+    hyphenate-limit-chars: 10 4 4;
+  }
+}
+h1,
+h2,
+dt {
+  hyphens: manual;
+}
+h1,
+h2 {
+  margin: 0 0 12px;
+  font-weight: 700;
+}
+h1 {
+  font-size: clamp(2.25rem, 1.6rem + 2.6vw, 3.5rem);
+  line-height: 1.08;
+}
+h2 {
+  font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
+  line-height: 1.15;
+}
+p,
+ul {
+  margin: 0 0 12px;
+}
+ul {
+  padding-left: 1.2em;
+}
+li + li {
+  margin-top: 6px;
+}
+
+/* --- Bar ------------------------------------------------------------------------------------------------------------- */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-height: 4rem;
+  padding: 8px max(16px, calc((100% - 72rem) / 2));
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.375rem;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--text);
+}
+.brand img {
+  width: 1.75rem;
+  height: 1.75rem;
+}
+.top nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 20px;
+  font-weight: 600;
+}
+.top nav a {
+  display: inline-block;
+  padding: 10px 0;
+  text-decoration: none;
+}
+.top nav a:hover {
+  text-decoration: underline;
+}
+.top nav .nav-map {
+  padding: 8px 18px;
+  border: 1px solid var(--control);
+  border-radius: 999px;
+}
+/* On a phone the bar keeps the name and the map; the section links are one scroll away anyway. */
+@media (max-width: 40rem) {
+  .top nav a:not(.nav-map) {
+    display: none;
+  }
+}
+
+/* --- Buttons --------------------------------------------------------------------------------------------------------- */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 24px 0 16px;
+}
+a.primary,
+a.secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  max-width: 100%;
+  padding: 12px 26px;
+  border-radius: 999px;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+a.primary {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+a.primary:hover {
+  opacity: 0.88;
+}
+a.secondary {
+  border: 1px solid var(--control);
+  color: var(--accent);
+}
+a.secondary:hover,
+.top nav .nav-map:hover {
+  background: var(--track);
+  text-decoration: none;
+}
+
+/* --- Sections -------------------------------------------------------------------------------------------------------- */
+
+main > section,
+.hero {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 40px 16px;
+}
+
+/* The map of Köln (rendered from /karte without any names, light and dark) stands only behind the phone: it gives the
+   first screen a place, and fades out in the gap before the text column, so no letter stands on it. */
+.hero-band {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.hero-shot .screens::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -48px -100vw -72px -40px;
+  background: url("./landing/karte-hell.webp") left center / auto 140% no-repeat;
+  opacity: 0.58;
+  mask-image: linear-gradient(to right, transparent, #000 160px), linear-gradient(to bottom, transparent, #000 48px, #000 75%, transparent);
+  mask-composite: intersect;
+}
+@media (prefers-color-scheme: dark) {
+  .hero-shot .screens::before {
+    background-image: url("./landing/karte-dunkel.webp");
+  }
+}
+/* On a phone the column is the whole width: the map runs across behind the photo and ends above its credit. */
+@media (max-width: 47.99rem) {
+  .hero-shot .screens::before {
+    inset: -40px -100vw 0;
+    background-position: center;
+    mask-image: linear-gradient(to bottom, transparent, #000 48px, #000 70%, transparent);
+  }
+}
+.map-credit {
+  position: absolute;
+  right: 16px;
+  bottom: 8px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
+.map-credit a {
+  color: var(--muted);
+}
+.lead {
+  font-size: clamp(1.125rem, 1rem + 0.5vw, 1.25rem);
+  color: var(--muted);
+  max-width: 34rem;
+}
+.note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.hero,
+.feature {
+  display: grid;
+  /* One column that may shrink below its longest word, so a large text size wraps instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+}
+.hero {
+  padding-bottom: 56px;
+}
+@media (min-width: 48rem) {
+  /* The phone at most about 600 px tall, so the hero fits a window 900 px high and the next part looks in below it. */
+  .hero {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 17rem);
+    gap: 48px 64px;
+  }
+}
+/* Text always on the left, the screen on the right, its top in line with the heading; below that width one under the
+   other, so the text keeps a readable measure beside a screen of 420 px and more. */
+@media (min-width: 60rem) {
+  .feature {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 30rem);
+    gap: 32px 64px;
+    align-items: start;
+  }
+}
+.feature-text {
+  max-width: 34rem;
+}
+.feature-text p {
+  font-size: 1.0625rem;
+}
+
+/* The whole phone appears only in the hero: its screen with a hairline, and a ring in the page's colour that keeps it off
+   the map behind it (an outline, never a shadow). */
+.shot {
+  margin: 0;
+  width: 100%;
+}
+.hero-shot {
+  justify-self: center;
+  max-width: 17rem;
+}
+.hero-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--edge);
+  border-radius: 24px;
+  background: var(--surface);
+  outline: 8px solid var(--surface);
+}
+/* Elsewhere a part of the screen in the size of the app (the screen is 1080 px for 411 dp), at least 420 px wide where
+   there is room: the full width of the screen, never cut at the sides, without the phone around it. */
+.crops {
+  display: grid;
+  gap: 16px;
+  max-width: 30rem;
+}
+@media (min-width: 60rem) {
+  .crops {
+    justify-self: end;
+  }
+}
+@media (min-width: 48rem) {
+  .crops {
+    min-width: min(26.25rem, 100%);
+  }
+}
+.crop-label {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.crops img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+figcaption {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+@media (max-width: 47.99rem) {
+  .hero-shot {
+    max-width: 16rem;
+  }
+}
+
+.browser {
+  text-align: center;
+}
+.browser p {
+  max-width: 38rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+.browser .secondary {
+  margin-top: 8px;
+}
+
+.facts dl {
+  display: grid;
+  gap: 24px 48px;
+  margin: 24px 0 16px;
+}
+@media (min-width: 48rem) {
+  .facts dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.facts dt {
+  font-size: 1.125rem;
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.facts dd {
+  margin: 0;
+}
+.more {
+  color: var(--muted);
+}
+
+.foot {
+  padding: 24px 16px 40px;
+  background: var(--ground);
+  color: var(--muted);
+  text-align: center;
+}
+.foot a {
+  display: inline-block;
+  padding: 6px 0;
+}
+
+/* --- The switch on the photo ------------------------------------------------------------------------------------------ */
+
+.screens {
+  position: relative;
+}
+/* The three photos lie on top of each other; the chosen one fades in. */
+.screens .screen {
+  display: block;
+  transition: opacity 0.45s ease;
+}
+/* Without the script only the transit photo is there, for the eye and for a screen reader. */
+.screens .screen[hidden] {
+  display: none;
+}
+.screens .screen:not(.current) {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+/* Invisible buttons right over the app's own three fields at the bottom of the photo (measured on the 1080 × 2400
+   screenshots: from 90.75 % of the height, 5.3 % high; fields from 2.4 %, 34.6 % and 66.9 % of the width, 30.6 % wide). */
+.phone-switch {
+  position: absolute;
+  inset: 90.75% 0 auto;
+  height: 5.3%;
+}
+/* Each button covers its field and is at least 44 px tall to tap, centred on the field when the photo is small. */
+.phone-switch button {
+  position: absolute;
+  top: 50%;
+  height: max(100%, 44px);
+  transform: translateY(-50%);
+  width: 30.6%;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  cursor: pointer;
+}
+.phone-switch button[data-mode="transit"] {
+  left: 2.4%;
+}
+.phone-switch button[data-mode="bicycle"] {
+  left: 34.6%;
+}
+.phone-switch button[data-mode="car"] {
+  left: 66.9%;
+}
+.phone-switch button:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.phone-switch button:focus-visible {
+  outline-offset: 1px;
+}
+
+/* --- Parts fading in on scrolling (landing.ts; nothing moves with reduced motion or without the script) ------------ */
+
+.reveal-ready .reveal {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.7s ease,
+    transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.reveal-ready .crops.reveal {
+  transform: translateY(40px) scale(0.97);
+  transition-delay: 0.12s;
+}
+.reveal-ready .reveal.shown {
+  opacity: 1;
+  transform: none;
+}
+/* On paper nothing scrolls into view, so everything is there at once. */
+@media print {
+  .reveal-ready .reveal {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screens .screen {
+    transition: none;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

@@ -1629,33 +1629,39 @@ class TransitGuidanceFlowTest {
             val map = compose.loadedMap(scenario)
             val drawn = java.util.concurrent.atomic.AtomicReference<Map<String, Set<String?>>>()
             val pills = java.util.concurrent.atomic.AtomicReference<Set<Pair<String?, String?>>>()
-            // The cancelled pill stands on its thin track where the free map shows the pill's width and 24 dp more of it; on a map
-            // too small for that, as upright at 2.0, the head and the row carry the line and the map has no pill.
-            val expected = java.util.concurrent.atomic.AtomicReference<Set<Pair<String?, String?>>>()
-            compose.waitUntil(10_000) {
-                val (mapBounds, head, foot) = guidanceBounds()
-                scenario.onActivity { activity ->
-                    val view = findMapView(activity.window.decorView)!!
-                    val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
-                    drawn.set(
-                        listOf(ROUTE_LINE, WALK_ROUTE).associateWith { layer ->
-                            map.queryRenderedFeatures(screen, layer).map { it.getStringProperty(LOOK) }.toSet()
-                        }
-                    )
-                    pills.set(
-                        map.queryRenderedFeatures(
-                            screen,
-                            ROUTE_PILLS,
-                            BOARDING_PILL
-                        ).map { it.getStringProperty("label") to it.getStringProperty("state") }.toSet()
-                    )
-                    expected.set(cancelledPillWithRoom(activity, map, freeMap(activity, mapBounds, head, foot)))
+            // The cancelled pill stands on its thin track where the free map has room for it; on a map too small for that, as
+            // upright at 2.0, the head and the row carry the line and the map has no pill.
+            val allowed = java.util.concurrent.atomic.AtomicReference<CancelledPill>()
+            val settled = runCatching {
+                compose.waitUntil(10_000) {
+                    val (mapBounds, head, foot) = guidanceBounds()
+                    scenario.onActivity { activity ->
+                        val view = findMapView(activity.window.decorView)!!
+                        val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
+                        drawn.set(
+                            listOf(ROUTE_LINE, WALK_ROUTE).associateWith { layer ->
+                                map.queryRenderedFeatures(screen, layer).map { it.getStringProperty(LOOK) }.toSet()
+                            }
+                        )
+                        pills.set(
+                            map.queryRenderedFeatures(
+                                screen,
+                                ROUTE_PILLS,
+                                BOARDING_PILL
+                            ).map { it.getStringProperty("label") to it.getStringProperty("state") }.toSet()
+                        )
+                        allowed.set(cancelledPillsAllowed(activity, map, freeMap(activity, mapBounds, head, foot), home))
+                    }
+                    drawn.get().values.all { it.isNotEmpty() } && allowed.get().allows(pills.get())
                 }
-                drawn.get().values.all { it.isNotEmpty() } && pills.get() == expected.get()
             }
             assertEquals("Strecken auf der Karte", setOf(RouteLook.CANCELLED.name), drawn.get()[ROUTE_LINE])
             assertEquals("Fußweg zur Haltestelle", setOf(RouteLook.WALK.name), drawn.get()[WALK_ROUTE])
-            assertEquals("Pille auf der Strecke", expected.get(), pills.get())
+            assertTrue(
+                "Pille auf der Strecke: ${pills.get()}, nötig ${allowed.get()?.required}, möglich ${allowed.get()?.possible}, " +
+                    "${allowed.get()?.measured}",
+                settled.isSuccess
+            )
             scenario.onActivity {
                 listOf(ROUTE_CASING, ROUTE_LINE, CAR_CORE, WALK_ROUTE, WALKED_ROUTE).forEach { id ->
                     val dashes = (map.style!!.getLayer(id) as org.maplibre.android.style.layers.LineLayer).lineDasharray.value
@@ -2692,14 +2698,36 @@ internal fun stopLabelOf(feature: org.maplibre.geojson.Feature): StopLabel {
 internal fun walksOn(map: MapLibreMap): List<Segment> = routeLinesOn(map, setOf(RouteLook.WALK.name, RouteLook.WALKED.name))
 
 /**
- * The cancelled pill "12" where the free map shows its width and 24 dp more of its thin track, as the map places pills; none
- * where it does not. Call on the main thread.
+ * What may stand of the cancelled pill "12": as the map places pills, only where the free map shows its width and 24 dp more of
+ * its thin track, and only where it stands there whole, 8 dp inside the free map and 16 dp from the [position]. The test reads
+ * the free map from the layout, the map from its own covers; so a pill is required only with 8 dp to spare on each of these,
+ * and ruled out only where it lacks them without any. In between either is right, as long as no other pill stands.
  */
-private fun cancelledPillWithRoom(activity: MainActivity, map: MapLibreMap, free: Rect): Set<Pair<String?, String?>> {
-    val shown = routeLinesOn(map, setOf(RouteLook.CANCELLED.name)).sumOf { visibleLength(listOf(it.from, it.to), free).toDouble() }
-    val pill = RoutePill("12", LineColors(0, 0), LineState.CANCELLED, MapPoint(0.0, 0.0))
-    val room = shown - pillSizes(activity)(pill).width
-    return if (room >= 24 * activity.resources.displayMetrics.density) setOf("12" to LineState.CANCELLED.name) else emptySet()
+private fun cancelledPillsAllowed(activity: MainActivity, map: MapLibreMap, free: Rect, position: MapPoint): CancelledPill {
+    val dp = activity.resources.displayMetrics.density
+    val track = routeLinesOn(map, setOf(RouteLook.CANCELLED.name))
+    val size = pillSizes(activity)(RoutePill("12", LineColors(0, 0), LineState.CANCELLED, MapPoint(0.0, 0.0)))
+    val here = map.projection.toScreenLocation(LatLng(position.latitude, position.longitude)).let { Offset(it.x, it.y) }
+    val room = track.sumOf { visibleLength(listOf(it.from, it.to), free).toDouble() }.toFloat() - size.width
+    fun standsWhole(spare: Float) = room >= (24 + spare) * dp &&
+        track.any { segment ->
+            val steps = ((segment.to - segment.from).getDistance() / 4f).toInt().coerceAtLeast(1)
+            (0..steps).any { k ->
+                val at = segment.from + (segment.to - segment.from) * (k.toFloat() / steps)
+                val box = Rect(at - Offset(size.width / 2, size.height / 2), size)
+                free.deflate((8 + spare) * dp).let { it.contains(box.topLeft) && it.contains(box.bottomRight) } &&
+                    box.inflate((16 + spare) * dp).contains(here).not()
+            }
+        }
+    return CancelledPill(required = standsWhole(8f), possible = standsWhole(0f), "Platz ${room / dp} dp")
+}
+
+/** Whether the cancelled pill must stand, may stand, and what was measured. */
+private class CancelledPill(val required: Boolean, val possible: Boolean, val measured: String) {
+    fun allows(pills: Set<Pair<String?, String?>>): Boolean {
+        val pill = "12" to LineState.CANCELLED.name
+        return pills == setOf(pill) && possible || pills.isEmpty() && !required
+    }
 }
 
 /** The route's lines drawn in these [looks] on the screen, in map pixels. Call on the main thread. */

@@ -444,22 +444,21 @@ class NavigationFlowTest {
         val saved = settings.associateWith { shell("settings get secure $it").trim() }
         val lockScreen = LockScreen(application)
         val scenario = startNavigation()
-        try {
-            fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
-            waitForNotification("400 m · Rechts abbiegen auf Venloer Straße")
-            settings.forEach { shell("settings put secure $it 0") }
-            lockScreen.lockWithPin()
-            assertTrue("Next turn on the lock screen", lockScreen.shows("Rechts abbiegen auf Venloer"))
-            // Evidence for the pull request; the verify skill pulls and removes it.
-            shell("screencap -p /sdcard/Download/quervia-sperrbildschirm.png")
-        } finally {
-            // Every step runs even when one before it fails: a device left locked fails every later test of the run.
-            runAll(
-                lockScreen::removePinAndUnlock,
-                { saved.forEach { (key, value) -> shell("settings put secure $key ${value.takeUnless { it == "null" } ?: 1}") } },
-                { scenario.close() }
-            )
-        }
+        // The cleanup runs even when a step before it fails: a device left locked fails every later test of the run.
+        runAll(
+            {
+                fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
+                waitForNotification("400 m · Rechts abbiegen auf Venloer Straße")
+                settings.forEach { shell("settings put secure $it 0") }
+                lockScreen.lockWithPin()
+                assertTrue("Next turn on the lock screen", lockScreen.shows("Rechts abbiegen auf Venloer"))
+                // Evidence for the pull request; the verify skill pulls and removes it.
+                shell("screencap -p /sdcard/Download/quervia-sperrbildschirm.png")
+            },
+            lockScreen::removePinAndUnlock,
+            { saved.forEach { (key, value) -> shell("settings put secure $key ${value.takeUnless { it == "null" } ?: 1}") } },
+            { scenario.close() }
+        )
     }
 
     @Test fun beendenInTheNotificationEndsTheNavigation() {
@@ -1049,18 +1048,16 @@ internal class LockScreen(context: Context) {
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
     private val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
 
-    /** Whether [condition] became true within the timeout, checked every [intervalMs]. */
-    private fun poll(intervalMs: Long, condition: () -> Boolean): Boolean {
-        val end = SystemClock.uptimeMillis() + TIMEOUT_MS
+    private fun poll(intervalMs: Long, timeoutMs: Long = TIMEOUT_MS, condition: () -> Boolean): Boolean {
+        val end = SystemClock.uptimeMillis() + timeoutMs
         while (!condition() && SystemClock.uptimeMillis() < end) SystemClock.sleep(intervalMs)
         return condition()
     }
 
-    private fun waitFor(what: String, condition: () -> Boolean) = assertTrue(what, poll(100, condition))
+    private fun waitFor(what: String, intervalMs: Long = 100, condition: () -> Boolean) =
+        assertTrue(what, poll(intervalMs, condition = condition))
 
-    private fun turnScreenOffAndOn() {
-        shell("input keyevent KEYCODE_SLEEP")
-        waitFor("Screen off") { display.state != Display.STATE_ON }
+    private fun wakeUp() {
         shell("input keyevent KEYCODE_WAKEUP")
         waitFor("Screen on") { display.state == Display.STATE_ON }
     }
@@ -1068,8 +1065,11 @@ internal class LockScreen(context: Context) {
     /** Sets the PIN and turns the screen off and on, as a phone taken out of a pocket: the lock screen is up. */
     fun lockWithPin() {
         shell("locksettings set-pin $PIN")
-        turnScreenOffAndOn()
+        assertTrue("Locked with a PIN", keyguard.isDeviceSecure)
+        shell("input keyevent KEYCODE_SLEEP")
+        // The end state, not the display's first step towards off: woken before the lock is applied, it stays unlocked.
         waitFor("Lock screen shown") { keyguard.isKeyguardLocked }
+        wakeUp()
     }
 
     /** Whether System UI shows [text] on the lock screen, walked by hand: its own text search misses the notification list. */
@@ -1077,7 +1077,7 @@ internal class LockScreen(context: Context) {
         // Without this flag the instrumentation sees no window but its own, not the lock screen of System UI.
         automation.serviceInfo =
             automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        return poll(200) {
+        return poll(200, timeoutMs = 10_000) {
             val roots = automation.windows.mapNotNull { it.root } + listOfNotNull(automation.rootInActiveWindow)
             roots.any { shows(it, text) }
         }
@@ -1092,14 +1092,24 @@ internal class LockScreen(context: Context) {
     /**
      * Takes the PIN away and leaves the device unlocked, or fails here rather than in every later test, which would find no
      * app window. Without the PIN, Android 16 still shows the PIN pad until the screen goes off once. The screen goes off
-     * once and the lock screen is dismissed once: turning it off again while the lock screen still fades out locks it anew.
+     * once only: turning it off again while the lock screen still fades out locks it anew. Each step runs even when one
+     * before it timed out, so the screen is always woken and the lock screen always dismissed.
      */
-    fun removePinAndUnlock() {
-        shell("locksettings clear --old $PIN")
-        turnScreenOffAndOn()
-        shell("wm dismiss-keyguard")
-        waitFor("Lock screen gone after the test") { !keyguard.isKeyguardLocked }
-    }
+    fun removePinAndUnlock() = runAll(
+        { shell("locksettings clear --old $PIN") },
+        {
+            shell("input keyevent KEYCODE_SLEEP")
+            waitFor("Screen off") { display.state != Display.STATE_ON }
+        },
+        ::wakeUp,
+        {
+            // Dismissed again while it waits: a dismiss sent before System UI has the lock screen back up is lost.
+            waitFor("Lock screen gone after the test", intervalMs = 500) {
+                shell("wm dismiss-keyguard")
+                !keyguard.isKeyguardLocked
+            }
+        }
+    )
 
     private companion object {
         const val PIN = "1357"
@@ -1107,7 +1117,6 @@ internal class LockScreen(context: Context) {
     }
 }
 
-/** Runs all [steps], also after one has failed, then throws the first failure with the later ones attached. */
 internal fun runAll(vararg steps: () -> Unit) {
     val failures = steps.mapNotNull { runCatching(it).exceptionOrNull() }
     failures.firstOrNull()?.let { first ->

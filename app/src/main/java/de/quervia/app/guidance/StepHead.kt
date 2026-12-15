@@ -172,7 +172,7 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) 
             is GuidanceTop.Step -> Box(Modifier.alignBy(words.centre)) {
                 FittingText(head.distance, large, Modifier.testTag("maneuverDistance"), onTextLayout = words::laidOut)
             }
-            is GuidanceTop.Break -> BreakMain(head, large, words)
+            is GuidanceTop.Break -> BreakMain(head, large, words, alone)
         }
     }
 }

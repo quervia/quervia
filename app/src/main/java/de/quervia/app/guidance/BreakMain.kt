@@ -17,9 +17,12 @@ import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import kotlin.math.roundToInt
 
-/** A break: the warning sign, the ride's pill as cancelled or lost, and the two words; sign and pill on their first line. */
+/**
+ * A break: the warning sign, the ride's pill as cancelled or lost, and the two words; sign and pill on their first line. [alone],
+ * where the head keeps only this line across, the pill keeps its own size, so the sign and the words keep their room.
+ */
 @Composable
-internal fun RowScope.BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, words: FirstLine) {
+internal fun RowScope.BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, words: FirstLine, alone: Boolean) {
     Icon(
         Glyphs.Alert,
         contentDescription = WARNING,
@@ -27,7 +30,12 @@ internal fun RowScope.BreakMain(head: GuidanceTop.Break, large: List<TextStyle>,
         modifier = Modifier.size(32.dp).alignBy(FirstLine.Beside)
     )
     Box(Modifier.alignBy(FirstLine.Beside)) {
-        RidePill(head.ride, if (head.cancelled) LineState.CANCELLED else LineState.LOST, Modifier.grown(BREAK_PILL), PillGround.BANNER)
+        RidePill(
+            head.ride,
+            if (head.cancelled) LineState.CANCELLED else LineState.LOST,
+            if (alone) Modifier else Modifier.grown(BREAK_PILL),
+            PillGround.BANNER
+        )
     }
     Box(Modifier.alignBy(words.centre)) {
         FittingText(head.words, large, Modifier.testTag("maneuverDistance"), onTextLayout = words::laidOut)

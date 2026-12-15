@@ -2,6 +2,12 @@
 
 Host: `root@api.quervia.de`.
 
+Host key fingerprints (read on the server on 15.12.2026); check them before trusting the host on a new machine, e.g. `ssh-keyscan api.quervia.de | ssh-keygen -lf -`:
+
+- ED25519 `SHA256:jTzvxp2fFTy3V9MxaFhwlv2x5FUgFtXvZlN12lLYLjI`
+- ECDSA `SHA256:vfsD9ab/1qPgJHRcD2kWqONM8D0qKcWeq2KMG5iyZT4`
+- RSA `SHA256:rT1hDWaL8bKb/lLv66PRzNWYc6KZ/DgMHrxkg4HDfrc`
+
 ## What agents may do
 
 Without asking (maintainer decision, 26.11.2026) any command via `ssh`, e.g. deploy, build, check, activate and roll back data releases (`data_release.py`), measure, read logs, clean up their own test files, restart services. Still ask the maintainer first: deleting data releases, source or measurement data (`prune`), running `server_setup.sh`, restarting Docker itself, changing the update timer, anything that costs money, adding an external service.

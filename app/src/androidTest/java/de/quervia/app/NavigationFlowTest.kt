@@ -13,13 +13,17 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.DpRect
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -1005,6 +1009,36 @@ internal fun ActivityScenario<MainActivity>.across(): Boolean {
         across = screen.width > screen.height
     }
     return across
+}
+
+/**
+ * Across, the list below the field shrinks while the keyboard slides in; what is scrolled into view before it stands can end up
+ * below the fold again. Waits until the list ends where the keyboard begins. An emulator with a hardware keyboard shows none.
+ */
+internal fun ComposeTestRule.awaitKeyboard(scenario: ActivityScenario<MainActivity>) {
+    if (!scenario.across()) return
+    try {
+        waitUntil(2_000) { scenario.keyboardTop() > 0 }
+    } catch (_: ComposeTimeoutException) {
+        return
+    }
+    waitUntil(5_000) {
+        val list = onAllNodesWithTag("searchList").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        list != null && list.bottom <= scenario.keyboardTop() + 1
+    }
+}
+
+/** Where the keyboard begins in the window, in px; 0 while none is shown. */
+private fun ActivityScenario<MainActivity>.keyboardTop(): Int {
+    var top = 0
+    onActivity { activity ->
+        val view = activity.window.decorView
+        val insets = ViewCompat.getRootWindowInsets(view)
+        if (insets?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+            top = view.height - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        }
+    }
+    return top
 }
 
 internal fun ActivityScenario<MainActivity>.fontScale(): Float {

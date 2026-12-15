@@ -1,4 +1,0 @@
-# Written by .github/ci/device-shards.py balance; estimated seconds per shard and variant:
-# 745, 741, 745
-0 GatewayAnswersTest OwnServicesOnlyTest TransitGuidanceFlowTest
-1 BicycleFlowTest FailureFlowTest LocationFlowTest ModeSwitchFlowTest NavigationFlowTest OwnPositionFlowTest StartScreenTest

@@ -1,6 +1,7 @@
 name: Android device tests
 # The instrumented tests on an emulator, upright, across, across at font scale 1.3 and at 2.0 both ways: most interface bugs that slipped
 # through showed only across or at a large font, and no check before a merge ran the device tests at all.
+# Each variant runs in three shards; the job "device (VARIANT)" sums them up under the name the main ruleset requires.
 # Across at 2.0 (quer20) only informs: content there may be reached by scrolling instead of standing all at once (DESIGN.md,
 # The Grow-Along Rule), so its failures show as a warning and never turn the check red.
 on:
@@ -67,18 +68,23 @@ jobs:
     steps:
       - run: echo 'No app file changed, device tests not needed.'
 
-  device:
+  # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): a variant
+  # alone runs 35 to 50 minutes on one emulator, almost all of it test time, so the shards bring the wall clock down to about a third.
+  # Every test still runs in every variant, in exactly one shard (the split hashes the test's name).
+  # Keep the shard list in step with numShards in the step "Select this shard".
+  device-shard:
     needs: changes
     if: needs.changes.outputs.app == 'true'
     # Only GitHub-hosted runners (see android.yml). Their Linux runners have KVM, so the emulator runs accelerated.
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 45
     strategy:
-      # One variant failing must not hide what the others find.
+      # One variant or shard failing must not hide what the others find.
       fail-fast: false
       matrix:
         variant: [hoch, quer, quer13, hoch20, quer20]
-    name: device (${{ matrix.variant }})
+        shard: [0, 1, 2]
+    name: device (${{ matrix.variant }}, shard ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v4
         with:
@@ -102,6 +108,14 @@ jobs:
           {
             echo 'systemProp.org.gradle.internal.repository.max.retries=6'
             echo 'systemProp.org.gradle.internal.repository.initial.backoff=2000'
+          } >> ~/.gradle/gradle.properties
+      # Gradle hands these to the instrumentation runner on connectedDebugAndroidTest, also on verify.sh's single rerun of
+      # a hung test, which the same split keeps in this shard.
+      - name: Select this shard
+        run: |
+          {
+            echo 'android.testInstrumentationRunnerArguments.numShards=3'
+            echo 'android.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }}'
           } >> ~/.gradle/gradle.properties
       # One system image for all variants. A cache hit skips the ~1 GB download; a miss downloads it with retries,
       # and only a job that passed saves the cache, so a corrupt download is never kept.
@@ -134,7 +148,7 @@ jobs:
         continue-on-error: ${{ matrix.variant == 'quer20' }}
         env:
           # Ends a hung run with the name of its test, before the job's own limit ends it without a trace.
-          VERIFY_VARIANT_LIMIT: '3000'
+          VERIFY_VARIANT_LIMIT: '1800'
         with:
           api-level: 35
           target: google_apis
@@ -152,4 +166,29 @@ jobs:
         if: matrix.variant == 'quer20' && steps.tests.outcome == 'failure'
         run: |
           echo '::warning title=device (quer20)::Device tests across at font scale 2.0 failed. This variant only informs and does not block a merge; see the log of the step above.'
-          echo '**device (quer20)**: tests failed; informational only, not a merge blocker.' >> "$GITHUB_STEP_SUMMARY"
+          echo '**device (quer20, shard ${{ matrix.shard }})**: tests failed; informational only, not a merge blocker.' >> "$GITHUB_STEP_SUMMARY"
+
+  # The required checks carry the variant's name only; each one is green when all shards of its variant passed.
+  # A matrix job's result in needs covers all variants at once, so the shards' own results come from the run's job list.
+  device:
+    needs: [changes, device-shard]
+    if: ${{ !cancelled() && needs.changes.outputs.app == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [hoch, quer, quer13, hoch20, quer20]
+    name: device (${{ matrix.variant }})
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq ".jobs[] | select(.name | startswith(\"device ($VARIANT, shard \")) | \"\(.conclusion) \(.name)\"" > shards
+          cat shards
+          [ "$(wc -l < shards)" = 3 ] || { echo "::error::expected 3 shards of $VARIANT, found $(wc -l < shards)"; exit 1; }
+          if grep -v '^success ' shards; then echo "::error::a shard of $VARIANT did not pass; see its job above"; exit 1; fi

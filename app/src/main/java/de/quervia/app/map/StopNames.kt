@@ -301,6 +301,10 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
         return if (sizes.isEmpty()) Size.Zero else Size(sizes.maxOf { it.width } + 2 * edge, sizes.maxOf { it.height } + 2 * edge)
     }
 
+    /** Where the names last set stand on the screen, with the ring of the stop acted at next; none before they are fitted. */
+    var boxes: List<Rect> = emptyList()
+        private set
+
     fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
         fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
         val placed = route.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
@@ -317,7 +321,8 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
             val byLabel = route.labels.zip(placed).toMap()
             endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
         }
-        shown?.boxes = room?.let { shownBoxes(route, placed, sides) }
+        boxes = room?.let { shownBoxes(route, placed, sides) }.orEmpty()
+        shown?.boxes = room?.let { boxes }
         if (sides == fitted) return
         fitted = sides
         setLabels(style, route, sides)

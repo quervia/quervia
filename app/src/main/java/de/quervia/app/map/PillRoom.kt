@@ -7,8 +7,8 @@ import de.quervia.app.planner.RoutePill
 
 /**
  * What a pill needs on the screen: [least] pixels of its leg besides it and from the stop where its ride is boarded, [clear]
- * pixels from the rides over a cancelled one's and from the [marks] such as the position and the start, and inside the free map
- * [within] room for its image of [size] with [edge] pixels to spare around it.
+ * pixels from the rides over a cancelled one's and from the [marks] such as the position and the start, off the stops' [names],
+ * and inside the free map [within] room for its image of [size] with [edge] pixels to spare around it.
  */
 internal class PillRoom(
     val least: Float,
@@ -16,7 +16,8 @@ internal class PillRoom(
     val within: Rect? = null,
     val size: (RoutePill) -> Size = { Size.Zero },
     val edge: Float = 0f,
-    val marks: List<Offset> = emptyList()
+    val marks: List<Offset> = emptyList(),
+    val names: List<Rect> = emptyList()
 ) {
     /** The box [pill] takes centred at [at]. */
     fun box(pill: RoutePill, at: Offset): Rect =

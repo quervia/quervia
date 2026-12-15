@@ -18,7 +18,8 @@ import kotlin.math.ceil
  * past its stop as that allows, the others as near to their meant place as they can. A cancelled ride's pill stands where its thin
  * stroke shows by itself, [PillRoom.clear] from every ride of the [legs] still to be taken or offered, the nearer the better to
  * where it was meant to stand; where such a ride covers all of it, it has no pill. Every pill stands whole inside
- * [PillRoom.within] with [PillRoom.edge] of room around it, or is left out.
+ * [PillRoom.within] with [PillRoom.edge] of room around it and off the stops' [PillRoom.names], which the map would hide it behind,
+ * or is left out.
  */
 internal fun pillsOnScreen(pills: List<RoutePill>, legs: List<MapLeg>, screen: (MapPoint) -> Offset, room: PillRoom): List<RoutePill> {
     // Every leg is placed on the screen once, however many pills look at it.
@@ -71,7 +72,8 @@ private fun runningSpot(
         room.whole(pill, at) &&
             box.distanceTo(stop) >= room.least &&
             others.none { it.crosses(box) } &&
-            room.marks.none { box.distanceTo(it) < room.clear }
+            room.marks.none { box.distanceTo(it) < room.clear } &&
+            room.names.none { it.overlaps(box) }
     }?.let { pill.copy(at = it.first) }
 }
 
@@ -92,7 +94,8 @@ private fun cancelledSpot(
         .firstOrNull { (_, at) ->
             room.whole(pill, at) &&
                 covering.none { it.distanceTo(at) < room.clear } &&
-                room.marks.none { room.box(pill, at).distanceTo(it) < room.clear }
+                room.marks.none { room.box(pill, at).distanceTo(it) < room.clear } &&
+                room.names.none { it.overlaps(room.box(pill, at)) }
         }
         ?.let { pill.copy(at = it.first) }
 }

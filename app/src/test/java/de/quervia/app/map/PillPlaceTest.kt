@@ -148,6 +148,17 @@ class PillPlaceTest {
         assertTrue(!pill(leg).isOneOf(listOf(boarded(leg))))
     }
 
+    @Test fun aPillKeepsOffTheStopsNames() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        // A name stands on the track from 20 to 120 px past the stop: the pill goes past it.
+        val name = Rect(screen(MapPoint(-0.300, 6.020)).x, 280f, screen(MapPoint(-0.300, 6.120)).x, 320f)
+        for (pill in listOf(boarded(leg), pill(leg, LineState.CANCELLED))) {
+            val shown = pillsOnScreen(listOf(pill), emptyList(), ::screen, PillRoom(24f, 16f, free, size, names = listOf(name))).single()
+            val at = screen(shown.at)
+            assertTrue("${pill.state} at $at", !Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f).overlaps(name))
+        }
+    }
+
     @Test fun withLessThanTheLeastOfItsLegBesidesItAPillIsLeftOut() {
         // 70 px of track for a pill 56 px wide: 14 px besides it.
         val leg = track(6.000, 6.070, latitude = -0.300)

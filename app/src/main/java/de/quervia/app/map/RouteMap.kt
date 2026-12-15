@@ -197,7 +197,8 @@ internal fun RouteMap(
         } else {
             fun screen(point: MapPoint) = loaded.projection.toScreenLocation(point.latLng()).let { Offset(it.x, it.y) }
             val now = latestState
-            // No pill beside the position or the start: they mark "here" and "from here".
+            // No pill beside the position or the start: they mark "here" and "from here"; none over a stop's name, which the map
+            // would hide it behind, as the names are set first.
             val marks = listOfNotNull(
                 now.navigation?.shownPosition ?: now.position?.point,
                 route.vehicle?.at,
@@ -213,7 +214,8 @@ internal fun RouteMap(
                     latestNameCover.room(view.width, view.height)?.free,
                     pillSizes,
                     PILL_EDGE_DP * density,
-                    marks
+                    marks,
+                    routeNames.boxes
                 )
             )
         }
@@ -481,11 +483,11 @@ internal fun RouteMap(
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             if (fixedView != null) PLACE_NAME_LAYERS.forEach { style.getLayer(it)?.setProperties(visibility(Property.NONE)) }
             updateMap(style, latestState, latestState.mapRoute, colors)
-            pillsInView(style, map, fresh = true)
             capsules[0] = null
             stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
             routeNames.reset()
             map?.let { fitLabels(style, it) }
+            pillsInView(style, map, fresh = true)
             updatePlace(style, latestState.placeView)
             showStops(style, latestWalkCenter, latestStartMap, latestMasts, latestStopLook)
             readyStyle = style
@@ -644,11 +646,11 @@ internal fun RouteMap(
     LaunchedEffect(readyStyle, state.start, state.destination, route, navigating) {
         val style = readyStyle ?: return@LaunchedEffect
         updateMap(style, state, route, colors)
-        pillsInView(style, map, fresh = true)
         capsules[0] = null
         stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
         routeNames.reset()
         map?.let { fitLabels(style, it) }
+        pillsInView(style, map, fresh = true)
     }
     // A card put over the map, a new free map or another font size: the names fit anew, and the pills keep to the free map.
     LaunchedEffect(readyStyle, map, nameCover, stopText) {

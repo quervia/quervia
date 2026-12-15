@@ -276,6 +276,14 @@ jobs:
             [ "$(adb shell getprop debug.ci.settled | tr -d '\r')" = 1 ] || { echo '::error::the emulator cold-booted instead of loading the snapshot; see "Loading snapshot" in this log'; exit 1; }
             adb shell settings put global hide_error_dialogs 1
             (tail -n +1 -F --pid=$$ .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; (adb logcat -b events -v time 'am_anr:*' 'input_focus:*' '*:S' >/tmp/focus.log 2>&1 &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }} ; rc=$? ; echo '--- ANRs and window focus on the emulator during the run:' ; cat /tmp/focus.log ; exit $rc
+      # The JUnit results carry each test's duration: the input for balancing the shards, and the failures in full.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: device-results-${{ matrix.variant }}-${{ matrix.shard }}
+          path: .claude/verify-out/device-${{ matrix.variant }}-results/
+          retention-days: 1
+          if-no-files-found: ignore
       - name: Report failures across at font 2.0 as information
         if: matrix.variant == 'quer20' && steps.tests.outcome == 'failure'
         run: |

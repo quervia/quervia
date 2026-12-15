@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -96,7 +97,13 @@ internal fun BottomBar(content: @Composable ColumnScope.() -> Unit) {
  * where the column has the room, and keeps the size of the upright head where the larger one would break the line.
  */
 @Composable
-internal fun FittingText(text: String, styles: List<TextStyle>, modifier: Modifier = Modifier, oneLine: Boolean = false) {
+internal fun FittingText(
+    text: String,
+    styles: List<TextStyle>,
+    modifier: Modifier = Modifier,
+    oneLine: Boolean = false,
+    onTextLayout: (TextLayoutResult) -> Unit = {}
+) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints {
         val style = styles.firstOrNull {
@@ -104,7 +111,14 @@ internal fun FittingText(text: String, styles: List<TextStyle>, modifier: Modifi
         }
             ?: styles.last()
         // [oneLine]: where even the last style is wider than the room, the text runs out of it rather than break inside.
-        Text(text, style = style, modifier = modifier, maxLines = if (oneLine) 1 else Int.MAX_VALUE, softWrap = !oneLine)
+        Text(
+            text,
+            style = style,
+            modifier = modifier,
+            maxLines = if (oneLine) 1 else Int.MAX_VALUE,
+            softWrap = !oneLine,
+            onTextLayout = onTextLayout
+        )
     }
 }
 

@@ -601,7 +601,7 @@ private fun HereMarker(here: TimelineHere) {
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Box(Modifier.size(12.dp).background(colors.onAccent, CircleShape).padding(2.dp).background(colors.accent, CircleShape))
-        Text(here.text, color = colors.onAccent, style = Quervia.type.bodySmall, fontWeight = FontWeight.Bold)
+        JoinedText(here.text, color = colors.onAccent, style = Quervia.type.bodySmall, fontWeight = FontWeight.Bold)
     }
 }
 

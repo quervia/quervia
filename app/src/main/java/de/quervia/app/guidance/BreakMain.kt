@@ -1,14 +1,13 @@
 package de.quervia.app.guidance
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LineState
@@ -18,15 +17,21 @@ import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import kotlin.math.roundToInt
 
-/** A break: the warning sign ([sign]), the ride's pill as cancelled or lost, and the two words. */
+/** A break: the warning sign, the ride's pill as cancelled or lost, and the two words; sign and pill on their first line. */
 @Composable
-internal fun BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, sign: Boolean) {
-    if (sign) Icon(Glyphs.Alert, contentDescription = WARNING, tint = Quervia.colors.alarmOnBanner, modifier = Modifier.size(32.dp))
-    // Without the sign TalkBack still says it first, from around the pill: an empty part of its own would take the row's spacing.
-    Box(if (sign) Modifier else Modifier.semantics { contentDescription = WARNING }) {
+internal fun RowScope.BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, words: FirstLine) {
+    Icon(
+        Glyphs.Alert,
+        contentDescription = WARNING,
+        tint = Quervia.colors.alarmOnBanner,
+        modifier = Modifier.size(32.dp).alignBy(FirstLine.Beside)
+    )
+    Box(Modifier.alignBy(FirstLine.Beside)) {
         RidePill(head.ride, if (head.cancelled) LineState.CANCELLED else LineState.LOST, Modifier.grown(BREAK_PILL), PillGround.BANNER)
     }
-    FittingText(head.words, large, Modifier.testTag("maneuverDistance"))
+    Box(Modifier.alignBy(words.centre)) {
+        FittingText(head.words, large, Modifier.testTag("maneuverDistance"), onTextLayout = words::laidOut)
+    }
 }
 
 private const val BREAK_PILL = 1.5f

@@ -47,11 +47,18 @@ internal sealed interface GuidanceTop {
     data class Step(val distance: String, val turn: Turn, val instruction: String) : GuidanceTop
 
     /**
-     * A stage of a connection: [large] what counts now, [line] below it. With a [ride] the head takes its line's colour and pill,
-     * without it shows [symbol]. [spoken] is what TalkBack says for [large] where it needs [line] to make a sentence.
+     * A stage of a connection: [large] what counts now, [line] below it. With a [ride] the head shows its pill, and takes its line's
+     * colour only [riding] in it; without a ride it shows [symbol]. [spoken] is what TalkBack says for [large] where it needs [line]
+     * to make a sentence.
      */
-    data class Stage(val large: String, val line: String, val ride: TransitLeg?, val symbol: StageSymbol?, val spoken: String?) :
-        GuidanceTop
+    data class Stage(
+        val large: String,
+        val line: String,
+        val ride: TransitLeg?,
+        val symbol: StageSymbol?,
+        val spoken: String?,
+        val riding: Boolean = false
+    ) : GuidanceTop
 
     /**
      * A break, on the ink banner with the warning sign until the rider decides: the [ride] as a pill, "fällt aus" when [cancelled],
@@ -174,7 +181,7 @@ private fun stageTop(navigation: Navigation, at: Instant): GuidanceTop.Stage? {
             (transit.stage as? TransitStage.Walk)?.cycling == true -> StageSymbol.BICYCLE
             else -> StageSymbol.WALK
         }
-        GuidanceTop.Stage(head.large, head.line, head.ride, symbol, head.spoken)
+        GuidanceTop.Stage(head.large, head.line, head.ride, symbol, head.spoken, head.riding)
     }
 }
 
@@ -197,7 +204,7 @@ private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String
         transit != null -> {
             val minutes = ceil(maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE).toInt()
             val late = connection?.let { transit.lateAtDestination(it) }?.let(::delayLabel)
-            late to "noch $minutes Min."
+            late to "noch $minutes${NBSP}Min."
         }
         else -> {
             val meters = distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)

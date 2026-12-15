@@ -5,9 +5,11 @@ import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -136,6 +138,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        // Across, edge-to-edge falls back to panning the whole window for the keyboard, which pushes the planning column's
+        // fields under the status bar; resizing leaves them in place. Upright keeps the pan, which its layouts are built for.
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         // Only on a fresh start: after a rotation or a return from the background the route was taken already.
         if (savedInstanceState == null) receive(intent)
         val prefs = getSharedPreferences("configuration", MODE_PRIVATE)

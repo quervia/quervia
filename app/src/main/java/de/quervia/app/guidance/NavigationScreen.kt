@@ -153,10 +153,10 @@ private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: St
     // Where an offered ride leaves out of view, a chip at the edge of the map points there.
     val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
     CompositionLocalProvider(LocalShownNames provides names) {
-        EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat())
+        EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat(), cover?.right ?: 0f)
     }
     // Below the head; a tap ends the following as a finger on the map does.
-    Box(Modifier.fillMaxSize()) { NeedleInCorner(map, chipTop, cover?.right) { layout.following = false } }
+    NeedleInCorner(map, chipTop, cover?.right) { layout.following = false }
 }
 
 /** Across: the column beside the map, with the head, the message, the rows and the foot. */

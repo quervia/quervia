@@ -55,8 +55,11 @@ private fun runningSpot(
 ): RoutePill? {
     val own = pill.leg.toSet()
 
-    // A piece of the pill's own leg, such as the part ahead of the rider: its points are the leg's, but where it was cut.
-    fun MapLeg.isOwn() = points.drop(1).dropLast(1).all { it in own } && (points.first() in own || points.last() in own)
+    // A piece of the pill's own leg, such as the part ahead of the rider: its points are the leg's, but where it was cut. A ride
+    // of another line that only meets it at a stop is not, though a straight one has no points in between.
+    fun MapLeg.isOwn() = line == pill.line &&
+        points.drop(1).dropLast(1).all { it in own } &&
+        (points.first() in own || points.last() in own)
     // The route's other lines: the walks, and every ride that is not this pill's own, whatever its look.
     val others = legs.filter { (leg, _) -> leg.look.walked || !leg.isOwn() }.flatMap { it.second }
     val stop = track.first()
@@ -86,7 +89,11 @@ private fun cancelledSpot(
     val spots = everyAlong(pill.leg, meters * room.clear / 2 / length)
     val meant = screen(pill.at)
     return spots.map { it to screen(it) }.sortedBy { (it.second - meant).getDistanceSquared() }
-        .firstOrNull { (_, at) -> room.whole(pill, at) && covering.none { it.distanceTo(at) < room.clear } }
+        .firstOrNull { (_, at) ->
+            room.whole(pill, at) &&
+                covering.none { it.distanceTo(at) < room.clear } &&
+                room.marks.none { room.box(pill, at).distanceTo(it) < room.clear }
+        }
         ?.let { pill.copy(at = it.first) }
 }
 

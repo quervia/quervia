@@ -6,7 +6,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalDensity
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import de.quervia.app.ui.Quervia
 import org.maplibre.android.camera.CameraUpdateFactory
@@ -79,7 +81,7 @@ internal fun NorthNeedle(map: MapLibreMap?, onNorth: () -> Unit, modifier: Modif
                 latestOnNorth()
                 map?.animateCamera(CameraUpdateFactory.bearingTo(0.0), NEEDLE_TURN_MS)
             },
-            modifier = Modifier.size(40.dp).testTag("northNeedle").semantics {
+            modifier = Modifier.size(NEEDLE_SIZE).testTag("northNeedle").semantics {
                 contentDescription = "Karte nach Norden drehen"
                 role = Role.Button
                 needleTurn = -rested.toFloat()
@@ -103,13 +105,28 @@ internal fun NorthNeedle(map: MapLibreMap?, onNorth: () -> Unit, modifier: Modif
 
 /**
  * The [NorthNeedle] in the upper corner of a map away from the column, 12 dp below the [top] and inside the [right] that cover
- * the map, in pixels, where they are known.
+ * the map, in pixels, where they are known; below a [card] on the map that would cover it there.
  */
 @Composable
-internal fun BoxScope.NeedleInCorner(map: MapLibreMap?, top: Float?, right: Float?, onNorth: () -> Unit) {
-    val density = LocalDensity.current
-    val padding = with(density) { Modifier.padding(top = (top ?: 0f).toDp() + NEEDLE_MARGIN, end = (right ?: 0f).toDp() + NEEDLE_MARGIN) }
-    NorthNeedle(map, onNorth, Modifier.align(Alignment.TopEnd).then(padding))
+internal fun NeedleInCorner(map: MapLibreMap?, top: Float?, right: Float?, card: Rect? = null, onNorth: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val density = LocalDensity.current
+        val width = constraints.maxWidth.toFloat()
+        val box = needleBox(width, top ?: 0f, right ?: 0f, density)
+        val below = card?.takeIf { it.overlaps(box) }?.bottom ?: top ?: 0f
+        val padding = with(density) { Modifier.padding(top = below.toDp() + NEEDLE_MARGIN, end = (right ?: 0f).toDp() + NEEDLE_MARGIN) }
+        NorthNeedle(map, onNorth, Modifier.align(Alignment.TopEnd).then(padding))
+    }
+}
+
+/**
+ * Where [NeedleInCorner] stands on a map [width] pixels wide, covered by [top] and [right], in pixels: what an edge chip keeps
+ * clear of, whether the needle shows or not, so the chip does not jump when the map turns.
+ */
+internal fun needleBox(width: Float, top: Float, right: Float, density: Density): Rect = with(density) {
+    val margin = NEEDLE_MARGIN.toPx()
+    val size = NEEDLE_SIZE.toPx()
+    Rect(width - right - margin - size, top + margin, width - right - margin, top + margin + size)
 }
 
 /** One half of the needle: a slim triangle from its middle at [center] to its [tip], [wide] across at the middle. */
@@ -134,6 +151,7 @@ internal val NeedleTurn = SemanticsPropertyKey<Float>("NeedleTurn")
 private var SemanticsPropertyReceiver.needleTurn by NeedleTurn
 
 private val NEEDLE_MARGIN = 12.dp
+private val NEEDLE_SIZE = 40.dp
 private const val FULL_CIRCLE = 360.0
 private const val NEEDLE_LEAST_DEGREES = 5.0
 private const val NEEDLE_FADE_MS = 150

@@ -19,6 +19,9 @@ import org.maplibre.geojson.Point
 /** The pill of the ride boarded next, which stays on the map even where it would touch a name of the base map. */
 internal fun MapRoute.boardingPills(): List<RoutePill> = if (labels.any { it.next }) pills.filter { it.nearBoarding } else emptyList()
 
+/** Whether this pill is one of [pills] wherever it was placed: placing it on the screen moves it along its leg. */
+internal fun RoutePill.isOneOf(pills: List<RoutePill>) = pills.any { it.copy(at = at) == this }
+
 /** Sets the route's [pills], the [boarding] ones always shown; images of pills are made once per line and state. */
 internal fun setPills(style: Style, pills: List<RoutePill>, boarding: List<RoutePill>, colors: Palette, context: Context) {
     val densityDpi = context.resources.displayMetrics.densityDpi
@@ -36,7 +39,7 @@ internal fun setPills(style: Style, pills: List<RoutePill>, boarding: List<Route
                     it.addStringProperty("image", image)
                     it.addStringProperty("label", pill.label)
                     it.addStringProperty("state", pill.state.name)
-                    it.addBooleanProperty(BOARDING, pill in boarding)
+                    it.addBooleanProperty(BOARDING, pill.isOneOf(boarding))
                 }
             }.toTypedArray()
         )

@@ -580,7 +580,9 @@ class TransitGuidanceFlowTest {
                 }
             }
             assertTrue("Nadel fehlt oder ist nicht um minus ${bearing()}° gedreht", turned.isSuccess)
-            compose.onNodeWithTag("northNeedle").assertContentDescriptionEquals("Karte nach Norden drehen").performClick()
+            compose.onNodeWithTag(
+                "northNeedle"
+            ).assertIsDisplayed().assertContentDescriptionEquals("Karte nach Norden drehen").performClick()
             compose.waitUntil(5_000) { degreesOffNorth(bearing()) < .5 }
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("northNeedle").fetchSemanticsNodes().isEmpty() }
             // The following stopped: "Zur Position" stands, and the next fix leaves the map north-up.

@@ -130,6 +130,24 @@ class PillPlaceTest {
         assertTrue(screen(shown.at).x - 28f > screen(MapPoint(-0.300, 6.100)).x)
     }
 
+    @Test fun aStraightRideOfAnotherLineMeetingTheTrackAtItsStopsIsAnotherRide() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        // Two points, both stops of the track: no points in between to tell it from a piece of the pill's own leg.
+        val straight = listOf(leg.last(), leg[2])
+        val other = MapLeg(straight, street = false, line = LineColors(1, 0), look = RouteLook.SCHEMATIC)
+        assertTrue(pillsOnScreen(listOf(boarded(leg)), listOf(other), ::screen, PillRoom(24f, 16f, free, size)).isEmpty())
+        // The same piece of its own line is the part of the leg ahead, which the pill may stand on.
+        val ahead = MapLeg(straight, street = false, line = line, look = RouteLook.RIDE)
+        assertEquals(1, pillsOnScreen(listOf(boarded(leg)), listOf(ahead), ::screen, PillRoom(24f, 16f, free, size)).size)
+    }
+
+    @Test fun aPlacedPillIsStillTheBoardingOne() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        val shown = pillsOnScreen(listOf(boarded(leg)), emptyList(), ::screen, PillRoom(24f, 16f, free, size)).single()
+        assertTrue(shown.at != leg.first() && shown.isOneOf(listOf(boarded(leg))))
+        assertTrue(!pill(leg).isOneOf(listOf(boarded(leg))))
+    }
+
     @Test fun withLessThanTheLeastOfItsLegBesidesItAPillIsLeftOut() {
         // 70 px of track for a pill 56 px wide: 14 px besides it.
         val leg = track(6.000, 6.070, latitude = -0.300)

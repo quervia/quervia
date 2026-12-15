@@ -6,7 +6,6 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.delayLabel
-import de.quervia.app.transit.stopsCount
 import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
@@ -269,7 +268,11 @@ private fun transitNotification(transit: TransitProgress, destination: String?, 
         } else if (stage.getOffNext) {
             "Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: ""}".trim()
         } else {
-            "Noch ${stopsCount(stage.stopsLeft)} bis ${stage.ride.to?.name ?: "zum Ausstieg"}"
+            if (stage.exitNext) {
+                "$NEXT_STOP: ${stage.ride.to?.name ?: "Ausstieg"}"
+            } else {
+                "Noch ${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}"
+            }
         }
         TransitStage.Arrived -> "Ziel erreicht"
     }
@@ -288,7 +291,13 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
         return when (val stage = transit.stage) {
             is TransitStage.Walk -> stage.metersShown?.let(::distanceLabel)
             is TransitStage.Wait -> Duration.between(at, stage.departure).toMinutes().let { if (it < 1) "jetzt" else "$it Min." }
-            is TransitStage.Ride -> if (stage.getOffNext) "Aussteigen" else stopsCount(stage.stopsLeft)
+            is TransitStage.Ride -> if (stage.getOffNext) {
+                "Aussteigen"
+            } else if (stage.exitNext) {
+                NEXT_STOP
+            } else {
+                "${stage.stopsLeft} Halte"
+            }
             TransitStage.Arrived -> "Ziel"
         }
     }

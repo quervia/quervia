@@ -107,11 +107,11 @@ internal fun TransitProgress.here(): TimelineHere? = when (val current = stage) 
         val exit = current.ride.to?.name
         // The course says what is so: the stop to get off at is next, however far off; the head says when to get ready.
         val exitNext = current.exitNext
-        val left = if (exitNext) "nächste aussteigen" else "noch ${stopsCount(current.stopsLeft)}"
+        val left = if (exitNext) "nächste aussteigen" else "noch ${current.stopsLeft} Halte"
         val next = if (exitNext) {
             "nächste Haltestelle aussteigen: ${exit ?: "Ausstieg"}"
         } else {
-            "noch ${stopsCount(current.stopsLeft)} bis ${exit ?: "zum Ausstieg"}"
+            "noch ${current.stopsLeft} Halte bis ${exit ?: "zum Ausstieg"}"
         }
         TimelineHere(
             current.leg,
@@ -377,10 +377,7 @@ internal fun transferText(seconds: Long, walkSeconds: Long, tight: Boolean) = wh
 }
 
 /** The stops of a ride up to the one to get off at, which counts, as the guidance counts them: "1 Halt", "4 Halte". */
-internal fun stopsLabel(leg: TransitLeg) = stopsCount(leg.stops.size + 1)
-
-/** A number of stops in words: "1 Halt", "4 Halte". */
-internal fun stopsCount(stops: Int) = if (stops == 1) "1 Halt" else "$stops Halte"
+internal fun stopsLabel(leg: TransitLeg) = (leg.stops.size + 1).let { if (it == 1) "1 Halt" else "$it Halte" }
 
 /**
  * A stop where a ride is boarded ([verb] "ab") or left ("an"): the live time on the left with the timetable time struck through below

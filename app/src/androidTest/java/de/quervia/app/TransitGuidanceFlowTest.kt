@@ -335,7 +335,7 @@ class TransitGuidanceFlowTest {
             // Past Friesenplatz by the position, six minutes before the arrival: one stop left, not yet the moment to get ready.
             now = at(8, 17)
             fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
-            waitForText("maneuverDistance", "Noch 1 Halt")
+            waitForText("maneuverDistance", "Nächster Halt")
             compose.onNodeWithTag("maneuverText").assertTextEquals("Ebertplatz ·\u00A008:23 ·\u00A0dein Ziel")
             assertEquals(0, said.count { it.text.startsWith("Nächste Haltestelle aussteigen") })
             compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
@@ -1506,10 +1506,12 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
             // The further replacement speaks the offer's language: where it leaves, and the offer's verb on an edge button.
             compose.onNodeWithTag("replanOptionWhere", useUnmergedTree = true).assertTextContains("ab Zollstockgürtel", substring = true)
-            // In the offer's whole form: the way to its stop, and within half an hour whether that way is enough.
-            compose.onNodeWithTag("replanOptionWhere", useUnmergedTree = true).assertTextContains("Fußweg", substring = true)
-            compose.onNode(hasTestTag("departureState") and hasAnyAncestor(hasTestTag("replanOption")), useUnmergedTree = true)
-                .assertIsDisplayed()
+            // Each in the offer's whole form: the way to its stop, and within half an hour whether that way is enough.
+            val options = compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().size
+            compose.onAllNodes(hasTestTag("replanOptionWhere") and hasText("Fußweg", substring = true), useUnmergedTree = true)
+                .assertCountEquals(options)
+            compose.onAllNodes(hasTestTag("departureState") and hasAnyAncestor(hasTestTag("replanOption")), useUnmergedTree = true)
+                .assertCountEquals(options)
             compose.onNodeWithTag("adoptConnection").inColumn().assertTextEquals("Linie 16 nehmen")
             val take = compose.onNodeWithTag("adoptConnection").fetchSemanticsNode()
             assertTrue("button ${take.size.height} px high", take.size.height >= 48 * take.layoutInfo.density.density - 1)

@@ -14,7 +14,6 @@ import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.modeLabel
-import de.quervia.app.transit.stopsCount
 import java.time.Duration
 import java.time.Instant
 import java.time.format.DateTimeFormatter
@@ -172,6 +171,9 @@ internal class TransitGuide private constructor(
     /** A precise fix still off the way came [OFF_WAY_SECONDS] after the first one: the rider has left it, not a stray fix. */
     private var offWay = false
 
+    /** The ride that has said „Gleich aussteigen“: it stays so, though a later delay moves the arrival back. */
+    private var gettingOff: Int? = null
+
     /** Rides whose stop or line a precise fix has reached since the walk to them ended. */
     private val seenAt = mutableSetOf<Int>()
 
@@ -222,8 +224,8 @@ internal class TransitGuide private constructor(
             now.isBefore(departure(index)) -> TransitStage.Wait(index, leg, departure(index))
             else -> stopsLeft(index, now).let { left ->
                 val soon = left <= 1 && exitSoon(index, now)
-                val near = left <= 1 && !now.isBefore(arrival(index).minusSeconds(GET_OFF_SECONDS))
-                TransitStage.Ride(index, leg, left, arrival(index), exitSoon = soon, getOffNext = soon || near)
+                if (left <= 1 && (soon || exitNear(index, now))) gettingOff = index
+                TransitStage.Ride(index, leg, left, arrival(index), exitSoon = soon, getOffNext = gettingOff == index)
             }
         }
         problem = if (leg == null) null else problem(now)
@@ -365,6 +367,13 @@ internal class TransitGuide private constructor(
         return legs[i].stops.indices.count { k ->
             track?.passed(k) != true && now.isBefore(legs[i].stops[k].arrival.plusSeconds(shiftSeconds))
         } + 1
+    }
+
+    /** Time to get ready: the live arrival is near, or the position on the line shows the vehicle close, early as it may be. */
+    private fun exitNear(i: Int, now: Instant): Boolean {
+        val track = tracks[i]
+        if (track != null && track.onLine(now) && track.metersToExit <= GET_OFF_METERS) return true
+        return !now.isBefore(arrival(i).minusSeconds(GET_OFF_SECONDS))
     }
 
     private fun exitSoon(i: Int, now: Instant): Boolean {
@@ -515,9 +524,12 @@ internal class TransitGuide private constructor(
 
         /**
          * „Gleich aussteigen“ this long before the live arrival at the stop to get off at, once it is the next stop; a ride with
-         * no stop between can take far longer, and until then it is „Noch 1 Halt“.
+         * no stop between can take far longer, and until then it is „Nächster Halt“.
          */
         const val GET_OFF_SECONDS = 3 * 60L
+
+        /** Or this close on the line, which a tram covers in about three minutes, should it run ahead of the clock. */
+        const val GET_OFF_METERS = 1_000.0
 
         /** Seen this far along a ride's line, the rider is on board. */
         const val BOARDED_METERS = 300.0
@@ -648,7 +660,14 @@ internal class TransitAnnouncer(private var opening: String? = null, private val
         } else if (stage.getOffNext) {
             Announcement("Nächste Haltestelle aussteigen: ${stage.ride.to?.name ?: "Ausstieg"}.", Haptic.ARRIVE)
         } else {
-            Announcement("${stopsCount(stage.stopsLeft)} bis ${stage.ride.to?.name ?: "zum Ausstieg"}.", null)
+            Announcement(
+                if (stage.exitNext) {
+                    "Nächster Halt: ${stage.ride.to?.name ?: "Ausstieg"}."
+                } else {
+                    "${stage.stopsLeft} Halte bis ${stage.ride.to?.name ?: "zum Ausstieg"}."
+                },
+                null
+            )
         }
         TransitStage.Arrived -> Announcement("Ziel erreicht.", Haptic.ARRIVE)
     }

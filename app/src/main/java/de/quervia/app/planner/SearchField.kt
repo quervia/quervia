@@ -79,12 +79,7 @@ internal fun SearchField(
             }
         },
         label = { Text(fieldLabel(target, active, pill, text.isEmpty()), Modifier.whileKeyboardCrowds(crowdable, show = false)) },
-        placeholder = {
-            Box {
-                Text("Adresse, Ort oder Haltestelle", Modifier.whileKeyboardCrowds(crowdable, show = false))
-                Text(target.label, Modifier.whileKeyboardCrowds(crowdable, show = true), maxLines = 1)
-            }
-        },
+        placeholder = { FieldHint(target, crowdable) },
         // The start screen's bar draws the magnifier or the back arrow beside the field.
         leadingIcon = if (pill) null else ({ EndpointDot(target, active) }),
         singleLine = true,
@@ -103,6 +98,14 @@ internal fun SearchField(
             focusedTextColor = colors.text, unfocusedTextColor = colors.text
         )
     )
+}
+
+@Composable
+private fun FieldHint(target: PointSelection, crowdable: Boolean) {
+    Box {
+        Text("Adresse, Ort oder Haltestelle", Modifier.whileKeyboardCrowds(crowdable, show = false))
+        Text(target.label, Modifier.whileKeyboardCrowds(crowdable, show = true), maxLines = 1)
+    }
 }
 
 /**

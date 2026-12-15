@@ -214,8 +214,7 @@ internal fun RouteMap(
                     latestNameCover.room(view.width, view.height)?.free,
                     pillSizes,
                     PILL_EDGE_DP * density,
-                    marks,
-                    routeNames.boxes
+                    KeepOff(marks, routeNames.boxes)
                 )
             )
         }

@@ -114,7 +114,12 @@ class PillPlaceTest {
         // A walk crosses the track 60 px past the stop, the position stands 120 px past it.
         val walk = MapLeg(listOf(MapPoint(-0.250, 6.060), MapPoint(-0.350, 6.060)), street = true, look = RouteLook.WALK)
         val position = screen(MapPoint(-0.300, 6.120))
-        val shown = pillsOnScreen(listOf(boarded(leg)), listOf(walk), ::screen, PillRoom(24f, 16f, free, size, marks = listOf(position)))
+        val shown = pillsOnScreen(
+            listOf(boarded(leg)),
+            listOf(walk),
+            ::screen,
+            PillRoom(24f, 16f, free, size, keepOff = KeepOff(listOf(position)))
+        )
             .single()
         val at = screen(shown.at)
         val box = Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f)
@@ -153,7 +158,12 @@ class PillPlaceTest {
         // A name stands on the track from 20 to 120 px past the stop: the pill goes past it.
         val name = Rect(screen(MapPoint(-0.300, 6.020)).x, 280f, screen(MapPoint(-0.300, 6.120)).x, 320f)
         for (pill in listOf(boarded(leg), pill(leg, LineState.CANCELLED))) {
-            val shown = pillsOnScreen(listOf(pill), emptyList(), ::screen, PillRoom(24f, 16f, free, size, names = listOf(name))).single()
+            val shown = pillsOnScreen(
+                listOf(pill),
+                emptyList(),
+                ::screen,
+                PillRoom(24f, 16f, free, size, keepOff = KeepOff(names = listOf(name)))
+            ).single()
             val at = screen(shown.at)
             assertTrue("${pill.state} at $at", !Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f).overlaps(name))
         }

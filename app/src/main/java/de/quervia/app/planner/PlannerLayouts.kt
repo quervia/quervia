@@ -57,7 +57,7 @@ internal fun WidePlanner(planner: Planner, style: String, frame: MapFrame) {
         // The search stays in the column like everything else across: the field keeps its place and the map stays beside it.
         Row(Modifier.zIndex(1f).fillMaxHeight().width(columnWidth).background(colors.surface).testTag("planColumn")) {
             Column(
-                Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(startSide)
+                Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(startSide).imePadding()
                     .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
             ) {
                 PlannerBars(planner, wide = true)

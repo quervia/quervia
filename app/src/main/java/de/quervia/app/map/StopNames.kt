@@ -312,11 +312,13 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
             route.labels.map { sideOrder(leansWest = false) }
         } else {
             val (walks, rides) = route.legs.partition { it.look.walked }
-            fun List<MapLeg>.segments() = flatMap { leg -> leg.points.map(::screen).zipWithNext(::Segment) }
+            // Only what lies in view: a tilted camera mirrors the ground behind it onto the screen.
+            val seen = map.seenArea()
+            fun List<MapLeg>.segments() = flatMap { leg -> seen.pieces(leg.points).flatMap { it.map(::screen).zipWithNext(::Segment) } }
             val vehicle = route.vehicle?.let { screen(it.at) }
             val ring = RING_DP * density
             val ends = listOfNotNull(route.legs.firstOrNull()?.points?.firstOrNull(), route.legs.lastOrNull()?.points?.lastOrNull())
-            val marks = (placed.map { it.at } + ends.map(::screen) + listOfNotNull(vehicle)).map { Rect(it, ring) }
+            val marks = (placed.map { it.at } + ends.filter(seen::contains).map(::screen) + listOfNotNull(vehicle)).map { Rect(it, ring) }
             val course = RouteCourse(walks.segments(), rides.segments(), vehicle, marks)
             val byLabel = route.labels.zip(placed).toMap()
             endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)

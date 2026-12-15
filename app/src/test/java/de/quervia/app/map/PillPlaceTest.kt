@@ -169,6 +169,19 @@ class PillPlaceTest {
         }
     }
 
+    @Test fun aLegRunningBehindATiltedCameraIsPlacedOnlyWhereItIsInView() {
+        // From near the bottom of the free map north and on behind the camera, past latitude 0: the camera mirrors the far end
+        // below the screen, as if the leg ran off downwards.
+        val leg = listOf(MapPoint(-0.950, 6.000), MapPoint(0.500, 6.000))
+        fun tilted(point: MapPoint) = if (point.latitude > 0.0) Offset(6000f, 3000f) else screen(point)
+        val view = SeenArea(listOf(MapPoint(0.0, 5.0), MapPoint(0.0, 7.0), MapPoint(-2.0, 7.0), MapPoint(-2.0, 5.0)))
+        val cancelled = pill(leg, LineState.CANCELLED)
+        assertTrue(pillsOnScreen(listOf(cancelled), emptyList(), ::tilted, PillRoom(24f, 16f, free, size)).isEmpty())
+        val shown = pillsOnScreen(listOf(cancelled), emptyList(), ::tilted, PillRoom(24f, 16f, free, size), view).single()
+        assertTrue(shown.at.latitude in -0.950..0.0)
+        assertEquals(1, pillsOnScreen(listOf(boarded(leg)), emptyList(), ::tilted, PillRoom(24f, 16f, free, size), view).size)
+    }
+
     @Test fun withLessThanTheLeastOfItsLegBesidesItAPillIsLeftOut() {
         // 70 px of track for a pill 56 px wide: 14 px besides it.
         val leg = track(6.000, 6.070, latitude = -0.300)

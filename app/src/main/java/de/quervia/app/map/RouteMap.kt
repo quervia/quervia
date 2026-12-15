@@ -215,7 +215,8 @@ internal fun RouteMap(
                     pillSizes,
                     PILL_EDGE_DP * density,
                     KeepOff(marks, routeNames.boxes)
-                )
+                ),
+                loaded.seenArea()
             )
         }
         if (pills == shownPills[0]) return

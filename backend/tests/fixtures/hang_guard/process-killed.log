@@ -1,0 +1,15 @@
+I/TestRunner(31213): run started: 2 tests
+I/TestRunner(31213): started: aCancelledRideIsOfferedAReplacementTakenWithNehmen(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(31213): finished: aCancelledRideIsOfferedAReplacementTakenWithNehmen(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(31213): started: theNavigationServiceStaysFromTheWalkToTheRide(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(31213): finished: theNavigationServiceStaysFromTheWalkToTheRide(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(31213): run finished: 2 tests, 0 failed, 0 ignored
+E/ActivityManager(  551): Unable to freeze binder for 31213: -11
+I/TestRunner(31444): run started: 1 tests
+I/TestRunner(31444): started: aCancelledRideIsOfferedAReplacementTakenWithNehmen(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(32471): run started: 1 tests
+I/TestRunner(32471): started: theNavigationServiceStaysFromTheWalkToTheRide(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(32471): finished: theNavigationServiceStaysFromTheWalkToTheRide(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(32471): run finished: 1 tests, 0 failed, 0 ignored
+E/ActivityManager(  551): Unable to freeze binder for 32471: -11
+E/ActivityManager(  551): Unable to freeze binder for 31140: -11

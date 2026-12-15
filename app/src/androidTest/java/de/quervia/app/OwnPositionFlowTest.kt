@@ -441,12 +441,7 @@ class OwnPositionFlowTest {
             fixes.trySend(fix)
             compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            // Where the line is too short for the accuracy (font 2.0), it goes whole and the start is said with it.
-            val from = compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode().config
-            val said = from.getOrNull(
-                SemanticsProperties.ContentDescription
-            )?.single() ?: from[SemanticsProperties.Text].joinToString { it.text }
-            assertTrue("„$said“", said.endsWith("± 60 m"))
+            compose.assertStartSaidWhole("von Mein Standort · ± 60 m")
             compose.waitUntil(5_000) { drawnAt(scenario, map, neumarkt, "accuracy") }
             compose.assertEndpointsClearOfTheControls(scenario, map, listOf(neumarkt, rudolfplatz.point), own = fix)
         } finally {

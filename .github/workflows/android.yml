@@ -82,6 +82,16 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+      # As in android-device.yml: when the Gradle cache was evicted, this job resolves every jar while the device shards do
+      # the same, and repo.maven.apache.org answers 429. The mirror has no such limit; the retries cover dropped connections.
+      - name: Make Gradle downloads robust
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cp .github/ci/maven-mirror.init.gradle ~/.gradle/init.d/
+          {
+            echo 'systemProp.org.gradle.internal.repository.max.retries=6'
+            echo 'systemProp.org.gradle.internal.repository.initial.backoff=2000'
+          } >> ~/.gradle/gradle.properties
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

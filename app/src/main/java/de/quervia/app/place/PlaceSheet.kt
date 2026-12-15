@@ -26,7 +26,7 @@ import de.quervia.app.map.metersBetween
 import de.quervia.app.planner.PlaceView
 import de.quervia.app.planner.PointSelection
 import de.quervia.app.planner.StopBoard
-import de.quervia.app.planner.headScrollsIn
+import de.quervia.app.planner.crowdedColumn
 import de.quervia.app.transit.NearStop
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.kind
@@ -111,7 +111,7 @@ internal fun PlaceSheet(
 @Composable
 private fun ColumnScope.StopContent(place: Place, board: StopBoard, here: MapPoint?, stop: StopActions, column: Boolean) {
     val ticking = departuresTicking(place.point, stop.load, stop.clock)
-    val headScrolls = headScrollsIn(column)
+    val headScrolls = crowdedColumn(column)
     if (!headScrolls) StopHead(place, board, here, column)
     val scroll = rememberScrollState()
     Column(Modifier.weight(1f, fill = column).moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) {

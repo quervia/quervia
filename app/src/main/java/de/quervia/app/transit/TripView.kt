@@ -38,7 +38,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.NBSP
-import de.quervia.app.planner.headScrollsIn
+import de.quervia.app.planner.crowdedColumn
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import java.time.Instant
@@ -104,7 +104,7 @@ internal fun TripSheet(
     column: Boolean = false
 ) {
     val colors = Quervia.colors
-    val headScrolls = headScrollsIn(column)
+    val headScrolls = crowdedColumn(column)
     val head: @Composable () -> Unit = {
         TripHead(connection, day, now)
         HorizontalDivider(color = colors.line)

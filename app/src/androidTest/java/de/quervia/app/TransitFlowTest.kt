@@ -195,7 +195,7 @@ class TransitFlowTest {
                 rentalRequests += time
                 return rental ?: throw PlanningException(NO_RENTAL_SERVICE)
             }
-            override val mapStyle = PLAIN_MAP_STYLE
+            override val mapStyle = PLACE_NAMES_MAP_STYLE
             override suspend fun search(query: String) = if (query.startsWith("Bonn")) listOf(bonn) else listOf(zoo)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
                 BicycleRoute(listOf(start, destination), 27_000.0, 5_600.0)
@@ -960,6 +960,7 @@ class TransitFlowTest {
                     view.getMapAsync { inset ->
                         val style = inset.style?.takeIf { it.isFullyLoaded } ?: return@getMapAsync
                         val layers = de.quervia.app.map.PLACE_NAME_LAYERS
+                        // The test style has the layers, empty: a layer missing from the style would pass for hidden.
                         val shown = layers.filter { style.getLayer(it)?.visibility?.value != "none" }
                         val drawn = inset.queryRenderedFeatures(
                             RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()),
@@ -1770,3 +1771,12 @@ private const val CYCLED_TO_THE_STOP = "Rad 8${NBSP}Min. ·${NBSP}3,2${NBSP}km z
 
 /** The radius of the own position's halo on the map. */
 private const val HALO_DP = 20f
+
+/**
+ * The plain map with the base map's layers of place names, empty, so the inset can be seen to hide them: on the plain map alone
+ * they do not exist.
+ */
+private val PLACE_NAMES_MAP_STYLE = PLAIN_MAP_STYLE.removeSuffix("]}").replace(
+    "\"sources\":{}",
+    "\"sources\":{\"world\":{\"type\":\"geojson\",\"data\":{\"type\":\"FeatureCollection\",\"features\":[]}}}"
+) + de.quervia.app.map.PLACE_NAME_LAYERS.joinToString("") { ",{\"id\":\"$it\",\"type\":\"symbol\",\"source\":\"world\"}" } + "]}"

@@ -206,13 +206,16 @@ internal fun MapRoute.labelSides(
     val away = course.vehicle?.takeIf { label.next }?.let { name.at - it } ?: Offset.Zero
     val order = sideOrder(leansWest = name.at.x > room.free.center.x, room.last, away)
     // No name on the route: neither across a walk, whose dots would run through its letters, nor across a ride, its own track
-    // included, nor over a mark of the route other than its own ring. Where no side is free, the name gives way.
-    val hidden = room.hidden?.contains(name.at) == true
-    val sides = if (hidden) emptyList() else fittingSides(name, order, room.withLines(course.walks + course.rides))
-    sides.filter { side ->
+    // included, nor over a mark of the route other than its own ring. Where no side is free, the name gives way; the stop acted at
+    // next keeps its name, giving up first the marks, then the rides, never the walks.
+    if (room.hidden?.contains(name.at) == true) return@map emptyList()
+    fun offMarks(sides: List<LabelSide>) = sides.filter { side ->
         val box = name.box(side)
         course.marks.none { (it.center - name.at).getDistance() > 1f && it.overlaps(box) }
     }
+    val offRoute = fittingSides(name, order, room.withLines(course.walks + course.rides))
+    val strict = offMarks(offRoute)
+    if (strict.isNotEmpty() || !label.next) strict else offRoute.ifEmpty { fittingSides(name, order, room.withLines(course.walks)) }
 }
 
 /**

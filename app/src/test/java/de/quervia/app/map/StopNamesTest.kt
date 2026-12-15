@@ -195,6 +195,18 @@ class StopNamesTest {
         assertEquals(listOf(LabelSide.WEST, LabelSide.BELOW, LabelSide.ABOVE), sides[0])
     }
 
+    @Test fun whereTheRouteLeavesNoSideTheNextStopKeepsItsNameOverItsRideButNeverOverAWalk() {
+        val at = Offset(540f, 800f)
+        // A walk comes in from the west, rides leave to the east, north and south: every side lies on the route.
+        val walk = Segment(Offset(100f, 800f), at)
+        val rides = listOf(Segment(at, Offset(1000f, 800f)), Segment(at, Offset(540f, 300f)), Segment(at, Offset(540f, 1300f)))
+        val labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true), StopLabel(MapPoint(0.0, 0.0), "Poststr."))
+        val sides = MapRoute(emptyList(), labels = labels)
+            .labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(listOf(walk), rides))
+        assertTrue(sides[0].isNotEmpty() && LabelSide.WEST !in sides[0])
+        assertTrue(sides[1].isEmpty())
+    }
+
     @Test fun noRouteStopIsNamedWhereTheMapIsHidden() {
         val route = MapRoute(
             emptyList(),

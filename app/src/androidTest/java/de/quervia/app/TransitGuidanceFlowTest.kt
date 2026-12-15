@@ -2615,7 +2615,7 @@ internal fun routeNamesOn(map: MapLibreMap, context: Context): List<MapName> {
  */
 internal fun pillsOffTheirTrack(map: MapLibreMap, context: Context): List<String> {
     val density = context.resources.displayMetrics.density
-    val view = RectF(0f, 0f, WHOLE_VIEW, WHOLE_VIEW)
+    val view = RectF(0f, 0f, map.width, map.height)
     val sizes = pillSizes(context)
     fun screen(p: Point) = map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())).let { Offset(it.x, it.y) }
     val lines = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)!!.querySourceFeatures(null)
@@ -2645,7 +2645,7 @@ internal fun routeLabelLinesOn(map: MapLibreMap): List<List<String>> =
     map.style!!.getSourceAs<GeoJsonSource>(ROUTE_LABELS)!!.querySourceFeatures(null).map { stopLabelOf(it).lines }
 
 /** Whether the map draws the start's ring. Call on the main thread. */
-internal fun startDrawn(map: MapLibreMap): Boolean = map.queryRenderedFeatures(RectF(0f, 0f, WHOLE_VIEW, WHOLE_VIEW), "endpoints").any {
+internal fun startDrawn(map: MapLibreMap): Boolean = map.queryRenderedFeatures(RectF(0f, 0f, map.width, map.height), "endpoints").any {
     it.getStringProperty("kind") == "start"
 }
 
@@ -2712,4 +2712,3 @@ private const val INK_SLACK = 24
 private const val MIN_INK_PIXELS = 12
 
 /** A box reaching past every edge of the map view, to ask the map for all it draws. */
-private const val WHOLE_VIEW = 100_000f

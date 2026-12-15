@@ -29,6 +29,14 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # What the emulator snapshot keeps: the AVD with its snapshot, and the adb key the emulator trusts.
+  SNAPSHOT_PATHS: |
+    ~/.android/avd/*
+    ~/.android/adb*
+  # Keep equal to the length of the shard list in the job device-shard.
+  SHARD_COUNT: 3
+
 jobs:
   changes:
     runs-on: ubuntu-latest
@@ -63,7 +71,7 @@ jobs:
     timeout-minutes: 5
     strategy:
       matrix:
-        variant: [hoch, quer, quer13, hoch20, quer20]
+        variant: &variants [hoch, quer, quer13, hoch20, quer20]
     name: device (${{ matrix.variant }})
     steps:
       - run: echo 'No app file changed, device tests not needed.'
@@ -78,14 +86,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     name: emulator snapshot
+    outputs:
+      key: ${{ steps.lookup.outputs.cache-primary-key }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         id: lookup
         with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
+          path: ${{ env.SNAPSHOT_PATHS }}
           key: emulator-snapshot-api35-google_apis-x86_64-medium_phone-v1-${{ hashFiles('.github/ci/emulator-settle.sh') }}
           lookup-only: true
       - if: steps.lookup.outputs.cache-hit != 'true'
@@ -95,14 +103,14 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache@v4
-        with:
+        with: &sysimage-cache
           path: |
             ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
             ${{ env.ANDROID_HOME }}/emulator
           key: emulator-sysimage-api35-google_apis-x86_64
       - if: steps.lookup.outputs.cache-hit != 'true'
         name: Install emulator and system image
-        run: |
+        run: &install-emulator |
           for attempt in 1 2 3 4; do
             if yes | sdkmanager --install 'emulator' 'system-images;android-35;google_apis;x86_64'; then exit 0; fi
             echo "sdkmanager failed (attempt $attempt)"
@@ -112,7 +120,7 @@ jobs:
           exit 1
       - if: steps.lookup.outputs.cache-hit != 'true'
         name: Enable KVM
-        run: |
+        run: &enable-kvm |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
@@ -134,15 +142,13 @@ jobs:
       - if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: emulator-snapshot-api35-google_apis-x86_64-medium_phone-v1-${{ hashFiles('.github/ci/emulator-settle.sh') }}
+          path: ${{ env.SNAPSHOT_PATHS }}
+          key: ${{ steps.lookup.outputs.cache-primary-key }}
 
   # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): a variant
   # alone runs 35 to 50 minutes on one emulator, almost all of it test time, so the shards bring the wall clock down to about a third.
   # Every test still runs in every variant, in exactly one shard (the split hashes the test's name).
-  # Keep the shard list in step with numShards in the step "Select this shard".
+  # Keep the shard list in step with SHARD_COUNT at the top.
   device-shard:
     needs: [changes, emulator-snapshot]
     if: needs.changes.outputs.app == 'true'
@@ -153,7 +159,7 @@ jobs:
       # One variant or shard failing must not hide what the others find.
       fail-fast: false
       matrix:
-        variant: [hoch, quer, quer13, hoch20, quer20]
+        variant: *variants
         shard: [0, 1, 2]
     name: device (${{ matrix.variant }}, shard ${{ matrix.shard }})
     steps:
@@ -185,38 +191,22 @@ jobs:
       - name: Select this shard
         run: |
           {
-            echo 'android.testInstrumentationRunnerArguments.numShards=3'
+            echo "android.testInstrumentationRunnerArguments.numShards=$SHARD_COUNT"
             echo 'android.testInstrumentationRunnerArguments.shardIndex=${{ matrix.shard }}'
           } >> ~/.gradle/gradle.properties
       # One system image for all variants. A cache hit skips the ~1 GB download; a miss downloads it with retries,
       # and only a job that passed saves the cache, so a corrupt download is never kept.
       - uses: actions/cache@v4
         id: sysimage
-        with:
-          path: |
-            ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
-            ${{ env.ANDROID_HOME }}/emulator
-          key: emulator-sysimage-api35-google_apis-x86_64
+        with: *sysimage-cache
       - name: Install emulator and system image
-        run: |
-          for attempt in 1 2 3 4; do
-            if yes | sdkmanager --install 'emulator' 'system-images;android-35;google_apis;x86_64'; then exit 0; fi
-            echo "sdkmanager failed (attempt $attempt)"
-            rm -rf "$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
-            sleep $((attempt * 20))
-          done
-          exit 1
+        run: *install-emulator
       - name: Enable KVM
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
+        run: *enable-kvm
       - uses: actions/cache/restore@v4
         with:
-          path: |
-            ~/.android/avd/*
-            ~/.android/adb*
-          key: emulator-snapshot-api35-google_apis-x86_64-medium_phone-v1-${{ hashFiles('.github/ci/emulator-settle.sh') }}
+          path: ${{ env.SNAPSHOT_PATHS }}
+          key: ${{ needs.emulator-snapshot.outputs.key }}
           fail-on-cache-miss: true
       # Build before the emulator starts, so the two do not compete for the runner's memory.
       - run: ./gradlew --console=plain assembleDebug assembleDebugAndroidTest
@@ -269,7 +259,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [hoch, quer, quer13, hoch20, quer20]
+        variant: *variants
     name: device (${{ matrix.variant }})
     steps:
       - env:
@@ -279,5 +269,5 @@ jobs:
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
             --jq ".jobs[] | select(.name | startswith(\"device ($VARIANT, shard \")) | \"\(.conclusion) \(.name)\"" > shards
           cat shards
-          [ "$(wc -l < shards)" = 3 ] || { echo "::error::expected 3 shards of $VARIANT, found $(wc -l < shards)"; exit 1; }
+          [ "$(wc -l < shards)" = "$SHARD_COUNT" ] || { echo "::error::expected $SHARD_COUNT shards of $VARIANT, found $(wc -l < shards)"; exit 1; }
           if grep -v '^success ' shards; then echo "::error::a shard of $VARIANT did not pass; see its job above"; exit 1; fi

@@ -118,7 +118,7 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("destinationField").performClick()
             compose.onNodeWithTag("favorite").assertIsDisplayed()
             compose.onNodeWithTag("removeFavorite").performClick()
-            compose.onNodeWithTag("noFavorites").assertIsDisplayed()
+            compose.onNodeWithTag("noFavorites").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed()
             compose.onNodeWithTag("clearRecents").scrolledToWhere(scenario.lowColumn()).performClick()
             compose.onNodeWithTag("noRecents").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed()
             compose.onNodeWithTag("closeSearch").performClick()
@@ -138,7 +138,7 @@ class SavedDestinationsFlowTest {
             // The search for the start offers the own position first, then the saved destinations.
             compose.onNodeWithTag("startField").performClick()
             compose.onNodeWithTag("useLocation").assertIsDisplayed()
-            compose.onNodeWithTag("noFavorites").assertIsDisplayed()
+            compose.onNodeWithTag("noFavorites").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed()
             compose.onNodeWithTag("favorite").assertDoesNotExist()
             compose.onNodeWithTag("recentDestination").assertTextContains("Köln Zoo/Flora")
             compose.onNodeWithTag("closeSearch").performClick()

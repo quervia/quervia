@@ -211,67 +211,6 @@ private fun fromBeside(
 }
 
 /**
- * Start and destination as fields, fixed to the top edge: while a point is still missing, or opened from the header. Back closes
- * the route while a point is missing, else it returns to the header.
- */
-@Composable
-internal fun EndpointFields(
-    state: PlannerState,
-    editing: Boolean,
-    model: PlannerViewModel,
-    searching: Boolean,
-    open: (PointSelection) -> Unit,
-    back: () -> Unit
-) {
-    val colors = Quervia.colors
-    Surface(Modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
-        Column {
-            Row(
-                Modifier.statusBarsPadding().padding(start = 4.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // While the search is a list, the arrow first closes it.
-                IconButton(
-                    onClick = back,
-                    modifier = Modifier.testTag(
-                        when {
-                            searching -> "closeSearch"
-                            editing -> "closeEditing"
-                            else -> "closeRoute"
-                        }
-                    )
-                ) {
-                    Icon(
-                        Glyphs.Back,
-                        contentDescription = when {
-                            searching -> "Suche schließen"
-                            editing -> "Zurück zur Route"
-                            else -> "Route schließen"
-                        },
-                        tint = colors.text
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    for (target in PointSelection.entries) {
-                        if (target == PointSelection.DESTINATION) HorizontalDivider(Modifier.padding(start = 48.dp), color = colors.line)
-                        SearchField(
-                            target,
-                            state.endpoint(target),
-                            state.selection == target,
-                            query = state.search?.takeIf { it.target == target }?.query,
-                            onFocus = { open(target) },
-                            onType = { model.suggest(target, it) },
-                            onSearch = { model.search(target, it) }
-                        )
-                    }
-                }
-            }
-            HorizontalDivider(color = colors.line)
-        }
-    }
-}
-
-/**
  * Bicycle or car: the duration large with distance and arrival below it, the row with "Hinweise", which fold out in place, and
  * "Begleiten" fixed at the foot, which no note pushes away; in the column above font scale 1.3 it scrolls with the route.
  * While start or destination is [choosing], it says how to choose it instead. In the [column] beside the map the first steps of

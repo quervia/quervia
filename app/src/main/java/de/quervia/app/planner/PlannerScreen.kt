@@ -182,7 +182,8 @@ internal fun PlannerBars(planner: Planner, wide: Boolean) {
             model = model,
             searching = state.view == PlannerView.SEARCH,
             open = model::openSearch,
-            back = planner.released { model.back() }
+            back = planner.released { model.back() },
+            column = wide
         )
     }
 }
@@ -248,7 +249,7 @@ internal fun QuickChips(planner: Planner) {
 
 /** The search's hits and saved destinations, as a list. */
 @Composable
-internal fun PlannerSearch(planner: Planner, modifier: Modifier) {
+internal fun PlannerSearch(planner: Planner, modifier: Modifier, column: Boolean = false) {
     val state = planner.state
     val model = planner.model
     SearchList(
@@ -267,7 +268,8 @@ internal fun PlannerSearch(planner: Planner, modifier: Modifier) {
             model.closeSearch(keep = false)
             planner.exits.useLocation()
         },
-        modifier = modifier
+        modifier = modifier,
+        fadeAtEnd = column
     )
 }
 

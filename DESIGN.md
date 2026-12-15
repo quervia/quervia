@@ -485,6 +485,7 @@ Three equally wide fields at the bottom edge on a bar with a hairline (10 dp ins
 ### Inputs / Fields
 - **Style:** no border and no underline in the top bar; the label floats up („Wohin?“, „Start“, „Ziel · Suche oder Karte“). In front a ring for the start or a dot for the destination (12 dp), at the end the magnifier. A hairline between the two fields.
 - **Focus:** label, cursor and handle turn ink; search opens as a list over the map (across: in the column, the map stays beside it).
+- **Above the keyboard across:** the window resizes, it never pans. Where both fields and one whole row of the list do not fit above the keyboard, the fields give way in this order, decided on the measured room: first the labels, then the field not typed in (it comes back when the keyboard closes), and the list below takes the rest and scrolls with its headings and notes, its end in the 16 dp fade; only where not even the field typed in and 48 dp of list fit does that field scroll with the list.
 - **Empty:** placeholder „Adresse, Ort oder Haltestelle“; the magnifier is greyed out until there are two characters.
 - **Above a place view:** the field is empty („Wohin?“), even after a search. The name appears once, on the sheet. Back brings search back with its results.
 - **Web:** fields with a `control` border and 12 px radius where they are not in the bar.
@@ -545,6 +546,7 @@ A stop tapped on the map or chosen in the search opens as a place with its pin: 
 - **Do** build every screen for font scales 1.0, 1.3 and 2.0, upright and across, and decide which part gives way first when room runs out. Across at 2.0 it is enough that everything can be reached by scrolling.
 - **Do** keep the column across in the order of the upright screen, with the guidance footer (arrival, „Beenden“, „Ton“, „Schritte“, and the band above them while it has room) in every state.
 - **Do** show a row, a block, a route stop's name and a pill whole or not at all, and end a cut list in the 16 dp fade.
+- **Do** let start and destination give way above the keyboard across in their order (labels, then the field not typed in), never pan the column under the status bar.
 - **Do** join facts with „ · “ through `JoinedText`, and keep a number with its unit.
 - **Do** measure fixed columns in the actual font and keep placeholders at full row height, so nothing jumps.
 - **Do** keep the next stop's name whole in the map of the guidance, and every card on the map clear of route names, destination and pills.

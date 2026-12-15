@@ -434,26 +434,20 @@ class NavigationFlowTest {
         assertNull("The old silent channel is gone", manager.getNotificationChannel("navigation"))
     }
 
-    private fun shell(command: String): String {
-        val output = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
-        return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
-    }
-
     /**
      * Locked with a PIN, set up like a Pixel: silent notifications hidden and sensitive content hidden. The next turn must
      * still be readable without unlocking; with the old silent channel nothing showed at all. Locked, the card is
      * collapsed to the title and the bar; the arrival line shows once it is pulled open.
      */
     @Test fun theNextTurnIsReadableOnTheLockScreen() {
-        val silent = shell("settings get secure lock_screen_show_silent_notifications").trim()
-        val sensitive = shell("settings get secure lock_screen_allow_private_notifications").trim()
+        val settings = listOf("lock_screen_show_silent_notifications", "lock_screen_allow_private_notifications")
+        val saved = settings.associateWith { shell("settings get secure $it").trim() }
         val lockScreen = LockScreen(application)
         val scenario = startNavigation()
         try {
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             waitForNotification("400 m · Rechts abbiegen auf Venloer Straße")
-            shell("settings put secure lock_screen_show_silent_notifications 0")
-            shell("settings put secure lock_screen_allow_private_notifications 0")
+            settings.forEach { shell("settings put secure $it 0") }
             lockScreen.lockWithPin()
             assertTrue("Next turn on the lock screen", lockScreen.shows("Rechts abbiegen auf Venloer"))
             // Evidence for the pull request; the verify skill pulls and removes it.
@@ -462,8 +456,7 @@ class NavigationFlowTest {
             // Every step runs even when one before it fails: a device left locked fails every later test of the run.
             runAll(
                 lockScreen::removePinAndUnlock,
-                { shell("settings put secure lock_screen_show_silent_notifications ${silent.takeUnless { it == "null" } ?: 1}") },
-                { shell("settings put secure lock_screen_allow_private_notifications ${sensitive.takeUnless { it == "null" } ?: 1}") },
+                { saved.forEach { (key, value) -> shell("settings put secure $key ${value.takeUnless { it == "null" } ?: 1}") } },
                 { scenario.close() }
             )
         }
@@ -890,11 +883,13 @@ internal fun awaitSettledConfiguration() {
     }
 }
 
-private fun globalConfiguration(): String = String(
-    ParcelFileDescriptor.AutoCloseInputStream(
-        InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys window")
-    ).use { it.readBytes() }
-).lineSequence().firstOrNull { "mGlobalConfiguration={" in it }?.substringAfter("mGlobalConfiguration={")
+private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+).use { it.readBytes().decodeToString() }
+
+private fun globalConfiguration(): String = shell("dumpsys window").lineSequence().firstOrNull {
+    "mGlobalConfiguration={" in it
+}?.substringAfter("mGlobalConfiguration={")
     .let { checkNotNull(it) { "dumpsys window nennt keine mGlobalConfiguration" } }
 
 /**
@@ -1054,27 +1049,27 @@ internal class LockScreen(context: Context) {
     private val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
     private val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
 
-    private fun shell(command: String): String =
-        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
-
-    private fun waitFor(what: String, expected: Boolean, state: () -> Boolean) {
+    /** Whether [condition] became true within the timeout, checked every [intervalMs]. */
+    private fun poll(intervalMs: Long, condition: () -> Boolean): Boolean {
         val end = SystemClock.uptimeMillis() + TIMEOUT_MS
-        while (state() != expected && SystemClock.uptimeMillis() < end) SystemClock.sleep(100)
-        assertEquals(what, expected, state())
+        while (!condition() && SystemClock.uptimeMillis() < end) SystemClock.sleep(intervalMs)
+        return condition()
     }
+
+    private fun waitFor(what: String, condition: () -> Boolean) = assertTrue(what, poll(100, condition))
 
     private fun turnScreenOffAndOn() {
         shell("input keyevent KEYCODE_SLEEP")
-        waitFor("Screen off", false) { display.state == Display.STATE_ON }
+        waitFor("Screen off") { display.state != Display.STATE_ON }
         shell("input keyevent KEYCODE_WAKEUP")
-        waitFor("Screen on", true) { display.state == Display.STATE_ON }
+        waitFor("Screen on") { display.state == Display.STATE_ON }
     }
 
     /** Sets the PIN and turns the screen off and on, as a phone taken out of a pocket: the lock screen is up. */
     fun lockWithPin() {
         shell("locksettings set-pin $PIN")
         turnScreenOffAndOn()
-        waitFor("Lock screen shown", true) { keyguard.isKeyguardLocked }
+        waitFor("Lock screen shown") { keyguard.isKeyguardLocked }
     }
 
     /** Whether System UI shows [text] on the lock screen, walked by hand: its own text search misses the notification list. */
@@ -1082,18 +1077,17 @@ internal class LockScreen(context: Context) {
         // Without this flag the instrumentation sees no window but its own, not the lock screen of System UI.
         automation.serviceInfo =
             automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
-        val end = SystemClock.uptimeMillis() + TIMEOUT_MS
-        var found = false
-        while (!found && SystemClock.uptimeMillis() < end) {
+        return poll(200) {
             val roots = automation.windows.mapNotNull { it.root } + listOfNotNull(automation.rootInActiveWindow)
-            found = roots.any { shows(it, text) }
-            if (!found) SystemClock.sleep(200)
+            roots.any { shows(it, text) }
         }
-        return found
     }
 
-    private fun shows(node: AccessibilityNodeInfo?, text: String): Boolean = node != null &&
-        (node.isVisibleToUser && node.text?.contains(text) == true || (0 until node.childCount).any { shows(node.getChild(it), text) })
+    private fun shows(node: AccessibilityNodeInfo?, text: String): Boolean {
+        if (node == null) return false
+        val visibleHere = node.isVisibleToUser && node.text?.contains(text) == true
+        return visibleHere || (0 until node.childCount).any { shows(node.getChild(it), text) }
+    }
 
     /**
      * Takes the PIN away and leaves the device unlocked, or fails here rather than in every later test, which would find no
@@ -1104,7 +1098,7 @@ internal class LockScreen(context: Context) {
         shell("locksettings clear --old $PIN")
         turnScreenOffAndOn()
         shell("wm dismiss-keyguard")
-        waitFor("Lock screen gone after the test", false) { keyguard.isKeyguardLocked }
+        waitFor("Lock screen gone after the test") { !keyguard.isKeyguardLocked }
     }
 
     private companion object {

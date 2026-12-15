@@ -34,3 +34,6 @@ while [ "$quiet" -lt 60 ]; do
 done
 echo "settle: at rest after $(elapsed) s; ANRs since boot:"
 adb logcat -d -b events -v time -s am_anr
+
+# Kept in the snapshot's memory only: the shards check it to know they did not cold-boot.
+adb shell setprop debug.ci.settled 1

@@ -137,22 +137,7 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val full = "von ${start.fieldText()}"
     // Without the own position's accuracy ("± 10 m").
     val plain = "von ${start.fieldText().substringBefore(" · ±")}"
-    // The start with its accuracy stands on one line or not at all: where the line would cut it, the accuracy goes whole and the
-    // start without it may take a second line.
-    val fromText = @Composable { text: String, modifier: Modifier ->
-        var cut by remember(text) { mutableStateOf(text == plain) }
-        val shown = if (cut) plain else text
-        Text(
-            shown,
-            style = style,
-            color = colors.muted,
-            maxLines = if (cut) 2 else 1,
-            softWrap = cut,
-            overflow = TextOverflow.Ellipsis,
-            onTextLayout = { if (!cut && it.isLineEllipsized(0)) cut = true },
-            modifier = modifier.testTag("routeFrom").semantics { if (shown != full) contentDescription = full }
-        )
-    }
+    val fromText = @Composable { text: String, modifier: Modifier -> StartText(text, plain, full, style, modifier) }
     if (status == null) return fromText(full, Modifier)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current

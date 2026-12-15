@@ -65,6 +65,9 @@ internal fun TransitConnection.firstNewRide(trips: Set<String>): Int? =
 /** A line as the button names it: "Linie 3" for a bare number, else its name ("RE5"). */
 internal fun takeName(leg: TransitLeg) = leg.lineLabel.let { if (it.all(Char::isDigit)) "Linie $it" else it }
 
+/** An arrival at the compared one's minute, in [compareText]'s words. */
+internal const val SAME = "gleich"
+
 /** A comparison in words: "11 Min. später", "1 Std. später", "5 Min. früher", "gleich". */
 internal fun compareText(seconds: Long): String {
     val minutes = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToLong()
@@ -77,7 +80,7 @@ internal fun compareText(seconds: Long): String {
     return when {
         minutes > 0 -> "$amount später"
         minutes < 0 -> "$amount früher"
-        else -> "gleich"
+        else -> SAME
     }
 }
 

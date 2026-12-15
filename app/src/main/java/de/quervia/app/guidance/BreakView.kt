@@ -26,18 +26,16 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
     if (search == null || followed == null) return null
     val replaced = search.replaced
     val riding = (navigation.transit?.stage as? TransitStage.Ride)?.ride?.trip
+    fun riderFor(offered: TransitConnection, trips: Set<String>) =
+        OfferRider(now, walkLeft(navigation, offered, trips), riding, navigation.liveArrivals)
     return if (search.pending && replaced != null) {
         val base = OfferBase(replaced.trips, replaced.arrival, replaced.ride.departure)
         offerView(
             followed,
             base,
-            OfferRider(now, walkLeft(navigation, followed, replaced.trips), riding, navigation.liveArrivals),
+            riderFor(followed, base.trips),
             search.options.map {
-                choice(
-                    it,
-                    base,
-                    OfferRider(now, walkLeft(navigation, it, replaced.trips), riding, navigation.liveArrivals)
-                )
+                choice(it, base, riderFor(it, base.trips))
             },
             keepOld = false
         )
@@ -46,11 +44,15 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
             val arrival = navigation.transit?.arrival
             val broken = navigation.transit?.problem?.let { followed.legs.getOrNull(it.leg) }
             val base = OfferBase(followed.rides.mapNotNull { it.trip }.toSet(), arrival, broken?.departure)
-            val rider = OfferRider(now, walkLeft(navigation, option, base.trips), riding, navigation.liveArrivals)
-            val others = search.options.drop(1).map {
-                choice(it, base, OfferRider(now, walkLeft(navigation, it, base.trips), riding, navigation.liveArrivals))
-            }
-            offerView(option, base, rider, others, keepOld = true)
+            offerView(
+                option,
+                base,
+                riderFor(option, base.trips),
+                search.options.drop(1).map {
+                    choice(it, base, riderFor(it, base.trips))
+                },
+                keepOld = true
+            )
         }
     }
 }
@@ -98,7 +100,10 @@ internal fun offeredArrival(navigation: Navigation): OfferedArrival? {
  */
 internal fun offeredFoot(offered: OfferedArrival, arrived: Boolean): GuidanceFoot {
     val phrase = "mit ${offered.name}"
-    val cost = offered.instead?.let { if (clock(it) == clock(offered.connection.arrival)) SAME_ARRIVAL else "statt ${clock(it)}" }
+    val cost = offered.instead?.let {
+        // The same rounding as the offer's „gleich“, so footer and offer never disagree.
+        if (compareText(Duration.between(it, offered.connection.arrival).seconds) == SAME) SAME_ARRIVAL else "statt ${clock(it)}"
+    }
     return GuidanceFoot(
         arrival = offered.connection.arrival.atZone(PlanningZone),
         remaining = listOfNotNull(phrase, cost).joinToString(SEP),

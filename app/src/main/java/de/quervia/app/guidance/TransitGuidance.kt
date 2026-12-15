@@ -204,7 +204,7 @@ internal fun EdgeButton(
         border = BorderStroke(1.dp, colors.edgeOf(enabled)),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, disabledContainerColor = colors.surface),
         contentPadding = PaddingValues(horizontal = 14.dp),
-        modifier = Modifier.height(height).testTag(tag).then(spoken?.let { Modifier.semantics { contentDescription = it } } ?: Modifier)
+        modifier = Modifier.height(height).testTag(tag).semantics { spoken?.let { contentDescription = it } }
     ) {
         Text(
             text,

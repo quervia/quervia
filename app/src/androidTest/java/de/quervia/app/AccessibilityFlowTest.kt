@@ -380,6 +380,7 @@ class AccessibilityFlowTest {
 
     /** „von …“ under the destination: the accuracy goes whole and the start wraps before any line ends in „…“. */
     private fun assertStartNotCut() {
+        compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertIsDisplayed()
         val from = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
                 .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)

@@ -164,7 +164,7 @@ internal fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Un
         }
     }
     val take = @Composable {
-        EdgeButton(option.take, "adoptConnection", height = TOUCH_HEIGHT, spoken = option.spoken) { adopt(option.connection) }
+        EdgeButton(option.take, "adoptConnection", height = 48.dp, spoken = option.spoken) { adopt(option.connection) }
     }
     val row = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("replanOption")
     if (LocalDensity.current.fontScale > LARGE_FONT) {
@@ -179,6 +179,3 @@ internal fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Un
         }
     }
 }
-
-/** A button that takes a connection is at least as high as a thumb needs. */
-private val TOUCH_HEIGHT = 48.dp

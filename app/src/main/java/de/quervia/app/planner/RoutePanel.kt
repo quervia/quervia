@@ -137,28 +137,25 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val full = "von ${start.fieldText()}"
     // Without the own position's accuracy ("± 10 m").
     val plain = "von ${start.fieldText().substringBefore(" · ±")}"
-    val fromText = @Composable { text: String, modifier: Modifier, lines: Int ->
+    // The start with its accuracy stands on one line or not at all: where the line would cut it, the accuracy goes whole and the
+    // start without it may take a second line.
+    val fromText = @Composable { text: String, modifier: Modifier ->
+        var cut by remember(text) { mutableStateOf(text == plain) }
+        val shown = if (cut) plain else text
         Text(
-            text,
+            shown,
             style = style,
             color = colors.muted,
-            maxLines = lines,
-            softWrap = lines > 1,
+            maxLines = if (cut) 2 else 1,
+            softWrap = cut,
             overflow = TextOverflow.Ellipsis,
-            modifier = modifier.testTag("routeFrom").semantics { if (text != full) contentDescription = full }
+            onTextLayout = { if (!cut && it.isLineEllipsized(0)) cut = true },
+            modifier = modifier.testTag("routeFrom").semantics { if (shown != full) contentDescription = full }
         )
     }
+    if (status == null) return fromText(full, Modifier)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    if (status == null) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val fits = remember(full, constraints.maxWidth, style, density) {
-                measurer.measure(full, style, maxLines = 1, softWrap = false).size.width <= constraints.maxWidth
-            }
-            fromText(if (fits) full else plain, Modifier, if (fits) 1 else 2)
-        }
-        return
-    }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val dot = "$NBSP· "
         val (shown, beside, said) = remember(
@@ -185,14 +182,13 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
         if (beside) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 // Should the measure above be off by a few pixels, the start gives way and the state stays whole.
-                fromText(shown, Modifier.weight(1f, fill = false), 1)
+                fromText(shown, Modifier.weight(1f, fill = false))
                 Text(dot, style = style, color = colors.muted, maxLines = 1, softWrap = false)
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         } else {
-            // On its own line the start wraps rather than be cut.
             Column {
-                fromText(shown, Modifier, 2)
+                fromText(shown, Modifier)
                 PlaceStatusText(status, style, maxLines = 1, oneLine = said)
             }
         }

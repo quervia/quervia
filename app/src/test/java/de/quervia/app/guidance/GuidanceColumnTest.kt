@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -56,7 +57,7 @@ class GuidanceColumnTest {
      * The tram 12 gone, [cancelled] or out of reach, and the 16 offered in its place from the same stop: waiting there, or still
      * [walking] to it, where the offer also says how long the walk takes.
      */
-    private fun broken(cancelled: Boolean, walking: Boolean = false): Navigation {
+    private fun broken(cancelled: Boolean, walking: Boolean = false, more: List<TransitConnection> = emptyList()): Navigation {
         val instead = tram12.copy(line = "16", headsign = "Niehl", departure = at(17, 20), arrival = at(17, 39), trip = "nv:t5")
         val walk = connection.legs[0].copy(departure = at(17, 12), arrival = at(17, 17))
         val later = TransitConnection(at(17, 12), at(18, 0), listOfNotNull(walk.takeIf { walking }, instead) + connection.legs.drop(2))
@@ -70,7 +71,7 @@ class GuidanceColumnTest {
             replan = TransitReplan(
                 reason = "Tram 12 fällt aus.",
                 switched = true,
-                options = listOf(later),
+                options = listOf(later) + more,
                 replaced = Replaced(tram12, cancelled = cancelled, why = why, arrival = at(17, 49), trips = setOf("nv:t1"))
             )
         )
@@ -84,9 +85,13 @@ class GuidanceColumnTest {
         compose.waitForIdle()
     }
 
-    private fun showAcross(navigation: Navigation, fontScale: Float, timelineOpen: Boolean = false) {
+    private fun showAcross(
+        navigation: Navigation,
+        fontScale: Float,
+        timelineOpen: Boolean = false,
+        layout: GuidanceLayout = GuidanceLayout(timelineOpen = timelineOpen)
+    ) {
         shownNavigation = navigation
-        val layout = GuidanceLayout(timelineOpen = timelineOpen)
         val actions = GuidanceActions({}, {}, {}, {}, {}, NavigationSession())
         compose.setContent {
             val current = shownNavigation ?: return@setContent
@@ -141,6 +146,50 @@ class GuidanceColumnTest {
         // Wrapped beside the pill, the head's large words would cost the offer a line.
         assertEquals("$what: the head's large words wrap", 1, lines("maneuverDistance"))
     }
+
+    /**
+     * Across with "Andere" open, each further connection keeps its own 48 dp button: the message scrolls within itself to reach
+     * every one, while head and foot stay where they are.
+     */
+    private fun assertOthersReachable(fontScale: Float) {
+        val more = listOf(17 to 25, 17 to 35).mapIndexed { i, (h, m) ->
+            val ride = tram12.copy(line = "1$i", departure = at(h, m), arrival = at(h, m + 20), trip = "nv:o$i")
+            TransitConnection(at(h, m), at(18, 5 + 5 * i), listOf(ride) + connection.legs.drop(2))
+        }
+        val navigation = broken(cancelled = true, more = more)
+        val layout = GuidanceLayout()
+        showAcross(navigation, fontScale, layout = layout)
+        val offer = (
+            guidanceView(
+                navigation,
+                muted = false,
+                notificationsOff = false,
+                now = at(17, 10)
+            ).message as GuidanceMessage.Offer
+            ).offer
+        compose.runOnIdle { layout.toggleOthers(offer) }
+        compose.waitForIdle()
+        val what = "others open, $fontScale"
+        val takes = compose.onAllNodesWithTag("adoptConnection", useUnmergedTree = true)
+        takes.assertCountEquals(offer.others.size)
+        val head = node("maneuver").boundsInRoot.bottom
+        val foot = node("guidanceFoot").boundsInRoot.top
+        val column = compose.onRoot().fetchSemanticsNode().boundsInRoot.bottom
+        assertTrue(
+            "$what: the foot ${node("guidanceFoot").boundsInRoot} leaves the column $column",
+            node("guidanceFoot").boundsInRoot.bottom <= column + 1
+        )
+        (0 until offer.others.size).forEach { i ->
+            takes[i].performScrollTo()
+            val shown = takes[i].fetchSemanticsNode().boundsInRoot
+            assertTrue("$what: take $i $shown not between head $head and foot $foot", shown.top >= head - 1 && shown.bottom <= foot + 1)
+            assertTrue("$what: take $i lower than 48 dp", shown.height >= with(compose.density) { 48.dp.toPx() } - 1)
+        }
+    }
+
+    @Test fun theOthersAreEachReachableAtTheUsualFont() = assertOthersReachable(1.0f)
+
+    @Test fun theOthersAreEachReachableAt13() = assertOthersReachable(1.3f)
 
     @Test fun outOfReachStandsWholeAtTheUsualFont() = assertBreakWhole(cancelled = false, 1.0f)
 

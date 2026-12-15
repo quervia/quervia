@@ -317,8 +317,8 @@ class GuidanceViewTest {
     @Test fun `a replacement arriving at the planned minute says so instead of statt the same time`() {
         val same = TransitConnection(
             at(17, 30),
-            at(17, 49, 40),
-            listOf(tram18.copy(line = "9", departure = at(17, 30), arrival = at(17, 49, 40), trip = "nv:t9"))
+            at(17, 49, 20),
+            listOf(tram18.copy(line = "9", departure = at(17, 30), arrival = at(17, 49, 20), trip = "nv:t9"))
         )
         val replaced = Replaced(tram12, cancelled = true, why = null, arrival = at(17, 49), trips = setOf("nv:t1", "nv:t2"))
         val pending = view(

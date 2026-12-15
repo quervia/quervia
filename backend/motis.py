@@ -180,7 +180,8 @@ def instant(value: object) -> int:
 
 
 def motis_time(date: str, time: str) -> str:
-    """Local date/time in Europe/Berlin as an instant; the earlier offset in the autumn overlap (the app never sends one)."""
+    """Local date/time in Europe/Berlin as an instant; in the autumn overlap the earlier (summer time) offset, on purpose: the app
+    sends such a time only for an arrive-by at "now", where the earlier instant is never later than asked."""
     local = datetime.strptime(f"{date} {time}", "%Y-%m-%d %H:%M").replace(tzinfo=BERLIN, fold=0)
     return local.astimezone(ZoneInfo("UTC")).strftime("%Y-%m-%dT%H:%M:%SZ")
 

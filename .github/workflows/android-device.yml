@@ -231,9 +231,12 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: medium_phone
-          ram-size: 4096M
-          disk-size: 6000M
-          # Starts from the snapshot of the job "emulator snapshot" and leaves it as it was.
+          # Starts from the snapshot of the job "emulator snapshot" and leaves it as it was. Cores, RAM and disk come with the
+          # cached AVD; the runner would append them to its config.ini once more, and the emulator then refuses the snapshot
+          # as taken with a different AVD configuration.
+          cores: ''
+          ram-size: ''
+          disk-size: ''
           force-avd-creation: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -camera-back none
           disable-animations: true

@@ -164,10 +164,10 @@ jobs:
           # A freshly booted emulator under load can raise "System UI isn't responding" (or Digital Wellbeing); its dialog takes
           # the window focus and every later Espresso step fails with RootViewWithoutFocusException. Without error dialogs
           # the system ends the process that does not respond instead: someone else's is restarted, an unresponsive app
-          # under test still fails its test. Each ANR is listed after the run, so a cascade like that stays visible.
+          # under test still fails its test. Each ANR and focus change is listed after the run, so such a cascade shows its cause.
           script: |
             adb shell settings put global hide_error_dialogs 1
-            (tail -n +1 -F --pid=$$ .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; (adb logcat -b events -v time 'am_anr:*' '*:S' >/tmp/anr.log 2>&1 &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }} ; rc=$? ; echo '--- ANRs on the emulator during the run:' ; cat /tmp/anr.log ; exit $rc
+            (tail -n +1 -F --pid=$$ .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; (adb logcat -b events -v time 'am_anr:*' 'input_focus:*' '*:S' >/tmp/focus.log 2>&1 &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }} ; rc=$? ; echo '--- ANRs and window focus on the emulator during the run:' ; cat /tmp/focus.log ; exit $rc
       - name: Report failures across at font 2.0 as information
         if: matrix.variant == 'quer20' && steps.tests.outcome == 'failure'
         run: |

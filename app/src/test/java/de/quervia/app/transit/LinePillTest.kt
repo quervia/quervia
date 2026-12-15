@@ -38,6 +38,20 @@ class LinePillTest {
         assertEquals(0xD4007A, look.number.rgb())
     }
 
+    @Test fun `ahead on the banner of the waiting head is filled, with an edge only where the line is nearly as dark`() {
+        val navy = LineColors(0x101820, 0xFFFFFF)
+        for (dark in listOf(false, true)) {
+            val palette = paletteFor(dark)
+            val edged = pillLook(navy, LineState.AHEAD, palette, PillGround.BANNER)
+            assertEquals("dark $dark", 0x101820, edged.fill!!.rgb())
+            assertEquals("dark $dark", palette.onBannerOutline, edged.outline)
+            assertEquals(1.dp, edged.outlineWidth)
+            val plain = pillLook(tram, LineState.AHEAD, palette, PillGround.BANNER)
+            assertEquals("dark $dark", 0xD4007A, plain.fill!!.rgb())
+            assertNull("dark $dark", plain.outline)
+        }
+    }
+
     @Test fun `behind is grey with the number in text`() {
         listOf(false, true).forEach { dark ->
             val palette = paletteFor(dark)

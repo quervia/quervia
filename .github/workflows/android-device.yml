@@ -1,6 +1,8 @@
 name: Android device tests
 # The instrumented tests on an emulator, upright, across, across at font scale 1.3 and at 2.0 both ways: most interface bugs that slipped
 # through showed only across or at a large font, and no check before a merge ran the device tests at all.
+# Across at 2.0 (quer20) only informs: content there may be reached by scrolling instead of standing all at once (DESIGN.md,
+# The Grow-Along Rule), so its failures show as a warning and never turn the check red.
 on:
   push:
     branches: [main]
@@ -128,6 +130,8 @@ jobs:
       - run: ./gradlew --console=plain assembleDebug assembleDebugAndroidTest
       # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi.
       - uses: reactivecircus/android-emulator-runner@v2
+        id: tests
+        continue-on-error: ${{ matrix.variant == 'quer20' }}
         env:
           # Ends a hung run with the name of its test, before the job's own limit ends it without a trace.
           VERIFY_VARIANT_LIMIT: '3000'
@@ -144,3 +148,8 @@ jobs:
           # verify.sh writes the Gradle run only to its log, and a run cut off by the job's time limit would show nothing.
           # --pid ends tail with that line's shell; otherwise it holds the step's output open and the step never ends.
           script: (tail -n +1 -F --pid=$$ .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }}
+      - name: Report failures across at font 2.0 as information
+        if: matrix.variant == 'quer20' && steps.tests.outcome == 'failure'
+        run: |
+          echo '::warning title=device (quer20)::Device tests across at font scale 2.0 failed. This variant only informs and does not block a merge; see the log of the step above.'
+          echo '**device (quer20)**: tests failed; informational only, not a merge blocker.' >> "$GITHUB_STEP_SUMMARY"

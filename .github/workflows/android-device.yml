@@ -68,12 +68,82 @@ jobs:
     steps:
       - run: echo 'No app file changed, device tests not needed.'
 
+  # One emulator snapshot for all shards, taken once the system has come to rest (.github/ci/emulator-settle.sh): a cold boot
+  # per shard left the first minutes of every shard to launcher and Play services ANRs that took the app's window focus.
+  # A cache hit ends this job in seconds. The key names everything the snapshot depends on; change -v1 to take a new one.
+  # Only a job that passed saves the snapshot, so a broken one is never kept.
+  emulator-snapshot:
+    needs: changes
+    if: needs.changes.outputs.app == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    name: emulator snapshot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: lookup
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: emulator-snapshot-api35-google_apis-x86_64-medium_phone-v1-${{ hashFiles('.github/ci/emulator-settle.sh') }}
+          lookup-only: true
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+          log-accepted-android-sdk-licenses: false
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
+            ${{ env.ANDROID_HOME }}/emulator
+          key: emulator-sysimage-api35-google_apis-x86_64
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        name: Install emulator and system image
+        run: |
+          for attempt in 1 2 3 4; do
+            if yes | sdkmanager --install 'emulator' 'system-images;android-35;google_apis;x86_64'; then exit 0; fi
+            echo "sdkmanager failed (attempt $attempt)"
+            rm -rf "$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+            sleep $((attempt * 20))
+          done
+          exit 1
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Same AVD settings as the test step below; without -no-snapshot the emulator saves its state when the runner ends it.
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: medium_phone
+          ram-size: 4096M
+          disk-size: 6000M
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: .github/ci/emulator-settle.sh
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: emulator-snapshot-api35-google_apis-x86_64-medium_phone-v1-${{ hashFiles('.github/ci/emulator-settle.sh') }}
+
   # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): a variant
   # alone runs 35 to 50 minutes on one emulator, almost all of it test time, so the shards bring the wall clock down to about a third.
   # Every test still runs in every variant, in exactly one shard (the split hashes the test's name).
   # Keep the shard list in step with numShards in the step "Select this shard".
   device-shard:
-    needs: changes
+    needs: [changes, emulator-snapshot]
     if: needs.changes.outputs.app == 'true'
     # Only GitHub-hosted runners (see android.yml). Their Linux runners have KVM, so the emulator runs accelerated.
     runs-on: ubuntu-latest
@@ -140,6 +210,13 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: emulator-snapshot-api35-google_apis-x86_64-medium_phone-v1-${{ hashFiles('.github/ci/emulator-settle.sh') }}
+          fail-on-cache-miss: true
       # Build before the emulator starts, so the two do not compete for the runner's memory.
       - run: ./gradlew --console=plain assembleDebug assembleDebugAndroidTest
       # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi.
@@ -156,15 +233,17 @@ jobs:
           profile: medium_phone
           ram-size: 4096M
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none
+          # Starts from the snapshot of the job "emulator snapshot" and leaves it as it was.
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save -camera-back none
           disable-animations: true
           # The emulator runner runs each script line in a shell of its own, so the live log is followed on the same line:
           # verify.sh writes the Gradle run only to its log, and a run cut off by the job's time limit would show nothing.
           # --pid ends tail with that line's shell; otherwise it holds the step's output open and the step never ends.
-          # A freshly booted emulator under load can raise "System UI isn't responding" (or Digital Wellbeing); its dialog takes
-          # the window focus and every later Espresso step fails with RootViewWithoutFocusException. Without error dialogs
-          # the system ends the process that does not respond instead: someone else's is restarted, an unresponsive app
-          # under test still fails its test. Each ANR and focus change is listed after the run, so such a cascade shows its cause.
+          # An ANR dialog of another app would take the window focus and fail every later Espresso step with
+          # RootViewWithoutFocusException. Without error dialogs (also set in the snapshot) the system ends the process that
+          # does not respond instead; an unresponsive app under test still fails its test. Each ANR and focus change is listed
+          # after the run, so a focus cascade shows its cause.
           script: |
             adb shell settings put global hide_error_dialogs 1
             (tail -n +1 -F --pid=$$ .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; (adb logcat -b events -v time 'am_anr:*' 'input_focus:*' '*:S' >/tmp/focus.log 2>&1 &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }} ; rc=$? ; echo '--- ANRs and window focus on the emulator during the run:' ; cat /tmp/focus.log ; exit $rc

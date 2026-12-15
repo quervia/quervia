@@ -65,6 +65,14 @@ internal data class Navigation(
      * coarse to guide by, at the destination and in a bus or train, where there is no walk or ride to follow turn by turn.
      */
     val heading: Double? get() = progress?.takeIf { roughFix == null && !it.arrived && it.offRouteMeters <= Navigator.OFF_ROUTE }?.bearing
+
+    /** The live arrival of each ride of the followed connection, by trip. */
+    val liveArrivals: Map<String, Instant>
+        get() {
+            val legs = connection?.legs.orEmpty()
+            val times = transit?.times.orEmpty()
+            return legs.indices.mapNotNull { i -> legs[i].trip?.let { trip -> times.getOrNull(i)?.let { trip to it.arrival } } }.toMap()
+        }
 }
 
 /**

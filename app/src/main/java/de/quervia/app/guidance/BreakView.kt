@@ -31,7 +31,7 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
         offerView(
             followed,
             base,
-            OfferRider(now, walkLeft(navigation, followed, replaced.trips), riding),
+            OfferRider(now, walkLeft(navigation, followed, replaced.trips), riding, navigation.liveArrivals),
             search.options.map { choice(it, replaced.arrival) },
             keepOld = false
         )
@@ -40,7 +40,7 @@ internal fun offerOf(navigation: Navigation, now: Instant): OfferView? {
             val arrival = navigation.transit?.arrival
             val broken = navigation.transit?.problem?.let { followed.legs.getOrNull(it.leg) }
             val base = OfferBase(followed.rides.mapNotNull { it.trip }.toSet(), arrival, broken?.departure)
-            val rider = OfferRider(now, walkLeft(navigation, option, base.trips), riding)
+            val rider = OfferRider(now, walkLeft(navigation, option, base.trips), riding, navigation.liveArrivals)
             offerView(option, base, rider, search.options.drop(1).map { choice(it, arrival) }, keepOld = true)
         }
     }

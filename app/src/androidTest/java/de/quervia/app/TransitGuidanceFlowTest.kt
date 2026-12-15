@@ -2722,16 +2722,21 @@ internal fun marksOnControls(map: MapLibreMap, activity: android.app.Activity, c
     val halos = map.style!!.getSourceAs<GeoJsonSource>("rider")!!.querySourceFeatures(null)
         .mapNotNull { (it.geometry() as? Point)?.let(::screen) }.map { Rect(it, HALO_DP * density) }
     val taken = (halos + controls.map { it.translate(-origin) }).map { it.inflate(8 * density) }
-    val sizes = pillSizes(activity)
-    val pills = map.queryRenderedFeatures(RectF(0f, 0f, map.width, map.height), ROUTE_PILLS, BOARDING_PILL).map { feature ->
-        val at = screen(feature.geometry() as Point)
+    val pills = pillBoxesOn(map, activity)
+    return routeNamesOn(map, activity).filter { name -> taken.any { it.overlaps(name.box) } }.map { "Name ${it.text} auf ${it.box}" } +
+        pills.filter { (_, box) -> taken.any { it.overlaps(box) } }.map { "Pille ${it.first} auf ${it.second}" } +
+        pills.filter { (_, box) -> halos.any { it.distanceTo(box) < 16 * density } }.map { "Pille ${it.first} neben dem Halo ${it.second}" }
+}
+
+/** Each pill drawn on the route, by its label, with the box it takes on the screen. Call on the main thread. */
+internal fun pillBoxesOn(map: MapLibreMap, context: Context): List<Pair<String, Rect>> {
+    val sizes = pillSizes(context)
+    return map.queryRenderedFeatures(RectF(0f, 0f, map.width, map.height), ROUTE_PILLS, BOARDING_PILL).map { feature ->
+        val at = (feature.geometry() as Point).let { p -> map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())) }
         val label = feature.getStringProperty("label")
         val size = sizes(RoutePill(label, LineColors(0, 0), LineState.valueOf(feature.getStringProperty("state")), MapPoint(0.0, 0.0)))
         label to Rect(at.x - size.width / 2, at.y - size.height / 2, at.x + size.width / 2, at.y + size.height / 2)
     }
-    return routeNamesOn(map, activity).filter { name -> taken.any { it.overlaps(name.box) } }.map { "Name ${it.text} auf ${it.box}" } +
-        pills.filter { (_, box) -> taken.any { it.overlaps(box) } }.map { "Pille ${it.first} auf ${it.second}" } +
-        pills.filter { (_, box) -> halos.any { it.distanceTo(box) < 16 * density } }.map { "Pille ${it.first} neben dem Halo ${it.second}" }
 }
 
 /**

@@ -49,10 +49,3 @@ internal class KeepOff(
     val halos: List<Rect> = emptyList(),
     val controls: List<Rect> = emptyList()
 )
-
-/** The least distance between two boxes; none where they overlap. */
-internal fun Rect.distanceTo(other: Rect): Float {
-    val dx = maxOf(left - other.right, 0f, other.left - right)
-    val dy = maxOf(top - other.bottom, 0f, other.top - bottom)
-    return Offset(dx, dy).getDistance()
-}

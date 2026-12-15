@@ -324,7 +324,6 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
     fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
         fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
         val placed = route.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
-        val spread = room?.around?.spread?.let { spreadNames(route.labels, placed.map { it.at }, it) }
         val sides = if (room == null) {
             route.labels.map { sideOrder(leansWest = false) }
         } else {
@@ -338,8 +337,10 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
             val marks = (placed.map { it.at } + ends.filter(seen::contains).map(::screen) + listOfNotNull(vehicle)).map { Rect(it, ring) }
             val course = RouteCourse(walks.segments(), rides.segments(), vehicle, marks)
             val byLabel = route.labels.zip(placed).toMap()
-            endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
-                .mapIndexed { i, fitting -> if (spread == null || i in spread) fitting else emptyList() }
+            val fitting = endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
+            // Above the list only the names that keep apart, of those that fit.
+            val spread = room.around.spread?.let { spreadNames(route.labels, placed.map { it.at }, it) { i -> fitting[i].isNotEmpty() } }
+            fitting.mapIndexed { i, sides -> if (spread == null || i in spread) sides else emptyList() }
         }
         boxes = room?.let { shownBoxes(route, placed, sides) }.orEmpty()
         shown?.boxes = room?.let { boxes }

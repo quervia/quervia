@@ -82,7 +82,7 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
  */
 private fun TransitConnection.lookAhead(i: Int, gone: Int?, replacement: Replacement?): RouteLook {
     val leg = legs[i]
-    val nextRide = (i until legs.size).firstOrNull { !legs[it].onStreet } ?: legs.size
+    val nextRide by lazy { (i until legs.size).firstOrNull { !legs[it].onStreet } ?: legs.size }
     return when {
         replacement?.offers(leg) == true -> RouteLook.OFFERED
         leg.walking && replacement == null && gone != null && nextRide >= gone -> RouteLook.WALKED

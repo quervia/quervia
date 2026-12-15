@@ -1123,7 +1123,6 @@ class TransitFlowTest {
                 }
             }
 
-    /** Two minutes left besides the walk at Köln Hbf: the row says "knapp" after when to set off, and TalkBack reads it with the row. */
     /**
      * Above the list the map shows the whole trip, so the stops right at the start crowd it: a tram boarded a few metres from the
      * start, left 60 m on, and a train boarded beside it. Only names whose stops lie 24 dp from the start and from each other
@@ -1179,7 +1178,7 @@ class TransitFlowTest {
         val start = map.projection.toScreenLocation(LatLng(bonn.point.latitude, bonn.point.longitude)).let { Offset(it.x, it.y) }
         fun source(id: String) = map.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(id)!!.querySourceFeatures(null)
         val names = source(de.quervia.app.map.ROUTE_LABELS)
-            .map { it.getStringProperty(de.quervia.app.map.LABEL_NAME) to screen(it.geometry() as org.maplibre.geojson.Point) }
+            .map { stopLabelOf(it).text to screen(it.geometry() as org.maplibre.geojson.Point) }
             .distinctBy { it.first }
         // A dot where it stands; a capsule by its end farther from the start.
         val marks = listOf("ride-stops", "transfers").flatMap(::source).mapNotNull { feature ->
@@ -1200,6 +1199,7 @@ class TransitFlowTest {
         return unnamed + nearStart + nearEachOther + atStart
     }
 
+    /** Two minutes left besides the walk at Köln Hbf: the row says "knapp" after when to set off, and TalkBack reads it with the row. */
     @Test fun aTightTransferIsMarkedInItsRow() {
         val tight = viaHbf.copy(
             arrival = at(9, 3),

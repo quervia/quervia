@@ -399,9 +399,9 @@ internal data class PlannerState(
             }
             // The stops the vehicle has passed are grey like the track behind it.
             (guided ?: shownConnection?.mapStops()).orEmpty() +
-                riding?.let { stage ->
-                    stage.ride.stops.mapIndexed { n, stop ->
-                        MapStop(stop.point, stage.ride.lineColors(), ridden = n < stage.nextStop, passed = true)
+                riding?.let { aboard ->
+                    aboard.ride.stops.mapIndexed { n, stop ->
+                        MapStop(stop.point, aboard.ride.lineColors(), ridden = n < aboard.nextStop, passed = true)
                     }
                 }.orEmpty()
         }

@@ -37,7 +37,8 @@ internal enum class NameRank { NEXT, OFFER, DESTINATION, TRANSFER, PASSED }
 internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, replacement: Replacement?): List<StopLabel> {
     val labels = mutableListOf<StopLabel>()
     val nextBoard = nextBoarding(stage, gone)
-    val riding = (stage as? TransitStage.Ride)?.leg
+    val ride = stage as? TransitStage.Ride
+    val riding = ride?.leg
     val current = stage?.let(::legOf) ?: -1
     val offered = replacement?.let { r -> legs.indexOfFirst { r.offers(it) && it.points.size >= 2 } }?.takeIf { it >= 0 }
     val last = legs.indexOfLast { !it.onStreet && it.points.size >= 2 }
@@ -52,7 +53,7 @@ internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, repl
                 rank = ranked(i == nextBoard, if (i == offered) NameRank.OFFER else NameRank.TRANSFER)
             )
         }
-        if (i == riding) labels += (stage as TransitStage.Ride).stopsAhead()
+        if (ride != null && i == riding) labels += ride.stopsAhead()
         leg.to?.let { to ->
             labels += StopLabel(
                 leg.points.last(),

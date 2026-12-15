@@ -178,24 +178,23 @@ internal fun TransitConnection.transferAfter(ride: TransitLeg): Transfer? {
  */
 internal fun TransitConnection.mapStops(gone: Int? = null, current: Int = -1, aboard: Boolean = false): List<MapStop> {
     val drawn = legs.indices.filter { !legs[it].onStreet && legs[it].points.isNotEmpty() }
-    fun grey(index: Int) = legs[index].cancelled || (gone != null && index >= gone)
-    fun boardedBehind(index: Int) = grey(index) || index < current || (aboard && index == current)
+    fun left(index: Int) = legs[index].cancelled || (gone != null && index >= gone) || index < current
+    fun boardedBehind(index: Int) = left(index) || (aboard && index == current)
     val stops = mutableListOf<MapStop>()
     drawn.forEachIndexed { i, index ->
         val ride = legs[index]
         val line = ride.lineColors()
-        val left = grey(index) || index < current
         if (i == 0) stops += MapStop(ride.points.first(), line, ridden = boardedBehind(index))
         val nextIndex = drawn.getOrNull(i + 1)
         val next = nextIndex?.let { legs[it] }
         stops += if (next == null) {
-            MapStop(ride.points.last(), line, ridden = left)
+            MapStop(ride.points.last(), line, ridden = left(index))
         } else {
             MapStop(
                 ride.points.last(),
                 line,
                 transfer = MapStop(next.points.first(), next.lineColors(), ridden = boardedBehind(nextIndex)),
-                ridden = left
+                ridden = left(index)
             )
         }
     }

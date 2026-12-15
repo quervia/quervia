@@ -79,29 +79,45 @@ internal fun breakJoined(text: AnnotatedString, fits: (AnnotatedString) -> Boole
     val parts = splitAt(text, JOINT).filter { it.second.text.isNotBlank() }
     if (parts.size < 2 || fits(text)) return text
     // Each piece with the glue that joins it to the one before, as the text had it (styles included): the joint between parts,
-    // a space between the words of a long part.
-    val pieces = parts.flatMapIndexed { index, (joint, part) ->
-        val words = splitAt(part, SPACE)
-        val glue = if (index == 0) AnnotatedString("") else joint
-        if (words.size <= WHOLE_WORDS && fits(part)) listOf(glue to part) else listOf(glue to words.first().second) + words.drop(1)
-    }
-    val lines = mutableListOf<AnnotatedString>()
-    var line: AnnotatedString? = null
-    for ((glue, piece) in pieces) {
-        val current = line
-        line = if (current == null) {
-            piece
-        } else {
-            (current + glue + piece).takeIf(fits) ?: piece.also { lines += current }
+    // a space between the words of a long part. A short part is split into its words only where it does not fit a line of its own.
+    val pieces = ArrayDeque(
+        parts.flatMapIndexed { index, (joint, part) ->
+            val words = splitAt(part, SPACE)
+            val glue = if (index == 0) AnnotatedString("") else joint
+            if (words.size <= WHOLE_WORDS) listOf(glue to part) else listOf(glue to words.first().second) + words.drop(1)
         }
-    }
-    line?.let { lines += it }
+    )
+    val lines = setGreedily(pieces, fits)
     return buildAnnotatedString {
         lines.forEachIndexed { index, shown ->
             if (index > 0) append('\n')
             append(shown)
         }
     }
+}
+
+/** The [pieces] set greedily into the lines [fits] accepts; a short part that fits no line of its own is set word by word. */
+private fun setGreedily(
+    pieces: ArrayDeque<Pair<AnnotatedString, AnnotatedString>>,
+    fits: (AnnotatedString) -> Boolean
+): List<AnnotatedString> {
+    val lines = mutableListOf<AnnotatedString>()
+    var line: AnnotatedString? = null
+    while (pieces.isNotEmpty()) {
+        val (glue, piece) = pieces.removeFirst()
+        val joined = line?.let { (it + glue + piece).takeIf(fits) }
+        val words = if (joined == null) splitAt(piece, SPACE) else emptyList()
+        when {
+            joined != null -> line = joined
+            words.size > 1 && !fits(piece) -> pieces.addAll(0, listOf(glue to words.first().second) + words.drop(1))
+            else -> {
+                line?.let { lines += it }
+                line = piece
+            }
+        }
+    }
+    line?.let { lines += it }
+    return lines
 }
 
 /** [text] cut at each match of [at]: every piece with the match before it (empty for the first). */

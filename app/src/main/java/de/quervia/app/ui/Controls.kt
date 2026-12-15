@@ -102,7 +102,7 @@ internal fun FittingText(
     styles: List<TextStyle>,
     modifier: Modifier = Modifier,
     oneLine: Boolean = false,
-    onTextLayout: (TextLayoutResult) -> Unit = {}
+    onTextLayout: ((TextLayoutResult) -> Unit)? = null
 ) {
     val measurer = rememberTextMeasurer()
     BoxWithConstraints {

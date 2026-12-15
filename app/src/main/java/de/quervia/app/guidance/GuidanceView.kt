@@ -181,7 +181,7 @@ private fun stageTop(navigation: Navigation, at: Instant): GuidanceTop.Stage? {
             (transit.stage as? TransitStage.Walk)?.cycling == true -> StageSymbol.BICYCLE
             else -> StageSymbol.WALK
         }
-        GuidanceTop.Stage(head.large, head.line, head.ride, symbol, head.spoken, head.riding)
+        GuidanceTop.Stage(head.large, head.line, head.ride, symbol, head.spoken, riding = transit.stage is TransitStage.Ride)
     }
 }
 

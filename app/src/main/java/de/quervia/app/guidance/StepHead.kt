@@ -6,12 +6,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.Measured
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
@@ -26,29 +24,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import de.quervia.app.transit.TransitConnection
-import de.quervia.app.transit.asColor
-import de.quervia.app.transit.lineColors
-import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
-import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
 import kotlin.math.roundToInt
-
-/**
- * The head's colours: riding in a vehicle its line's (darkened at night), with a fine edge below a very light one; else, waiting for
- * the ride too, the ink banner of [palette].
- */
-internal class HeadTint(val background: Color, val content: Color, val edged: Boolean)
-
-internal fun headTint(head: GuidanceTop, palette: Palette): HeadTint {
-    val line = (head as? GuidanceTop.Stage)?.takeIf { it.riding }?.ride?.lineColors()?.asHead(palette.dark)
-    return HeadTint(
-        background = line?.background?.asColor() ?: palette.banner,
-        content = line?.content?.asColor() ?: Color.White,
-        edged = line?.edged(palette.dark) == true
-    )
-}
 
 /**
  * The step at the top lies under the status bar, so its symbols take the colour of the head's text. Across, the status bar runs
@@ -144,16 +123,14 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) 
         headGlyph(head)?.let { Icon(it, contentDescription = null, modifier = Modifier.size(40.dp).alignBy(FirstLine.Beside)) }
         when (head) {
             is GuidanceTop.Stage -> {
-                if (alone) head.ride?.let { Box(Modifier.alignBy(FirstLine.Beside)) { HeadPill(it, head.riding) } }
-                Box(Modifier.alignBy(words.centre)) {
-                    FittingText(
-                        head.large,
-                        large,
-                        Modifier.testTag("maneuverDistance")
-                            .then(head.spoken?.let { spoken -> Modifier.semantics { contentDescription = spoken } } ?: Modifier),
-                        onTextLayout = words::laidOut
-                    )
-                }
+                if (alone) head.ride?.let { HeadPill(it, head.riding, Modifier.alignBy(FirstLine.Beside)) }
+                FirstLineText(
+                    head.large,
+                    large,
+                    words,
+                    Modifier.testTag("maneuverDistance")
+                        .then(head.spoken?.let { spoken -> Modifier.semantics { contentDescription = spoken } } ?: Modifier)
+                )
             }
             GuidanceTop.Waiting -> Text(
                 "Warte auf Standort …",
@@ -169,31 +146,9 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) 
                 onTextLayout = words::laidOut,
                 modifier = Modifier.alignBy(words.centre).testTag("maneuverText")
             )
-            is GuidanceTop.Step -> Box(Modifier.alignBy(words.centre)) {
-                FittingText(head.distance, large, Modifier.testTag("maneuverDistance"), onTextLayout = words::laidOut)
-            }
+            is GuidanceTop.Step -> FirstLineText(head.distance, large, words, Modifier.testTag("maneuverDistance"))
             is GuidanceTop.Break -> BreakMain(head, large, words, alone)
         }
-    }
-}
-
-/**
- * The vertical centre of a text's first line, which a sign or a pill beside the text shares: where the words wrap, the further
- * lines run on below the first, not around the sign.
- */
-internal class FirstLine {
-    private var y = 0
-
-    fun laidOut(text: TextLayoutResult) {
-        y = if (text.lineCount > 0) ((text.getLineTop(0) + text.getLineBottom(0)) / 2).roundToInt() else 0
-    }
-
-    /** For the words: the centre of their first line, from their own layout. */
-    val centre: (Measured) -> Int = { y }
-
-    companion object {
-        /** A sign or a pill beside the words: its own centre. */
-        val Beside: (Measured) -> Int = { it.measuredHeight / 2 }
     }
 }
 
@@ -213,7 +168,7 @@ private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstL
         is GuidanceTop.Stage -> if (head.line.isNotEmpty()) {
             val words = remember { FirstLine() }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                head.ride?.let { Box(Modifier.alignBy(FirstLine.Beside)) { HeadPill(it, head.riding) } }
+                head.ride?.let { HeadPill(it, head.riding, Modifier.alignBy(FirstLine.Beside)) }
                 JoinedText(
                     head.line,
                     style = Quervia.type.time,

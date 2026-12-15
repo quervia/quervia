@@ -59,16 +59,10 @@ import kotlinx.coroutines.launch
 
 /**
  * What the head of the guidance says during a connection: [large] is the one thing that counts now, [line] stands below it.
- * With a [ride] its pill stands before [line]; the head takes that ride's line colour only [riding] in it, else it is the ink banner.
+ * With a [ride] its pill stands before [line]; riding in it the head takes its line colour, else it is the ink banner.
  * [spoken] is what TalkBack says for [large] where the short words on screen need [line] to make a sentence.
  */
-internal data class GuidanceHead(
-    val large: String,
-    val line: String,
-    val ride: TransitLeg? = null,
-    val spoken: String? = null,
-    val riding: Boolean = false
-)
+internal data class GuidanceHead(val large: String, val line: String, val ride: TransitLeg? = null, val spoken: String? = null)
 
 /**
  * The head for the stage of a connection; null while walking turn by turn, where the head shows the next turn as on a bicycle.
@@ -111,16 +105,10 @@ private fun TransitStage.Ride.head(last: Boolean): GuidanceHead {
     val name = ride.to?.name ?: "Ausstieg"
     val exit = "$name$SEP${clock(arrival)}" + if (last) "${SEP}dein Ziel" else ""
     return when {
-        exitSoon -> GuidanceHead("Jetzt aussteigen", exit, ride, riding = true)
+        exitSoon -> GuidanceHead("Jetzt aussteigen", exit, ride)
         // Large stands what to do, in one line as in every other moment; below it where and when.
-        getOffNext -> GuidanceHead(
-            "Gleich aussteigen",
-            "Nächster Halt: $exit",
-            ride,
-            spoken = "Nächster Halt $name, dort aussteigen",
-            riding = true
-        )
-        else -> GuidanceHead("Noch $stopsLeft Halte", if (last) exit else "Aussteigen: $exit", ride, riding = true)
+        getOffNext -> GuidanceHead("Gleich aussteigen", "Nächster Halt: $exit", ride, spoken = "Nächster Halt $name, dort aussteigen")
+        else -> GuidanceHead("Noch $stopsLeft Halte", if (last) exit else "Aussteigen: $exit", ride)
     }
 }
 
@@ -401,8 +389,8 @@ internal const val REPLAN = "Andere Verbindungen"
 
 /** The pill in the head of its own line colour, read out as the vehicle and its line. */
 @Composable
-internal fun HeadPill(ride: TransitLeg, riding: Boolean) =
-    RidePill(ride, ride.ownState(), ground = if (riding) PillGround.LINE else PillGround.BANNER)
+internal fun HeadPill(ride: TransitLeg, riding: Boolean, modifier: Modifier = Modifier) =
+    RidePill(ride, ride.ownState(), modifier, ground = if (riding) PillGround.LINE else PillGround.BANNER)
 
 /** A ride's pill in the guidance, read out as the vehicle and its line, and its state where the pill shows one. */
 @Composable

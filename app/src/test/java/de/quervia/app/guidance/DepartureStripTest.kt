@@ -155,7 +155,7 @@ class DepartureStripTest {
     @Test fun theLastRideNamesTheEndOfTheTrip() {
         val last = TransitProgress(TransitStage.Ride(3, tram18, 2, at(17, 41)), null, at(17, 49))
         assertEquals(
-            GuidanceHead("Noch 2 Halte", "Slabystr.${SEP}17:41${SEP}dein Ziel", tram18, riding = true),
+            GuidanceHead("Noch 2 Halte", "Slabystr.${SEP}17:41${SEP}dein Ziel", tram18),
             last.head(null, at(17, 35), "Ziel", connection)
         )
         val first = TransitProgress(TransitStage.Ride(1, tram12, 4, at(17, 22)), null, at(17, 49))

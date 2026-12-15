@@ -384,7 +384,7 @@ The steps are named as in `Theme.kt` (`Quervia.type`). A step brings face and si
 
 **The Sign Rule.** Barlow Semi Condensed appears only in a line's pill or the bike pill. No body text, no heading, no button.
 
-**The Grow-Along Rule.** Sizes are sp in the app and rem on the web. Fixed columns for times and punctuality are measured in the actual font, not set in sp or dp, because Android does not scale large text linearly. Every screen is built for font scales 1.0, 1.3 and 2.0: text wraps or scrolls, and where room runs out a part gives way whole in a set order (see Layout); nothing is clipped. Short words in bars grow only up to 1.3, as the system's own bars do: the words under „Beenden“, „Ton“ and „Schritte“, the fields of the mode switch across, the names of route stops on the map and the attribution. They never give way to a bare sign. Where the attribution does not fit the map in one line, or would cover a tenth of it, an „i“ opens it instead.
+**The Grow-Along Rule.** Sizes are sp in the app and rem on the web. Fixed columns for times and punctuality are measured in the actual font, not set in sp or dp, because Android does not scale large text linearly. Every screen is built for font scales 1.0, 1.3 and 2.0: text wraps or scrolls, and where room runs out a part gives way whole in a set order (see Layout); nothing is clipped. Across at 2.0 the promises of what stands at once (the List Promise, the Fixed-Foot Rule, the Give-Way Order) are relaxed: a part may scroll away and be reached by scrolling, as long as nothing is clipped, nothing lies under a bar and every control can be reached. Short words in bars grow only up to 1.3, as the system's own bars do: the words under „Beenden“, „Ton“ and „Schritte“, the fields of the mode switch across, the names of route stops on the map and the attribution. They never give way to a bare sign. Where the attribution does not fit the map in one line, or would cover a tenth of it, an „i“ opens it instead.
 
 **The No-Dot-At-The-Edge Rule.** The parts of a row of facts are joined by „ · “ („Köln Neumarkt · Gleis 2 · 10:27“) and shown through `JoinedText`. No line begins or ends with the dot: where the line wraps, the dot is dropped. A part of up to three words („dein Ziel“, „2 Min. Fußweg“) never breaks inside; a number never parts from its unit („Gleis 2“, „in 6 Min.“, „5 Min. später“, „2,3 km“).
 
@@ -542,7 +542,7 @@ A stop tapped on the map or chosen in the search opens as a place with its pin: 
 - **Do** plan exactly one filled ink button per screen, fixed at the bottom edge or at the thumb.
 - **Do** use colours only through the palette and check every surface in light and dark.
 - **Do** separate surfaces with tone and hairline: `line` between rows, `edge` around a surface on the map, `control` around everything you tap.
-- **Do** build every screen for font scales 1.0, 1.3 and 2.0, upright and across, and decide which part gives way first when room runs out.
+- **Do** build every screen for font scales 1.0, 1.3 and 2.0, upright and across, and decide which part gives way first when room runs out. Across at 2.0 it is enough that everything can be reached by scrolling.
 - **Do** keep the column across in the order of the upright screen, with the guidance footer (arrival, „Beenden“, „Ton“, „Schritte“, and the band above them while it has room) in every state.
 - **Do** show a row, a block, a route stop's name and a pill whole or not at all, and end a cut list in the 16 dp fade.
 - **Do** join facts with „ · “ through `JoinedText`, and keep a number with its unit.

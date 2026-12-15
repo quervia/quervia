@@ -12,7 +12,7 @@
 #
 # Every check ends as PASS, FAIL, SKIP (with reason) or WARN. Exit code 1 if any check failed.
 # A skipped check is never a pass: name it in the report as not verified. --fast never replaces the
-# full run before a commit. One run per checkout: a second one waits for the first (exit 75 if it gives up).
+# full run before a PR. One run per checkout: a second one waits for the first (exit 75 if it gives up).
 # Written for macOS bash 3.2 and Linux.
 
 set -uo pipefail
@@ -288,7 +288,7 @@ python_types() {
 KOTLIN_STYLE=":app:ktlintCheck :app:detekt"   # fix the layout with ./gradlew :app:ktlintFormat
 
 # --- Fast stage (--fast, .claude/verify-fast.sh): only what the changed files need ------------
-# The inner loop while iterating. It never replaces the full run before a commit.
+# The inner loop while iterating. It never replaces the full run before a PR.
 fast_stage() {
   local files py mods m tests t kt cls classes gradle_args web
   files=$(changed_files)
@@ -367,7 +367,7 @@ fast_stage() {
       run schnell-web bash -c "cd web && npm run --silent lint && npx tsc --noEmit && npx tsc --noEmit -p tsconfig.tests.json && npm run --silent test"
     fi
   fi
-  [ -z "$py$kt$web" ] && record PASS schnell "nur Dateien ohne schnelle Prüfung geändert (Doku, Skripte); vor dem Commit verify.sh"
+  [ -z "$py$kt$web" ] && record PASS schnell "nur Dateien ohne schnelle Prüfung geändert (Doku, Skripte); vor dem PR verify.sh"
   return 0
 }
 

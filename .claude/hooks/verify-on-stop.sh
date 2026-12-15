@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
 # Stop hook: runs the fast stage of .claude/verify.sh on the parts the branch changed.
 #
-# VERIFY_MODE=observe (default, set in .claude/settings.json): runs in the background and only
-#   appends to .claude/verify.log, so a turn never waits for Gradle. The log shows how often
-#   enforce would have blocked.
-# VERIFY_MODE=enforce: runs in the foreground; a failure blocks the stop and hands the summary
-#   back to the agent (fix it, at most 3 attempts, then stop and report).
+# It never blocks a turn: a stop is often a question to the maintainer or a deliberate intermediate state, so it
+# runs in the background and only appends to .claude/verify.log (the log shows how often a check would have failed).
+# Finished work is gated by verify-before-pr.sh when VERIFY_MODE=enforce.
 #
 # The same diff state is verified once: the fingerprint of the diff against main is remembered.
 # verify.sh allows one run per checkout (#307). The hook never waits for a run already going (started by hand or by
@@ -51,17 +49,6 @@ verify_and_log() {
   return $status
 }
 
-if [ "$mode" = enforce ]; then
-  output=$(verify_and_log); status=$?
-  [ $status = 75 ] && exit 0   # a run is already going; this one never blocks on someone else's run
-  if [ $status != 0 ]; then
-    echo "verify.sh ist fehlgeschlagen. Beheben (höchstens 3 Versuche, dann stoppen und berichten):" >&2
-    echo "$output" | tail -n 60 >&2
-    exit 2
-  fi
-  exit 0
-fi
-
-# observe: detach, never block the turn; verify.sh's own lock keeps it to one run per checkout
+# Detach, never block the turn; verify.sh's own lock keeps it to one run per checkout
 ( verify_and_log >/dev/null 2>&1 & ) >/dev/null 2>&1
 exit 0

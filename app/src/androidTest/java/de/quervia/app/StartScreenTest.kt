@@ -318,7 +318,7 @@ class StartScreenTest {
                     .map { image.getPixel(image.width - 1, it) }.filterNot { sameColour(it, surface) }
                 assertTrue("Reihe endet ohne Verlauf: ${edge.map { Integer.toHexString(it) }}", edge.isEmpty())
                 val density = compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
-                val fade = compose.fadeWidth(image, row, surface)
+                val fade = fadeWidth(image, row, surface, density)
                 assertEquals("Verlauf am Ende der Reihe in dp", 24f, fade / density, 2f)
             } finally {
                 scenario.closeUpright()
@@ -857,8 +857,7 @@ private fun ComposeTestRule.assertWholePillsThenMore(all: List<StopLine>) {
  * How wide the fade at the right edge of the [row] is: along the frame of the field cut there, the first pixel from the left of
  * the last 40 dp that is no longer the frame's own colour starts it.
  */
-private fun ComposeTestRule.fadeWidth(image: Bitmap, row: Rect, surface: Int): Float {
-    val density = onRoot().fetchSemanticsNode().layoutInfo.density.density
+private fun fadeWidth(image: Bitmap, row: Rect, surface: Int, density: Float): Float {
     val clear = image.width - (40 * density).toInt()
     // The frame's top edge, left of the fade: its first pixel down from the row's top, then the darkest of its stroke.
     val top = (row.top.toInt() until row.bottom.toInt()).firstOrNull { !sameColour(image.getPixel(clear, it), surface) }

@@ -4,16 +4,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -22,7 +20,6 @@ import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PILL_MIN_WIDTH
 import de.quervia.app.transit.PILL_PADDING
 import de.quervia.app.transit.StopLine
-import de.quervia.app.transit.pillSpoken
 import de.quervia.app.ui.Quervia
 
 /**
@@ -58,17 +55,20 @@ internal fun StopLines(board: StopBoard, wrap: Boolean = true) {
 private fun LinesInOneRow(lines: List<StopLine>, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     val pillStyle = Quervia.type.lineNumber
-    val moreStyle = Quervia.type.note.copy(fontWeight = FontWeight.SemiBold)
+    val moreStyle = MORE_STYLE
+    val density = LocalDensity.current
+    val pillWidths = remember(lines, pillStyle, density) { lines.map { pillWidth(it.label, measurer, pillStyle, density) } }
+    // "+n" for every n that can stand there is at most as wide as for all the lines.
+    val moreWidth = remember(lines.size, moreStyle, density) {
+        measurer.measure("+${lines.size}", moreStyle, maxLines = 1, density = density).size.width
+    }
     SubcomposeLayout(modifier) { constraints ->
         val free = constraints.copy(minWidth = 0, minHeight = 0)
         val gap = LINE_GAP.roundToPx()
-        val widths = lines.map { pillWidth(it.label, measurer, pillStyle, this) }
-        val shown = shownWholeLines(widths, gap, constraints.maxWidth) { rest ->
-            measurer.measure("+$rest", moreStyle, maxLines = 1, density = this).size.width
-        }
+        val shown = shownWholeLines(pillWidths, gap, constraints.maxWidth, moreWidth)
         val placed = subcompose(Unit) {
             lines.take(shown).forEach { NeutralPill(it, LineState.NEUTRAL) }
-            if (shown < lines.size) MoreLines(lines.drop(shown), moreStyle)
+            if (shown < lines.size) MoreLines(lines.drop(shown), Modifier.testTag("stopLinesMore"))
         }.map { it.measure(free) }
         val height = placed.maxOf { it.height }
         layout(constraints.maxWidth, height) {
@@ -83,31 +83,25 @@ private fun LinesInOneRow(lines: List<StopLine>, modifier: Modifier) {
 
 /**
  * How many of the pills of these [widths] stand whole in [room] with [gap] between them; when not all, the label "+n" for the rest,
- * as wide as [moreWidth] says, has to fit after them too.
+ * [moreWidth] wide, has to fit after them too.
  */
-internal fun shownWholeLines(widths: List<Int>, gap: Int, room: Int, moreWidth: (Int) -> Int): Int {
-    fun span(count: Int) = widths.take(count).sum() + gap * maxOf(0, count - 1)
-    if (span(widths.size) <= room) return widths.size
-    return (widths.size - 1 downTo 1).firstOrNull { count -> span(count) + gap + moreWidth(widths.size - count) <= room } ?: 0
+internal fun shownWholeLines(widths: List<Int>, gap: Int, room: Int, moreWidth: Int): Int {
+    if (widths.sum() + gap * maxOf(0, widths.size - 1) <= room) return widths.size
+    var span = 0
+    var shown = 0
+    for (width in widths) {
+        val next = span + (if (shown > 0) gap else 0) + width
+        if (next + gap + moreWidth > room) break
+        span = next
+        shown++
+    }
+    return shown
 }
 
 /** How wide [Pill] draws [label], for laying out pills before they are composed. */
 private fun pillWidth(label: String, measurer: TextMeasurer, style: TextStyle, density: Density): Int = with(density) {
     val number = measurer.measure(label, style, maxLines = 1, softWrap = false, density = density).size.width
     maxOf(PILL_MIN_WIDTH.roundToPx(), number + 2 * PILL_PADDING.roundToPx())
-}
-
-@Composable
-private fun MoreLines(rest: List<StopLine>, style: TextStyle) {
-    Text(
-        "+${rest.size}",
-        style = style,
-        maxLines = 1,
-        color = Quervia.colors.muted,
-        modifier = Modifier.testTag("stopLinesMore").semantics {
-            contentDescription = "weitere: " + rest.joinToString(", ") { pillSpoken(it.label, LineState.NEUTRAL) }
-        }
-    )
 }
 
 private val LINE_GAP = 6.dp

@@ -45,14 +45,12 @@ class StopLinesTest {
     @Test fun `the row of lines across keeps whole pills and makes room for the plus label of the rest`() {
         val pills = List(10) { 40 }
         // All ten fit: 10 * 40 + 9 * 6 = 454, no label.
-        assertEquals(10, shownWholeLines(pills, 6, 454) { 30 })
+        assertEquals(10, shownWholeLines(pills, 6, 454, 30))
         // One short: seven pills (7 * 40 + 6 * 6 = 316), a gap and "+3" of 30 make 352.
-        assertEquals(7, shownWholeLines(pills, 6, 352) { 30 })
-        assertEquals(6, shownWholeLines(pills, 6, 351) { 30 })
-        // A wider label for more left out is measured for that count.
-        assertEquals(6, shownWholeLines(pills, 6, 352) { rest -> if (rest >= 4) 30 else 80 })
+        assertEquals(7, shownWholeLines(pills, 6, 352, 30))
+        assertEquals(6, shownWholeLines(pills, 6, 351, 30))
         // Not even one pill and the label: only the label.
-        assertEquals(0, shownWholeLines(pills, 6, 50) { 30 })
+        assertEquals(0, shownWholeLines(pills, 6, 50, 30))
     }
 
     @Test fun `only the pills shown and the label are in the row, and it does not scroll`() {

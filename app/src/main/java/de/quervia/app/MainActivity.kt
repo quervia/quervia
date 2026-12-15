@@ -144,9 +144,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receive(intent)
         val prefs = getSharedPreferences("configuration", MODE_PRIVATE)
         setContent {
-            // Across the keyboard would pan the whole window and push the column's fields under the status bar; resizing leaves them
-            // in place and lets them give way instead. Upright keeps the pan, which its layouts are built for. Set from the
-            // configuration the content is drawn for: a turn does not always start the activity anew.
+            // Across a pan would push the column's fields under the status bar; upright keeps it. Read from the configuration, as a
+            // turn does not always start the activity anew. Set after every composition: set only once, or only when the window's
+            // mode differed, the window still panned when a link opened the app.
             val across = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
             SideEffect { window.setSoftInputMode(if (across) SOFT_INPUT_ADJUST_RESIZE else SOFT_INPUT_ADJUST_UNSPECIFIED) }
             var endpoint by rememberSaveable { mutableStateOf(prefs.getString("endpoint", BuildConfig.DEFAULT_ENDPOINT)!!) }

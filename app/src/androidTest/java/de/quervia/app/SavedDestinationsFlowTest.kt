@@ -5,6 +5,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
@@ -13,9 +14,12 @@ import de.quervia.app.data.PlanningService
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.PointSelection
+import de.quervia.app.planner.fieldLabel
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -107,6 +111,50 @@ class SavedDestinationsFlowTest {
         val point = Endpoint(MapPoint(50.94, 6.96), null)
         PreferencesDestinationStore(context).save(SavedDestinations(favorites = listOf(station), recents = listOf(point, station)))
         assertEquals(SavedDestinations(listOf(station), listOf(point, station)), PreferencesDestinationStore(context).load())
+    }
+
+    /**
+     * Above the keyboard the field typed in stands whole between status bar and keyboard, and a whole row of the list can be
+     * scrolled into view; the fields that gave way for it come back with their labels once the keyboard closes.
+     */
+    @Test fun theFieldTypedInAndARowOfTheListStandAboveTheKeyboard() {
+        val scenario = launch()
+        try {
+            planBonnToZoo()
+            compose.headerEntry("toggleFavorite").performClick()
+            compose.onNodeWithTag("routeHeader").performClick()
+            compose.onNodeWithTag("startField").performClick()
+            compose.awaitKeyboard(scenario)
+            val statusBar = scenario.statusBarHeight()
+            val keyboard = scenario.keyboardTop().takeIf { it > 0 } ?: scenario.windowHeight()
+            for (field in listOf("startField", "destinationField")) {
+                val bounds = compose.onAllNodesWithTag(field).fetchSemanticsNodes().firstOrNull()?.boundsInRoot ?: continue
+                assertTrue(
+                    "$field $bounds not whole between status bar $statusBar and keyboard $keyboard",
+                    bounds.top >= statusBar - 1 && bounds.bottom <= keyboard + 1
+                )
+            }
+            compose.onNodeWithTag("startField").assertIsDisplayed()
+            compose.onNodeWithTag("favorite").performScrollTo().assertIsDisplayed()
+            val list = compose.onNodeWithTag("searchList").fetchSemanticsNode().boundsInRoot
+            val row = compose.onNodeWithTag("favorite").fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "row $row not whole in list $list above keyboard $keyboard",
+                row.top >= list.top - 1 && row.bottom <= minOf(list.bottom, keyboard.toFloat()) + 1
+            )
+
+            closeSoftKeyboard()
+            compose.waitUntil(5_000) { scenario.keyboardTop() == 0 }
+            for ((field, label) in listOf(
+                "startField" to fieldLabel(PointSelection.START, active = true, pill = false, empty = false),
+                "destinationField" to fieldLabel(PointSelection.DESTINATION, active = false, pill = false, empty = false)
+            )) {
+                compose.onNodeWithTag(field).assertIsDisplayed()
+                compose.onNode(hasText(label) and hasAnyAncestor(hasTestTag(field)), useUnmergedTree = true).assertIsDisplayed()
+            }
+        } finally {
+            scenario.close()
+        }
     }
 
     @Test fun deletedFavouritesAndRecentsStayDeletedAfterARestart() {

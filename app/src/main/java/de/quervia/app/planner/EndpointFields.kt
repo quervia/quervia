@@ -33,11 +33,12 @@ internal fun EndpointFields(
     column: Boolean = false
 ) {
     val colors = Quervia.colors
-    val heights = remember { FieldHeights() }
     val focused = if (searching) state.search?.target ?: state.selection else null
     val density = LocalDensity.current
     val statusBar = WindowInsets.statusBars.getTop(density)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
+        // Heights measured at another font size or width would decide the stage wrongly.
+        val heights = remember(density, constraints.maxWidth) { FieldHeights() }
         val stage = if (column && constraints.hasBoundedHeight) {
             heights.stage(constraints.maxHeight, statusBar, focused, density)
         } else {
@@ -60,7 +61,7 @@ internal fun EndpointFields(
                         Modifier
                     }
                     Column(Modifier.weight(1f).then(fieldsModifier)) {
-                        val shown = PointSelection.entries.filter { focused == null || it == focused || stage.keepsBoth() }
+                        val shown = PointSelection.entries.filter { stage.shows(it, focused) }
                         for (target in shown) {
                             // Keyed, so the field typed in stays the same node, with its focus, when the other one goes.
                             key(target) {
@@ -72,7 +73,7 @@ internal fun EndpointFields(
                                     state.selection == target,
                                     query = state.search?.takeIf { it.target == target }?.query,
                                     labelled = labelled,
-                                    onLabelHeight = { heights.label[target.ordinal] = it },
+                                    onLabelHeight = { heights.label(target, it) },
                                     modifier = Modifier.naturalHeight { heights.field(target, labelled, it) },
                                     onFocus = { open(target) },
                                     onType = { model.suggest(target, it) },
@@ -87,8 +88,6 @@ internal fun EndpointFields(
         }
     }
 }
-
-private fun FieldsStage.keepsBoth() = this == FieldsStage.LABELLED || this == FieldsStage.BARE
 
 @Composable
 private fun FieldsBack(searching: Boolean, editing: Boolean, back: () -> Unit) {
@@ -115,25 +114,22 @@ private fun FieldsBack(searching: Boolean, editing: Boolean, back: () -> Unit) {
     }
 }
 
-/** One whole row of the saved destinations or hits, and the least of the list that is still worth showing beside a field. */
-private val LIST_ROW = 56.dp
-private val LIST_MIN = 48.dp
-private val FIELD_MIN = 56.dp
-private val BARE_EXTRA_PADDING = 16.dp
-private val ROW_PADDING = 8.dp
-private val HAIRLINE = 1.dp
-
 /**
  * The fields' own heights as last measured, in px. A field is always measured at its natural height (see [naturalHeight]), so these
  * are what it needs, not what it was given; the bare height is reckoned from the labelled one until a bare field was measured.
+ * Kept as state, so a height that changes decides the stage anew; it is written only when it changes, so layout does not loop.
  */
 private class FieldHeights {
-    val labelled = IntArray(2)
-    val bare = IntArray(2)
-    val label = IntArray(2)
+    val labelled = mutableStateListOf(0, 0)
+    val bare = mutableStateListOf(0, 0)
+    val label = mutableStateListOf(0, 0)
 
-    fun field(target: PointSelection, labelled: Boolean, height: Int) {
-        (if (labelled) this.labelled else bare)[target.ordinal] = height
+    fun field(target: PointSelection, labelled: Boolean, height: Int) = (if (labelled) this.labelled else bare).update(target, height)
+
+    fun label(target: PointSelection, height: Int) = label.update(target, height)
+
+    private fun MutableList<Int>.update(target: PointSelection, height: Int) {
+        if (this[target.ordinal] != height) this[target.ordinal] = height
     }
 
     fun stage(room: Int, statusBar: Int, focused: PointSelection?, density: Density): FieldsStage = with(density) {

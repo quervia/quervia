@@ -173,7 +173,7 @@ internal fun RouteMap(
     val stopText = stopTextSize(LocalDensity.current.fontScale)
     val latestStopText by rememberUpdatedState(stopText)
     val shownNames = LocalShownNames.current
-    val routeNames = remember(shownNames, density) { RouteNames(shownNames, density) { it.boardingPillBox(context) } }
+    val routeNames = remember(shownNames, density) { RouteNames(shownNames, density) }
     fun fitLabels(style: Style, loaded: MapLibreMap) =
         routeNames.fit(style, loaded, latestState.mapRoute, latestNameCover.room(view.width, view.height), latestStopText * density)
     // Which transfers were drawn as capsules, and which of those as rings, at the zoom last drawn at, so a camera at rest redraws
@@ -196,6 +196,14 @@ internal fun RouteMap(
             route.pills
         } else {
             fun screen(point: MapPoint) = loaded.projection.toScreenLocation(point.latLng()).let { Offset(it.x, it.y) }
+            val now = latestState
+            // No pill beside the position or the start: they mark "here" and "from here"; none over a stop's name, which the map
+            // would hide it behind, as the names are set first.
+            val marks = listOfNotNull(
+                now.navigation?.shownPosition ?: now.position?.point,
+                route.vehicle?.at,
+                now.drawnStart?.point
+            ).map(::screen)
             pillsOnScreen(
                 route.pills,
                 route.legs,
@@ -205,8 +213,10 @@ internal fun RouteMap(
                     PILL_CLEAR_DP * density,
                     latestNameCover.room(view.width, view.height)?.free,
                     pillSizes,
-                    PILL_EDGE_DP * density
-                )
+                    PILL_EDGE_DP * density,
+                    KeepOff(marks, routeNames.boxes)
+                ),
+                loaded.seenArea()
             )
         }
         if (pills == shownPills[0]) return
@@ -256,6 +266,8 @@ internal fun RouteMap(
                 getMapAsync { loaded ->
                     loaded.uiSettings.isAttributionEnabled = false // Attribution is persistently visible in Compose.
                     loaded.uiSettings.isLogoEnabled = false
+                    // The app's own north needle stands where the map is turned (NorthNeedle).
+                    loaded.uiSettings.isCompassEnabled = false
                     if (fixedView != null) loaded.uiSettings.setAllGesturesEnabled(false)
                     loaded.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
@@ -469,12 +481,13 @@ internal fun RouteMap(
             addRouteMarks(style, colors, stopText)
             // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
+            if (fixedView != null) PLACE_NAME_LAYERS.forEach { style.getLayer(it)?.setProperties(visibility(Property.NONE)) }
             updateMap(style, latestState, latestState.mapRoute, colors)
-            pillsInView(style, map, fresh = true)
             capsules[0] = null
             stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
             routeNames.reset()
             map?.let { fitLabels(style, it) }
+            pillsInView(style, map, fresh = true)
             updatePlace(style, latestState.placeView)
             showStops(style, latestWalkCenter, latestStartMap, latestMasts, latestStopLook)
             readyStyle = style
@@ -603,15 +616,14 @@ internal fun RouteMap(
     // A finger on the map stops the following until "Zur Position": no jerk back while looking around.
     val following = navigating && follow
     val riding = route.vehicle
-    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding, route.labels, stopText) {
+    val offered = route.legs.any { it.look == RouteLook.OFFERED }
+    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding, route.labels, stopText, offered) {
         val loaded = map ?: return@LaunchedEffect
-        // The compass would sit under the instruction banner; the map turns with the rider anyway.
-        loaded.uiSettings.isCompassEnabled = !navigating
         if (!following) return@LaunchedEffect
         val textPx = stopText * density
         val frame =
             nextStopFrame(route, rider, heading, density) {
-                FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx, pill = route.boardingPillBox(context))
+                FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx)
             }
         if (frame != null && followFrame(loaded, frame, Size(view.width.toFloat(), view.height.toFloat()), cover, density)) {
             return@LaunchedEffect
@@ -631,14 +643,14 @@ internal fun RouteMap(
         )
     }
     val legs = route.legs
-    LaunchedEffect(readyStyle, state.start, state.destination, route) {
+    LaunchedEffect(readyStyle, state.start, state.destination, route, navigating) {
         val style = readyStyle ?: return@LaunchedEffect
         updateMap(style, state, route, colors)
-        pillsInView(style, map, fresh = true)
         capsules[0] = null
         stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
         routeNames.reset()
         map?.let { fitLabels(style, it) }
+        pillsInView(style, map, fresh = true)
     }
     // A card put over the map, a new free map or another font size: the names fit anew, and the pills keep to the free map.
     LaunchedEffect(readyStyle, map, nameCover, stopText) {
@@ -753,7 +765,7 @@ private fun nextStopFrame(
         else -> return null
     }
     return NameFrame(
-        points + listOfNotNull(next?.at),
+        points + listOfNotNull(next?.at) + offerFrame(route, vehicle?.at ?: rider),
         listOfNotNull(next?.let(named)?.copy(from = vehicle?.at)),
         FrameCourse(walks.map { it.points }, rides.map { it.points } + listOfNotNull(vehicle?.ahead)),
         bearing = vehicle?.heading ?: heading ?: 0.0,
@@ -761,6 +773,29 @@ private fun nextStopFrame(
         nameEdge = NAME_EDGE_DP * density
     )
 }
+
+/**
+ * While an offer is open, what the frame holds beside the vehicle or the position [from]: the walk to where the offered ride is
+ * boarded, that stop, and the start of the offered track, a share of the way there long, so that a piece of it shows in its
+ * lighter stroke. None without an offer.
+ */
+internal fun offerFrame(route: MapRoute, from: MapPoint?): List<MapPoint> {
+    val offered = route.legs.firstOrNull { it.look == RouteLook.OFFERED }?.points?.takeIf { it.size >= 2 } ?: return emptyList()
+    val boarding = offered.first()
+    val walk = route.legs.filter { it.look == RouteLook.WALK && metersBetween(it.points.last(), boarding) < WALK_TO_STOP_METERS }
+        .flatMap { it.points }
+    val reach = maxOf(OFFER_TRACK_METERS, (from?.let { metersBetween(it, boarding) } ?: 0.0) * OFFER_TRACK_SHARE)
+    return walk + offered.within(reach)
+}
+
+/** The least of the offered track the frame holds, in metres. */
+private const val OFFER_TRACK_METERS = 150.0
+
+/**
+ * The share of the way from the vehicle to the offer's stop that the frame holds of the offered track: framed so, that way spans
+ * about the free map, and the share shows well over 48 dp of the track.
+ */
+private const val OFFER_TRACK_SHARE = .3
 
 /**
  * Moves the camera, flat and turned the way the rider goes, to hold [frame] inside the free map under [cover] of a map of [size];
@@ -779,13 +814,13 @@ private fun followFrame(map: MapLibreMap, frame: NameFrame, size: Size, cover: M
     return true
 }
 
-/** A pill only on a leg at least this long on the screen, in dp. */
+/** A pill only where this much of its leg besides it is on the map, and this far past the stop where its ride is boarded, in dp. */
 private const val PILL_LEAST_DP = 24f
 
 /** The room a pill keeps to every edge of the free map, in dp; the status bar's strip counts as covered. */
 private const val PILL_EDGE_DP = 8f
 
-/** How far a cancelled ride's pill keeps from a ride over its track, in dp. */
+/** How far a cancelled ride's pill keeps from a ride over its track, and every pill from the position and the start, in dp. */
 private const val PILL_CLEAR_DP = 16f
 
 /**
@@ -1062,10 +1097,17 @@ private fun updatePlace(style: Style, view: PlaceView?) {
 /** A stop tapped on the map, which the place view shows with its departures. */
 private val PlaceView.isStop get() = board != null
 
+/** The start as the map draws it: not while a guidance runs. */
+private val PlannerState.drawnStart get() = start?.takeIf { navigation == null }
+
+/**
+ * Sets the route and its ends. While a guidance runs the start is not drawn: next to the position it would be a second mark for
+ * "here", and the walked dots in grey show where one came from.
+ */
 private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors: Palette) {
     updateRoute(style, route, colors)
-    val points =
-        listOfNotNull(state.start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
+    val start = state.drawnStart
+    val points = listOfNotNull(start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
     style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(
         FeatureCollection.fromFeatures(
             points.map { (kind, point) ->

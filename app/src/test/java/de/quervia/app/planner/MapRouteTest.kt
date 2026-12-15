@@ -71,10 +71,10 @@ class MapRouteTest {
         val route = connection.mapRoute(null, null)
         assertEquals(listOf(RouteLook.WALK, RouteLook.RIDE, RouteLook.WALK, RouteLook.RIDE), route.legs.map { it.look })
         assertNull(route.vehicle)
-        // The first line's pill at the stop where it is boarded, the next one on its own track.
+        // The first line's pill near the stop where it is boarded, the next one halfway along its own track.
         assertEquals(listOf("16", "RE5"), route.pills.map { it.label })
         assertEquals(tram.points.first(), route.pills[0].at)
-        assertTrue(route.pills[0].atStop)
+        assertTrue(route.pills[0].nearBoarding)
         assertHalfway(rail.points, route.pills[1].at)
         assertTrue(route.pills.all { it.state == LineState.AHEAD })
     }
@@ -176,11 +176,13 @@ class MapRouteTest {
         assertEquals(listOf(RouteLook.WALKED, RouteLook.WALK, RouteLook.RIDE, RouteLook.WALK, RouteLook.RIDE), route.legs.map { it.look })
         assertNull(route.vehicle)
         val board = route.labels.single { it.next }
-        assertEquals("Von 16 · Gleis 2", board.text)
+        // Name and platform on two lines, no line starting with the separator.
+        assertEquals("Von 16", board.text)
+        assertEquals("Gleis\u00A02", board.platform)
         assertNull(board.action)
-        // The pill of the ride boarded next hangs below its stop, as what to do there; no other pill lies on the tracks.
+        // The pill of the ride boarded next stands on its track near its stop, as what to do there; no other pill lies on the tracks.
         assertEquals(
-            listOf(RoutePill("16", tram.lineColors(), LineState.AHEAD, tram.points.first(), atStop = true, leg = tram.points)),
+            listOf(RoutePill("16", tram.lineColors(), LineState.AHEAD, tram.points.first(), nearBoarding = true, leg = tram.points)),
             route.pills
         )
     }
@@ -203,7 +205,7 @@ class MapRouteTest {
         assertEquals(RouteLook.CANCELLED, planned.legs[1].look)
         assertEquals(listOf("16" to LineState.CANCELLED, "RE5" to LineState.AHEAD), planned.pills.map { it.label to it.state })
         assertEquals(rail.points.first(), planned.pills[1].at)
-        assertTrue(planned.pills[1].atStop)
+        assertTrue(planned.pills[1].nearBoarding)
     }
 
     @Test fun `a ride called off live carries the cancelled pill, though its timetable leg is not cancelled`() {

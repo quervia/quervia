@@ -1,0 +1,21 @@
+I/TestRunner(24643): run started: 2 tests
+I/TestRunner(24643): started: aCancelledRideIsOfferedAReplacementTakenWithNehmen(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(24643): finished: aCancelledRideIsOfferedAReplacementTakenWithNehmen(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(24643): started: theNavigationServiceStaysFromTheWalkToTheRide(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(24643): finished: theNavigationServiceStaysFromTheWalkToTheRide(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(24643): run finished: 2 tests, 0 failed, 0 ignored
+E/ActivityManager(  551): Unable to freeze binder for 24643: -11
+I/TestRunner(24855): run started: 1 tests
+I/TestRunner(24855): started: aCancelledRideIsOfferedAReplacementTakenWithNehmen(de.quervia.app.TransitGuidanceFlowTest)
+E/ActivityManager(  551): Aborted stack trace dump (current primary pid=24855); deadline exceeded.
+E/ActivityManager(  551): ANR in de.quervia.app.dev
+E/ActivityManager(  551): PID: 24855
+E/ActivityManager(  551): Reason: Context.startForegroundService() did not then call Service.startForeground(): ServiceRecord{d0895a2 u0 de.quervia.app.dev/de.quervia.app.guidance.NavigationService c:de.quervia.app.dev}
+E/ActivityManager(  551): ErrorId: 53606121-3da4-4026-9110-6989e0a6588e
+E/ActivityManager(  551): Frozen: false
+I/TestRunner(25876): run started: 1 tests
+I/TestRunner(25876): started: theNavigationServiceStaysFromTheWalkToTheRide(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(25876): finished: theNavigationServiceStaysFromTheWalkToTheRide(de.quervia.app.TransitGuidanceFlowTest)
+I/TestRunner(25876): run finished: 1 tests, 0 failed, 0 ignored
+E/ActivityManager(  551): Unable to freeze binder for 25876: -11
+E/ActivityManager(  551): Unable to freeze binder for 24563: -11

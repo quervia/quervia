@@ -137,14 +137,14 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) 
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
                 onTextLayout = words::laidOut,
-                modifier = Modifier.alignBy(words.centre).testTag("maneuverText")
+                modifier = Modifier.alignBy(FirstLine.Centre).then(words.line).testTag("maneuverText")
             )
             is GuidanceTop.Arrived -> Text(
                 "Ziel erreicht",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 onTextLayout = words::laidOut,
-                modifier = Modifier.alignBy(words.centre).testTag("maneuverText")
+                modifier = Modifier.alignBy(FirstLine.Centre).then(words.line).testTag("maneuverText")
             )
             is GuidanceTop.Step -> FirstLineText(head.distance, large, words, Modifier.testTag("maneuverDistance"))
             is GuidanceTop.Break -> BreakMain(head, large, words, alone)
@@ -177,7 +177,7 @@ private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstL
                         words.laidOut(it)
                         measured(it)
                     },
-                    modifier = Modifier.alignBy(words.centre).testTag("maneuverText")
+                    modifier = Modifier.alignBy(FirstLine.Centre).then(words.line).testTag("maneuverText")
                 )
             }
         }

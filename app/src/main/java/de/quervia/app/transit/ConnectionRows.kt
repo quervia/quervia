@@ -115,7 +115,7 @@ internal fun ConnectionRow(
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
                 // The mark is a bar beside the row: TalkBack hears it in words.
-                .semantics { if (marked) stateDescription = "im Feld Bahn" }
+                .semantics { if (marked) stateDescription = "im Feld Öffis" }
                 .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
         ) {
             ConnectionHead(connection, times.day, times.now)

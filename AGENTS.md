@@ -7,6 +7,7 @@ Android app (`de.quervia.app`, debug `.dev`), self-hosted backend, website querv
 - Tickets: GitHub Issues in `quervia/quervia`, `docs/agents/issue-tracker.md`; labels `docs/agents/triage-labels.md`; terms `docs/agents/domain.md`. Board github.com/orgs/quervia/projects/1: `.claude/board.sh set <n> arbeit|mensch|review|offen` when you start, when it waits on a human, when its PR waits for review, when you hand it back; never to Done (closes it).
 - Server `root@api.quervia.de`: agents may deploy, build/check/activate/roll back data releases, measure, clean up own test files, restart services without asking. Only the command forms in `docs/agents/server.md`, which also lists what needs the maintainer.
 - Verifying: `.claude/verify.sh --help`, skill `verify`, flows in `docs/feature-map.md`.
+- Harness problems (a command the classifier blocks, a missing tool, a hung emulator, expired access, a rule that does not fit the situation): file an issue labelled `agent-harness` with the exact command and what happened, then carry on; the weekly memory loop reads them.
 
 ## Public repository
 
@@ -25,13 +26,13 @@ Formatters decide layout; `verify.sh` and CI run ktlint, detekt, Biome (`web/`),
 
 ## Verification
 
-- Iterate with `.claude/verify-fast.sh`; it never replaces the full run. Before every commit `.claude/verify.sh` ends without FAIL (CI runs the same).
+- Iterate and commit with `.claude/verify-fast.sh`. Before a PR is opened, marked ready or merged, `.claude/verify.sh` ends without FAIL; CI runs the same script on every push, so a full run per commit only repeats it.
 - UI/flow changes also `.claude/verify.sh --device <flow>` on an emulator per the `verify` skill. Emulators only, never a real phone; anything on one runs under `.claude/emulator-lock.sh <command>`, addressed only as `"$ANDROID_SERIAL"`; `verify.sh` locks itself, never wrap it.
 - A SKIP is not a pass. The final report says what was verified, what not, why. A check still failing after 3 fixes: stop and report.
-- Never skip, `@Ignore`, `assumeTrue` away, sleep around, retry until green, or loosen/remove an assertion; find the cause or report it (a really wrong test: say why in PR and report).
+- Never skip, `@Ignore`, `assumeTrue` away, sleep around, retry until green, or loosen/remove an assertion; find the cause or report it (a really wrong test: say why in PR and report). Only exception (maintainer, 14 Dec 2026): `verify.sh` runs a device test that `.claude/hang-guard.sh` had to end once more on its own; green then is a WARN naming it, never a PASS.
 - Tests check behaviour (what the user sees, what is stored, what reaches the server). No hard-coded expected values, special cases for test inputs, or fakes where the behaviour is checked. In doubt, ask.
 - Before a PR, go through each `.claude/reliability.md` entry whose trigger matches the diff.
-- Before merging: `/simplify`, then `/code-review` (reads `REVIEW.md`) in a fresh subagent/session given only PR or branch and `REVIEW.md`. Fix findings or say why not; one `Review: …` line per review in the PR.
+- Before merging a PR that changes code (anything besides Markdown): `/simplify`, then `/code-review` (reads `REVIEW.md`) in a fresh subagent/session given only PR or branch and `REVIEW.md`. Fix findings or say why not; one `Review: …` line per review in the PR.
 - Every bug that slipped through becomes a test, a `REVIEW.md` rule or a `reliability.md` entry.
 
 ## Who merges

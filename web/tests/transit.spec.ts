@@ -113,7 +113,7 @@ async function setUp(
 async function zooToDom(page: Page) {
   await choose(page, "Wohin?", "Kölner Dom", /Kölner Dom/);
   await choose(page, "Start", "Zoo", /Kölner Zoo/);
-  await page.getByRole("tab", { name: /^Bahn/ }).click();
+  await page.getByRole("tab", { name: /^Öffis/ }).click();
 }
 
 const cards = (page: Page) => page.locator("#connection-list > li");
@@ -147,7 +147,7 @@ test.describe("transit", () => {
         arriveBy: false,
       },
     ]);
-    await expect(page.getByRole("tab", { name: /^Bahn/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: /^Öffis/ })).toHaveAttribute("aria-selected", "true");
     await expect(page.locator("#time-label")).toHaveText("Ab jetzt");
     await expect(timeButton(page)).toHaveAttribute("title", "Abfahrt jetzt");
     await expect(page.getByText("Mit Live-Daten, wo Verkehrsbetriebe sie liefern.", { exact: false })).toBeVisible();
@@ -242,7 +242,7 @@ test.describe("transit", () => {
     const bodies = await setUp(page, () => ({ body: answer([LATER]) }));
     await choose(page, "Wohin?", "Hauptbahnhof", /Köln Hauptbahnhof/);
     await choose(page, "Start", "Zoo", /Kölner Zoo/);
-    await page.getByRole("tab", { name: /^Bahn/ }).click();
+    await page.getByRole("tab", { name: /^Öffis/ }).click();
     await expect(cards(page)).toHaveCount(1);
 
     await timeButton(page).click();
@@ -354,7 +354,7 @@ test.describe("transit", () => {
 
     // Switching modes only shows the kept answer; a new time asks again.
     await page.getByRole("tab", { name: /^Rad/ }).click();
-    await page.getByRole("tab", { name: /^Bahn/ }).click();
+    await page.getByRole("tab", { name: /^Öffis/ }).click();
     await expect(page.getByText(/kein Sollfahrplan vor/)).toBeVisible();
     await timeButton(page).click();
     await form.getByLabel("Jetzt").check();
@@ -369,7 +369,7 @@ test.describe("transit", () => {
     await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
     // The stub gateway (tests/edge.Caddyfile) answers /search, /route and /transit; its /status has no live data.
     await choose(page, "Wohin?", "Stub", /Stub-Ort/);
-    await page.getByRole("tab", { name: /^Bahn/ }).click();
+    await page.getByRole("tab", { name: /^Öffis/ }).click();
     await page.mouse.click(900, 400);
     await expect(cards(page)).toHaveCount(1);
     await expect(cards(page).nth(0).locator(".pill")).toHaveText(["Stub 1"]);
@@ -515,7 +515,7 @@ test.describe("Bike & Ride", () => {
     await zooToDom(page);
     // While it is asked, a quiet stand-in holds its place, so the row that replaces it moves nothing.
     const pending = page.locator("#suggestion-list > li.pending");
-    await expect(pending).toHaveText("Rad + Bahn wird gesucht …");
+    await expect(pending).toHaveText("Rad + Öffis wird gesucht …");
     const before = (await pending.boundingBox())!;
     answerBicycle();
     await expect(suggestions(page)).toHaveCount(1);

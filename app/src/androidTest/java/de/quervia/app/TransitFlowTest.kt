@@ -293,7 +293,7 @@ class TransitFlowTest {
             assertTrue(
                 "Radabschnitt in Tinte",
                 sameColour(
-                    middlePixel(compose.onAllNodesWithTag("streetRail", useUnmergedTree = true)[0]),
+                    middlePixel(inView(compose.onAllNodesWithTag("streetRail", useUnmergedTree = true)[0])),
                     paletteOf(scenario).text.toArgb()
                 )
             )
@@ -351,7 +351,7 @@ class TransitFlowTest {
         try {
             chooseEndpointsAndSwitchToTransit()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("bikeAndRidePending").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Bahn wird gesucht …")
+            compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Öffis wird gesucht …")
             val rows = { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map(::whole) }
             val before = rows()
             assertEquals(3, before.size)
@@ -368,8 +368,8 @@ class TransitFlowTest {
             val after = rows()
             assertEquals(4, after.size)
             assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
-            assertEquals("Rad + Bahn steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
-            assertEquals("Rad + Bahn so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
+            assertEquals("Rad + Öffis steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
+            assertEquals("Rad + Öffis so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             if (compose.besideColumn() == null) assertPlaceholderHeightUpright(scenario, before[1], pending)
             compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
             assertRowsWholeAtFontScale(scenario, after)
@@ -558,7 +558,8 @@ class TransitFlowTest {
                 "rentalWhere",
                 useUnmergedTree = true
             ).assertTextEquals("welo: ausleihen, abstellen, wo es das System erlaubt")
-            compose.onNodeWithText("Leihrad 17 Min. ·\u00A04,4 km", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithText("Leihrad 17 Min. ·\u00A04,4 km", useUnmergedTree = true).scrolledToWhere(scenario.lowColumn())
+                .assertIsDisplayed()
             compose.onNodeWithTag("guideConnection").assertIsDisplayed()
         } finally {
             scenario.close()
@@ -852,7 +853,7 @@ class TransitFlowTest {
         }
     }
 
-    /** The names of the stops the trip's rides begin and end at are set, whole inside the map and clear of the inset's card. */
+    /** The names of the stops the trip's rides begin and end at are drawn, whole inside the map and clear of the inset's card. */
     private fun assertEndsNamedBesideTheInset(scenario: ActivityScenario<MainActivity>, where: String) {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
         val shown = compose.loadedMap(scenario)
@@ -865,11 +866,18 @@ class TransitFlowTest {
                 val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInRoot.translate(-map.topLeft)
                 scenario.onActivity {
                     val names = routeNamesOn(shown, context)
+                    // What MapLibre drew: a name it set may still give way to another symbol. Asked over the whole map,
+                    // as routeNamesOn says.
+                    val drawn = shown.queryRenderedFeatures(
+                        RectF(0f, 0f, map.width, map.height),
+                        de.quervia.app.map.END_STOP_LABELS
+                    ).map { it.getStringProperty("text") }
                     astray.set(
                         ends.mapNotNull { end ->
                             val box = names.firstOrNull { it.text.startsWith(end) }?.box
                             when {
                                 box == null -> "$end nicht gesetzt"
+                                drawn.none { it.startsWith(end) } -> "$end gesetzt, aber nicht gezeichnet (gezeichnet: $drawn)"
                                 box.left < 0f || box.top < 0f || box.right > map.width || box.bottom > map.height ->
                                     "$end bei $box außerhalb der Karte ${map.size}"
                                 box.overlaps(card) -> "$end bei $box unter dem Ausschnitt $card"
@@ -975,8 +983,13 @@ class TransitFlowTest {
         assertTrue("Route unter dem Ausschnitt $inset oder neben der Karte: ${astray.get()}", rested.isSuccess)
         // MapLibre took the sides the stop names try: a property it cannot read it drops, and the names would sit on their rings.
         scenario.onActivity {
-            val names = shown.style!!.getLayer(de.quervia.app.map.ROUTE_LABELS) as org.maplibre.android.style.layers.SymbolLayer
-            assertTrue("Seiten der Haltestellennamen: ${names.textVariableAnchorOffset}", names.textVariableAnchorOffset.isExpression)
+            for (id in listOf(de.quervia.app.map.ROUTE_LABELS, de.quervia.app.map.END_STOP_LABELS)) {
+                val names = shown.style!!.getLayer(id) as org.maplibre.android.style.layers.SymbolLayer
+                assertTrue(
+                    "Seiten der Haltestellennamen in $id: ${names.textVariableAnchorOffset}",
+                    names.textVariableAnchorOffset.isExpression
+                )
+            }
         }
         assertRouteNamesWhole(scenario, shown, mapBounds)
         // The card's own map shows where the trip begins.
@@ -991,8 +1004,8 @@ class TransitFlowTest {
 
     /**
      * The route's stop names stand whole on the map, none under the inset's card or across its hairline: beside them, or left
-     * out. MapLibre does not report names placed with variable anchor offsets to queryRenderedFeatures, so each name's box is
-     * worked out from the side it was given first and its size, as the map measures it.
+     * out. MapLibre reports names placed with variable anchor offsets to queryRenderedFeatures, but not at the box they were
+     * drawn in, so each name's box is worked out from the side it was given first and its size, as the map measures it.
      */
     private fun assertRouteNamesWhole(
         scenario: ActivityScenario<MainActivity>,

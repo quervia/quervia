@@ -307,7 +307,7 @@ internal class RouteNames(
             val next = route.labels.any { it.next }
             val course = RouteCourse(walks.segments(), if (next) rides.segments() else emptyList(), route.vehicle?.let { screen(it.at) })
             val byLabel = route.labels.zip(placed).toMap()
-            route.labelSides(byLabel::getValue, room, course)
+            endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
         }
         shown?.boxes = room?.let { shownBoxes(route, placed, sides) }
         if (sides == fitted) return
@@ -345,6 +345,7 @@ internal fun firstSide(key: String): LabelSide? = LabelSide.entries.firstOrNull 
 
 /** Sets the stop names of [route], each with the sides in [sides] by the names' order; a name with none is left out. */
 internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide>>) {
+    val ends = route.endLabels
     style.getSourceAs<GeoJsonSource>(ROUTE_LABELS)?.setGeoJson(
         FeatureCollection.fromFeatures(
             route.labels.mapIndexedNotNull { i, label ->
@@ -352,6 +353,7 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
                 Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
                     it.addStringProperty("text", listOfNotNull(label.text, label.action).joinToString("\n"))
                     it.addBooleanProperty("next", label.next)
+                    it.addBooleanProperty(END, label in ends)
                     it.addNumberProperty(ORDER, i)
                     it.addStringProperty(SIDES, shown.key())
                     it.addStringProperty(FIRST_SIDE, shown.first().letter.toString())

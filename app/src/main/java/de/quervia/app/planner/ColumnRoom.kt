@@ -14,18 +14,26 @@ import de.quervia.app.ui.fadeAfter
 
 /**
  * In the column at large fonts the open start and destination fields leave the route's panel hardly any height: what would stand
- * fixed above or below it then scrolls with it.
+ * fixed above it then scrolls with it.
  */
 @Composable
 internal fun fieldsCrowdTheColumn(state: PlannerState): Boolean =
     state.bar == PlannerBar.FIELDS && LocalDensity.current.fontScale > LARGE_FONT
 
+/** In the [column] beside the map at large fonts a fixed head or button would leave what lies between hardly a row: they scroll along. */
+@Composable
+internal fun crowdedColumn(column: Boolean): Boolean = column && LocalDensity.current.fontScale > LARGE_FONT
+
 internal enum class StartButtonSpot { NONE, IN_SCROLL, AT_FOOT }
 
+/**
+ * In the column above font scale 1.3 a fixed "Begleiten" would leave the route too little height for its duration, distance and
+ * arrival, so it scrolls with the route there.
+ */
 @Composable
-internal fun startButtonSpot(state: PlannerState, route: Boolean, column: Boolean): StartButtonSpot = when {
+internal fun startButtonSpot(route: Boolean, column: Boolean): StartButtonSpot = when {
     !route -> StartButtonSpot.NONE
-    column && fieldsCrowdTheColumn(state) -> StartButtonSpot.IN_SCROLL
+    crowdedColumn(column) -> StartButtonSpot.IN_SCROLL
     else -> StartButtonSpot.AT_FOOT
 }
 

@@ -28,7 +28,6 @@ import de.quervia.app.data.PlaceDetails
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.PlanningService
 import de.quervia.app.data.Recovery
-import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -272,10 +271,7 @@ class ModeSwitchFlowTest {
             compose.onNodeWithTag("useLocation").scrolledToWhere(across).assertIsDisplayed()
             compose.onNodeWithTag("routeDuration").scrolledToWhere(across).assertIsDisplayed().assertTextEquals("20 Min.")
             compose.onNodeWithTag("selectionHint").assertDoesNotExist()
-            // Across up to large fonts the fields leave no room for the distance below the duration, so it gives way.
-            if (!across || scenario.fontScale() > LARGE_FONT) {
-                compose.onNodeWithTag("routeDistance").scrolledToWhere(across).assertIsDisplayed()
-            }
+            compose.onNodeWithTag("routeDistance").scrolledToWhere(across).assertIsDisplayed()
             // The saved destinations come with the search, once a field is tapped.
             compose.onNodeWithTag("searchList").assertDoesNotExist()
             // Back from the fields, by the arrow or the system, is PlannerViewModelTest's.

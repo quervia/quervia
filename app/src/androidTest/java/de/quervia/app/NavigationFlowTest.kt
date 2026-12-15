@@ -1013,8 +1013,11 @@ internal fun ActivityScenario<MainActivity>.fontScale(): Float {
     return scale
 }
 
+/** Across at a large font the column beside the map is so low that panels and lists scroll what stands in view elsewhere. */
+internal fun ActivityScenario<MainActivity>.lowColumn(): Boolean = across() && fontScale() > LARGE_FONT
+
 /** Whether "Begleiten" scrolls with the route: in the column beside the map above font scale 1.3. */
-internal fun ActivityScenario<MainActivity>.startScrolls(): Boolean = across() && fontScale() > LARGE_FONT
+internal fun ActivityScenario<MainActivity>.startScrolls(): Boolean = lowColumn()
 
 /** A fixed "Begleiten" stays at [start]; one that scrolls with the route is reached there instead. */
 private fun ComposeTestRule.assertStartStays(scenario: ActivityScenario<MainActivity>, start: DpRect) {

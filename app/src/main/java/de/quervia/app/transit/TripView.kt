@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.NBSP
+import de.quervia.app.planner.crowdedColumn
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import java.time.Instant
@@ -88,7 +89,8 @@ internal const val COURSE_ROWS_WHOLE = 2
  * The chosen trip below the map: a neutral head with the times, the duration, the trip's line band, when to set off and a tight
  * transfer, then the vertical line band of all its legs scrolling under "Begleiten", fixed at the bottom edge as in the panel for
  * bicycle and car. A full surface in a line's colour means riding it, so the head stays on the surface. A cancelled trip says so
- * and cannot be accompanied.
+ * and cannot be accompanied. In the [column] at large fonts the head and "Begleiten" alone would leave the legs hardly a row, so
+ * there the head scrolls with them.
  */
 @Composable
 internal fun TripSheet(
@@ -98,17 +100,23 @@ internal fun TripSheet(
     guide: () -> Unit,
     modifier: Modifier = Modifier,
     scroll: ScrollState = rememberScrollState(),
-    onSpare: (Float) -> Unit = {}
+    onSpare: (Float) -> Unit = {},
+    column: Boolean = false
 ) {
     val colors = Quervia.colors
+    val headScrolls = crowdedColumn(column)
+    val head: @Composable () -> Unit = {
+        TripHead(connection, day, now)
+        HorizontalDivider(color = colors.line)
+    }
     Surface(modifier.fillMaxWidth().testTag("tripView"), color = colors.surface, contentColor = colors.text) {
         Column {
-            TripHead(connection, day, now)
-            HorizontalDivider(color = colors.line)
+            if (!headScrolls) head()
             val latestSpare by rememberUpdatedState(onSpare)
             val ends = remember { WholeRowEnds() }
             ends.onLayout = { ends.spareAfter(COURSE_ROWS_WHOLE, scroll.value)?.let { latestSpare(it) } }
             Column(with(ends) { Modifier.weight(1f).fadeBelowWholeRows(scroll, colors.surface) }.verticalScroll(scroll)) {
+                if (headScrolls) head()
                 Column(Modifier.padding(horizontal = 16.dp)) { ConnectionWarnings(connection) }
                 // The times line up with the head's text.
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 8.dp).testTag("legDetails")) {

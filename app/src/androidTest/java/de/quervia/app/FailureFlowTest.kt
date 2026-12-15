@@ -190,7 +190,7 @@ class FailureFlowTest {
             compose.onNodeWithTag("routeError").assertTextContains("Mi 02.09.2026 bis Sa 12.12.2026", substring = true)
             compose.onNodeWithTag("connection").assertDoesNotExist()
 
-            compose.onNodeWithTag("changeTime").assertIsDisplayed().performClick()
+            compose.onNodeWithTag("changeTime").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed().performClick()
             compose.onNodeWithTag("timeDialog").assertExists()
             compose.onNodeWithTag("timeDepart").performScrollTo().performClick()
             compose.onNodeWithTag("dayTomorrow").performScrollTo().performClick()
@@ -221,7 +221,7 @@ class FailureFlowTest {
             compose.onNodeWithTag("routeError").assertTextContains("Der Start liegt außerhalb des Gebiets", substring = true)
             compose.onNodeWithTag("routeDuration").assertDoesNotExist()
 
-            compose.onNodeWithTag("changeStart").assertIsDisplayed()
+            compose.onNodeWithTag("changeStart").scrolledToWhere(scenario.lowColumn()).assertIsDisplayed()
             compose.onNodeWithTag("map").performTouchInput { click(Offset(width * .5f, height * .3f)) }
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
@@ -331,7 +331,7 @@ class FailureFlowTest {
                 "routeError"
             ).assertIsDisplayed().assertTextContains("auf neue Karten- und Fahrplandaten umgestellt", substring = true)
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Bonn UN Campus", substring = true)
-            compose.onNodeWithTag("retryPlan").performClick()
+            compose.onNodeWithTag("retryPlan").scrolledToWhere(scenario.lowColumn()).performClick()
             waitFor("routeDuration")
         } finally {
             scenario.close()
@@ -351,7 +351,7 @@ class FailureFlowTest {
             compose.onNodeWithTag("routeError").assertIsDisplayed().assertTextContains("in 5 Sekunden erneut versuchen", substring = true)
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Bonn UN Campus", substring = true)
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Köln Zoo", substring = true)
-            compose.onNodeWithTag("retryPlan").performClick()
+            compose.onNodeWithTag("retryPlan").scrolledToWhere(scenario.lowColumn()).performClick()
             waitFor("routeDuration")
         } finally {
             scenario.close()
@@ -397,7 +397,16 @@ class FailureFlowTest {
             val panel = compose.onNodeWithTag(
                 "routePanel"
             ).fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
-            assertTrue("first note $notice whole in the panel $panel", notice.first >= panel.first && notice.second <= panel.second)
+            // A note taller than the panel (across at a large font, below the open fields) fills it from its start: the note begins
+            // in the panel's upper half and runs past its foot.
+            if (notice.second - notice.first > panel.second - panel.first) {
+                assertTrue(
+                    "first note $notice fills the panel $panel from its start",
+                    notice.first >= panel.first && notice.first <= (panel.first + panel.second) / 2 && notice.second >= panel.second
+                )
+            } else {
+                assertTrue("first note $notice whole in the panel $panel", notice.first >= panel.first && notice.second <= panel.second)
+            }
             compose.onNodeWithText("VERSION_1", substring = true).performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("mapDataStatus").performScrollTo().assertTextContains("Stand So 15.11.2026", substring = true)
         } finally {

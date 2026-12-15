@@ -154,8 +154,6 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: medium_phone
-          # All four cores of the runner: the action's default of two leaves half the runner idle while the tests run.
-          cores: 4
           ram-size: 4096M
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -camera-back none

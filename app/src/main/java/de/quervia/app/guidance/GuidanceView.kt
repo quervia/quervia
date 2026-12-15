@@ -112,23 +112,10 @@ internal sealed interface GuidanceMessage {
 }
 
 /**
- * A further connection found, shown below the offer in the offer's whole form: its first new [ride] with its [countdown] and,
- * within half an hour, whether the way there is enough ([tight]), [where] it leaves, what it [cost]s, what stays as planned
- * before it ([keep]), when to set off for a ride far off ([leaveBy]), and the button that takes it ([take]); [spoken] is what
- * TalkBack says for that button.
+ * A further connection found, shown below the offer in the [offer]'s whole form; [cost] is the offer's with its transfers, and
+ * [spoken] what TalkBack says for the button that takes it.
  */
-internal data class ReplanChoice(
-    val connection: TransitConnection,
-    val ride: TransitLeg?,
-    val countdown: String,
-    val tight: Boolean?,
-    val where: String?,
-    val cost: String,
-    val keep: String?,
-    val leaveBy: String?,
-    val take: String,
-    val spoken: String
-)
+internal data class ReplanChoice(val connection: TransitConnection, val offer: OfferView, val cost: String, val spoken: String)
 
 /**
  * The bar fixed at the bottom: the time of arrival, or none while a ride is gone for sure, what remains, and which

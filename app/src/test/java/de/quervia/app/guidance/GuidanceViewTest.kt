@@ -303,10 +303,10 @@ class GuidanceViewTest {
         assertEquals("Stattdessen", offer.label)
         assertFalse(offer.keepOld)
         val other = offer.others.single()
-        assertEquals("in${NBSP}20${NBSP}Min.", other.countdown)
-        assertEquals("17:30 ab Ebertplatz, Gleis${NBSP}2", other.where)
+        assertEquals("in${NBSP}20${NBSP}Min.", other.offer.countdown)
+        assertEquals("17:30 ab Ebertplatz, Gleis${NBSP}2", other.offer.where)
         assertEquals("an 17:55${SEP}6${NBSP}Min. später", other.cost)
-        assertEquals("Linie 18 nehmen", other.take)
+        assertEquals("Linie 18 nehmen", other.offer.take)
         assertEquals("Linie 18 nehmen, ab Ebertplatz 17:30, Ankunft 17:55", other.spoken)
         assertTrue(pending.foot.offered)
         assertEquals("mit Linie 18${SEP}statt 17:49", pending.foot.remaining)
@@ -352,7 +352,7 @@ class GuidanceViewTest {
         )
         val other = (pending.message as GuidanceMessage.Offer).offer.others.last()
         assertEquals("an 18:00${SEP}11${NBSP}Min. später${SEP}1× umsteigen", other.cost)
-        assertEquals("RE5 nehmen", other.take)
+        assertEquals("RE5 nehmen", other.offer.take)
     }
 
     @Test fun `a delay at the destination is its own message from three minutes on, and none after arrival`() {

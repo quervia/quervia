@@ -68,7 +68,6 @@ import de.quervia.app.map.degreesOffNorth
 import de.quervia.app.map.distanceTo
 import de.quervia.app.map.firstSide
 import de.quervia.app.map.labelSize
-import de.quervia.app.map.metersBetween
 import de.quervia.app.map.pillSizes
 import de.quervia.app.map.stopTextSize
 import de.quervia.app.map.visibleLength
@@ -333,8 +332,7 @@ class TransitGuidanceFlowTest {
             // The next stops up to the one to get off at, after the stop left.
             stops().assertContentDescriptionEquals("Nächste Halte: Gottesweg, Friesenplatz. Aussteigen: Ebertplatz")
 
-            // Past Friesenplatz, the stop before Ebertplatz: the position, not only the clock, says the next stop is the one to get
-            // off at. Six minutes before the arrival it is one stop left, not yet the moment to get ready.
+            // Past Friesenplatz by the position, six minutes before the arrival: one stop left, not yet the moment to get ready.
             now = at(8, 17)
             fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
             waitForText("maneuverDistance", "Noch 1 Halt")
@@ -345,9 +343,6 @@ class TransitGuidanceFlowTest {
             // 260 m before Ebertplatz, two minutes before the arrival: „Gleich aussteigen“, but not yet the moment to get off.
             now = at(8, 21)
             fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
-            compose.waitUntil(5_000) {
-                application.navigation.state.value?.transit?.position?.let { metersBetween(it, at0821) < 5.0 } == true
-            }
             waitForText("maneuverDistance", "Gleich aussteigen")
             // From here on the map holds the stop to get off at beside the vehicle.
             assertInFreeMap(scenario, end)

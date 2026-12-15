@@ -61,6 +61,8 @@ internal sealed interface TransitStage {
         val exitSoon: Boolean = false,
         val getOffNext: Boolean = stopsLeft <= 1
     ) : TransitStage {
+        /** The stop to get off at is the next one, however far off; [getOffNext] says when to get ready. */
+        val exitNext get() = stopsLeft <= 1
 
         /** Index in [TransitLeg.stops] of the next stop to pass; the size of the list when the stop to get off at is next. */
         val nextStop get() = ride.stops.size + 1 - stopsLeft
@@ -220,8 +222,8 @@ internal class TransitGuide private constructor(
             now.isBefore(departure(index)) -> TransitStage.Wait(index, leg, departure(index))
             else -> stopsLeft(index, now).let { left ->
                 val soon = left <= 1 && exitSoon(index, now)
-                val near = !now.isBefore(arrival(index).minusSeconds(GET_OFF_SECONDS))
-                TransitStage.Ride(index, leg, left, arrival(index), exitSoon = soon, getOffNext = left <= 1 && (soon || near))
+                val near = left <= 1 && !now.isBefore(arrival(index).minusSeconds(GET_OFF_SECONDS))
+                TransitStage.Ride(index, leg, left, arrival(index), exitSoon = soon, getOffNext = soon || near)
             }
         }
         problem = if (leg == null) null else problem(now)

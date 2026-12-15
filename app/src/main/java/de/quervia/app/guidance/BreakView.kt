@@ -163,14 +163,8 @@ internal fun choice(option: TransitConnection, base: OfferBase, rider: OfferRide
     val from = offer.ride?.let { listOfNotNull(it.from?.name?.let { name -> "ab $name" }, clock(it.departure)).joinToString(" ") }
     return ReplanChoice(
         option,
-        offer.ride,
-        offer.countdown ?: "Zu Fuß",
-        offer.tight,
-        offer.where,
+        offer,
         offer.cost + transfers,
-        offer.keep,
-        offer.leaveBy,
-        offer.take,
         listOfNotNull(offer.take, from, "Ankunft ${clock(option.arrival)}").joinToString(", ")
     )
 }

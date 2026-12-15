@@ -106,7 +106,7 @@ internal fun TransitProgress.here(): TimelineHere? = when (val current = stage) 
     is TransitStage.Ride -> {
         val exit = current.ride.to?.name
         // The course says what is so: the stop to get off at is next, however far off; the head says when to get ready.
-        val exitNext = current.stopsLeft <= 1
+        val exitNext = current.exitNext
         val left = if (exitNext) "nächste aussteigen" else "noch ${stopsCount(current.stopsLeft)}"
         val next = if (exitNext) {
             "nächste Haltestelle aussteigen: ${exit ?: "Ausstieg"}"

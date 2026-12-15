@@ -155,10 +155,8 @@ internal fun offerView(
  */
 private fun OfferParts.where(): String? = ride?.let { r ->
     val stop = listOfNotNull(r.from?.name?.let { "ab $it" }, r.from?.platform?.let(::platformLabel)).joinToString(", ")
-    val departs = clock(r.departure).takeIf { !far }
-    listOfNotNull(listOfNotNull(departs, stop.ifEmpty { null }).joinToString(" ").ifEmpty { null }, walkText.takeIf { !far })
-        .joinToString(SEP)
-        .ifEmpty { null }
+    val leaves = listOfNotNull(clock(r.departure).takeIf { !far }, stop.ifEmpty { null }).joinToString(" ")
+    listOfNotNull(leaves.ifEmpty { null }, walkText.takeIf { !far }).joinToString(SEP).ifEmpty { null }
 }
 
 /**

@@ -184,27 +184,27 @@ class OfferTest {
         val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 5))
         val soon = tram18.copy(line = "3", trip = "nv:t9", departure = at(17, 10), arrival = at(17, 40))
         val near = choice(TransitConnection(now, at(17, 45), listOf(walk, soon)), base, OfferRider(now))
-        assertEquals("in${NBSP}10${NBSP}Min.", near.countdown)
-        assertEquals(false, near.tight)
-        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}5${NBSP}Min. Fußweg", near.where)
-        assertNull(near.leaveBy)
+        assertEquals("in${NBSP}10${NBSP}Min.", near.offer.countdown)
+        assertEquals(false, near.offer.tight)
+        assertEquals("17:10 ab Ebertplatz, Gleis${NBSP}2${SEP}5${NBSP}Min. Fußweg", near.offer.where)
+        assertNull(near.offer.leaveBy)
 
         val tight = choice(TransitConnection(now, at(17, 40), listOf(walk, soon.copy(departure = at(17, 5)))), base, OfferRider(now))
-        assertEquals(true, tight.tight)
+        assertEquals(true, tight.offer.tight)
 
         // Far off, 25 minutes on foot: no countdown, so no verdict; the walk is named in when to set off.
         val farWalk = walk.copy(arrival = at(17, 25))
         val re5 = soon.copy(line = "RE5", departure = at(17, 39), arrival = at(17, 55))
         val far = choice(TransitConnection(now, at(17, 55), listOf(farWalk, re5)), base, OfferRider(now))
-        assertEquals("um 17:39", far.countdown)
-        assertNull(far.tight)
-        assertEquals("ab Ebertplatz, Gleis${NBSP}2", far.where)
-        assertEquals("Losgehen spätestens 17:14${SEP}25${NBSP}Min. Fußweg", far.leaveBy)
+        assertEquals("um 17:39", far.offer.countdown)
+        assertNull(far.offer.tight)
+        assertEquals("ab Ebertplatz, Gleis${NBSP}2", far.offer.where)
+        assertEquals("Losgehen spätestens 17:14${SEP}25${NBSP}Min. Fußweg", far.offer.leaveBy)
         assertEquals("an 17:55${SEP}6${NBSP}Min. später", far.cost)
-        assertEquals("RE5 nehmen", far.take)
+        assertEquals("RE5 nehmen", far.offer.take)
 
         for (option in listOf(near, tight, far)) {
-            val lines = listOfNotNull(option.countdown, option.where, option.cost, option.keep, option.leaveBy)
+            val lines = listOfNotNull(option.offer.countdown, option.offer.where, option.cost, option.offer.keep, option.offer.leaveBy)
             lines.zipWithNext().forEach { (above, below) ->
                 val times = Regex("""\d{1,2}:\d{2}""").findAll(above).map { it.value }.toSet()
                 assertTrue("$above / $below", times.none { it in below })

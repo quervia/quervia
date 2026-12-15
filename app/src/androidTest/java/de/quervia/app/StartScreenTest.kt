@@ -358,6 +358,7 @@ class StartScreenTest {
         try {
             waitForMap()
             compose.onNodeWithTag("destinationField").performClick()
+            compose.awaitKeyboard(scenario)
             compose.onNodeWithTag("aboutQuervia").performScrollTo().performClick()
             compose.onNodeWithTag("aboutScreen").assertIsDisplayed()
             compose.onNodeWithText("Über Quervia").assertIsDisplayed()

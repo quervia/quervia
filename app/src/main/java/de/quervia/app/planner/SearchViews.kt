@@ -27,6 +27,7 @@ import de.quervia.app.transit.kind
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.moreBelow
 import java.util.Locale
 
 internal val PointSelection.label get() = if (this == PointSelection.START) "Start" else "Ziel"
@@ -99,12 +100,16 @@ internal fun SearchList(
     clearRecents: () -> Unit,
     about: () -> Unit,
     useLocation: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fadeAtEnd: Boolean = false
 ) {
     val colors = Quervia.colors
     val search = state.search?.takeIf { it.target == target }
+    val scroll = rememberScrollState()
+    // In the column the keyboard may leave the list a few rows; a row cut at its end fades, so it reads as more below.
+    val end = if (fadeAtEnd) Modifier.moreBelow(scroll, colors.surface) else Modifier
     Surface(modifier.testTag("searchList"), color = colors.surface, contentColor = colors.text) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
+        Column(Modifier.fillMaxSize().then(end).verticalScroll(scroll).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
             if (search != null) {
                 SearchHits(search, state.position?.point, state.dataStatus?.searchArea, choose, retry)
             } else {

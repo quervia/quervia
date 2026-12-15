@@ -56,12 +56,16 @@ internal fun WidePlanner(planner: Planner, style: String, frame: MapFrame) {
         // Before the map, so Tab goes from the resting place to the field first, as upright; drawn over the map all the same.
         // The search stays in the column like everything else across: the field keeps its place and the map stays beside it.
         Row(Modifier.zIndex(1f).fillMaxHeight().width(columnWidth).background(colors.surface).testTag("planColumn")) {
+            // While searching the keyboard takes its height from the column, so the fields above it can give way; the list inside then
+            // finds the keyboard's insets used up and does not count them twice. Not otherwise: a keyboard over a dialog would
+            // squeeze the column behind it.
             Column(
                 Modifier.weight(1f).fillMaxHeight().windowInsetsPadding(startSide)
                     .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End))
+                    .then(if (searching) Modifier.imePadding() else Modifier)
             ) {
                 PlannerBars(planner, wide = true)
-                if (searching) PlannerSearch(planner, Modifier.weight(1f).fillMaxWidth()) else PlannerColumn(planner)
+                if (searching) PlannerSearch(planner, Modifier.weight(1f).fillMaxWidth(), column = true) else PlannerColumn(planner)
             }
             VerticalDivider(color = colors.line)
         }

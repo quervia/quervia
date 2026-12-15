@@ -6,8 +6,11 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -18,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
@@ -140,6 +144,11 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receive(intent)
         val prefs = getSharedPreferences("configuration", MODE_PRIVATE)
         setContent {
+            // Across a pan would push the column's fields under the status bar; upright keeps it. Read from the configuration, as a
+            // turn does not always start the activity anew. Set after every composition: set only once, or only when the window's
+            // mode differed, the window still panned when a link opened the app.
+            val across = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            SideEffect { window.setSoftInputMode(if (across) SOFT_INPUT_ADJUST_RESIZE else SOFT_INPUT_ADJUST_UNSPECIFIED) }
             var endpoint by rememberSaveable { mutableStateOf(prefs.getString("endpoint", BuildConfig.DEFAULT_ENDPOINT)!!) }
             val app = application as QuerviaApplication
             val service = remember(endpoint) { app.planningService(endpoint) }

@@ -6,10 +6,12 @@ import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.RectF
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
@@ -20,6 +22,8 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.DpRect
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -1005,6 +1009,57 @@ internal fun ActivityScenario<MainActivity>.across(): Boolean {
         across = screen.width > screen.height
     }
     return across
+}
+
+/**
+ * Across, the list below the field shrinks while the keyboard slides in; what is scrolled into view before it stands can end up
+ * below the fold again. Waits until the list ends where the keyboard begins. Only a device that types on a hardware keyboard shows
+ * no keyboard on screen; everywhere else one that does not come is a failure.
+ */
+internal fun ComposeTestRule.awaitKeyboard(scenario: ActivityScenario<MainActivity>) {
+    if (!scenario.across() || scenario.typesOnHardwareKeyboard()) return
+    waitUntil(5_000) {
+        val top = scenario.keyboardTop()
+        val list = onAllNodesWithTag("searchList").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+        top > 0 && list != null && list.bottom <= top + 1
+    }
+}
+
+private fun ActivityScenario<MainActivity>.typesOnHardwareKeyboard(): Boolean {
+    var hardware = false
+    onActivity {
+        val config = it.resources.configuration
+        val showsSoftAnyway = Settings.Secure.getInt(it.contentResolver, "show_ime_with_hard_keyboard", 0) == 1
+        hardware = config.keyboard == Configuration.KEYBOARD_QWERTY &&
+            config.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO &&
+            !showsSoftAnyway
+    }
+    return hardware
+}
+
+/** Where the keyboard begins in the window, in px; 0 while none is shown. */
+internal fun ActivityScenario<MainActivity>.keyboardTop(): Int {
+    var top = 0
+    onActivity { activity ->
+        val view = activity.window.decorView
+        val insets = ViewCompat.getRootWindowInsets(view)
+        if (insets?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+            top = view.height - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+        }
+    }
+    return top
+}
+
+internal fun ActivityScenario<MainActivity>.statusBarHeight(): Int {
+    var top = 0
+    onActivity { top = ViewCompat.getRootWindowInsets(it.window.decorView)!!.getInsets(WindowInsetsCompat.Type.statusBars()).top }
+    return top
+}
+
+internal fun ActivityScenario<MainActivity>.windowHeight(): Int {
+    var height = 0
+    onActivity { height = it.window.decorView.height }
+    return height
 }
 
 internal fun ActivityScenario<MainActivity>.fontScale(): Float {

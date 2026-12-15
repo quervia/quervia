@@ -1018,6 +1018,7 @@
       "Do build every screen for font scales 1.0, 1.3 and 2.0, upright and across, and decide which part gives way first when room runs out.",
       "Do keep the column across in the order of the upright screen, with the guidance footer (arrival, „Beenden“, „Ton“, „Schritte“, and the band above them while it has room) in every state.",
       "Do show a row, a block, a route stop's name and a pill whole or not at all, and end a cut list in the 16 dp fade.",
+      "Do let start and destination give way above the keyboard across in their order (labels, then the field not typed in), never pan the column under the status bar.",
       "Do join facts with „ · “ through `JoinedText`, and keep a number with its unit.",
       "Do measure fixed columns in the actual font and keep placeholders at full row height, so nothing jumps.",
       "Do keep the next stop's name whole in the map of the guidance, and every card on the map clear of route names, destination and pills.",

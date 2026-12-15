@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextRange
@@ -30,9 +31,12 @@ internal fun SearchField(
     target: PointSelection,
     endpoint: Endpoint?,
     active: Boolean,
+    modifier: Modifier = Modifier,
     pill: Boolean = false,
     query: String? = null,
     shown: String? = null,
+    labelled: Boolean = true,
+    onLabelHeight: (Int) -> Unit = {},
     onFocus: () -> Unit,
     onType: (String) -> Unit,
     onSearch: (String) -> Unit
@@ -65,7 +69,7 @@ internal fun SearchField(
             selectOnFocus = false
             if (typed != text) onType(typed)
         },
-        modifier = Modifier.fillMaxWidth().testTag(tag).onFocusChanged {
+        modifier = modifier.fillMaxWidth().testTag(tag).onFocusChanged {
             if (it.isFocused) {
                 onFocus()
                 if (endpoint != null && text.isNotEmpty()) {
@@ -76,7 +80,7 @@ internal fun SearchField(
                 selectOnFocus = false
             }
         },
-        label = { Text(fieldLabel(target, active, pill, text.isEmpty())) },
+        label = labelSlot(labelled, fieldLabel(target, active, pill, text.isEmpty()), onLabelHeight),
         placeholder = { Text("Adresse, Ort oder Haltestelle") },
         // The start screen's bar draws the magnifier or the back arrow beside the field.
         leadingIcon = if (pill) null else ({ EndpointDot(target, active) }),
@@ -97,6 +101,10 @@ internal fun SearchField(
         )
     )
 }
+
+/** Without the label the field keeps no room for it: the label node and its height are gone, not just hidden. */
+private fun labelSlot(labelled: Boolean, label: String, onHeight: (Int) -> Unit): (@Composable () -> Unit)? =
+    if (labelled) ({ Text(label, Modifier.onSizeChanged { onHeight(it.height) }) }) else null
 
 /** What is searched for: the typed text without control characters, at most [MAX_SEARCH_LENGTH] characters. */
 internal fun searchText(raw: String) = raw.filterNot(Char::isISOControl).take(MAX_SEARCH_LENGTH)

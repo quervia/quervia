@@ -56,9 +56,10 @@
       </div>
       <!-- Three fields with their durations: under the destination on a computer, at the thumb on a phone. -->
       <div id="modes" class="modes" role="tablist" aria-label="Verkehrsmittel" hidden>
-        <button id="mode-transit" type="button" role="tab" data-mode="transit" aria-selected="false" tabindex="-1">
-          <span class="name">Bahn</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
+        <button id="mode-transit" type="button" role="tab" data-mode="transit" aria-selected="false" tabindex="-1" aria-describedby="mode-transit-covers">
+          <span class="name">Öffis</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
         </button>
+        <span id="mode-transit-covers" class="visually-hidden">Bus und Bahn</span>
         <button id="mode-bicycle" type="button" role="tab" data-mode="bicycle" aria-selected="true">
           <span class="name">Rad</span><span class="time" aria-hidden="true"></span><span class="visually-hidden time-said"></span>
         </button>

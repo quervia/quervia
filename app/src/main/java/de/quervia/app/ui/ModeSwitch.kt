@@ -36,7 +36,7 @@ private data class ModeFieldSpec(val mode: TravelMode, val name: String, val tag
 
 /** The fields of the switch in their fixed order: the mode, its name, and the test tag the device tests use. */
 private val ModeFields = listOf(
-    Triple(TravelMode.TRANSIT, "Bahn", "modeTransit"),
+    Triple(TravelMode.TRANSIT, "Öffis", "modeTransit"),
     Triple(TravelMode.BICYCLE, "Rad", "modeBicycle"),
     Triple(TravelMode.CAR, "Auto", "modeCar")
 )
@@ -96,7 +96,7 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
         itemVerticalAlignment = Alignment.CenterVertically,
         maxItemsInEachRow = if (spec.flat) 2 else 1
     ) {
-        // "Bahn" stands for bus and train; TalkBack says so.
+        // "Öffis" stands for bus and train; TalkBack says so.
         Text(
             name,
             style = MaterialTheme.typography.labelMedium,

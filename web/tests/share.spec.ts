@@ -83,7 +83,7 @@ test.describe("route to the app", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
 
     // The card follows the route on screen: transit changes the link and the code.
-    await page.getByRole("tab", { name: /^Bahn/ }).click();
+    await page.getByRole("tab", { name: /^Öffis/ }).click();
     await expect(linkField(page)).toHaveValue(link.replace("mode=bicycle", "mode=transit"));
     expect(await scan(page)).toBe(link.replace("mode=bicycle", "mode=transit"));
 
@@ -103,7 +103,7 @@ test.describe("route to the app", () => {
     );
     await expect(page.locator("#route-from")).toHaveText("von Köln Hbf");
     await expect(page.locator("#route-title")).toHaveText("Kölner Dom");
-    await expect(page.getByRole("tab", { name: /^Bahn/ })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab", { name: /^Öffis/ })).toHaveAttribute("aria-selected", "true");
     await expect.poll(() => sent.transit.length).toBeGreaterThan(0);
     // The station mark travels along, so transit starts at the trains.
     expect(sent.transit[0]).toMatchObject({

@@ -32,7 +32,7 @@ Planning on the phone (Android, Compose): start map, search, results for bike, t
 
 Someone on the pavement or at the bike, one hand, deciding in seconds: when does what leave, how long does each mode take. Primary action: pick a connection, tap "Begleiten".
 
-Content and constraints: real line colours where the timetable data carries them (MOTIS `routeColor`), one colour per mode otherwise. "Rad + Bahn" is a row inside the transit list and may load later than the rest; the list must not jump. Durations in the mode switch come from one request per mode; they may appear one after another. No new features promised: lines at a stop on tap are out of scope.
+Content and constraints: real line colours where the timetable data carries them (MOTIS `routeColor`), one colour per mode otherwise. "Rad + Öffis" is a row inside the transit list and may load later than the rest; the list must not jump. Durations in the mode switch come from one request per mode; they may appear one after another. No new features promised: lines at a stop on tap are out of scope.
 
 ## Chosen direction
 
@@ -72,7 +72,7 @@ OWN-WORLD: Network diagram. Values as built (2026-12-02, `Theme.kt`, canonical i
 
 STORY: The rider sees when what leaves and how long each mode takes, picks one connection, taps "Begleiten".
 
-FIRST VIEWPORT: After the destination is chosen, transit: small top app bar (back, destination, "von Mein Standort", swap); map strip of about 160dp with the first connection as bands; one row with "Ab jetzt", "Nur Nahverkehr" and "Früher"; at least three connection rows without scrolling (times bold, duration right, line band, punctuality); at the bottom the mode switch with three fields, Bahn, Rad, Auto, each with its duration. Bike: the map takes the height, a panel with the duration at display size, distance, arrival and the primary action "Begleiten". Tapping a connection opens the trip: map, sheet headed in the first line's colour, vertical band, "Begleiten". Start: full map, search bar on top, stop H, five-minute ring.
+FIRST VIEWPORT: After the destination is chosen, transit: small top app bar (back, destination, "von Mein Standort", swap); map strip of about 160dp with the first connection as bands; one row with "Ab jetzt", "Nur Nahverkehr" and "Früher"; at least three connection rows without scrolling (times bold, duration right, line band, punctuality); at the bottom the mode switch with three fields, Öffis, Rad, Auto, each with its duration. Bike: the map takes the height, a panel with the duration at display size, distance, arrival and the primary action "Begleiten". Tapping a connection opens the trip: map, sheet headed in the first line's colour, vertical band, "Begleiten". Start: full map, search bar on top, stop H, five-minute ring.
 
 FORM: World: candidate 1 of 7 (Liniennetzplan) with the idle map of candidate 3 (Umgebungsplan), crossed by the user. Structure: the user's cross of two dealt structures (list leads, comparison first). seed:be8e26bbedd4de64
 

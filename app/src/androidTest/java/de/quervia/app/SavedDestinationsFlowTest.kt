@@ -3,6 +3,8 @@ package de.quervia.app
 import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -62,6 +64,36 @@ class SavedDestinationsFlowTest {
 
     private fun choose(field: String, query: String) = compose.searchAndPick(field, query)
 
+    /**
+     * Across, the list below the field shrinks while the keyboard slides in; what is scrolled into view before it stands can end up
+     * below the fold again. Waits until the list ends where the keyboard begins. An emulator with a hardware keyboard shows none.
+     */
+    private fun awaitKeyboard(scenario: ActivityScenario<MainActivity>) {
+        if (!scenario.across()) return
+        try {
+            compose.waitUntil(2_000) { scenario.keyboardTop() > 0 }
+        } catch (_: ComposeTimeoutException) {
+            return
+        }
+        compose.waitUntil(5_000) {
+            val list = compose.onAllNodesWithTag("searchList").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+            list != null && list.bottom <= scenario.keyboardTop() + 1
+        }
+    }
+
+    /** Where the keyboard begins in the window, in px; 0 while none is shown. */
+    private fun ActivityScenario<MainActivity>.keyboardTop(): Int {
+        var top = 0
+        onActivity { activity ->
+            val view = activity.window.decorView
+            val insets = ViewCompat.getRootWindowInsets(view)
+            if (insets?.isVisible(WindowInsetsCompat.Type.ime()) == true) {
+                top = view.height - insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            }
+        }
+        return top
+    }
+
     private fun planBonnToZoo() {
         choose("destinationField", "Köln Zoo")
         choose("startField", "Bonn UN Campus")
@@ -85,6 +117,7 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("startField").assertDoesNotExist()
             // The field opens the search with the saved destinations; kind and place survive the restart.
             compose.onNodeWithTag("destinationField").performClick()
+            awaitKeyboard(scenario)
             compose.onNodeWithText("Nur auf diesem Gerät gespeichert.").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("recentDestination").assertTextContains("Köln Zoo/Flora").assertTextContains("Haltestelle · Riehl, Köln")
             compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora").scrolledToWhere(scenario.across()).performClick()
@@ -116,6 +149,7 @@ class SavedDestinationsFlowTest {
             // The saved destinations come with the fields, opened from the header.
             compose.onNodeWithTag("routeHeader").performClick()
             compose.onNodeWithTag("destinationField").performClick()
+            awaitKeyboard(scenario)
             compose.onNodeWithTag("favorite").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("removeFavorite").performClick()
             compose.onNodeWithTag("noFavorites").scrolledToWhere(scenario.across()).assertIsDisplayed()
@@ -137,6 +171,7 @@ class SavedDestinationsFlowTest {
             choose("destinationField", "Köln Zoo")
             // The search for the start offers the own position first, then the saved destinations.
             compose.onNodeWithTag("startField").performClick()
+            awaitKeyboard(scenario)
             compose.onNodeWithTag("useLocation").assertIsDisplayed()
             compose.onNodeWithTag("noFavorites").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("favorite").assertDoesNotExist()

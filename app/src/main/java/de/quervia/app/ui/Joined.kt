@@ -139,7 +139,8 @@ private fun splitAt(text: AnnotatedString, at: Regex): List<Pair<AnnotatedString
  * show their rows of facts through it, so no screen sets the dot at a line's edge or breaks a name after its slash
  * ([keepSlashed]). The breaks are chosen in the measure pass, so
  * no frame shows the text unbroken and a parent reading its size gets the broken height. Its semantic text stays [text], with
- * every dot; its layout result is the one drawn. [spare] is a last part joined on only where it takes no line of its own.
+ * every dot; its layout result is the one drawn. [spare] is a last part joined on only where it takes no line of its own; its
+ * semantic text joins it with [spareJoint].
  */
 @Composable
 internal fun JoinedText(
@@ -153,6 +154,7 @@ internal fun JoinedText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
     spare: AnnotatedString? = null,
+    spareJoint: String = SEP,
     onTextLayout: (TextLayoutResult) -> Unit = {}
 ) {
     val measurer = rememberTextMeasurer()
@@ -180,7 +182,7 @@ internal fun JoinedText(
     Layout(
         modifier = modifier
             .semantics {
-                this.text = if (withSpare.value && spare != null) text + AnnotatedString(SEP) + spare else text
+                this.text = if (withSpare.value && spare != null) text + AnnotatedString(spareJoint) + spare else text
                 getTextLayoutResult { results ->
                     shown.value?.let { results += it } != null
                 }
@@ -259,6 +261,7 @@ internal fun JoinedText(
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
     spare: String? = null,
+    spareJoint: String = SEP,
     onTextLayout: (TextLayoutResult) -> Unit = {}
 ) = JoinedText(
     AnnotatedString(text),
@@ -271,5 +274,6 @@ internal fun JoinedText(
     maxLines,
     overflow,
     spare?.let(::AnnotatedString),
+    spareJoint,
     onTextLayout
 )

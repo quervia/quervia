@@ -121,7 +121,7 @@ describe("mode switch", () => {
       car: { loading: false, seconds: 3_600 },
     };
     const shownFields = fields({ ...both, answers, carOffered: true });
-    expect([shownFields.transit.time, shownFields.bicycle.time, shownFields.car.time]).toEqual(["1:32 Std.", "2 Min.", "1:00 Std."]);
+    expect([shownFields.transit.time, shownFields.bicycle.time, shownFields.car.time]).toEqual(["1 Std. 32", "2 Min.", "1 Std."]);
   });
 
   test("after closing the route no field keeps a duration of the old one", () => {

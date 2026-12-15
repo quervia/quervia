@@ -1,6 +1,10 @@
 package de.quervia.app
 
+import android.content.res.Configuration
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -16,6 +20,7 @@ import de.quervia.app.data.PlanningService
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -101,7 +106,7 @@ class LocationFlowTest {
             compose.onNodeWithTag("useLocation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(listOf(LocationAccess.APPROXIMATE), prompts.toList())
-            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Ungefährer Standort · ± 1,2 km")
+            compose.assertStartSaidWhole("von Ungefährer Standort · ± 1,2 km")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Bonn Hauptbahnhof")
             assertEquals(listOf(cologneStation to bonnStation.point), routes.toList())
             val read = location.fixes
@@ -144,5 +149,21 @@ class LocationFlowTest {
         } finally {
             scenario.close()
         }
+    }
+}
+
+/**
+ * The start line below the destination: [full], or where the line is too short for the own position's accuracy, the start
+ * without it; TalkBack hears [full] either way. Upright at the usual font the line holds it whole.
+ */
+internal fun ComposeTestRule.assertStartSaidWhole(full: String) {
+    val node = onNodeWithTag("routeFrom", useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode().config
+    val shown = node[SemanticsProperties.Text].joinToString { it.text }
+    val said = node.getOrNull(SemanticsProperties.ContentDescription)?.single() ?: shown
+    assertEquals(full, said)
+    assertTrue("„$shown“ is neither the start nor the start without its accuracy", shown == full || shown == full.substringBefore(" · ±"))
+    val shape = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration
+    if (shape.orientation == Configuration.ORIENTATION_PORTRAIT && shape.fontScale <= 1f) {
+        assertEquals("upright at the usual font the accuracy stands", full, shown)
     }
 }

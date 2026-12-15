@@ -4,6 +4,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.core.view.ViewCompat
@@ -440,7 +441,7 @@ class OwnPositionFlowTest {
             fixes.trySend(fix)
             compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("± 60 m", substring = true)
+            compose.assertStartSaidWhole("von Mein Standort · ± 60 m")
             compose.waitUntil(5_000) { drawnAt(scenario, map, neumarkt, "accuracy") }
             compose.assertEndpointsClearOfTheControls(scenario, map, listOf(neumarkt, rudolfplatz.point), own = fix)
         } finally {

@@ -1408,7 +1408,12 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("otherOffers").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOption").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("otherOffers").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "offen"))
-            compose.onNodeWithTag("replanOption").inColumn().assertTextContains("Stadtbahn 16 Richtung Niehl", substring = true)
+            // The further replacement speaks the offer's language: where it leaves, and the offer's verb on an edge button.
+            compose.onNodeWithTag("replanOptionWhere", useUnmergedTree = true).assertTextContains("ab Zollstockgürtel", substring = true)
+            compose.onNodeWithTag("adoptConnection").inColumn().assertTextEquals("Linie 16 nehmen")
+            val take = compose.onNodeWithTag("adoptConnection").fetchSemanticsNode()
+            assertTrue("button ${take.size.height} px high", take.size.height >= 48 * take.layoutInfo.density.density - 1)
+            compose.onAllNodes(hasText("Übernehmen", substring = true), useUnmergedTree = true).assertCountEquals(0)
             compose.onNodeWithTag("adoptConnection").inColumn().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
             waitForText("maneuverText", "Richtung Niehl")

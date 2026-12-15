@@ -257,7 +257,8 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("swapEndpoints").assertIsDisplayed()
             // The switch grows with the font instead of cutting the durations.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) compose.onNodeWithTag(tag).assertIsDisplayed()
-            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34\u00A0Std.")
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std.\u00A034")
+            assertStartNotCut()
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
         } finally {
@@ -293,7 +294,8 @@ class AccessibilityFlowTest {
                 }.single().lineCount
                 assertEquals("$tag: Dauer in einer Zeile", 1, lines)
             }
-            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1:34\u00A0Std.")
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std.\u00A034")
+            assertStartNotCut()
             // The destination in the head wraps rather than being cut.
             val title = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
                 compose.onNodeWithTag("routeTitle", useUnmergedTree = true).fetchSemanticsNode()
@@ -365,7 +367,7 @@ class AccessibilityFlowTest {
                 ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
-            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1:34\u00A0Std.", substring = true)
+            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1\u00A0Std.\u00A034", substring = true)
             compose.onNodeWithTag(
                 "routeNotes"
             ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt")).performClick()
@@ -374,5 +376,17 @@ class AccessibilityFlowTest {
         } finally {
             scenario.close()
         }
+    }
+
+    /** „von …“ under the destination: the accuracy goes whole and the start wraps before any line ends in „…“. */
+    private fun assertStartNotCut() {
+        compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertIsDisplayed()
+        val from = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
+            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
+                .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+        }.single()
+        val shown = from.layoutInput.text.text
+        assertTrue("„$shown“ cut", (0 until from.lineCount).none(from::isLineEllipsized))
+        assertTrue("„$shown“ cuts its accuracy", "±" !in shown || Regex("±[ \u00A0][0-9,]+[ \u00A0]k?m$").containsMatchIn(shown))
     }
 }

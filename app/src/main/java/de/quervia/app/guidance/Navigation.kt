@@ -131,15 +131,17 @@ internal fun durationLabel(seconds: Double): String {
 }
 
 /**
- * The duration in a field of the mode switch: "34 Min." or "1:32 Std.", the number never broken from its unit. Routes count
- * started minutes like [durationLabel]; connections are rounded like their row in the list, so both say the same.
+ * The duration in a field of the mode switch, in the words of the summary above it but short: "34 Min.", "1 Std. 32" (the
+ * minutes without their unit), "2 Std."; never broken. Routes count started minutes like [durationLabel]; connections are rounded
+ * like their row in the list, so both say the same.
  */
 internal fun switchDuration(seconds: Double, transit: Boolean): String {
     val minutes = if (transit) (seconds / SECONDS_PER_MINUTE).roundToInt() else shownMinutes(seconds)
     return if (minutes < MINUTES_PER_HOUR) {
         "$minutes${NBSP}Min."
     } else {
-        String.format(Locale.GERMANY, "%d:%02d${NBSP}Std.", minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+        val rest = minutes % MINUTES_PER_HOUR
+        "${minutes / MINUTES_PER_HOUR}${NBSP}Std." + if (rest > 0) "$NBSP$rest" else ""
     }
 }
 

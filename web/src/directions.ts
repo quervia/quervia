@@ -80,10 +80,15 @@ export function duration(seconds: number): string {
   return total % 60 === 0 ? `${total / 60} Std.` : `${Math.floor(total / 60)} Std. ${total % 60} Min.`;
 }
 
-/** A duration in the mode switch, as the app's switchDuration: "34 Min.", "1:32 Std."; transit rounds, the street modes start minutes. */
+/**
+ * A duration in the mode switch, as the app's switchDuration: "34 Min.", "1 Std. 32" (the minutes without their unit), "2 Std.";
+ * transit rounds, the street modes start minutes.
+ */
 export function switchDuration(seconds: number, transit: boolean): string {
   const total = transit ? Math.round(seconds / 60) : Math.ceil(seconds / 60);
-  return total < 60 ? `${total} Min.` : `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")} Std.`;
+  if (total < 60) return `${total} Min.`;
+  const rest = total % 60;
+  return `${Math.floor(total / 60)} Std.${rest > 0 ? ` ${rest}` : ""}`;
 }
 
 // Times are those of the planning area, like the app's PlanningZone, whatever zone the browser is in.

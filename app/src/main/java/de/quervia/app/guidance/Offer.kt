@@ -84,9 +84,15 @@ internal fun compareText(seconds: Long): String {
 /**
  * Where the rider stands when the offer is made: the time [now], and [walkLeft], the seconds of the walk to the offered ride as
  * the rider's way on foot knows them, where that walk is under way;
- * [riding] the trip the rider sits in: an offer that goes on with it names the ride to catch, not the one the rider is in.
+ * [riding] the trip the rider sits in: an offer that goes on with it names the ride to catch, not the one the rider is in;
+ * [liveArrivals] the arrival of each trip as the live times know it, which the offered connection may still hold as planned.
  */
-internal class OfferRider(val now: Instant, val walkLeft: Long? = null, val riding: String? = null)
+internal class OfferRider(
+    val now: Instant,
+    val walkLeft: Long? = null,
+    val riding: String? = null,
+    val liveArrivals: Map<String, Instant> = emptyMap()
+)
 
 /** The parts of a connection an offer is made of: its first new ride, what comes before it, and the walk right before boarding. */
 private class OfferParts(connection: TransitConnection, base: OfferBase, rider: OfferRider) {
@@ -104,7 +110,8 @@ private class OfferParts(connection: TransitConnection, base: OfferBase, rider: 
     ).sumOf { Duration.between(it.departure, it.arrival).seconds }
     val far = ride != null && Duration.between(now, ride.departure).seconds > FAR_SECONDS
     val nothingSooner = ride != null && base.departure != null && Duration.between(base.departure, ride.departure).seconds > FAR_SECONDS
-    val strip = ride?.let { departureStrip(it, null, now, kept.lastOrNull()?.arrival ?: now, walk) }
+    private val arrivesAt = kept.lastOrNull()?.let { leg -> listOfNotNull(leg.arrival, leg.trip?.let(rider.liveArrivals::get)).max() }
+    val strip = ride?.let { departureStrip(it, null, now, arrivesAt ?: now, walk) }
     val walkText = walkMinutes(walk)?.let { "$it${NBSP}Min. Fußweg" }
 }
 

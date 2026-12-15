@@ -64,6 +64,19 @@ class OfferTest {
         assertEquals("Stattdessen RE5 um 18:20 ab Gleis 2.", offerSpoken(replacement, trips, at(17, 20)))
     }
 
+    @Test fun aKeptRideThatRunsLateJudgesTheTransferByItsLiveArrival() {
+        // The kept tram is planned in at 17:20 but runs 15 minutes late. The offered ride leaves 17:41, 6 minutes after
+        // that live arrival, with a 5 minute walk between.
+        val kept = tram12.copy(trip = "nv:t1", departure = at(17, 5), arrival = at(17, 20))
+        val walk = connection.legs[0].copy(departure = at(17, 20), arrival = at(17, 25))
+        val ride = tram18.copy(line = "RE5", trip = "nv:t9", departure = at(17, 41), arrival = at(17, 55))
+        val offered = TransitConnection(at(17, 5), at(17, 55), listOf(kept, walk, ride))
+        val planned = offerView(offered, base, OfferRider(at(17, 22), walkLeft = 300), emptyList(), keepOld = true)
+        val live = OfferRider(at(17, 22), walkLeft = 300, liveArrivals = mapOf("nv:t1" to at(17, 35)))
+        assertEquals(false, planned.tight)
+        assertEquals(true, offerView(offered, base, live, emptyList(), keepOld = true).tight)
+    }
+
     @Test fun aSoonReplacementCountsDownWithItsState() {
         val three = tram18.copy(line = "3", trip = "nv:t9", departure = at(17, 10), arrival = at(17, 40))
         val walk = connection.legs[0].copy(departure = at(17, 0), arrival = at(17, 2))

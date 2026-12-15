@@ -57,6 +57,12 @@ internal const val LABEL = """["coalesce",["get","name:de"],["get","name:latin"]
 internal val PLACE_SYMBOL_LAYERS = listOf("poi-major", "poi", "poi-shop", "poi-other", "fountain-labels")
 
 /**
+ * The names of cities, towns, suburbs and quarters. The trip's inset leaves them out: its title names the place already, and its
+ * edge would cut them.
+ */
+internal val PLACE_NAME_LAYERS = listOf("place-labels-local", "place-labels-district", "place-labels")
+
+/**
  * From this zoom on place symbols show while a route is followed (in the car and in the guidance on the phone): at the
  * following zoom the street and the route speak alone. Stops stay on the phone.
  */

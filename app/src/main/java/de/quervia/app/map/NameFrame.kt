@@ -16,17 +16,9 @@ import kotlin.math.tan
 /**
  * A stop's name the map frames with the route: its stop [at] on the map, the name [size] pixels large and [offset] from its ring;
  * on the side [last], the one facing a card on the map, only where another side would cost more than [PREFERENCE_ZOOMS] of zoom;
- * [pill], relative to the ring, the line to board hanging there, which the name keeps clear of; on a side away from the vehicle
- * [from] where it can.
+ * on a side away from the vehicle [from] where it can.
  */
-internal data class FramedName(
-    val at: MapPoint,
-    val size: Size,
-    val offset: Float,
-    val last: LabelSide? = null,
-    val pill: Rect? = null,
-    val from: MapPoint? = null
-)
+internal data class FramedName(val at: MapPoint, val size: Size, val offset: Float, val last: LabelSide? = null, val from: MapPoint? = null)
 
 /** The route's lines near a framed name: the [walks] and the [rides], which never run through it. */
 internal class FrameCourse(val walks: List<List<MapPoint>> = emptyList(), val rides: List<List<MapPoint>> = emptyList())
@@ -113,7 +105,7 @@ private fun spread(frame: NameFrame, world: WorldScreen, zoom: Double): Bounds {
 
 /**
  * The camera at [zoom] that holds the points and each name on the first of its sides where it fits clear of the walks, the rides,
- * its line to board and the names before it, [strict]ly also not on its [FramedName.last]; null if one fits nowhere.
+ * and the names before it, [strict]ly also not on its [FramedName.last]; null if one fits nowhere.
  */
 private fun fitWithNames(framing: Framing, free: Size, zoom: Double, strict: Boolean): NameCamera? {
     val frame = framing.frame
@@ -123,12 +115,12 @@ private fun fitWithNames(framing: Framing, free: Size, zoom: Double, strict: Boo
     val middle = all.center
     val boxes = mutableListOf<Rect>()
     val sides = frame.names.mapIndexed { i, name ->
-        val placed = PlacedName(world.at(name.at) * scale, name.size, name.offset, name.pill)
+        val placed = PlacedName(world.at(name.at) * scale, name.size, name.offset)
         val order = sideOrder(leansWest = placed.at.x > middle.x, name.last, framing.away[i])
         order.filter { !strict || it != name.last }.firstOrNull { side ->
             val box = placed.box(side)
             val grown = all.with(box, frame.nameEdge)
-            val clear = !framing.crosses(box, scale) && placed.clearOfPill(side) && boxes.none { it.overlaps(box) }
+            val clear = !framing.crosses(box, scale) && boxes.none { it.overlaps(box) }
             (clear && grown.fits(free)).also { fits ->
                 if (fits) {
                     all = grown

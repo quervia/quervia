@@ -129,8 +129,8 @@ class StopNamesTest {
         assertEquals(listOf(listOf(LabelSide.EAST), listOf(LabelSide.WEST)), sides)
     }
 
-    @Test fun theNextStopsNameKeepsOffTheWalkAndTheRide() {
-        // The walk comes in from the west, the ride leaves to the east; the other names keep off the walk but not the ride.
+    @Test fun everyStopsNameKeepsOffTheWalkAndTheRide() {
+        // The walk comes in from the west, the ride leaves to the east; the next stop's name and the others alike keep off both.
         val at = Offset(540f, 800f)
         val walk = Segment(Offset(100f, 800f), at)
         val ride = Segment(at, Offset(1000f, 800f))
@@ -140,7 +140,7 @@ class StopNamesTest {
         )
         val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(listOf(walk), listOf(ride)))
         assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE), sides[0])
-        assertEquals(listOf(LabelSide.EAST, LabelSide.BELOW, LabelSide.ABOVE), sides[1])
+        assertEquals(listOf(LabelSide.BELOW, LabelSide.ABOVE), sides[1])
     }
 
     @Test fun theNextStopsNameTakesTheSideAcrossTheRideAwayFromTheVehicle() {
@@ -158,16 +158,6 @@ class StopNamesTest {
         assertEquals(4 + 12 + 24 + 24, orders.size)
         assertTrue(listOf(LabelSide.ABOVE, LabelSide.BELOW) in orders)
         assertTrue(listOf(LabelSide.ABOVE, LabelSide.EAST, LabelSide.WEST, LabelSide.BELOW) in orders)
-    }
-
-    @Test fun theNextStopsNameKeepsClearOfTheLineToBoardHangingBelowIt() {
-        val at = Offset(540f, 800f)
-        // The pill hangs 26 dp below the ring, wider than the ring.
-        val pill = Rect(-60f, 68f, 60f, 130f)
-        val route = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt", next = true)))
-        val sides = route.labelSides({ PlacedName(at, name, offset, pill) }, NameRoom(map))
-        assertEquals(listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.ABOVE), sides[0])
-        assertFalse(PlacedName(at, name, offset, pill).clearOfPill(LabelSide.BELOW))
     }
 
     // Each letter 10 px wide.
@@ -193,5 +183,35 @@ class StopNamesTest {
     @Test fun theActionIsALineOfItsOwn() {
         val size = wrappedSize(listOf("Köln Neumarkt", "Einsteigen"), measure, maxWidth = 200f, lineHeight = 24f)
         assertEquals(Size(130f, 48f), size)
+    }
+
+    @Test fun aNameKeepsOffTheMarksOfTheRouteButNotItsOwnRing() {
+        val at = Offset(540f, 800f)
+        // Another stop's ring 60 px east of this one: the name east of the ring would cover it.
+        val other = Rect(Offset(600f, 800f), 10f)
+        val own = Rect(at, 10f)
+        val route = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Neumarkt")))
+        val sides = route.labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(marks = listOf(own, other)))
+        assertEquals(listOf(LabelSide.WEST, LabelSide.BELOW, LabelSide.ABOVE), sides[0])
+    }
+
+    @Test fun noRouteStopIsNamedWhereTheMapIsHidden() {
+        val route = MapRoute(
+            emptyList(),
+            labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Drinnen"), StopLabel(MapPoint(0.0, 0.0), "Daneben"))
+        )
+        val hidden = Rect(400f, 700f, 700f, 900f)
+        val screen = mapOf("Drinnen" to Offset(540f, 800f), "Daneben" to Offset(540f, 1000f))
+        val sides = route.labelSides({ PlacedName(screen.getValue(it.text), name, offset) }, NameRoom(map, hidden = hidden))
+        assertTrue(sides[0].isEmpty())
+        // Below it, only the sides whose box stays off the hidden area: not above.
+        assertEquals(listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.BELOW), sides[1])
+    }
+
+    @Test fun thePlatformIsALineOfItsOwn() {
+        val measure = { text: String -> text.length * 10f }
+        val label = StopLabel(MapPoint(0.0, 0.0), "Köln Neumarkt", platform = "Gleis 1")
+        assertEquals(listOf("Köln Neumarkt", "Gleis 1"), label.lines)
+        assertEquals(Size(130f, 48f), wrappedSize(label.lines, measure, maxWidth = 200f, lineHeight = 24f))
     }
 }

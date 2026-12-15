@@ -65,14 +65,8 @@ internal fun sideOrder(leansWest: Boolean, last: LabelSide? = null, away: Offset
     listOf(LabelSide.EAST, LabelSide.WEST, LabelSide.BELOW, LabelSide.ABOVE)
 }.sortedByDescending { it.x * away.x + it.y * away.y }.sortedBy { it == last }
 
-/**
- * A name of [size] beside its ring at [at] on the screen, [offset] pixels away from the ring; [pill], relative to the ring, is
- * the line to board hanging there, which the name keeps clear of.
- */
-internal class PlacedName(val at: Offset, val size: Size, val offset: Float, val pill: Rect? = null) {
-    /** Whether the name on [side] stays clear of the pill hanging at its ring. */
-    fun clearOfPill(side: LabelSide) = pill?.translate(at)?.overlaps(box(side)) != true
-
+/** A name of [size] beside its ring at [at] on the screen, [offset] pixels away from the ring. */
+internal class PlacedName(val at: Offset, val size: Size, val offset: Float) {
     /** The box the name takes on [side] of its ring. */
     fun box(side: LabelSide): Rect {
         val left = when (side) {
@@ -113,9 +107,18 @@ internal data class Segment(val from: Offset, val to: Offset) {
 
 /**
  * Where the route's names may stand on the screen: whole on the [free] map, never over [keepClear], such as a card on it, nor
- * across one of the [lines] drawn over the map; the side facing that card, [last], is tried last.
+ * across one of the [lines] drawn over the map; the side facing that card, [last], is tried last. Over [hidden], such as the
+ * area a card shows enlarged, no name stands and no stop in it is named.
  */
-internal class NameRoom(val free: Rect, val keepClear: Rect? = null, val lines: List<Segment> = emptyList(), val last: LabelSide? = null)
+internal class NameRoom(
+    val free: Rect,
+    val keepClear: Rect? = null,
+    val lines: List<Segment> = emptyList(),
+    val last: LabelSide? = null,
+    val hidden: Rect? = null
+) {
+    fun withLines(more: List<Segment>) = NameRoom(free, keepClear, lines + more, last, hidden)
+}
 
 /**
  * Of the sides in [order], those on which [name] lies whole in the [room]; none where it fits nowhere, and the name is then left
@@ -129,6 +132,7 @@ internal fun fittingSides(name: PlacedName, order: List<LabelSide>, room: NameRo
         box.right <= free.right &&
         box.bottom <= free.bottom &&
         room.keepClear?.overlaps(box) != true &&
+        room.hidden?.overlaps(box) != true &&
         room.lines.none { it.crosses(box) }
 }
 
@@ -179,8 +183,7 @@ private fun balanced(line: String, measure: (String) -> Float, maxWidth: Float):
  */
 internal fun labelSize(label: StopLabel, textPx: Float, regular: Paint, bold: Paint): Size {
     val paint = (if (label.next) bold else regular).apply { textSize = textPx }
-    val lines = listOfNotNull(label.text, label.action)
-    val text = wrappedSize(lines, { paint.measureText(it) * NOTO_WIDER }, MAX_WIDTH_EM * textPx, LINE_HEIGHT_EM * textPx)
+    val text = wrappedSize(label.lines, { paint.measureText(it) * NOTO_WIDER }, MAX_WIDTH_EM * textPx, LINE_HEIGHT_EM * textPx)
     val edge = 2 * NAME_EDGE_EM * textPx
     return Size(text.width + edge, text.height + edge)
 }
@@ -202,28 +205,34 @@ internal fun MapRoute.labelSides(
     val name = place(label)
     val away = course.vehicle?.takeIf { label.next }?.let { name.at - it } ?: Offset.Zero
     val order = sideOrder(leansWest = name.at.x > room.free.center.x, room.last, away)
-    // No name across a walk: the dots would run through its letters.
-    val sides = fittingSides(name, order, NameRoom(room.free, room.keepClear, room.lines + course.walks, room.last))
-    if (label.next) {
-        // The stop acted at next: clear of the line to board there and of the rides, or left out.
-        sides.filter { side -> name.clearOfPill(side) && course.rides.none { it.crosses(name.box(side)) } }
-    } else {
-        sides
+    // No name on the route: neither across a walk, whose dots would run through its letters, nor across a ride, its own track
+    // included, nor over a mark of the route other than its own ring. Where no side is free, the name gives way.
+    val hidden = room.hidden?.contains(name.at) == true
+    val sides = if (hidden) emptyList() else fittingSides(name, order, room.withLines(course.walks + course.rides))
+    sides.filter { side ->
+        val box = name.box(side)
+        course.marks.none { (it.center - name.at).getDistance() > 1f && it.overlaps(box) }
     }
 }
 
 /**
- * The route's lines on the screen: the [walks], dotted, which no name crosses, and the [rides], which the next stop's name keeps
- * off; and the [vehicle] riding to that stop, whose side the name turns away from.
+ * The route on the screen, which no stop's name lies on: the [walks], dotted, the [rides] and the [marks] of its stops, ends and
+ * vehicle; and the [vehicle] riding to the stop acted at next, whose side that name turns away from.
  */
-internal class RouteCourse(val walks: List<Segment> = emptyList(), val rides: List<Segment> = emptyList(), val vehicle: Offset? = null)
+internal class RouteCourse(
+    val walks: List<Segment> = emptyList(),
+    val rides: List<Segment> = emptyList(),
+    val vehicle: Offset? = null,
+    val marks: List<Rect> = emptyList()
+)
 
 /** Whether a stretch of the route is walked. */
 internal val RouteLook.walked get() = this == RouteLook.WALK || this == RouteLook.WALKED
 
 /**
  * The map's room for the route's stop names: the free map under [cover], and a card over it such as the trip's inset to
- * [keepClear] of, with the [lines] drawn from it, on the side [last] of the names where it stands. Passed this way, so that
+ * [keepClear] of, with the [lines] drawn from it, on the side [last] of the names where it stands; [hidden] where the map names
+ * no route stop, such as around the area the card shows. Passed this way, so that
  * [RouteMap]'s signature stays as it is.
  */
 @Immutable
@@ -231,14 +240,15 @@ internal data class NameCover(
     val cover: MapCover?,
     val keepClear: Rect? = null,
     val lines: List<Segment> = emptyList(),
-    val last: LabelSide? = null
+    val last: LabelSide? = null,
+    val hidden: Rect? = null
 ) {
     /** The room on a map view of [width] x [height] pixels; none before it is laid out. */
     fun room(width: Int, height: Int): NameRoom? = if (width <= 0 || height <= 0) {
         null
     } else {
         val free = Rect(cover?.left ?: 0f, cover?.top ?: 0f, width - (cover?.right ?: 0f), height - (cover?.bottom ?: 0f))
-        NameRoom(free, keepClear, lines, last)
+        NameRoom(free, keepClear, lines, last, hidden)
     }
 }
 
@@ -266,11 +276,7 @@ private const val RING_DP = 10f
  * Sets each stop name of the route on a side of its ring where it lies whole in the map's room, or leaves it out: MapLibre itself
  * only keeps names apart from each other and lets them run off the map or under a card. Sets the names only when that changes.
  */
-internal class RouteNames(
-    private val shown: ShownNames? = null,
-    private val density: Float = 1f,
-    private val boardingPill: (MapRoute) -> Rect? = { null }
-) {
+internal class RouteNames(private val shown: ShownNames? = null, private val density: Float = 1f) {
     private var fitted: List<List<LabelSide>>? = null
     private val regular = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
     private val bold = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
@@ -294,18 +300,17 @@ internal class RouteNames(
 
     fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
         fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
-        val pill = boardingPill(route)
-        val placed = route.labels.map {
-            PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx, pill.takeIf { _ -> it.next })
-        }
+        val placed = route.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
         val sides = if (room == null) {
             route.labels.map { sideOrder(leansWest = false) }
         } else {
             val (walks, rides) = route.legs.partition { it.look.walked }
             fun List<MapLeg>.segments() = flatMap { leg -> leg.points.map(::screen).zipWithNext(::Segment) }
-            // Only the next stop's name keeps off the rides, so they are projected only where there is one.
-            val next = route.labels.any { it.next }
-            val course = RouteCourse(walks.segments(), if (next) rides.segments() else emptyList(), route.vehicle?.let { screen(it.at) })
+            val vehicle = route.vehicle?.let { screen(it.at) }
+            val ring = RING_DP * density
+            val ends = listOfNotNull(route.legs.firstOrNull()?.points?.firstOrNull(), route.legs.lastOrNull()?.points?.lastOrNull())
+            val marks = (route.labels.map { it.at } + ends).map { Rect(screen(it), ring) } + listOfNotNull(vehicle?.let { Rect(it, ring) })
+            val course = RouteCourse(walks.segments(), rides.segments(), vehicle, marks)
             val byLabel = route.labels.zip(placed).toMap()
             endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
         }
@@ -351,7 +356,10 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
             route.labels.mapIndexedNotNull { i, label ->
                 val shown = sides.getOrElse(i) { sideOrder(false) }.takeIf { it.isNotEmpty() } ?: return@mapIndexedNotNull null
                 Feature.fromGeometry(Point.fromLngLat(label.at.longitude, label.at.latitude)).also {
-                    it.addStringProperty("text", listOfNotNull(label.text, label.action).joinToString("\n"))
+                    it.addStringProperty("text", label.lines.joinToString("\n"))
+                    it.addStringProperty(LABEL_NAME, label.text)
+                    label.platform?.let { platform -> it.addStringProperty(LABEL_PLATFORM, platform) }
+                    label.action?.let { action -> it.addStringProperty(LABEL_ACTION, action) }
                     it.addBooleanProperty("next", label.next)
                     it.addBooleanProperty(END, label in ends)
                     it.addNumberProperty(ORDER, i)

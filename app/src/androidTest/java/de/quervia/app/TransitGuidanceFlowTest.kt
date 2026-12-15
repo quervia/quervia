@@ -6,13 +6,13 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.toAndroidRectF
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -48,7 +48,10 @@ import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
 import de.quervia.app.map.BOARDING_PILL
 import de.quervia.app.map.CAR_CORE
+import de.quervia.app.map.LABEL_ACTION
+import de.quervia.app.map.LABEL_NAME
 import de.quervia.app.map.LABEL_OFFSET
+import de.quervia.app.map.LABEL_PLATFORM
 import de.quervia.app.map.LOOK
 import de.quervia.app.map.PlacedName
 import de.quervia.app.map.ROUTE_CASING
@@ -61,11 +64,15 @@ import de.quervia.app.map.Segment
 import de.quervia.app.map.VEHICLE
 import de.quervia.app.map.WALKED_ROUTE
 import de.quervia.app.map.WALK_ROUTE
+import de.quervia.app.map.distanceTo
 import de.quervia.app.map.firstSide
 import de.quervia.app.map.labelSize
 import de.quervia.app.map.metersBetween
+import de.quervia.app.map.pillSizes
 import de.quervia.app.map.stopTextSize
+import de.quervia.app.map.visibleLength
 import de.quervia.app.planner.RouteLook
+import de.quervia.app.planner.RoutePill
 import de.quervia.app.planner.StopLabel
 import de.quervia.app.transit.LineColors
 import de.quervia.app.transit.LineState
@@ -549,6 +556,50 @@ class TransitGuidanceFlowTest {
      * it, and with an offer after the transfer is lost, the stop acted at next has its name whole on the free map, off the walks,
      * and the chip of the offer at the map's edge covers no name.
      */
+    /**
+     * On board the map turns to the direction of travel and the north needle stands, turned by minus the map's bearing; a tap
+     * turns the map north-up and stops the following, and the needle goes.
+     */
+    @Test fun onBoardTheTurnedMapShowsTheNorthNeedleWhichTurnsItBack() {
+        now = at(7, 58)
+        val scenario = startGuidance()
+        try {
+            val map = compose.loadedMap(scenario)
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            waitForText("maneuverDistance", "Halte")
+            val bearing = java.util.concurrent.atomic.AtomicReference(0.0)
+            fun bearing(): Double {
+                scenario.onActivity { bearing.set(map.cameraPosition.bearing) }
+                return bearing.get()
+            }
+            fun turnOf(node: SemanticsNode) = node.config[de.quervia.app.map.NeedleTurn]
+            fun offNorth(degrees: Double) = ((degrees % 360) + 360) % 360
+            val turned = runCatching {
+                compose.waitUntil(10_000) {
+                    val needle = compose.onAllNodesWithTag("northNeedle").fetchSemanticsNodes().singleOrNull()
+                    // The camera may still be turning: the needle follows it within a degree.
+                    needle != null && abs(offNorth(turnOf(needle).toDouble() + bearing()).let { minOf(it, 360 - it) }) < 1.0
+                }
+            }
+            assertTrue("Nadel fehlt oder ist nicht um minus ${bearing()}° gedreht", turned.isSuccess)
+            compose.onNodeWithTag("northNeedle").assertContentDescriptionEquals("Karte nach Norden drehen").performClick()
+            compose.waitUntil(5_000) { offNorth(bearing()).let { minOf(it, 360 - it) } < .5 }
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("northNeedle").fetchSemanticsNodes().isEmpty() }
+            // The following stopped: "Zur Position" stands, and the next fix leaves the map north-up.
+            compose.onNodeWithTag("centerOnPosition").assertIsDisplayed()
+            now = at(8, 6)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            compose.waitForIdle()
+            assertTrue("Karte dreht sich nach dem Tipp wieder: ${bearing()}°", offNorth(bearing()).let { minOf(it, 360 - it) } < .5)
+        } finally {
+            application.navigation.stop()
+            scenario.close()
+        }
+    }
+
     @Test fun theNextStopKeepsItsNameWholeOnTheMapAtEveryFontSize() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
@@ -678,8 +729,9 @@ class TransitGuidanceFlowTest {
     /**
      * Waits until the map shows the stop acted at next with its name whole on the free map, which upright lies between the head
      * with its rows and the foot, across beside the column below the status bar; no walk runs through the name, and the name is
-     * drawn there in ink. On the way to the stop ([boarding]) the line to board hangs at it on the free map. With an offer leaving
-     * [offerFrom], the chip at the map's edge stands exactly while that stop is off the free map, over no stop name. Fails with
+     * drawn there in ink. On the way to the stop ([boarding]) every pill drawn lies on its own track, off every walk and clear of
+     * the position, or is absent. With an offer leaving [offerFrom], that stop and at least 48 dp of the offered track lie on the
+     * free map, and the chip at the map's edge, which stands exactly while that stop is off the free map, is absent. Fails with
      * what it saw.
      */
     private fun assertNextStopNamed(
@@ -706,8 +758,8 @@ class TransitGuidanceFlowTest {
                     val box = next.singleOrNull()?.box
                     val inside = box?.let(free::holds) == true
                     val offWalks = box != null && walks.none { it.crosses(box) }
-                    val pill = !boarding || map.queryRenderedFeatures(free.toAndroidRectF(), BOARDING_PILL).isNotEmpty()
-                    // The chip stands where the offer's stop is off the free map, and only there.
+                    val marks = routeMarksAstray(map, activity, free, boarding, offerFrom)
+                    // The chip at the edge stands only where the offer's stop is off the free map.
                     val away = offerFrom?.let { at ->
                         map.projection.toScreenLocation(LatLng(at.latitude, at.longitude)).let { !free.contains(Offset(it.x, it.y)) }
                     }
@@ -715,10 +767,10 @@ class TransitGuidanceFlowTest {
                     val covered = names.filter { chip != null && it.box.overlaps(chip) }.map { it.text }
                     val nextNames = next.map { "${it.text} ${it.box}" }
                     seen.set(
-                        "frei $free, nächster Halt $nextNames, Fußweg quer: ${!offWalks}, Linie zum Einsteigen: $pill, " +
+                        "frei $free, nächster Halt $nextNames, Fußweg quer: ${!offWalks}, Route: $marks, " +
                             "Notiz $chip (Halt des Angebots außerhalb: $away) über $covered"
                     )
-                    ok = inside && offWalks && pill && chipRight && covered.isEmpty()
+                    ok = inside && offWalks && marks.isEmpty() && chipRight && covered.isEmpty()
                 }
                 ok
             }
@@ -733,6 +785,35 @@ class TransitGuidanceFlowTest {
             }
             box?.let { it to mapBounds }
         }
+    }
+
+    /**
+     * What the map does wrong with the route's marks while guiding, on the [free] map: a pill off its own track on the way to the
+     * stop ([boarding]); a name line starting with the separator, the boarding stop's platform not on a line of its own; the start
+     * drawn; with an offer leaving [offerFrom] that stop off the free map or less than 48 dp of the offered track on it.
+     */
+    private fun routeMarksAstray(
+        map: MapLibreMap,
+        activity: MainActivity,
+        free: Rect,
+        boarding: Boolean,
+        offerFrom: MapPoint?
+    ): List<String> {
+        val problems = mutableListOf<String>()
+        if (boarding) problems += pillsOffTheirTrack(map, activity)
+        val lines = routeLabelLinesOn(map)
+        lines.flatten().filter { it.trimStart().startsWith("·") }.forEach { problems += "Zeile mit Punkt vorn: $it" }
+        val boardLines = lines.firstOrNull { it.firstOrNull() == board.name }
+        if (boarding && boardLines != listOf(board.name, "Gleis\u00A0${board.platform}")) problems += "Einstieg $boardLines"
+        // While guiding, the start is not drawn: the position marks "here".
+        if (startDrawn(map)) problems += "Start gezeichnet"
+        if (offerFrom != null) {
+            val stop = map.projection.toScreenLocation(LatLng(offerFrom.latitude, offerFrom.longitude))
+            if (!free.contains(Offset(stop.x, stop.y))) problems += "Halt des Angebots außerhalb"
+            val shown = visibleLength(offeredOn(map), free)
+            if (shown < 48 * activity.resources.displayMetrics.density) problems += "Angebotsstrecke nur $shown px im Bild"
+        }
+        return problems
     }
 
     /**
@@ -2514,14 +2595,77 @@ internal fun routeNamesOn(map: MapLibreMap, context: Context): List<MapName> {
     val bold = Paint().apply { typeface = Typeface.DEFAULT_BOLD }
     val source = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_LABELS)!!
     return source.querySourceFeatures(null).map { feature ->
-        val text = feature.getStringProperty("text").split("\n")
-        val next = feature.getBooleanProperty("next")
-        val label = StopLabel(MapPoint(0.0, 0.0), text[0], next = next, action = text.getOrNull(1))
+        val label = stopLabelOf(feature)
         val point = feature.geometry() as Point
         val at = map.projection.toScreenLocation(LatLng(point.latitude(), point.longitude()))
         val side = firstSide(feature.getStringProperty(SIDES))!!
-        MapName(text[0], next, PlacedName(Offset(at.x, at.y), labelSize(label, textPx, regular, bold), LABEL_OFFSET * textPx).box(side))
+        MapName(
+            label.text,
+            label.next,
+            PlacedName(Offset(at.x, at.y), labelSize(label, textPx, regular, bold), LABEL_OFFSET * textPx).box(side)
+        )
     }.distinctBy { it.text to it.box }
+}
+
+/**
+ * The pills drawn on the route that do not sit on their own track: off every line of their colour, on a walk, or within 16 dp of
+ * the position. Call on the main thread.
+ */
+internal fun pillsOffTheirTrack(map: MapLibreMap, context: Context): List<String> {
+    val density = context.resources.displayMetrics.density
+    val view = RectF(0f, 0f, WHOLE_VIEW, WHOLE_VIEW)
+    val sizes = pillSizes(context)
+    fun screen(p: Point) = map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())).let { Offset(it.x, it.y) }
+    val lines = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)!!.querySourceFeatures(null)
+    fun segments(feature: org.maplibre.geojson.Feature) = (feature.geometry() as? LineString)?.coordinates().orEmpty().map(::screen)
+        .zipWithNext(::Segment)
+    val walks = walksOn(map)
+    val position = map.style!!.getSourceAs<GeoJsonSource>("rider")!!.querySourceFeatures(null)
+        .mapNotNull { (it.geometry() as? Point)?.let(::screen) }
+    return map.queryRenderedFeatures(view, ROUTE_PILLS, BOARDING_PILL).mapNotNull { feature ->
+        val at = screen(feature.geometry() as Point)
+        val label = feature.getStringProperty("label")
+        val size = sizes(RoutePill(label, LineColors(0, 0), LineState.valueOf(feature.getStringProperty("state")), MapPoint(0.0, 0.0)))
+        val box = Rect(at.x - size.width / 2, at.y - size.height / 2, at.x + size.width / 2, at.y + size.height / 2)
+        val onTrack = lines.filter { it.getStringProperty(LOOK) !in setOf(RouteLook.WALK.name, RouteLook.WALKED.name) }
+            .any { line -> segments(line).any { it.distanceTo(at) < 1f } }
+        when {
+            !onTrack -> "$label neben jeder Strecke bei $at"
+            walks.any { it.crosses(box) } -> "$label auf einem Fußweg $box"
+            position.any { box.distanceTo(it) < 16 * density } -> "$label neben der Position $box"
+            else -> null
+        }
+    }
+}
+
+/** The lines of every route stop's name as the map sets them, top to bottom. Call on the main thread. */
+internal fun routeLabelLinesOn(map: MapLibreMap): List<List<String>> =
+    map.style!!.getSourceAs<GeoJsonSource>(ROUTE_LABELS)!!.querySourceFeatures(null).map { stopLabelOf(it).lines }
+
+/** Whether the map draws the start's ring. Call on the main thread. */
+internal fun startDrawn(map: MapLibreMap): Boolean = map.queryRenderedFeatures(RectF(0f, 0f, WHOLE_VIEW, WHOLE_VIEW), "endpoints").any {
+    it.getStringProperty("kind") == "start"
+}
+
+/** The offered ride's track on the screen, in map pixels. Call on the main thread. */
+internal fun offeredOn(map: MapLibreMap): List<Offset> = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)!!.querySourceFeatures(null)
+    .filter { it.getStringProperty(LOOK) == RouteLook.OFFERED.name }
+    .flatMap { feature ->
+        (feature.geometry() as? LineString)?.coordinates().orEmpty().map { p ->
+            map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())).let { Offset(it.x, it.y) }
+        }
+    }
+
+/** The stop name a feature of [ROUTE_LABELS] sets, with its platform and action as the map sets them below it. */
+internal fun stopLabelOf(feature: org.maplibre.geojson.Feature): StopLabel {
+    fun text(key: String) = if (feature.hasProperty(key)) feature.getStringProperty(key) else null
+    return StopLabel(
+        MapPoint(0.0, 0.0),
+        text(LABEL_NAME)!!,
+        next = feature.getBooleanProperty("next"),
+        action = text(LABEL_ACTION),
+        platform = text(LABEL_PLATFORM)
+    )
 }
 
 /** The dotted walks of the route on the screen, ahead and behind, as straight pieces in map pixels. Call on the main thread. */
@@ -2564,3 +2708,6 @@ private const val INK_SLACK = 24
 
 /** The least pixels of ink that make a name drawn: a few strokes of its letters. */
 private const val MIN_INK_PIXELS = 12
+
+/** A box reaching past every edge of the map view, to ask the map for all it draws. */
+private const val WHOLE_VIEW = 100_000f

@@ -17,7 +17,6 @@ import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
-import org.maplibre.android.style.layers.PropertyFactory.iconOffset
 import org.maplibre.android.style.layers.PropertyFactory.iconPitchAlignment
 import org.maplibre.android.style.layers.PropertyFactory.iconRotate
 import org.maplibre.android.style.layers.PropertyFactory.iconRotationAlignment
@@ -149,7 +148,7 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     style.addSource(GeoJsonSource(ROUTE_PILLS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     val boarding = Expression.get(BOARDING)
     style.addLayer(pills(ROUTE_PILLS).withFilter(Expression.not(boarding)))
-    // The line to board at the stop acted at next always shows: that stop's name takes a side clear of it.
+    // The line to board next always shows, even where it touches a name of the base map.
     style.addLayer(pills(BOARDING_PILL).withFilter(boarding).withProperties(iconAllowOverlap(true)))
     style.addSource(GeoJsonSource(VEHICLE, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     style.addLayer(
@@ -175,24 +174,18 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     )
 }
 
-/** A layer of the route's pills from [ROUTE_PILLS]: one at a stop hangs below the stop's ring and name, one on a track sits on it. */
-private fun pills(id: String): SymbolLayer {
-    val atStop = Expression.get("atStop")
-    return SymbolLayer(id, ROUTE_PILLS).withProperties(
-        iconImage(Expression.get("image")),
-        iconAllowOverlap(false),
-        iconAnchor(
-            Expression.switchCase(atStop, Expression.literal(Property.ICON_ANCHOR_TOP), Expression.literal(Property.ICON_ANCHOR_CENTER))
-        ),
-        iconOffset(Expression.switchCase(atStop, Expression.literal(arrayOf(0f, PILL_BELOW)), Expression.literal(arrayOf(0f, 0f))))
-    )
-}
+/** A layer of the route's pills from [ROUTE_PILLS], each sitting on its own track. */
+private fun pills(id: String): SymbolLayer = SymbolLayer(id, ROUTE_PILLS).withProperties(
+    iconImage(Expression.get("image")),
+    iconAllowOverlap(false),
+    iconAnchor(Property.ICON_ANCHOR_CENTER)
+)
 
 /** A layer of the route's stop names from [ROUTE_LABELS]: the next stop's in bold and ink, the others quiet. */
 private fun stopNames(id: String, colors: Palette, stopText: Float): SymbolLayer {
     val next = Expression.get("next")
     return SymbolLayer(id, ROUTE_LABELS).withProperties(
-        textField(Expression.get("text")),
+        textField(stopNameText()),
         textFont(
             Expression.switchCase(
                 next,
@@ -227,8 +220,6 @@ internal fun MapLeg.drawnColor(colors: Palette): Int? {
 
 private const val OFFER_SHARE = .5f
 
-/** How far below its stop a pill hangs, in dp: clear of the ring and a line of its name. */
-internal const val PILL_BELOW = 26f
 private const val LABEL_HALO = 1.5f
 
 /** Room kept clear around a stop's name, in dp. */

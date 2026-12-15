@@ -33,6 +33,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalShownNames
 import de.quervia.app.map.MapCover
+import de.quervia.app.map.NeedleInCorner
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.ShownNames
 import de.quervia.app.notificationsAllowed
@@ -154,6 +155,8 @@ private fun GuidanceMap(guidance: GuidanceScreen, state: PlannerState, style: St
     CompositionLocalProvider(LocalShownNames provides names) {
         EdgeChip(map, offer?.chip, chipTop, cover?.bottom ?: layout.foot.toFloat())
     }
+    // Below the head; a tap ends the following as a finger on the map does.
+    Box(Modifier.fillMaxSize()) { NeedleInCorner(map, chipTop, cover?.right) { layout.following = false } }
 }
 
 /** Across: the column beside the map, with the head, the message, the rows and the foot. */

@@ -846,6 +846,9 @@ class TransitFlowTest {
                 val where = "${if (across) "quer" else "hochkant"} bei $scale"
                 assertEndsNamedBesideTheInset(scenario, where)
                 assertInsetTitleOffTheStart(scenario, where)
+                assertInsetWithoutPlaceNames(scenario, where)
+                // The planning map stands north-up: no needle.
+                compose.onAllNodesWithTag("northNeedle").assertCountEquals(0)
                 assertStatusBarGround(scenario, across, where)
             }
         } finally {
@@ -853,19 +856,34 @@ class TransitFlowTest {
         }
     }
 
-    /** The names of the stops the trip's rides begin and end at are drawn, whole inside the map and clear of the inset's card. */
+    /**
+     * The names of the stops the trip's rides begin and end at are drawn, whole inside the map and clear of the inset's card;
+     * where the inset shows a stop, the main map names it not, and no route stop's name lies in or within 24 dp of the frame.
+     */
     private fun assertEndsNamedBesideTheInset(scenario: ActivityScenario<MainActivity>, where: String) {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
         val shown = compose.loadedMap(scenario)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val ends = listOf(unCampus.name, dom.name)
+        // Where those rides begin and end: the first ride at its first point, the last at the tram's.
+        val endPoints = mapOf(unCampus.name to ridePoints.first(), dom.name to tramPoints.first())
         val astray = AtomicReference<List<String>>(emptyList())
         val rested = runCatching {
             compose.waitUntil(5_000) {
                 val map = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
                 val card = compose.onNodeWithTag("tripInset").fetchSemanticsNode().boundsInRoot.translate(-map.topLeft)
+                val hidden = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetHidden))
+                    .fetchSemanticsNodes().singleOrNull()?.let { node ->
+                        node.config[de.quervia.app.planner.InsetHidden].translate(node.boundsInRoot.topLeft - map.topLeft)
+                    } ?: return@waitUntil false
                 scenario.onActivity {
                     val names = routeNamesOn(shown, context)
+                    val inFrame = names.filter { it.box.overlaps(hidden) }.map { "${it.text} bei ${it.box} im Rahmen $hidden" }
+                    fun shownInInset(end: String): Boolean {
+                        val at = endPoints.getValue(end)
+                        val ring = shown.projection.toScreenLocation(LatLng(at.latitude, at.longitude))
+                        return hidden.contains(androidx.compose.ui.geometry.Offset(ring.x, ring.y))
+                    }
                     // What MapLibre drew: a name it set may still give way to another symbol. Asked over the whole map,
                     // as routeNamesOn says.
                     val drawn = shown.queryRenderedFeatures(
@@ -873,9 +891,10 @@ class TransitFlowTest {
                         de.quervia.app.map.END_STOP_LABELS
                     ).map { it.getStringProperty("text") }
                     astray.set(
-                        ends.mapNotNull { end ->
+                        inFrame + ends.mapNotNull { end ->
                             val box = names.firstOrNull { it.text.startsWith(end) }?.box
                             when {
+                                shownInInset(end) -> box?.let { "$end bei $it, obwohl der Ausschnitt den Halt zeigt" }
                                 box == null -> "$end nicht gesetzt"
                                 drawn.none { it.startsWith(end) } -> "$end gesetzt, aber nicht gezeichnet (gezeichnet: $drawn)"
                                 box.left < 0f || box.top < 0f || box.right > map.width || box.bottom > map.height ->
@@ -925,6 +944,36 @@ class TransitFlowTest {
             }
         }
         assertTrue("Namen im Ausschnitt unter dem Titel $title: ${covered.get()} ($where)", kept.isSuccess)
+    }
+
+    /**
+     * The inset's map draws no names of cities, towns or suburbs: its title names the place, and its edge would cut them. The
+     * main map, planning, still draws the start.
+     */
+    private fun assertInsetWithoutPlaceNames(scenario: ActivityScenario<MainActivity>, where: String) {
+        val main = compose.loadedMap(scenario)
+        val found = AtomicReference<String?>("Karte des Ausschnitts nicht geladen")
+        val checked = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity { activity ->
+                    val view = fixedMapIn(activity.window.decorView) ?: return@onActivity
+                    view.getMapAsync { inset ->
+                        val style = inset.style?.takeIf { it.isFullyLoaded } ?: return@getMapAsync
+                        val layers = de.quervia.app.map.PLACE_NAME_LAYERS
+                        val shown = layers.filter { style.getLayer(it)?.visibility?.value != "none" }
+                        val drawn = inset.queryRenderedFeatures(
+                            RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()),
+                            *layers.toTypedArray()
+                        )
+                            .map { it.getStringProperty("name") }
+                        found.set("Ebenen sichtbar: $shown, Ortsnamen: $drawn, Start auf der Hauptkarte: ${startDrawn(main)}")
+                        if (shown.isEmpty() && drawn.isEmpty() && startDrawn(main)) found.set(null)
+                    }
+                }
+                found.get() == null
+            }
+        }
+        assertTrue("Ausschnitt mit Ortsnamen oder Hauptkarte ohne Start ($where): ${found.get()}", checked.isSuccess)
     }
 
     /** Across, the strip over the map under the status bar has the surface colour where its icons stand; upright there is none. */
@@ -1043,13 +1092,7 @@ class TransitFlowTest {
                     count = features.size
                     astrayNames.set(
                         features.mapNotNull { feature ->
-                            val text = feature.getStringProperty("text").split("\n")
-                            val label = de.quervia.app.planner.StopLabel(
-                                MapPoint(0.0, 0.0),
-                                text[0],
-                                next = feature.getBooleanProperty("next"),
-                                action = text.getOrNull(1)
-                            )
+                            val label = stopLabelOf(feature)
                             val point = feature.geometry() as org.maplibre.geojson.Point
                             val at = shown.projection.toScreenLocation(LatLng(point.latitude(), point.longitude()))
                             val side = de.quervia.app.map.firstSide(feature.getStringProperty(de.quervia.app.map.SIDES))!!
@@ -1059,7 +1102,7 @@ class TransitFlowTest {
                                 de.quervia.app.map.LABEL_OFFSET * textPx
                             ).box(side)
                             val whole = box.left >= 0f && box.top >= 0f && box.right <= mapBounds.width && box.bottom <= mapBounds.height
-                            text[0].takeIf { !whole || card?.overlaps(box) == true || pointer?.crosses(box) == true }
+                            label.text.takeIf { !whole || card?.overlaps(box) == true || pointer?.crosses(box) == true }
                         }
                     )
                 }

@@ -1,5 +1,7 @@
 package de.quervia.app
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -16,6 +18,7 @@ import de.quervia.app.data.PlanningService
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -101,7 +104,12 @@ class LocationFlowTest {
             compose.onNodeWithTag("useLocation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(listOf(LocationAccess.APPROXIMATE), prompts.toList())
-            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Ungefährer Standort · ± 1,2 km")
+            // Where the line is too short for the accuracy (across), it goes whole and the start is said with it.
+            val from = compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode().config
+            val shown = from[SemanticsProperties.Text].joinToString { it.text }
+            val said = from.getOrNull(SemanticsProperties.ContentDescription)?.single() ?: shown
+            assertEquals("von Ungefährer Standort · ± 1,2 km", said)
+            assertTrue("„$shown“", shown == said || shown == "von Ungefährer Standort")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Bonn Hauptbahnhof")
             assertEquals(listOf(cologneStation to bonnStation.point), routes.toList())
             val read = location.fixes

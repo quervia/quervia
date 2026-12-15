@@ -387,6 +387,6 @@ class AccessibilityFlowTest {
         }.single()
         val shown = from.layoutInput.text.text
         assertTrue("„$shown“ cut", (0 until from.lineCount).none(from::isLineEllipsized))
-        assertTrue("„$shown“ cuts its accuracy", "±" !in shown || shown.endsWith(" m"))
+        assertTrue("„$shown“ cuts its accuracy", "±" !in shown || Regex("±[ \u00A0][0-9,]+[ \u00A0]k?m$").containsMatchIn(shown))
     }
 }

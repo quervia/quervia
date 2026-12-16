@@ -1,22 +1,6 @@
-package de.quervia.app
+package de.quervia.app.data
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
-import de.quervia.app.data.HttpPlanningService
-import de.quervia.app.data.MAINTENANCE
-import de.quervia.app.data.MapPoint
-import de.quervia.app.data.NO_BIKE_AND_RIDE
-import de.quervia.app.data.NO_BIKE_AND_RIDE_SERVICE
-import de.quervia.app.data.NO_CAR_ROUTE
-import de.quervia.app.data.NO_CAR_SERVICE
-import de.quervia.app.data.NO_REGIONAL_CONNECTION
-import de.quervia.app.data.NO_REGIONAL_SERVICE
-import de.quervia.app.data.NO_RENTAL
-import de.quervia.app.data.NO_RENTAL_SERVICE
-import de.quervia.app.data.PlaceDetails
-import de.quervia.app.data.PlanningException
-import de.quervia.app.data.PlanningProblem
-import de.quervia.app.data.Recovery
-import de.quervia.app.data.cyclingFaster
+import android.app.Application
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.planner.Endpoint
@@ -44,9 +28,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
-/** The app's real HTTP adapter against a stand-in gateway on the device that answers with fixed status lines. */
-@RunWith(AndroidJUnit4::class)
+/**
+ * The app's real HTTP adapter against a stand-in gateway that answers with fixed status lines; Robolectric supplies
+ * Android's own org.json, which plain local unit tests lack.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
 class GatewayAnswersTest {
     private val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
     private val answers = ConcurrentLinkedQueue<String>()
@@ -115,19 +105,7 @@ class GatewayAnswersTest {
 
     @Test fun bikeAndRideAsksForTheBicycleAndCyclesToTheStopAsSent() = runBlocking {
         val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
-        answer(
-            "200 OK",
-            """{"schedule": "planned", "connections": [{"departure": 1795209000000, "arrival": 1795210800000, "legs": [
-            {"mode": "BICYCLE", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null,
-             "to": {"name": "Köln Hbf", "platform": "4", "id": "nv:hbf"},
-             "departure": 1795209000000, "arrival": 1795209600000, "departureDelay": null, "arrivalDelay": null, "cancelled": false,
-             "meters": 3200.0, "coordinates": [[6.90, 50.95], [6.958, 50.943]],
-             "steps": [{"turn": "DEPART", "street": "Venloer Straße", "at": [6.90, 50.95], "meters": 3200.0}], "stops": []},
-            {"mode": "RAIL", "line": "RE 5", "lineName": null, "tripName": null, "headsign": null,
-             "from": {"name": "Köln Hbf", "platform": "4", "id": "nv:hbf"}, "to": {"name": "Bonn Hbf", "platform": "1", "id": "nv:bonn"},
-             "departure": 1795209900000, "arrival": 1795210800000, "meters": 30000.0, "coordinates": [[6.958, 50.943], [7.097, 50.732]],
-             "steps": [], "stops": [], "trip": "nv:re5", "serviceDate": "2026-11-20"}]}]}"""
-        )
+        answer("200 OK", BIKE_AND_RIDE)
         answer("422 Unprocessable Content", """{"error": "no_connection"}""")
         answer("422 Unprocessable Content", """{"error": "outside_area", "points": ["destination"], "area": "Köln–Bonn"}""")
         answer("422 Unprocessable Content", """{"error": "cycling_faster", "cycling": {"seconds": 420, "meters": 2140}}""")
@@ -174,20 +152,13 @@ class GatewayAnswersTest {
         answer("200 OK", """{"schedule": "planned", "connections": []}""")
         service.transitConnections(start, bonn, now, false)
         assertFalse(requests.single(), org.json.JSONObject(requests.single()).has("bicycle"))
-        // A gateway from before Bike & Ride ignores the bicycle and answers with walks: said plainly, not shown as Bike & Ride.
-        answer(
-            "200 OK",
-            """{"schedule": "planned", "connections": [{"departure": 1795209000000, "arrival": 1795210800000, "legs": [
-            {"mode": "WALK", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null,
-             "to": {"name": "Köln Hbf", "platform": "4", "id": "nv:hbf"}, "departure": 1795209000000, "arrival": 1795209600000,
-             "meters": 300.0, "coordinates": [[6.90, 50.95], [6.958, 50.943]], "steps": [], "stops": []}]}]}"""
-        )
+        // A gateway from before Bike & Ride: said plainly, not shown as Bike & Ride.
+        answer("200 OK", WALK_TO_THE_STATION)
         val old = runCatching { service.bikeAndRideConnections(start, bonn, now, false) }.exceptionOrNull() as PlanningException
         assertEquals(PlanningProblem(NO_BIKE_AND_RIDE_SERVICE, Recovery.NONE), old.problem)
     }
 
     @Test fun rentalBicyclesAreAskedForAndTheirStationsAndLinkArriveAsSent() = runBlocking {
-        // As the gateway passes on MOTIS' rental: a bicycle leg with its system, stations and the operator's https link.
         val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
         answer(
             "200 OK",
@@ -196,38 +167,15 @@ class GatewayAnswersTest {
         answer("200 OK", """{"maintenance": false, "release": {"id": "r", "timetable": {}}}""")
         assertEquals(true to "Leihräder: nextbike, CC0 1.0", service.dataStatus()!!.let { it.rental to it.rentalAttribution })
         assertEquals(false to null, service.dataStatus()!!.let { it.rental to it.rentalAttribution })
-        fun bicycle(rental: String) =
-            """{"mode": "BICYCLE", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
-             "departure": 1795209120000, "arrival": 1795209480000, "departureDelay": null, "arrivalDelay": null, "cancelled": false,
-             "meters": 1900.0, "coordinates": [[6.906, 50.939], [6.958, 50.943]],
-             "steps": [{"turn": "DEPART", "street": "Aachener Straße", "at": [6.906, 50.939], "meters": 1900.0}],
-             "stops": [], "rental": $rental}"""
-        answer(
-            "200 OK",
-            """{"schedule": "planned", "connections": [{"departure": 1795209000000, "arrival": 1795210800000, "legs": [
-            {"mode": "WALK", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
-             "departure": 1795209000000, "arrival": 1795209120000, "meters": 150.0,
-             "coordinates": [[6.90, 50.94], [6.906, 50.939]], "steps": [], "stops": []},
-            ${bicycle(
-                """{"system": "KVB Rad", "pickUp": "KVB Hauptverwaltung", "dropOff": "Breslauer Platz",
-                   "electric": false, "returnTo": "station",
-                         "link": "https://nxtb.it/p/430479"}"""
-            )},
-            {"mode": "RAIL", "line": "RE 5", "lineName": null, "tripName": null, "headsign": null,
-             "from": {"name": "Köln Hbf", "platform": "4", "id": "nv:hbf"}, "to": {"name": "Bonn Hbf", "platform": "1", "id": "nv:bonn"},
-             "departure": 1795209900000, "arrival": 1795210500000, "meters": 30000.0, "coordinates": [[6.958, 50.943], [7.097, 50.732]],
-             "steps": [], "stops": [], "trip": "nv:re5", "serviceDate": "2026-11-20"},
-            ${bicycle(
-                """{"system": "nextbike", "pickUp": null, "dropOff": null, "electric": true, "link": "nextbike://station?id=1"}"""
-            )}]}]}"""
-        )
+        answer("200 OK", rentalConnection())
         answer("422 Unprocessable Content", """{"error": "rental_unavailable"}""")
         answer("422 Unprocessable Content", """{"error": "no_connection"}""")
         val start = Endpoint(MapPoint(50.94, 6.90))
         val bonn = Endpoint(MapPoint(50.7317, 7.0969))
         val now = planningTime(java.time.LocalDateTime.of(2026, 11, 20, 8, 0))
         val connection = service.rentalConnections(start, bonn, now, false).single()
-        val (walk, rented, ride, free) = connection.legs
+        val (walk, rented, ride) = connection.legs
+        val free = connection.legs[3]
         assertNull(walk.rental)
         assertEquals(
             Rental(
@@ -605,4 +553,49 @@ class GatewayAnswersTest {
         val maintenance = runCatching { service.bicycleRoute(start, destination) }.exceptionOrNull() as PlanningException
         assertEquals(MAINTENANCE, maintenance.userMessage)
     }
+}
+
+private const val BIKE_AND_RIDE =
+    """{"schedule": "planned", "connections": [{"departure": 1795209000000, "arrival": 1795210800000, "legs": [
+    {"mode": "BICYCLE", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null,
+     "to": {"name": "Köln Hbf", "platform": "4", "id": "nv:hbf"},
+     "departure": 1795209000000, "arrival": 1795209600000, "departureDelay": null, "arrivalDelay": null, "cancelled": false,
+     "meters": 3200.0, "coordinates": [[6.90, 50.95], [6.958, 50.943]],
+     "steps": [{"turn": "DEPART", "street": "Venloer Straße", "at": [6.90, 50.95], "meters": 3200.0}], "stops": []},
+    {"mode": "RAIL", "line": "RE 5", "lineName": null, "tripName": null, "headsign": null,
+     "from": {"name": "Köln Hbf", "platform": "4", "id": "nv:hbf"}, "to": {"name": "Bonn Hbf", "platform": "1", "id": "nv:bonn"},
+     "departure": 1795209900000, "arrival": 1795210800000, "meters": 30000.0, "coordinates": [[6.958, 50.943], [7.097, 50.732]],
+     "steps": [], "stops": [], "trip": "nv:re5", "serviceDate": "2026-11-20"}]}]}"""
+
+// The answer of a gateway from before Bike & Ride, which ignores the bicycle and walks to the station.
+private const val WALK_TO_THE_STATION =
+    """{"schedule": "planned", "connections": [{"departure": 1795209000000, "arrival": 1795210800000, "legs": [
+    {"mode": "WALK", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null,
+     "to": {"name": "Köln Hbf", "platform": "4", "id": "nv:hbf"}, "departure": 1795209000000, "arrival": 1795209600000,
+     "meters": 300.0, "coordinates": [[6.90, 50.95], [6.958, 50.943]], "steps": [], "stops": []}]}]}"""
+
+// As the gateway passes on MOTIS' rental: a bicycle leg with its system, stations and the operator's https link.
+private fun rentalConnection(): String {
+    fun bicycle(rental: String) =
+        """{"mode": "BICYCLE", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
+         "departure": 1795209120000, "arrival": 1795209480000, "departureDelay": null, "arrivalDelay": null, "cancelled": false,
+         "meters": 1900.0, "coordinates": [[6.906, 50.939], [6.958, 50.943]],
+         "steps": [{"turn": "DEPART", "street": "Aachener Straße", "at": [6.906, 50.939], "meters": 1900.0}],
+         "stops": [], "rental": $rental}"""
+    return """{"schedule": "planned", "connections": [{"departure": 1795209000000, "arrival": 1795210800000, "legs": [
+    {"mode": "WALK", "line": null, "lineName": null, "tripName": null, "headsign": null, "from": null, "to": null,
+     "departure": 1795209000000, "arrival": 1795209120000, "meters": 150.0,
+     "coordinates": [[6.90, 50.94], [6.906, 50.939]], "steps": [], "stops": []},
+    ${bicycle(
+        """{"system": "KVB Rad", "pickUp": "KVB Hauptverwaltung", "dropOff": "Breslauer Platz",
+           "electric": false, "returnTo": "station",
+                 "link": "https://nxtb.it/p/430479"}"""
+    )},
+    {"mode": "RAIL", "line": "RE 5", "lineName": null, "tripName": null, "headsign": null,
+     "from": {"name": "Köln Hbf", "platform": "4", "id": "nv:hbf"}, "to": {"name": "Bonn Hbf", "platform": "1", "id": "nv:bonn"},
+     "departure": 1795209900000, "arrival": 1795210500000, "meters": 30000.0, "coordinates": [[6.958, 50.943], [7.097, 50.732]],
+     "steps": [], "stops": [], "trip": "nv:re5", "serviceDate": "2026-11-20"},
+    ${bicycle(
+        """{"system": "nextbike", "pickUp": null, "dropOff": null, "electric": true, "link": "nextbike://station?id=1"}"""
+    )}]}]}"""
 }

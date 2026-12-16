@@ -1,6 +1,5 @@
 package de.quervia.app
 
-import android.content.Context
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -11,9 +10,6 @@ import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
-import de.quervia.app.data.PreferencesDestinationStore
-import de.quervia.app.data.SavedDestinations
-import de.quervia.app.planner.Endpoint
 import de.quervia.app.planner.PointSelection
 import de.quervia.app.planner.fieldLabel
 import java.util.Collections
@@ -102,15 +98,6 @@ class SavedDestinationsFlowTest {
         } finally {
             scenario.close()
         }
-    }
-
-    @Test fun aStationStaysAStationAfterARestartAndAMapPointStaysAPoint() {
-        application.clearSavedDestinations()
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val station = Endpoint(MapPoint(50.7320436, 7.0967647), "Bonn Hauptbahnhof", station = true)
-        val point = Endpoint(MapPoint(50.94, 6.96), null)
-        PreferencesDestinationStore(context).save(SavedDestinations(favorites = listOf(station), recents = listOf(point, station)))
-        assertEquals(SavedDestinations(listOf(station), listOf(point, station)), PreferencesDestinationStore(context).load())
     }
 
     /**

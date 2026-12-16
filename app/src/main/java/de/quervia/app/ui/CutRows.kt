@@ -20,7 +20,7 @@ import androidx.compose.ui.layout.onPlaced
  * line is cut through its letters; a row higher than the viewport is left to the fade.
  */
 internal class CutRows(private val whole: Boolean = false) {
-    private class Row(var at: LayoutCoordinates? = null, var firstLine: LayoutCoordinates? = null)
+    private class Row(var at: LayoutCoordinates? = null, var firstLine: LayoutCoordinates? = null, var control: Boolean = false)
 
     private val rows = mutableMapOf<Any, Row>()
     private var viewport: LayoutCoordinates? = null
@@ -29,6 +29,15 @@ internal class CutRows(private val whole: Boolean = false) {
 
     /** On a row, with its own [key]: the row as a whole. */
     fun Modifier.cutRow(key: Any) = onPlaced { placed(key, it) }
+
+    /**
+     * On a link or button, with its own [key]: it stands whole above the fade or is covered whole, never half faded, so nothing
+     * reads as there but not to be tapped.
+     */
+    fun Modifier.cutControl(key: Any) = onPlaced {
+        row(key).control = true
+        placed(key, it)
+    }
 
     /** Where the row with [key] as a whole is placed. */
     fun placed(key: Any, at: LayoutCoordinates) {
@@ -46,7 +55,7 @@ internal class CutRows(private val whole: Boolean = false) {
 
     /**
      * Where the end of a viewport [height] high is covered from: the top of the row the end cuts where less than half its first
-     * line lies above [fade]'s middle; null where no row is cut so.
+     * line lies above [fade]'s middle, or of a control that reaches into the fade; null where no row is cut so.
      */
     private fun coverFrom(height: Float, fade: Float): Float? {
         val viewport = viewport?.takeIf { it.isAttached } ?: return null
@@ -54,6 +63,7 @@ internal class CutRows(private val whole: Boolean = false) {
             val at = row.at?.takeIf { it.isAttached } ?: return@mapNotNull null
             val top = viewport.localPositionOf(at, Offset.Zero).y
             val bottom = top + at.size.height
+            if (row.control) return@mapNotNull top.takeIf { it > 0f && it < height && bottom > height - fade && at.size.height < height }
             if (whole) return@mapNotNull top.takeIf { it > 0f && it < height && bottom > height + 1f && at.size.height < height }
             val line = row.firstLine?.takeIf { it.isAttached } ?: return@mapNotNull null
             val middle = viewport.localPositionOf(line, Offset(0f, line.size.height / 2f)).y

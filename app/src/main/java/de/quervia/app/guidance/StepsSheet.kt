@@ -15,9 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -38,12 +38,13 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
 /**
- * What "Schritte" opens above the bar at the bottom: on a connection its course with live times, what lies behind dimmed and
- * where the rider is, with "Andere Verbindungen" above it to search the rest of the way by hand while under way; on a street
- * route the turns still to come. At most a bit over half the screen high and, through [modifier], never over the current step,
- * so the map and the step stay in view; dragging its handle down or the close button shuts it. Upright its title, close button
- * and "Andere Verbindungen" stand fixed at every font size; across only the title does, and above font scale 1.3 not even that.
- * What scrolls fades at both ends and opens with "Du bist hier" in view and a whole row at its top.
+ * What "Schritte" opens: on a connection its course with live times, what lies behind dimmed and where the rider is, with
+ * "Andere Verbindungen" above it to search the rest of the way by hand while under way; on a street route the turns still to
+ * come. Upright it opens above the bar at the bottom, at most a bit over half the screen high and, through [modifier], never over
+ * the current step, so the map and the step stay in view; dragging its handle down or the close button shuts it. Across it takes
+ * the whole column, from the status bar to the lower edge, the foot included. Its title and close button stand fixed at every
+ * font size; upright "Andere Verbindungen" too, across it scrolls as the course's first row. What scrolls fades at both ends and
+ * opens with a whole row at its top and "Du bist hier" in view, across in its upper third with the steps after it below.
  */
 @Composable
 internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
@@ -52,32 +53,25 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
     val connection = navigation.connection
     val foot = guidance.guide.foot
     val close = { guidance.layout.timelineOpen = false }
-    val height = windowSize().height * 0.55f
+    val across = guidance.wide
     Surface(
         modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = if (across) RectangleShape else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         color = colors.surface,
-        border = BorderStroke(1.dp, colors.edge)
+        border = if (across) null else BorderStroke(1.dp, colors.edge)
     ) {
         Column(Modifier.testTag("timelineSheet")) {
             val replan: @Composable () -> Unit = { if (connection != null && foot.replan) ReplanButton(guidance, close) }
-            // Across the column is low: "Andere Verbindungen" scrolls as the course's first row, and above font scale 1.3 the
-            // title with its close button too, which back still reaches.
-            val across = guidance.wide
-            val titleScrolls = across && LocalDensity.current.fontScale > LARGE_FONT
-            // Measured at its whole height, also where the column cuts it, so the column knows to give the course its whole height.
-            Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { guidance.layout.sheetTop = it.height }) {
-                if (!titleScrolls) StepsSheetHead(close)
-                if (!across) replan()
-            }
+            StepsSheetHead(close, handle = !across)
+            if (!across) replan()
             val scroll = rememberScrollState()
-            val rows = remember(scroll) { RowTops(scroll) }
+            val rows = remember(scroll) { RowTops(scroll, upperThird = across) }
+            val limit = if (across) Modifier else Modifier.heightIn(max = windowSize().height * 0.55f)
             Column(
-                Modifier.weight(1f, fill = false).heightIn(max = height).moreAbove(scroll, colors.surface)
+                Modifier.weight(1f, fill = across).then(limit).moreAbove(scroll, colors.surface)
                     .then(with(rows.cut) { Modifier.moreBelowWholeLines(scroll, colors.surface) }).verticalScroll(scroll)
                     .onPlaced { rows.lane = it }.testTag("timeline")
             ) {
-                if (titleScrolls) StepsSheetHead(close)
                 if (across) replan()
                 Column(Modifier.padding(horizontal = 20.dp).padding(top = COURSE_TOP)) {
                     if (connection != null) {
@@ -98,8 +92,10 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
                         RouteSteps(navigation)
                     }
                 }
+                // Across nothing stands below it: its last row ends above the navigation bar.
+                if (across) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
-            HorizontalDivider(color = colors.line)
+            if (!across) HorizontalDivider(color = colors.line)
         }
     }
 }
@@ -119,8 +115,11 @@ private fun ReplanButton(guidance: GuidanceScreen, close: () -> Unit) {
 /** The room above the course's first row, inside what scrolls. */
 private val COURSE_TOP = 4.dp
 
-/** Where the rows of the course begin within it, so it can open with a whole row at its top; and where "Du bist hier" lies. */
-private class RowTops(private val scroll: ScrollState) : CourseRows {
+/**
+ * Where the rows of the course begin within it, so it can open with a whole row at its top; and where "Du bist hier" lies,
+ * [upperThird] in the upper third of what scrolls.
+ */
+private class RowTops(private val scroll: ScrollState, private val upperThird: Boolean) : CourseRows {
     private val rows = mutableMapOf<Any, LayoutCoordinates>()
 
     /** All that scrolls, the course and what stands above it in the sheet's scrolling part, which the rows' places are measured from. */
@@ -152,15 +151,23 @@ private class RowTops(private val scroll: ScrollState) : CourseRows {
     @Composable
     fun ScrollTo(place: Any?) {
         this.place = place
-        // Again where the viewport changes, e.g. as the column across settles its sizes after the sheet opened.
-        LaunchedEffect(place, scroll.viewportSize) {
+        // Again where the viewport or the course's height changes, e.g. as the column across settles its sizes after the sheet
+        // opened or the rows above the marker take their final lines.
+        LaunchedEffect(place, scroll.viewportSize, scroll.maxValue) {
             val (_, at, below) = snapshotFlow { marker }.filterNotNull().first { it.first == place }
             val lane = lane?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
             fun topOf(row: LayoutCoordinates) = lane.localPositionOf(row, Offset.Zero).y.roundToInt()
             val top = topOf(at)
             // The top of what scrolls counts as a row's: what stands above the course, and nothing above it to fade.
             val tops = (listOf(0) + rows.values.filter { it.isAttached }.map(::topOf)).sorted()
-            scroll.scrollTo(rowAlignedScroll(top, top + at.size.height + below.roundToInt(), scroll.viewportSize, scroll.maxValue, tops))
+            val viewport = scroll.viewportSize
+            scroll.scrollTo(
+                if (upperThird) {
+                    upperThirdScroll(top, top + at.size.height, viewport, scroll.maxValue, tops)
+                } else {
+                    rowAlignedScroll(top, top + at.size.height + below.roundToInt(), viewport, scroll.maxValue, tops)
+                }
+            )
         }
     }
 }
@@ -176,26 +183,44 @@ internal fun rowAlignedScroll(top: Int, bottom: Int, viewport: Int, max: Int, to
     return tops.firstOrNull { it in least..minOf(top, max) } ?: minOf(least, max)
 }
 
-/** The top of the steps: a handle to drag them away, their title and a button that closes them. */
+/**
+ * Where the course opens across, in pixels from its top: "Du bist hier" from [top] to [bottom] in the upper third of a [viewport]
+ * high, with as much as can be of what lies before it above, at the top of one of the rows ([tops], in order), scrolled no
+ * further than [max]. A marker higher than the third keeps its top at the top.
+ */
+internal fun upperThirdScroll(top: Int, bottom: Int, viewport: Int, max: Int, tops: List<Int>): Int {
+    val least = (bottom - viewport / UPPER_PART).coerceIn(0, top.coerceAtLeast(0))
+    return minOf(tops.firstOrNull { it in least..top } ?: top, max).coerceAtLeast(0)
+}
+
+/** The part of the course, from its top, "Du bist hier" opens in across: a third. */
+private const val UPPER_PART = 3
+
+/** The top of the steps: upright a [handle] to drag them away, their title and a button that closes them. */
 @Composable
-private fun StepsSheetHead(close: () -> Unit) {
+private fun StepsSheetHead(close: () -> Unit, handle: Boolean) {
     val colors = Quervia.colors
     val density = LocalDensity.current
     var dragged by remember { mutableFloatStateOf(0f) }
-    Box(
-        Modifier.fillMaxWidth().height(20.dp).draggable(
-            rememberDraggableState { dragged += it },
-            Orientation.Vertical,
-            onDragStopped = {
-                if (dragged > with(density) { 48.dp.toPx() }) close()
-                dragged = 0f
-            }
-        ),
-        contentAlignment = Alignment.Center
-    ) {
-        Box(Modifier.size(width = 36.dp, height = 4.dp).background(colors.line, RoundedCornerShape(2.dp)))
+    if (handle) {
+        Box(
+            Modifier.fillMaxWidth().height(20.dp).draggable(
+                rememberDraggableState { dragged += it },
+                Orientation.Vertical,
+                onDragStopped = {
+                    if (dragged > with(density) { 48.dp.toPx() }) close()
+                    dragged = 0f
+                }
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.size(width = 36.dp, height = 4.dp).background(colors.line, RoundedCornerShape(2.dp)))
+        }
     }
-    Row(Modifier.padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.padding(start = 20.dp, end = 8.dp, top = if (handle) 0.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Text(
             "Schritte",
             style = Quervia.type.time,

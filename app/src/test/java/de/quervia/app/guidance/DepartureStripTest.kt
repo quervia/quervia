@@ -41,9 +41,10 @@ class DepartureStripTest {
         assertEquals("in${NBSP}9${NBSP}Min.", strip.countdown)
         assertEquals("5${NBSP}Min. später", strip.later)
         assertEquals("17:08 statt 17:03 ab Zollstockgürtel, Gleis${NBSP}1", strip.detail)
-        // Said once: with the second line below it the first line holds no "später"; without it, it does.
-        assertNull(strip.laterBeside(detailShown = true))
-        assertEquals("5${NBSP}Min. später", strip.laterBeside(detailShown = false))
+        // Said once, and never in the first line: with the second line below it nothing stands beside the countdown; without
+        // it the clock time does, and the footer says how much later the rider arrives.
+        assertNull(strip.besideCountdown(detailShown = true))
+        assertEquals("17:08", strip.besideCountdown(detailShown = false))
         assertFalse(strip.tight)
         assertEquals("jetzt", departureStrip(tram12, times(1), at(17, 2, 30), at(17, 2, 30), 0).countdown)
     }

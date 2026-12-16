@@ -28,7 +28,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.map.LocalMapObstacles
 import de.quervia.app.map.LocalMapReady
@@ -61,12 +60,6 @@ import org.maplibre.android.maps.MapLibreMap
  * them: with less, e.g. at twice the font size, nothing of the rows would show. Above it the head stays and the rows scroll.
  */
 private val GUIDANCE_ROWS_LEAST = 48.dp
-
-/**
- * Across, what the open course needs below its title and "Andere Verbindungen": "Du bist hier" and the step after it, two rows of
- * text that grow with the font. With less the head scrolls with the course, which then scrolls them into view.
- */
-private val COURSE_LEAST = 96.sp
 
 /** Guidance along the shown route or connection; the screen stays on while it runs. */
 @Composable
@@ -211,7 +204,7 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
 internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val layout = guidance.layout
     val density = LocalDensity.current
-    val space = with(density) { ColumnSpace(total, least = GUIDANCE_ROWS_LEAST.toPx(), course = COURSE_LEAST.toPx()) }
+    val space = with(density) { ColumnSpace(total, least = GUIDANCE_ROWS_LEAST.toPx()) }
     val message = guidance.guide.message
     val fit = space.fit(
         layout,
@@ -229,8 +222,9 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
     val owner = message?.let { order.owner(it, guidance.navigation.transit?.stage) }
     SideEffect { layout.settle(key, fit, owner, order) }
     val inset = guidance.startInset()
-    if (fit.pinned) {
-        CourseOverColumn(guidance, inset)
+    // "Schritte" takes the whole column, the foot included, so it shows more rows than the column it covers.
+    if (layout.timelineOpen) {
+        StepsSheet(guidance, Modifier.fillMaxSize().padding(start = inset))
         return
     }
     // Where not even the first row fits, e.g. at twice the font size, the head scrolls within itself and keeps at least its first
@@ -253,16 +247,14 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         headLeast = if (fit.tight) headLeast else null,
         // Without a message the first row may take the head down to its large line, never further.
         headLeastForRows = if (fit.tight && !fit.messageShown) minOf(headLeast, layout.headLarge.takeIf { it > 0 } ?: headLeast) else null,
-        // Between head and message the rows scroll, e.g. with the stops in the vehicle; the course opens in the same place.
+        // Between head and message the rows scroll, e.g. with the stops in the vehicle.
         rows = {
-            if (layout.timelineOpen) {
-                ColumnRows(guidance, fit, Modifier.fillMaxWidth().padding(start = inset))
-            } else {
-                val scroll = rememberScrollState()
-                Column(
-                    Modifier.fillMaxWidth().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).testTag("guidanceRows")
-                ) {
-                    if (!fit.rowsGiveWay) ColumnRows(guidance, fit, Modifier.padding(start = inset))
+            val scroll = rememberScrollState()
+            Column(Modifier.fillMaxWidth().moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll).testTag("guidanceRows")) {
+                if (!fit.rowsGiveWay) {
+                    Column(Modifier.padding(start = inset).onSizeChanged { layout.rows = it.height }) {
+                        GuidanceRows(guidance, fit.room, withMessage = false)
+                    }
                 }
             }
         },
@@ -307,28 +299,6 @@ private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boo
                 GuidanceMessageBlock(guidance, compact || held != null && guidance.layout.squeezed, giveWay)
             }
         }
-    }
-}
-
-/** The open course over the whole column: its title, "Andere Verbindungen" and where the rider is stay in view together. */
-@Composable
-private fun CourseOverColumn(guidance: GuidanceScreen, inset: Dp) {
-    Column(Modifier.fillMaxSize()) {
-        Column(Modifier.weight(1f).padding(start = inset)) { StepsSheet(guidance, Modifier.weight(1f, fill = false)) }
-        FootBar(guidance)
-    }
-}
-
-/** The rows of the column, or the course in their place while it is open. */
-@Composable
-private fun ColumnRows(guidance: GuidanceScreen, fit: ColumnFit, modifier: Modifier) {
-    val layout = guidance.layout
-    val navigation = guidance.navigation
-    val connection = navigation.connection
-    if (layout.timelineOpen) {
-        Column(modifier) { StepsSheet(guidance, Modifier.weight(1f, fill = false)) }
-    } else {
-        Column(modifier.onSizeChanged { layout.rows = it.height }) { GuidanceRows(guidance, fit.room, withMessage = false) }
     }
 }
 

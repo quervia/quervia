@@ -77,9 +77,6 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     /** Of [firstRow], the held transfer's notice, as last measured there. */
     var rowNotice by mutableIntStateOf(0)
 
-    /** The top of the open course: its title and "Andere Verbindungen", which must stand whole above the course. */
-    var sheetTop by mutableIntStateOf(0)
-
     private var column by mutableStateOf<Any?>(null)
     private val headSize = HeadSize()
     private var compactMessageFor by mutableStateOf<Any?>(null)
@@ -117,6 +114,12 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
      * and, an [offer], its lines.
      */
     fun messageSettled() = !largerHead && compactMessage && offerDrops >= order.steps
+
+    /** The column the sizes were settled for; null before the first layout. */
+    val columnKey get() = column
+
+    /** What the column gave up for the departure strip's second line. */
+    val strip = StripGiveWay()
 
     /** Across, the head is a size larger, unless in this column (its height and the font size) that leaves the rows too little room. */
     val largerHead get() = headSize.larger(column)
@@ -190,6 +193,36 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
 }
 
 /**
+ * Across, what the column gave up so that the departure strip keeps its second line ("10:19 statt 10:07 ab …"), which outranks
+ * the reason under a held transfer's notice and the band's marker: from [NOTICE_SHORT] on the notice keeps its first sentence
+ * with tight spacing, from [BAND_COMPACT] on the band turns compact as well. Only then the line gives way. Kept for one column
+ * and ride (its key), so the sizes never take turns; another starts whole.
+ */
+@Stable
+internal class StripGiveWay {
+    private var givenFor by mutableStateOf<Any?>(null)
+    private var given by mutableIntStateOf(0)
+
+    fun gaveUp(key: Any?) = if (key != null && givenFor == key) given else 0
+
+    /** The strip lacked room for its second line: the next thing before it goes. [noticeLong]: a notice stands with its reason. */
+    fun cut(key: Any, noticeLong: Boolean) {
+        val gave = gaveUp(key)
+        if (gave >= BAND_COMPACT) return
+        givenFor = key
+        given = if (gave < NOTICE_SHORT && noticeLong) NOTICE_SHORT else BAND_COMPACT
+    }
+
+    companion object {
+        /** The notice keeps its first sentence. */
+        const val NOTICE_SHORT = 1
+
+        /** The band turns compact too. */
+        const val BAND_COMPACT = 2
+    }
+}
+
+/**
  * The head's size across, settled once per column: larger, then upright where the rows have too little room, and above font scale
  * 1.3, except for an offer, tight where even that does not fit. Tight comes a step after upright, so that size is measured first.
  */
@@ -216,13 +249,12 @@ private class HeadSize {
 }
 
 /**
- * The column of the guidance across, [total] pixels high: [least] is about one row, [course] what the open course needs below its
- * top to show "Du bist hier" and the step after it.
+ * The column of the guidance across, [total] pixels high: [least] is about one row.
  * From the top: head, rows, message, foot, in the order they stand upright. Head, message with its buttons, the band (above font
  * scale 1.3 it may go for a message), arrival and "Beenden" always stay in view: where the height does not hold everything, the
  * rows give way, the stops in the vehicle first, and with a message the first row as a whole. No row is left half in view.
  */
-internal class ColumnSpace(private val total: Int, private val least: Float, private val course: Float) {
+internal class ColumnSpace(private val total: Int, private val least: Float) {
     fun fit(layout: GuidanceLayout, ride: Boolean, hasMessage: Boolean, offer: Boolean = false): ColumnFit {
         val messageShown = hasMessage && !layout.timelineOpen
         // The first row at its least: without the strip's second line, which gives way before the row does.
@@ -243,9 +275,6 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
             // The notice in the message is the first row's own: the rows come back where they fit with it back in them.
             rowsGiveWay = messageShown && room + layout.notice < rowsNeed,
             room = room,
-            // The open course needs its top whole and room below it for where the rider is and what comes next. Where the rows
-            // leave less, it takes the head's place as well, its top fixed and its course scrolling.
-            pinned = layout.timelineOpen && room < layout.sheetTop + course,
             tight = !layout.timelineOpen &&
                 if (messageShown) {
                     messageCut && layout.messageSettled()
@@ -260,8 +289,7 @@ internal class ColumnSpace(private val total: Int, private val least: Float, pri
 
 /**
  * How the column shares its height: whether the message (an offer: [offerShown]) stands below the rows, whether the rows give
- * way to it, and the [room] left to them. [pinned]: the open course's top with where the rider is and the step after it does not
- * fit below the head, so the course takes the whole column above the foot. [tight]: not even the first row fits, so the head
+ * way to it, and the [room] left to them. [tight]: not even the first row fits, so the head
  * scrolls with the rows above the message, or the message stands cut short however settled, so it is measured before the head.
  * [short]: less than about two rows, so the head first gives up its larger size. [messageCut]: the message is cut short.
  */
@@ -270,7 +298,6 @@ internal data class ColumnFit(
     val offerShown: Boolean,
     val rowsGiveWay: Boolean,
     val room: Int,
-    val pinned: Boolean,
     val tight: Boolean,
     val short: Boolean,
     val messageCut: Boolean

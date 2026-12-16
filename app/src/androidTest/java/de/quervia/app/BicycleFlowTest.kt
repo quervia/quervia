@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -100,6 +101,7 @@ class BicycleFlowTest {
                 val line = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
                 assertTrue("$tag whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
             }
+            compose.assertControlWholeOrAbsent(scenario, "routeNotes", "routePanel")
             compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
                 .assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
             // The first tap chose the destination, the second the start; the map draws each like its field.
@@ -227,6 +229,24 @@ internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds
 
 // Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
 /** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
+/**
+ * The control [tag] in the scrolling [panel] stands whole above the panel's fade or is not drawn at all, so it never shows half
+ * transparent: where it reaches into the fade, every pixel of it is the surface's.
+ */
+internal fun ComposeTestRule.assertControlWholeOrAbsent(scenario: ActivityScenario<MainActivity>, tag: String, panel: String) {
+    waitForIdle()
+    val area = onNodeWithTag(panel).fetchSemanticsNode().boundsInRoot
+    val control = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+    val fade = with(density) { MORE_BELOW.toPx() }
+    if (control.bottom <= area.bottom - fade + 1 || control.top >= area.bottom) return
+    val surface = paletteOf(scenario).surface.toArgb()
+    val image = onRoot().captureToImage().asAndroidBitmap()
+    val ys = control.top.toInt().coerceAtLeast(0) until minOf(control.bottom, area.bottom).toInt().coerceAtMost(image.height)
+    val xs = control.left.toInt().coerceAtLeast(0) until control.right.toInt().coerceAtMost(image.width)
+    val inked = ys.sumOf { y -> xs.count { x -> !sameColour(image.getPixel(x, y), surface) } }
+    assertEquals("$tag $control reicht in die Ausblendung über ${area.bottom - fade} und ist dabei zu sehen", 0, inked)
+}
+
 internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
 
 /** The point in the middle of [map]'s view, once its camera stands still. */

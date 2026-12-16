@@ -2574,7 +2574,14 @@ class TransitGuidanceFlowTest {
                     ).toInt() until (left + layout.getLineRight(line)).toInt().coerceAtMost(image.width)
                 val ys = maxOf(from, view.top).toInt() until view.bottom.toInt().coerceAtMost(image.height)
                 val ink = ys.sumOf { y -> xs.count { x -> image.getPixel(x, y) != surface } }
-                assertEquals("$what: Zeile ${line + 1} von „${layout.layoutInput.text}“ am unteren Rand angeschnitten", 0, ink)
+                var row = node.parent
+                while (row != null && row.config.getOrNull(SemanticsProperties.TestTag) != "courseRow") row = row.parent
+                assertEquals(
+                    "$what: Zeile ${line + 1} von „${layout.layoutInput.text}“ ($from–$to) am unteren Rand von $view angeschnitten, " +
+                        "Zeile des Verlaufs ${row?.boundsInRoot}",
+                    0,
+                    ink
+                )
             }
         }
     }

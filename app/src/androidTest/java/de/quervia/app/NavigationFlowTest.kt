@@ -1323,12 +1323,24 @@ private fun ComposeTestRule.assertMarkAndBandAt(
     val inked = inkOf()
     val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
     try {
-        val mark = inkAcross(shot, at, density, inked, rows = 10f)
+        // Measured on its left half: to the right the route turns east, and its band leaves the ring there.
+        val mark = 2 * inkLeftOf(shot, at, density, inked)
         assertEquals("Marke ${mark / density} dp", TURN_MARK_DP, mark / density, 1f)
         val band = inkAcross(shot, Offset(at.x, at.y + (TURN_MARK_DP / 2 + 1.5f) * density), density, inked, rows = 0f)
         assertTrue("Band an der Marke ${band / density} dp", band / density >= CAR_BAND_LEAST_DP)
     } finally {
         shot.recycle()
+    }
+}
+
+/** How far ink reaches left of [at], in pixels: the widest of the rows up to 10 dp above and below, within 12 dp. */
+private fun inkLeftOf(shot: android.graphics.Bitmap, at: Offset, density: Float, inked: (Int) -> Boolean): Float {
+    val x = at.x.toInt()
+    return ((at.y - 10f * density).toInt()..(at.y + 10f * density).toInt()).maxOf { y ->
+        val left = (x - (12f * density).toInt()..x).firstOrNull {
+            it in 0 until shot.width && y in 0 until shot.height && inked(shot.getPixel(it, y))
+        }
+        if (left == null) 0f else at.x - left
     }
 }
 

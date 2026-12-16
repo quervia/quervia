@@ -2731,8 +2731,8 @@ internal fun routeNamesOn(map: MapLibreMap, context: Context): List<MapName> {
 
 /**
  * What of the route lies on the position's halo or the [controls] over the map (in the window's pixels): every stop name set and
- * every pill drawn there, with 8 dp around halo and controls, and every pill closer than 16 dp to the halo. Call on the main
- * thread.
+ * every pill drawn there, with 8 dp around halo and controls (the next stop's name only on the controls), and every pill closer
+ * than 16 dp to the halo. Call on the main thread.
  */
 internal fun marksOnControls(map: MapLibreMap, activity: android.app.Activity, controls: List<Rect>): List<String> {
     val density = activity.resources.displayMetrics.density
@@ -2741,9 +2741,12 @@ internal fun marksOnControls(map: MapLibreMap, activity: android.app.Activity, c
     fun screen(p: Point) = map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())).let { Offset(it.x, it.y) }
     val halos = map.style!!.getSourceAs<GeoJsonSource>("rider")!!.querySourceFeatures(null)
         .mapNotNull { (it.geometry() as? Point)?.let(::screen) }.map { Rect(it, HALO_DP * density) }
-    val taken = (halos + controls.map { it.translate(-origin) }).map { it.inflate(8 * density) }
+    val buttons = controls.map { it.translate(-origin).inflate(8 * density) }
+    val taken = halos.map { it.inflate(8 * density) } + buttons
     val pills = pillBoxesOn(map, activity)
-    return routeNamesOn(map, activity).filter { name -> taken.any { it.overlaps(name.box) } }.map { "Name ${it.text} auf ${it.box}" } +
+    // Where no side is free of the halo, the stop acted at next keeps its name over it.
+    return routeNamesOn(map, activity).filter { name -> (if (name.next) buttons else taken).any { it.overlaps(name.box) } }
+        .map { "Name ${it.text} auf ${it.box}" } +
         pills.filter { (_, box) -> taken.any { it.overlaps(box) } }.map { "Pille ${it.first} auf ${it.second}" } +
         pills.filter { (_, box) -> halos.any { it.distanceTo(box) < 16 * density } }.map { "Pille ${it.first} neben dem Halo ${it.second}" }
 }

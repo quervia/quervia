@@ -329,43 +329,6 @@ class StartScreenTest {
         }
     }
 
-    /**
-     * A map point has no name, so its field text is „Kartenpunkt · 50.7374, 7.0952“: in the row of saved fields and in the
-     * search's lists it wraps at the joint without leaving the „·“ at a line's end.
-     */
-    @Test fun aSavedMapPointNeverWrapsAtItsDot() {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        setFontScale("1.3", ::shell)
-        try {
-            PreferencesDestinationStore(application).save(
-                SavedDestinations(
-                    favorites = listOf(Endpoint(MapPoint(50.7374, 7.0952))),
-                    recents = listOf(Endpoint(MapPoint(50.9330, 6.9300)))
-                )
-            )
-            val scenario = ActivityScenario.launch(MainActivity::class.java)
-            try {
-                compose.turnTo(scenario, across = false)
-                waitForMap()
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 2 }
-                assertNoDotAtBreak(scenario.activity())
-                compose.onNodeWithTag("destinationField").performClick()
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("favorite").fetchSemanticsNodes().isNotEmpty() }
-                assertNoDotAtBreak(scenario.activity())
-            } finally {
-                scenario.closeUpright()
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
-        }
-    }
-
-    private fun ActivityScenario<MainActivity>.activity(): MainActivity {
-        lateinit var found: MainActivity
-        onActivity { found = it }
-        return found
-    }
-
     private fun shell(command: String) = String(
         android.os.ParcelFileDescriptor.AutoCloseInputStream(
             InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)

@@ -6,10 +6,14 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.closeSoftKeyboard
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.data.PreferencesDestinationStore
+import de.quervia.app.data.SavedDestinations
+import de.quervia.app.planner.Endpoint
 import de.quervia.app.planner.PointSelection
 import de.quervia.app.planner.fieldLabel
 import java.util.Collections
@@ -185,4 +189,47 @@ class SavedDestinationsFlowTest {
             scenario.close()
         }
     }
+
+    /**
+     * A map point has no name, so its field text is „Kartenpunkt · 50.7374, 7.0952“: in the row of saved fields and in the
+     * search's lists it wraps at the joint without leaving the „·“ at a line's end.
+     */
+    @Test fun aSavedMapPointNeverWrapsAtItsDot() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        setFontScale("1.3", ::shell)
+        try {
+            PreferencesDestinationStore(application).save(
+                SavedDestinations(
+                    favorites = listOf(Endpoint(MapPoint(50.7374, 7.0952))),
+                    recents = listOf(Endpoint(MapPoint(50.9330, 6.9300)))
+                )
+            )
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                compose.turnTo(scenario, across = false)
+                compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 2 }
+                assertNoDotAtBreak(scenario.activity())
+                compose.onNodeWithTag("destinationField").performClick()
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("favorite").fetchSemanticsNodes().isNotEmpty() }
+                assertNoDotAtBreak(scenario.activity())
+            } finally {
+                scenario.closeUpright()
+            }
+        } finally {
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun ActivityScenario<MainActivity>.activity(): MainActivity {
+        lateinit var found: MainActivity
+        onActivity { found = it }
+        return found
+    }
+
+    private fun shell(command: String) = String(
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
+        ).use { it.readBytes() }
+    ).trim()
 }

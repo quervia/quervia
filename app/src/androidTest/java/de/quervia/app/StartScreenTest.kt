@@ -220,7 +220,7 @@ class StartScreenTest {
                 assertEquals(fields.sortedBy { it.positionInWindow.x }, fields)
                 for (field in fields) {
                     assertTrue("${texts(field)} ist niedriger als 48 dp", field.size.height >= 48 * density - 1)
-                    if (field.size.width > 160 * density + 1) assertWidenedOnlyForAWord(field, density)
+                    compose.assertWidenedOnlyForAWord(field, density)
                 }
                 // The map and its controls end above the row.
                 assertTrue(compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow.bottom <= row.top + 1)
@@ -829,10 +829,11 @@ class StartScreenTest {
 
 /** Closes in on the symbol [layer] draws for [point] until it stands drawn and still, then taps it. */
 /**
- * A saved field beyond 160 dp is there for a word that needs it: its widest line of the name fills the field inside its
+ * A saved field of at most 160 dp passes; one beyond it is there for a word that needs it: its widest line of the name fills the field inside its
  * padding, and the field stays inside the row's margins.
  */
 private fun ComposeTestRule.assertWidenedOnlyForAWord(field: SemanticsNode, density: Float) {
+    if (field.size.width <= 160 * density + 1) return
     val name = onAllNodesWithTag("quickDestination", useUnmergedTree = true).fetchSemanticsNodes()
         .single { it.id == field.id }.descendantTexts()
     val widest = name.maxOf { layout -> (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) } }

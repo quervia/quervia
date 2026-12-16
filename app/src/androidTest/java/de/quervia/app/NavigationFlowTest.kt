@@ -931,10 +931,20 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.headerEntry(tag: St
     return onNodeWithTag(tag)
 }
 
+/**
+ * Closes the open header menu ("⋮") with Back and waits until its popup has left the tree. Any lingering soft keyboard (for
+ * example from the time dialog's input) is closed first so Back dismisses the popup rather than the keyboard.
+ */
+internal fun ComposeTestRule.closeHeaderMenu() {
+    androidx.test.espresso.Espresso.closeSoftKeyboard()
+    androidx.test.espresso.Espresso.pressBack()
+    waitUntil(5_000) { onAllNodesWithTag("toggleFavorite").fetchSemanticsNodes().isEmpty() }
+}
+
 /** Checks that the route's header offers no [tag], neither beside the destination nor in "⋮", which is closed again after. */
 internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertNoHeaderEntry(tag: String) {
     headerEntry(tag).assertDoesNotExist()
-    if (headerHasMenu()) androidx.test.espresso.Espresso.pressBack()
+    if (headerHasMenu()) closeHeaderMenu()
 }
 
 /**
@@ -945,7 +955,7 @@ internal fun androidx.compose.ui.test.junit4.ComposeTestRule.assertFavoriteSays(
     val inMenu = headerHasMenu()
     headerEntry("toggleFavorite").assertIsDisplayed()
         .assert(if (inMenu) hasText(label, substring = true) else hasContentDescription(label, substring = true))
-    if (inMenu) androidx.test.espresso.Espresso.pressBack()
+    if (inMenu) closeHeaderMenu()
     onNodeWithTag("toggleFavorite").let { if (inMenu) it.assertDoesNotExist() else it.assertIsDisplayed() }
 }
 

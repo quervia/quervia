@@ -624,7 +624,7 @@ class ModeSwitchFlowTest {
             } else {
                 compose.onNodeWithTag("regionalOnly").assertDoesNotExist()
             }
-            Espresso.pressBack()
+            compose.closeHeaderMenu()
             compose.onNodeWithTag("destinationPlace").assertDoesNotExist()
         } else {
             compose.onNodeWithTag("headerMore").assertDoesNotExist()

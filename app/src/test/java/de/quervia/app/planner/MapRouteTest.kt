@@ -12,6 +12,7 @@ import de.quervia.app.map.PillRoom
 import de.quervia.app.map.Segment
 import de.quervia.app.map.distanceTo
 import de.quervia.app.map.drawnColor
+import de.quervia.app.map.endLabels
 import de.quervia.app.map.pillsOnScreen
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PassedStop
@@ -157,6 +158,8 @@ class MapRouteTest {
             .mapRoute(progress(TransitStage.Ride(1, riding, 2, riding.arrival)), p(50.9325, 6.9415))
         assertEquals(listOf("Vorn", "Bis 16", "Von RE5", "Bis RE5"), route.labels.map { it.text })
         assertEquals(NameRank.PASSED, route.labels.single { it.text == "Vorn" }.rank)
+        // A stop only passed is no end of the route: it does not stand above the other names.
+        assertEquals(listOf("Bis RE5"), route.endLabels.map { it.text })
     }
 
     @Test fun `the stop where the ride was boarded turns grey once on board, the stops ahead keep their colour`() {

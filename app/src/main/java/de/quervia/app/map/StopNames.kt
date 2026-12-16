@@ -129,11 +129,14 @@ internal class NameRoom(
 }
 
 /**
- * What stands on the map besides the route that its names keep clear of: the [obstacles], such as the position with its halo or a
- * control laid over the map, each grown by its clearance; and where the map shows a whole trip above the list, the [spread] they
+ * What stands on the map besides the route that its names keep clear of: the [obstacles], such as a control laid over the map,
+ * and the position's [halo], each grown by its clearance; and where the map shows a whole trip above the list, the [spread] they
  * keep apart.
  */
-internal class NamesAround(val obstacles: List<Rect> = emptyList(), val spread: Spread? = null)
+internal class NamesAround(val obstacles: List<Rect> = emptyList(), val spread: Spread? = null, val halo: Rect? = null) {
+    /** Without the halo: the stop acted at next keeps its name though the rider stands at it. */
+    fun withoutHalo() = NamesAround(obstacles, spread)
+}
 
 /**
  * Of the sides in [order], those on which [name] lies whole in the [room]; none where it fits nowhere, and the name is then left
@@ -149,6 +152,7 @@ internal fun fittingSides(name: PlacedName, order: List<LabelSide>, room: NameRo
         room.keepClear?.overlaps(box) != true &&
         room.hidden?.overlaps(box) != true &&
         room.around.obstacles.none { it.overlaps(box) } &&
+        room.around.halo?.overlaps(box) != true &&
         room.lines.none { it.crosses(box) }
 }
 
@@ -223,7 +227,7 @@ internal fun MapRoute.labelSides(
     val order = sideOrder(leansWest = name.at.x > room.free.center.x, room.last, away)
     // No name on the route: neither across a walk, whose dots would run through its letters, nor across a ride, its own track
     // included, nor over a mark of the route other than its own ring. Where no side is free, the name gives way; the stop acted at
-    // next keeps its name, giving up first the marks, then the rides, never the walks.
+    // next keeps its name, giving up first the marks, then the rides, never the walks; standing at it, also the position's halo.
     if (room.hidden?.contains(name.at) == true) return@map emptyList()
     fun offMarks(sides: List<LabelSide>) = sides.filter { side ->
         val box = name.box(side)
@@ -231,7 +235,12 @@ internal fun MapRoute.labelSides(
     }
     val offRoute = fittingSides(name, order, room.withLines(course.walks + course.rides))
     val strict = offMarks(offRoute)
-    if (strict.isNotEmpty() || !label.next) strict else offRoute.ifEmpty { fittingSides(name, order, room.withLines(course.walks)) }
+    if (strict.isNotEmpty() || !label.next) {
+        strict
+    } else {
+        offRoute.ifEmpty { fittingSides(name, order, room.withLines(course.walks)) }
+            .ifEmpty { fittingSides(name, order, room.around(room.around.withoutHalo()).withLines(course.walks)) }
+    }
 }
 
 /**
@@ -400,5 +409,6 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
     )
 }
 
-/** The names of where the route's rides begin and end: its first and its last. */
-internal val MapRoute.endLabels: List<StopLabel> get() = listOfNotNull(labels.firstOrNull(), labels.lastOrNull()).distinct()
+/** The names of where the route's rides begin and end: its first and its last; on board a stop only passed is no end. */
+internal val MapRoute.endLabels: List<StopLabel> get() =
+    listOfNotNull(labels.firstOrNull()?.takeIf { it.rank != NameRank.PASSED }, labels.lastOrNull()).distinct()

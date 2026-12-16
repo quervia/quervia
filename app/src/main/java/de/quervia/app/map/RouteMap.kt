@@ -203,8 +203,8 @@ internal fun RouteMap(
         } else {
             null
         }
-        val taken = controls() + listOfNotNull(haloBox(loaded, route)?.inflate(OBSTACLE_CLEAR_DP * density))
-        val room = latestNameCover.room(view.width, view.height)?.around(NamesAround(taken, spread))
+        val halo = haloBox(loaded, route)?.inflate(OBSTACLE_CLEAR_DP * density)
+        val room = latestNameCover.room(view.width, view.height)?.around(NamesAround(controls(), spread, halo))
         routeNames.fit(style, loaded, route, room, latestStopText * density)
     }
     // Which transfers were drawn as capsules, and which of those as rings, at the zoom last drawn at, so a camera at rest redraws

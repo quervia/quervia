@@ -52,15 +52,20 @@ class StopNamesTest {
         val placed = PlacedName(at, name, offset)
         // The position's halo, grown by its clearance, lies east of the ring: the name turns west.
         val halo = Rect(Offset(at.x + 100f, at.y), 40f)
-        val west = fittingSides(placed, sideOrder(leansWest = false), NameRoom(map, around = NamesAround(listOf(halo))))
+        val west = fittingSides(placed, sideOrder(leansWest = false), NameRoom(map, around = NamesAround(halo = halo)))
         assertEquals(LabelSide.WEST, west.first())
         assertTrue(west.none { placed.box(it).overlaps(halo) })
         // A control over the map on every side: no side is left, and the name is not set.
         val around = listOf(Rect(at, 400f))
         assertTrue(fittingSides(placed, sideOrder(leansWest = false), NameRoom(map, around = NamesAround(around))).isEmpty())
-        // The stop acted at next gives way to the obstacles too.
+        // The stop acted at next gives way to the controls too.
         val next = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Köln Neumarkt", next = true)))
         assertTrue(next.labelSides({ placed }, NameRoom(map, around = NamesAround(around))).single().isEmpty())
+        // Waiting at it, the halo lies on its ring: the stop acted at next keeps its name, any other gives way.
+        val waiting = NamesAround(halo = Rect(at, 40f))
+        assertTrue(next.labelSides({ placed }, NameRoom(map, around = waiting)).single().isNotEmpty())
+        val quiet = MapRoute(emptyList(), labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Köln Heumarkt")))
+        assertTrue(quiet.labelSides({ placed }, NameRoom(map, around = waiting)).single().isEmpty())
     }
 
     @Test fun theListsMapNamesStopsApartFromTheStartThePositionAndEachOther() {

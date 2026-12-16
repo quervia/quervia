@@ -506,21 +506,7 @@ class TransitGuidanceFlowTest {
             }
             lineNumberIn("offerDeparture", "18").assertIsDisplayed()
             assertTakes("18")
-            // Where room is short the boarding stop of the offered ride keeps its name before a stop the tram only passes.
-            val map = compose.loadedMap(scenario)
-            scenario.onActivity {
-                val ranks = map.queryRenderedFeatures(
-                    RectF(0f, 0f, map.width, map.height),
-                    ROUTE_LABELS,
-                    de.quervia.app.map.END_STOP_LABELS,
-                    de.quervia.app.map.NEXT_STOP_LABEL
-                ).map { it.getStringProperty(de.quervia.app.map.RANK) }.toSet()
-                val offerSet = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_LABELS)!!.querySourceFeatures(null)
-                    .any { it.getStringProperty(de.quervia.app.map.RANK) == NameRank.OFFER.name }
-                if (offerSet && NameRank.PASSED.name in ranks) {
-                    assertTrue("Haltestelle passiert benannt, Einstieg des Angebots nicht: $ranks", NameRank.OFFER.name in ranks)
-                }
-            }
+            assertTheOfferedBoardingNamedBeforeAPassedStop(scenario)
 
             // The 16 has left: the transfer is lost for sure, and the guidance goes on in the 12 as one ride.
             now = at(8, 35)
@@ -650,6 +636,8 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             // At the stop: across at large fonts the head keeps only its first line once the offer stands, so no "Richtung".
             compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
+            // Waiting there the position's halo lies on the stop's ring, and its name still stands.
+            if (!transfer) assertNextStopNamed(scenario, "an der Haltestelle bei $scale", boarding = true)
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Halte")
@@ -918,6 +906,38 @@ class TransitGuidanceFlowTest {
         compose.onNodeWithTag("maneuverText")
             .assertTextContains(if (largeFontAcross()) "08:0" else "Stadtbahn 12 ·\u00A008:0", substring = true)
             .assertTextContains("ab Zollstockgürtel", substring = true)
+    }
+
+    /**
+     * Where room is short the boarding stop of the offered ride keeps its name before a stop the tram only passes: once the map
+     * rests, no passed stop is named while the offered boarding stop is not, and it stays so once the app is idle.
+     */
+    private fun assertTheOfferedBoardingNamedBeforeAPassedStop(scenario: ActivityScenario<MainActivity>) {
+        val map = compose.loadedMap(scenario)
+        val ranks = java.util.concurrent.atomic.AtomicReference<Set<String?>>(emptySet())
+        fun inOrder(): Boolean {
+            var ok = false
+            scenario.onActivity {
+                ranks.set(
+                    map.queryRenderedFeatures(
+                        RectF(0f, 0f, map.width, map.height),
+                        ROUTE_LABELS,
+                        de.quervia.app.map.END_STOP_LABELS,
+                        de.quervia.app.map.NEXT_STOP_LABEL
+                    ).map { it.getStringProperty(de.quervia.app.map.RANK) }.toSet()
+                )
+                val offerSet = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_LABELS)!!.querySourceFeatures(null)
+                    .any { it.getStringProperty(de.quervia.app.map.RANK) == NameRank.OFFER.name }
+                ok = !offerSet || NameRank.PASSED.name !in ranks.get() || NameRank.OFFER.name in ranks.get()
+            }
+            return ok
+        }
+        val held = runCatching {
+            compose.waitUntil(5_000) { inOrder() }
+            compose.waitForIdle()
+            check(inOrder())
+        }
+        assertTrue("Haltestelle passiert benannt, Einstieg des Angebots nicht: ${ranks.get()}", held.isSuccess)
     }
 
     /** Waiting at the stop the walk there is over: no walk of it is drawn, walked or not. */

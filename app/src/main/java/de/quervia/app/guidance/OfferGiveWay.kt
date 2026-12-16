@@ -5,9 +5,10 @@ import kotlin.reflect.KClass
 /**
  * What the column across gives up, step by step, where head, an open offer and foot do not fit its height; the offer itself
  * never scrolls. The stops in the vehicle under the head have given way before any of this, at every font scale. Up to font
- * scale 1.3 the offer drops its lines from the bottom: "Bleib in …", which the head of a break then says ([keepInHead]),
- * then "an … · … später" ([costDropped]), which the foot carries, then the walk to the stop where it would take a line of its
- * own ([walkMayGo]), and a held transfer's notice keeps its first sentence; last the band turns compact, but stays. Above 1.3 the
+ * scale 1.3 the offer drops its lines from the bottom: below a break first "Bleib in …" ([keepDropped]), which nothing
+ * else takes over, as the ride the rider sits in goes on unchanged and the stops under the head name the exit; then
+ * "an … · … später" ([costDropped]), which the foot carries, then the walk to the stop where it would take a line of its own
+ * ([walkMayGo]), and a held transfer's notice keeps its first sentence; last the band turns compact, but stays. Above 1.3 the
  * design sets this order instead: the head keeps only its first line, the buttons stand side by side in their short forms,
  * the offer keeps only its first line and its departure, the band turns compact, and last the band goes while the offer is
  * open. Its label "Stattdessen" goes at every step where it would wrap the first line. Never given up: the head's first line,
@@ -15,7 +16,7 @@ import kotlin.reflect.KClass
  * For another message the order differs: [GiveWayOrder] holds them all.
  */
 internal data class OfferGiveWay(
-    val keepInHead: Boolean = false,
+    val keepDropped: Boolean = false,
     val costDropped: Boolean = false,
     val headFirstLineOnly: Boolean = false,
     val buttonsBeside: Boolean = false,
@@ -25,7 +26,7 @@ internal data class OfferGiveWay(
     val bandGone: Boolean = false
 ) {
     /** Whether "Bleib in …" stands in the offer. */
-    val keepShown get() = !keepInHead && !factsDropped
+    val keepShown get() = !keepDropped && !factsDropped
 
     /** Whether "an … · … später" stands in the offer. */
     val costShown get() = !costDropped && !factsDropped
@@ -42,10 +43,10 @@ private val MEASURE: GiveUp = { this }
 
 /** The order in which the column gives way, one entry of [gives] per step; [firstStep] is the one taken first. */
 internal enum class GiveWayOrder(private vararg val gives: GiveUp, val firstStep: Int = 1) {
-    /** Up to font scale 1.3 below a break, whose head takes "Bleib in …". */
-    KEEP_TO_HEAD({ copy(keepInHead = true) }, { copy(costDropped = true) }, { copy(walkMayGo = true) }, { copy(bandCompact = true) }),
+    /** Up to font scale 1.3 below a break, whose head keeps its reason: "Bleib in …" goes first. */
+    DROP_KEEP({ copy(keepDropped = true) }, { copy(costDropped = true) }, { copy(walkMayGo = true) }, { copy(bandCompact = true) }),
 
-    /** Up to 1.3 below another head, which cannot: the line stays, and the first step leaves out "an … · … später" at once. */
+    /** Up to 1.3 below another head: the line stays, and the first step leaves out "an … · … später" at once. */
     KEEP_IN_OFFER(MEASURE, { copy(costDropped = true) }, { copy(walkMayGo = true) }, { copy(bandCompact = true) }, firstStep = 2),
 
     /** Above 1.3 for an offer, as the design set it, and for any message below a break, whose pill says which ride is gone. */
@@ -81,7 +82,7 @@ internal enum class GiveWayOrder(private vararg val gives: GiveUp, val firstStep
         fun of(largeFont: Boolean, head: GuidanceTop, message: GuidanceMessage?) = when {
             largeFont && head !is GuidanceTop.Break && message !is GuidanceMessage.Offer -> BAND_FIRST
             largeFont -> HEAD_LINE_FIRST
-            head is GuidanceTop.Break -> KEEP_TO_HEAD
+            head is GuidanceTop.Break -> DROP_KEEP
             else -> KEEP_IN_OFFER
         }
     }

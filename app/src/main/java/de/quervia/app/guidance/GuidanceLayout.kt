@@ -86,7 +86,7 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
     private var squeezedFor by mutableStateOf<Any?>(null)
     private var offerDrops by mutableIntStateOf(0)
     private var droppedOf by mutableStateOf<Any?>(null)
-    private var order by mutableStateOf(GiveWayOrder.KEEP_TO_HEAD)
+    private var order by mutableStateOf(GiveWayOrder.DROP_KEEP)
 
     /** The message's measured height at each step of [OfferGiveWay] this column and offer took, tightened. */
     private val messageAt = mutableMapOf<Int, Int>()
@@ -130,7 +130,7 @@ internal class GuidanceLayout(following: Boolean = true, timelineOpen: Boolean =
      * column, so the sizes never take turns. The lines dropped belong to their [owner] as well: a new one starts whole. What goes
      * when is the [order]'s.
      */
-    fun settle(key: Any, fit: ColumnFit, owner: Any? = null, order: GiveWayOrder = GiveWayOrder.KEEP_TO_HEAD) {
+    fun settle(key: Any, fit: ColumnFit, owner: Any? = null, order: GiveWayOrder = GiveWayOrder.DROP_KEEP) {
         val measured = head > 0 && foot > 0
         this.order = order
         when {

@@ -50,7 +50,6 @@ import de.quervia.app.transit.PillGround
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
-import de.quervia.app.transit.delayLabel
 import de.quervia.app.transit.ownState
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
@@ -128,8 +127,8 @@ internal const val NBSP = '\u00A0'
 internal fun platformLabel(platform: String) = "Gleis$NBSP$platform"
 
 /**
- * The delay at the destination shown as its own row with "Andere Verbindungen", in seconds behind the timetable: that of the last
- * ride, as the live data and the way along its line know it. Null while it is less than [DELAY_ROW_SECONDS], or nothing live is known.
+ * The delay at the destination that the footer names, in seconds behind the timetable: that of the last ride, as the live data and
+ * the way along its line know it. Null while it is less than [DELAY_ROW_SECONDS], or nothing live is known.
  */
 internal fun TransitProgress.lateAtDestination(connection: TransitConnection): Long? {
     val last = connection.legs.indices.lastOrNull { !connection.legs[it].onStreet } ?: return null
@@ -152,8 +151,11 @@ internal fun TransitProgress.goneRide(): Int? {
     return problem.leg.takeIf { it >= at }
 }
 
-/** From three minutes on a delay is worth a new search; smaller ones only show beside the departure. */
+/** From three minutes on the footer names a delay at the destination; smaller ones only show beside the departure. */
 internal const val DELAY_ROW_SECONDS = 180L
+
+/** From ten minutes on a delay at the destination puts "Andere Verbindungen" in a row of its own; below that it is in "Schritte". */
+internal const val REPLAN_ROW_SECONDS = 600L
 
 /**
  * A row below the head of the guidance: on the surface, or on [background], over the full width, parted from the next by a
@@ -373,24 +375,14 @@ internal fun bandColumns(stops: List<BandStop>, total: Float, least: Float): Lis
 }
 
 /**
- * The delay at the destination in words, with "Andere Verbindungen" beside it, or below it where the two do not fit one row. A delay
- * is no break: the text stays in ink.
+ * "Andere Verbindungen" alone in a row at the start, for a delay at the destination: the footer says the arrival and by how much, so
+ * the row does not say it again.
  */
 @Composable
-internal fun DelayRow(seconds: Long, searching: Boolean, replan: () -> Unit, compact: Boolean = false) {
+internal fun DelayRow(searching: Boolean, replan: () -> Unit, compact: Boolean = false) {
     // Across, where the column is short, it is scrolled into view when it comes up.
-    GuidanceBlock(Modifier.inViewWhenPlaced(Unit)) {
-        SideBySideOrStacked(
-            Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 8.dp),
-            stretch = false,
-            lastAtEnd = true
-        ) {
-            Text(
-                "Ankunft ${delayLabel(seconds).orEmpty()}",
-                style = Quervia.type.body,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag("transitDelay")
-            )
+    GuidanceBlock(Modifier.inViewWhenPlaced(Unit).testTag("transitDelay")) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 8.dp)) {
             EdgeButton(REPLAN, "replanDelay", enabled = !searching, onClick = replan)
         }
     }

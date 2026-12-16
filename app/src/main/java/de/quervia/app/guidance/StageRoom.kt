@@ -130,8 +130,9 @@ private fun WaitStageRow(connection: TransitConnection, transit: TransitProgress
     // Across above font scale 1.3 "5 Min. später" beside the departure says it, so the row keeps to one line; a ride that is gone
     // has none beside it.
     val short = room.vertical && LocalDensity.current.fontScale > LARGE_FONT && !gone
-    val instead = if (late == null || short) "" else " statt ${clock(planned)}"
-    DepartureRow(null, "Abfahrt ${clock(stage.departure)}$instead", delay, transit.problem?.text.takeIf { gone })
+    // Gone, it is struck through as it was planned; across above font scale 1.3 the row keeps to the departure alone.
+    val text = waitText(stage, planned.takeIf { late != null && !short }, far = !gone && !short)
+    DepartureRow(null, text, delay, transit.problem?.text.takeIf { gone })
     stageHoldNotice(connection, transit, offered = null)?.let { RowNotice(it, room.notice) }
 }
 

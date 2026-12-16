@@ -241,7 +241,7 @@ class GuidanceColumnTest {
     private fun delayed(walking: Boolean = true): Navigation {
         val legs = connection.legs
         fun times(i: Int, dep: Long, arr: Long) = LegTimes(legs[i].departure.plusSeconds(dep), dep, legs[i].arrival.plusSeconds(arr), arr)
-        val times = listOf(times(0, 0, 0), times(1, 600, 600), times(2, 600, 600), times(3, 120, 300), times(4, 300, 300))
+        val times = listOf(times(0, 0, 0), times(1, 600, 600), times(2, 600, 600), times(3, 120, 720), times(4, 720, 720))
         val stage = if (walking) TransitStage.Walk(0, null, tram12, at(17, 13)) else TransitStage.Wait(1, tram12, at(17, 13))
         return Navigation(
             BicycleRoute(listOf(a, b), 2_000.0, 600.0),
@@ -427,7 +427,10 @@ class GuidanceColumnTest {
     }
 
     /** What the head gave up on the walk comes back at the stop, though the same kind of message stands on. */
-    @Test fun atTheStopTheHeadNamesTheRideAgainAfterAWalkThatLeftItOneLine() {
+    // A lower screen than the class's: on the usual one the short delay row and the foot's one line leave the walk's head whole.
+    @Config(qualifiers = "w914dp-h330dp-land-420dpi")
+    @Test
+    fun atTheStopTheHeadNamesTheRideAgainAfterAWalkThatLeftItOneLine() {
         showAcross(delayed(), 2.0f)
         assertTrue("the second line still fits on the walk: nothing to check here (${sizes()})", !shown("maneuverText"))
         goOnTo(waitingWithADelay())
@@ -437,7 +440,7 @@ class GuidanceColumnTest {
     /** Turn by turn the second line is the turn itself: the band goes before it. */
     @Test fun walkingTurnByTurnWithADelayTheTurnStaysWholeAtTwiceTheFont() {
         val turn = NavigationProgress(a, 0.0, 0.0, RouteStep(Turn.RIGHT, "Hugo-Passage", b, 120.0), 120.0, null, null, 300.0, 240.0, false)
-        showAcross(plain(TransitStage.Walk(0, turn, tram12, at(17, 4)), at(16, 59), allFiveMinutesLate).copy(progress = turn), 2.0f)
+        showAcross(plain(TransitStage.Walk(0, turn, tram12, at(17, 4)), at(16, 59), allTwelveMinutesLate).copy(progress = turn), 2.0f)
         assertTrue("no delay (${sizes()})", shown("transitDelay"))
         assertTrue("not the turn (${textOf("maneuverText").layoutInput.text})", "Hugo-Passage" in textOf("maneuverText").layoutInput.text)
         assertWhole("maneuverText", node("guidanceMessage").boundsInRoot.top)
@@ -445,7 +448,9 @@ class GuidanceColumnTest {
 
     /** The timetable's time goes only where "5 Min. später" beside the departure says the same, not on a ride that is gone. */
     @Test fun theLateDepartureLeavesOutTheTimetablesTimeOnlyWhileTheRideRuns() {
-        var progress by mutableStateOf(waitingWithADelay().transit!!)
+        // Five minutes late throughout: the transfer at Ebertplatz is not at stake, so no notice with its own "statt".
+        val fiveMinutesLate = connection.legs.map { LegTimes(it.departure.plusSeconds(300), 300, it.arrival.plusSeconds(300), 300) }
+        var progress by mutableStateOf(waiting(fiveMinutesLate).transit!!)
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 2.0f)) {
@@ -457,10 +462,17 @@ class GuidanceColumnTest {
         compose.onAllNodes(hasText("statt", substring = true), useUnmergedTree = true).assertCountEquals(1)
     }
 
-    private val allFiveMinutesLate =
-        connection.legs.map { LegTimes(it.departure.plusSeconds(300), 300, it.arrival.plusSeconds(300), 300) }
+    // Late enough at the destination for "Andere Verbindungen" to stand in a row of its own.
+    private val allTwelveMinutesLate =
+        connection.legs.map { LegTimes(it.departure.plusSeconds(720), 720, it.arrival.plusSeconds(720), 720) }
 
-    private fun waitingWithADelay() = waiting(allFiveMinutesLate)
+    // The 18 twelve minutes late, the 12 on time: late at the destination, with no transfer touched and so no notice.
+    private val lastRideTwelveMinutesLate = connection.legs.mapIndexed { i, leg ->
+        val late = if (i >= 3) 720L else 0L
+        LegTimes(leg.departure.plusSeconds(late), late, leg.arrival.plusSeconds(late), late)
+    }
+
+    private fun waitingWithADelay() = waiting(lastRideTwelveMinutesLate)
 
     private fun assertTheRideIsNamedAboveTheDelay() {
         assertTrue("no delay (${sizes()})", shown("transitDelay"))
@@ -470,7 +482,10 @@ class GuidanceColumnTest {
 
     private val foreseen = TransitProblem("Anschluss 18 nicht erreichbar.", certain = false, leg = 3)
 
-    @Test fun aForeseenProblemLeavesThePillInTheHeadAtTwiceTheFont() {
+    // A lower screen than the class's: on the usual one the foot's phrase, now one line, leaves the head its second line.
+    @Config(qualifiers = "w914dp-h340dp-land-420dpi")
+    @Test
+    fun aForeseenProblemLeavesThePillInTheHeadAtTwiceTheFont() {
         showAcross(waiting(problem = foreseen), 2.0f)
         assertTrue("the second line still fits: nothing to check here (${sizes()})", !shown("maneuverText"))
         val pill = compose.onAllNodes(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("maneuver")), useUnmergedTree = true)

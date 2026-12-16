@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,7 +31,6 @@ import de.quervia.app.transit.bandPieceOfLegs
 import de.quervia.app.transit.bandSpot
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 
 /**
@@ -172,19 +170,31 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
 }
 
 /**
- * The phrase below the time: it wraps between its words, never at a „·“, and takes a smaller size where one word alone would not
- * fit the room.
+ * The phrase below the time, in one line: like the controls' words it grows with the system font only up to [LARGE_FONT], its parts
+ * never break inside, and a part that does not fit is dropped from the end. Where not even the first part fits, it takes a smaller
+ * size.
  */
 @Composable
 private fun FootRemaining(phrase: String) {
     val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current.upToLargeFont()
     BoxWithConstraints {
-        val words = phrase.split(' ')
+        val room = constraints.maxWidth
         val styles = listOf(Quervia.type.bodySmall, Quervia.type.note, Quervia.type.label)
-        val style = styles.firstOrNull { candidate ->
-            words.all { measurer.measure(it, candidate, constraints = Constraints(maxWidth = constraints.maxWidth)).lineCount == 1 }
-        } ?: styles.last()
-        JoinedText(phrase, Modifier.testTag("navigationRemaining"), style = style, color = Quervia.colors.muted)
+        val (text, style) = styles.firstNotNullOfOrNull { style ->
+            remainingFitting(phrase) { measurer.measure(it, style, density = density, softWrap = false).size.width <= room }
+                ?.let { it to style }
+        } ?: (remainingParts(phrase).first() to styles.last())
+        CompositionLocalProvider(LocalDensity provides density) {
+            Text(
+                text,
+                style = style,
+                color = Quervia.colors.muted,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.testTag("navigationRemaining")
+            )
+        }
     }
 }
 

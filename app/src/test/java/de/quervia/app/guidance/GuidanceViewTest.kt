@@ -355,13 +355,23 @@ class GuidanceViewTest {
         assertEquals("RE5 nehmen", other.offer.take)
     }
 
-    @Test fun `a delay at the destination is its own message from three minutes on, and none after arrival`() {
+    @Test fun `a delay at the destination is said in the footer from three minutes on, its own row from ten, and none after arrival`() {
         val times = connection.legs.map { LegTimes(it.departure, null, it.arrival, null) }.toMutableList()
-        times[3] = times[3].copy(arrivalDelay = 240)
-        val late = view(transit(TransitStage.Ride(1, tram12, 3, at(17, 22)), now = at(17, 10), times = times), at(17, 10))
-        assertEquals(GuidanceMessage.Delay(240), late.message)
-        times[3] = times[3].copy(arrivalDelay = 120)
-        assertNull(view(transit(TransitStage.Ride(1, tram12, 3, at(17, 22)), now = at(17, 10), times = times), at(17, 10)).message)
+        fun late(seconds: Long): GuidanceView {
+            times[3] = times[3].copy(arrivalDelay = seconds)
+            return view(transit(TransitStage.Ride(1, tram12, 3, at(17, 22)), now = at(17, 10), times = times), at(17, 10))
+        }
+        assertEquals(GuidanceMessage.Delay(720), late(720).message)
+        assertEquals(GuidanceMessage.Delay(600), late(600).message)
+        // Five minutes: the footer says it, "Andere Verbindungen" waits in "Schritte".
+        val five = late(300)
+        assertNull(five.message)
+        assertEquals("5${NBSP}Min. später", five.foot.remainingShort)
+        assertTrue(five.foot.replan)
+        late(120).let {
+            assertNull(it.message)
+            assertFalse("2 min: ${it.foot.remaining}", it.foot.remaining.orEmpty().contains("später"))
+        }
 
         val arrived =
             view(
@@ -373,5 +383,16 @@ class GuidanceViewTest {
         assertEquals("Fertig", arrived.foot.finish)
         assertFalse(arrived.foot.replan)
         assertEquals(StageSymbol.ARRIVE, (arrived.head as GuidanceTop.Stage).symbol)
+    }
+
+    @Test fun `the phrase below the arrival never breaks inside a part and drops parts from its end`() {
+        val phrase = "5${NBSP}Min. später${SEP}noch 29${NBSP}Min."
+        assertEquals(listOf("5${NBSP}Min.${NBSP}später", "noch${NBSP}29${NBSP}Min."), remainingParts(phrase))
+        // Room for 14 characters: the first part alone, never „noch“ without its number.
+        val fits = { text: String -> text.length <= 14 }
+        assertEquals("5${NBSP}Min.${NBSP}später", remainingFitting(phrase, fits))
+        assertEquals("5${NBSP}Min.${NBSP}später${SEP}noch${NBSP}29${NBSP}Min.", remainingFitting(phrase) { true })
+        assertNull(remainingFitting(phrase) { false })
+        assertEquals("gleiche${NBSP}Ankunft", remainingFitting("gleiche Ankunft") { !it.contains(' ') })
     }
 }

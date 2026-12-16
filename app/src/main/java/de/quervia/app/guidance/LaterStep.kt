@@ -18,6 +18,7 @@ import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
 import java.time.Duration
+import java.time.Instant
 
 /** A row of "Danach" across: when, the ride's pill where it is one, and what happens ("2 Halte bis Barbarossaplatz"). */
 internal data class LaterStep(val time: String, val ride: TransitLeg?, val text: String)
@@ -58,6 +59,17 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
     return steps.take(MAX_LATER - 1) + listOfNotNull(end)
 }
 
+/**
+ * Waiting for the ride: its departure, [planned] as the timetable has it where given, and with [far] how far it takes the rider,
+ * which the head's countdown does not say: "Abfahrt 10:06 · 1 Halt bis Köln Heumarkt", counted as the head and "Danach" count, the
+ * exit included.
+ */
+internal fun waitText(stage: TransitStage.Wait, planned: Instant?, far: Boolean = true): String {
+    val ride = stage.ride
+    val departure = "Abfahrt ${clock(stage.departure)}" + planned?.let { " statt ${clock(it)}" }.orEmpty()
+    return if (far) "$departure$SEP${stopsLabel(ride).replace(' ', NBSP)} bis ${ride.to?.name ?: "Ausstieg"}" else departure
+}
+
 internal const val MAX_LATER = 4
 
 /**
@@ -85,13 +97,16 @@ internal fun LaterRows(steps: List<LaterStep>, room: Int, shown: (Int) -> Unit) 
     }
 }
 
-/** The first leg "Danach" starts with: after what the head and the strip already show. Null at the destination. */
+/**
+ * The first leg "Danach" starts with: after what the head and the strip already show, and waiting after the ride waited for, which
+ * the head and its row name. Null at the destination.
+ */
 internal fun TransitStage.laterFrom(connection: TransitConnection): Int? {
     val legs = connection.legs
     fun nextRide(after: Int) = (after + 1 until legs.size).firstOrNull { !legs[it].onStreet }
     return when (this) {
         is TransitStage.Walk -> leg + 1
-        is TransitStage.Wait -> leg
+        is TransitStage.Wait -> leg + 1
         is TransitStage.Ride -> if (getOffNext) nextRide(leg)?.let { it + 1 } ?: (leg + 1) else leg + 1
         TransitStage.Arrived -> null
     }

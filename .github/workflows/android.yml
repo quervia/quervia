@@ -50,41 +50,43 @@ jobs:
             echo 'code=false' >> "$GITHUB_OUTPUT"
           fi
 
-  # Same name as the build job, so the required check is met when only documentation changed.
-  build-skip:
-    needs: changes
-    if: needs.changes.outputs.code != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    name: build
-    steps:
-      - run: echo 'Only documentation changed, build not needed.'
-
-  build:
+  # The checks of verify.sh in three parallel jobs (#228): android (unit tests, lint, build, ~4.5 min) is the longest;
+  # one after the other they took ~10 min.
+  verify:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     # Only GitHub-hosted runners: the repository is public, so pull requests from forks run here too, and standard
     # runners cost nothing for public repositories. Never a self-hosted runner: it would run any fork's code.
     runs-on: ubuntu-latest
-    # A full run takes about 15 minutes on a GitHub runner (Android build and lint ~6, website end-to-end ~5);
-    # a hung build must not burn hours.
-    timeout-minutes: 40
+    # Each stage takes at most ~5 minutes on a GitHub runner; a hung build must not burn hours.
+    timeout-minutes: 30
+    strategy:
+      # One red stage must not cancel the others: the run shows every failure at once.
+      fail-fast: false
+      matrix:
+        stage: [android, web, rest]
+    name: verify (${{ matrix.stage }})
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - uses: actions/setup-java@v4
+      # Gradle for android, and for rest's Kotlin code style (ktlint, detekt).
+      - if: matrix.stage != 'web'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - if: matrix.stage != 'web'
+        uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
-      - uses: gradle/actions/setup-gradle@v4
+      - if: matrix.stage != 'web'
+        uses: gradle/actions/setup-gradle@v4
       # As in android-device.yml: when the Gradle cache was evicted, this job resolves every jar while the device shards do
       # the same, and repo.maven.apache.org answers 429. The mirror has no such limit; the retries cover dropped connections.
-      - name: Make Gradle downloads robust
+      - if: matrix.stage != 'web'
+        name: Make Gradle downloads robust
         run: |
           mkdir -p ~/.gradle/init.d
           cp .github/ci/maven-mirror.init.gradle ~/.gradle/init.d/
@@ -92,18 +94,39 @@ jobs:
             echo 'systemProp.org.gradle.internal.repository.max.retries=6'
             echo 'systemProp.org.gradle.internal.repository.initial.backoff=2000'
           } >> ~/.gradle/gradle.properties
-      - uses: actions/setup-node@v4
+      - if: matrix.stage == 'web'
+        uses: actions/setup-node@v4
         with:
           node-version: '22'
       # Browser and its system libraries for the website checks (web/tests/e2e.sh); verify.sh installs the rest.
-      - run: npm --prefix web ci --no-fund --no-audit && cd web && npx playwright install --with-deps chromium
-      # Same checks agents run locally; see .claude/verify.sh
+      - if: matrix.stage == 'web'
+        run: npm --prefix web ci --no-fund --no-audit && cd web && npx playwright install --with-deps chromium
+      # Same checks agents run locally; see .claude/verify.sh. --stage runs only this job's part.
       # No APK upload: nobody installs from CI, and 28 MB per run filled the
       # 500 MB artifact storage of the Free plan.
       # Pull requests check only the parts their diff touches (--scope auto: Android, website,
       # backend); main and manual runs check everything, so every merge is fully checked.
       # Without web/operator.json, verify.sh checks the website against operator.example.json.
-      - run: .claude/verify.sh ${{ github.event_name == 'pull_request' && '--scope auto' || '' }}
+      - run: .claude/verify.sh --stage ${{ matrix.stage }} ${{ github.event_name == 'pull_request' && '--scope auto' || '' }}
         env:
           VERIFY_REQUIRE_ANDROID: '1'
           VERIFY_REQUIRE_WEB: '1'
+
+  # The check the main ruleset requires. It runs after every other job, also when one of them failed: green only if the
+  # three verify jobs passed, or if only documentation changed and none of them had to run. A skipped job would count as
+  # passed, so this one never skips (also when changes itself failed).
+  build:
+    needs: [changes, verify]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.changes.outputs.code }}
+          VERIFY: ${{ needs.verify.result }}
+        run: |
+          if [ "$CHANGES" != success ]; then echo "Job changes: $CHANGES"; exit 1; fi
+          if [ "$CODE" != true ]; then echo 'Only documentation changed, build not needed.'; exit 0; fi
+          if [ "$VERIFY" != success ]; then echo "verify (android, web, rest): $VERIFY"; exit 1; fi
+          echo 'verify (android, web, rest) passed.'

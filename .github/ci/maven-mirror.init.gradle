@@ -1,4 +1,4 @@
-// CI only. The device shards and the build job start together and all resolve the same jars, so repo.maven.apache.org answers 429.
+// CI only. The device shards and the verify jobs start together and all resolve the same jars, so repo.maven.apache.org answers 429.
 // Google's mirror of Maven Central has no such limit.
 def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
 def redirect = { repos ->

@@ -73,7 +73,9 @@ internal object Glyphs {
     // A fork: the road kept to runs on with the arrow, the other one ends short.
     val KeepRight = stroke("keepRight", "M9 21v-8L5 8M9 13l7-7M11 6h5v5")
     val KeepLeft = stroke("keepLeft", "M15 21v-8l4-5M15 13L8 6M13 6H8v5")
-    val Roundabout = stroke("roundabout", circle(12f, 9f, 4f) + "M12 21v-8M16 9h5M18 6l3 3-3 3")
+
+    // A wide ring, the exit a short stub out of it with the turn arrows' head; a small ring on a long stem read as a key.
+    val Roundabout = stroke("roundabout", circle(9.5f, 12f, 6f) + "M15.5 12H21M18 9l3 3-3 3")
     val Speaker = stroke("speaker", "M4 9h4l5-4v14l-5-4H4zM17 8a5 5 0 0 1 0 8M19.5 5.5a8.5 8.5 0 0 1 0 13")
     val SpeakerOff = stroke("speakerOff", "M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6")
     val Arrive = stroke("arrive", "M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z" + circle(12f, 10f, 2f))

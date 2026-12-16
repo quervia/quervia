@@ -11,9 +11,14 @@ import de.quervia.app.transit.mix
 import de.quervia.app.ui.Palette
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
+import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
+import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleRadius
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
+import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
@@ -61,6 +66,7 @@ internal const val NEXT_STOP_LABEL = "next-stop-label"
 internal const val END_STOP_LABELS = "end-stop-labels"
 internal const val ENDPOINTS_ROOM = "endpoints-room"
 internal const val RIDER_ROOM = "rider-room"
+internal const val NEXT_TURN = "next-turn"
 
 /** Whether a stop's name is that of where the route's rides begin or end. */
 internal const val END = "end"
@@ -76,7 +82,7 @@ private const val OFFERED_WALK_DOT = "offered-walk-dot"
 internal val CASING = mapOf(
     RouteLook.RIDE to 10f, RouteLook.RIDDEN to 10f, RouteLook.OFFERED to 10f, RouteLook.CANCELLED to 7f,
     RouteLook.SCHEMATIC to 7f, RouteLook.WALK to 8f, RouteLook.WALKED to 8f, RouteLook.OFFERED_WALK to 8f, RouteLook.BIKE to 10f,
-    RouteLook.CAR to 12f
+    RouteLook.CAR to 12f, RouteLook.DRIVEN to 12f
 )
 
 private val LINE = mapOf(
@@ -86,7 +92,8 @@ private val LINE = mapOf(
     RouteLook.CANCELLED to 3f,
     RouteLook.SCHEMATIC to 3f,
     RouteLook.BIKE to 6f,
-    RouteLook.CAR to 8.5f
+    RouteLook.CAR to 8.5f,
+    RouteLook.DRIVEN to 8.5f
 )
 
 /** The car route's light core, which makes it the only hollow line. */
@@ -124,7 +131,7 @@ internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, unde
             .withProperties(lineColor(Expression.toColor(Expression.get("color"))), lineWidth(widthBy(LINE)), *round)
     )
     underNames(
-        LineLayer(CAR_CORE, ROUTE_SOURCE).withFilter(lookIs(RouteLook.CAR))
+        LineLayer(CAR_CORE, ROUTE_SOURCE).withFilter(Expression.any(lookIs(RouteLook.CAR), lookIs(RouteLook.DRIVEN)))
             .withProperties(lineColor(Expression.toColor(Expression.get("casing"))), lineWidth(CAR_CORE_DP), *round)
     )
     underNames(
@@ -141,7 +148,21 @@ internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, unde
         LineLayer(OFFERED_WALK_ROUTE, ROUTE_SOURCE).withFilter(lookIs(RouteLook.OFFERED_WALK))
             .withProperties(linePattern(OFFERED_WALK_DOT), lineWidth(WALK_DOT_DP))
     )
+    // The next manoeuvre by bicycle or car: a white dot ringed in ink, 10 dp across, as a stop on a ride is ringed in its line.
+    style.addSource(GeoJsonSource(NEXT_TURN, FeatureCollection.fromFeatures(emptyArray<Feature>())))
+    underNames(
+        CircleLayer(NEXT_TURN, NEXT_TURN).withProperties(
+            circleRadius(TURN_MARK_DP / 2 - TURN_RING_DP),
+            circleColor(colors.surface.toArgb()),
+            circleStrokeColor(colors.text.toArgb()),
+            circleStrokeWidth(TURN_RING_DP)
+        )
+    )
 }
+
+/** The mark on the next manoeuvre: its whole width and its ring, in dp. */
+private const val TURN_MARK_DP = 10f
+private const val TURN_RING_DP = 1.5f
 
 /**
  * Added last, above the names: the pills on the route, the vehicle, room for start, destination and the own position, and the
@@ -221,7 +242,7 @@ internal fun MapLeg.drawnColor(colors: Palette): Int? {
     val line = line?.background
     return when (look) {
         RouteLook.RIDE, RouteLook.SCHEMATIC -> line ?: colors.text.toArgb()
-        RouteLook.RIDDEN, RouteLook.CANCELLED -> colors.ridden.toArgb()
+        RouteLook.RIDDEN, RouteLook.CANCELLED, RouteLook.DRIVEN -> colors.ridden.toArgb()
         // Mixed about half-way toward the halo it lies on, so the offer is lighter than a taken ride and stays apart from the map.
         RouteLook.OFFERED -> mix(colors.surface, (line ?: 0).asColor(), OFFER_SHARE).toArgb()
         RouteLook.BIKE, RouteLook.CAR -> colors.text.toArgb()
@@ -248,10 +269,12 @@ internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollecti
     }.toTypedArray()
 )
 
-/** Sets the route. The map sets its pills ([setPills]) and stop names where they fit. */
+/** Sets the route and the mark on its next manoeuvre. The map sets its pills ([setPills]) and stop names where they fit. */
 internal fun updateRoute(style: Style, route: MapRoute, colors: Palette) {
     style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(routeFeatures(route.legs, colors))
     style.getSourceAs<GeoJsonSource>(ROUTE_ROOM_POINTS)?.setGeoJson(routeRoomPoints(route.legs))
+    val turn = route.turn?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) }
+    style.getSourceAs<GeoJsonSource>(NEXT_TURN)?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(turn)))
 }
 
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */

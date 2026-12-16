@@ -679,9 +679,11 @@ internal fun RouteMap(
     }
     // A finger on the map stops the following until "Zur Position": no jerk back while looking around.
     val following = navigating && follow
+    // The zoom the following camera last took; a new following starts from street level.
+    var followZoom by remember(following) { mutableStateOf<Double?>(null) }
     val riding = route.vehicle
     val offered = route.legs.any { it.look == RouteLook.OFFERED }
-    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding, route.labels, stopText, offered) {
+    LaunchedEffect(map, following, rider, heading, state.navigation?.route, cover, riding, route.labels, stopText, offered, route.turn) {
         val loaded = map ?: return@LaunchedEffect
         if (!following) return@LaunchedEffect
         val textPx = stopText * density
@@ -698,12 +700,32 @@ internal fun RouteMap(
         val top = cover?.top?.toDouble() ?: 0.0
         val bottom = cover?.bottom?.toDouble() ?: 0.0
         val free = maxOf(0.0, view.height - top - bottom)
+        val padTop = top + free * RIDER_LOW
+        val reach = state.navigation?.let(FollowReach::of)
+        val turn = route.turn
+        val wanted = if (reach != null && turn != null && rider != null) {
+            val middle = (padTop + view.height - bottom) / 2
+            val half = view.width / 2f - maxOf(cover?.left ?: 0f, cover?.right ?: 0f)
+            val room =
+                FollowView(
+                    2 * half,
+                    view.height.toFloat(),
+                    (middle - top).toFloat(),
+                    (view.height - bottom - middle).toFloat(),
+                    TURN_EDGE_DP * density,
+                    pixelsPerMeter(0.0, rider.latitude, density)
+                )
+            turnZoom(rider, turn, heading ?: 0.0, room, reach)
+        } else {
+            FOLLOW_ZOOM
+        }
+        val zoom = steadyZoom(followZoom, wanted).also { followZoom = it }
         loaded.animateCamera(
             CameraUpdateFactory.newCameraPosition(
                 CameraPosition.Builder().target(target.latLng())
-                    .zoom(17.0).tilt(45.0).bearing(heading ?: 0.0).padding(0.0, top + free * RIDER_LOW, 0.0, bottom).build()
+                    .zoom(zoom).tilt(FOLLOW_TILT).bearing(heading ?: 0.0).padding(0.0, padTop, 0.0, bottom).build()
             ),
-            900
+            RIDE_MOVE_MS
         )
     }
     val legs = route.legs
@@ -978,8 +1000,11 @@ private const val NAME_EDGE_DP = 16f
 /** How close to the stop a walk must end to be the way there. */
 private const val WALK_TO_STOP_METERS = 200.0
 
-/** As long as the camera takes to follow the rider on foot. */
+/** As long as the camera takes to follow the rider; long enough that a change of zoom eases in rather than jumps. */
 private const val RIDE_MOVE_MS = 900
+
+/** The least room between the next turn and the free map's side and lower edges. */
+private const val TURN_EDGE_DP = 24f
 
 /**
  * Where the following camera puts the rider between the overlays: the middle of the padded view, which starts this share of the

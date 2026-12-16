@@ -18,7 +18,8 @@ import kotlin.math.ceil
  * the one boarded first or next as close
  * past its stop as that allows, the others as near to their meant place as they can. A cancelled ride's pill stands where its thin
  * stroke shows by itself, [PillRoom.clear] from every ride of the [legs] still to be taken or offered, the nearer the better to
- * where it was meant to stand; where such a ride covers all of it, it has no pill. Every pill stands whole inside
+ * where it was meant to stand, none of them across its box; where such a ride covers all of it, it has no pill. Two pills keep
+ * [KeepOff.pillsApart] between their boxes: the cancelled ones give way to the running ones. Every pill stands whole inside
  * [PillRoom.within] with [PillRoom.edge] of room around it and off the stops' [KeepOff.names], which the map would hide it behind,
  * or is left out. Only the pieces of the legs in [seen] are placed on the screen: a tilted camera would mirror the rest.
  */
@@ -32,19 +33,21 @@ internal fun pillsOnScreen(
     fun piecesOf(points: List<MapPoint>) = seen?.pieces(points) ?: listOf(points)
     fun onScreen(pieces: List<List<MapPoint>>) = pieces.flatMap { piece -> piece.map(screen).zipWithNext(::Segment) }
     // Every leg is placed on the screen once, however many pills look at it.
-    val placed by lazy { PlacedLegs(legs.map { it to onScreen(piecesOf(it.points)) }) }
-    return pills.mapNotNull { pill ->
+    val placed by lazy { PlacedLegs(legs.map { it to onScreen(piecesOf(it.points)) }, room.keepOff.pillsApart) }
+    val spots = pills.indices.sortedBy { pills[it].state == LineState.CANCELLED }.associateWith { i ->
+        val pill = pills[i]
         val pieces = piecesOf(pill.leg).filter { it.size >= 2 }
         val track = onScreen(pieces)
-        if (track.isEmpty()) return@mapNotNull null
         val size = room.size(pill)
-        if (track.lengthIn(room.within) - size.width < room.least) return@mapNotNull null
-        if (pill.state == LineState.CANCELLED) {
+        if (track.isEmpty() || track.lengthIn(room.within) - size.width < room.least) return@associateWith null
+        val spot = if (pill.state == LineState.CANCELLED) {
             cancelledSpot(pill, pieces, placed, screen, room)
         } else {
             runningSpot(pill, pieces, placed, screen, room)
         }
+        spot?.also { placed.taken += room.box(it, screen(it.at)) }
     }
+    return pills.indices.mapNotNull { spots[it] }
 }
 
 /** The spot of a running ride's pill on the [pieces] of its own leg in view, or null where none keeps the rules of [pillsOnScreen]. */
@@ -75,7 +78,8 @@ private fun runningSpot(
         room.whole(pill, at) &&
             (stop == null || box.distanceTo(stop) >= room.least) &&
             others.none { it.crosses(box) } &&
-            room.clearOfMarks(pill, at, placed.walks)
+            room.clearOfMarks(pill, at, placed.walks) &&
+            placed.apart(box)
     }?.let { pill.copy(at = it.first) }
 }
 
@@ -96,15 +100,24 @@ private fun cancelledSpot(
     val meant = screen(pill.at)
     return spots.map { it to screen(it) }.sortedBy { (it.second - meant).getDistanceSquared() }
         .firstOrNull { (_, at) ->
+            val box = room.box(pill, at)
             room.whole(pill, at) &&
-                placed.covering.none { it.distanceTo(at) < room.clear } &&
-                room.clearOfMarks(pill, at, placed.walks)
+                placed.covering.none { it.distanceTo(at) < room.clear || it.crosses(box) } &&
+                room.clearOfMarks(pill, at, placed.walks) &&
+                placed.apart(box)
         }
         ?.let { pill.copy(at = it.first) }
 }
 
-/** The route's [legs] each with its pieces on the screen; the rides that cover a cancelled one, and the walks. */
-private class PlacedLegs(val legs: List<Pair<MapLeg, List<Segment>>>) {
+/**
+ * The route's [legs] each with its pieces on the screen; the rides that cover a cancelled one, and the walks; and the boxes of the
+ * pills set so far, which a new one keeps [pillsApart] from: the running rides' first, then the cancelled ones', which give way.
+ */
+private class PlacedLegs(val legs: List<Pair<MapLeg, List<Segment>>>, private val pillsApart: Float) {
+    val taken = mutableListOf<Rect>()
+
+    fun apart(box: Rect) = taken.none { it.distanceTo(box) < pillsApart }
+
     val covering by lazy {
         legs.filter { (leg, _) -> leg.look == RouteLook.RIDE || leg.look == RouteLook.OFFERED }.flatMap { it.second }
     }

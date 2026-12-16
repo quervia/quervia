@@ -249,6 +249,33 @@ class StopNamesTest {
         assertTrue(sides[1].isEmpty())
     }
 
+    @Test fun theNextStopNeverGivesUpTheMarksForItsName() {
+        val at = Offset(540f, 800f)
+        // Rides leave east and west; the destination's dot lies just below the ring and another ring just above it.
+        val rides = listOf(Segment(at, Offset(1000f, 800f)), Segment(at, Offset(100f, 800f)))
+        val marks = listOf(Rect(at, 10f), Rect(Offset(540f, 860f), 10f), Rect(Offset(540f, 740f), 10f))
+        val labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Bonn Hbf", next = true, action = "Aussteigen"))
+        val sides = MapRoute(emptyList(), labels = labels)
+            .labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(rides = rides, marks = marks))
+        // East and west lie on the rides, which it may give up; above and below on the marks, which it may not.
+        assertEquals(setOf(LabelSide.EAST, LabelSide.WEST), sides.single().toSet())
+    }
+
+    @Test fun theStopWhereTheNextRideIsBoardedKeepsClearOfTheNameOfTheStopToGetOffAt() {
+        val exit = PlacedName(Offset(540f, 800f), name, offset)
+        // The next ride is boarded 40 px north of the exit; the exit's name stands above its ring.
+        val board = PlacedName(Offset(540f, 760f), name, offset)
+        val labels = listOf(
+            StopLabel(MapPoint(0.0, 0.0), "Dom/Hbf", next = true, action = "Aussteigen"),
+            StopLabel(MapPoint(1.0, 0.0), "Köln Hbf", rank = NameRank.BOARD_NEXT)
+        )
+        val all = LabelSide.entries.toList()
+        val sides = besideNext(MapRoute(emptyList(), labels = labels), listOf(exit, board), listOf(listOf(LabelSide.ABOVE), all), 12f)
+        assertEquals(listOf(LabelSide.ABOVE), sides[0])
+        // Only below, between the two rings, does its name keep clear of the exit's.
+        assertEquals(listOf(LabelSide.BELOW), sides[1])
+    }
+
     @Test fun noRouteStopIsNamedWhereTheMapIsHidden() {
         val route = MapRoute(
             emptyList(),

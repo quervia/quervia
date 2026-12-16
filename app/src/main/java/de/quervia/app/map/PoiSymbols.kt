@@ -174,22 +174,39 @@ internal const val STOP_DOT = "stop-dot"
 private const val STOP_DOT_RADIUS_DP = 3f
 private const val STOP_DOT_RIM_DP = 1f
 
-/** The image of [STOP_DOT] at the screen's density. */
-internal fun stopDot(densityDpi: Int): Bitmap {
+/** The colours of a stop's dot or H: its [disc] and its [glyph], the H and the rim around the disc. */
+internal data class StopInk(val disc: Int, val glyph: Int)
+
+/** The stop sign's own yellow and green. */
+internal val SIGN_INK = StopInk(opaque(STOP_DISC), opaque(STOP_GLYPH))
+
+/** An opaque colour from "#rrggbb", without Android's parser, which the style's constants are read without. */
+private fun opaque(hex: String) = (OPAQUE_ALPHA or hex.removePrefix("#").toLong(radix = 16)).toInt()
+
+private const val OPAQUE_ALPHA = 0xff000000L
+
+/**
+ * While a guidance runs the stops not on the route step back in [ridden] grey, the H a [ground] glyph on it: the route is the only
+ * colour on the map then.
+ */
+internal fun quietInk(ridden: Int, ground: Int, dot: Boolean) = StopInk(ridden, if (dot) ridden else ground)
+
+/** The image of [STOP_DOT] at the screen's density, in [ink]. */
+internal fun stopDot(densityDpi: Int, ink: StopInk = SIGN_INK): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val size = (2 * (STOP_DOT_RADIUS_DP + STOP_DOT_RIM_DP) * scale).toInt().coerceAtLeast(1)
     val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val middle = size / 2f
-    canvas.drawCircle(middle, middle, middle, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = STOP_GLYPH.toColorInt() })
-    canvas.drawCircle(middle, middle, STOP_DOT_RADIUS_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = STOP_DISC.toColorInt() })
+    canvas.drawCircle(middle, middle, middle, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.glyph })
+    canvas.drawCircle(middle, middle, STOP_DOT_RADIUS_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.disc })
     return bitmap
 }
 
 /** The H on the same 24-unit grid as the place symbols. */
 internal const val STOP_PATH = "M8.5 6.5v11M15.5 6.5v11M8.5 12h7"
 
-/** Inside the white ring a green rim, then the yellow disc. */
+/** Inside the white ring a rim in the glyph's colour, then the disc. */
 private const val STOP_DISC_INSET_DP = 2.75f
 
 /** How large the H is on the map, in dp. */
@@ -199,13 +216,13 @@ internal const val STOP_SIZE_DP = 22f
  * The stop sign's H: a yellow disc with a green rim and a green H, [sizeDp] across, inside a thin ring that sets it off the map,
  * white by day and in the map's ground at night.
  */
-internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boolean = false): Bitmap {
+internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boolean = false, ink: StopInk = SIGN_INK): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val size = (sizeDp * scale).toInt().coerceAtLeast(1)
     val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val radius = size / 2f
-    val green = STOP_GLYPH.toColorInt()
+    val green = ink.glyph
     canvas.drawCircle(
         radius,
         radius,
@@ -215,14 +232,7 @@ internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boo
         }
     )
     canvas.drawCircle(radius, radius, radius - RING_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green })
-    canvas.drawCircle(
-        radius,
-        radius,
-        radius - STOP_DISC_INSET_DP * scale,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = STOP_DISC.toColorInt()
-        }
-    )
+    canvas.drawCircle(radius, radius, radius - STOP_DISC_INSET_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.disc })
     val unit = size / SYMBOL_GRID
     canvas.scale(unit, unit)
     canvas.drawPath(

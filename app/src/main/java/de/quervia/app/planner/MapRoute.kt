@@ -14,9 +14,10 @@ import de.quervia.app.transit.lineColors
 
 /**
  * How a stretch of the route is drawn. Line colour only for a ride of the trip that is still ahead or running ([RIDE]); what lies
- * behind is grey ([RIDDEN], [WALKED]); an offer a lighter stroke, the way to it lighter dots ([OFFERED_WALK]); a cancelled or
- * unreachable ride a thin grey line; a ride without a track shape a thin straight line in its colour. Walking is dotted, the
- * bicycle a solid ink band, the car the only hollow one, its edges grey where it is driven ([DRIVEN]). Nothing is dashed.
+ * behind is grey ([RIDDEN], [WALKED]); an offer dashed in its line colour, the way to it lighter dots ([OFFERED_WALK]); a
+ * cancelled or unreachable ride a thin grey line; a ride without a track shape a thin straight line in its colour. Walking is
+ * dotted, the bicycle a solid ink band, the car the only hollow one, its edges grey where it is driven ([DRIVEN]). Only an offer
+ * is dashed, as its pill is.
  */
 internal enum class RouteLook { RIDE, RIDDEN, OFFERED, CANCELLED, SCHEMATIC, WALK, WALKED, OFFERED_WALK, BIKE, CAR, DRIVEN }
 
@@ -35,14 +36,16 @@ internal data class RoutePill(
 
 /**
  * What the map draws of a connection: the stretches, the pills on them, the vehicle and the names of its stops; by bicycle or car
- * in the guidance the point of the next manoeuvre, [turn].
+ * in the guidance the point of the next manoeuvre, [turn]. Where the trip ends with a ride, the stop it is left at is the
+ * destination the map marks, at the end of its track: [rideEnd].
  */
 internal data class MapRoute(
     val legs: List<MapLeg>,
     val pills: List<RoutePill> = emptyList(),
     val vehicle: Vehicle? = null,
     val labels: List<StopLabel> = emptyList(),
-    val turn: MapPoint? = null
+    val turn: MapPoint? = null,
+    val rideEnd: MapPoint? = null
 )
 
 /**
@@ -79,8 +82,12 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
     drawn.addAll(0, listOfNotNull(walkLink(stage, boarding, rider, progress?.rideMeters, replacement)))
     val planned = withCalledOff(progress, replacement).routePills(planning = progress == null, current, boarding, gone)
     val pills = replacement?.let { replacedPills(planned, it, current, boarding) } ?: planned
-    return MapRoute(drawn, pills, vehicle, stopLabels(stage, gone, replacement))
+    return MapRoute(drawn, pills, vehicle, stopLabels(stage, gone, replacement), rideEnd = rideEnd)
 }
+
+/** Where the trip's last ride ends, if it ends with one. */
+private val TransitConnection.rideEnd: MapPoint?
+    get() = legs.lastOrNull()?.takeIf { !it.onStreet && it.points.size >= 2 }?.points?.last()
 
 /**
  * How leg [i] is drawn while it lies ahead: offered where the [replacement] offers it; a walk that only leads to a ride gone for

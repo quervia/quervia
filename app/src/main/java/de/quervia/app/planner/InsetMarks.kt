@@ -24,18 +24,19 @@ import de.quervia.app.map.stopTextSize
 internal data class InsetMarks(val card: Rect, val pointer: Segment, val area: Rect, val outlined: Boolean)
 
 /**
- * The marks of a card at [card] for the [frame] of its area, with [area] kept free of names: a frame too small to see beside the
- * marks in it, under [LEAST_FRAME] dp at [density], is left out, and the hairline then ends at the position's [halo], which stands
- * there.
+ * The marks of a card at [card] for the [frame] of its area, with the area and [HIDDEN_AROUND] dp at [density] around it kept free
+ * of names: a frame too small to see beside the marks in it, under [LEAST_FRAME] dp, or not wholly on the [map], is left out, and
+ * the hairline then ends at the position's [halo], which stands there.
  */
-internal fun insetMarks(card: Rect, frame: List<Offset>, halo: Offset?, area: Rect, density: Float): InsetMarks {
-    val outlined = frame.longerSide() >= LEAST_FRAME * density
+internal fun insetMarks(card: Rect, frame: List<Offset>, halo: Offset?, density: Float, map: Rect): InsetMarks {
+    val area = hiddenAround(frame, HIDDEN_AROUND * density)
+    val outlined = frame.longerSide() >= LEAST_FRAME * density && frame.all { it.x in map.left..map.right && it.y in map.top..map.bottom }
     val pointer = if (outlined) pointerLine(frame, card) else pointerTo(frame, halo, POSITION_HALO_DP * density, card)
     return InsetMarks(card, pointer, area, outlined)
 }
 
 /** The box around the [frame]'s corners, grown by [around] on each side. */
-internal fun hiddenAround(frame: List<Offset>, around: Float) =
+private fun hiddenAround(frame: List<Offset>, around: Float) =
     Rect(frame.minOf { it.x }, frame.minOf { it.y }, frame.maxOf { it.x }, frame.maxOf { it.y }).inflate(around)
 
 /**
@@ -85,13 +86,16 @@ internal fun insetBottom(route: MapRoute, inset: TripInset, offset: Float, nameS
     return maxOf(FIXED_VIEW_PADDING_DP, label?.let { offset + nameSize(it).height + NAME_SPARE_DP } ?: 0f)
 }
 
-/** The inset's fixed map: its points below the title of [titleHeight] pixels, with room below as [insetBottom] keeps it. */
-internal fun Density.fixedInset(inset: TripInset, route: MapRoute, titleHeight: Int): FixedView {
+/**
+ * The inset's fixed map in a card of [view] dp: its points below the title of [titleHeight] pixels, with room below as
+ * [insetBottom] keeps it, the first walk long enough to read ([readable]); none where the card leaves its map no room.
+ */
+internal fun Density.fixedInset(inset: TripInset, route: MapRoute, titleHeight: Int, view: Size): FixedView? {
     val text = stopTextSize(fontScale)
     val regular = Paint().apply { typeface = Typeface.DEFAULT }
     val bold = Paint().apply { typeface = Typeface.DEFAULT_BOLD }
     val bottom = insetBottom(route, inset, LABEL_OFFSET * text) { labelSize(it, text, regular, bold) }
-    return FixedView(inset.points, titleHeight.toDp().value + TITLE_EDGE + FIXED_VIEW_PADDING_DP, bottom)
+    return readable(FixedView(inset.points, titleHeight.toDp().value + TITLE_EDGE + FIXED_VIEW_PADDING_DP, bottom), view, inset.walk)
 }
 
 /** Within this share of the area's height from its southern edge, the stop is at that edge. */
@@ -99,6 +103,9 @@ private const val SOUTH_EDGE_SHARE = .1
 
 /** A little room below a name at the card's edge, in dp. */
 private const val NAME_SPARE_DP = 4f
+
+// Around the frame on the main map, in dp, where it names no route stop either: the card does.
+private const val HIDDEN_AROUND = 24
 
 // Below this longer side, in dp, the frame around the inset's area is not drawn: it would be a speck among the marks in it.
 private const val LEAST_FRAME = 24

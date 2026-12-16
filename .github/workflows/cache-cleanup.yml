@@ -4,7 +4,9 @@ name: Cache cleanup
 # request loads: the next run takes a new one, about 5 minutes longer.
 # pull_request, not pull_request_target: GitHub blocks pull_request_target in public repositories unless an Actions policy
 # allows it, and the run then ends in startup_failure without a job. A fork's pull_request run gets only a read token, so
-# this job skips forks; cache-prune.yml deletes the caches of closed pull requests every night, forks' and missed ones.
+# this job skips forks. pull_request does not fire for a pull request with merge conflicts, nor (until GitHub recomputes
+# its merge ref) for one whose merge commit still has the old pull_request_target file. cache-prune.yml deletes the caches
+# of all closed pull requests every night, these included.
 # Caches of workflow_dispatch runs on a branch (refs/heads/BRANCH) are not covered; GitHub's eviction ends them.
 on:
   pull_request:
@@ -21,23 +23,26 @@ jobs:
     steps:
       # Closing a pull request does not stop its runs; one still running would save its snapshot after the deletion,
       # and nothing would delete that. So its runs are cancelled first, and the deletion waits until they have ended.
-      # This run is a pull_request run on the same commit too; it leaves itself out.
+      # Cleanup runs are pull_request runs on the same commit too; they leave each other alone (close, reopen, close).
       - name: Stop the pull request's runs
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          # Assigned, not used in place: a failed listing then ends the step instead of reading as nothing running.
           running() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
-              --jq '.workflow_runs[] | select(.status != "completed") | .id' | grep -vx "$GITHUB_RUN_ID"
+              --jq '.workflow_runs[] | select(.status != "completed" and .path != ".github/workflows/cache-cleanup.yml") | .id'
           }
+          ids=$(running)
           # A run may end between the list and its cancel; the wait below checks that all have ended.
-          for id in $(running); do echo "cancelling run $id"; gh run cancel --repo "$GITHUB_REPOSITORY" "$id" || true; done
+          for id in $ids; do echo "cancelling run $id"; gh run cancel --repo "$GITHUB_REPOSITORY" "$id" || true; done
           for _ in $(seq 60); do
-            [ -z "$(running)" ] && exit 0
+            ids=$(running)
+            [ -z "$ids" ] && exit 0
             sleep 10
           done
-          echo "::error::runs of this pull request still running after 10 minutes: $(running | paste -sd' ')"
+          echo "::error::runs of this pull request still running after 10 minutes: ${ids//$'\n'/ }"
           exit 1
       - name: Delete the pull request's caches
         env:
@@ -48,7 +53,9 @@ jobs:
             --jq '.actions_caches[] | "\(.id) \(.size_in_bytes / 1048576 | floor) MB \(.key)"' > caches
           cat caches
           failed=0
+          # A cache already gone (another cleanup run, GitHub's eviction) counts as deleted.
           while read -r id _; do
-            gh cache delete --repo "$GITHUB_REPOSITORY" "$id" || failed=$((failed + 1))
+            out=$(gh cache delete --repo "$GITHUB_REPOSITORY" "$id" 2>&1 < /dev/null) ||
+              [[ $out == *'Could not find a cache'* ]] || { echo "$out"; failed=$((failed + 1)); }
           done < caches
           [ "$failed" = 0 ] || { echo "::error::$failed of $(wc -l < caches) caches not deleted"; exit 1; }

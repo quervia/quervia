@@ -603,16 +603,22 @@ class TransitGuidanceFlowTest {
      * rider changing the font would. The offer and, as its own run, the way to the stop are also guided from a fresh start at 2.0.
      */
     @Test fun theNextStopKeepsItsNameWholeOnTheMapAtEveryFontSize() {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         val up = listOf("1.0", "1.3", "2.0")
-        try {
-            setFontScale("1.0", ::shell)
+        restoringFontScale {
             namedOnTheWayAndGettingOff(transfer = false, onTheWay = up, gettingOff = up.reversed())
             namedOnTheWayAndGettingOff(transfer = true, onTheWay = emptyList(), gettingOff = up)
             namedWithTheOffer(up.reversed())
             namedWithoutAConnection(up)
             // Started fresh at the largest font, not reached by a change while guided.
             namedOnTheWayAndGettingOff(transfer = false, onTheWay = listOf("2.0"), gettingOff = listOf("2.0"))
+        }
+    }
+
+    /** Runs [check] and puts the system's font scale back as it stood before. */
+    private fun restoringFontScale(check: () -> Unit) {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        try {
+            check()
         } finally {
             setFontScale(fontScale, ::shell)
         }
@@ -624,9 +630,10 @@ class TransitGuidanceFlowTest {
      */
     private fun atEachFont(scenario: ActivityScenario<MainActivity>, scales: List<String>, check: (String) -> Unit) {
         scales.forEach { scale ->
-            if (abs(fontScaleOf(scenario) - scale.toFloat()) >= .01f) {
+            fun atScale() = abs(fontScaleOf(scenario) - scale.toFloat()) < .01f
+            if (!atScale()) {
                 setFontScale(scale, ::shell)
-                compose.waitUntil(10_000) { abs(fontScaleOf(scenario) - scale.toFloat()) < .01f }
+                compose.waitUntil(10_000, ::atScale)
                 compose.waitUntil(15_000) {
                     compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
                 }
@@ -636,10 +643,20 @@ class TransitGuidanceFlowTest {
         }
     }
 
+    /**
+     * Sets the system font to [scale] before a launch, where it is not set already, and waits until the system's configuration
+     * rests: an activity launched while the change still spreads is recreated right after its start and can lose its window.
+     */
+    private fun fontBeforeLaunch(scale: String) {
+        if (shell("settings get system font_scale").toFloatOrNull()?.let { abs(it - scale.toFloat()) < .01f } == true) return
+        setFontScale(scale, ::shell)
+        awaitSettledConfiguration()
+    }
+
     private fun namedOnTheWayAndGettingOff(transfer: Boolean, onTheWay: List<String>, gettingOff: List<String>) {
         now = at(7, 58)
         planned = if (transfer) ({ withTransfer() }) else ({ connection() })
-        onTheWay.firstOrNull()?.let { setFontScale(it, ::shell) }
+        fontBeforeLaunch((onTheWay + gettingOff).first())
         val scenario = startGuidance()
         try {
             if (onTheWay.isNotEmpty()) {
@@ -671,7 +688,7 @@ class TransitGuidanceFlowTest {
         now = at(7, 58)
         goingOnToZoo()
         searches.clear()
-        setFontScale(scales.first(), ::shell)
+        fontBeforeLaunch(scales.first())
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
@@ -698,7 +715,7 @@ class TransitGuidanceFlowTest {
     private fun namedWithoutAConnection(scales: List<String>) {
         now = at(7, 58)
         cancelled = setOf("nv:t1")
-        setFontScale(scales.first(), ::shell)
+        fontBeforeLaunch(scales.first())
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
@@ -762,8 +779,8 @@ class TransitGuidanceFlowTest {
             compose.waitUntil(15_000) {
                 var loaded = false
                 scenario.onActivity {
-                    fun features(source: String) = map.style!!.getSourceAs<GeoJsonSource>(source)!!.querySourceFeatures(null)
-                    loaded = features(ROUTE_SOURCE).isNotEmpty() && (!named || features(ROUTE_LABELS).isNotEmpty())
+                    loaded = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)!!.querySourceFeatures(null).isNotEmpty() &&
+                        (!named || routeLabelLinesOn(map).isNotEmpty())
                 }
                 loaded
             }
@@ -2478,11 +2495,9 @@ class TransitGuidanceFlowTest {
      * usual font and at 1.3 times its size.
      */
     @Test fun acrossABreakKeepsTheBandAndTheOrderOfUpright() {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
-            Break.entries.forEach { breakAcrossAsUpright(it) }
+            restoringFontScale { Break.entries.forEach { breakAcrossAsUpright(it) } }
         } finally {
-            setFontScale(fontScale, ::shell)
             cancelled = emptySet()
             delays = emptyMap()
         }
@@ -2606,14 +2621,15 @@ class TransitGuidanceFlowTest {
         cancelled = if (kind == Break.CANCELLED) setOf("nv:t1") else emptySet()
         delays = if (kind == Break.DELAY) mapOf("nv:t1" to 300L) else emptyMap()
         replacement = later()
-        setFontScale("1.0", ::shell)
+        fontBeforeLaunch("1.0")
         guided { scenario ->
             compose.turnTo(scenario, across = false)
             bringAbout(kind)
             val upright = blockOrder()
             compose.turnTo(scenario, across = true)
             awaitMessage(kind)
-            assertBreakAcrossAsUpright("1.0, $kind", upright, offered = kind != Break.DELAY)
+            assertSameOrder("1.0, $kind", upright, blockOrder())
+            assertBreakWholeAcross("1.0, $kind", offered = kind != Break.DELAY)
             atEachFont(scenario, listOf("1.3")) {
                 awaitMessage(kind)
                 val across = blockOrder()
@@ -2631,15 +2647,10 @@ class TransitGuidanceFlowTest {
     }
 
     /** Runs [check] at each of the system's font [scales] in turn, and puts the font scale back after. */
-    private fun atFontScales(vararg scales: String, check: (String) -> Unit) {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        try {
-            scales.forEach {
-                setFontScale(it, ::shell)
-                check(it)
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
+    private fun atFontScales(vararg scales: String, check: (String) -> Unit) = restoringFontScale {
+        scales.forEach {
+            setFontScale(it, ::shell)
+            check(it)
         }
     }
 
@@ -2668,8 +2679,7 @@ class TransitGuidanceFlowTest {
                 waitForText("maneuverDistance", "schaffst du nicht")
             }
         }
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag(messageTag(kind)).fetchSemanticsNodes().isNotEmpty() }
-        compose.waitForIdle()
+        awaitMessage(kind)
     }
 
     /** The blocks of the guidance shown, from the top: head, departure row, message, band and foot. */
@@ -2678,11 +2688,6 @@ class TransitGuidanceFlowTest {
             .mapNotNull { tag -> compose.onAllNodesWithTag(tag).fetchSemanticsNodes().firstOrNull()?.let { tag to it.positionInRoot.y } }
             .sortedBy { it.second }
             .map { it.first }
-
-    private fun assertBreakAcrossAsUpright(what: String, upright: List<String>, offered: Boolean) {
-        assertSameOrder(what, upright, blockOrder())
-        assertBreakWholeAcross(what, offered)
-    }
 
     /** Across shows the blocks [upright] shows, in the same order, with the band among them. */
     private fun assertSameOrder(what: String, upright: List<String>, across: List<String>) {

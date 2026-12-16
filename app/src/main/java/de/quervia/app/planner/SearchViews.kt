@@ -62,7 +62,7 @@ internal fun PlaceRow(
             Icon(glyph, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, style = Quervia.type.body, color = colors.text)
+            JoinedText(title, fontWeight = FontWeight.SemiBold, style = Quervia.type.body, color = colors.text)
             stop?.let { StopLinePills(it, Modifier.padding(vertical = 3.dp)) }
             detail?.let { JoinedText(it, style = Quervia.type.note, color = colors.muted) }
         }

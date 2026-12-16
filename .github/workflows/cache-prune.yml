@@ -53,16 +53,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" \
-            --jq '.actions_caches[] | select(.ref | test("^refs/pull/[0-9]+/merge$")) | "\(.id) \(.ref) \(.size_in_bytes / 1048576 | floor) MB \(.key)"' > pr-caches
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" --jq '.actions_caches[]
+              | "\(.id) \(.ref | capture("^refs/pull/(?<n>[0-9]+)/merge$").n) \(.size_in_bytes / 1048576 | floor) MB \(.key)"' > pr-caches
           before=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
+          declare -A closed
           count=0
           failed=0
-          while read -r id ref rest; do
-            number=${ref#refs/pull/}
-            closed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${number%/merge}" --jq '.closed_at // ""' < /dev/null)
-            [ -n "$closed" ] && [[ "$closed" < "$before" ]] || continue
-            echo "$id $ref $rest"
+          while read -r id number rest; do
+            [[ -v closed[$number] ]] ||
+              closed[$number]=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq '.closed_at // ""' < /dev/null)
+            [[ -n ${closed[$number]} && ${closed[$number]} < $before ]] || continue
+            echo "$id #$number $rest"
             count=$((count + 1))
             gh cache delete --repo "$GITHUB_REPOSITORY" "$id" < /dev/null || failed=$((failed + 1))
           done < pr-caches

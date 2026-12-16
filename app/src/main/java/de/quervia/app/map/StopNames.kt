@@ -242,8 +242,7 @@ internal fun MapRoute.labelSides(
     if (room.hidden?.contains(name.at) == true) return@map emptyList()
     fun offMarks(sides: List<LabelSide>) = sides.filter { side ->
         val box = name.box(side)
-        // A mark centred within its own ring of the stop is the stop's: its ring, or the rider standing at it.
-        course.marks.none { (it.center - name.at).getDistance() > it.width / 2 && it.overlaps(box) }
+        course.marks.none { (it.center - name.at).getDistance() > 1f && it.overlaps(box) }
     }
     val strict = offMarks(fittingSides(name, order, room.withLines(course.walks + course.rides)))
     if (strict.isNotEmpty() || !label.next) {

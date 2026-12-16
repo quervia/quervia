@@ -3450,7 +3450,7 @@ class TransitGuidanceFlowTest {
                     )
                 }
                 // The source's features come back cut to its tiles, a few metres off; the searched place lies kilometres away.
-                ends.get().singleOrNull()?.let { metersBetween(it, BonnTrip.bonnHbf) < 50.0 } == true && rings.get().isEmpty()
+                ends.get().singleOrNull()?.let { metersBetween(it, BonnTrip.bonnHbf) < 30.0 } == true && rings.get().isEmpty()
             }
         }
         assertTrue("Am Ziel nicht genau ein Zeichen ($what): Zielpunkt ${ends.get()}, Ringe ${rings.get()}", one.isSuccess)

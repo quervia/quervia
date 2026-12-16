@@ -366,8 +366,8 @@ class MapRouteTest {
         assertEquals(listOf(2f, 1.5f), OFFER_DASH.toList())
         // The offered rides of the test trips: tram 9 and RE 5, each in its vehicle type's colour; the map's ground by day and night.
         val offers = listOf(tram, rail)
-        val grounds = mapOf(false to 0xEFEFEB, true to 0x101316)
-        grounds.forEach { (dark, ground) ->
+        listOf(false, true).forEach { dark ->
+            val ground = paletteFor(dark).ground.toArgb() and 0xFFFFFF
             offers.forEach { ride ->
                 val drawn = MapLeg(ride.points, street = false, line = ride.lineColors(), look = RouteLook.OFFERED)
                     .drawnColor(paletteFor(dark))!! and 0xFFFFFF

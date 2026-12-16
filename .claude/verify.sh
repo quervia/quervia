@@ -7,6 +7,8 @@
 #     --device-only                          … only the instrumented tests, without the fast stage (CI runs that separately)
 #   .claude/verify.sh --server [FLOW...]   + hosted /status and instrumented tests against the hosted service
 #   .claude/verify.sh --scope auto         fast stage, but only the parts the diff against main touches (hook)
+#   .claude/verify.sh --stage android,web  fast stage, only these parts: android (unit tests, lint, build), web (website
+#                                          and end-to-end), rest (everything else); CI runs the three as parallel jobs
 #   .claude/verify.sh --fast               inner loop (= .claude/verify-fast.sh): only changed files, seconds to a minute
 #   .claude/verify.sh --list-flows         flow keys and their test classes
 #
@@ -48,10 +50,10 @@ flow_classes() {
 FLOWS="suche fahrrad oepnv navigation eigene-dienste position fehler oepnv-begleiten ziele barrierefreiheit routenlink weltkarte regional"
 HELPERS="NoLocation LayoutGuard"   # androidTest files without tests
 
-usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
 ORIG_ARGS="$*"
-DEVICE=0; SERVER=0; FAST=0; SCOPE=all; SELECTED=""; EXTRA_FLOWS=""; VARIANTS=""; DEVICE_ONLY=0
+DEVICE=0; SERVER=0; FAST=0; SCOPE=all; SELECTED=""; EXTRA_FLOWS=""; VARIANTS=""; DEVICE_ONLY=0; STAGES=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --fast) FAST=1 ;;
@@ -62,6 +64,11 @@ while [ $# -gt 0 ]; do
        [ -n "$VARIANTS" ] || { echo "--variant braucht eine Liste, z. B. hoch,quer,quer13" >&2; exit 2; }
        for v in $VARIANTS; do
          echo "$v" | grep -qE '^(hoch|quer)(13|20)?$' || { echo "Unbekannte Variante: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
+       done ;;
+    --stage) shift; STAGES=$(echo "${1:-}" | tr ',' ' ' | xargs)   # xargs trims, so "," counts as empty
+       [ -n "$STAGES" ] || { echo "--stage braucht eine Liste aus android, web, rest" >&2; exit 2; }
+       for st in $STAGES; do
+         case "$st" in android|web|rest) ;; *) echo "Unbekannte Stufe: $st (android, web, rest)" >&2; exit 2 ;; esac
        done ;;
     --device-only) DEVICE_ONLY=1 ;;
     --list-flows) for f in $FLOWS; do printf '%-17s %s\n' "$f" "$(flow_classes "$f")"; done; exit 0 ;;
@@ -75,6 +82,11 @@ done
 if [ $FAST = 1 ] && { [ $DEVICE = 1 ] || [ $SERVER = 1 ] || [ -n "$SELECTED" ]; }; then
   echo "--fast prüft nur geänderte Dateien ohne Gerät; --device/--server/Flows nur ohne --fast" >&2; exit 2
 fi
+if [ -n "$STAGES" ] && { [ $FAST = 1 ] || [ $DEVICE_ONLY = 1 ]; }; then
+  echo "--stage wählt Teile der vollen Stufe; nicht mit --fast oder --device-only" >&2; exit 2
+fi
+# stage NAME: true if this part of the fast stage runs (every part without --stage).
+stage() { [ -z "$STAGES" ] || case " $STAGES " in *" $1 "*) true ;; *) false ;; esac; }
 if { [ -n "$VARIANTS" ] || [ $DEVICE_ONLY = 1 ]; } && [ $DEVICE = 0 ] && [ $SERVER = 0 ]; then
   echo "--variant und --device-only nur mit --device oder --server" >&2; exit 2
 fi
@@ -173,6 +185,7 @@ ADB="adb"
 command -v adb >/dev/null 2>&1 || ADB="$SDK/platform-tools/adb"
 
 if [ $DEVICE_ONLY = 0 ]; then
+if stage rest; then
 # --- 1. Feature map and test classes stay in step ------------------------------------------
 check_feature_map() {
   local ok=0 cls f found
@@ -260,6 +273,7 @@ else
     record PASS pruefungen-unveraendert "keine Prüfung geändert"
   fi
 fi
+fi  # stage rest
 
 # --- Code style -------------------------------------------------------------------------------
 # Formatters and linters (AGENTS.md, "Code style"): ruff for Python, ktlint and detekt for Kotlin, Biome for the website.
@@ -376,6 +390,7 @@ if [ $FAST = 1 ]; then
   fast_stage
 else
 # --- 3. Backend ------------------------------------------------------------------------------
+if stage rest; then
 if [ $DO_BACKEND = 1 ]; then
   run python-stil python_style
   run python-typen python_types
@@ -383,22 +398,28 @@ if [ $DO_BACKEND = 1 ]; then
 else
   record SKIP backend "Diff berührt backend/ nicht"
 fi
+fi  # stage rest
 
-# --- 4. Android: unit tests, lint, build ----------------------------------------------------
+# --- 4. Android: code style (stage rest); unit tests, lint, build (stage android) -------------
+# Code style sits in rest, not android: the android stage is CI's longest job, and ktlint/detekt would lengthen it.
+if stage android || stage rest; then
+ANDROID_CHECK=android; stage android || ANDROID_CHECK=kotlin-stil
 if [ $DO_ANDROID = 0 ]; then
-  record SKIP android "Diff berührt app/ und Gradle nicht"
+  record SKIP "$ANDROID_CHECK" "Diff berührt app/ und Gradle nicht"
 elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
-  record FAIL android "kein Android-SDK, aber VERIFY_REQUIRE_ANDROID gesetzt"
+  record FAIL "$ANDROID_CHECK" "kein Android-SDK, aber VERIFY_REQUIRE_ANDROID gesetzt"
 elif [ -z "$SDK" ]; then
-  record SKIP android "kein Android-SDK (ANDROID_HOME/local.properties); nicht verifiziert"
+  record SKIP "$ANDROID_CHECK" "kein Android-SDK (ANDROID_HOME/local.properties); nicht verifiziert"
 else
   # shellcheck disable=SC2086
-  run kotlin-stil ./gradlew --console=plain $KOTLIN_STYLE
-  run android ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
+  stage rest && run kotlin-stil ./gradlew --console=plain $KOTLIN_STYLE
+  stage android && run android ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 fi
+fi  # stage android, rest
 
 # --- 4b. Website: types, build, and the real proxy configuration in Docker -------------------
 # The e2e checks start backend/Caddyfile with compose.proxy.yaml and a stub gateway, so they also guard the app's endpoint.
+if stage web; then
 if [ $DO_WEB = 0 ]; then
   record SKIP web "Diff berührt web/ und die Proxy-Konfiguration nicht"
 elif ! command -v npm >/dev/null 2>&1; then
@@ -424,6 +445,7 @@ else
     run web-e2e web_e2e
   fi
 fi
+fi  # stage web
 fi  # --fast
 fi  # --device-only
 
@@ -592,5 +614,6 @@ echo "=== verify.sh Ergebnis ($(git rev-parse --short HEAD 2>/dev/null)$( { ! gi
 printf '%s' "$RESULTS" | while IFS='|' read -r state name detail; do
   [ -n "$state" ] && printf '%-5s %-24s %s\n' "$state" "$name" "$detail"
 done
+[ -n "$STAGES" ] && echo "Nur die Stufen: $STAGES (die übrigen prüfen andere Läufe)"
 [ -n "$SELECTED" ] && echo "Flows:$SELECTED${EXTRA_FLOWS:+ (dazu für den Server: $EXTRA_FLOWS)}"
 exit $FAILED

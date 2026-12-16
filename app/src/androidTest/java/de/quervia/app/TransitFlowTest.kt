@@ -664,7 +664,7 @@ class TransitFlowTest {
         val node = regionalOnly().assertIsDisplayed().assertTextEquals("Nur Nahverkehr")
         if (inMenu) {
             if (on) node.assertIsOn() else node.assertIsOff()
-            androidx.test.espresso.Espresso.pressBack()
+            compose.closeHeaderMenu()
             compose.onNodeWithTag("regionalOnly").assertDoesNotExist()
         } else if (on) {
             node.assertIsSelected()

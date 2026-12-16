@@ -92,7 +92,7 @@ internal fun NorthNeedle(map: MapLibreMap?, onNorth: () -> Unit, modifier: Modif
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val half = 12.dp.toPx()
-                val wide = 4.dp.toPx()
+                val wide = 8.dp.toPx()
                 val c = center
                 rotate(-bearing.toFloat(), c) {
                     drawPath(needleHalf(c, c.copy(y = c.y - half), wide), colors.text)

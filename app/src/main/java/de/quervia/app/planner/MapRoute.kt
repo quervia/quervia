@@ -15,10 +15,10 @@ import de.quervia.app.transit.lineColors
 /**
  * How a stretch of the route is drawn. Line colour only for a ride of the trip that is still ahead or running ([RIDE]); what lies
  * behind is grey ([RIDDEN], [WALKED]); an offer a lighter stroke; a cancelled or unreachable ride a thin grey line; a ride without
- * a track shape a thin straight line in its colour. Walking is dotted, the bicycle a solid ink band, the car the only hollow one.
- * Nothing is dashed.
+ * a track shape a thin straight line in its colour. Walking is dotted, the bicycle a solid ink band, the car the only hollow one,
+ * its edges grey where it is driven ([DRIVEN]). Nothing is dashed.
  */
-internal enum class RouteLook { RIDE, RIDDEN, OFFERED, CANCELLED, SCHEMATIC, WALK, WALKED, BIKE, CAR }
+internal enum class RouteLook { RIDE, RIDDEN, OFFERED, CANCELLED, SCHEMATIC, WALK, WALKED, BIKE, CAR, DRIVEN }
 
 /**
  * A line's pill drawn on the route: its [label] in [state], standing on its own [leg], as near to [at] as the map allows; the ride
@@ -33,12 +33,16 @@ internal data class RoutePill(
     val leg: List<MapPoint> = emptyList()
 )
 
-/** What the map draws of a connection: the stretches, the pills on them, the vehicle and the names of its stops. */
+/**
+ * What the map draws of a connection: the stretches, the pills on them, the vehicle and the names of its stops; by bicycle or car
+ * in the guidance the point of the next manoeuvre, [turn].
+ */
 internal data class MapRoute(
     val legs: List<MapLeg>,
     val pills: List<RoutePill> = emptyList(),
     val vehicle: Vehicle? = null,
-    val labels: List<StopLabel> = emptyList()
+    val labels: List<StopLabel> = emptyList(),
+    val turn: MapPoint? = null
 )
 
 /**

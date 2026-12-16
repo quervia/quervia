@@ -60,12 +60,23 @@ class GuidanceViewTest {
     private fun view(navigation: Navigation, now: Instant, muted: Boolean = false, notificationsOff: Boolean = false) =
         guidanceView(navigation, muted, notificationsOff, now)
 
+    @Test fun `a long bicycle ride says how long and how far it still is`() {
+        val long = BicycleRoute(listOf(a, b), 29_200.0, 6_120.0)
+        val left = NavigationProgress(
+            a, 0.0, 0.0, RouteStep(Turn.RIGHT, "Venloer Straße", b, 0.0), 400.0, null, null,
+            remainingMeters = 29_200.0, remainingSeconds = 6_120.0, arrived = false
+        )
+        val riding = view(Navigation(long, "Bonn", left), at(10, 8))
+        assertEquals("noch 1${NBSP}Std.${NBSP}42${SEP}29,2 km", riding.foot.remaining)
+        assertEquals("11:50", riding.foot.arrivalText)
+    }
+
     @Test fun `a bicycle route says the next turn, what follows and when it arrives by the guidance's clock`() {
         val waiting = view(Navigation(route, "Venloer Straße"), at(12, 0))
         assertEquals(GuidanceTop.Waiting, waiting.head)
         // Before the first position the planned route's time counts.
         assertEquals("12:10", waiting.foot.arrivalText)
-        assertEquals("noch 2,0 km", waiting.foot.remaining)
+        assertEquals("noch 10${NBSP}Min.${SEP}2,0 km", waiting.foot.remaining)
 
         val riding =
             view(
@@ -394,5 +405,8 @@ class GuidanceViewTest {
         assertEquals("statt 08:24", offer.remainingChoices(false).last())
         val onTime = late.copy(remaining = "noch 29${NBSP}Min.", remainingShort = "noch 29${NBSP}Min.")
         assertEquals(listOf("noch 29${NBSP}Min."), onTime.remainingChoices(false))
+        // By car the distance gives way first.
+        val car = late.copy(remaining = "noch 23${NBSP}Min.${SEP}27,3${NBSP}km", remainingShort = "noch 23${NBSP}Min.${SEP}27,3${NBSP}km")
+        assertEquals(listOf("noch 23${NBSP}Min.${SEP}27,3${NBSP}km", "noch 23${NBSP}Min."), car.remainingChoices(false))
     }
 }

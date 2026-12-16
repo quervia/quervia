@@ -1,0 +1,17 @@
+name: Cache cleanup probe
+# Throwaway: never merged. Saves a small cache, then keeps running so closing the pull request has a run to cancel.
+on:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - run: mkdir probe && head -c 1048576 /dev/urandom > probe/data
+      - uses: actions/cache/save@v4
+        with:
+          path: probe
+          key: cache-cleanup-probe-${{ github.run_id }}
+      - run: sleep 1500

@@ -189,7 +189,9 @@ internal data class NavigationProgress(
     /** The next closure, roadworks or accident not yet passed, and how far ahead it begins (0 inside it). */
     val incident: IncidentAhead? = null,
     /** The next one not yet reached, also while inside another one. */
-    val nextIncident: IncidentAhead? = null
+    val nextIncident: IncidentAhead? = null,
+    /** How far along the route the rider has come, in the metres [remainingMeters] counts. */
+    val traveledMeters: Double = 0.0
 )
 
 /**
@@ -251,7 +253,8 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             nextJam = jams.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
             upcoming = steps.drop(index + 1).map { it.first to it.second - at },
             incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.let(::ahead),
-            nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead)
+            nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
+            traveledMeters = min(traveled, total)
         ).also { progress = it }
     }
 

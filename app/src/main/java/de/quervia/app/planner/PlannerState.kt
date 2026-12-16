@@ -367,15 +367,12 @@ internal data class PlannerState(
     val shownConnection get() = openConnection ?: fieldConnection?.takeIf { it in connections.orEmpty() }
 
     /**
-     * What the map draws: the bicycle route as a solid ink band, the car route hollow, or the shown connection with what lies
-     * behind the rider in grey during the guidance.
+     * What the map draws: the bicycle route as a solid ink band, the car route hollow, or the shown connection; during the
+     * guidance with what lies behind the rider in grey.
      */
     val mapRoute: MapRoute get() = when (mode) {
-        TravelMode.BICYCLE, TravelMode.CAR -> MapRoute(
-            (navigation?.route ?: route)?.let {
-                listOf(MapLeg(it.points, street = false, look = if (mode == TravelMode.CAR) RouteLook.CAR else RouteLook.BIKE))
-            }.orEmpty()
-        )
+        TravelMode.BICYCLE, TravelMode.CAR ->
+            (navigation?.route ?: route)?.mapRoute(car = mode == TravelMode.CAR, navigation?.progress) ?: MapRoute(emptyList())
         TravelMode.TRANSIT -> navigation?.connection?.mapRoute(
             navigation.transit,
             navigation.rider,

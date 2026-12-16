@@ -357,15 +357,17 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
                 notesOpen = !notesOpen
                 notesTapped[0] = notesOpen
             },
-            modifier = with(cut) { Modifier.cutControl(toggleKey) }.heightIn(min = 48.dp).onSizeChanged { toggleHeight = it.height }
-                .testTag("routeNotes")
+            modifier = Modifier.heightIn(min = 48.dp).onSizeChanged { toggleHeight = it.height }.testTag("routeNotes")
                 .semantics { stateDescription = if (notesOpen) "aufgeklappt" else "zugeklappt" },
             contentPadding = PaddingValues(horizontal = 0.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = colors.text)
         ) {
-            Text("Hinweise", style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(4.dp))
-            Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
+            // What is drawn of it, not its touch target, keeps out of the fade.
+            Row(with(cut) { Modifier.cutControl(toggleKey) }.testTag("routeNotesLabel"), verticalAlignment = Alignment.CenterVertically) {
+                Text("Hinweise", style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(4.dp))
+                Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
         }
     }
     // Asked once they are placed: before that the request finds no bounds and nothing scrolls. "Hinweise" comes into

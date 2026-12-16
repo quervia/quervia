@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -24,6 +27,8 @@ internal class CutRows(private val whole: Boolean = false) {
 
     private val rows = mutableMapOf<Any, Row>()
     private var viewport: LayoutCoordinates? = null
+    private val controlTops = mutableMapOf<Any, Float?>()
+    private var moved by mutableIntStateOf(0)
 
     private fun row(key: Any) = rows.getOrPut(key, ::Row)
 
@@ -37,6 +42,12 @@ internal class CutRows(private val whole: Boolean = false) {
     fun Modifier.cutControl(key: Any) = onPlaced {
         row(key).control = true
         placed(key, it)
+        // Placed anew without a scroll, e.g. as the content above it arrives, the end is drawn again for it.
+        val top = viewport?.takeIf { v -> v.isAttached && it.isAttached }?.localPositionOf(it, Offset.Zero)?.y
+        if (top != controlTops[key]) {
+            controlTops[key] = top
+            moved++
+        }
     }
 
     /** Where the row with [key] as a whole is placed. */
@@ -51,6 +62,7 @@ internal class CutRows(private val whole: Boolean = false) {
 
     fun left(key: Any) {
         rows.remove(key)
+        controlTops.remove(key)
     }
 
     /**
@@ -77,8 +89,9 @@ internal class CutRows(private val whole: Boolean = false) {
      */
     fun Modifier.moreBelowWholeLines(scroll: ScrollState, color: Color) = onPlaced { viewport = it }.drawWithContent {
         drawContent()
-        // Read so every step of the scroll draws the end anew.
+        // Read so every step of the scroll, and a control placed anew, draws the end anew.
         scroll.value
+        moved
         if (!scroll.canScrollForward) return@drawWithContent
         val fade = MORE_BELOW.toPx()
         val cover = coverFrom(size.height, fade)?.coerceAtLeast(0f)

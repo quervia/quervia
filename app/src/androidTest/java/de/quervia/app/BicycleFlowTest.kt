@@ -101,7 +101,7 @@ class BicycleFlowTest {
                 val line = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
                 assertTrue("$tag whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
             }
-            compose.assertControlWholeOrAbsent(scenario, "routeNotes", "routePanel")
+            compose.assertControlWholeOrAbsent(scenario, "routeNotesLabel", "routePanel")
             compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
                 .assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
             // The first tap chose the destination, the second the start; the map draws each like its field.
@@ -227,16 +227,14 @@ internal fun searchAndCycle(hits: List<Place>, meters: Double = 1_000.0, seconds
     override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = BicycleRoute(listOf(start, destination), meters, seconds)
 }
 
-// Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
-/** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
 /**
- * The control [tag] in the scrolling [panel] stands whole above the panel's fade or is not drawn at all, so it never shows half
- * transparent: where it reaches into the fade, every pixel of it is the surface's.
+ * What is drawn of the control [tag] in the scrolling [panel] stands whole above the panel's fade or is not drawn at all, so it
+ * never shows half transparent: where it reaches into the fade, every pixel of it is the surface's.
  */
 internal fun ComposeTestRule.assertControlWholeOrAbsent(scenario: ActivityScenario<MainActivity>, tag: String, panel: String) {
     waitForIdle()
     val area = onNodeWithTag(panel).fetchSemanticsNode().boundsInRoot
-    val control = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+    val control = onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
     val fade = with(density) { MORE_BELOW.toPx() }
     // Without more below, no fade is drawn and the control stands whole as it should.
     val range = onNodeWithTag(panel).fetchSemanticsNode().config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)
@@ -250,6 +248,8 @@ internal fun ComposeTestRule.assertControlWholeOrAbsent(scenario: ActivityScenar
     assertEquals("$tag $control reicht in die Ausblendung über ${area.bottom - fade} und ist dabei zu sehen", 0, inked)
 }
 
+// Shared by the map flows (fahrrad, oepnv, position): how start and destination are really drawn.
+/** A start or destination as the map really draws it: its kind, its place and the colour in its middle. */
 internal data class DrawnEndpoint(val kind: String?, val point: MapPoint, val middle: Int, val where: String = "")
 
 /** The point in the middle of [map]'s view, once its camera stands still. */

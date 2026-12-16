@@ -436,6 +436,8 @@ test.describe("Nur Nahverkehr", () => {
   const option = (page: Page) => page.getByRole("button", { name: "Nur Nahverkehr" });
 
   test("leaves out long-distance trains also for Bike & Ride and is kept in this browser", async ({ page }) => {
+    // Opens the map twice (setUp, reload): each load has mapReady's budget, which the default test timeout does not hold twice.
+    test.slow();
     const bodies = await setUp(page, (body) => ({ body: answer([body.regionalOnly ? FIRST : ICE]) }), regional);
     await zooToDom(page);
     await expect(cards(page).first()).toContainText("ICE 512");

@@ -48,7 +48,11 @@ export async function answerSearchAndRoute(page: Page, steps: unknown[] = []) {
 const MAP_READY_MS = 20_000;
 
 export async function mapReady(page: Page) {
+  const start = Date.now();
   await expect(page.locator("body")).toHaveAttribute("data-map", "ready", { timeout: MAP_READY_MS });
+  // In the run's output, so a first load that keeps getting slower shows before it reaches the budget.
+  const took = Date.now() - start;
+  if (took > 5_000) console.log(`map ready ${took} ms after the page opened (budget ${MAP_READY_MS} ms)`);
 }
 
 export async function openPage(page: Page) {

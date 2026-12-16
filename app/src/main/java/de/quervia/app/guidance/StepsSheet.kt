@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -129,8 +130,8 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
     private var marker by mutableStateOf<Triple<Any?, LayoutCoordinates, Float>?>(null)
     private var place: Any? = null
 
-    /** The place last scrolled to, and where that left the course. */
-    private var scrolledFor: Pair<Any?, Int>? = null
+    /** Whether the rider dragged the course since their place last changed. */
+    private var riderDragged = false
 
     /** A row the end of the sheet would cut is not drawn until scrolled to, so no line is cut through its letters. */
     val cut = CutRows(whole = true)
@@ -150,21 +151,20 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
         if (now != marker) marker = now
     }
 
-    /** Whether the rider scrolled the course since it was scrolled to [place]; a value it clamped as it got shorter is not theirs. */
-    private fun riderScrolled(place: Any?): Boolean {
-        val (scrolledTo, value) = scrolledFor ?: return false
-        return scrolledTo == place && value != scroll.value && value <= scroll.maxValue
-    }
-
     /** Scrolls once for each new [place] of the rider, so "Du bist hier" and the row after it are in view below a whole row. */
     @Composable
     fun ScrollTo(place: Any?) {
         this.place = place
+        // Only a drag is the rider's: a value the course clamped as it got shorter, or kept through a turn, is not.
+        LaunchedEffect(place) {
+            riderDragged = false
+            scroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) riderDragged = true }
+        }
         // Again where the viewport or the course's height changes, e.g. as the column across settles its sizes after the sheet
         // opened or the rows above the marker take their final lines.
         // Not once the rider has scrolled the course for this place.
         LaunchedEffect(place, scroll.viewportSize, scroll.maxValue) {
-            if (riderScrolled(place)) return@LaunchedEffect
+            if (riderDragged) return@LaunchedEffect
             val (_, at, below) = snapshotFlow { marker }.filterNotNull().first { it.first == place }
             val lane = lane?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
             fun topOf(row: LayoutCoordinates) = lane.localPositionOf(row, Offset.Zero).y.roundToInt()
@@ -179,7 +179,6 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
                     rowAlignedScroll(top, top + at.size.height + below.roundToInt(), viewport, scroll.maxValue, tops)
                 }
             )
-            scrolledFor = place to scroll.value
         }
     }
 }

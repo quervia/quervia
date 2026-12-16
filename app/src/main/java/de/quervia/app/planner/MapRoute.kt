@@ -72,7 +72,8 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
         }
     }
     val boarding = nextBoarding(stage, gone)
-    drawn += listOfNotNull(walkLink(stage, boarding, rider, progress?.rideMeters, replacement))
+    // First, so the route still ends where the trip does.
+    drawn.addAll(0, listOfNotNull(walkLink(stage, boarding, rider, progress?.rideMeters, replacement)))
     val planned = withCalledOff(progress, replacement).routePills(planning = progress == null, current, boarding, gone)
     val pills = replacement?.let { replacedPills(planned, it, current, boarding) } ?: planned
     return MapRoute(drawn, pills, vehicle, stopLabels(stage, gone, replacement))

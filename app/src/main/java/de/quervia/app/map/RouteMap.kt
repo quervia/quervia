@@ -442,8 +442,9 @@ internal fun RouteMap(
         symbols.withImage(PLACE_PIN_STOP, placePin(dpi, colors.text.toArgb(), colors.surface.toArgb(), pinStopSign(dpi, colors.dark)))
         map?.setStyle(symbols) { style ->
             // The route with its stops and transfers lies below the map's names: a name keeps its letters over the route, while
-            // start, destination and the own position stay on top of everything and the names move aside for them.
-            val names = style.layers.firstOrNull { it is SymbolLayer }?.id
+            // start, destination and the own position stay on top of everything and the names move aside for them. The stops'
+            // dots, symbols only so they give way to the route's marks, stay below the route.
+            val names = style.layers.firstOrNull { it is SymbolLayer && it.id != "stops-dot" }?.id
             fun underNames(layer: Layer) = if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
             addRouteLayers(style, colors, resources.displayMetrics.densityDpi, ::underNames)
             // A transfer whose two stops read as one place: a white capsule edged in ink from where one ride is left to where the
@@ -840,8 +841,9 @@ private fun nextStopFrame(
         vehicle != null -> rideFrame(vehicle)
         rider != null && next != null -> {
             // The walk ahead that leads to the stop, not the one after the rides.
-            val toStop = route.legs.firstOrNull { it.look == RouteLook.WALK }?.points
-                ?.takeIf { it.isNotEmpty() && metersBetween(it.last(), next.at) < WALK_TO_STOP_METERS }
+            val toStop = route.legs.firstOrNull {
+                it.look == RouteLook.WALK && it.points.isNotEmpty() && metersBetween(it.points.last(), next.at) < WALK_TO_STOP_METERS
+            }?.points
             listOf(rider) + toStop.orEmpty()
         }
         else -> return null

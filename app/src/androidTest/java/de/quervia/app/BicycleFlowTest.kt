@@ -320,6 +320,23 @@ internal fun ComposeTestRule.waitUntilFocused(tag: String) =
  * Waits until the camera has not moved for [stillMillis], half a second by default, i.e. a framing animation (600 ms) has ended.
  * A fling after a swipe slows down for longer than that: there a frame that stalls on a slow emulator shows as standing still.
  */
+/**
+ * Waits up to [timeoutMillis] until [check] is true and stays true for [holdMillis]: the map fades its names in and out as it places
+ * them, so a moment without a name is not yet the end state.
+ */
+internal fun ComposeTestRule.waitUntilHolds(timeoutMillis: Long, holdMillis: Long = 1_000, check: () -> Boolean) {
+    var since = -1L
+    waitUntil(timeoutMillis + holdMillis) {
+        val now = SystemClock.uptimeMillis()
+        if (!check()) {
+            since = -1L
+        } else if (since < 0) {
+            since = now
+        }
+        since >= 0 && now - since >= holdMillis
+    }
+}
+
 internal fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, stillMillis: Long = 500) {
     var last: CameraPosition? = null
     var stillSince = 0L
@@ -643,7 +660,7 @@ internal fun baseNamesOnRoute(map: MapLibreMap, density: Float, clear: Float = d
 internal fun ComposeTestRule.assertNoBaseNamesOnTheRoute(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, where: String) {
     val found = AtomicReference<Set<String>>(emptySet())
     val clear = runCatching {
-        waitUntil(10_000) {
+        waitUntilHolds(10_000) {
             scenario.onActivity { activity -> found.set(baseNamesOnRoute(map, activity.resources.displayMetrics.density)) }
             found.get().isEmpty()
         }

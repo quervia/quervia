@@ -649,7 +649,7 @@ class TransitGuidanceFlowTest {
             compose.assertNoBaseNamesOnTheRoute(scenario, map, "Gleich aussteigen bei $scale")
             val under = AtomicReference<String>("Name des Ausstiegs nicht gesetzt")
             val clear = runCatching {
-                compose.waitUntil(10_000) {
+                compose.waitUntilHolds(10_000) {
                     scenario.onActivity { activity ->
                         val exit = routeNamesOn(map, activity).firstOrNull { it.next }
                         under.set(
@@ -686,7 +686,7 @@ class TransitGuidanceFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
             assertOneMarkAtThePosition(scenario, map, "gewählte Fahrt")
             val frame = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetFrameDrawn)).fetchSemanticsNodes()
-                .single().config[de.quervia.app.planner.InsetFrameDrawn]
+                .single().config.getOrNull(de.quervia.app.planner.InsetFrameDrawn)
             val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
             frame?.let { corners ->
                 val longer = maxOf(corners.maxOf { it.x } - corners.minOf { it.x }, corners.maxOf { it.y } - corners.minOf { it.y })
@@ -739,7 +739,7 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(close, 8f, false))
             val linked = AtomicReference<List<List<MapPoint>>>(emptyList())
             val gone = runCatching {
-                compose.waitUntil(5_000) {
+                compose.waitUntilHolds(5_000) {
                     scenario.onActivity { linked.set(routeWalksOf(map).filter { walk -> walk.any { metersBetween(it, close) < 1.0 } }) }
                     linked.get().isEmpty()
                 }
@@ -801,7 +801,7 @@ class TransitGuidanceFlowTest {
     private fun assertPillsClearOfTheWalks(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, what: String) {
         val close = AtomicReference<List<String>>(emptyList())
         val clear = runCatching {
-            compose.waitUntil(5_000) {
+            compose.waitUntilHolds(5_000) {
                 scenario.onActivity { activity ->
                     val density = activity.resources.displayMetrics.density
                     fun screen(p: MapPoint) = map.projection.toScreenLocation(LatLng(p.latitude, p.longitude)).let { Offset(it.x, it.y) }
@@ -822,7 +822,7 @@ class TransitGuidanceFlowTest {
     private fun assertOneMarkAtThePosition(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, what: String) {
         val near = AtomicReference<List<String>>(emptyList())
         val clear = runCatching {
-            compose.waitUntil(10_000) {
+            compose.waitUntilHolds(10_000) {
                 scenario.onActivity { activity ->
                     val density = activity.resources.displayMetrics.density
                     fun screen(p: Point) = map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())).let { Offset(it.x, it.y) }

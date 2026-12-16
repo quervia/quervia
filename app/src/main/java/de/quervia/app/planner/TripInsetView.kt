@@ -313,7 +313,7 @@ private fun InsetCard(
     val boarding = remember(state.mapRoute, inset) { firstBoarding(state.mapRoute, inset) }
     val latestOnUnnamed by rememberUpdatedState(onUnnamed)
     val named = names.named
-    LaunchedEffect(named, boarding) {
+    LaunchedEffect(named, boarding, view) {
         if (named == null || boarding == null) return@LaunchedEffect
         delay(NAMES_REST_MS)
         if (named.none { metersBetween(it, boarding) < 1.0 }) latestOnUnnamed()

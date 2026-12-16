@@ -182,9 +182,12 @@ class MapRouteTest {
         // 30 m east of the stop.
         val beside = p(stop.latitude, stop.longitude + 30.0 / metersPerDegreeLongitude(stop.latitude))
         val waiting = progress(TransitStage.Wait(1, tram, tram.departure))
-        val link = connection.mapRoute(waiting, beside).legs.last()
+        val route = connection.mapRoute(waiting, beside)
+        val link = route.legs.first()
         assertEquals(RouteLook.WALK, link.look)
         assertEquals(listOf(beside, stop), link.points)
+        // The route still ends where the trip does: its ends are what the stops' names keep off.
+        assertEquals(connection.legs.last().points.last(), route.legs.last().points.last())
         // 8 m off the stop: no link.
         val close = p(stop.latitude, stop.longitude + 8.0 / metersPerDegreeLongitude(stop.latitude))
         assertEquals(listOf(RouteLook.RIDE, RouteLook.WALK, RouteLook.RIDE), connection.mapRoute(waiting, close).legs.map { it.look })
@@ -194,7 +197,7 @@ class MapRouteTest {
         // 25 m west of the middle of the first walk, which runs north along 6.940.
         val off = p(50.9305, 6.940 - 25.0 / metersPerDegreeLongitude(50.9305))
         val route = connection.mapRoute(progress(TransitStage.Walk(0, null, tram, tram.departure)), off)
-        val link = route.legs.last()
+        val link = route.legs.first()
         assertEquals(RouteLook.WALK, link.look)
         assertEquals(off, link.points.first())
         assertEquals(6.940, link.points.last().longitude, 1e-9)
@@ -211,8 +214,8 @@ class MapRouteTest {
             beside,
             Replacement(setOf("re5"), tram, cancelled = true)
         )
-        assertEquals(RouteLook.OFFERED_WALK, route.legs.last().look)
-        assertEquals(listOf(beside, stop), route.legs.last().points)
+        assertEquals(RouteLook.OFFERED_WALK, route.legs.first().look)
+        assertEquals(listOf(beside, stop), route.legs.first().points)
     }
 
     @Test fun `names rank the stop acted at next, the destination, then the transfers`() {

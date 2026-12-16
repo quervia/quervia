@@ -46,7 +46,7 @@ flow_classes() {
   esac
 }
 FLOWS="suche fahrrad oepnv navigation eigene-dienste position fehler oepnv-begleiten ziele barrierefreiheit routenlink weltkarte regional"
-HELPERS="NoLocation LayoutGuard"   # androidTest files without tests
+HELPERS="NoLocation LayoutGuard MapRendererRunner"   # androidTest files without tests
 
 usage() { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; }
 

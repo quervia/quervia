@@ -320,8 +320,9 @@ fast_stage() {
       tests=$(echo $tests | tr ' ' '\n' | sort -u | tr '\n' ' ')
     fi
     if [ -n "$(echo $tests)" ]; then
+      # Modules as arguments, never inside the -c string: a newline in $tests would end the command there.
       # shellcheck disable=SC2086
-      run schnell-backend-tests bash -c "cd backend/tests && python3 -m unittest $tests"
+      run schnell-backend-tests bash -c 'cd backend/tests && python3 -m unittest "$@"' unittest $tests
     else
       record SKIP schnell-backend-tests "kein Testmodul nutzt die geänderten Dateien; nur Syntax geprüft"
     fi

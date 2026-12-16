@@ -3,6 +3,7 @@ package de.quervia.app.map
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.metersPerDegreeLongitude
+import de.quervia.app.transit.TravelMode
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log2
@@ -21,12 +22,24 @@ internal class FollowView(
     val below: Float,
     val margin: Float,
     val pixelsAtZoom0: Double
-)
+) {
+    /** How far the camera stands from the rider, in pixels. */
+    val camera get() = CAMERA_HEIGHTS * height
+}
 
 /** How far the map may zoom out while following: [reach] metres straight ahead stay in view at the widest. */
 internal enum class FollowReach(val meters: Double) {
     BICYCLE(BICYCLE_REACH_METERS),
-    CAR(CAR_REACH_METERS)
+    CAR(CAR_REACH_METERS);
+
+    companion object {
+        /** By bicycle or car the map zooms out as far as the next turn needs; the walks of a connection keep street level. */
+        fun of(mode: TravelMode) = when (mode) {
+            TravelMode.BICYCLE -> BICYCLE
+            TravelMode.CAR -> CAR
+            TravelMode.TRANSIT -> null
+        }
+    }
 }
 
 private const val BICYCLE_REACH_METERS = 1_000.0
@@ -64,7 +77,7 @@ internal fun turnZoom(rider: MapPoint, turn: MapPoint, bearing: Double, view: Fo
 /** The zoom at which [reach] straight ahead stands at [TURN_SHARE] of the way to the free map's upper edge. */
 internal fun reachZoom(reach: FollowReach, view: FollowView): Double {
     val angle = Math.toRadians(FOLLOW_TILT)
-    val camera = CAMERA_HEIGHTS * view.height
+    val camera = view.camera
     val up = TURN_SHARE * view.above
     // The flat distance in pixels that the tilted camera shows [up] pixels above the middle.
     val ground = up * camera / (camera * cos(angle) - up * sin(angle))
@@ -77,7 +90,6 @@ internal fun reachZoom(reach: FollowReach, view: FollowView): Double {
  */
 private fun FollowView.shows(ahead: Double, side: Double, pixelsPerMeter: Double): Boolean {
     val angle = Math.toRadians(FOLLOW_TILT)
-    val camera = CAMERA_HEIGHTS * height
     val depth = camera + ahead * pixelsPerMeter * sin(angle)
     if (depth <= 0) return false
     val up = camera * ahead * pixelsPerMeter * cos(angle) / depth

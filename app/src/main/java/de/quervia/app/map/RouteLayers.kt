@@ -262,8 +262,8 @@ internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollecti
 /** Sets the route and the mark on its next manoeuvre. The map sets its pills ([setPills]) and stop names where they fit. */
 internal fun updateRoute(style: Style, route: MapRoute, colors: Palette) {
     style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(routeFeatures(route.legs, colors))
-    val turn = listOfNotNull(route.turn).map { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) }
-    style.getSourceAs<GeoJsonSource>(NEXT_TURN)?.setGeoJson(FeatureCollection.fromFeatures(turn.toTypedArray()))
+    val turn = route.turn?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) }
+    style.getSourceAs<GeoJsonSource>(NEXT_TURN)?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(turn)))
 }
 
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */

@@ -16,9 +16,7 @@ internal fun BicycleRoute.mapRoute(car: Boolean, progress: NavigationProgress?):
         progress == null -> MapRoute(listOf(MapLeg(points, street = false, look = ahead)))
         else -> {
             // The guidance measures the route on the sphere, the map flat: the same share of the way is the same place.
-            val whole = progress.traveledMeters + progress.remainingMeters
-            val share = if (whole > 0) progress.traveledMeters / whole else 0.0
-            val (before, after) = splitAtMeters(points, share * points.zipWithNext(::metersBetween).sum())
+            val (before, after) = splitAtMeters(points, progress.traveledShare * points.zipWithNext(::metersBetween).sum())
             val behind = if (car) RouteLook.DRIVEN else RouteLook.RIDDEN
             val turn = progress.next.takeIf { !progress.arrived && it.turn != Turn.ARRIVE }?.point
             MapRoute(listOf(MapLeg(before, street = false, look = behind), MapLeg(after, street = false, look = ahead)), turn = turn)

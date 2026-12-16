@@ -190,8 +190,8 @@ internal data class NavigationProgress(
     val incident: IncidentAhead? = null,
     /** The next one not yet reached, also while inside another one. */
     val nextIncident: IncidentAhead? = null,
-    /** How far along the route the rider has come, in the metres [remainingMeters] counts. */
-    val traveledMeters: Double = 0.0
+    /** The share of the route's length the rider has come, 0 to 1. */
+    val traveledShare: Double = 0.0
 )
 
 /**
@@ -254,7 +254,7 @@ internal class Navigator(private val route: BicycleRoute, val maxAccuracy: Float
             upcoming = steps.drop(index + 1).map { it.first to it.second - at },
             incident = route.incidents?.onRoute?.firstOrNull { it.toMeters > traveled }?.let(::ahead),
             nextIncident = route.incidents?.onRoute?.firstOrNull { it.fromMeters > traveled }?.let(::ahead),
-            traveledMeters = min(traveled, total)
+            traveledShare = if (total > 0) min(traveled, total) / total else 0.0
         ).also { progress = it }
     }
 

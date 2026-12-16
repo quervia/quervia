@@ -691,12 +691,7 @@ internal fun RouteMap(
         val bottom = cover?.bottom?.toDouble() ?: 0.0
         val free = maxOf(0.0, view.height - top - bottom)
         val padTop = top + free * RIDER_LOW
-        // By bicycle or car the map zooms out as far as the next turn needs to be in view; walks of a connection keep street level.
-        val reach = when (state.mode) {
-            TravelMode.BICYCLE -> FollowReach.BICYCLE
-            TravelMode.CAR -> FollowReach.CAR
-            TravelMode.TRANSIT -> null
-        }
+        val reach = FollowReach.of(state.mode)
         val turn = route.turn
         val wanted = if (reach != null && turn != null && rider != null) {
             val middle = (padTop + view.height - bottom) / 2
@@ -965,7 +960,7 @@ private const val NAME_EDGE_DP = 16f
 /** How close to the stop a walk must end to be the way there. */
 private const val WALK_TO_STOP_METERS = 200.0
 
-/** As long as the camera takes to follow the rider: at least 600 ms, so a change of zoom eases in. */
+/** As long as the camera takes to follow the rider; long enough that a change of zoom eases in rather than jumps. */
 private const val RIDE_MOVE_MS = 900
 
 /** The least room between the next turn and the free map's side and lower edges. */

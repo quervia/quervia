@@ -119,7 +119,7 @@ private fun OfferFacts(
             }
         }
     }
-    if (othersOpen) offer.others.forEach { ReplanOption(it, adopt) }
+    if (othersOpen) offer.others.forEach { CutRow { ReplanOption(it, adopt) } }
     if (offer.keepOld && !compact) keepOld()
 }
 
@@ -183,13 +183,18 @@ private fun OfferCost(offer: OfferView) {
         content = {
             JoinedText(offer.cost, style = small, color = muted)
             Text(SEP.trim(), style = small, color = muted, modifier = Modifier.clearAndSetSemantics {})
-            Row(
+            // "dann" holds on to the first pill; further pills wrap after it where the line is too short.
+            FlowRow(
                 Modifier.testTag("offerThen"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
-                Text("dann", style = small, color = muted)
-                offer.then.forEach { RidePill(it, LineState.OFFERED) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("dann", style = small, color = muted)
+                    RidePill(offer.then.first(), LineState.OFFERED)
+                }
+                offer.then.drop(1).forEach { RidePill(it, LineState.OFFERED) }
             }
         },
         modifier = tagged
@@ -197,7 +202,8 @@ private fun OfferCost(offer: OfferView) {
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val gap = 6.dp.roundToPx()
         val (cost, dot, then) = measurables.map { it.measure(loose) }
-        val beside = measurables[0].maxIntrinsicWidth(constraints.maxHeight) + dot.width + then.width + 2 * gap <= constraints.maxWidth
+        val thenWidth = measurables[2].maxIntrinsicWidth(constraints.maxHeight)
+        val beside = measurables[0].maxIntrinsicWidth(constraints.maxHeight) + dot.width + thenWidth + 2 * gap <= constraints.maxWidth
         val height = if (beside) maxOf(cost.height, then.height) else cost.height + then.height
         layout(if (beside) cost.width + dot.width + then.width + 2 * gap else constraints.maxWidth, height) {
             if (beside) {

@@ -42,6 +42,7 @@ import de.quervia.app.notificationsAllowed
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.COLUMN_WIDTH
+import de.quervia.app.ui.CutRow
 import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.LocalCutRows
@@ -293,16 +294,14 @@ private fun ColumnMessage(guidance: GuidanceScreen, fit: ColumnFit, compact: Boo
                 if (held == null) {
                     SideEffect { guidance.layout.notice = 0 }
                 } else {
-                    Box(
-                        Modifier.onSizeChanged {
-                            guidance.layout.notice = it.height
+                    CutRow {
+                        Box(Modifier.onSizeChanged { guidance.layout.notice = it.height }) {
+                            HoldRow(
+                                held,
+                                short = giveWay.walkMayGo || LocalDensity.current.fontScale >= LARGE_FONT || guidance.layout.squeezed,
+                                compact = guidance.layout.squeezed
+                            )
                         }
-                    ) {
-                        HoldRow(
-                            held,
-                            short = giveWay.walkMayGo || LocalDensity.current.fontScale >= LARGE_FONT || guidance.layout.squeezed,
-                            compact = guidance.layout.squeezed
-                        )
                     }
                 }
                 GuidanceMessageBlock(guidance, compact || held != null && guidance.layout.squeezed, giveWay)

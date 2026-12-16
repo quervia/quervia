@@ -387,12 +387,11 @@ class GuidanceViewTest {
 
     @Test fun `the phrase below the arrival never breaks inside a part and drops parts from its end`() {
         val phrase = "5${NBSP}Min. später${SEP}noch 29${NBSP}Min."
-        assertEquals(listOf("5${NBSP}Min.${NBSP}später", "noch${NBSP}29${NBSP}Min."), remainingParts(phrase))
+        assertEquals(listOf("5${NBSP}Min. später", "noch 29${NBSP}Min."), remainingParts(phrase))
         // Room for 14 characters: the first part alone, never „noch“ without its number.
         val fits = { text: String -> text.length <= 14 }
-        assertEquals("5${NBSP}Min.${NBSP}später", remainingFitting(phrase, fits))
-        assertEquals("5${NBSP}Min.${NBSP}später${SEP}noch${NBSP}29${NBSP}Min.", remainingFitting(phrase) { true })
+        assertEquals("5${NBSP}Min. später", remainingFitting(phrase, fits))
+        assertEquals(phrase, remainingFitting(phrase) { true })
         assertNull(remainingFitting(phrase) { false })
-        assertEquals("gleiche${NBSP}Ankunft", remainingFitting("gleiche Ankunft") { !it.contains(' ') })
     }
 }

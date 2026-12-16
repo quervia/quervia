@@ -12,6 +12,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.ui.CutRow
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
@@ -30,8 +31,11 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, gi
         actions.adopt(connection)
     }
     when (shown) {
-        is GuidanceMessage.Replan -> ReplanPanel(shown, actions.replan, actions.dismissReplan, actions.searchAgain, compact = compact)
-        is GuidanceMessage.Delay -> DelayRow(searching = false, replan = actions.replan, compact = compact)
+        // Across, where the message scrolls, a row its end would cut is not drawn until scrolled to.
+        is GuidanceMessage.Replan -> CutRow {
+            ReplanPanel(shown, actions.replan, actions.dismissReplan, actions.searchAgain, compact = compact)
+        }
+        is GuidanceMessage.Delay -> CutRow { DelayRow(searching = false, replan = actions.replan, compact = compact) }
         is GuidanceMessage.Offer -> OfferPanel(
             shown.offer,
             layout.othersOpen(shown.offer),
@@ -40,7 +44,7 @@ internal fun GuidanceMessageBlock(guidance: GuidanceScreen, compact: Boolean, gi
             compact,
             giveWay
         )
-        is GuidanceMessage.Stranded -> StrandedPanel(shown.failure, compact)
+        is GuidanceMessage.Stranded -> CutRow { StrandedPanel(shown.failure, compact) }
         null -> Unit
     }
 }

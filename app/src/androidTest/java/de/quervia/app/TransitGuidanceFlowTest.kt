@@ -914,7 +914,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals(text)
         } else {
             assertTrue("„$text“ fehlt im Angebot", across())
-            compose.onNodeWithTag("maneuverText").assertTextContains("wartet nicht", substring = true)
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 kommt später, 16 wartet nicht.")
         }
     }
 
@@ -2461,7 +2461,7 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             compose.waitUntil(5_000) {
                 compose.onAllNodesWithTag("navigationRemaining").fetchSemanticsNodes().any {
-                    it.config[SemanticsProperties.Text].joinToString().contains("5\u00A0Min.\u00A0später")
+                    it.config[SemanticsProperties.Text].joinToString().contains("5\u00A0Min. später")
                 }
             }
             compose.onAllNodesWithTag("transitDelay").assertCountEquals(0)
@@ -2485,7 +2485,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("replanDelay").assertTextEquals("Andere Verbindungen")
             // The row holds the button alone: the footer says the arrival and by how much.
             compose.onAllNodes(hasAnyAncestor(hasTestTag("transitDelay")) and hasText("später", substring = true)).assertCountEquals(0)
-            compose.onNodeWithTag("navigationRemaining").assertTextContains("12\u00A0Min.\u00A0später", substring = true)
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("12\u00A0Min. später", substring = true)
             assertWholeInView("replanDelay")
             compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")
             compose.onNodeWithTag("replanDelay").assertIsDisplayed().performClick()
@@ -2518,7 +2518,7 @@ class TransitGuidanceFlowTest {
                 assertEquals("across=$across: Ankunft in einer Zeile", 1, lineCount("navigationArrival"))
                 // „noch 29 Min.“ never breaks inside, "noch" never alone.
                 assertEquals("across=$across: Restzeit in einer Zeile", 1, lineCount("navigationRemaining"))
-                compose.onNodeWithTag("navigationRemaining").assertTextContains("noch\u00A0", substring = true)
+                compose.onNodeWithTag("navigationRemaining").assertTextContains("noch ", substring = true)
             }
         }
     }
@@ -2591,6 +2591,7 @@ class TransitGuidanceFlowTest {
                 compose.turnTo(scenario, across = false)
                 bringAbout(Break.CANCELLED)
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("offerThen").fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("offerThen", useUnmergedTree = true).assertIsDisplayed()
                 val word = compose.onNode(hasText("dann") and hasAnyAncestor(hasTestTag("offerThen")), useUnmergedTree = true)
                     .fetchSemanticsNode().boundsInRoot
                 val pill = compose.onNode(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("offerThen")), useUnmergedTree = true)

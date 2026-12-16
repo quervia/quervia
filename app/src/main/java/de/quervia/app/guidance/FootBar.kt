@@ -194,7 +194,8 @@ private fun FootRemaining(phrase: String) {
                 color = Quervia.colors.muted,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.testTag("navigationRemaining")
+                // TalkBack hears the whole phrase, also where the line keeps only its first parts.
+                modifier = Modifier.testTag("navigationRemaining").semantics { contentDescription = phrase }
             )
         }
     }

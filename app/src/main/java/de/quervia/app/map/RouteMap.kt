@@ -6,6 +6,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
@@ -455,7 +456,7 @@ internal fun RouteMap(
             // The halo lies flat on the tilted map like the arrow; on the flat planning map it is the same circle as before.
             style.addLayer(
                 CircleLayer("rider-halo", "rider").withProperties(
-                    circleRadius(20f),
+                    circleRadius(POSITION_HALO_DP),
                     circleColor(accent),
                     circleOpacity(.2f),
                     circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP)
@@ -541,7 +542,9 @@ internal fun RouteMap(
         val key = "${placePoint.latitude},${placePoint.longitude}"
         if (shownPlace == key) return@LaunchedEffect
         shownPlace = key
-        showPlace(loaded, view.width.toFloat(), view.height.toFloat(), density, placePoint, free, tapped = placeView?.tapped == true)
+        val own = latestState.position?.takeIf { !it.approximate }?.point
+        val size = Size(view.width.toFloat(), view.height.toFloat())
+        showPlace(loaded, size, density, ShownPlace(placePoint, placeView?.tapped == true, own), free)
     }
     val recenter = state.recenter
     LaunchedEffect(map, recenter?.id) {
@@ -697,14 +700,13 @@ internal fun RouteMap(
         // is in sight already and stays where it is.
         val destination = state.destination
         if (state.start == null && destination != null && legs.isEmpty()) {
+            val own = latestState.position?.takeIf { !it.approximate }?.point
             showPlace(
                 loaded,
-                view.width.toFloat(),
-                view.height.toFloat(),
+                Size(view.width.toFloat(), view.height.toFloat()),
                 density,
-                destination.point,
-                latestCover ?: MapCover(230 * density, 310 * density),
-                tapped = destination.label == null
+                ShownPlace(destination.point, tapped = destination.label == null, own),
+                latestCover ?: MapCover(230 * density, 310 * density)
             )
         } else {
             // The own position as the start shows its accuracy around it; the circle is framed with it.
@@ -1053,27 +1055,62 @@ private const val PLACE_SYMBOL_DP = 20f
 /** About a finger's width around a tap. */
 private const val TAP_REACH_DP = 16f
 
+/** A place to show on the map: its [point], whether it was [tapped] as a symbol, and the [own] position to keep whole or off. */
+private class ShownPlace(val point: MapPoint, val tapped: Boolean, val own: MapPoint?)
+
 /**
- * Moves the map so [point] lies on free map between [cover]'s top (the place card) and bottom, zoomed in to street level;
- * a place already there stays where it is if it was [tapped] as a symbol, or the map is close enough to show place symbols.
- * On a map zoomed out further, e.g. to the whole country after a fresh start, nearly every search hit lies "there" as a dot.
+ * Where a place opened on the map may stand, in pixels from the map's edges: clear of the place card above ([top]), of the
+ * controls below ([bottom]) and of the sides, with the pin above the place and room for its symbol.
  */
-private fun showPlace(map: MapLibreMap, width: Float, height: Float, density: Float, point: MapPoint, cover: MapCover, tapped: Boolean) {
-    if (width <= 0f || height <= 0f) return
+private class PlaceRoom(view: Size, density: Float, cover: MapCover) {
     val side = FRAME_SIDE_DP * density
     val symbol = PLACE_SYMBOL_DP * density
-    // The pin stands above its place.
-    val pin = PIN_BOX_HEIGHT_DP * density
-    val bottom = minOf(cover.bottom + symbol, height * FRAME_BOTTOM_MAX_SHARE)
-    // A tall place card (large system fonts) still leaves a strip of map for the place above the controls below.
-    val top = minOf(cover.top + pin, height - bottom - symbol - pin).coerceAtLeast(0f)
+    val bottom = minOf(cover.bottom + symbol, view.height * FRAME_BOTTOM_MAX_SHARE)
+
+    // The pin stands above its place. A tall place card (large system fonts) still leaves a strip of map for the place above the
+    // controls below.
+    val top = minOf(cover.top + PIN_BOX_HEIGHT_DP * density, view.height - bottom - symbol - PIN_BOX_HEIGHT_DP * density)
+        .coerceAtLeast(0f)
     val right = side + cover.right
-    val screen = map.projection.toScreenLocation(point.latLng())
-    val seen = tapped || map.cameraPosition.zoom >= PLACE_SYMBOL_ZOOM
-    if (seen && screen.x in side..(width - right) && screen.y in top..(height - bottom)) return
-    val position = CameraPosition.Builder(map.cameraPosition).target(point.latLng()).zoom(maxOf(map.cameraPosition.zoom, PLACE_ZOOM))
-        .padding(side.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
-    map.animateCamera(CameraUpdateFactory.newCameraPosition(position), CAMERA_MOVE_MS)
+    val area = Rect(side, top, view.width - right, view.height - bottom)
+
+    /** The free map the own position's disc is kept whole on or off. */
+    private val free = Rect(cover.left, cover.top, view.width - cover.right, view.height - cover.bottom)
+    private val disc = DiscRoom.of(density)
+
+    /**
+     * How far the map shifts so the [own] position, now at [ownNow] with the place at [placeNow], is whole or off once the place
+     * stands at [placeAt] and the map is [scale] times as large. The place stays in [area], where its pin stands whole.
+     */
+    fun shift(ownNow: PointF?, placeNow: Offset, placeAt: Offset, scale: Float): Offset =
+        ownNow?.let { positionOffset(placeAt + (Offset(it.x, it.y) - placeNow) * scale, placeAt, free, area, disc) } ?: Offset.Zero
+}
+
+/**
+ * Moves the map so the place lies on free map between [cover]'s top (the place card) and bottom, zoomed in to street level;
+ * a place already there stays where it is if it was tapped as a symbol, or the map is close enough to show place symbols.
+ * On a map zoomed out further, e.g. to the whole country after a fresh start, nearly every search hit lies "there" as a dot.
+ * The own position's disc is then whole on the free map or wholly off it: where a frame would cut it at an edge, the map
+ * shifts a little, never zooms, with the place kept in view.
+ */
+private fun showPlace(map: MapLibreMap, view: Size, density: Float, place: ShownPlace, cover: MapCover) {
+    if (view.width <= 0f || view.height <= 0f) return
+    val room = PlaceRoom(view, density, cover)
+    val now = map.cameraPosition
+    val screen = map.projection.toScreenLocation(place.point.latLng()).let { Offset(it.x, it.y) }
+    val stays = (place.tapped || now.zoom >= PLACE_SYMBOL_ZOOM) && room.area.contains(screen)
+    val zoom = if (stays) now.zoom else maxOf(now.zoom, PLACE_ZOOM)
+    // Where the place and the position will lie: the place where it is, or in the middle of the frame.
+    val scale = 2.0.pow(zoom - now.zoom).toFloat()
+    val placeAt = if (stays) screen else room.area.center
+    val shift = room.shift(place.own?.let { map.projection.toScreenLocation(it.latLng()) }, screen, placeAt, scale)
+    if (stays && shift == Offset.Zero) return
+    // The camera's target is shown where it is now, less the shift, at the zoom it is now.
+    val from = if (stays) map.projection.toScreenLocation(now.target ?: place.point.latLng()) else PointF(screen.x, screen.y)
+    val target = map.projection.fromScreenLocation(PointF(from.x - shift.x / scale, from.y - shift.y / scale))
+    val builder = CameraPosition.Builder(now).target(target).zoom(zoom)
+    if (!stays) builder.padding(room.side.toDouble(), room.top.toDouble(), room.right.toDouble(), room.bottom.toDouble())
+    map.animateCamera(CameraUpdateFactory.newCameraPosition(builder.build()), CAMERA_MOVE_MS)
 }
 
 /** Close enough to see the streets around a place opened from the search. */

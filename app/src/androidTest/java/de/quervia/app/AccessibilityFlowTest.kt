@@ -1,6 +1,7 @@
 package de.quervia.app
 
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -302,6 +303,48 @@ class AccessibilityFlowTest {
                     .config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
             }.single()
             cutShort(title)?.let { fail("Ziel im Kopf gekürzt: $it") }
+        } finally {
+            scenario.closeUpright()
+        }
+    }
+
+    /**
+     * Across at twice the font size, the marked connection scrolled so that only a sliver of it stands above the switch, less than
+     * half its first line: that sliver is covered with the list's ground, its bar with it, so no bar stands at full strength
+     * where its row's words are faded out. Before, the bar stood as a stray mark above the faded row.
+     */
+    @Test fun acrossAtTwiceTheFontSizeTheMarkedRowsBarGoesWithItsRow() {
+        setFontScale("2.0", ::shell)
+        val scenario = launchAndPlan()
+        try {
+            compose.turnTo(scenario, across = true)
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("markedConnection").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            val list = compose.onNodeWithTag("connectionList")
+            val viewport = list.fetchSemanticsNode().boundsInRoot
+            // The marked row's top a few pixels above where the fade over the list's end begins.
+            val target = viewport.bottom - 24 * density - 4 * density
+            val top = compose.onNodeWithTag("markedConnection").fetchSemanticsNode().positionInRoot.y
+            list.performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, top - target) }
+            compose.waitForIdle()
+            val marked = compose.onNodeWithTag("markedConnection").fetchSemanticsNode()
+            val times = compose.onAllNodes(hasTestTag("connectionTimes") and hasAnyAncestor(hasTestTag("markedConnection")), true)
+                .fetchSemanticsNodes().single()
+            val middle = times.positionInRoot.y + times.size.height / 2f
+            val rowTop = marked.positionInRoot.y
+            assertTrue(
+                "Zeile nicht als Streifen über dem Ende: Zeile ab $rowTop, erste Zeile Mitte $middle, Liste bis ${viewport.bottom}",
+                rowTop < viewport.bottom && middle > viewport.bottom - 12 * density
+            )
+            val image = compose.onRoot().captureToImage().asAndroidBitmap()
+            val x = (marked.positionInRoot.x + 2 * density).toInt()
+            val dark = (rowTop.toInt().coerceAtLeast(viewport.top.toInt()) until viewport.bottom.toInt()).filter { y ->
+                val pixel = image.getPixel(x, y)
+                android.graphics.Color.red(pixel) < 200
+            }
+            assertEquals("Balken der markierten Zeile sichtbar bei y", emptyList<Int>(), dark)
         } finally {
             scenario.closeUpright()
         }

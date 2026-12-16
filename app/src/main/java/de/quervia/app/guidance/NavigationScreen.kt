@@ -44,6 +44,7 @@ import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.moreBelow
+import de.quervia.app.ui.moreBelowFrom
 import de.quervia.app.ui.wideWindow
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -236,7 +237,8 @@ internal fun GuidanceColumn(guidance: GuidanceScreen, total: Int) {
         head = {
             if (fit.tight) {
                 val scroll = rememberScrollState()
-                Column(Modifier.moreBelow(scroll, Quervia.colors.surface).verticalScroll(scroll)) {
+                // The head's first line of words keeps its full strength: the fade, where any, lies below it.
+                Column(Modifier.moreBelowFrom(scroll, Quervia.colors.surface) { layout.headLead.toFloat() }.verticalScroll(scroll)) {
                     StepHead(guidance, larger, compactHead)
                 }
             } else {

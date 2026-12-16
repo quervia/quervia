@@ -741,8 +741,12 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripDuration", useUnmergedTree = true).assertTextEquals("63 Min.")
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
             lineNumberIn("tripHead", "18").assertIsDisplayed()
+            // "Los in …" once: below the band, or across after the times where their line has room.
+            val leave = compose.onNodeWithTag("tripLeave", useUnmergedTree = true).fetchSemanticsNode()
+                .config[SemanticsProperties.Text].joinToString()
+            assertTrue("Los in: $leave", Regex("Los in \\d+ Min\\.").matches(leave))
             val facts = textsIn("tripSummary")
-            assertTrue("Unter dem Band: $facts", facts.size == 1 && Regex("Los in \\d+ Min\\.").matches(facts.single()))
+            assertTrue("Unter dem Band: $facts", facts == listOf(leave) || scenario.across() && facts.isEmpty())
             compose.onNodeWithTag("tripTight", useUnmergedTree = true).assertDoesNotExist()
             assertTrue(
                 "Kopf auf der Fläche",
@@ -1354,6 +1358,49 @@ class TransitFlowTest {
             }
         } finally {
             scenario.close()
+        }
+    }
+
+    /**
+     * Across at the usual font the chosen trip shows two whole rows of its course between head and "Begleiten": "Los in …" stands
+     * at the end of the times' line, which has room for it, and no longer takes a line of its own. Before, only the walk's row
+     * stood whole.
+     */
+    @Test fun acrossTheChosenTripShowsTwoWholeRowsOfItsCourse() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        setFontScale("1.0", ::shell)
+        answer(listOf(viaHbf, direct))
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.turnTo(scenario, across = true)
+            chooseEndpointsAndSwitchToTransit()
+            compose.onAllNodesWithTag("connection")[0].performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("courseRow", useUnmergedTree = true).fetchSemanticsNodes().size >= 2 }
+            compose.waitForIdle()
+            val times = compose.onNodeWithTag("tripTimes", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val leave = compose.onNodeWithTag("tripLeave", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue("„Los in …“ $leave nicht in der Zeile der Zeiten $times", leave.top < times.bottom && leave.bottom > times.top)
+            var parent = compose.onNodeWithTag("legDetails", useUnmergedTree = true).fetchSemanticsNode().parent
+            while (parent != null && androidx.compose.ui.semantics.SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+            val viewport = parent!!.boundsInRoot
+            val rows = compose.onAllNodes(
+                (hasTestTag("courseRow") or hasTestTag("stopTime")) and hasAnyAncestor(hasTestTag("legDetails")),
+                useUnmergedTree = true
+            ).fetchSemanticsNodes().map {
+                androidx.compose.ui.geometry.Rect(
+                    it.positionInRoot,
+                    androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())
+                )
+            }.sortedBy { it.top }
+            rows.take(2).forEachIndexed { index, row ->
+                assertTrue(
+                    "Zeile ${index + 1} $row ganz im Verlauf $viewport",
+                    row.top >= viewport.top - 1f && row.bottom <= viewport.bottom + 1f
+                )
+            }
+        } finally {
+            scenario.closeUpright()
+            setFontScale(fontScale, ::shell)
         }
     }
 

@@ -11,9 +11,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.MeasureResult
 import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,10 +35,10 @@ import java.time.Instant
 /**
  * The first line of a connection row: the times, when to set off and "⚠ knapp" for a tight transfer, and the duration at the
  * right. With large type, or wherever that does not fit in one line, when to set off takes its own line below the times; nothing
- * is cut.
+ * is cut. [timesPlaced] learns where the times, the start of the first line, are placed.
  */
 @Composable
-internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: Instant) {
+internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: Instant, timesPlaced: (LayoutCoordinates) -> Unit = {}) {
     val struck = if (connection.cancelled) TextDecoration.LineThrough else null
     // Marks relate to the requested day, so a planned date and a change of day stay visible.
     val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
@@ -47,7 +49,7 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
             TimesText(
                 times,
                 decoration = struck,
-                modifier = Modifier.testTag("connectionTimes").then(
+                modifier = Modifier.onPlaced(timesPlaced).testTag("connectionTimes").then(
                     if (connection.cancelled) Modifier.semantics { contentDescription = "laut Fahrplan $times" } else Modifier
                 )
             )
@@ -96,7 +98,7 @@ private fun DurationText(text: String, modifier: Modifier = Modifier, decoration
 }
 
 @Composable
-private fun LeaveText(text: String, modifier: Modifier = Modifier) {
+internal fun LeaveText(text: String, modifier: Modifier = Modifier) {
     Text(text, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = modifier)
 }
 

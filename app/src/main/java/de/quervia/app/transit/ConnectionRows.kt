@@ -41,7 +41,9 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.distanceLabel
+import de.quervia.app.ui.LocalCutRows
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.cutRowKey
 import java.time.Instant
 import kotlin.math.roundToInt
 
@@ -110,7 +112,13 @@ internal fun ConnectionRow(
     open: () -> Unit
 ) {
     val colors = Quervia.colors
-    Column(Modifier.fillMaxWidth().then(if (marked) Modifier.markedRow(colors.text).testTag("markedConnection") else Modifier)) {
+    // In a list that keeps cut rows whole to their first line, a sliver of this row, its mark with it, is covered.
+    val cut = LocalCutRows.current
+    val key = cutRowKey()
+    Column(
+        Modifier.fillMaxWidth().then(cut?.run { Modifier.cutRow(key) } ?: Modifier)
+            .then(if (marked) Modifier.markedRow(colors.text).testTag("markedConnection") else Modifier)
+    ) {
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
@@ -118,7 +126,7 @@ internal fun ConnectionRow(
                 .semantics { if (marked) stateDescription = "im Feld Öffis" }
                 .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
         ) {
-            ConnectionHead(connection, times.day, times.now)
+            ConnectionHead(connection, times.day, times.now) { cut?.firstLinePlaced(key, it) }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LineBand(connection, Modifier.weight(1f))
                 liveColumn?.let { column ->

@@ -827,10 +827,9 @@ class StartScreenTest {
     /** Taps the symbol at [point] in [layer] once the map draws it on screen. */
 }
 
-/** Closes in on the symbol [layer] draws for [point] until it stands drawn and still, then taps it. */
 /**
- * A saved field of at most 160 dp passes; one beyond it is there for a word that needs it: its widest line of the name fills the field inside its
- * padding, and the field stays inside the row's margins.
+ * A saved field of at most 160 dp passes; one beyond it is there for a word that needs it: its widest line of the name
+ * fills the field inside its padding, and the field stays inside the row's margins.
  */
 private fun ComposeTestRule.assertWidenedOnlyForAWord(field: SemanticsNode, density: Float) {
     if (field.size.width <= 160 * density + 1) return
@@ -848,6 +847,7 @@ private fun SemanticsNode.descendantTexts(): List<TextLayoutResult> = children.f
     own + child.descendantTexts()
 }
 
+/** Closes in on the symbol [layer] draws for [point] until it stands drawn and still, then taps it. */
 private fun ComposeTestRule.tapSymbol(scenario: ActivityScenario<MainActivity>, layer: String, point: MapPoint) {
     waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
     val map = AtomicReference<MapLibreMap>()

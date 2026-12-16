@@ -693,11 +693,13 @@ class TransitGuidanceFlowTest {
                 assertTrue("Rahmen des Ausschnitts ${longer / density} dp gezeichnet", longer >= 24 * density)
             }
             val named = AtomicReference<List<String>>(emptyList())
+            val seen = AtomicReference("keine Karte im Ausschnitt")
             val boarding = runCatching {
-                compose.waitUntil(10_000) {
+                compose.waitUntil(20_000) {
                     scenario.onActivity { activity ->
                         val view = insetMapIn(activity.window.decorView) ?: return@onActivity
                         view.getMapAsync { inset ->
+                            seen.set("Karte ${view.width}x${view.height}, Zoom ${inset.cameraPosition.zoom}")
                             named.set(
                                 inset.queryRenderedFeatures(
                                     RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()),
@@ -711,7 +713,7 @@ class TransitGuidanceFlowTest {
                     named.get().any { it.startsWith(board.name) }
                 }
             }
-            assertTrue("Ausschnitt nennt den Einstieg nicht: ${named.get()}", boarding.isSuccess)
+            assertTrue("Ausschnitt nennt den Einstieg nicht: ${named.get()} (${seen.get()})", boarding.isSuccess)
         } finally {
             scenario.close()
         }

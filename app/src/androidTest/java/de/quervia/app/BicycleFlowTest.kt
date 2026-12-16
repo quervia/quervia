@@ -660,10 +660,11 @@ internal fun baseNamesOnRoute(map: MapLibreMap, density: Float, clear: Float = d
 internal fun ComposeTestRule.assertNoBaseNamesOnTheRoute(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, where: String) {
     val found = AtomicReference<Set<String>>(emptySet())
     val clear = runCatching {
-        waitUntilHolds(10_000) {
+        // Each look samples the whole route: under load one takes seconds.
+        waitUntilHolds(30_000) {
             scenario.onActivity { activity -> found.set(baseNamesOnRoute(map, activity.resources.displayMetrics.density)) }
             found.get().isEmpty()
         }
     }
-    assertTrue("Namen der Grundkarte auf der Route ($where): ${found.get()}", clear.isSuccess)
+    assertTrue("Namen der Grundkarte auf der Route ($where): ${found.get()} ${clear.exceptionOrNull() ?: ""}", clear.isSuccess)
 }

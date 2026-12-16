@@ -121,7 +121,7 @@ internal fun message(navigation: Navigation, now: Instant): GuidanceMessage? {
     return when {
         navigation.arrived -> null
         transit?.problem == null && navigation.replan == null ->
-            navigation.connection?.let { transit?.lateAtDestination(it) }?.let(GuidanceMessage::Delay)
+            navigation.connection?.let { transit?.lateAtDestination(it) }?.takeIf { it >= REPLAN_ROW_SECONDS }?.let(GuidanceMessage::Delay)
         else -> offerOf(navigation, now)?.let(GuidanceMessage::Offer) ?: stranded(navigation) ?: replanMessage(navigation)
     }
 }

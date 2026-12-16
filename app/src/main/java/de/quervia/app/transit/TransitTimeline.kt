@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import de.quervia.app.guidance.FirstLine
 import de.quervia.app.guidance.LegTimes
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
@@ -301,19 +302,27 @@ private fun LegRows(
         val line = if (leg.lineLabel == vehicle) vehicle else "$vehicle ${leg.lineLabel}"
         val said = listOfNotNull(line, leg.headsign?.let { "Richtung $it" }).joinToString(" · ")
         // Read as before: the vehicle, its line and where it goes; the pill shows the line as in the list.
+        // The pill stands at the first line of the direction, as in the head, not at the middle of the lines it wraps to.
+        val words = remember { FirstLine() }
         Row(
             Modifier.testTag("rideLine").clearAndSetSemantics { text = AnnotatedString(said) },
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val unmuted = LocalBehind.current
-            if (unmuted != null) WithPalette(unmuted) { LinePill(leg, state = LineState.BEHIND) } else LinePill(leg, state = leg.ownState())
+            Box(Modifier.alignBy(FirstLine.Beside)) {
+                if (unmuted != null) {
+                    WithPalette(unmuted) { LinePill(leg, state = LineState.BEHIND) }
+                } else {
+                    LinePill(leg, state = leg.ownState())
+                }
+            }
             leg.headsign?.let {
                 Text(
                     "Richtung $it",
                     style = SmallStyle,
                     color = colors.muted,
-                    modifier = Modifier.weight(1f, fill = false)
+                    onTextLayout = words::laidOut,
+                    modifier = Modifier.weight(1f, fill = false).alignBy(FirstLine.Centre).then(words.line)
                 )
             }
         }

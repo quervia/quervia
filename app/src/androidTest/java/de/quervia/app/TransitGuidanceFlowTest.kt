@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -183,6 +184,41 @@ class TransitGuidanceFlowTest {
         )
     }
 
+    /** The tram 16 from the same stop to Friesenplatz, then the tram 5 from there: an offer with a further ride after "dann". */
+    private fun laterWithATransfer(): TransitConnection {
+        fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
+        val planned = connection()
+        val friesen = TransitStop("Friesenplatz", null, "nv:f")
+        return TransitConnection(
+            i(7, 58),
+            i(8, 33),
+            listOf(
+                planned.legs[0].copy(arrival = i(8, 13)),
+                planned.legs[1].copy(
+                    line = "16",
+                    headsign = "Niehl",
+                    to = friesen,
+                    departure = i(8, 13),
+                    arrival = i(8, 20),
+                    points = listOf(stopPoint, friesenplatz),
+                    stops = listOf(PassedStop("Gottesweg", gottesweg, i(8, 16))),
+                    trip = "nv:t9"
+                ),
+                planned.legs[1].copy(
+                    line = "5",
+                    headsign = "Sparkasse Am Butzweilerhof",
+                    from = friesen,
+                    departure = i(8, 22),
+                    arrival = i(8, 32),
+                    points = listOf(friesenplatz, end),
+                    stops = emptyList(),
+                    trip = "nv:t10"
+                ),
+                planned.legs[2].copy(departure = i(8, 32), arrival = i(8, 33))
+            )
+        )
+    }
+
     /** From Ebertplatz, where the tram 12 arrives: the tram 16 at 08:26 a stop further, then on foot. */
     private fun fromEbertplatz(): TransitConnection {
         fun i(hour: Int, minute: Int): Instant = at(hour, minute).toInstant()
@@ -311,10 +347,12 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
             waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("100 m")
-            // Below the head the ride walked to as a deadline: its number, the countdown, how much later it leaves, whether the way
-            // there is enough, and the live departure against the timetable with stop and platform. At the walk's planned pace
-            // (111 m in 5 min) the last 100 m take 4.5 min, which leaves 1.5 of the 6 min: less than the 3 min of a sure transfer.
-            compose.onNodeWithTag("thenManeuver").assertTextContains("in\u00A06\u00A0Min. ·\u00A01\u00A0Min. später")
+            // Below the head the ride walked to as a deadline: its number, the countdown, whether the way there is enough, and the
+            // live departure against the timetable with stop and platform, which alone says it leaves later. At the walk's planned
+            // pace (111 m in 5 min) the last 100 m take 4.5 min, which leaves 1.5 of the 6 min: less than the 3 min of a sure
+            // transfer.
+            compose.onNodeWithTag("thenManeuver").assertTextContains("in\u00A06\u00A0Min.", substring = true)
+            compose.onAllNodes(hasTestTag("thenManeuver") and hasText("später", substring = true)).assertCountEquals(0)
             compose.onNodeWithTag("thenManeuver").assertTextContains("knapp")
             // The detail line, joined with the direction only where that fits on its line (then it is part of the same text).
             val detail = "08:04 statt 08:03 ab Zollstockgürtel, Gleis\u00A01"
@@ -327,7 +365,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag(
                 "departureCountdown",
                 useUnmergedTree = true
-            ).assertTextEquals("in\u00A06\u00A0Min. ·\u00A01\u00A0Min. später")
+            ).assertTextEquals("in\u00A06\u00A0Min.")
 
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
@@ -1186,15 +1224,15 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * The offer says what stays as planned: below its departure or, across where the offer has no room for that line in a break,
-     * in the second line of the head.
+     * The offer says what stays as planned below its departure; across, where the offer has no room for that line in a break, the
+     * line is left out and the head keeps its reason.
      */
     private fun assertKeepSays(text: String) {
         if (compose.onAllNodesWithTag("offerKeep").fetchSemanticsNodes().isNotEmpty()) {
             compose.onNodeWithTag("offerKeep").inColumn().assertTextEquals(text)
         } else {
-            assertTrue("„$text“ fehlt im Angebot und quer im Kopf", across())
-            compose.onNodeWithTag("maneuverText").assertTextEquals(text)
+            assertTrue("„$text“ fehlt im Angebot", across())
+            compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 kommt später, 16 wartet nicht.")
         }
     }
 
@@ -1825,18 +1863,17 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("offerWhere").assertTextContains("ab Zollstockgürtel, Gleis", substring = true)
             compose.onNodeWithTag("dismissReplan").assertDoesNotExist()
             compose.onNodeWithTag("otherOffers").assertTextEquals("Andere")
-            // Until it is taken the arrival is the offered one, named as such; across and at large fonts shortened to what the
-            // change costs, as the line stands in the button and the offer already.
+            // Until it is taken the arrival is the offered one, named as such; where the line does not fit, and always across and at
+            // large fonts, shortened to what the change costs, as the line stands in the button and the offer already. TalkBack
+            // hears the whole phrase where the room allows it.
             compose.onNodeWithTag("navigationRemaining").let {
+                assertEquals(1, lineCount("navigationRemaining"))
+                it.assertTextContains("statt 08:2", substring = true)
+                it.assertContentDescriptionContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
                 if (across() || large) {
-                    it.assert(
-                        SemanticsMatcher("statt 08:2x, nothing more") { node ->
-                            node.config.getOrNull(SemanticsProperties.Text)?.joinToString("") { t -> t.text }
-                                ?.matches(Regex("statt 08:2\\d")) == true
-                        }
-                    )
-                } else {
-                    it.assertTextContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
+                    compose.onAllNodes(
+                        hasTestTag("navigationRemaining") and hasText("Linie", substring = true)
+                    ).assertCountEquals(0)
                 }
             }
             assertNoOfferChip(scenario)
@@ -2467,8 +2504,8 @@ class TransitGuidanceFlowTest {
                     setFontScale(scale, ::shell)
                     now = at(7, 58)
                     asked.clear()
-                    // Departing a minute late, the tram arrives five minutes late: the delay stands as a message below the head.
-                    arrivalDelays = if (late) mapOf("nv:t1" to 300L) else emptyMap()
+                    // The tram arrives twelve minutes late: "Andere Verbindungen" stands as a message below the head.
+                    arrivalDelays = if (late) mapOf("nv:t1" to 720L) else emptyMap()
                     val scenario = startGuidance()
                     try {
                         compose.waitUntil(5_000) { asked.isNotEmpty() }
@@ -2484,8 +2521,8 @@ class TransitGuidanceFlowTest {
                         }
                         compose.waitForIdle()
                         assertStopRowsWhole("$scale${if (late) ", verspätet" else ""}, unterwegs")
-                        // „Gleich aussteigen“ from three minutes before the live arrival, five minutes later when late.
-                        now = if (late) at(8, 25) else at(8, 21)
+                        // „Gleich aussteigen“ from three minutes before the live arrival, twelve minutes later when late.
+                        now = if (late) at(8, 32) else at(8, 21)
                         fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
                         waitForText("maneuverDistance", "Gleich aussteigen")
                         compose.waitForIdle()
@@ -2730,35 +2767,47 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * A delay at the destination stands as a row in ink below the head, not in it, with "Andere Verbindungen", which searches the
-     * rest of the way again; the ride walked to shows the same delay beside its departure.
+     * A delay at the destination is said once in each place: five minutes late, the footer says it, the departure's first line
+     * leaves it to its second ("10:08 statt 10:03"), no row under the head repeats it, and "Andere Verbindungen" waits in
+     * "Schritte". From ten minutes on the button stands alone in a row below the head and searches the rest of the way again.
      */
-    @Test fun aDelayStandsBelowTheHeadWithANewSearch() {
+    @Test fun aDelayIsSaidOnceAndFromTenMinutesOnItsButtonStandsBelowTheHead() {
         delays = mapOf("nv:t1" to 300L)
+        val five = startGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithTag("navigationRemaining").fetchSemanticsNodes().any {
+                    it.config[SemanticsProperties.Text].joinToString().contains("5\u00A0Min. später")
+                }
+            }
+            compose.onAllNodesWithTag("transitDelay").assertCountEquals(0)
+            compose.onAllNodes(hasText("Ankunft", substring = true) and !hasTestTag("navigationArrival")).assertCountEquals(0)
+            if (compose.onAllNodes(hasTestTag("thenManeuver") and hasText("statt", substring = true)).fetchSemanticsNodes().isNotEmpty()) {
+                compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).assertTextEquals("in\u00A010\u00A0Min.")
+            }
+            compose.onNodeWithTag("showTimeline").inColumn().performClick()
+            compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
+            compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timelineSheet"))).assertExists()
+        } finally {
+            application.navigation.stop()
+            five.close()
+        }
+
+        delays = mapOf("nv:t1" to 720L)
         replacement = later()
+        // The planner offers the replacement only from the second search on, the one from the guidance.
+        searches.clear()
         val scenario = startGuidance()
         try {
-            val palette = paletteOf(scenario)
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
-            waitForText("transitDelay", "Ankunft 5\u00A0Min. später")
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanDelay").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("replanDelay").assertTextEquals("Andere Verbindungen")
-            // A delay is no break: its words stay in ink, the red is for the head of a break.
-            val delayColor = compose.onNodeWithTag("transitDelay").fetchSemanticsNode().let { node ->
-                val layout = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
-                node.config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult].action?.invoke(layout)
-                layout.first().layoutInput.style.color
-            }
-            assertEquals(palette.text, delayColor)
-            // In view with its button, also across in the short column.
+            // The row holds the button alone: the footer says the arrival and by how much.
+            compose.onAllNodes(hasAnyAncestor(hasTestTag("transitDelay")) and hasText("später", substring = true)).assertCountEquals(0)
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("12\u00A0Min. später", substring = true)
             assertWholeInView("replanDelay")
-            if (!departureMayGiveWay() || compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().isNotEmpty()) {
-                compose.onNodeWithTag("departureCountdown", useUnmergedTree = true)
-                    .assertTextEquals("in\u00A010\u00A0Min. ·\u00A05\u00A0Min. später")
-            }
-            // The phrase below the time of arrival says it in the same words.
-            compose.onNodeWithTag("navigationRemaining").assertTextContains("5\u00A0Min. später", substring = true)
             compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")
-            waitForHead(palette.banner.toArgb(), "zu Fuß trotz Verspätung")
             compose.onNodeWithTag("replanDelay").assertIsDisplayed().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(home, searches.last())
@@ -2787,8 +2836,137 @@ class TransitGuidanceFlowTest {
                 cutShort("navigationRemaining")?.let { fail("across=$across: Restzeit gekürzt: $it") }
                 cutShort("navigationArrival")?.let { fail("across=$across: Ankunft gekürzt: $it") }
                 assertEquals("across=$across: Ankunft in einer Zeile", 1, lineCount("navigationArrival"))
+                // „noch 29 Min.“ never breaks inside, "noch" never alone.
+                assertEquals("across=$across: Restzeit in einer Zeile", 1, lineCount("navigationRemaining"))
+                compose.onNodeWithTag("navigationRemaining").assertTextContains("noch ", substring = true)
             }
         }
+    }
+
+    /**
+     * At twice the font size "Schritte" open in the tram: a line the sheet's lower edge would cut is not drawn until scrolled to,
+     * never cut through its letters, upright and across.
+     */
+    @Test fun atTwiceTheFontSizeTheStepsCutNoLineThroughItsLetters() = atFontScales("2.0") {
+        now = at(7, 58)
+        guided { scenario ->
+            val surface = paletteOf(scenario).surface.toArgb()
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            waitForText("maneuverText", "Richtung Merkenich ·\u00A0Gleis\u00A01")
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            waitForText("maneuverDistance", "Noch 3 Halte")
+            for (across in listOf(false, true)) {
+                compose.turnTo(scenario, across)
+                if (compose.onAllNodesWithTag("timeline").fetchSemanticsNodes().isEmpty()) {
+                    compose.onNodeWithTag("showTimeline").inColumn().performClick()
+                }
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("timeline").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitForIdle()
+                assertNoLineCutThroughItsLetters("across=$across", "timeline", surface)
+            }
+        }
+    }
+
+    /**
+     * Every line of text in [container] that its lower edge cuts is covered whole in the [surface] colour: what of it lies inside
+     * shows no letter. Pixels, as the cover is drawn, not laid out.
+     */
+    private fun assertNoLineCutThroughItsLetters(what: String, container: String, surface: Int) {
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val view = compose.onNodeWithTag(container).fetchSemanticsNode().boundsInRoot
+        val texts = compose.onAllNodes(hasAnyAncestor(hasTestTag(container)), useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { SemanticsActions.GetTextLayoutResult in it.config && it.layoutInfo.isPlaced }
+        texts.forEach { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            val layout = layouts.firstOrNull() ?: return@forEach
+            val top = node.positionInRoot.y
+            val left = node.positionInRoot.x
+            for (line in 0 until layout.lineCount) {
+                val from = top + layout.getLineTop(line)
+                val to = top + layout.getLineBottom(line)
+                if (from >= view.bottom - 1 || to <= view.bottom + 1 || to <= view.top) continue
+                val xs = (
+                    left + layout.getLineLeft(
+                        line
+                    )
+                    ).toInt() until (left + layout.getLineRight(line)).toInt().coerceAtMost(image.width)
+                val ys = maxOf(from, view.top).toInt() until view.bottom.toInt().coerceAtMost(image.height)
+                val inked = ys.flatMap { y -> xs.filter { x -> !sameColour(image.getPixel(x, y), surface) }.map { x -> x to y } }
+                val ink = inked.size
+                val seen = (inked.take(1) + inked.takeLast(1)).joinToString { (x, y) -> "($x,$y) #%08X".format(image.getPixel(x, y)) }
+                val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
+                var lane = node.parent
+                while (lane != null && SemanticsProperties.VerticalScrollAxisRange !in lane.config) lane = lane.parent
+                val range = lane?.config?.get(SemanticsProperties.VerticalScrollAxisRange)
+                val sheet = compose.onNodeWithTag("timelineSheet").fetchSemanticsNode()
+                assertEquals(
+                    "$what: Zeile ${line + 1} von „${layout.layoutInput.text}“ ($from–$to) am unteren Rand von $view angeschnitten; " +
+                        "Bildlauf ${lane?.boundsInRoot} (${lane?.size}) bei ${range?.value?.invoke()} von ${range?.maxValue?.invoke()}, " +
+                        "Blatt ${sheet.boundsInRoot} (${sheet.size}), Fuß $foot; Tinte $seen gegen #%08X".format(surface),
+                    0,
+                    ink
+                )
+            }
+        }
+    }
+
+    /**
+     * At twice the font size "dann" and the pill of the ride after it share a line in the offer's cost, wherever the line wraps.
+     */
+    @Test fun atTwiceTheFontSizeDannAndItsPillStayTogether() = try {
+        cancelled = setOf("nv:t1")
+        replacement = laterWithATransfer()
+        now = at(7, 58)
+        atFontScales("2.0") {
+            guided { scenario ->
+                compose.turnTo(scenario, across = false)
+                bringAbout(Break.CANCELLED)
+                compose.waitUntil(
+                    5_000
+                ) { compose.onAllNodesWithTag("offerThen", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("offerThen", useUnmergedTree = true).assertIsDisplayed()
+                val word = compose.onNode(hasText("dann") and hasAnyAncestor(hasTestTag("offerThen")), useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot
+                val pill = compose.onNode(hasTestTag("lineBadge") and hasAnyAncestor(hasTestTag("offerThen")), useUnmergedTree = true)
+                    .fetchSemanticsNode().boundsInRoot
+                assertTrue("„dann“ $word und Pille $pill nicht in einer Zeile", pill.center.y in word.top..word.bottom)
+                assertTrue("Pille $pill nicht rechts von „dann“ $word", pill.left >= word.right)
+            }
+        }
+    } finally {
+        cancelled = emptySet()
+    }
+
+    /**
+     * Across at 1.0 and 1.3, the transfer lost while the rider sits in the 12: the second line of the break's head says why in
+     * both, never "Bleib in …", which the offer drops where it has no room.
+     */
+    @Test fun acrossTheBreaksHeadKeepsItsReasonAtEveryFontSize() {
+        val said = mutableMapOf<String, String>()
+        atFontScales("1.0", "1.3") { scale ->
+            now = at(7, 58)
+            goingOnToZoo()
+            searches.clear()
+            guided { scenario ->
+                compose.turnTo(scenario, across = true)
+                fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+                fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+                waitForTheTram12AtTheStop()
+                now = at(8, 5)
+                fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+                waitForTheOffer()
+                now = at(8, 35)
+                fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
+                waitForText("maneuverDistance", "schaffst du nicht")
+                waitForTheOffer()
+                said[scale] = compose.onNodeWithTag("maneuverText").fetchSemanticsNode()
+                    .config[SemanticsProperties.Text].joinToString { it.text }
+            }
+        }
+        assertEquals("Kopf bei 1,0 und 1,3: $said", said["1.0"], said["1.3"])
+        assertFalse("Kopf sagt „Bleib in …“: $said", said.values.any { "Bleib in" in it })
     }
 
     /**
@@ -2956,7 +3134,8 @@ class TransitGuidanceFlowTest {
         asked.clear()
         searches.clear()
         cancelled = if (kind == Break.CANCELLED) setOf("nv:t1") else emptySet()
-        delays = if (kind == Break.DELAY) mapOf("nv:t1" to 300L) else emptyMap()
+        // Ten minutes or more: "Andere Verbindungen" stands in a row of its own.
+        delays = if (kind == Break.DELAY) mapOf("nv:t1" to 720L) else emptyMap()
         replacement = later()
         fontBeforeLaunch("1.3")
         guided { scenario ->

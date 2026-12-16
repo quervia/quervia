@@ -52,9 +52,6 @@ internal val MORE_ABOVE = 16.dp
 /** As wide as [MORE_BELOW]: a chip cut at the side has to read as "more this way" at a glance, at every font scale. */
 internal val MORE_SIDEWAYS = 24.dp
 
-/** Over both ends of a scrolling column a fade to [color] where more lies beyond that end. */
-internal fun Modifier.moreBothWays(scroll: ScrollState, color: Color) = moreAbove(scroll, color).moreBelow(scroll, color)
-
 /** Over the top of a scrolling column a fade of 16 dp to [color] where more lies above. Goes before the scroll modifier. */
 internal fun Modifier.moreAbove(scroll: ScrollState, color: Color) = drawWithContent {
     drawContent()

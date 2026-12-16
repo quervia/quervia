@@ -1,6 +1,7 @@
 package de.quervia.app.ui
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
@@ -15,9 +16,10 @@ import androidx.compose.ui.layout.onPlaced
 
 /**
  * The rows of a list that scrolls under a fixed footer, so the row its end cuts shows at least half its first line or nothing:
- * never a sliver of its edge, its mark or its padding.
+ * never a sliver of its edge, its mark or its padding. [whole]: a row the end cuts at all is not drawn until scrolled to, so no
+ * line is cut through its letters; a row higher than the viewport is left to the fade.
  */
-internal class CutRows {
+internal class CutRows(private val whole: Boolean = false) {
     private class Row(var at: LayoutCoordinates? = null, var firstLine: LayoutCoordinates? = null)
 
     private val rows = mutableMapOf<Any, Row>()
@@ -26,7 +28,12 @@ internal class CutRows {
     private fun row(key: Any) = rows.getOrPut(key, ::Row)
 
     /** On a row, with its own [key]: the row as a whole. */
-    fun Modifier.cutRow(key: Any) = onPlaced { row(key).at = it }
+    fun Modifier.cutRow(key: Any) = onPlaced { placed(key, it) }
+
+    /** Where the row with [key] as a whole is placed. */
+    fun placed(key: Any, at: LayoutCoordinates) {
+        row(key).at = at
+    }
 
     /** Where the first line of the row with [key] is placed. */
     fun firstLinePlaced(key: Any, at: LayoutCoordinates) {
@@ -45,8 +52,10 @@ internal class CutRows {
         val viewport = viewport?.takeIf { it.isAttached } ?: return null
         return rows.values.mapNotNull { row ->
             val at = row.at?.takeIf { it.isAttached } ?: return@mapNotNull null
-            val line = row.firstLine?.takeIf { it.isAttached } ?: return@mapNotNull null
             val top = viewport.localPositionOf(at, Offset.Zero).y
+            val bottom = top + at.size.height
+            if (whole) return@mapNotNull top.takeIf { it > 0f && it < height && bottom > height + 1f && at.size.height < height }
+            val line = row.firstLine?.takeIf { it.isAttached } ?: return@mapNotNull null
             val middle = viewport.localPositionOf(line, Offset(0f, line.size.height / 2f)).y
             top.takeIf { it < height && middle > height - fade / 2f }
         }.minOrNull()
@@ -77,6 +86,18 @@ internal class CutRows {
 
 /** The rows of the list around, where it keeps its cut rows whole to the first line; null elsewhere. */
 internal val LocalCutRows = compositionLocalOf<CutRows?> { null }
+
+/** [content] as one row of [LocalCutRows] where there are any. */
+@Composable
+internal fun CutRow(content: @Composable () -> Unit) {
+    val rows = LocalCutRows.current
+    if (rows == null) {
+        content()
+        return
+    }
+    val key = cutRowKey()
+    Box(with(rows) { Modifier.cutRow(key) }) { content() }
+}
 
 /** A key for one row in [LocalCutRows], given up as the row leaves. */
 @Composable

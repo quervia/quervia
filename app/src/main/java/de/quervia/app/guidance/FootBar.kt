@@ -22,7 +22,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,7 +31,6 @@ import de.quervia.app.transit.bandPieceOfLegs
 import de.quervia.app.transit.bandSpot
 import de.quervia.app.ui.FittingText
 import de.quervia.app.ui.Glyphs
-import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 
 /**
@@ -166,25 +164,40 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken },
                 oneLine = true
             )
-            (if (short) foot.remainingShort else foot.remaining)?.let { FootRemaining(it) }
+            foot.remainingChoices(short).takeIf { it.isNotEmpty() }?.let { FootRemaining(it, foot.remaining ?: it.first()) }
         }
     }
 }
 
 /**
- * The phrase below the time: it wraps between its words, never at a „·“, and takes a smaller size where one word alone would not
- * fit the room.
+ * The phrase below the time, in one line: like the controls' words it grows with the system font only up to [LARGE_FONT]. The
+ * first of [choices] that fits stands; where none fits, the next smaller size is tried, and at the smallest the last choice
+ * stands. TalkBack hears [said].
  */
 @Composable
-private fun FootRemaining(phrase: String) {
+private fun FootRemaining(choices: List<String>, said: String) {
     val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current.upToLargeFont()
     BoxWithConstraints {
-        val words = phrase.split(' ')
+        val room = constraints.maxWidth
         val styles = listOf(Quervia.type.bodySmall, Quervia.type.note, Quervia.type.label)
-        val style = styles.firstOrNull { candidate ->
-            words.all { measurer.measure(it, candidate, constraints = Constraints(maxWidth = constraints.maxWidth)).lineCount == 1 }
-        } ?: styles.last()
-        JoinedText(phrase, Modifier.testTag("navigationRemaining"), style = style, color = Quervia.colors.muted)
+        val (text, style) = remember(choices, room, styles, density) {
+            styles.firstNotNullOfOrNull { style ->
+                choices.firstOrNull { measurer.measure(it, style, density = density, softWrap = false).size.width <= room }
+                    ?.let { it to style }
+            } ?: (choices.last() to styles.last())
+        }
+        CompositionLocalProvider(LocalDensity provides density) {
+            Text(
+                text,
+                style = style,
+                color = Quervia.colors.muted,
+                maxLines = 1,
+                softWrap = false,
+                // TalkBack hears the whole phrase, also where the line keeps only its short form or the layout is short.
+                modifier = Modifier.testTag("navigationRemaining").semantics { contentDescription = said }
+            )
+        }
     }
 }
 

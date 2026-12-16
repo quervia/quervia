@@ -12,12 +12,15 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.ui.CutRow
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
@@ -79,26 +82,44 @@ private fun OfferFacts(
     val cost = giveWay.costShown
     val leaveBy = offer.leaveBy.takeIf { !giveWay.factsDropped }
     val last = offer.lastLine(keep, cost, leaveBy != null)
+    // Across, where the message scrolls, a line its end would cut is not drawn until scrolled to.
     offer.where?.let {
-        EndingWith(trailing.takeIf { last == OfferLine.Where }) {
-            // Short of height, the walk there stays only on a line the stop leaves room on.
-            val walk = it.substringAfter(SEP, "").takeIf { rest -> giveWay.walkMayGo && rest.isNotEmpty() }
-            val stop = if (walk != null) it.substringBefore(SEP) else it
-            JoinedText(stop, style = Quervia.type.bodySmall, color = colors.muted, spare = walk, modifier = Modifier.testTag("offerWhere"))
+        CutRow {
+            EndingWith(trailing.takeIf { last == OfferLine.Where }) {
+                // Short of height, the walk there stays only on a line the stop leaves room on.
+                val walk = it.substringAfter(SEP, "").takeIf { rest -> giveWay.walkMayGo && rest.isNotEmpty() }
+                val stop = if (walk != null) it.substringBefore(SEP) else it
+                JoinedText(
+                    stop,
+                    style = Quervia.type.bodySmall,
+                    color = colors.muted,
+                    spare = walk,
+                    modifier = Modifier.testTag("offerWhere")
+                )
+            }
         }
     } ?: trailing.takeIf { last == OfferLine.Where }?.invoke()
-    if (cost) EndingWith(trailing.takeIf { last == OfferLine.Cost }) { OfferCost(offer) }
+    if (cost) CutRow { EndingWith(trailing.takeIf { last == OfferLine.Cost }) { OfferCost(offer) } }
     keep?.let {
-        EndingWith(trailing.takeIf { last == OfferLine.Keep }) {
-            JoinedText(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
+        CutRow {
+            EndingWith(trailing.takeIf { last == OfferLine.Keep }) {
+                JoinedText(it, style = Quervia.type.bodySmall, color = colors.muted, modifier = Modifier.testTag("offerKeep"))
+            }
         }
     }
     leaveBy?.let {
-        EndingWith(trailing.takeIf { last == OfferLine.LeaveBy }) {
-            JoinedText(it, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("offerLeaveBy"))
+        CutRow {
+            EndingWith(trailing.takeIf { last == OfferLine.LeaveBy }) {
+                JoinedText(
+                    it,
+                    style = Quervia.type.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("offerLeaveBy")
+                )
+            }
         }
     }
-    if (othersOpen) offer.others.forEach { ReplanOption(it, adopt) }
+    if (othersOpen) offer.others.forEach { CutRow { ReplanOption(it, adopt) } }
     if (offer.keepOld && !compact) keepOld()
 }
 
@@ -145,17 +166,55 @@ private fun OfferDeparture(offer: OfferView) {
     }
 }
 
-/** "an 11:05 · 11 Min. später · dann [RB48]": the further new rides as offered pills. */
+/**
+ * "an 11:05 · 11 Min. später · dann [RB48]": the further new rides as offered pills. "dann" and its pills never part: beside the
+ * cost where all of it fits one line, else on a line of their own below it, without the dot.
+ */
 @Composable
 private fun OfferCost(offer: OfferView) {
-    FlowRow(
-        Modifier.testTag("offerCost").semantics(mergeDescendants = true) {},
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        itemVerticalAlignment = Alignment.CenterVertically
-    ) {
-        val cost = if (offer.then.isEmpty()) offer.cost else "${offer.cost}${SEP}dann"
-        JoinedText(cost, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
-        offer.then.forEach { RidePill(it, LineState.OFFERED) }
+    val muted = Quervia.colors.muted
+    val small = Quervia.type.bodySmall
+    val tagged = Modifier.testTag("offerCost").semantics(mergeDescendants = true) {}
+    if (offer.then.isEmpty()) {
+        JoinedText(offer.cost, tagged, style = small, color = muted)
+        return
+    }
+    Layout(
+        content = {
+            JoinedText(offer.cost, style = small, color = muted)
+            Text(SEP.trim(), style = small, color = muted, modifier = Modifier.clearAndSetSemantics {})
+            // "dann" holds on to the first pill; further pills wrap after it where the line is too short.
+            FlowRow(
+                Modifier.testTag("offerThen"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("dann", style = small, color = muted)
+                    RidePill(offer.then.first(), LineState.OFFERED)
+                }
+                offer.then.drop(1).forEach { RidePill(it, LineState.OFFERED) }
+            }
+        },
+        modifier = tagged
+    ) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val gap = 6.dp.roundToPx()
+        val (cost, dot, then) = measurables.map { it.measure(loose) }
+        val thenWidth = measurables[2].maxIntrinsicWidth(constraints.maxHeight)
+        val beside = measurables[0].maxIntrinsicWidth(constraints.maxHeight) + dot.width + thenWidth + 2 * gap <= constraints.maxWidth
+        val height = if (beside) maxOf(cost.height, then.height) else cost.height + then.height
+        layout(if (beside) cost.width + dot.width + then.width + 2 * gap else constraints.maxWidth, height) {
+            if (beside) {
+                cost.placeRelative(0, (height - cost.height) / 2)
+                dot.placeRelative(cost.width + gap, (height - dot.height) / 2)
+                then.placeRelative(cost.width + dot.width + 2 * gap, (height - then.height) / 2)
+            } else {
+                cost.placeRelative(0, 0)
+                then.placeRelative(0, cost.height)
+            }
+        }
     }
 }
 

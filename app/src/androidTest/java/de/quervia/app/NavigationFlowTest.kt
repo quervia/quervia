@@ -18,7 +18,9 @@ import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -761,8 +763,12 @@ class NavigationFlowTest {
             val map = map(scenario)
             fixes.trySend(LocationOutcome.Fix(along(2_000.0), 5f, false))
             waitForText("maneuverText", "Rechts abbiegen auf Rheinufer")
-            // 3 of 5 km left: the time first, then the distance.
-            waitForText("navigationRemaining", "Min.${SEP}3,0 km")
+            // 3 of 5 km left: the time first, then the distance, which the line leaves out where it has no room; TalkBack hears both.
+            compose.waitUntil(5_000) {
+                compose.onAllNodes(hasTestTag("navigationRemaining") and hasContentDescription("Min.${SEP}3,0 km", substring = true))
+                    .fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("noch ", substring = true)
             compose.waitUntil(5_000) { cameraOn(scenario, map, along(2_000.0)) }
             compose.waitUntil(5_000) {
                 looksAt(scenario, map, along(1_900.0)) == setOf(RouteLook.RIDDEN.name) &&

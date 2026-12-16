@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.Recovery
+import de.quervia.app.guidance.FirstLine
 import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.RouteStep
@@ -83,11 +84,14 @@ internal fun RouteHeader(
                 Modifier.statusBarsPadding().heightIn(min = 64.dp).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                IconButton(onClick = close, modifier = Modifier.testTag("closeRoute")) {
-                    Icon(Glyphs.Back, contentDescription = "Route schließen", tint = colors.text)
-                }
+                // Where the destination wraps, the arrow stands at its first line, as a sign beside the head's words does, not at the
+                // middle of all the lines.
+                val words = remember { FirstLine() }
+                var wrapped by remember { mutableStateOf(false) }
+                CloseRoute(close, Modifier.then(if (wrapped) Modifier.alignBy(FirstLine.Beside) else Modifier))
                 Column(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clickable(onClickLabel = "Start und Ziel ändern", onClick = edit)
+                    Modifier.weight(1f).then(if (wrapped) Modifier.alignBy(FirstLine.Centre) else Modifier).heightIn(min = 48.dp)
+                        .clickable(onClickLabel = "Start und Ziel ändern", onClick = edit)
                         .testTag("routeHeader").padding(horizontal = 4.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -98,7 +102,11 @@ internal fun RouteHeader(
                         fontWeight = FontWeight.SemiBold,
                         maxLines = lines,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("routeTitle")
+                        onTextLayout = {
+                            words.laidOut(it)
+                            wrapped = it.lineCount > 1
+                        },
+                        modifier = Modifier.then(words.line).testTag("routeTitle")
                     )
                     RouteFrom(start, status)
                 }
@@ -120,6 +128,14 @@ internal fun RouteHeader(
             }
             HorizontalDivider(color = colors.line)
         }
+    }
+}
+
+/** The arrow back out of the planning. */
+@Composable
+private fun CloseRoute(close: () -> Unit, modifier: Modifier) {
+    IconButton(onClick = close, modifier = modifier.testTag("closeRoute")) {
+        Icon(Glyphs.Back, contentDescription = "Route schließen", tint = Quervia.colors.text)
     }
 }
 

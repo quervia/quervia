@@ -63,10 +63,8 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean, compact: Boolea
         }
     }
     Column(Modifier.fillMaxWidth().onSizeChanged { guidance.layout.head = it.height }.onPlaced(lead::head).testTag("maneuver")) {
-        // Across, where the offer had to drop its "Bleib in …", the head's second line says it instead; where the column gives way
-        // for a message above font scale 1.3, the head keeps only its first line, closer to its top, with the ride's pill in it and,
-        // for a break, its sign.
-        val offer = (guidance.guide.message as? GuidanceMessage.Offer)?.offer
+        // Where the column gives way for a message above font scale 1.3, the head keeps only its first line, closer to its top, with
+        // the ride's pill in it and, for a break, its sign.
         val shownMessage = wide && guidance.guide.message != null && !guidance.layout.timelineOpen
         val giveWay = if (shownMessage) guidance.layout.giveWay else OfferGiveWay.NONE
         Surface(shape = RectangleShape, color = tint.background, contentColor = tint.content, modifier = Modifier.fillMaxWidth()) {
@@ -86,7 +84,6 @@ internal fun StepHead(guidance: GuidanceScreen, larger: Boolean, compact: Boolea
                         HeadLine(
                             head,
                             short = wide && LocalDensity.current.fontScale >= LARGE_FONT,
-                            instead = offer?.keep?.takeIf { giveWay.keepInHead },
                             firstLine = lead::firstLine
                         )
                     }
@@ -152,13 +149,13 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) 
     }
 }
 
-/** The line below: the instruction, the destination reached, or the vehicle and its line; on a break [instead] where given. */
+/** The line below: the instruction, the destination reached, or the vehicle and its line; on a break its reason. */
 @Composable
-private fun HeadLine(head: GuidanceTop, short: Boolean, instead: String?, firstLine: (Float) -> Unit) {
+private fun HeadLine(head: GuidanceTop, short: Boolean, firstLine: (Float) -> Unit) {
     val measured = { text: TextLayoutResult -> firstLine(if (text.lineCount > 0) text.getLineBottom(0) else 0f) }
     when (head) {
         is GuidanceTop.Break -> JoinedText(
-            instead ?: if (short && head.cancelled) head.short else head.line,
+            if (short && head.cancelled) head.short else head.line,
             style = Quervia.type.time,
             fontWeight = FontWeight.Medium,
             onTextLayout = measured,

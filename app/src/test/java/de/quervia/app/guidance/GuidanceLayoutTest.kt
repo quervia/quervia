@@ -277,7 +277,7 @@ class GuidanceLayoutTest {
         fun delayFit() = space.fit(delay, ride = false, hasMessage = true)
         repeat(3) { delay.settle("column", delayFit()) }
         assertFalse("not before the column gave way for it", delayFit().tight)
-        repeat(GiveWayOrder.KEEP_TO_HEAD.steps) { delay.settle("column", delayFit()) }
+        repeat(GiveWayOrder.DROP_KEEP.steps) { delay.settle("column", delayFit()) }
         assertTrue(delayFit().tight)
         val fitting = measured(message = 200)
         repeat(5) { fitting.settle("column", space.fit(fitting, ride = false, hasMessage = true, offer = true)) }
@@ -300,7 +300,7 @@ class GuidanceLayoutTest {
         assertEquals(OfferGiveWay(headFirstLineOnly = true, buttonsBeside = true, factsDropped = true, walkMayGo = true), steps[2])
         assertTrue("then the band turns compact", steps[3].bandCompact && !steps[3].bandGone)
         assertTrue("last the band goes", steps[4].bandGone)
-        assertFalse("the head never takes „Bleib in …“ above 1.3", steps.any { it.keepInHead })
+        assertFalse("the head never takes „Bleib in …“ above 1.3", steps.any { it.keepDropped })
         repeat(3) { settle() }
         assertEquals("nothing more to give up", steps[4], layout.giveWay)
         assertTrue("only then the head scrolls above the offer", fit().tight)
@@ -383,7 +383,7 @@ class GuidanceLayoutTest {
         repeat(10) {
             layout.settle("column", space.fit(layout, ride = false, hasMessage = true, offer = true), owner = "offer")
         }
-        assertEquals(OfferGiveWay(keepInHead = true, costDropped = true, walkMayGo = true, bandCompact = true), layout.giveWay)
+        assertEquals(OfferGiveWay(keepDropped = true, costDropped = true, walkMayGo = true, bandCompact = true), layout.giveWay)
         assertFalse(layout.giveWay.bandGone || layout.giveWay.headFirstLineOnly || layout.giveWay.buttonsBeside)
     }
 
@@ -415,7 +415,7 @@ class GuidanceLayoutTest {
 
     @Test fun whatAnOfferShowsFollowsWhatTheColumnGaveUp() {
         assertTrue(OfferGiveWay.NONE.keepShown && OfferGiveWay.NONE.costShown)
-        val small = GiveWayOrder.KEEP_TO_HEAD.at(1)
+        val small = GiveWayOrder.DROP_KEEP.at(1)
         assertFalse("„Bleib in …“ moved into the head", small.keepShown)
         assertTrue(small.costShown)
         val noHead = GiveWayOrder.KEEP_IN_OFFER.at(2)

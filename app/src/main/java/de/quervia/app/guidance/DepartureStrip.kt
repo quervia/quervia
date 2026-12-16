@@ -13,6 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,7 +58,10 @@ internal data class DepartureStrip(
     val tight: Boolean,
     val detail: String,
     val brief: String
-)
+) {
+    /** The delay beside the countdown: none where the [detail] stands below it ([detailShown]), which says it as "… statt …". */
+    fun laterBeside(detailShown: Boolean) = later?.takeIf { !detailShown }
+}
 
 /**
  * The strip for [ride] leaving as [times] know it, counted from [now]; [from] is when the way to it starts (now on foot, the
@@ -129,14 +136,18 @@ private fun heldBy(next: TransitLeg, between: Long, walk: Long, departs: Instant
  */
 @Composable
 internal fun DepartureStripRow(strip: DepartureStrip, detailRoom: Int = Int.MAX_VALUE, detailHeight: (Int) -> Unit = {}) {
+    var detailShown by remember { mutableStateOf(true) }
     GuidanceBlock(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RidePill(strip.ride, strip.ride.ownState())
-                Countdown(strip, Modifier.weight(1f), Quervia.type.headlineSmall, FontWeight.Bold)
+                Countdown(strip, strip.laterBeside(detailShown), Modifier.weight(1f), Quervia.type.headlineSmall, FontWeight.Bold)
                 StripState(strip.tight)
             }
-            WholeOrNothing(detailRoom, detailHeight) {
+            WholeOrNothing(detailRoom, { height ->
+                detailShown = height > 0
+                detailHeight(height)
+            }) {
                 Spacer(Modifier.height(3.dp))
                 // The direction only where it fits beside the rest: a line that holds no more drops it.
                 JoinedText(
@@ -151,15 +162,22 @@ internal fun DepartureStripRow(strip: DepartureStrip, detailRoom: Int = Int.MAX_
 }
 
 /**
- * „in 9 Min. · 5 Min. später“: the delay in bold small type after the countdown, on its baseline, and [withBrief] the departure
- * in muted small type after it; on lines of their own, without the dot, where they do not fit beside each other.
+ * „in 9 Min. · 5 Min. später“: the delay [later] in bold small type after the countdown, on its baseline, and [withBrief] the
+ * departure in muted small type after it; on lines of their own, without the dot, where they do not fit beside each other.
  */
 @Composable
-private fun Countdown(strip: DepartureStrip, modifier: Modifier, style: TextStyle, weight: FontWeight, withBrief: Boolean = false) {
+private fun Countdown(
+    strip: DepartureStrip,
+    later: String?,
+    modifier: Modifier,
+    style: TextStyle,
+    weight: FontWeight,
+    withBrief: Boolean = false
+) {
     val small = Quervia.type.bodySmall.fontSize
     val text = buildAnnotatedString {
         append(strip.countdown)
-        strip.later?.let { withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Bold)) { append("$SEP$it") } }
+        later?.let { withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Bold)) { append("$SEP$it") } }
         if (withBrief) {
             withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Normal, color = Quervia.colors.muted)) {
                 append("$SEP${strip.brief}")
@@ -256,7 +274,7 @@ internal fun TransferStrip(strip: DepartureStrip, walkTo: String?, walk: String?
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RidePill(strip.ride, strip.ride.ownState())
-                Countdown(strip, Modifier.weight(1f), Quervia.type.body, FontWeight.SemiBold, withBrief = true)
+                Countdown(strip, strip.later, Modifier.weight(1f), Quervia.type.body, FontWeight.SemiBold, withBrief = true)
                 StripState(strip.tight)
             }
         }

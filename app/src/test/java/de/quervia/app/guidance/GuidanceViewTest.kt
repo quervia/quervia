@@ -366,13 +366,23 @@ class GuidanceViewTest {
         assertEquals("RE5 nehmen", other.offer.take)
     }
 
-    @Test fun `a delay at the destination is its own message from three minutes on, and none after arrival`() {
+    @Test fun `a delay at the destination is said in the footer from three minutes on, its own row from ten, and none after arrival`() {
         val times = connection.legs.map { LegTimes(it.departure, null, it.arrival, null) }.toMutableList()
-        times[3] = times[3].copy(arrivalDelay = 240)
-        val late = view(transit(TransitStage.Ride(1, tram12, 3, at(17, 22)), now = at(17, 10), times = times), at(17, 10))
-        assertEquals(GuidanceMessage.Delay(240), late.message)
-        times[3] = times[3].copy(arrivalDelay = 120)
-        assertNull(view(transit(TransitStage.Ride(1, tram12, 3, at(17, 22)), now = at(17, 10), times = times), at(17, 10)).message)
+        fun late(seconds: Long): GuidanceView {
+            times[3] = times[3].copy(arrivalDelay = seconds)
+            return view(transit(TransitStage.Ride(1, tram12, 3, at(17, 22)), now = at(17, 10), times = times), at(17, 10))
+        }
+        assertEquals(GuidanceMessage.Delay(720), late(720).message)
+        assertEquals(GuidanceMessage.Delay(600), late(600).message)
+        // Five minutes: the footer says it, "Andere Verbindungen" waits in "Schritte".
+        val five = late(300)
+        assertNull(five.message)
+        assertEquals("5${NBSP}Min. später", five.foot.remainingShort)
+        assertTrue(five.foot.replan)
+        late(120).let {
+            assertNull(it.message)
+            assertFalse("2 min: ${it.foot.remaining}", it.foot.remaining.orEmpty().contains("später"))
+        }
 
         val arrived =
             view(
@@ -384,5 +394,19 @@ class GuidanceViewTest {
         assertEquals("Fertig", arrived.foot.finish)
         assertFalse(arrived.foot.replan)
         assertEquals(StageSymbol.ARRIVE, (arrived.head as GuidanceTop.Stage).symbol)
+    }
+
+    @Test fun `where the whole phrase below the arrival does not fit its short form keeps what matters most`() {
+        val late = GuidanceFoot(null, "5${NBSP}Min. später${SEP}noch 29${NBSP}Min.", "5${NBSP}Min. später", true, true, FINISH)
+        assertEquals(listOf("5${NBSP}Min. später${SEP}noch 29${NBSP}Min.", "5${NBSP}Min. später"), late.remainingChoices(false))
+        assertEquals(listOf("5${NBSP}Min. später"), late.remainingChoices(true))
+        // An offer keeps what the change costs, not the line it names.
+        val offer = late.copy(remaining = "mit Linie 16${SEP}statt 08:24", remainingShort = "statt 08:24")
+        assertEquals("statt 08:24", offer.remainingChoices(false).last())
+        val onTime = late.copy(remaining = "noch 29${NBSP}Min.", remainingShort = "noch 29${NBSP}Min.")
+        assertEquals(listOf("noch 29${NBSP}Min."), onTime.remainingChoices(false))
+        // By car the distance gives way first.
+        val car = late.copy(remaining = "noch 23${NBSP}Min.${SEP}27,3${NBSP}km", remainingShort = "noch 23${NBSP}Min.${SEP}27,3${NBSP}km")
+        assertEquals(listOf("noch 23${NBSP}Min.${SEP}27,3${NBSP}km", "noch 23${NBSP}Min."), car.remainingChoices(false))
     }
 }

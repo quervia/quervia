@@ -28,9 +28,10 @@ import de.quervia.app.transit.ConnectionTimeline
 import de.quervia.app.transit.CourseRows
 import de.quervia.app.transit.LocalCourseRows
 import de.quervia.app.transit.here
+import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
-import de.quervia.app.ui.moreBothWays
+import de.quervia.app.ui.moreAbove
 import de.quervia.app.ui.windowSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.filterNotNull
@@ -72,7 +73,8 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
             val scroll = rememberScrollState()
             val rows = remember(scroll) { RowTops(scroll) }
             Column(
-                Modifier.weight(1f, fill = false).heightIn(max = height).moreBothWays(scroll, colors.surface).verticalScroll(scroll)
+                Modifier.weight(1f, fill = false).heightIn(max = height).moreAbove(scroll, colors.surface)
+                    .then(with(rows.cut) { Modifier.moreBelowWholeLines(scroll, colors.surface) }).verticalScroll(scroll)
                     .onPlaced { rows.lane = it }.testTag("timeline")
             ) {
                 if (titleScrolls) StepsSheetHead(close)
@@ -128,12 +130,17 @@ private class RowTops(private val scroll: ScrollState) : CourseRows {
     private var marker by mutableStateOf<Triple<Any?, LayoutCoordinates, Float>?>(null)
     private var place: Any? = null
 
+    /** A row the end of the sheet would cut is not drawn until scrolled to, so no line is cut through its letters. */
+    val cut = CutRows(whole = true)
+
     override fun placed(row: Any, at: LayoutCoordinates) {
         rows[row] = at
+        cut.placed(row, at)
     }
 
     override fun left(row: Any) {
         rows.remove(row)
+        cut.left(row)
     }
 
     override fun here(at: LayoutCoordinates, below: Float) {

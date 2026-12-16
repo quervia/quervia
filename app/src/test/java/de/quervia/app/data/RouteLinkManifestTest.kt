@@ -24,10 +24,7 @@ class RouteLinkManifestTest {
     )
 
     @Test fun theSystemHandsRouteLinksToThisApp() {
-        // As written by the website (web/tests/share.spec.ts).
-        val zooToDom = "https://quervia.de/route#from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo" +
-            "&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle"
-        assertEquals(MainActivity::class.java.name, handler(zooToDom)?.activityInfo?.name)
+        assertEquals(MainActivity::class.java.name, handler("https://quervia.de/route#$ZOO_TO_DOM")?.activityInfo?.name)
         assertNull(handler("https://quervia.de/"))
     }
 }

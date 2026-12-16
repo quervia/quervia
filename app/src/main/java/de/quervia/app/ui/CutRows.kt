@@ -5,10 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -20,10 +24,23 @@ import androidx.compose.ui.layout.onPlaced
  * line is cut through its letters; a row higher than the viewport is left to the fade.
  */
 internal class CutRows(private val whole: Boolean = false) {
-    private class Row(var at: LayoutCoordinates? = null, var firstLine: LayoutCoordinates? = null)
+    private class Row(var at: LayoutCoordinates? = null, var firstLine: LayoutCoordinates? = null, var seen: Rect? = null)
 
     private val rows = mutableMapOf<Any, Row>()
     private var viewport: LayoutCoordinates? = null
+
+    // The rows lie in the scrolled content's own layer, so a row that moves or grows does not draw the viewport again by itself.
+    // Counted only when a row's place really changes: placement runs on every layout pass.
+    private var moves by mutableIntStateOf(0)
+
+    private fun moved(row: Row) {
+        val at = row.at?.takeIf { it.isAttached } ?: return
+        val box = viewport?.takeIf { it.isAttached }?.localBoundingBoxOf(at, clipBounds = false) ?: return
+        if (box != row.seen) {
+            row.seen = box
+            moves++
+        }
+    }
 
     private fun row(key: Any) = rows.getOrPut(key, ::Row)
 
@@ -32,7 +49,10 @@ internal class CutRows(private val whole: Boolean = false) {
 
     /** Where the row with [key] as a whole is placed. */
     fun placed(key: Any, at: LayoutCoordinates) {
-        row(key).at = at
+        row(key).let {
+            it.at = at
+            moved(it)
+        }
     }
 
     /** Where the first line of the row with [key] is placed. */
@@ -67,8 +87,9 @@ internal class CutRows(private val whole: Boolean = false) {
      */
     fun Modifier.moreBelowWholeLines(scroll: ScrollState, color: Color) = onPlaced { viewport = it }.drawWithContent {
         drawContent()
-        // Read so every step of the scroll draws the end anew.
+        // Read so every step of the scroll and every move of a row draws the end anew.
         scroll.value
+        moves
         if (!scroll.canScrollForward) return@drawWithContent
         val fade = MORE_BELOW.toPx()
         val cover = coverFrom(size.height, fade)?.coerceAtLeast(0f)

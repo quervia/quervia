@@ -53,8 +53,13 @@ import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.map.HEADING
+import de.quervia.app.map.LOOK
+import de.quervia.app.map.NEXT_TURN
 import de.quervia.app.map.RIDER_ARROW
+import de.quervia.app.map.ROUTE_LINE
+import de.quervia.app.planner.RouteLook
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
@@ -81,7 +86,7 @@ class NavigationFlowTest {
     @get:Rule val layout = LayoutGuard()
 
     private val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
-    private val start = Place("Gottesweg", "Zollstock, Köln", "Straße", MapPoint(50.9300, 6.9300))
+    private val start = Place("Gottesweg", "Zollstock, Köln", "Straße", GOTTESWEG)
     private val end = Place("Venloer Straße", "Ehrenfeld, Köln", "Straße", MapPoint(50.9345, 6.9343))
     private val corner = MapPoint(50.9345, 6.9300)
     private val jog = MapPoint(50.9345, 6.93085)
@@ -189,14 +194,14 @@ class NavigationFlowTest {
             compose.onNodeWithTag("startNavigation").performClick()
 
             compose.onNodeWithTag("maneuverText").assertTextEquals("Warte auf Standort …")
-            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 800 m")
+            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 4\u00A0Min.${SEP}800 m")
             compose.onNodeWithTag("startField").assertDoesNotExist()
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             waitForText("maneuverText", "Rechts abbiegen auf Venloer Straße")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("400 m")
             compose.onNodeWithTag("thenManeuver").assertTextContains("in 60 m", substring = true)
-            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 700 m")
+            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 3\u00A0Min.${SEP}700 m")
             // The same three controls as on a connection, reached by their words.
             listOf("Beenden", "Ton", "Schritte").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed() }
 
@@ -522,24 +527,6 @@ class NavigationFlowTest {
         return map.get()
     }
 
-    /** The navigation camera keeps the rider in the middle of its padded area, so its target is the rider. */
-    private fun cameraOn(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): Boolean {
-        var near = false
-        scenario.onActivity {
-            near = map.cameraPosition.target!!.distanceTo(LatLng(point.latitude, point.longitude)) < 15 && map.cameraPosition.zoom > 16.5
-        }
-        return near
-    }
-
-    private fun drawnAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint, layer: String): Boolean {
-        var found = false
-        scenario.onActivity {
-            val screen = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-            found = map.queryRenderedFeatures(RectF(screen.x - 4, screen.y - 4, screen.x + 4, screen.y + 4), layer).isNotEmpty()
-        }
-        return found
-    }
-
     /**
      * A finger drag through the system's input, as on the device. Compose's own swipe is not used: its events carry no pressure,
      * and MapLibre's move detector ignores a move whose pressure drops to zero, so the map would never see a gesture.
@@ -764,6 +751,73 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty() }
         } finally {
             scenario.closeUpright()
+        }
+    }
+
+    /** By bicycle, 2 km into a 5 km ride: the way behind the arrow is grey, the way ahead ink, the footer says how long and far. */
+    @Test fun byBicycleWhatLiesBehindIsGreyAndTheFooterSaysHowLong() {
+        val bicycles = application.testService!!
+        application.testService = object : PlanningService by bicycles {
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = LONG_RIDE
+        }
+        val scenario = startNavigation()
+        try {
+            val map = map(scenario)
+            fixes.trySend(LocationOutcome.Fix(along(2_000.0), 5f, false))
+            waitForText("maneuverText", "Rechts abbiegen auf Rheinufer")
+            // 3 of 5 km left: the time first, then the distance.
+            waitForText("navigationRemaining", "Min.${SEP}3,0 km")
+            compose.waitUntil(5_000) { cameraOn(scenario, map, along(2_000.0)) }
+            compose.waitUntil(5_000) {
+                looksAt(scenario, map, along(1_900.0)) == setOf(RouteLook.RIDDEN.name) &&
+                    looksAt(scenario, map, along(2_150.0)) == setOf(RouteLook.BIKE.name)
+            }
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * By car 1.2 km before a turn the map zooms out until the turn is in the free map, between the head and the footer, and the
+     * turn carries the mark; past it, the mark stands on the next one. What lies behind is the hollow band in grey.
+     */
+    @Test fun byCarTheMapShowsTheNextTurnAndMarksIt() {
+        val scenario = planByCar(LONG_RIDE)
+        try {
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("startNavigation").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
+            val map = map(scenario)
+            fixes.trySend(LocationOutcome.Fix(along(2_000.0), 5f, false))
+            waitForText("maneuverText", "Rechts abbiegen auf Rheinufer")
+            val turn = along(3_200.0)
+            compose.waitUntil(5_000) { cameraOn(scenario, map, along(2_000.0)) && drawnAt(scenario, map, turn, NEXT_TURN) }
+            compose.waitForIdle()
+            // Upright head and footer lie over the map; across they stand in the column beside it.
+            val area = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
+            val column = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().firstOrNull()?.boundsInWindow
+            val free = if (column != null) {
+                androidx.compose.ui.geometry.Rect(maxOf(area.left, column.right), area.top, area.right, area.bottom)
+            } else {
+                val head = compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInWindow
+                val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInWindow
+                androidx.compose.ui.geometry.Rect(area.left, head.bottom, area.right, foot.top)
+            }
+            val at = compose.onScreen(scenario, map, turn)
+            assertTrue("Abbiegung $at nicht in der freien Karte $free", free.contains(at))
+            scenario.onActivity { assertTrue("zoom ${map.cameraPosition.zoom}", map.cameraPosition.zoom < 17.0) }
+            compose.waitUntil(5_000) {
+                looksAt(scenario, map, along(1_900.0)) == setOf(RouteLook.DRIVEN.name) &&
+                    looksAt(scenario, map, along(2_150.0)) == setOf(RouteLook.CAR.name)
+            }
+
+            // Past the turn the mark moves on to the left turn and leaves the one passed.
+            fixes.trySend(LocationOutcome.Fix(along(3_200.0, 300.0), 5f, false))
+            waitForText("maneuverText", "Links abbiegen auf Kölner Straße")
+            compose.waitUntil(5_000) { drawnAt(scenario, map, along(3_200.0, 800.0), NEXT_TURN) }
+            assertTrue("mark left on the turn passed", !drawnAt(scenario, map, turn, NEXT_TURN))
+        } finally {
+            scenario.close()
         }
     }
 }
@@ -1136,4 +1190,68 @@ internal fun runAll(vararg steps: () -> Unit) {
         failures.drop(1).forEach(first::addSuppressed)
         throw first
     }
+}
+
+/** Where the Gottesweg starts. */
+private val GOTTESWEG = MapPoint(50.9300, 6.9300)
+
+/** [meters] north of the Gottesweg's start, then [east] metres east. */
+private fun along(meters: Double, east: Double = 0.0) = MapPoint(
+    GOTTESWEG.latitude + meters / de.quervia.app.data.METERS_PER_DEGREE_LATITUDE,
+    GOTTESWEG.longitude + east / de.quervia.app.data.metersPerDegreeLongitude(GOTTESWEG.latitude)
+)
+
+// 3.2 km north, right for 800 m, left for 1 km: 5 km with two turns.
+private val LONG_RIDE = BicycleRoute(
+    listOf(GOTTESWEG, along(1_000.0), along(2_000.0), along(3_200.0), along(3_200.0, 800.0), along(4_200.0, 800.0)),
+    5_000.0,
+    1_200.0,
+    listOf(
+        RouteStep(Turn.DEPART, "Gottesweg", GOTTESWEG, 3_200.0),
+        RouteStep(Turn.RIGHT, "Rheinufer", along(3_200.0), 800.0),
+        RouteStep(Turn.LEFT, "Kölner Straße", along(3_200.0, 800.0), 1_000.0)
+    )
+)
+
+/** How the route is drawn at [point]: the looks of its stretches there. */
+private fun looksAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): Set<String> {
+    var looks = emptySet<String>()
+    scenario.onActivity {
+        val screen = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+        looks = map.queryRenderedFeatures(RectF(screen.x - 3, screen.y - 3, screen.x + 3, screen.y + 3), ROUTE_LINE)
+            .mapNotNull { it.getStringProperty(LOOK) }.toSet()
+    }
+    return looks
+}
+
+/** Where [point] is on the screen, in the window's pixels. */
+private fun ComposeTestRule.onScreen(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): Offset {
+    val area = onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
+    var at = Offset.Zero
+    scenario.onActivity {
+        val screen = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+        at = Offset(area.left + screen.x, area.top + screen.y)
+    }
+    return at
+}
+
+/**
+ * The navigation camera keeps the rider in the middle of its padded area, so its target is the rider, between street level
+ * and as far out as the next turn needs, at most 3 km ahead by car.
+ */
+private fun cameraOn(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): Boolean {
+    var near = false
+    scenario.onActivity {
+        near = map.cameraPosition.target!!.distanceTo(LatLng(point.latitude, point.longitude)) < 15 && map.cameraPosition.zoom > 13.0
+    }
+    return near
+}
+
+private fun drawnAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint, layer: String): Boolean {
+    var found = false
+    scenario.onActivity {
+        val screen = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+        found = map.queryRenderedFeatures(RectF(screen.x - 4, screen.y - 4, screen.x + 4, screen.y + 4), layer).isNotEmpty()
+    }
+    return found
 }

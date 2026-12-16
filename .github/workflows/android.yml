@@ -50,8 +50,7 @@ jobs:
             echo 'code=false' >> "$GITHUB_OUTPUT"
           fi
 
-  # The checks of verify.sh in three parallel jobs (#228): android (unit tests, lint, build, ~4.5 min) is the longest;
-  # one after the other they took ~10 min.
+  # The checks of verify.sh in three parallel jobs, one per --stage; android (unit tests, lint, build, ~4 min) is the longest.
   verify:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -82,9 +81,14 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - if: *gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # Only android saves its Gradle home on main (the default: read-only elsewhere). rest restores the newest verify entry
+          # and fetches the few ktlint/detekt jars it lacks, instead of keeping a second dependency set in the 10 GB cache.
+          cache-read-only: ${{ matrix.stage == 'rest' || github.ref_name != github.event.repository.default_branch }}
       # As in android-device.yml: when the Gradle cache was evicted, this job resolves every jar while the device shards do
       # the same, and repo.maven.apache.org answers 429. The mirror has no such limit; the retries cover dropped connections.
-      - name: Make Gradle downloads robust
+      - if: *gradle
+        name: Make Gradle downloads robust
         run: |
           mkdir -p ~/.gradle/init.d
           cp .github/ci/maven-mirror.init.gradle ~/.gradle/init.d/

@@ -50,7 +50,7 @@ flow_classes() {
 FLOWS="suche fahrrad oepnv navigation eigene-dienste position fehler oepnv-begleiten ziele barrierefreiheit routenlink weltkarte regional"
 HELPERS="NoLocation LayoutGuard"   # androidTest files without tests
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 
 ORIG_ARGS="$*"
 DEVICE=0; SERVER=0; FAST=0; SCOPE=all; SELECTED=""; EXTRA_FLOWS=""; VARIANTS=""; DEVICE_ONLY=0; STAGES=""
@@ -65,7 +65,7 @@ while [ $# -gt 0 ]; do
        for v in $VARIANTS; do
          echo "$v" | grep -qE '^(hoch|quer)(13|20)?$' || { echo "Unbekannte Variante: $v (hoch, quer, hoch13, quer13, hoch20, quer20)" >&2; exit 2; }
        done ;;
-    --stage) shift; STAGES=$(echo "${1:-}" | tr ',' ' ')
+    --stage) shift; STAGES=$(echo "${1:-}" | tr ',' ' ' | xargs)   # xargs trims, so "," counts as empty
        [ -n "$STAGES" ] || { echo "--stage braucht eine Liste aus android, web, rest" >&2; exit 2; }
        for st in $STAGES; do
          case "$st" in android|web|rest) ;; *) echo "Unbekannte Stufe: $st (android, web, rest)" >&2; exit 2 ;; esac
@@ -403,12 +403,13 @@ fi  # stage rest
 # --- 4. Android: code style (stage rest); unit tests, lint, build (stage android) -------------
 # Code style sits in rest, not android: the android stage is CI's longest job, and ktlint/detekt would lengthen it.
 if stage android || stage rest; then
+ANDROID_CHECK=android; stage android || ANDROID_CHECK=kotlin-stil
 if [ $DO_ANDROID = 0 ]; then
-  record SKIP android "Diff berührt app/ und Gradle nicht"
+  record SKIP "$ANDROID_CHECK" "Diff berührt app/ und Gradle nicht"
 elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
-  record FAIL android "kein Android-SDK, aber VERIFY_REQUIRE_ANDROID gesetzt"
+  record FAIL "$ANDROID_CHECK" "kein Android-SDK, aber VERIFY_REQUIRE_ANDROID gesetzt"
 elif [ -z "$SDK" ]; then
-  record SKIP android "kein Android-SDK (ANDROID_HOME/local.properties); nicht verifiziert"
+  record SKIP "$ANDROID_CHECK" "kein Android-SDK (ANDROID_HOME/local.properties); nicht verifiziert"
 else
   # shellcheck disable=SC2086
   stage rest && run kotlin-stil ./gradlew --console=plain $KOTLIN_STYLE

@@ -59,11 +59,8 @@ internal data class DepartureStrip(
     val detail: String,
     val brief: String
 ) {
-    /** The delay beside the countdown: none where the [detail] stands below it ([detailShown]) and says it as "… statt …". */
-    fun laterBeside(detailShown: Boolean) = later?.takeIf { !detailShown || " statt " !in detail }
-
-    /** The first line as text: the countdown and, where [laterBeside] keeps it, the delay. */
-    fun firstLine(detailShown: Boolean) = listOfNotNull(countdown, laterBeside(detailShown)).joinToString(SEP)
+    /** The delay beside the countdown: none where the [detail] stands below it ([detailShown]), which says it as "… statt …". */
+    fun laterBeside(detailShown: Boolean) = later?.takeIf { !detailShown }
 }
 
 /**

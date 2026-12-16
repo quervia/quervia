@@ -39,7 +39,7 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
                 leg,
                 listOfNotNull(
                     leg.headsign?.let { "Richtung $it" },
-                    "${stopsLabel(leg).replace(' ', NBSP)} bis ${leg.to?.name ?: "Ausstieg"}${SEP}an ${clock(arrival)}"
+                    "${stopsTo(leg)}${SEP}an ${clock(arrival)}"
                 ).joinToString(SEP)
             )
             index == legs.lastIndex -> null
@@ -64,11 +64,13 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
  * which the head's countdown does not say: "Abfahrt 10:06 · 1 Halt bis Köln Heumarkt", counted as the head and "Danach" count, the
  * exit included.
  */
-internal fun waitText(stage: TransitStage.Wait, planned: Instant?, far: Boolean = true): String {
-    val ride = stage.ride
+internal fun waitText(stage: TransitStage.Wait, planned: Instant?, far: Boolean): String {
     val departure = "Abfahrt ${clock(stage.departure)}" + planned?.let { " statt ${clock(it)}" }.orEmpty()
-    return if (far) "$departure$SEP${stopsLabel(ride).replace(' ', NBSP)} bis ${ride.to?.name ?: "Ausstieg"}" else departure
+    return if (far) "$departure$SEP${stopsTo(stage.ride)}" else departure
 }
+
+/** How far a ride goes, as "Danach" and the waiting row say it: "2 Halte bis Barbarossaplatz". */
+private fun stopsTo(ride: TransitLeg) = "${stopsLabel(ride).replace(' ', NBSP)} bis ${ride.to?.name ?: "Ausstieg"}"
 
 internal const val MAX_LATER = 4
 

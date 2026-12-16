@@ -174,39 +174,33 @@ private fun OfferDeparture(offer: OfferView) {
 private fun OfferCost(offer: OfferView) {
     val muted = Quervia.colors.muted
     val small = Quervia.type.bodySmall
+    val tagged = Modifier.testTag("offerCost").semantics(mergeDescendants = true) {}
+    if (offer.then.isEmpty()) {
+        JoinedText(offer.cost, tagged, style = small, color = muted)
+        return
+    }
     Layout(
         content = {
             JoinedText(offer.cost, style = small, color = muted)
             Text(SEP.trim(), style = small, color = muted, modifier = Modifier.clearAndSetSemantics {})
-            if (offer.then.isNotEmpty()) {
-                Row(
-                    Modifier.testTag("offerThen"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text("dann", style = small, color = muted)
-                    offer.then.forEach { RidePill(it, LineState.OFFERED) }
-                }
+            Row(
+                Modifier.testTag("offerThen"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("dann", style = small, color = muted)
+                offer.then.forEach { RidePill(it, LineState.OFFERED) }
             }
         },
-        modifier = Modifier.testTag("offerCost").semantics(mergeDescendants = true) {}
+        modifier = tagged
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val gap = 6.dp.roundToPx()
-        val cost = measurables[0].measure(loose)
-        val then = measurables.getOrNull(2)?.measure(loose)
-        val dot = measurables[1].measure(loose)
-        val costWidth = measurables[0].maxIntrinsicWidth(constraints.maxHeight)
-        val beside = then != null && costWidth + dot.width + then.width + 2 * gap <= constraints.maxWidth
-        val height = when {
-            then == null -> cost.height
-            beside -> maxOf(cost.height, then.height)
-            else -> cost.height + then.height
-        }
-        layout(if (beside || then == null) cost.width else constraints.maxWidth, height) {
-            if (then == null) {
-                cost.placeRelative(0, 0)
-            } else if (beside) {
+        val (cost, dot, then) = measurables.map { it.measure(loose) }
+        val beside = measurables[0].maxIntrinsicWidth(constraints.maxHeight) + dot.width + then.width + 2 * gap <= constraints.maxWidth
+        val height = if (beside) maxOf(cost.height, then.height) else cost.height + then.height
+        layout(if (beside) cost.width + dot.width + then.width + 2 * gap else constraints.maxWidth, height) {
+            if (beside) {
                 cost.placeRelative(0, (height - cost.height) / 2)
                 dot.placeRelative(cost.width + gap, (height - dot.height) / 2)
                 then.placeRelative(cost.width + dot.width + 2 * gap, (height - then.height) / 2)

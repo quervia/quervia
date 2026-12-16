@@ -181,10 +181,12 @@ private fun FootRemaining(phrase: String) {
     BoxWithConstraints {
         val room = constraints.maxWidth
         val styles = listOf(Quervia.type.bodySmall, Quervia.type.note, Quervia.type.label)
-        val (text, style) = styles.firstNotNullOfOrNull { style ->
-            remainingFitting(phrase) { measurer.measure(it, style, density = density, softWrap = false).size.width <= room }
-                ?.let { it to style }
-        } ?: (remainingParts(phrase).first() to styles.last())
+        val (text, style) = remember(phrase, room, styles, density) {
+            styles.firstNotNullOfOrNull { style ->
+                remainingFitting(phrase) { measurer.measure(it, style, density = density, softWrap = false).size.width <= room }
+                    ?.let { it to style }
+            } ?: (remainingParts(phrase).first() to styles.last())
+        }
         CompositionLocalProvider(LocalDensity provides density) {
             Text(
                 text,

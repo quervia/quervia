@@ -8,5 +8,5 @@ internal fun remainingParts(phrase: String) = phrase.split(SEP).map { it.replace
 /** The most parts of [phrase] from its start that [fits] one line, joined; null where not even the first does. */
 internal fun remainingFitting(phrase: String, fits: (String) -> Boolean): String? {
     val parts = remainingParts(phrase)
-    return (parts.size downTo 1).map { parts.take(it).joinToString(SEP) }.firstOrNull(fits)
+    return (parts.size downTo 1).asSequence().map { parts.take(it).joinToString(SEP) }.firstOrNull(fits)
 }

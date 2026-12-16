@@ -42,8 +42,8 @@ class DepartureStripTest {
         assertEquals("5${NBSP}Min. später", strip.later)
         assertEquals("17:08 statt 17:03 ab Zollstockgürtel, Gleis${NBSP}1", strip.detail)
         // Said once: with the second line below it the first line holds no "später"; without it, it does.
-        assertEquals("in${NBSP}9${NBSP}Min.", strip.firstLine(detailShown = true))
-        assertEquals("in${NBSP}9${NBSP}Min.$SEP" + "5${NBSP}Min. später", strip.firstLine(detailShown = false))
+        assertNull(strip.laterBeside(detailShown = true))
+        assertEquals("5${NBSP}Min. später", strip.laterBeside(detailShown = false))
         assertFalse(strip.tight)
         assertEquals("jetzt", departureStrip(tram12, times(1), at(17, 2, 30), at(17, 2, 30), 0).countdown)
     }
@@ -139,16 +139,16 @@ class DepartureStripTest {
     @Test fun waitingTheRowSaysHowFarTheRideTakesTheRider() {
         assertEquals(
             "Abfahrt 17:03$SEP" + "4${NBSP}Halte bis Ebertplatz",
-            waitText(TransitStage.Wait(1, tram12, at(17, 3)), planned = null)
+            waitText(TransitStage.Wait(1, tram12, at(17, 3)), planned = null, far = true)
         )
         assertEquals(
             "Abfahrt 17:39 statt 17:34$SEP" + "2${NBSP}Halte bis Slabystr.",
-            waitText(TransitStage.Wait(3, tram18, at(17, 39)), planned = at(17, 34))
+            waitText(TransitStage.Wait(3, tram18, at(17, 39)), planned = at(17, 34), far = true)
         )
         // The exit next: one stop, as the head and "Danach" count it.
         assertEquals(
             "Abfahrt 17:39$SEP" + "1${NBSP}Halt bis Slabystr.",
-            waitText(TransitStage.Wait(3, tram18.copy(stops = emptyList()), at(17, 39)), planned = null)
+            waitText(TransitStage.Wait(3, tram18.copy(stops = emptyList()), at(17, 39)), planned = null, far = true)
         )
     }
 

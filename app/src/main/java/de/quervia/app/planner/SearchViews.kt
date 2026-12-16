@@ -35,6 +35,10 @@ internal val PointSelection.label get() = if (this == PointSelection.START) "Sta
 // No-break space inside the coordinates: a two-line field must not break between them and cut the longitude.
 internal fun Endpoint.fieldText() = label ?: String.format(Locale.ROOT, "Kartenpunkt · %.4f,\u00A0%.4f", point.latitude, point.longitude)
 
+/** A saved field's two lines: the name, and for a map point its coordinates to three decimals (about 100 m). */
+internal fun Endpoint.fieldParts(): Pair<String, String?> =
+    label?.let { it to null } ?: ("Kartenpunkt" to String.format(Locale.ROOT, "%.3f, %.3f", point.latitude, point.longitude))
+
 /**
  * One line of the search, at least 56 dp: symbol, name, kind and place below in muted, on the right the distance or an
  * action such as removing a favourite.

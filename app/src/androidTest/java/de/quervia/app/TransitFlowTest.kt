@@ -1127,6 +1127,82 @@ class TransitFlowTest {
                 }
             }
 
+    /**
+     * Above the list the map shows the whole trip, so the stops right at the start crowd it: a tram boarded a few metres from the
+     * start, left 60 m on, and a train boarded beside it. Only names whose stops lie 24 dp from the start and from each other
+     * stand, the destination's always; the stop at the start has no dot of its own.
+     */
+    @Test fun theListsMapNamesOnlyStopsWithRoomAroundTheStart() {
+        val a = TransitStop("Bonn Gronau", "1")
+        val b = TransitStop("Bonn Gronau Mitte", null)
+        val c = TransitStop("Bonn UN Campus", "2")
+        val destination = TransitStop("Köln Zoo/Flora", null)
+        val atA = MapPoint(50.72004, 7.11504)
+        val atB = MapPoint(50.72050, 7.11550)
+        val atC = MapPoint(50.72060, 7.11580)
+        val crowded = TransitConnection(
+            at(8, 2),
+            at(9, 5),
+            listOf(
+                leg("WALK", null, a, at(8, 2), at(8, 3), listOf(bonn.point, atA)),
+                leg("TRAM", a, b, at(8, 4), at(8, 6), listOf(atA, atB), line = "66"),
+                leg("WALK", b, c, at(8, 6), at(8, 8), listOf(atB, atC)),
+                leg("RAIL", c, destination, at(8, 10), at(9, 5), listOf(atC) + ridePoints.drop(1) + zoo.point, tripName = "RB 26")
+            )
+        )
+        answer(listOf(crowded))
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            chooseEndpointsAndSwitchToTransit()
+            val map = compose.loadedMap(scenario)
+            val problems = AtomicReference<List<String>>(emptyList())
+            val settled = runCatching {
+                compose.waitUntil(10_000) {
+                    scenario.onActivity { activity ->
+                        problems.set(
+                            crowdedStart(map, activity.resources.displayMetrics.density, destination.name)
+                        )
+                    }
+                    problems.get().isEmpty()
+                }
+            }
+            assertTrue(problems.get().joinToString(), settled.isSuccess)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * What crowds the start on the list's map: a stop named closer than 24 dp to the start or to another named one, a mark of a
+     * stop within 8 dp of the start, or the [destination] without its name. Call on the main thread.
+     */
+    private fun crowdedStart(map: MapLibreMap, density: Float, destination: String): List<String> {
+        fun screen(point: org.maplibre.geojson.Point) =
+            map.projection.toScreenLocation(LatLng(point.latitude(), point.longitude())).let { Offset(it.x, it.y) }
+        val start = map.projection.toScreenLocation(LatLng(bonn.point.latitude, bonn.point.longitude)).let { Offset(it.x, it.y) }
+        fun source(id: String) = map.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(id)!!.querySourceFeatures(null)
+        val names = source(de.quervia.app.map.ROUTE_LABELS)
+            .map { stopLabelOf(it).text to screen(it.geometry() as org.maplibre.geojson.Point) }
+            .distinctBy { it.first }
+        // A dot where it stands; a capsule by its end farther from the start.
+        val marks = listOf("ride-stops", "transfers").flatMap(::source).mapNotNull { feature ->
+            when (val shape = feature.geometry()) {
+                is org.maplibre.geojson.Point -> screen(shape)
+                is org.maplibre.geojson.LineString -> shape.coordinates().map(::screen).maxBy { (it - start).getDistance() }
+                else -> null
+            }
+        }
+        val least = 24 * density - 1
+        val unnamed = listOfNotNull("Ziel ohne Namen: ${names.map { it.first }}".takeIf { names.none { it.first == destination } })
+        val nearStart = names.filter { it.first != destination && (it.second - start).getDistance() < least }
+            .map { "${it.first} ${(it.second - start).getDistance() / density} dp vom Start" }
+        val nearEachOther = names.flatMapIndexed { i, one ->
+            names.drop(i + 1).filter { (it.second - one.second).getDistance() < least }.map { "${one.first} und ${it.first} zu nah" }
+        }
+        val atStart = marks.filter { (it - start).getDistance() < 8 * density }.map { "Haltestelle $it am Start $start" }
+        return unnamed + nearStart + nearEachOther + atStart
+    }
+
     /** Two minutes left besides the walk at Köln Hbf: the row says "knapp" after when to set off, and TalkBack reads it with the row. */
     @Test fun aTightTransferIsMarkedInItsRow() {
         val tight = viaHbf.copy(

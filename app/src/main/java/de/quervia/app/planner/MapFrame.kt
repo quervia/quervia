@@ -21,9 +21,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.upToLargeFont
+import de.quervia.app.map.LocalMapObstacles
 import de.quervia.app.map.MAP_ATTRIBUTION
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
+import de.quervia.app.map.mapObstacle
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 
@@ -173,7 +175,7 @@ internal fun CenterButton(located: Boolean, onClick: () -> Unit, modifier: Modif
     val colors = Quervia.colors
     Surface(
         onClick = onClick,
-        modifier = modifier.size(52.dp).testTag("centerOnPosition"),
+        modifier = modifier.size(52.dp).mapObstacle(LocalMapObstacles.current).testTag("centerOnPosition"),
         shape = RoundedCornerShape(26.dp),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.control)

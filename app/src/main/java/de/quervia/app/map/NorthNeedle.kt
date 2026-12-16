@@ -81,7 +81,7 @@ internal fun NorthNeedle(map: MapLibreMap?, onNorth: () -> Unit, modifier: Modif
                 latestOnNorth()
                 map?.animateCamera(CameraUpdateFactory.bearingTo(0.0), NEEDLE_TURN_MS)
             },
-            modifier = Modifier.size(NEEDLE_SIZE).testTag("northNeedle").semantics {
+            modifier = Modifier.size(NEEDLE_SIZE).mapObstacle(LocalMapObstacles.current).testTag("northNeedle").semantics {
                 contentDescription = "Karte nach Norden drehen"
                 role = Role.Button
                 needleTurn = -rested.toFloat()

@@ -1341,7 +1341,7 @@ private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors
     updateRoute(style, route, colors)
     val start = state.drawnStart
     // A trip that ends with a ride ends at the stop it is left at: the destination's dot stands there, at the end of the track.
-    val end = state.destination?.let { route.rideEnd ?: it.point }
+    val end = route.destinationMark(state.destination?.point)
     val points = listOfNotNull(start?.let { PointKind.START to it.point }, end?.let { PointKind.DESTINATION to it })
     style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(
         FeatureCollection.fromFeatures(
@@ -1397,12 +1397,10 @@ private fun updateStops(style: Style, stops: List<MapStop>, colors: Palette, zoo
 /** The stops' H and dot in the sign's colours, or [quiet] in the ridden grey while a guidance runs. */
 private fun setStopImages(style: Style, densityDpi: Int, colors: Palette, quiet: Boolean) {
     val ridden = colors.ridden.toArgb()
-    val ground = colors.surface.toArgb()
-    style.addImage(
-        STOP_IMAGE,
-        stopSymbol(densityDpi, dark = colors.dark, ink = if (quiet) quietInk(ridden, ground, dot = false) else SIGN_INK)
-    )
-    style.addImage(STOP_DOT, stopDot(densityDpi, if (quiet) quietInk(ridden, ground, dot = true) else SIGN_INK))
+    // Quiet, the H is drawn in the map's ground on a grey disc, the dot grey all over: the route is the only colour then.
+    val (sign, dot) = if (quiet) StopInk(ridden, colors.surface.toArgb()) to StopInk(ridden, ridden) else SIGN_INK to SIGN_INK
+    style.addImage(STOP_IMAGE, stopSymbol(densityDpi, dark = colors.dark, ink = sign))
+    style.addImage(STOP_DOT, stopDot(densityDpi, dot))
 }
 
 /** What a point in the `points` source stands for; the map draws each kind like its search field. */

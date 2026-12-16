@@ -46,7 +46,10 @@ internal data class MapRoute(
     val labels: List<StopLabel> = emptyList(),
     val turn: MapPoint? = null,
     val rideEnd: MapPoint? = null
-)
+) {
+    /** Where the map marks the [destination]: at the end of the last ride's track where the trip ends with one. */
+    fun destinationMark(destination: MapPoint?): MapPoint? = destination?.let { rideEnd ?: it }
+}
 
 /**
  * The connection as the map draws it. In planning ([progress] null) every ride is ahead and carries its pill on its own track, the
@@ -87,7 +90,7 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
 
 /** Where the trip's last ride ends, if it ends with one. */
 private val TransitConnection.rideEnd: MapPoint?
-    get() = legs.lastOrNull()?.takeIf { !it.onStreet && it.points.size >= 2 }?.points?.last()
+    get() = legs.lastOrNull()?.takeIf { it.drawnRide }?.points?.last()
 
 /**
  * How leg [i] is drawn while it lies ahead: offered where the [replacement] offers it; a walk that only leads to a ride gone for
@@ -155,7 +158,7 @@ private fun TransitConnection.routePills(planning: Boolean, current: Int, boardi
 }
 
 /** A ride with a course on the map. */
-private val TransitLeg.drawnRide get() = !onStreet && points.size >= 2
+internal val TransitLeg.drawnRide get() = !onStreet && points.size >= 2
 
 /** The ride boarded next: on the way to its stop or waiting there; none once it is gone for sure ([gone]). */
 internal fun TransitConnection.nextBoarding(stage: TransitStage?, gone: Int? = null) = when (stage) {

@@ -374,7 +374,7 @@ internal class RouteNames(private val names: ShownNames? = null, private val den
         }
         val fitting = Fitted(route, placed, sidesOf(route, placed))
         // In a vehicle the stop where the next ride is boarded keeps its name: the stop to get off at gives up „Aussteigen“ first.
-        val shorter = route.withoutAction().takeIf { it != route && !boardingNamed(route, fitting.sides) }?.let { r ->
+        val shorter = route.takeIf { !boardingNamed(it, fitting.sides) }?.withoutAction()?.takeIf { it != route }?.let { r ->
             val at = placedOf(r)
             Fitted(r, at, sidesOf(r, at)).takeIf { boardingNamed(r, it.sides) }
         }

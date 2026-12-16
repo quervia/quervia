@@ -48,14 +48,17 @@ private fun longerSide(points: List<MapPoint>): Double = sides(points)?.let { (h
 
 private fun diagonal(points: List<MapPoint>): Double = sides(points)?.let { (height, width) -> hypot(height, width) } ?: 0.0
 
-private fun sides(points: List<MapPoint>): Pair<Double, Double>? {
-    if (points.isEmpty()) return null
+private fun sides(points: List<MapPoint>): Pair<Double, Double>? = points.takeIf { it.isNotEmpty() }?.let(::Bounds)?.run {
+    (north - south) * METERS_PER_DEGREE to (east - west) * METERS_PER_DEGREE * across
+}
+
+/** The box around [points], in degrees, with the share of a degree of longitude a degree of latitude spans across its middle. */
+private class Bounds(points: List<MapPoint>) {
     val south = points.minOf { it.latitude }
     val north = points.maxOf { it.latitude }
     val west = points.minOf { it.longitude }
     val east = points.maxOf { it.longitude }
-    val middle = Math.toRadians((south + north) / 2)
-    return (north - south) * METERS_PER_DEGREE to (east - west) * METERS_PER_DEGREE * cos(middle)
+    val across = cos(Math.toRadians((south + north) / 2))
 }
 
 private const val INSET_SHARE = 0.05
@@ -73,32 +76,21 @@ internal fun readable(fixed: FixedView, view: Size, walk: List<MapPoint>): Fixed
     val wide = view.width - 2 * FIXED_VIEW_PADDING_DP
     val high = view.height - fixed.top - fixed.bottom
     val walked = if (walk.size >= 2) metersBetween(walk.first(), walk.last()) / METERS_PER_DEGREE else 0.0
-    val points = fixed.points
-    val south = points.minOf { it.latitude }
-    val north = points.maxOf { it.latitude }
-    val west = points.minOf { it.longitude }
-    val east = points.maxOf { it.longitude }
-    val across = cos(Math.toRadians((south + north) / 2))
+    val bounds = Bounds(fixed.points)
     // Degrees of latitude per dp of the card, east-west distances counted as on the ground, as the fixed map frames them.
-    val perDp = maxOf((east - west) * across / wide, (north - south) / high)
+    val perDp = with(bounds) { maxOf((east - west) * across / wide, (north - south) / high) }
     return when {
         wide < LEAST_MAP_DP || high < LEAST_MAP_DP -> null
         walked <= 0.0 || walked / perDp >= LEAST_WALK_DP -> fixed
-        else -> closeIn(fixed, walk, walked / LEAST_WALK_DP, Size(wide, high))
+        else -> closeIn(fixed, bounds, walk, walked / LEAST_WALK_DP, Size(wide, high))
     }
 }
 
 /**
- * [fixed] with its area closed in around the [walk] at [target] degrees of latitude per dp, in a map of [room] dp, as near the
- * middle of all its points as keeps the walk whole in it.
+ * [fixed], whose points span [bounds], with its area closed in around the [walk] at [target] degrees of latitude per dp, in a map
+ * of [room] dp, as near the middle of all its points as keeps the walk whole in it.
  */
-private fun closeIn(fixed: FixedView, walk: List<MapPoint>, target: Double, room: Size): FixedView {
-    val points = fixed.points
-    val south = points.minOf { it.latitude }
-    val north = points.maxOf { it.latitude }
-    val west = points.minOf { it.longitude }
-    val east = points.maxOf { it.longitude }
-    val across = cos(Math.toRadians((south + north) / 2))
+private fun closeIn(fixed: FixedView, bounds: Bounds, walk: List<MapPoint>, target: Double, room: Size): FixedView = with(bounds) {
     val high = room.height
     val wide = room.width
     val halfHigh = target * high / 2

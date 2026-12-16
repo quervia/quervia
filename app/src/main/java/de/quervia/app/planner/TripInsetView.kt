@@ -212,7 +212,7 @@ private fun BoxScope.InsetOnMap(
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val spot = with(density) { insetSpot(scale) }
-    val avoid = state.mapRoute.pills.map { it.at } + listOfNotNull(state.destination?.let { state.mapRoute.rideEnd ?: it.point })
+    val avoid = state.mapRoute.pills.map { it.at } + listOfNotNull(state.mapRoute.destinationMark(state.destination?.point))
     fun screen(point: MapPoint) = main.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
     // The card's map keeps its points below the title „In Köln“ in its corner, the own position's halo included.
     val measurer = rememberTextMeasurer()

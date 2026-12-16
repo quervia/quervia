@@ -41,7 +41,7 @@ internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, repl
     val riding = ride?.leg
     val current = stage?.let(::legOf) ?: -1
     val offered = replacement?.let { r -> legs.indexOfFirst { r.offers(it) && it.points.size >= 2 } }?.takeIf { it >= 0 }
-    val last = legs.indexOfLast { !it.onStreet && it.points.size >= 2 }
+    val last = legs.indexOfLast { it.drawnRide }
     // In a vehicle: the ride boarded after getting off.
     val boardAfter = riding?.let(::rideAfter)
     legs.forEachIndexed { i, leg ->
@@ -71,7 +71,7 @@ internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, repl
 }
 
 /** The first ride after leg [i]. */
-private fun TransitConnection.rideAfter(i: Int) = (i + 1 until legs.size).firstOrNull { !legs[it].onStreet && legs[it].points.size >= 2 }
+private fun TransitConnection.rideAfter(i: Int) = (i + 1 until legs.size).firstOrNull { legs[it].drawnRide }
 
 /** The names of the stops the ride passes still ahead of the vehicle. */
 private fun TransitStage.Ride.stopsAhead() =

@@ -22,9 +22,18 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures" / "hang_guard"
 REAL_SLEEP = shutil.which("sleep")
 
 # Stand-ins on PATH. The guard's "sleep 5" between two looks at the log is counted and kept short. adb's logcat writes
-# one process of the test run (from its "run started") per look, so the guard sees each test running, whatever the timing.
+# one process of the test run (from its "run started") per look, so the guard sees each test running, whatever the timing:
+# look N does not return before part N-1 is written (adb acknowledges it with a file), so a loaded machine cannot delay
+# a part past the look that is meant to read it.
 FAKE_SLEEP = """#!/usr/bin/env bash
-[ "$1" = 5 ] && echo >> "$POLLS"
+if [ "$1" = 5 ]; then
+  echo >> "$POLLS"
+  part=$(printf '%03d' $(( $(wc -l < "$POLLS") - 1 )))
+  if [ -e "$PARTS/$part" ]; then
+    for _ in $(seq 400); do [ -e "$ACKS/$part" ] && break; "$REAL_SLEEP" 0.05; done
+    [ -e "$ACKS/$part" ] || { echo "fake sleep: part $part was never read" >&2; exit 1; }
+  fi
+fi
 exec "$REAL_SLEEP" 0.2
 """
 FAKE_ADB = """#!/usr/bin/env bash
@@ -34,6 +43,7 @@ case "$*" in
     for part in "$PARTS"/*; do
       until [ "$(polls)" -gt "${part##*/}" ]; do "$REAL_SLEEP" 0.05; done
       cat "$part"
+      touch "$ACKS/${part##*/}"
     done
     exec "$REAL_SLEEP" 60 ;;
 esac
@@ -58,6 +68,8 @@ def guard(log: list[str], cuts: list[str], folder: Path) -> tuple[str, str]:
     comes a look later, so that a cut in a line leaves it half written when the guard reads it, as logcat may."""
     parts = folder / "parts"
     parts.mkdir()
+    acks = folder / "acks"
+    acks.mkdir()
     starts = [0, *[i for i, line in enumerate(log) if "run started:" in line][1:], len(log)]
     texts = ["".join(log[begin:end]) for begin, end in itertools.pairwise(starts)]
     at = -1
@@ -79,6 +91,7 @@ def guard(log: list[str], cuts: list[str], folder: Path) -> tuple[str, str]:
         "REAL_SLEEP": str(REAL_SLEEP),
         "POLLS": str(polls),
         "PARTS": str(parts),
+        "ACKS": str(acks),
         "VERIFY_HUNG_FILE": str(hung),
     }
     run = subprocess.run([str(GUARD), str(command)], env=env, capture_output=True, text=True, timeout=60)

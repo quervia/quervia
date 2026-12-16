@@ -1018,6 +1018,19 @@ internal fun ComposeTestRule.awaitKeyboard(scenario: ActivityScenario<MainActivi
     }
 }
 
+/**
+ * Across, the list below the field grows back while the keyboard slides out after the search was sent; a hit tapped before
+ * it stands can be missed. Waits until no keyboard is shown and the list reaches the window's foot again.
+ */
+internal fun ComposeTestRule.awaitKeyboardGone(scenario: ActivityScenario<MainActivity>) {
+    if (!scenario.across()) return
+    waitUntil(5_000) {
+        scenario.keyboardTop() == 0 &&
+            onAllNodesWithTag("searchList").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
+                ?.let { it.bottom >= scenario.windowHeight() - 1 } == true
+    }
+}
+
 private fun ActivityScenario<MainActivity>.typesOnHardwareKeyboard(): Boolean {
     var hardware = false
     onActivity {

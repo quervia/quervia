@@ -30,9 +30,8 @@ class ManoeuvreTextTest {
     )
 
     @Test fun `a motorway step heads with the manoeuvre, its number and the first place, the junction whole below`() {
-        val head = GuidanceTop.Step("2,4 km", kreuz.turn, kreuz.instruction(), kreuz.junctionLabel())
-        assertEquals("Links halten auf die A 4 Richtung Olpe", head.instruction)
-        assertEquals("Kreuz Köln-Ost", head.junction)
+        assertEquals("Links halten auf die A 4 Richtung Olpe", kreuz.instruction())
+        assertEquals("Kreuz Köln-Ost", kreuz.junctionLabel())
     }
 
     @Test fun `the row after it says the manoeuvre, the number and the first place, without the junction`() {

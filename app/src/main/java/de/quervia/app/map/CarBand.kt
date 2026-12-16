@@ -37,10 +37,27 @@ internal fun carWidening(shrink: Float): Float {
     return if (needed <= 1f) 1f else minOf(ceil(needed / WIDEN_STEP) * WIDEN_STEP, MOST_WIDENING)
 }
 
-/** The widening [route]'s car band needs on [map]: none without a car or a next manoeuvre. */
-internal fun carWideningOn(map: MapLibreMap, route: MapRoute): Float {
-    val turn = route.turn?.takeIf { route.legs.any { it.look == RouteLook.CAR } } ?: return 1f
-    return carWidening(shrinkAt(map, turn))
+/**
+ * The car's band on the style shown: [follow] learns the next manoeuvre of each new route, [widen] draws the band as wide as the
+ * camera needs there. A move of the camera reads only the turn kept here and sets the layers only where the width changes.
+ */
+internal class CarBand {
+    private var turn: MapPoint? = null
+    private var style: Style? = null
+    private var widening = 1f
+
+    /** The next manoeuvre of [route] where it is driven by car, else none. */
+    fun follow(route: MapRoute) {
+        turn = route.turn?.takeIf { route.legs.any { it.look == RouteLook.CAR } }
+    }
+
+    fun widen(style: Style, map: MapLibreMap) {
+        val wanted = turn?.let { carWidening(shrinkAt(map, it)) } ?: 1f
+        if (style === this.style && wanted == widening) return
+        widenCarBand(style, wanted)
+        this.style = style
+        widening = wanted
+    }
 }
 
 /**

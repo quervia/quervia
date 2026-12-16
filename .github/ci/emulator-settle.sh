@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Brings the freshly created CI emulator to rest before its snapshot is taken (android-device.yml, job "emulator snapshot").
+# Brings the freshly created CI emulator to rest before its snapshot is taken (android-device.yml, in a device shard on a miss).
 # The device-test shards start from that snapshot instead of a cold boot. Right after a cold boot the system compiles apps,
 # starts Google services and the launcher on a loaded CPU; launcher and Play services ANRs then took the window focus
 # from the app under test (RootViewWithoutFocusException cascades 3 to 12 minutes after boot).

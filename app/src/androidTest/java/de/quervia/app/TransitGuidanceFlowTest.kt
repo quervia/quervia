@@ -3300,8 +3300,9 @@ class TransitGuidanceFlowTest {
             assertStepsTopFixedAndWholeRow(scenario, "$scale, hochkant", fixed = listOf("Schritte", "closeTimeline", "replanTransit"))
             compose.turnTo(scenario, across = true)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("timelineSheet").fetchSemanticsNodes().isNotEmpty() }
-            assertStepsTopFixedAndWholeRow(scenario, "$scale, quer", fixed = listOf("Schritte", "closeTimeline"))
+            // Where the steps open comes first: the check of the fixed top scrolls the course to its start.
             assertStepsTakeTheColumn("$scale, quer")
+            assertStepsTopFixedAndWholeRow(scenario, "$scale, quer", fixed = listOf("Schritte", "closeTimeline"))
         }
     }
 
@@ -3310,6 +3311,7 @@ class TransitGuidanceFlowTest {
      * lies in the upper third of the course, with the steps after it below, unless even the course's end leaves it lower.
      */
     private fun assertStepsTakeTheColumn(what: String) {
+        compose.waitForIdle()
         val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
         val sheet = compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot
         assertTrue("$what: Blatt $sheet reicht nicht bis zum Spaltenende $column", sheet.bottom >= column.bottom - 1)

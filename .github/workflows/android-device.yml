@@ -86,99 +86,16 @@ jobs:
             echo 'variants=[]' >> "$GITHUB_OUTPUT"
           fi
 
-  # One emulator snapshot for all shards, taken once the system has come to rest (.github/ci/emulator-settle.sh): a cold boot
-  # per shard left the first minutes of every shard to launcher and Play services ANRs that took the app's window focus.
-  # A cache hit ends this job in under a minute. The key names everything the snapshot depends on (step "key").
-  # Only a job that passed saves the snapshot, so a broken one is never kept.
-  emulator-snapshot:
-    needs: changes
-    if: needs.changes.outputs.variants != '[]'
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    name: emulator snapshot
-    outputs:
-      key: ${{ steps.key.outputs.key }}
-      packages: ${{ steps.key.outputs.packages }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools'
-          log-accepted-android-sdk-licenses: false
-      # Installed even on a snapshot hit: the key needs the revisions the shards will run.
-      - uses: actions/cache@v4
-        with: &sysimage-cache
-          path: |
-            ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
-            ${{ env.ANDROID_HOME }}/emulator
-          key: emulator-sysimage-api35-google_apis-x86_64
-      - name: Install emulator and system image
-        run: &install-emulator |
-          for attempt in 1 2 3 4; do
-            if yes | sdkmanager --install 'emulator' 'system-images;android-35;google_apis;x86_64'; then exit 0; fi
-            echo "sdkmanager failed (attempt $attempt)"
-            rm -rf "$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
-            sleep $((attempt * 20))
-          done
-          exit 1
-      # Everything the snapshot depends on: emulator and image revisions, the AVD settings, the emulator runner that
-      # creates the AVD, and the settle script. A change to any of them takes a new snapshot instead of loading one the
-      # emulator would refuse (it then cold-boots).
-      - id: key
-        run: &packages |
-          revision() { sed -n 's/^Pkg.Revision=//p' "$1/source.properties"; }
-          packages="emulator $(revision "$ANDROID_HOME/emulator"), image $(revision "$ANDROID_HOME/system-images/android-35/google_apis/x86_64")"
-          echo "packages=$packages" >> "$GITHUB_OUTPUT"
-          settings="$packages|medium_phone|$AVD_RAM|$AVD_DISK|$EMULATOR_OPTIONS|$(grep -o 'reactivecircus/android-emulator-runner@[0-9a-f]*' .github/workflows/android-device.yml | sort -u)|$(sha256sum .github/ci/emulator-settle.sh)"
-          echo "settings: $settings"
-          echo "key=emulator-snapshot-api35-google_apis-x86_64-$(echo "$settings" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache/restore@v4
-        id: lookup
-        with:
-          path: ${{ env.SNAPSHOT_PATHS }}
-          key: ${{ steps.key.outputs.key }}
-          lookup-only: true
-      - if: steps.lookup.outputs.cache-hit != 'true'
-        name: Enable KVM
-        run: &enable-kvm |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-      # The AVD's settings are fixed here once; the shards take them from the cached AVD. Without -no-snapshot the emulator
-      # saves its state when the runner ends it. Keep the runner's version equal in both steps.
-      - if: steps.lookup.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: medium_phone
-          ram-size: ${{ env.AVD_RAM }}
-          disk-size: ${{ env.AVD_DISK }}
-          force-avd-creation: false
-          emulator-options: ${{ env.EMULATOR_OPTIONS }}
-          disable-animations: false
-          script: .github/ci/emulator-settle.sh
-      - if: steps.lookup.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ env.SNAPSHOT_PATHS }}
-          key: ${{ steps.key.outputs.key }}
-      # The save only warns when it fails; without the snapshot all shards would fail one by one after their build.
-      - if: steps.lookup.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ env.SNAPSHOT_PATHS }}
-          key: ${{ steps.key.outputs.key }}
-          lookup-only: true
-          fail-on-cache-miss: true
-
   # Each variant's tests are split into shards on runners of their own (the runner's numShards/shardIndex): a variant
   # alone runs 35 to 50 minutes on one emulator, almost all of it test time. Every test still runs in every variant, in
   # exactly one shard: the split hashes the test's name, so a slow test (TransitGuidanceFlowTest, up to 2 minutes) makes
   # its shard the slowest.
+  # Every shard starts from one emulator snapshot, taken once the system has come to rest (.github/ci/emulator-settle.sh): a
+  # cold boot per shard left the first minutes of every shard to launcher and Play services ANRs that took the app's window
+  # focus. The shards restore it from the cache; when it is missing, each takes it itself after its build, and one of them
+  # saves it. Shards waiting for a separate snapshot job would starve it: GitHub hands them the runners first.
   device-shard:
-    needs: [changes, emulator-snapshot]
+    needs: changes
     if: needs.changes.outputs.variants != '[]'
     # Only GitHub-hosted runners (see android.yml). Their Linux runners have KVM, so the emulator runs accelerated.
     runs-on: ubuntu-latest
@@ -231,32 +148,84 @@ jobs:
       # One system image for all variants. A cache hit skips the ~1 GB download; a miss downloads it with retries,
       # and only a job that passed saves the cache, so a corrupt download is never kept.
       - uses: actions/cache@v4
-        id: sysimage
-        with: *sysimage-cache
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
+            ${{ env.ANDROID_HOME }}/emulator
+          key: emulator-sysimage-api35-google_apis-x86_64
       - name: Install emulator and system image
-        run: *install-emulator
-      # sdkmanager may have installed a newer emulator or image since the snapshot was taken; that snapshot would not load.
-      - id: key
-        run: *packages
-      - name: Check the emulator and image match the snapshot
-        env:
-          SNAPSHOT: ${{ needs.emulator-snapshot.outputs.packages }}
-          HERE: ${{ steps.key.outputs.packages }}
         run: |
-          [ "$HERE" = "$SNAPSHOT" ] || { echo "::error::this shard has $HERE, the snapshot was taken with $SNAPSHOT; run the workflow again"; exit 1; }
+          for attempt in 1 2 3 4; do
+            if yes | sdkmanager --install 'emulator' 'system-images;android-35;google_apis;x86_64'; then exit 0; fi
+            echo "sdkmanager failed (attempt $attempt)"
+            rm -rf "$ANDROID_HOME/system-images/android-35/google_apis/x86_64"
+            sleep $((attempt * 20))
+          done
+          exit 1
+      # Everything the snapshot depends on: emulator and image revisions, the AVD settings, the emulator runner that
+      # creates the AVD, and the settle script. A change to any of them takes a new snapshot instead of loading one the
+      # emulator would refuse (it then cold-boots). The revisions are this shard's own, so a shard that sdkmanager gave
+      # a newer emulator or image looks for a snapshot taken with them.
+      - id: key
+        run: |
+          revision() { sed -n 's/^Pkg.Revision=//p' "$1/source.properties"; }
+          settings="emulator $(revision "$ANDROID_HOME/emulator"), image $(revision "$ANDROID_HOME/system-images/android-35/google_apis/x86_64")"
+          settings="$settings|medium_phone|$AVD_RAM|$AVD_DISK|$EMULATOR_OPTIONS|$(grep -o 'reactivecircus/android-emulator-runner@[0-9a-f]*' .github/workflows/android-device.yml | sort -u)|$(sha256sum .github/ci/emulator-settle.sh)"
+          echo "settings: $settings"
+          echo "key=emulator-snapshot-api35-google_apis-x86_64-$(echo "$settings" | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
       - name: Enable KVM
-        run: *enable-kvm
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - uses: actions/cache/restore@v4
+        id: snapshot
         with:
           path: ${{ env.SNAPSHOT_PATHS }}
-          key: ${{ needs.emulator-snapshot.outputs.key }}
-          fail-on-cache-miss: true
+          key: ${{ steps.key.outputs.key }}
       # Shows the build's log as it grows and ends with the build. A build takes 1.5 to 4 minutes; one still running after
       # 20 ends here with its log so far, instead of running into the job's limit.
       - name: Wait for the build
         run: |
           timeout 20m tail -n +1 -f --pid="$(cat /tmp/build.pid)" /tmp/build.log || { echo '::error::the build did not end within 20 minutes'; exit 1; }
           exit "$(cat /tmp/build.rc)"
+      # A miss: this shard takes the snapshot itself, with the build done, so the two do not compete for memory. A restore
+      # that broke off may have left part of an AVD; the AVD is made anew, with the settings the key names. Without
+      # -no-snapshot the emulator saves its state when the runner ends it. Keep the runner's version equal in both steps.
+      - if: steps.snapshot.outputs.cache-hit != 'true'
+        name: Clear what the restore left
+        run: rm -rf ~/.android/avd ~/.android/adb*
+      - if: steps.snapshot.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: medium_phone
+          ram-size: ${{ env.AVD_RAM }}
+          disk-size: ${{ env.AVD_DISK }}
+          force-avd-creation: false
+          emulator-options: ${{ env.EMULATOR_OPTIONS }}
+          disable-animations: false
+          script: .github/ci/emulator-settle.sh
+      # Saved before the tests touch the AVD, and only when the emulator wrote its snapshot. The cache keeps one entry per
+      # key and commits it only once the upload is complete: the first shard to save it wins, a later one finds it here and
+      # skips the 3.5 GB archive, and one that saves at the same moment only warns.
+      - if: steps.snapshot.outputs.cache-hit != 'true'
+        name: Check the snapshot was written
+        run: ls ~/.android/avd/*.avd/snapshots/default_boot/snapshot.pb
+      - if: steps.snapshot.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        id: saved
+        with:
+          path: ${{ env.SNAPSHOT_PATHS }}
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.snapshot.outputs.cache-hit != 'true' && steps.saved.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.SNAPSHOT_PATHS }}
+          key: ${{ steps.key.outputs.key }}
       # Same device as the emulators of the device-test machines: API 35, 1080×2400 at 420 dpi.
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         id: tests
@@ -269,7 +238,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: medium_phone
-          # Starts from the snapshot of the job "emulator snapshot" and leaves it as it was. Cores, RAM and disk come with the
+          # Starts from the snapshot, restored or taken above, and leaves it as it was. Cores, RAM and disk come with the
           # cached AVD; the runner would append them to its config.ini once more, and the emulator then refuses the snapshot
           # as taken with a different AVD configuration.
           cores: ''
@@ -310,7 +279,7 @@ jobs:
   # name, which no ruleset matches, and the required checks would stay pending.
   # A matrix job's result in needs covers all variants at once, so the shards' own results come from the run's job list.
   device:
-    needs: [changes, emulator-snapshot, device-shard]
+    needs: [changes, device-shard]
     if: ${{ !cancelled() && needs.changes.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -327,7 +296,6 @@ jobs:
           VARIANT: ${{ matrix.variant }}
           VARIANTS: ${{ needs.changes.outputs.variants }}
           SHARD_COUNT: ${{ needs.changes.outputs.shard-count }}
-          SNAPSHOT: ${{ needs.emulator-snapshot.result }}
         run: |
           # Fails closed: only a list of names that lacks this variant lets it pass untested.
           tested=$(jq -r --arg v "$VARIANT" 'if type == "array" and all(.[]; type == "string") then index($v) != null else error("not a list of variants") end' <<< "$VARIANTS") || tested=
@@ -340,7 +308,6 @@ jobs:
               exit 0 ;;
             *) echo "::error::the job changes gave no readable list of variants: '$VARIANTS'"; exit 1 ;;
           esac
-          [ "$SNAPSHOT" = success ] || { echo "::error::the job emulator snapshot ended with $SNAPSHOT, so no shard ran"; exit 1; }
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
             --jq ".jobs[] | select(.name | startswith(\"device ($VARIANT, shard \")) | \"\(.conclusion) \(.name)\"" > shards
           cat shards

@@ -3395,6 +3395,7 @@ class TransitGuidanceFlowTest {
             assertOneMarkAtTheEnd(guided, map, "Begleitung vor dem Ziel")
             assertNoNameOnAMark(guided, map, "Begleitung vor dem Ziel")
         } finally {
+            application.navigation.stop()
             guided.close()
         }
     }
@@ -3549,6 +3550,7 @@ class TransitGuidanceFlowTest {
             val ridden = paletteOf(scenario).ridden.toArgb()
             assertStopDot(scenario, map, ridden, "in der Begleitung")
         } finally {
+            application.navigation.stop()
             scenario.close()
         }
         val planning = chooseTheBonnTrip()
@@ -3613,6 +3615,8 @@ class TransitGuidanceFlowTest {
             }
             assertTrue("Pillen an der Gabelung: ${problems.get()}", clear.isSuccess)
         } finally {
+            application.navigation.stop()
+            replacement = null
             scenario.close()
         }
     }
@@ -3647,6 +3651,7 @@ class TransitGuidanceFlowTest {
             compose.waitForStillCamera(guided, map)
             assertBaseNamesApart(guided, map, "vor dem Ziel")
         } finally {
+            application.navigation.stop()
             guided.close()
         }
     }

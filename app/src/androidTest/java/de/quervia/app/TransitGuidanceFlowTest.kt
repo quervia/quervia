@@ -2632,11 +2632,16 @@ class TransitGuidanceFlowTest {
                     ).toInt() until (left + layout.getLineRight(line)).toInt().coerceAtMost(image.width)
                 val ys = maxOf(from, view.top).toInt() until view.bottom.toInt().coerceAtMost(image.height)
                 val ink = ys.sumOf { y -> xs.count { x -> image.getPixel(x, y) != surface } }
-                var row = node.parent
-                while (row != null && row.config.getOrNull(SemanticsProperties.TestTag) != "courseRow") row = row.parent
+                var lane = node.parent
+                while (lane != null && SemanticsProperties.VerticalScrollAxisRange !in lane.config) lane = lane.parent
+                val range = lane?.config?.get(SemanticsProperties.VerticalScrollAxisRange)
+                val sheet = compose.onNodeWithTag("timelineSheet").fetchSemanticsNode()
                 assertEquals(
-                    "$what: Zeile ${line + 1} von „${layout.layoutInput.text}“ ($from–$to) am unteren Rand von $view angeschnitten, " +
-                        "Zeile des Verlaufs ${row?.boundsInRoot}",
+                    "$what: Zeile ${line + 1} von „${layout.layoutInput.text}“ ($from–$to) am unteren Rand von $view angeschnitten; " +
+                        "Bildlauf ${lane?.boundsInRoot} (${lane?.size}) bei ${range?.value?.invoke()} von ${range?.maxValue?.invoke()}, " +
+                        "Blatt ${sheet.boundsInRoot} (${sheet.size}), Fuß ${compose.onNodeWithTag(
+                            "guidanceFoot"
+                        ).fetchSemanticsNode().boundsInRoot}",
                     0,
                     ink
                 )

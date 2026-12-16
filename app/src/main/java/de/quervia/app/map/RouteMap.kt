@@ -47,6 +47,7 @@ import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.sin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -710,11 +711,15 @@ internal fun RouteMap(
         val style = readyStyle ?: return@LaunchedEffect
         map?.let { refit(style, it) }
     }
-    // A control shown or moved over the map: the names and pills keep clear of it.
+    // A control shown or moved over the map: the names and pills keep clear of it once it rests. While the window changes, as
+    // the keyboard opens or the screen turns, the controls move every frame; a fit each frame would hold up the main thread.
     LaunchedEffect(readyStyle, map, obstacles) {
         val style = readyStyle ?: return@LaunchedEffect
         val loaded = map ?: return@LaunchedEffect
-        snapshotFlow { obstacles?.on(Offset.Zero) }.drop(1).collect { refit(style, loaded) }
+        snapshotFlow { obstacles?.on(Offset.Zero) }.drop(1).collectLatest {
+            delay(OBSTACLE_REST_MS)
+            refit(style, loaded)
+        }
     }
     // The position moves: the names and pills keep clear of its halo, though a name changes its side at most once a second. While
     // the camera follows the rider, each fix moves it and its rest fits them already.
@@ -903,6 +908,7 @@ private const val AT_START_DP = 8f
 
 /** A name moves aside for the moving position at most this often. */
 private const val DOT_REFIT_MS = 1_000L
+private const val OBSTACLE_REST_MS = 150L
 
 /**
  * Moves the camera to hold the chosen trip's [frame] in the free map under [cover] of a map of [size], below the card the cover

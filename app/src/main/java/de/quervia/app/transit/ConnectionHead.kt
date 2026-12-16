@@ -108,7 +108,7 @@ internal fun LeaveText(text: String, modifier: Modifier = Modifier) {
  * shares that line or takes the next one.
  */
 @Composable
-internal fun HeadLayout(times: @Composable () -> Unit, leave: @Composable () -> Unit, duration: @Composable () -> Unit) {
+private fun HeadLayout(times: @Composable () -> Unit, leave: @Composable () -> Unit, duration: @Composable () -> Unit) {
     val stacked = LocalDensity.current.fontScale > LARGE_TYPE
     Layout(contents = listOf(times, leave, duration)) { (timesPart, leavePart, durationPart), constraints ->
         val width = constraints.maxWidth

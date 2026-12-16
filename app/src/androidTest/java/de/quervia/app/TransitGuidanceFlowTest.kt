@@ -1217,13 +1217,14 @@ class TransitGuidanceFlowTest {
 
     /**
      * The current step stays in view with the open course: the head above it, across below the status bar; or, across where the
-     * course takes the head's place, where the rider is in the course, whole below its fixed top with its close button.
+     * course takes the head's place, where the rider is in the course, whole, and its close button in reach (above 1.3 across it
+     * scrolls with the course).
      */
     private fun assertTheStepInViewWithTheCourse(scenario: ActivityScenario<MainActivity>) {
         if (compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty()) {
             assertTrue("nur quer weicht der Kopf dem Verlauf", across())
             assertWholeInView("hereMarker")
-            compose.onNodeWithTag("closeTimeline").assertIsDisplayed()
+            compose.onNodeWithTag("closeTimeline").inColumn().assertIsDisplayed()
             return
         }
         if (across()) {
@@ -1331,7 +1332,7 @@ class TransitGuidanceFlowTest {
                 compose.onNodeWithTag("showTimeline").inColumn().performClick()
                 compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
                 assertNoDotAtBreakIn(scenario, wrapped)
-                compose.onNodeWithTag("closeTimeline").performClick()
+                compose.onNodeWithTag("closeTimeline").inColumn().performClick()
 
                 now = at(8, 17)
                 fixes.trySend(LocationOutcome.Fix(at0817, 8f, false))
@@ -1806,7 +1807,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithText("Schritte", useUnmergedTree = true).performClick()
             // The course opens where the rider is: "Du bist hier" whole between head and foot, upright and across.
             assertWholeInView("hereMarker")
-            compose.onNodeWithTag("replanTransit").assertIsDisplayed().assertTextEquals("Andere Verbindungen").performClick()
+            compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed().assertTextEquals("Andere Verbindungen").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("timelineSheet").assertDoesNotExist()
             // From Ebertplatz, where the tram arrives; the planned connection itself is no other one and not offered. Found by hand

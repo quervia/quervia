@@ -741,8 +741,12 @@ class TransitFlowTest {
             compose.onNodeWithTag("tripDuration", useUnmergedTree = true).assertTextEquals("63 Min.")
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
             lineNumberIn("tripHead", "18").assertIsDisplayed()
+            // "Los in …" once: below the band, or across after the times where their line has room.
+            val leave = compose.onNodeWithTag("tripLeave", useUnmergedTree = true).fetchSemanticsNode()
+                .config[SemanticsProperties.Text].joinToString()
+            assertTrue("Los in: $leave", Regex("Los in \\d+ Min\\.").matches(leave))
             val facts = textsIn("tripSummary")
-            assertTrue("Unter dem Band: $facts", facts.size == 1 && Regex("Los in \\d+ Min\\.").matches(facts.single()))
+            assertTrue("Unter dem Band: $facts", facts == listOf(leave) || scenario.across() && facts.isEmpty())
             compose.onNodeWithTag("tripTight", useUnmergedTree = true).assertDoesNotExist()
             assertTrue(
                 "Kopf auf der Fläche",

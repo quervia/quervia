@@ -99,7 +99,9 @@ jobs:
     if: needs.changes.outputs.variants != '[]'
     # Only GitHub-hosted runners (see android.yml). Their Linux runners have KVM, so the emulator runs accelerated.
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # Room for a miss (build up to 20 minutes, settle and save about 6) before VERIFY_VARIANT_LIMIT's 30 minutes of tests,
+    # so a hung test is still named instead of the job ending without a trace.
+    timeout-minutes: 60
     strategy:
       # One variant or shard failing must not hide what the others find.
       fail-fast: false

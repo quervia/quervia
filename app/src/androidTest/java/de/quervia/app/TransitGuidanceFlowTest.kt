@@ -2590,7 +2590,9 @@ class TransitGuidanceFlowTest {
             guided { scenario ->
                 compose.turnTo(scenario, across = false)
                 bringAbout(Break.CANCELLED)
-                compose.waitUntil(5_000) { compose.onAllNodesWithTag("offerThen").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(
+                    5_000
+                ) { compose.onAllNodesWithTag("offerThen", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("offerThen", useUnmergedTree = true).assertIsDisplayed()
                 val word = compose.onNode(hasText("dann") and hasAnyAncestor(hasTestTag("offerThen")), useUnmergedTree = true)
                     .fetchSemanticsNode().boundsInRoot

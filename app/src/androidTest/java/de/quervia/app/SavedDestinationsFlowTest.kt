@@ -1,7 +1,9 @@
 package de.quervia.app
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso.closeSoftKeyboard
@@ -20,6 +22,7 @@ import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -210,6 +213,7 @@ class SavedDestinationsFlowTest {
                 compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 2 }
                 assertNoDotAtBreak(scenario.activity())
+                assertSavedMapPointsWhole()
                 compose.onNodeWithTag("destinationField").performClick()
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("favorite").fetchSemanticsNodes().isNotEmpty() }
                 assertNoDotAtBreak(scenario.activity())
@@ -218,6 +222,18 @@ class SavedDestinationsFlowTest {
             }
         } finally {
             setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun assertSavedMapPointsWhole() {
+        val points = compose.onAllNodes(
+            hasText("Kartenpunkt", substring = true) and hasAnyAncestor(hasTestTag("quickDestination")),
+            useUnmergedTree = true
+        ).fetchSemanticsNodes()
+        assertEquals(2, points.size)
+        points.forEach { node ->
+            val layout = mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it) }
+            cutShort(layout.single())?.let { fail("Kartenpunkt in „Gespeichert“ gekürzt: $it") }
         }
     }
 

@@ -33,8 +33,7 @@ import java.util.Locale
 internal val PointSelection.label get() = if (this == PointSelection.START) "Start" else "Ziel"
 
 // No-break space inside the coordinates: a two-line field must not break between them and cut the longitude.
-internal fun Endpoint.fieldText() =
-    label ?: String.format(Locale.ROOT, "Kartenpunkt · %.4f,\u00A0%.4f", point.latitude, point.longitude)
+internal fun Endpoint.fieldText() = label ?: String.format(Locale.ROOT, "Kartenpunkt · %.4f,\u00A0%.4f", point.latitude, point.longitude)
 
 /**
  * One line of the search, at least 56 dp: symbol, name, kind and place below in muted, on the right the distance or an

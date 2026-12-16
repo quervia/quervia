@@ -244,9 +244,8 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
         val held = stageHoldNotice(connection, transit, guidance.navigation.offeredRide())
         if (held == null) SideEffect { layout.rowNotice = 0 }
         val stripKey = guidance.stripKey()
-        val stripGave = layout.strip.gaveUp(stripKey)
-        val noticeShort = wide &&
-            (LocalDensity.current.fontScale >= LARGE_FONT || layout.squeezed || stripGave >= StripGiveWay.NOTICE_SHORT)
+        val noticeForStrip = layout.strip.gaveUp(stripKey) >= StripGiveWay.NOTICE_SHORT
+        val noticeShort = wide && (LocalDensity.current.fontScale >= LARGE_FONT || layout.squeezed || noticeForStrip)
         Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
             TransitStageRow(
                 connection,
@@ -266,7 +265,7 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                     ),
                     notice = NoticeForm(
                         short = noticeShort,
-                        compact = wide && (layout.squeezed || stripGave >= StripGiveWay.NOTICE_SHORT),
+                        compact = wide && (layout.squeezed || noticeForStrip),
                         height = { layout.rowNotice = it }
                     )
                 ),

@@ -120,12 +120,11 @@ private fun FootRow(guidance: GuidanceScreen) {
         // Where the phrase below the arrival would lose a part, or the time at its smallest size or "Ankunft offen" would not
         // stand whole, the controls first move together, down to 8 dp between their words, and only for the time give up their
         // padding: the time never breaks and the words stay.
+        val words = listOf(foot.finish, SOUND, STEPS).map { measurer.measure(it, note, density = density.upToLargeFont()).size.width }
         val controls = with(density) {
             ControlFit.entries.associateWith { each ->
-                listOf(foot.finish, SOUND, STEPS).sumOf { word ->
-                    val wordWidth = measurer.measure(word, note, density = density.upToLargeFont()).size.width
-                    maxOf(each.least.roundToPx(), wordWidth + 2 * each.padding.roundToPx())
-                } + ROW_PADDING.roundToPx() + FOOT_GAP.roundToPx()
+                words.sumOf { maxOf(each.least.roundToPx(), it + 2 * each.padding.roundToPx()) } + ROW_PADDING.roundToPx() +
+                    FOOT_GAP.roundToPx()
             }
         }
         val timeWidth = (foot.arrivalText?.let { measurer.measure(it, time) } ?: measurer.measure(OPEN_ARRIVAL, open)).size.width

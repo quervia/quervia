@@ -49,6 +49,7 @@ import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.cutRowKey
 import de.quervia.app.ui.landscape
 import de.quervia.app.ui.windowSize
 import kotlin.math.roundToInt
@@ -318,8 +319,7 @@ private fun FirstStepsInView(steps: List<RouteStep>, panelHeight: Int) {
  */
 @Composable
 private fun StartButton(navigate: (Int?) -> Unit, inset: Dp = 10.dp, cut: CutRows? = null) {
-    val key = remember { Any() }
-    DisposableEffect(cut) { onDispose { cut?.left(key) } }
+    val key = cutRowKey(cut)
     Button(
         onClick = { navigate(null) },
         shape = RoundedCornerShape(26.dp),
@@ -348,8 +348,7 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
     val notesView = remember { BringIntoViewRequester() }
     var toggleHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    val toggleKey = remember { Any() }
-    DisposableEffect(cut) { onDispose { cut.left(toggleKey) } }
+    val toggleKey = cutRowKey(cut)
     // The row below a hairline: facts of the way at the left where the route has them, "Hinweise" at the right.
     HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
     Row(Modifier.fillMaxWidth().testTag("routeFacts"), horizontalArrangement = Arrangement.End) {

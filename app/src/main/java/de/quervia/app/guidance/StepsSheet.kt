@@ -129,6 +129,9 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
     private var marker by mutableStateOf<Triple<Any?, LayoutCoordinates, Float>?>(null)
     private var place: Any? = null
 
+    /** The place last scrolled to, and where that left the course. */
+    private var scrolledFor: Pair<Any?, Int>? = null
+
     /** A row the end of the sheet would cut is not drawn until scrolled to, so no line is cut through its letters. */
     val cut = CutRows(whole = true)
 
@@ -153,7 +156,9 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
         this.place = place
         // Again where the viewport or the course's height changes, e.g. as the column across settles its sizes after the sheet
         // opened or the rows above the marker take their final lines.
+        // Not once the rider has scrolled the course for this place.
         LaunchedEffect(place, scroll.viewportSize, scroll.maxValue) {
+            if (scrolledFor?.first == place && scrolledFor?.second != scroll.value) return@LaunchedEffect
             val (_, at, below) = snapshotFlow { marker }.filterNotNull().first { it.first == place }
             val lane = lane?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
             fun topOf(row: LayoutCoordinates) = lane.localPositionOf(row, Offset.Zero).y.roundToInt()
@@ -168,6 +173,7 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
                     rowAlignedScroll(top, top + at.size.height + below.roundToInt(), viewport, scroll.maxValue, tops)
                 }
             )
+            scrolledFor = place to scroll.value
         }
     }
 }
@@ -200,23 +206,7 @@ private const val UPPER_PART = 3
 @Composable
 private fun StepsSheetHead(close: () -> Unit, handle: Boolean) {
     val colors = Quervia.colors
-    val density = LocalDensity.current
-    var dragged by remember { mutableFloatStateOf(0f) }
-    if (handle) {
-        Box(
-            Modifier.fillMaxWidth().height(20.dp).draggable(
-                rememberDraggableState { dragged += it },
-                Orientation.Vertical,
-                onDragStopped = {
-                    if (dragged > with(density) { 48.dp.toPx() }) close()
-                    dragged = 0f
-                }
-            ),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(Modifier.size(width = 36.dp, height = 4.dp).background(colors.line, RoundedCornerShape(2.dp)))
-        }
-    }
+    if (handle) SheetHandle(close)
     Row(
         Modifier.padding(start = 20.dp, end = 8.dp, top = if (handle) 0.dp else 8.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -235,6 +225,26 @@ private fun StepsSheetHead(close: () -> Unit, handle: Boolean) {
         IconButton(onClick = close, modifier = Modifier.testTag("closeTimeline")) {
             Icon(Glyphs.Close, contentDescription = "Schritte schließen", tint = colors.text)
         }
+    }
+}
+
+/** The handle at the top of the sheet upright: dragged down far enough, it closes the sheet. */
+@Composable
+private fun SheetHandle(close: () -> Unit) {
+    val density = LocalDensity.current
+    var dragged by remember { mutableFloatStateOf(0f) }
+    Box(
+        Modifier.fillMaxWidth().height(20.dp).draggable(
+            rememberDraggableState { dragged += it },
+            Orientation.Vertical,
+            onDragStopped = {
+                if (dragged > with(density) { 48.dp.toPx() }) close()
+                dragged = 0f
+            }
+        ),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(width = 36.dp, height = 4.dp).background(Quervia.colors.line, RoundedCornerShape(2.dp)))
     }
 }
 

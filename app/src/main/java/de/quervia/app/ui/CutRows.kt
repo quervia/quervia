@@ -109,10 +109,9 @@ internal fun CutRow(content: @Composable () -> Unit) {
     Box(with(rows) { Modifier.cutRow(key) }) { content() }
 }
 
-/** A key for one row in [LocalCutRows], given up as the row leaves. */
+/** A key for one row in [rows], by default [LocalCutRows], given up as the row leaves. */
 @Composable
-internal fun cutRowKey(): Any {
-    val rows = LocalCutRows.current
+internal fun cutRowKey(rows: CutRows? = LocalCutRows.current): Any {
     val key = remember { Any() }
     DisposableEffect(rows) { onDispose { rows?.left(key) } }
     return key

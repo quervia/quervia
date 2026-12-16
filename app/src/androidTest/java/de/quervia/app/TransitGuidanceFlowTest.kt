@@ -3307,7 +3307,7 @@ class TransitGuidanceFlowTest {
 
     /**
      * Across, "Schritte" takes the whole column from the status bar to its lower edge, the foot included, and "Du bist hier"
-     * lies in the upper third of the course, with the steps after it below, unless the course ends before.
+     * lies in the upper third of the course, with the steps after it below, unless even the course's end leaves it lower.
      */
     private fun assertStepsTakeTheColumn(what: String) {
         val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
@@ -3318,9 +3318,11 @@ class TransitGuidanceFlowTest {
         val range = course.config[SemanticsProperties.VerticalScrollAxisRange]
         val marker = compose.onAllNodesWithTag("hereMarker", useUnmergedTree = true).fetchSemanticsNodes().first()
         val top = marker.positionInRoot.y
+        // Lower only where even the course's end would leave it lower.
+        val third = course.boundsInRoot.top + course.boundsInRoot.height / 3
         assertTrue(
             "$what: „Du bist hier“ bei $top nicht im oberen Drittel von ${course.boundsInRoot} (${range.value()}/${range.maxValue()})",
-            range.value() >= range.maxValue() - 1 || top <= course.boundsInRoot.top + course.boundsInRoot.height / 3
+            top - (range.maxValue() - range.value()) > third || top <= third
         )
     }
 

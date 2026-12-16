@@ -40,7 +40,7 @@ class StepsSheetTest {
         assertEquals(520, upperThirdScroll(top = 520, bottom = 550, viewport = 300, max = 600, tops = listOf(0, 120)))
         // A marker higher than the third keeps its top at the top.
         assertEquals(400, upperThirdScroll(top = 400, bottom = 560, viewport = 300, max = 600, tops = listOf(0, 120)))
-        // Never further than the course scrolls; the steps after the marker fill the column.
-        assertEquals(250, upperThirdScroll(top = 520, bottom = 550, viewport = 300, max = 250, tops = tops))
+        // Never further than the course scrolls, and there at the last row's top it reaches, so no row is cut at the top.
+        assertEquals(200, upperThirdScroll(top = 520, bottom = 550, viewport = 300, max = 250, tops = tops))
     }
 }

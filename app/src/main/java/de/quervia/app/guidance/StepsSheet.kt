@@ -198,11 +198,13 @@ internal fun rowAlignedScroll(top: Int, bottom: Int, viewport: Int, max: Int, to
 /**
  * Where the course opens across, in pixels from its top: "Du bist hier" from [top] to [bottom] in the upper third of a [viewport]
  * high, with as much as can be of what lies before it above, at the top of one of the rows ([tops], in order), scrolled no
- * further than [max]. A marker higher than the third keeps its top at the top.
+ * further than [max], and there to the last row's top within it. A marker higher than the third keeps its top at the top.
  */
 internal fun upperThirdScroll(top: Int, bottom: Int, viewport: Int, max: Int, tops: List<Int>): Int {
     val least = (bottom - viewport / UPPER_PART).coerceIn(0, top.coerceAtLeast(0))
-    return minOf(tops.firstOrNull { it in least..top } ?: top, max).coerceAtLeast(0)
+    val wanted = tops.firstOrNull { it in least..top } ?: top
+    // Where the course ends before, it stops at the last row's top it reaches, so no row is cut at the top.
+    return if (wanted <= max) wanted else tops.lastOrNull { it <= max } ?: max.coerceAtLeast(0)
 }
 
 /** The part of the course, from its top, "Du bist hier" opens in across: a third. */

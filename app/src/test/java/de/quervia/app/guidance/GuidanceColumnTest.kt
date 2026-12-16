@@ -232,9 +232,9 @@ class GuidanceColumnTest {
         compose.onNode(hasTestTag("closeTimeline") and !hasAnyAncestor(hasTestTag("timeline"))).assertIsDisplayed()
         val marker = node("hereMarker")
         val top = marker.positionInRoot.y
-        // Lower only where the course ends: then the steps after it fill the column all the same.
+        // Lower only where even the course's end would leave it lower: then the steps after it fill the column all the same.
         val range = node("timeline").config[SemanticsProperties.VerticalScrollAxisRange]
-        val atEnd = range.value() >= range.maxValue() - 1
+        val atEnd = top - (range.maxValue() - range.value()) > course.top + course.height / 3
         assertTrue(
             "$fontScale: „Du bist hier“ at $top+${marker.size.height} not whole in the upper third of $course " +
                 "(${range.value()}/${range.maxValue()})",

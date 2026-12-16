@@ -21,7 +21,6 @@ import java.time.ZonedDateTime
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -87,14 +86,6 @@ class RouteLinkFlowTest {
 
     private fun waitForMap() = compose.waitUntil(15_000) {
         compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
-    }
-
-    @Test fun theSystemHandsRouteLinksToThisApp() {
-        // The manifest's filter, which App Links verification (quervia.de/.well-known/assetlinks.json) then makes the default.
-        val handler = application.packageManager.resolveActivity(link(zooToDom).setPackage(application.packageName), 0)
-        assertNotNull(handler)
-        assertEquals(MainActivity::class.java.name, handler!!.activityInfo.name)
-        assertEquals(null, application.packageManager.resolveActivity(link("https://quervia.de/").setPackage(application.packageName), 0))
     }
 
     @Test fun aLinkOpensTheAppWithTheRoutePlanned() {

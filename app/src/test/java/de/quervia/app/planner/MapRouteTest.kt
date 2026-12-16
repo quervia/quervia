@@ -177,6 +177,44 @@ class MapRouteTest {
         assertEquals("Von 16", route.labels.single { it.next }.text)
     }
 
+    @Test fun `waiting away from the stop a dotted link joins the position and the stop, none within 10 m`() {
+        val stop = tram.points.first()
+        // 30 m east of the stop.
+        val beside = p(stop.latitude, stop.longitude + 30.0 / metersPerDegreeLongitude(stop.latitude))
+        val waiting = progress(TransitStage.Wait(1, tram, tram.departure))
+        val link = connection.mapRoute(waiting, beside).legs.last()
+        assertEquals(RouteLook.WALK, link.look)
+        assertEquals(listOf(beside, stop), link.points)
+        // 8 m off the stop: no link.
+        val close = p(stop.latitude, stop.longitude + 8.0 / metersPerDegreeLongitude(stop.latitude))
+        assertEquals(listOf(RouteLook.RIDE, RouteLook.WALK, RouteLook.RIDE), connection.mapRoute(waiting, close).legs.map { it.look })
+    }
+
+    @Test fun `walking off the line a link joins the position to the nearest point of the walk ahead`() {
+        // 25 m west of the middle of the first walk, which runs north along 6.940.
+        val off = p(50.9305, 6.940 - 25.0 / metersPerDegreeLongitude(50.9305))
+        val route = connection.mapRoute(progress(TransitStage.Walk(0, null, tram, tram.departure)), off)
+        val link = route.legs.last()
+        assertEquals(RouteLook.WALK, link.look)
+        assertEquals(off, link.points.first())
+        assertEquals(6.940, link.points.last().longitude, 1e-9)
+        assertTrue(link.points.last().latitude in 50.930..50.931)
+    }
+
+    @Test fun `the link to an offered ride not taken yet is drawn as light as the offer`() {
+        val offered = tram.copy(trip = "neu")
+        val replaced = connection.copy(legs = listOf(walk1, offered, walk2, rail.copy(trip = "re5")))
+        val stop = offered.points.first()
+        val beside = p(stop.latitude + 30.0 / METERS_PER_DEGREE_LATITUDE, stop.longitude)
+        val route = replaced.mapRoute(
+            progress(TransitStage.Wait(1, offered, offered.departure)),
+            beside,
+            Replacement(setOf("re5"), tram, cancelled = true)
+        )
+        assertEquals(RouteLook.OFFERED_WALK, route.legs.last().look)
+        assertEquals(listOf(beside, stop), route.legs.last().points)
+    }
+
     @Test fun `names rank the stop acted at next, the destination, then the transfers`() {
         val waiting = connection.mapRoute(progress(TransitStage.Wait(1, tram, tram.departure)), tram.points.first())
         assertEquals(

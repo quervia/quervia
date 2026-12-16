@@ -14,11 +14,12 @@ import de.quervia.app.transit.lineColors
 
 /**
  * How a stretch of the route is drawn. Line colour only for a ride of the trip that is still ahead or running ([RIDE]); what lies
- * behind is grey ([RIDDEN], [WALKED]); an offer a lighter stroke; a cancelled or unreachable ride a thin grey line; a ride without
+ * behind is grey ([RIDDEN], [WALKED]); an offer a lighter stroke, the way to it lighter dots ([OFFERED_WALK]); a cancelled or
+ * unreachable ride a thin grey line; a ride without
  * a track shape a thin straight line in its colour. Walking is dotted, the bicycle a solid ink band, the car the only hollow one.
  * Nothing is dashed.
  */
-internal enum class RouteLook { RIDE, RIDDEN, OFFERED, CANCELLED, SCHEMATIC, WALK, WALKED, BIKE, CAR }
+internal enum class RouteLook { RIDE, RIDDEN, OFFERED, CANCELLED, SCHEMATIC, WALK, WALKED, OFFERED_WALK, BIKE, CAR }
 
 /**
  * A line's pill drawn on the route: its [label] in [state], standing on its own [leg], as near to [at] as the map allows; the ride
@@ -71,6 +72,7 @@ internal fun TransitConnection.mapRoute(progress: TransitProgress?, rider: MapPo
         }
     }
     val boarding = nextBoarding(stage, gone)
+    drawn += listOfNotNull(walkLink(stage, boarding, rider, progress?.rideMeters, replacement))
     val planned = withCalledOff(progress, replacement).routePills(planning = progress == null, current, boarding, gone)
     val pills = replacement?.let { replacedPills(planned, it, current, boarding) } ?: planned
     return MapRoute(drawn, pills, vehicle, stopLabels(stage, gone, replacement))
@@ -162,7 +164,7 @@ private fun TransitLeg.lookAhead(gone: Boolean) = when {
 
 /** The same stretch once it lies behind: walking as grey dots, everything else a grey line; a gone ride stays as it is. */
 private fun behind(look: RouteLook) = when (look) {
-    RouteLook.WALK, RouteLook.WALKED -> RouteLook.WALKED
+    RouteLook.WALK, RouteLook.WALKED, RouteLook.OFFERED_WALK -> RouteLook.WALKED
     RouteLook.CANCELLED -> RouteLook.CANCELLED
     else -> RouteLook.RIDDEN
 }

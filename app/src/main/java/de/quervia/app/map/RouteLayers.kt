@@ -52,6 +52,7 @@ internal const val ROUTE_LINE = "route-line"
 internal const val CAR_CORE = "car-core"
 internal const val WALK_ROUTE = "walk-route"
 internal const val WALKED_ROUTE = "walked-route"
+internal const val OFFERED_WALK_ROUTE = "offered-walk-route"
 internal const val ROUTE_PILLS = "route-pills"
 internal const val ROUTE_LABELS = "route-labels"
 internal const val BOARDING_PILL = "boarding-pill"
@@ -69,12 +70,15 @@ internal const val VEHICLE = "vehicle"
 internal const val ROUTE_SOURCE = "route"
 private const val WALK_DOT = "walk-dot"
 private const val WALKED_DOT = "walked-dot"
+private const val OFFERED_WALK_DOT = "offered-walk-dot"
 
 /** The halo under each look, in dp; the line on it below. Rides on a 10 dp halo, a cancelled one thin on 7 dp, walks on 8 dp. */
-private val CASING = mapOf(
+internal val CASING = mapOf(
     RouteLook.RIDE to 10f, RouteLook.RIDDEN to 10f, RouteLook.OFFERED to 10f, RouteLook.CANCELLED to 7f,
-    RouteLook.SCHEMATIC to 7f, RouteLook.WALK to 8f, RouteLook.WALKED to 8f, RouteLook.BIKE to 10f, RouteLook.CAR to 12f
+    RouteLook.SCHEMATIC to 7f, RouteLook.WALK to 8f, RouteLook.WALKED to 8f, RouteLook.OFFERED_WALK to 8f, RouteLook.BIKE to 10f,
+    RouteLook.CAR to 12f
 )
+
 private val LINE = mapOf(
     RouteLook.RIDE to 6f,
     RouteLook.RIDDEN to 6f,
@@ -106,6 +110,7 @@ private fun lookIs(look: RouteLook) = Expression.eq(Expression.get(LOOK), look.n
 internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, underNames: (Layer) -> Unit) {
     style.addImage(WALK_DOT, walkDot(densityDpi, colors.text.toArgb()))
     style.addImage(WALKED_DOT, walkDot(densityDpi, colors.ridden.toArgb()))
+    style.addImage(OFFERED_WALK_DOT, walkDot(densityDpi, mix(colors.surface, colors.text, OFFER_SHARE).toArgb()))
     style.addSource(GeoJsonSource(ROUTE_SOURCE, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     val round = arrayOf(lineCap(Property.LINE_CAP_ROUND), lineJoin(Property.LINE_JOIN_ROUND))
     underNames(
@@ -131,6 +136,11 @@ internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, unde
             ROUTE_SOURCE
         ).withFilter(lookIs(RouteLook.WALKED)).withProperties(linePattern(WALKED_DOT), lineWidth(WALK_DOT_DP))
     )
+    // The way to an offered ride not taken yet, as light as the offer's stroke.
+    underNames(
+        LineLayer(OFFERED_WALK_ROUTE, ROUTE_SOURCE).withFilter(lookIs(RouteLook.OFFERED_WALK))
+            .withProperties(linePattern(OFFERED_WALK_DOT), lineWidth(WALK_DOT_DP))
+    )
 }
 
 /**
@@ -140,6 +150,7 @@ internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, unde
  * pills and the other names, which give way to them.
  */
 internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
+    addRouteRoom(style)
     style.addSource(GeoJsonSource(ROUTE_LABELS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     val next = Expression.get("next")
     val end = Expression.get(END)
@@ -214,7 +225,7 @@ internal fun MapLeg.drawnColor(colors: Palette): Int? {
         // Mixed about half-way toward the halo it lies on, so the offer is lighter than a taken ride and stays apart from the map.
         RouteLook.OFFERED -> mix(colors.surface, (line ?: 0).asColor(), OFFER_SHARE).toArgb()
         RouteLook.BIKE, RouteLook.CAR -> colors.text.toArgb()
-        RouteLook.WALK, RouteLook.WALKED -> null
+        RouteLook.WALK, RouteLook.WALKED, RouteLook.OFFERED_WALK -> null
     }
 }
 
@@ -240,6 +251,7 @@ internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollecti
 /** Sets the route. The map sets its pills ([setPills]) and stop names where they fit. */
 internal fun updateRoute(style: Style, route: MapRoute, colors: Palette) {
     style.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)?.setGeoJson(routeFeatures(route.legs, colors))
+    style.getSourceAs<GeoJsonSource>(ROUTE_ROOM_POINTS)?.setGeoJson(routeRoomPoints(route.legs))
 }
 
 /** Shows the vehicle, or none; its image in the line's colours is made once per line. */

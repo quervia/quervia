@@ -223,7 +223,11 @@ internal val WORLD_LAYERS = """[
     .replace("POI_IMAGE", poiImageExpression())
     .replace("POI_TEXT", poiTextColourExpression())
 
-/** The app's layers: [WORLD_LAYERS] with the stops' dots and H drawn from [STOPS_SOURCE], one per stop, those beyond walking distance. */
+/**
+ * The app's layers: [WORLD_LAYERS] with the stops' dots and H drawn from [STOPS_SOURCE], one per stop, those beyond walking distance.
+ * The dots are a symbol ([STOP_DOT]) rather than circles: circles take no part in placing the labels, so a dot would show through
+ * the name of a route's stop or a pill; as a symbol it gives way to them, and to every other name, without moving any aside.
+ */
 internal val APP_LAYERS = listOf("stops-dot", "stops").fold(WORLD_LAYERS) { layers, id ->
     val start = layers.indexOf("""{"id":"$id",""").also { require(it >= 0) { "$id layer not found" } }
     val head = layers.substring(start, layers.indexOf(STOP_FILTER, start) + STOP_FILTER.length)
@@ -231,6 +235,17 @@ internal val APP_LAYERS = listOf("stops-dot", "stops").fold(WORLD_LAYERS) { laye
         head,
         head.replace(""""source":"world","source-layer":"poi"""", """"source":"$STOPS_SOURCE"""")
             .replace(STOP_FILTER, """["!=",["get","near"],true]""")
+    )
+}.let { layers ->
+    val start = layers.indexOf("""{"id":"stops-dot",""")
+    val end = layers.indexOf("}}", start) + 2
+    val dot = layers.substring(start, end)
+    layers.replace(
+        dot,
+        dot.replace(""""type":"circle"""", """"type":"symbol"""").replace(
+            Regex(""""paint":\{[^}]*\}"""),
+            """"layout":{"icon-image":"$STOP_DOT","icon-allow-overlap":false,"icon-ignore-placement":true}"""
+        )
     )
 }
 

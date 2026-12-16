@@ -14,6 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -53,10 +55,12 @@ import de.quervia.app.map.NameCover
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.Segment
 import de.quervia.app.map.ShownNames
+import de.quervia.app.map.metersBetween
 import de.quervia.app.map.stopTextSize
 import de.quervia.app.ui.Quervia
 import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 
@@ -73,9 +77,10 @@ internal fun BoxScope.TripInsetOverlay(
     main: MapLibreMap?,
     cover: MapCover?,
     place: InsetPlace?,
-    onCard: (InsetMarks?) -> Unit = {}
+    onCard: (InsetMarks?) -> Unit = {},
+    onUnnamed: () -> Unit = {}
 ) {
-    if (main != null) InsetOnMap(state, style, inset, main, cover, place, onCard)
+    if (main != null) InsetOnMap(state, style, inset, main, cover, place, onCard, onUnnamed)
 }
 
 /** The side of the free map the inset takes: its left edge or its top. */
@@ -125,13 +130,49 @@ internal fun Density.routeInsetPlace(
 ): InsetPlace? {
     if (points.isEmpty()) return null
     val most = if (upright) UPRIGHT_SHARE * (map.width - cover.left - cover.right) / INSET_WIDTH.dp.toPx() else 1f
+    return placeAtFirst(INSET_SCALES.map { minOf(it, most) }.distinct(), map, cover, routeSpans(points), names)
+}
+
+/** The first of the card's [scales] that has room beside the route of [spans] and its [names]. */
+private fun Density.placeAtFirst(scales: List<Float>, map: Size, cover: MapCover, spans: Size, names: Size): InsetPlace? =
+    scales.firstNotNullOfOrNull { scale -> insetPlace(map, cover, spans, insetSpot(scale), names)?.copy(scale = scale) }
+
+/** How far the route through [points] spans across and up, in metres. */
+private fun routeSpans(points: List<MapPoint>): Size {
     val across = cos(Math.toRadians((points.minOf { it.latitude } + points.maxOf { it.latitude }) / 2))
-    val spans = Size(
+    return Size(
         ((points.maxOf { it.longitude } - points.minOf { it.longitude }) * across * METERS_PER_DEGREE).toFloat(),
         ((points.maxOf { it.latitude } - points.minOf { it.latitude }) * METERS_PER_DEGREE).toFloat()
     )
-    return INSET_SCALES.map { minOf(it, most) }.distinct().firstNotNullOfOrNull { scale ->
-        insetPlace(map, cover, spans, insetSpot(scale), names)?.copy(scale = scale)
+}
+
+/**
+ * The inset's place on a phone held [upright] or not, grown once a card left out the name of where its first ride is boarded: to
+ * the next larger size from there.
+ */
+@Stable
+internal class InsetGrowth(private val upright: Boolean) {
+    /** The size at which a card left out that name; none until one did. */
+    var above by mutableStateOf<Float?>(null)
+        private set
+
+    /**
+     * Where the card stands on [map] under [cover], for the route through [points] whose end [names] need room beside it: as
+     * [routeInsetPlace] places it, or above [above] the next larger of its sizes that has room, past the share it keeps upright;
+     * with none, the size it had.
+     */
+    fun place(density: Density, map: Size, cover: MapCover, points: List<MapPoint>, names: Size): InsetPlace? = with(density) {
+        val least = above ?: return routeInsetPlace(map, cover, points, names, upright)
+        if (points.isEmpty()) return null
+        val spans = routeSpans(points)
+        placeAtFirst(INSET_SCALES.filter { it > least }.sorted(), map, cover, spans, names)
+            ?: placeAtFirst(INSET_SCALES.filter { it >= least }, map, cover, spans, names)
+    }
+
+    /** Tells that the card at [place] left out the name of where its first ride is boarded. */
+    fun unnamed(place: InsetPlace?) {
+        val scale = place?.scale ?: return
+        if (above.let { it == null || it < scale }) above = scale
     }
 }
 
@@ -151,7 +192,8 @@ private fun BoxScope.InsetOnMap(
     main: MapLibreMap,
     cover: MapCover?,
     place: InsetPlace?,
-    onCard: (InsetMarks?) -> Unit
+    onCard: (InsetMarks?) -> Unit,
+    onUnnamed: () -> Unit
 ) {
     val scale = place?.scale ?: 1f
     val view = Size(INSET_WIDTH * scale, INSET_HEIGHT * scale)
@@ -193,7 +235,9 @@ private fun BoxScope.InsetOnMap(
     val names = remember(rests, size, state.mapRoute, textPx) { endNames(state.mapRoute, textPx, ::screen) }
     val at = insetCorner(free, spot, marks, frame, InsetBeside(place?.side, route, names)).takeIf { size != IntSize.Zero }
     val area = hiddenAround(frame, HIDDEN_AROUND * density.density)
-    val placed = at?.let { Rect(it, spot.card) }?.let { InsetMarks(it, pointerLine(frame, it), area) }
+    val own = state.position?.takeUnless { it.approximate }?.point
+    val halo = remember(rests, size, own) { own?.let(::screen) }
+    val placed = at?.let { insetMarks(Rect(it, spot.card), frame, halo, area, density.density) }
     val latestOnCard by rememberUpdatedState(onCard)
     DisposableEffect(placed) {
         latestOnCard(placed)
@@ -201,8 +245,8 @@ private fun BoxScope.InsetOnMap(
     }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         placed?.let {
-            InsetFrame(frame, it.pointer, it.area)
-            InsetCard(state, style, inset, fixed, view, it.card.topLeft)
+            InsetFrame(frame.takeIf { _ -> it.outlined }, it.pointer, it.area)
+            InsetCard(state, style, inset, fixed, view, it.card.topLeft, onUnnamed)
         }
     }
 }
@@ -212,23 +256,30 @@ private fun BoxScope.InsetOnMap(
  * main map names no route stop.
  */
 @Composable
-private fun InsetFrame(frame: List<Offset>, pointer: Segment, hidden: Rect) {
+private fun InsetFrame(frame: List<Offset>?, pointer: Segment, hidden: Rect) {
     val ink = Quervia.colors.text
     Canvas(
         Modifier.fillMaxSize().semantics {
             insetPointer = pointer
             insetHidden = hidden
+            insetFrame = frame
         }
     ) {
-        val outline = Path().apply {
-            moveTo(frame[0].x, frame[0].y)
-            frame.drop(1).forEach { lineTo(it.x, it.y) }
-            close()
+        if (frame != null) {
+            val outline = Path().apply {
+                moveTo(frame[0].x, frame[0].y)
+                frame.drop(1).forEach { lineTo(it.x, it.y) }
+                close()
+            }
+            drawPath(outline, ink, style = Stroke(1.5.dp.toPx()))
         }
-        drawPath(outline, ink, style = Stroke(1.5.dp.toPx()))
         drawLine(ink, pointer.from, pointer.to, strokeWidth = 1.dp.toPx())
     }
 }
+
+/** The frame drawn around the inset's area on the main map, in the overlay's pixels; null where it is too small to draw. */
+internal val InsetFrameDrawn = SemanticsPropertyKey<List<Offset>?>("InsetFrameDrawn")
+private var SemanticsPropertyReceiver.insetFrame by InsetFrameDrawn
 
 /** The hairline drawn from the inset's card, in the overlay's pixels, for tests that check what it crosses. */
 internal val InsetPointer = SemanticsPropertyKey<Segment>("InsetPointer")
@@ -245,29 +296,29 @@ private var SemanticsPropertyReceiver.insetHidden by InsetHidden
 internal val InsetNames = SemanticsPropertyKey<List<Rect>?>("InsetNames")
 private var SemanticsPropertyReceiver.insetNames by InsetNames
 
-/**
- * Where the inset stands over the map: its [card], the [pointer] from it to the area it shows, and the part of the main map
- * where no route stop is named, since the card names them: that [area] and [HIDDEN_AROUND] around it.
- */
-internal data class InsetMarks(val card: Rect, val pointer: Segment, val area: Rect)
-
-/** The box around the [frame]'s corners, grown by [around] on each side. */
-private fun hiddenAround(frame: List<Offset>, around: Float) =
-    Rect(frame.minOf { it.x }, frame.minOf { it.y }, frame.maxOf { it.x }, frame.maxOf { it.y }).inflate(around)
-
-/** The hairline from the [card]'s corner nearest the [frame]'s middle to the frame's corner nearest that. */
-internal fun pointerLine(frame: List<Offset>, card: Rect): Segment {
-    val middle = Offset(frame.map { it.x }.average().toFloat(), frame.map { it.y }.average().toFloat())
-    val from = listOf(card.topLeft, card.topRight, card.bottomLeft, card.bottomRight).minBy { (it - middle).getDistanceSquared() }
-    return Segment(from, frame.minBy { (it - from).getDistanceSquared() })
-}
-
 /** The card: the same map, fixed on the inset's area, with „In Köln“ in its corner. */
 @Composable
-private fun InsetCard(state: PlannerState, style: String, inset: TripInset, fixed: FixedView, view: Size, at: Offset) {
+private fun InsetCard(
+    state: PlannerState,
+    style: String,
+    inset: TripInset,
+    fixed: FixedView,
+    view: Size,
+    at: Offset,
+    onUnnamed: () -> Unit
+) {
     val colors = Quervia.colors
     val shape = RoundedCornerShape(14.dp)
     val names = remember { ShownNames() }
+    // The card names at least where its first ride is boarded; told once the names have rested where it does not.
+    val boarding = remember(state.mapRoute, inset) { firstBoarding(state.mapRoute, inset) }
+    val latestOnUnnamed by rememberUpdatedState(onUnnamed)
+    val named = names.named
+    LaunchedEffect(named, boarding) {
+        if (named == null || boarding == null) return@LaunchedEffect
+        delay(NAMES_REST_MS)
+        if (named.none { metersBetween(it, boarding) < 1.0 }) latestOnUnnamed()
+    }
     Box(
         Modifier.offset { IntOffset(at.x.roundToInt(), at.y.roundToInt()) }.size(view.width.dp, view.height.dp)
             .border(2.dp, colors.surface, shape).clip(shape).testTag("tripInset")
@@ -298,6 +349,9 @@ private fun InsetCard(state: PlannerState, style: String, inset: TripInset, fixe
         )
     }
 }
+
+/** How long the card's names rest before it counts which of them are set: its map moves to its area first. */
+private const val NAMES_REST_MS = 600L
 
 /**
  * The card's size, its [margin] from the free map's edges and the [room] it keeps from a mark; the [gap] between it and the

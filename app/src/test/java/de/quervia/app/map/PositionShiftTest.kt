@@ -49,4 +49,18 @@ class PositionShiftTest {
         assertEquals(Offset(18f, 0f), positionOffset(Offset(10f, 300f), Offset(500f, 300f), free, keepIn, room))
         assertEquals(Offset(0f, -18f), positionOffset(Offset(500f, 590f), Offset(500f, 300f), free, keepIn, room))
     }
+
+    @Test fun anAccuracyCircleUpTo48DpCountsAsTheDisc() {
+        assertEquals(20f, DiscRoom.of(1f).disc)
+        assertEquals(30f, DiscRoom.of(1f, circle = 30f).disc)
+        assertEquals(48f, DiscRoom.of(1f, circle = 120f).disc)
+        assertEquals(20f, DiscRoom.of(1f, circle = 5f).disc)
+        // The circle of 30 at 25 from the free map's edge is cut: the map shifts it whole with 8 to spare.
+        assertEquals(13f, positionShift(25f, 0f..1000f, 500f, 20f..980f, DiscRoom.of(1f, circle = 30f))!!, .001f)
+    }
+
+    @Test fun at300MetresAcrossTheShorterSideTheZoomShowsThem() {
+        val zoom = zoomShowing(300.0, 1000f, 50.0, 2f)
+        assertEquals(1000.0, 300.0 * pixelsPerMeter(zoom, 50.0, 2f), .01)
+    }
 }

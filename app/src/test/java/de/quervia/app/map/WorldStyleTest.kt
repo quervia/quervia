@@ -29,9 +29,11 @@ class WorldStyleTest {
         // In the app the H come from the grouped stops, one per stop; the website keeps the tiles' stops.
         assertTrue(
             APP_LAYERS.contains(
-                """"id":"stops-dot","type":"circle","source":"$STOPS_SOURCE","minzoom":14,"filter":["!=",["get","near"],true]"""
+                """"id":"stops-dot","type":"symbol","source":"$STOPS_SOURCE","minzoom":14,"filter":["!=",["get","near"],true]"""
             )
         )
+        // The app's dots give way to the names, which circles would not: they take part in placing the labels without moving any.
+        assertTrue(""""layout":{"icon-image":"$STOP_DOT","icon-allow-overlap":false,"icon-ignore-placement":true}""" in APP_LAYERS)
         assertTrue(
             APP_LAYERS.contains(
                 """"id":"stops","type":"symbol","source":"$STOPS_SOURCE","minzoom":16,"filter":["!=",["get","near"],true]"""

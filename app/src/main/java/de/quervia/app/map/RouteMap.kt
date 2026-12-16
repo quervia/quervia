@@ -215,14 +215,17 @@ internal fun RouteMap(
         val zoom = loaded?.cameraPosition?.zoom ?: 0.0
         val now = latestState
         val stops = now.mapStops
-        // On the list's map a stop right at the start is not drawn as a mark of its own: the start marks it.
+        // On the list's map a stop right at the start is not drawn as a mark of its own: the start marks it. On a map of the whole
+        // trip, the list's or the chosen trip's, neither is a stop close to the position's disc, which marks "here".
         val start = now.drawnStart?.point?.takeIf { listMap() }
-        val atStart = if (start == null || loaded == null) {
+        val own = now.ownDot(aboard = false)?.takeIf { now.navigation == null && fixedView == null }
+        val marks = listOfNotNull(start?.let { it to AT_START_DP }, own?.let { it to AT_POSITION_DP + POSITION_DISC_DP })
+        val atStart = if (marks.isEmpty() || loaded == null) {
             emptyList()
         } else {
-            val from = screenOf(loaded, start)
+            val near = marks.map { (point, reach) -> screenOf(loaded, point) to reach * density }
             stops.flatMap { listOfNotNull(it.point, it.transfer?.point) }
-                .filter { (screenOf(loaded, it) - from).getDistance() < AT_START_DP * density }
+                .filter { stop -> screenOf(loaded, stop).let { at -> near.any { (from, reach) -> (at - from).getDistance() < reach } } }
         }
         val drawn = stops.map { drawnAsCapsule(it, zoom) to capsuleAsRing(it, zoom) } to atStart
         if (drawn == capsules[0]) return
@@ -258,7 +261,7 @@ internal fun RouteMap(
                     latestNameCover.room(view.width, view.height)?.free,
                     pillSizes,
                     PILL_EDGE_DP * density,
-                    KeepOff(marks, routeNames.boxes, listOfNotNull(halo), controls())
+                    KeepOff(marks, routeNames.boxes, listOfNotNull(halo), controls(), (PILL_WALK_DP + WALK_DOT_DP / 2) * density)
                 ),
                 loaded.seenArea()
             )
@@ -428,6 +431,7 @@ internal fun RouteMap(
             )
         }
         symbols.withImage(STOP_IMAGE, stopSymbol(resources.displayMetrics.densityDpi, dark = colors.dark))
+        symbols.withImage(STOP_DOT, stopDot(resources.displayMetrics.densityDpi))
         symbols.withImage(
             RIDER_ARROW,
             riderArrow(resources.displayMetrics.densityDpi, colors.accent.toArgb(), colors.surface.toArgb())
@@ -593,9 +597,9 @@ internal fun RouteMap(
         val key = "${placePoint.latitude},${placePoint.longitude}"
         if (shownPlace == key) return@LaunchedEffect
         shownPlace = key
-        val own = latestState.position?.takeIf { !it.approximate }?.point
+        val own = latestState.position?.takeIf { !it.approximate }
         val size = Size(view.width.toFloat(), view.height.toFloat())
-        showPlace(loaded, size, density, ShownPlace(placePoint, placeView?.tapped == true, own), free)
+        showPlace(loaded, size, density, ShownPlace(placePoint, placeView?.tapped == true, own?.point, own?.accuracyMeters), free)
     }
     val recenter = state.recenter
     LaunchedEffect(map, recenter?.id) {
@@ -679,7 +683,7 @@ internal fun RouteMap(
             nextStopFrame(route, rider, heading, density) {
                 FramedName(it.at, routeNames.sizeOf(it, textPx), LABEL_OFFSET * textPx)
             }
-        if (frame != null && followFrame(loaded, frame, Size(view.width.toFloat(), view.height.toFloat()), cover, density)) {
+        if (frame != null && loaded.followFrame(frame, Size(view.width.toFloat(), view.height.toFloat()), cover, density, offered)) {
             return@LaunchedEffect
         }
         val target = rider ?: state.navigation?.route?.points?.firstOrNull() ?: return@LaunchedEffect
@@ -721,8 +725,8 @@ internal fun RouteMap(
             refit(style, loaded)
         }
     }
-    // The position moves: the names and pills keep clear of its halo, though a name changes its side at most once a second. While
-    // the camera follows the rider, each fix moves it and its rest fits them already.
+    // The position moves: the names and pills keep clear of its halo, though a name changes its side at most once a second, and
+    // a stop beside its disc loses its mark. While the camera follows the rider, each fix moves it and its rest fits them already.
     val lastDotFit = remember { longArrayOf(0L) }
     LaunchedEffect(readyStyle, map, ownDot, following) {
         val style = readyStyle ?: return@LaunchedEffect
@@ -731,6 +735,7 @@ internal fun RouteMap(
         val wait = lastDotFit[0] + DOT_REFIT_MS - SystemClock.uptimeMillis()
         if (wait > 0) delay(wait)
         lastDotFit[0] = SystemClock.uptimeMillis()
+        stopsAtZoom(style, loaded, latestColors)
         refit(style, loaded)
     }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
@@ -770,12 +775,12 @@ internal fun RouteMap(
         // is in sight already and stays where it is.
         val destination = state.destination
         if (state.start == null && destination != null && legs.isEmpty()) {
-            val own = latestState.position?.takeIf { !it.approximate }?.point
+            val own = latestState.position?.takeIf { !it.approximate }
             showPlace(
                 loaded,
                 Size(view.width.toFloat(), view.height.toFloat()),
                 density,
-                ShownPlace(destination.point, tapped = destination.label == null, own),
+                ShownPlace(destination.point, tapped = destination.label == null, own?.point, own?.accuracyMeters),
                 latestCover ?: MapCover(230 * density, 310 * density)
             )
         } else {
@@ -870,24 +875,37 @@ private const val OFFER_TRACK_METERS = 150.0
 private const val OFFER_TRACK_SHARE = .3
 
 /**
- * Moves the camera, flat and turned the way the rider goes, to hold [frame] inside the free map under [cover] of a map of [size];
- * no closer than street level. False where there is nothing to frame.
+ * Moves the map's camera, flat and turned the way the rider goes, to hold [frame] inside the free map under [cover] of a map of [size];
+ * no closer than street level, and while an offer is open ([offered]) no closer than [OFFER_LEAST_METERS] across the free map's
+ * shorter side, so where the offered ride goes shows. False where there is nothing to frame.
  */
-private fun followFrame(map: MapLibreMap, frame: NameFrame, size: Size, cover: MapCover?, density: Float): Boolean {
+private fun MapLibreMap.followFrame(frame: NameFrame, size: Size, cover: MapCover?, density: Float, offered: Boolean): Boolean {
     val left = cover?.left ?: 0f
     val top = cover?.top ?: 0f
     val right = cover?.right ?: 0f
     val bottom = cover?.bottom ?: 0f
     val free = Size(size.width - left - right, size.height - top - bottom)
-    val fit = frameName(frame.onFree(free, density), free, density, FRAME_MAX_ZOOM) ?: return false
+    val latitude = frame.points.firstOrNull()?.latitude ?: 0.0
+    val most = if (offered) zoomShowing(OFFER_LEAST_METERS, free.minDimension, latitude, density) else FRAME_MAX_ZOOM
+    val fit = frameName(frame.onFree(free, density), free, density, minOf(most, FRAME_MAX_ZOOM)) ?: return false
     val camera = CameraPosition.Builder().target(fit.target.latLng()).zoom(fit.zoom).tilt(0.0).bearing(frame.bearing)
         .padding(left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble()).build()
-    map.animateCamera(CameraUpdateFactory.newCameraPosition(camera), RIDE_MOVE_MS)
+    animateCamera(CameraUpdateFactory.newCameraPosition(camera), RIDE_MOVE_MS)
     return true
 }
 
+/** The zoom at which [meters] at [latitude] take [pixels] on the screen. */
+internal fun zoomShowing(meters: Double, pixels: Float, latitude: Double, density: Float): Double =
+    log2(pixels / (meters * pixelsPerMeter(0.0, latitude, density)))
+
+/** While an offer is open, the frame shows at least this much across the free map's shorter side, in metres. */
+internal const val OFFER_LEAST_METERS = 300.0
+
 /** A pill only where this much of its leg besides it is on the map, and this far past the stop where its ride is boarded, in dp. */
 private const val PILL_LEAST_DP = 24f
+
+/** The room a pill keeps from the dots of a walk, in dp. */
+private const val PILL_WALK_DP = 8f
 
 /** The room a pill keeps to every edge of the free map, in dp; the status bar's strip counts as covered. */
 private const val PILL_EDGE_DP = 8f
@@ -905,6 +923,12 @@ private const val LIST_NAME_APART_DP = 24f
 
 /** A stop closer than this to the start, in dp, has no dot of its own on the list's map. */
 private const val AT_START_DP = 8f
+
+/** A stop whose dot lies closer than this to the position's disc, in dp, has no mark of its own on a map of the whole trip. */
+private const val AT_POSITION_DP = 12f
+
+/** The radius of the position's disc, its rim included, as the `rider` layer draws it: 9 dp and a 3 dp rim. */
+private const val POSITION_DISC_DP = 12f
 
 /** A name moves aside for the moving position at most this often. */
 private const val DOT_REFIT_MS = 1_000L
@@ -1140,14 +1164,22 @@ private const val PLACE_SYMBOL_DP = 20f
 /** About a finger's width around a tap. */
 private const val TAP_REACH_DP = 16f
 
-/** A place to show on the map: its [point], whether it was [tapped] as a symbol, and the [own] position to keep whole or off. */
-private class ShownPlace(val point: MapPoint, val tapped: Boolean, val own: MapPoint?)
+/**
+ * A place to show on the map: its [point], whether it was [tapped] as a symbol, and the [own] position to keep whole or off, with
+ * the radius of its accuracy circle, [accuracy] metres.
+ */
+private class ShownPlace(val point: MapPoint, val tapped: Boolean, val own: MapPoint?, val accuracy: Float? = null) {
+    /** The radius of the accuracy circle at [zoom], in pixels; none without a known accuracy. */
+    fun circle(zoom: Double, density: Float): Float = own?.let { own ->
+        accuracy?.takeIf { it.isFinite() && it > 0f }?.let { (it * pixelsPerMeter(zoom, own.latitude, density)).toFloat() }
+    } ?: 0f
+}
 
 /**
  * Where a place opened on the map may stand, in pixels from the map's edges: clear of the place card above ([top]), of the
  * controls below ([bottom]) and of the sides, with the pin above the place and room for its symbol.
  */
-private class PlaceRoom(view: Size, density: Float, cover: MapCover) {
+private class PlaceRoom(view: Size, private val density: Float, cover: MapCover) {
     val side = FRAME_SIDE_DP * density
     val symbol = PLACE_SYMBOL_DP * density
     val bottom = minOf(cover.bottom + symbol, view.height * FRAME_BOTTOM_MAX_SHARE)
@@ -1161,14 +1193,15 @@ private class PlaceRoom(view: Size, density: Float, cover: MapCover) {
 
     /** The free map the own position's disc is kept whole on or off. */
     private val free = Rect(cover.left, cover.top, view.width - cover.right, view.height - cover.bottom)
-    private val disc = DiscRoom.of(density)
 
     /**
      * How far the map shifts so the [own] position, now at [ownNow] with the place at [placeNow], is whole or off once the place
-     * stands at [placeAt] and the map is [scale] times as large. The place stays in [area], where its pin stands whole.
+     * stands at [placeAt] and the map is [scale] times as large, its disc with an accuracy [circle] of that many pixels then. The
+     * place stays in [area], where its pin stands whole.
      */
-    fun shift(ownNow: PointF?, placeNow: Offset, placeAt: Offset, scale: Float): Offset =
-        ownNow?.let { positionOffset(placeAt + (Offset(it.x, it.y) - placeNow) * scale, placeAt, free, area, disc) } ?: Offset.Zero
+    fun shift(ownNow: PointF?, placeNow: Offset, placeAt: Offset, scale: Float, circle: Float = 0f): Offset = ownNow?.let {
+        positionOffset(placeAt + (Offset(it.x, it.y) - placeNow) * scale, placeAt, free, area, DiscRoom.of(density, circle))
+    } ?: Offset.Zero
 }
 
 /**
@@ -1188,7 +1221,13 @@ private fun showPlace(map: MapLibreMap, view: Size, density: Float, place: Shown
     // Where the place and the position will lie: the place where it is, or in the middle of the frame.
     val scale = 2.0.pow(zoom - now.zoom).toFloat()
     val placeAt = if (stays) screen else room.area.center
-    val shift = room.shift(place.own?.let { map.projection.toScreenLocation(it.latLng()) }, screen, placeAt, scale)
+    val shift = room.shift(
+        place.own?.let { map.projection.toScreenLocation(it.latLng()) },
+        screen,
+        placeAt,
+        scale,
+        place.circle(zoom, density)
+    )
     if (stays && shift == Offset.Zero) return
     // The camera's target is shown where it is now, less the shift, at the zoom it is now.
     val from = if (stays) map.projection.toScreenLocation(now.target ?: place.point.latLng()) else PointF(screen.x, screen.y)

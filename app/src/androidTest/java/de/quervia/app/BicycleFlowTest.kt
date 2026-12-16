@@ -530,3 +530,125 @@ internal fun ComposeTestRule.assertEndpointsLikeTheFields(
  * activity, and the next app start then gives the first field the focus, as it would for a keyboard user.
  */
 internal fun touchModeAgain() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+
+// Shared by the map flows (fahrrad, oepnv, oepnv-begleiten, navigation): what the base map draws beside the route.
+
+/** A feature of the base map for [baseMapStyle]: its geometry and properties as GeoJSON. */
+internal fun baseFeature(geometry: org.json.JSONObject, vararg properties: Pair<String, Any>): org.json.JSONObject =
+    org.json.JSONObject().put("type", "Feature").put("geometry", geometry).put(
+        "properties",
+        org.json.JSONObject().also { json -> properties.forEach { (key, value) -> json.put(key, value) } }
+    )
+
+private fun coordinates(point: MapPoint) = org.json.JSONArray().put(point.longitude).put(point.latitude)
+
+/** A town of the base map, whose name the place layer sets at [point]. */
+internal fun baseTown(name: String, point: MapPoint) = baseFeature(
+    org.json.JSONObject().put("type", "Point").put("coordinates", coordinates(point)),
+    "class" to "town",
+    "rank" to 1,
+    "name" to name,
+    "name:latin" to name
+)
+
+/** A street of the base map along [points], whose name the road layer sets along it. */
+internal fun baseStreet(name: String, vararg points: MapPoint) = baseFeature(
+    org.json.JSONObject().put("type", "LineString").put(
+        "coordinates",
+        org.json.JSONArray().also { all ->
+            points.forEach {
+                all.put(coordinates(it))
+            }
+        }
+    ),
+    "class" to "minor",
+    "name" to name,
+    "name:latin" to name
+)
+
+/** A bus stop of the base map at [point], drawn as a dot or H with its name. */
+internal fun baseStop(name: String, point: MapPoint) = baseFeature(
+    org.json.JSONObject().put("type", "Point").put("coordinates", coordinates(point)),
+    "class" to "bus",
+    "subclass" to "bus_stop",
+    "rank" to 1,
+    "name" to name,
+    "name:latin" to name
+)
+
+/** The app's own world style, with its tiles replaced by these [features], so the test draws the real layers of the base map. */
+internal fun baseMapStyle(vararg features: org.json.JSONObject): String {
+    val style = org.json.JSONObject(de.quervia.app.map.worldStyle("http://127.0.0.1:9"))
+    style.getJSONObject("sources").put(
+        "world",
+        org.json.JSONObject().put("type", "geojson")
+            .put("data", org.json.JSONObject().put("type", "FeatureCollection").put("features", org.json.JSONArray(features.toList())))
+    )
+    // A GeoJSON source has a single layer; every layer of the style reads it.
+    val layers = style.getJSONArray("layers")
+    for (i in 0 until layers.length()) layers.getJSONObject(i).remove("source-layer")
+    return style.toString()
+}
+
+/** The symbol layers of the base map in the app: its names and symbols, the stops' dots included. */
+internal val BASE_SYMBOL_LAYERS: Array<String> = org.json.JSONObject(
+    de.quervia.app.map.worldStyle("http://127.0.0.1:9")
+).getJSONArray("layers")
+    .let { layers -> (0 until layers.length()).map { layers.getJSONObject(it) } }
+    .filter { it.getString("type") == "symbol" }.map { it.getString("id") }.toTypedArray()
+
+/** The names of what the base map draws inside [box], in map pixels. Call on the main thread. */
+internal fun baseNamesIn(map: MapLibreMap, box: androidx.compose.ui.geometry.Rect): List<String> =
+    map.queryRenderedFeatures(RectF(box.left, box.top, box.right, box.bottom), *BASE_SYMBOL_LAYERS)
+        .map { feature -> runCatching { feature.getStringProperty("name") }.getOrNull() ?: feature.toJson() }
+
+/**
+ * The names of what the base map draws on the route as it is drawn: within its halo and [clear] dp beside it, on the part of the
+ * map in view, sampled every 2 px along and across it. Call on the main thread.
+ */
+internal fun baseNamesOnRoute(map: MapLibreMap, density: Float, clear: Float = de.quervia.app.map.ROUTE_ROOM_CLEAR_DP): Set<String> {
+    val found = linkedSetOf<String>()
+    val step = 2f
+    map.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(de.quervia.app.map.ROUTE_SOURCE)!!.querySourceFeatures(null)
+        .forEach { feature ->
+            val look = de.quervia.app.planner.RouteLook.valueOf(feature.getStringProperty(de.quervia.app.map.LOOK))
+            // Just inside the buffer, so a name that only touches its edge does not count.
+            val reach = (de.quervia.app.map.haloWidth(look) / 2 + clear) * density - 1f
+            val line = (feature.geometry() as? org.maplibre.geojson.LineString)?.coordinates().orEmpty()
+                .map { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())).let { p -> Offset(p.x, p.y) } }
+            line.zipWithNext { a, b ->
+                val length = (b - a).getDistance()
+                if (length == 0f) return@zipWithNext
+                val along = (b - a) / length
+                val across = Offset(-along.y, along.x)
+                var t = 0f
+                while (t <= length) {
+                    val at = a + along * t
+                    var s = -reach
+                    while (s <= reach) {
+                        val p = at + across * s
+                        if (p.x in 0f..map.width && p.y in 0f..map.height) {
+                            map.queryRenderedFeatures(RectF(p.x - .5f, p.y - .5f, p.x + .5f, p.y + .5f), *BASE_SYMBOL_LAYERS).forEach {
+                                found += runCatching { it.getStringProperty("name") }.getOrNull() ?: it.toJson()
+                            }
+                        }
+                        s += step
+                    }
+                    t += step
+                }
+            }
+        }
+    return found
+}
+
+/** Waits until no name of the base map lies on the drawn route and fails with those still there. */
+internal fun ComposeTestRule.assertNoBaseNamesOnTheRoute(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, where: String) {
+    val found = AtomicReference<Set<String>>(emptySet())
+    val clear = runCatching {
+        waitUntil(10_000) {
+            scenario.onActivity { activity -> found.set(baseNamesOnRoute(map, activity.resources.displayMetrics.density)) }
+            found.get().isEmpty()
+        }
+    }
+    assertTrue("Namen der Grundkarte auf der Route ($where): ${found.get()}", clear.isSuccess)
+}

@@ -89,6 +89,16 @@ internal class PlacedName(val at: Offset, val size: Size, val offset: Float) {
 
 /** A straight line on the screen, such as the hairline from the inset's card to the area it shows. */
 internal data class Segment(val from: Offset, val to: Offset) {
+    /** The least distance between this piece of line and [box]; none where it runs through it. */
+    fun distanceTo(box: Rect): Float = if (crosses(box)) {
+        0f
+    } else {
+        minOf(
+            minOf(box.distanceTo(from), box.distanceTo(to)),
+            listOf(box.topLeft, box.topRight, box.bottomLeft, box.bottomRight).minOf { distanceTo(it) }
+        )
+    }
+
     /** Whether the line runs through [box] or touches it: clipped to the box, some of it is left. */
     fun crosses(box: Rect): Boolean {
         var enter = 0f
@@ -255,7 +265,7 @@ internal class RouteCourse(
 )
 
 /** Whether a stretch of the route is walked. */
-internal val RouteLook.walked get() = this == RouteLook.WALK || this == RouteLook.WALKED
+internal val RouteLook.walked get() = this == RouteLook.WALK || this == RouteLook.WALKED || this == RouteLook.OFFERED_WALK
 
 /**
  * The map's room for the route's stop names: the free map under [cover], and a card over it such as the trip's inset to
@@ -292,6 +302,9 @@ internal val LocalNameCover = compositionLocalOf<NameCover?> { null }
  */
 internal class ShownNames {
     var boxes by mutableStateOf<List<Rect>?>(null)
+
+    /** The stops whose names the map has set; none until it has set them in a room. */
+    var named by mutableStateOf<List<MapPoint>?>(null)
 }
 
 /** The room a map's caller keeps for its notes over the map; the map tells it where its names stand. */
@@ -353,6 +366,7 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
         }
         boxes = room?.let { shownBoxes(route, placed, sides) }.orEmpty()
         shown?.boxes = room?.let { boxes }
+        shown?.named = room?.let { route.labels.filterIndexed { i, _ -> sides.getOrNull(i)?.isNotEmpty() == true }.map { it.at } }
         if (sides == fitted) return
         fitted = sides
         setLabels(style, route, sides)

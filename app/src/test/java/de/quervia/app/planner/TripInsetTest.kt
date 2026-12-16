@@ -217,4 +217,32 @@ internal class TripInsetTest {
         val across = with(density) { routeInsetPlace(Size(1080f, 800f), cover, route, Size(300f, 150f)) }
         assertTrue(across == null || across.scale > strip.scale)
     }
+
+    @Test fun `a card that left out where its first ride is boarded takes the next larger size, and keeps it with none larger`() {
+        val density = androidx.compose.ui.unit.Density(2.625f)
+        val map = Size(1080f, 1900f)
+        val cover = MapCover(top = 0f, bottom = 0f)
+        val route = listOf(MapPoint(50.94, 6.94), MapPoint(50.73, 6.96))
+        val growth = InsetGrowth(upright = true)
+        val sizes = generateSequence { growth.place(density, map, cover, route, Size.Zero)!!.also(growth::unnamed).scale }.take(5).toList()
+        // Upright the card starts at the share it keeps, then takes the sizes above it one by one and stays at the largest.
+        assertTrue(sizes.first() < .7f)
+        assertEquals(listOf(.7f, .85f, 1f, 1f), sizes.drop(1))
+    }
+
+    @Test fun `the first boarding the inset shows is where its first ride starts`() {
+        val inset = outOfKoeln.inset()!!
+        assertEquals(neumarkt, firstBoarding(outOfKoeln.mapRoute(null, null), inset))
+    }
+
+    @Test fun `without the frame the hairline ends at the edge of the position's halo`() {
+        val frame = listOf(Offset(500f, 100f), Offset(510f, 100f), Offset(510f, 110f), Offset(500f, 110f))
+        val card = Rect(0f, 400f, 300f, 600f)
+        val halo = Offset(505f, 105f)
+        val pointer = pointerTo(frame, halo, 52f, card)
+        assertEquals(card.topRight, pointer.from)
+        assertEquals(52f, (pointer.to - halo).getDistance(), .01f)
+        // Without a position it runs to the frame's middle.
+        assertEquals(Offset(505f, 105f), pointerTo(frame, null, 52f, card).to)
+    }
 }

@@ -36,9 +36,11 @@ import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.LocationAccess
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.LocationSource
+import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
+import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.guidance.Announcement
 import de.quervia.app.guidance.Guidance
 import de.quervia.app.guidance.Haptic
@@ -95,6 +97,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -216,6 +219,9 @@ class TransitGuidanceFlowTest {
 
     @Volatile private var replacement: TransitConnection? = null
 
+    /** The map's style; the plain one unless a test draws the base map. */
+    @Volatile private var style = PLAIN_MAP_STYLE
+
     /** The connection the planning finds and the guidance follows. */
     @Volatile private var planned: () -> TransitConnection = { connection() }
 
@@ -233,7 +239,7 @@ class TransitGuidanceFlowTest {
             }
         }
         application.testService = object : PlanningService {
-            override val mapStyle = PLAIN_MAP_STYLE
+            override val mapStyle get() = style
             override suspend fun search(query: String) = listOf(if (query.startsWith("Bonn")) bonn else zoo)
             override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
                 BicycleRoute(listOf(start, destination), 6_000.0, 1_200.0)
@@ -266,6 +272,7 @@ class TransitGuidanceFlowTest {
     }
 
     @After fun reset() {
+        style = PLAIN_MAP_STYLE
         application.navigation.stop()
         application.testService = null
         application.testLocation = null
@@ -606,6 +613,254 @@ class TransitGuidanceFlowTest {
      * it, and with an offer after the transfer is lost, the stop acted at next has its name whole on the free map, off the walks,
      * and the chip of the offer at the map's edge covers no name.
      */
+    /**
+     * The base map gives way to the route at font scale 1.3: no street or town name lies on the walk to the stop or on the tram's
+     * track, the tram's pill keeps 8 dp from the walk's dots, and no stop of the base map shows through the name of the stop to
+     * get off at.
+     */
+    @Test fun theBaseMapGivesWayToTheRouteItsNamesAndItsPills() = atFontScales("1.3") { scale ->
+        fun east(of: MapPoint, meters: Double) = MapPoint(of.latitude, of.longitude + meters / metersPerDegreeLongitude(of.latitude))
+        fun north(of: MapPoint, meters: Double) = MapPoint(of.latitude + meters / METERS_PER_DEGREE_LATITUDE, of.longitude)
+        style = baseMapStyle(
+            // The street the walk runs along, on beyond both its ends, and towns on the tram's track and beside the walk.
+            baseStreet("Alfterstraße", north(home, 300.0), north(stopPoint, -300.0)),
+            baseTown("Raderberg", gottesweg),
+            baseTown("Neustadt", friesenplatz),
+            baseTown("Zollstock", east(home, 80.0)),
+            // Stops of the base map all around the stop to get off at, so one lies where its name stands.
+            baseStop("Halt Nord", north(end, 25.0)),
+            baseStop("Halt Süd", north(end, -25.0)),
+            baseStop("Halt Ost", east(end, 40.0)),
+            baseStop("Halt West", east(end, -40.0))
+        )
+        now = at(7, 58)
+        guided { scenario ->
+            fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+            waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+            val map = compose.loadedMap(scenario)
+            compose.waitForStillCamera(scenario, map)
+            assertBaseMapDrawn(scenario, map, "auf dem Weg bei $scale")
+            compose.assertNoBaseNamesOnTheRoute(scenario, map, "auf dem Weg zur Haltestelle bei $scale")
+            assertPillsClearOfTheWalks(scenario, map, "auf dem Weg zur Haltestelle bei $scale")
+            fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+            compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
+            waitForText("maneuverDistance", "Halte")
+            now = at(8, 21)
+            fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
+            waitForText("maneuverDistance", "Gleich aussteigen")
+            compose.waitForStillCamera(scenario, map)
+            compose.assertNoBaseNamesOnTheRoute(scenario, map, "Gleich aussteigen bei $scale")
+            val under = AtomicReference<String>("Name des Ausstiegs nicht gesetzt")
+            val clear = runCatching {
+                compose.waitUntil(10_000) {
+                    scenario.onActivity { activity ->
+                        val exit = routeNamesOn(map, activity).firstOrNull { it.next }
+                        under.set(
+                            if (exit == null) {
+                                "Name des Ausstiegs nicht gesetzt"
+                            } else {
+                                baseNamesIn(map, exit.box).takeIf { it.isNotEmpty() }?.let { "$it unter ${exit.box}" }
+                            }
+                        )
+                    }
+                    under.get() == null
+                }
+            }
+            assertTrue("Grundkarte unter dem Namen des Ausstiegs bei $scale: ${under.get()}", clear.isSuccess)
+        }
+    }
+
+    /**
+     * Above the list and for the chosen trip, both maps of the whole trip from the own position: no stop's mark stands within
+     * 12 dp of the position's disc, no frame of the inset under 24 dp is drawn, and upright the inset names Zollstockgürtel,
+     * where the tram is boarded.
+     */
+    @Test fun theTripsOverviewKeepsOneMarkAtTheStartAndTheInsetNamesWhereToBoard() {
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            compose.searchAndPick("destinationField", "Köln Zoo")
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
+            val map = compose.loadedMap(scenario)
+            assertOneMarkAtThePosition(scenario, map, "über der Liste")
+            compose.onNodeWithTag("connection").performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty() }
+            assertOneMarkAtThePosition(scenario, map, "gewählte Fahrt")
+            val frame = compose.onAllNodes(SemanticsMatcher.keyIsDefined(de.quervia.app.planner.InsetFrameDrawn)).fetchSemanticsNodes()
+                .single().config[de.quervia.app.planner.InsetFrameDrawn]
+            val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            frame?.let { corners ->
+                val longer = maxOf(corners.maxOf { it.x } - corners.minOf { it.x }, corners.maxOf { it.y } - corners.minOf { it.y })
+                assertTrue("Rahmen des Ausschnitts ${longer / density} dp gezeichnet", longer >= 24 * density)
+            }
+            val named = AtomicReference<List<String>>(emptyList())
+            val boarding = runCatching {
+                compose.waitUntil(10_000) {
+                    scenario.onActivity { activity ->
+                        val view = insetMapIn(activity.window.decorView) ?: return@onActivity
+                        view.getMapAsync { inset ->
+                            named.set(
+                                inset.queryRenderedFeatures(
+                                    RectF(0f, 0f, view.width.toFloat(), view.height.toFloat()),
+                                    ROUTE_LABELS,
+                                    de.quervia.app.map.END_STOP_LABELS,
+                                    de.quervia.app.map.NEXT_STOP_LABEL
+                                ).map { stopLabelOf(it).text }
+                            )
+                        }
+                    }
+                    named.get().any { it.startsWith(board.name) }
+                }
+            }
+            assertTrue("Ausschnitt nennt den Einstieg nicht: ${named.get()}", boarding.isSuccess)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * The tram is cancelled while the rider stands 29 m beside the stop: a dotted walk joins the position and the stop, as light as
+     * the offer until it is taken, then dark; once the rider is within 10 m of the stop, nothing joins them.
+     */
+    @Test fun aReplacementBesideTheStopIsJoinedByAWalkFromThePosition() {
+        cancelled = setOf("nv:t1")
+        replacement = later()
+        val beside = MapPoint(stopPoint.latitude, stopPoint.longitude + 29.0 / metersPerDegreeLongitude(stopPoint.latitude))
+        val scenario = startGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(beside, 8f, false))
+            waitForText("maneuverDistance", "fällt aus")
+            waitForTheOffer()
+            val map = compose.loadedMap(scenario)
+            assertJoined(scenario, map, beside, RouteLook.OFFERED_WALK, "angeboten")
+            assertTakes("16").inColumn().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isEmpty() }
+            assertJoined(scenario, map, beside, RouteLook.WALK, "genommen")
+            val close = MapPoint(stopPoint.latitude, stopPoint.longitude + 5.0 / metersPerDegreeLongitude(stopPoint.latitude))
+            fixes.trySend(LocationOutcome.Fix(close, 8f, false))
+            val linked = AtomicReference<List<List<MapPoint>>>(emptyList())
+            val gone = runCatching {
+                compose.waitUntil(5_000) {
+                    scenario.onActivity { linked.set(routeWalksOf(map).filter { walk -> walk.any { metersBetween(it, close) < 1.0 } }) }
+                    linked.get().isEmpty()
+                }
+            }
+            assertTrue("Fußweg vom Standort 5 m neben der Haltestelle: ${linked.get()}", gone.isSuccess)
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /** Waits until a walk drawn as [look] runs from [from] to the stop, directly or onto a walk that ends there. */
+    private fun assertJoined(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, from: MapPoint, look: RouteLook, what: String) {
+        val drawn = AtomicReference<String>("")
+        val joined = runCatching {
+            compose.waitUntil(5_000) {
+                var ok = false
+                scenario.onActivity {
+                    val walks = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)!!.querySourceFeatures(null)
+                        .filter { it.getStringProperty(LOOK) in setOf(RouteLook.WALK.name, RouteLook.OFFERED_WALK.name) }
+                        .map { feature ->
+                            feature.getStringProperty(LOOK) to (feature.geometry() as LineString).coordinates()
+                                .map { MapPoint(it.latitude(), it.longitude()) }
+                        }
+                    drawn.set(walks.joinToString())
+                    val link = walks.firstOrNull { (_, points) -> metersBetween(points.first(), from) < 1.0 }
+                    val end = link?.second?.last()
+                    ok = link?.first == look.name &&
+                        end != null &&
+                        (
+                            metersBetween(end, stopPoint) < 1.0 ||
+                                walks.any { (_, points) ->
+                                    metersBetween(
+                                        points.last(),
+                                        stopPoint
+                                    ) < 1.0 &&
+                                        points.any { metersBetween(it, end) < 1.0 }
+                                }
+                            )
+                }
+                ok
+            }
+        }
+        assertTrue("Kein Fußweg ($look) vom Standort zur Haltestelle ($what): ${drawn.get()}", joined.isSuccess)
+    }
+
+    /** Fails where no name of the base map is drawn at all: the checks of what keeps off the route would hold for nothing. */
+    private fun assertBaseMapDrawn(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, what: String) {
+        val drawn = AtomicReference<List<String>>(emptyList())
+        runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity { drawn.set(baseNamesIn(map, androidx.compose.ui.geometry.Rect(0f, 0f, map.width, map.height))) }
+                drawn.get().isNotEmpty()
+            }
+        }
+        assertTrue("Grundkarte ohne Namen ($what)", drawn.get().isNotEmpty())
+    }
+
+    /** Every pill drawn keeps 8 dp from the dots of every walk drawn. */
+    private fun assertPillsClearOfTheWalks(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, what: String) {
+        val close = AtomicReference<List<String>>(emptyList())
+        val clear = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity { activity ->
+                    val density = activity.resources.displayMetrics.density
+                    fun screen(p: MapPoint) = map.projection.toScreenLocation(LatLng(p.latitude, p.longitude)).let { Offset(it.x, it.y) }
+                    val walks = routeWalksOf(map).flatMap { walk -> walk.map(::screen).zipWithNext(::Segment) }
+                    val least = (8f + de.quervia.app.map.WALK_DOT_DP / 2) * density - 1f
+                    close.set(
+                        pillBoxesOn(map, activity).filter { (_, box) -> walks.any { it.distanceTo(box) < least } }
+                            .map { (label, box) -> "$label bei $box" }
+                    )
+                }
+                close.get().isEmpty()
+            }
+        }
+        assertTrue("Pille am Fußweg ($what): ${close.get()}", clear.isSuccess)
+    }
+
+    /** Waits until no ring or capsule of a route stop stands within 24 dp of the position's centre: 12 dp of its disc. */
+    private fun assertOneMarkAtThePosition(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, what: String) {
+        val near = AtomicReference<List<String>>(emptyList())
+        val clear = runCatching {
+            compose.waitUntil(10_000) {
+                scenario.onActivity { activity ->
+                    val density = activity.resources.displayMetrics.density
+                    fun screen(p: Point) = map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())).let { Offset(it.x, it.y) }
+                    val own = map.projection.toScreenLocation(LatLng(home.latitude, home.longitude)).let { Offset(it.x, it.y) }
+                    val marks = listOf("ride-stops", "transfers").flatMap { id ->
+                        map.style!!.getSourceAs<GeoJsonSource>(id)!!.querySourceFeatures(null)
+                    }.flatMap { feature ->
+                        when (val shape = feature.geometry()) {
+                            is Point -> listOf(screen(shape))
+                            is LineString -> shape.coordinates().map(::screen)
+                            else -> emptyList()
+                        }
+                    }
+                    near.set(
+                        marks.filter { (it - own).getDistance() < 24 * density }.map { "Halt ${(it - own).getDistance() / density} dp" }
+                    )
+                }
+                near.get().isEmpty()
+            }
+        }
+        assertTrue("Haltestelle am Standort ($what): ${near.get()}", clear.isSuccess)
+    }
+
+    private fun insetMapIn(view: android.view.View): org.maplibre.android.maps.MapView? =
+        (view as? org.maplibre.android.maps.MapView)?.takeIf { it.tag == de.quervia.app.map.FIXED_MAP_TAG }
+            ?: (view as? android.view.ViewGroup)?.let { group ->
+                (0 until group.childCount).firstNotNullOfOrNull {
+                    insetMapIn(
+                        group.getChildAt(it)
+                    )
+                }
+            }
+
     @Test fun theNextStopKeepsItsNameWholeOnTheMapAtEveryFontSize() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
@@ -2917,7 +3172,7 @@ internal fun pillsOffTheirTrack(map: MapLibreMap, context: Context): List<String
 /** The walks of the route the map draws, walked or not, each as its points. Call on the main thread. */
 internal fun routeWalksOf(map: MapLibreMap): List<List<MapPoint>> =
     map.style!!.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)!!.querySourceFeatures(null)
-        .filter { it.getStringProperty(LOOK) in setOf(RouteLook.WALK.name, RouteLook.WALKED.name) }
+        .filter { it.getStringProperty(LOOK) in setOf(RouteLook.WALK.name, RouteLook.WALKED.name, RouteLook.OFFERED_WALK.name) }
         .map { feature -> (feature.geometry() as? LineString)?.coordinates().orEmpty().map { MapPoint(it.latitude(), it.longitude()) } }
 
 /** The lines of every route stop's name as the map sets them, top to bottom. Call on the main thread. */

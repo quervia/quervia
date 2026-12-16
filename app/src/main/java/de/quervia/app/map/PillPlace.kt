@@ -14,7 +14,8 @@ import kotlin.math.ceil
  * The pills the map shows as it stands, with [screen] placing a point on it. Every pill sits on its own leg, and only where at
  * least [PillRoom.least] of that leg besides the pill is on the free map; the band in the list and the guidance's head carry the
  * line otherwise. A running ride's pill keeps [PillRoom.least] from the stop where the ride is boarded, never lies on a walk or on
- * another ride, and keeps [PillRoom.clear] from the [KeepOff.marks] such as the position; the one boarded first or next as close
+ * another ride, keeps [KeepOff.walkClear] from every walk and [PillRoom.clear] from the [KeepOff.marks] such as the position;
+ * the one boarded first or next as close
  * past its stop as that allows, the others as near to their meant place as they can. A cancelled ride's pill stands where its thin
  * stroke shows by itself, [PillRoom.clear] from every ride of the [legs] still to be taken or offered, the nearer the better to
  * where it was meant to stand; where such a ride covers all of it, it has no pill. Every pill stands whole inside
@@ -32,9 +33,6 @@ internal fun pillsOnScreen(
     fun onScreen(pieces: List<List<MapPoint>>) = pieces.flatMap { piece -> piece.map(screen).zipWithNext(::Segment) }
     // Every leg is placed on the screen once, however many pills look at it.
     val placed by lazy { legs.map { it to onScreen(piecesOf(it.points)) } }
-    val covering by lazy {
-        placed.filter { (leg, _) -> leg.look == RouteLook.RIDE || leg.look == RouteLook.OFFERED }.flatMap { it.second }
-    }
     return pills.mapNotNull { pill ->
         val pieces = piecesOf(pill.leg).filter { it.size >= 2 }
         val track = onScreen(pieces)
@@ -42,7 +40,7 @@ internal fun pillsOnScreen(
         val size = room.size(pill)
         if (track.lengthIn(room.within) - size.width < room.least) return@mapNotNull null
         if (pill.state == LineState.CANCELLED) {
-            cancelledSpot(pill, pieces, covering, screen, room)
+            cancelledSpot(pill, pieces, placed, screen, room)
         } else {
             runningSpot(pill, pieces, placed, screen, room)
         }
@@ -66,6 +64,7 @@ private fun runningSpot(
         (points.first() in own || points.last() in own)
     // The route's other lines: the walks, and every ride that is not this pill's own, whatever its look.
     val others = legs.filter { (leg, _) -> leg.look.walked || !leg.isOwn() }.flatMap { it.second }
+    val walks = legs.walks
     // The stop where the ride is boarded, where it is in view.
     val stop = pill.leg.first().takeIf { pieces.first().first() == it }?.let(screen)
     val meant = screen(pill.at)
@@ -77,7 +76,7 @@ private fun runningSpot(
         room.whole(pill, at) &&
             (stop == null || box.distanceTo(stop) >= room.least) &&
             others.none { it.crosses(box) } &&
-            room.clearOfMarks(pill, at)
+            room.clearOfMarks(pill, at, walks)
     }?.let { pill.copy(at = it.first) }
 }
 
@@ -85,10 +84,12 @@ private fun runningSpot(
 private fun cancelledSpot(
     pill: RoutePill,
     pieces: List<List<MapPoint>>,
-    covering: List<Segment>,
+    legs: List<Pair<MapLeg, List<Segment>>>,
     screen: (MapPoint) -> Offset,
     room: PillRoom
 ): RoutePill? {
+    val covering = legs.filter { (leg, _) -> leg.look == RouteLook.RIDE || leg.look == RouteLook.OFFERED }.flatMap { it.second }
+    val walks = legs.walks
     // Spots along the leg in view about half the clearance apart, the one closest to the pill's own place first.
     val spots = pieces.flatMap { piece ->
         val length = piece.map(screen).zipWithNext { a, b -> (b - a).getDistance() }.sum()
@@ -100,10 +101,12 @@ private fun cancelledSpot(
         .firstOrNull { (_, at) ->
             room.whole(pill, at) &&
                 covering.none { it.distanceTo(at) < room.clear } &&
-                room.clearOfMarks(pill, at)
+                room.clearOfMarks(pill, at, walks)
         }
         ?.let { pill.copy(at = it.first) }
 }
+
+private val List<Pair<MapLeg, List<Segment>>>.walks get() = filter { (leg, _) -> leg.look.walked }.flatMap { it.second }
 
 /** Points along [points], whose places on the screen are [track], about [step] pixels apart, with those places, from the first on. */
 private fun spotsAlong(points: List<MapPoint>, track: List<Offset>, step: Float): List<Pair<MapPoint, Offset>> =

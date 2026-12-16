@@ -16,6 +16,8 @@ import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circlePitchAlignment
+import org.maplibre.android.style.layers.PropertyFactory.circlePitchScale
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
@@ -85,22 +87,25 @@ internal val CASING = mapOf(
     RouteLook.CAR to 12f, RouteLook.DRIVEN to 12f
 )
 
-private val LINE = mapOf(
+internal val LINE = mapOf(
     RouteLook.RIDE to 6f,
     RouteLook.RIDDEN to 6f,
     RouteLook.OFFERED to 6f,
     RouteLook.CANCELLED to 3f,
     RouteLook.SCHEMATIC to 3f,
     RouteLook.BIKE to 6f,
-    RouteLook.CAR to 8.5f,
-    RouteLook.DRIVEN to 8.5f
+    RouteLook.CAR to CAR_BAND_DP,
+    RouteLook.DRIVEN to CAR_BAND_DP
 )
 
-/** The car route's light core, which makes it the only hollow line. */
-private const val CAR_CORE_DP = 3.5f
+/** The car's band, its ink edges included, in dp; at the far end of the tilted map it is drawn wider ([widenCarBand]). */
+internal const val CAR_BAND_DP = 8.5f
 
-@Suppress("SpreadOperator") // Built once per style.
-private fun widthBy(widths: Map<RouteLook, Float>): Expression = Expression.match(
+/** The car route's light core, which makes it the only hollow line. */
+internal const val CAR_CORE_DP = 3.5f
+
+@Suppress("SpreadOperator") // Built once per style, and again only where the car's band widens.
+internal fun widthBy(widths: Map<RouteLook, Float>): Expression = Expression.match(
     Expression.get(LOOK),
     Expression.literal(0f),
     *widths.flatMap { (look, width) -> listOf(Expression.stop(look.name, width)) }.toTypedArray()
@@ -148,21 +153,24 @@ internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, unde
         LineLayer(OFFERED_WALK_ROUTE, ROUTE_SOURCE).withFilter(lookIs(RouteLook.OFFERED_WALK))
             .withProperties(linePattern(OFFERED_WALK_DOT), lineWidth(WALK_DOT_DP))
     )
-    // The next manoeuvre by bicycle or car: a white dot ringed in ink, 10 dp across, as a stop on a ride is ringed in its line.
+    // The next manoeuvre by bicycle or car: a white dot ringed in ink, as a stop on a ride is ringed in its line. It keeps its size
+    // on the screen wherever it lies: on the tilted map the far end would shrink it to half.
     style.addSource(GeoJsonSource(NEXT_TURN, FeatureCollection.fromFeatures(emptyArray<Feature>())))
     underNames(
         CircleLayer(NEXT_TURN, NEXT_TURN).withProperties(
             circleRadius(TURN_MARK_DP / 2 - TURN_RING_DP),
             circleColor(colors.surface.toArgb()),
             circleStrokeColor(colors.text.toArgb()),
-            circleStrokeWidth(TURN_RING_DP)
+            circleStrokeWidth(TURN_RING_DP),
+            circlePitchScale(Property.CIRCLE_PITCH_SCALE_VIEWPORT),
+            circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_VIEWPORT)
         )
     )
 }
 
 /** The mark on the next manoeuvre: its whole width and its ring, in dp. */
-private const val TURN_MARK_DP = 10f
-private const val TURN_RING_DP = 1.5f
+internal const val TURN_MARK_DP = 14f
+private const val TURN_RING_DP = 2f
 
 /**
  * Added last, above the names: the pills on the route, the vehicle, room for start, destination and the own position, and the

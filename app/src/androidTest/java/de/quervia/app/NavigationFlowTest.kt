@@ -17,6 +17,8 @@ import android.provider.Settings
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -26,6 +28,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -54,11 +57,13 @@ import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
+import de.quervia.app.map.CAR_BAND_LEAST_DP
 import de.quervia.app.map.HEADING
 import de.quervia.app.map.LOOK
 import de.quervia.app.map.NEXT_TURN
 import de.quervia.app.map.RIDER_ARROW
 import de.quervia.app.map.ROUTE_LINE
+import de.quervia.app.map.TURN_MARK_DP
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.ui.SEP
@@ -233,7 +238,7 @@ class NavigationFlowTest {
                     towardsRef = "A 3",
                     junction = "Kreuz Bonn/Siegburg"
                 ),
-                RouteStep(Turn.SLIGHT_LEFT, null, jog, 240.0)
+                b55Exit(jog)
             )
         )
         val cars = java.util.concurrent.atomic.AtomicInteger()
@@ -274,7 +279,7 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
-            waitForText("maneuverText", "Rechts halten auf die A 3 Richtung Köln, Frankfurt am Main, Siegburg – Kreuz Bonn/Siegburg")
+            compose.assertMotorwayLines()
             compose.onNodeWithTag("navigationRemaining").assertTextContains("Std.", substring = true)
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(
@@ -285,10 +290,7 @@ class NavigationFlowTest {
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9340, 6.9300), 5f, false))
             compose.waitUntil(5_000) { said.size == 2 }
             assertEquals(
-                Announcement(
-                    "Jetzt rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg, dann leicht links.",
-                    Haptic.RIGHT
-                ),
+                Announcement(JETZT_A3_DANN_B55, Haptic.RIGHT),
                 said[1].first
             )
             compose.onNodeWithTag("stopNavigation").performClick()
@@ -808,6 +810,7 @@ class NavigationFlowTest {
             val at = compose.onScreen(scenario, map, turn)
             assertTrue("Abbiegung $at nicht in der freien Karte $free", free.contains(at))
             scenario.onActivity { assertTrue("zoom ${map.cameraPosition.zoom}", map.cameraPosition.zoom < 17.0) }
+            compose.assertMarkAndBandAt(at)
             compose.waitUntil(5_000) {
                 looksAt(scenario, map, along(1_900.0)) == setOf(RouteLook.DRIVEN.name) &&
                     looksAt(scenario, map, along(2_150.0)) == setOf(RouteLook.CAR.name)
@@ -1261,6 +1264,88 @@ private val LONG_RIDE = BicycleRoute(
         RouteStep(Turn.LEFT, "Kölner Straße", along(3_200.0, 800.0), 1_000.0)
     )
 )
+
+/** Kreuz Köln-Ost onto the B 55, at [at]: a sign with a town and its district and a junction. */
+private fun b55Exit(at: MapPoint) = RouteStep(
+    Turn.KEEP_RIGHT,
+    null,
+    at,
+    240.0,
+    towards = "Bergisch Gladbach - Refrath",
+    towardsRef = "B 55",
+    junction = "Bergisch Gladbach-Refrath"
+)
+
+/** Spoken, the signs keep two places and the junction. */
+private const val JETZT_A3_DANN_B55 = "Jetzt rechts halten auf die A 3 Richtung Köln und Frankfurt am Main, am Kreuz Bonn/Siegburg, " +
+    "dann rechts halten auf die B 55 Richtung Bergisch Gladbach - Refrath, Ausfahrt Bergisch Gladbach-Refrath."
+
+/**
+ * On the A 3 before [b55Exit]: two short lines, the manoeuvre with the first place and the junction whole below; the row after
+ * it at most two lines, without the junction.
+ */
+private fun ComposeTestRule.assertMotorwayLines() {
+    waitUntil(5_000) {
+        onAllNodes(hasTestTag("maneuverText") and hasText("Rechts halten auf die A 3 Richtung Köln")).fetchSemanticsNodes().isNotEmpty()
+    }
+    onNodeWithTag("maneuverText").assertTextEquals("Rechts halten auf die A 3 Richtung Köln")
+    onNodeWithTag("maneuverJunction", useUnmergedTree = true).assertTextEquals("Kreuz Bonn/Siegburg")
+    assertEquals("Kopfzeilen", 2, linesOf("maneuverText") + linesOf("maneuverJunction"))
+    onAllNodesWithTag("thenText", useUnmergedTree = true)[0].assertTextEquals("rechts halten auf die B 55 Richtung Bergisch Gladbach")
+    assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
+}
+
+/** Far up the tilted map the mark on the turn at [at] keeps its 14 dp, and the car's band just below it is at least 6 dp wide. */
+private fun ComposeTestRule.assertMarkAndBandAt(at: Offset) {
+    waitForIdle()
+    val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+    val inked = inkOf()
+    val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
+    try {
+        val mark = inkAcross(shot, at, density, inked, rows = 10f)
+        assertEquals("Marke ${mark / density} dp", TURN_MARK_DP, mark / density, 1f)
+        val band = inkAcross(shot, Offset(at.x, at.y + (TURN_MARK_DP / 2 + 3f) * density), density, inked, rows = 0f)
+        assertTrue("Band an der Marke ${band / density} dp", band / density >= CAR_BAND_LEAST_DP)
+    } finally {
+        shot.recycle()
+    }
+}
+
+/** Whether a pixel is the ink of the theme the device shows. */
+private fun inkOf(): (Int) -> Boolean {
+    val night = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.uiMode and
+        Configuration.UI_MODE_NIGHT_MASK
+    val ink = de.quervia.app.ui.paletteFor(dark = night == Configuration.UI_MODE_NIGHT_YES).text.toArgb()
+    return { c ->
+        listOf(android.graphics.Color::red, android.graphics.Color::green, android.graphics.Color::blue)
+            .all { channel -> kotlin.math.abs(channel(c) - channel(ink)) <= INK_SLACK }
+    }
+}
+
+private const val INK_SLACK = 40
+
+/**
+ * The widest run of ink across the screen around [at], in pixels: from the leftmost to the rightmost inked pixel within 12 dp to
+ * either side, on each row up to [rows] dp above and below.
+ */
+private fun inkAcross(shot: android.graphics.Bitmap, at: Offset, density: Float, inked: (Int) -> Boolean, rows: Float): Float {
+    val reach = (12f * density).toInt()
+    val x = at.x.toInt()
+    return ((at.y - rows * density).toInt()..(at.y + rows * density).toInt()).maxOf { y ->
+        val inks = (x - reach..x + reach).filter { it in 0 until shot.width && y in 0 until shot.height && inked(shot.getPixel(it, y)) }
+        if (inks.isEmpty()) 0f else (inks.last() - inks.first() + 1).toFloat()
+    }
+}
+
+/** How many lines the first text tagged [tag] is laid out in. */
+private fun ComposeTestRule.linesOf(tag: String): Int {
+    val results = mutableListOf<TextLayoutResult>()
+    onAllNodesWithTag(
+        tag,
+        useUnmergedTree = true
+    )[0].fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+    return results.first().lineCount
+}
 
 /** How the route is drawn at [point]: the looks of its stretches there. */
 private fun looksAt(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, point: MapPoint): Set<String> {

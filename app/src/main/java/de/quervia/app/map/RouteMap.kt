@@ -163,6 +163,15 @@ internal fun RouteMap(
         }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    // How much wider the car's band is drawn on the style shown, so it stays a band at the far end of the tilted map.
+    val carWidening = remember { floatArrayOf(1f) }
+    fun widenCar(style: Style, loaded: MapLibreMap) {
+        val wanted = carWideningOn(loaded, latestState.mapRoute)
+        if (wanted != carWidening[0]) {
+            carWidening[0] = wanted
+            widenCarBand(style, wanted)
+        }
+    }
     // The planning shows the map as a strip above the connections or over the full height; a new size frames again.
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
     // Where the first view left the camera, or where it opened; anything else that moves it ends the first view.
@@ -325,6 +334,7 @@ internal fun RouteMap(
                     loaded.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
                     startCamera = loaded.cameraPosition
+                    loaded.addOnCameraMoveListener { readyStyle?.let { widenCar(it, loaded) } }
                     loaded.addOnCameraIdleListener {
                         readyStyle?.let {
                             fitLabels(it, loaded)
@@ -447,6 +457,7 @@ internal fun RouteMap(
             val names = style.layers.firstOrNull { it is SymbolLayer && it.id != "stops-dot" }?.id
             fun underNames(layer: Layer) = if (names != null) style.addLayerBelow(layer, names) else style.addLayer(layer)
             addRouteLayers(style, colors, resources.displayMetrics.densityDpi, ::underNames)
+            carWidening[0] = 1f
             // A transfer whose two stops read as one place: a white capsule edged in ink from where one ride is left to where the
             // next is boarded, the walk between them dotted inside it; at one and the same stop a ring of the capsule's size.
             style.addSource(GeoJsonSource(TRANSFERS, FeatureCollection.fromFeatures(emptyArray<Feature>())))
@@ -545,6 +556,7 @@ internal fun RouteMap(
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             if (fixedView != null) PLACE_NAME_LAYERS.forEach { style.getLayer(it)?.setProperties(visibility(Property.NONE)) }
             updateMap(style, latestState, latestState.mapRoute, colors)
+            map?.let { widenCar(style, it) }
             capsules[0] = null
             stopsAtZoom(style, map, colors)
             routeNames.reset()
@@ -732,6 +744,7 @@ internal fun RouteMap(
     LaunchedEffect(readyStyle, state.start, state.destination, route, navigating) {
         val style = readyStyle ?: return@LaunchedEffect
         updateMap(style, state, route, colors)
+        map?.let { widenCar(style, it) }
         capsules[0] = null
         stopsAtZoom(style, map, colors)
         routeNames.reset()

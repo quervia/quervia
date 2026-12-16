@@ -1,5 +1,6 @@
 package de.quervia.app.map
 
+import androidx.compose.ui.geometry.Rect
 import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.NameRank
 
@@ -17,10 +18,13 @@ internal fun besideNext(route: MapRoute, placed: List<PlacedName>, sides: List<L
     return sides.mapIndexed { i, own -> if (i == board) own.filter { !placed[i].box(it).overlaps(nextBox) } else own }
 }
 
-/** Whether the stop where the next ride is boarded after getting off has a side, where it has a name at all. */
-internal fun boardingNamed(route: MapRoute, sides: List<List<LabelSide>>): Boolean {
+/**
+ * Whether the stop where the next ride is boarded after getting off has a side, or has nothing to gain from room: no name, or its
+ * stop, [placed] where it stands, off the [free] map.
+ */
+internal fun boardingNamed(route: MapRoute, placed: List<PlacedName>, sides: List<List<LabelSide>>, free: Rect): Boolean {
     val board = route.boardingNext()
-    return board < 0 || sides[board].isNotEmpty()
+    return board < 0 || sides[board].isNotEmpty() || !free.contains(placed[board].at)
 }
 
 /** The route with the name of the stop acted at next on its own, without the action below it. */

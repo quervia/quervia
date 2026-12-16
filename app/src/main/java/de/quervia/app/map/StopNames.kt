@@ -375,11 +375,10 @@ internal class RouteNames(private val names: ShownNames? = null, private val den
             return fitting.mapIndexed { i, sides -> if (spread == null || i in spread) sides else emptyList() }
         }
         val fitting = Fitted(route, placed, sidesOf(route, placed))
-        // In a vehicle the stop where the next ride is boarded keeps its name: the stop to get off at gives up „Aussteigen“ first.
-        val shorter = route.takeIf { !boardingNamed(it, fitting.sides) }?.withoutAction()?.takeIf { it != route }?.let { r ->
-            val at = placedOf(r)
-            Fitted(r, at, sidesOf(r, at)).takeIf { boardingNamed(r, it.sides) }
-        }
+        // In a vehicle the stop where the next ride is boarded, where it lies on the free map, comes before „Aussteigen“: the stop
+        // to get off at gives that line up first, and keeps its name where the two still cannot stand.
+        val shorter = route.takeIf { !boardingNamed(it, placed, fitting.sides, room.free) }?.withoutAction()?.takeIf { it != route }
+            ?.let { r -> placedOf(r).let { at -> Fitted(r, at, sidesOf(r, at)) } }
         return shorter ?: fitting
     }
 

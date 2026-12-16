@@ -287,6 +287,22 @@ class StopNamesTest {
         assertEquals(listOf(LabelSide.BELOW), sides[1])
     }
 
+    @Test fun onlyABoardingStopOnTheFreeMapWithoutASideAsksTheExitToGiveUpItsAction() {
+        val labels = listOf(
+            StopLabel(MapPoint(0.0, 0.0), "Dom/Hbf", next = true, action = "Aussteigen"),
+            StopLabel(MapPoint(1.0, 0.0), "Köln Hbf", rank = NameRank.BOARD_NEXT)
+        )
+        val route = MapRoute(emptyList(), labels = labels)
+        val free = Rect(0f, 900f, 1080f, 1900f)
+        val exit = PlacedName(Offset(420f, 1200f), name, offset)
+        val inView = listOf(exit, PlacedName(Offset(410f, 1100f), name, offset))
+        assertFalse(boardingNamed(route, inView, listOf(listOf(LabelSide.EAST), emptyList()), free))
+        assertTrue(boardingNamed(route, inView, listOf(listOf(LabelSide.EAST), listOf(LabelSide.WEST)), free))
+        // Above the free map no room would name it: the exit keeps its action.
+        val above = listOf(exit, PlacedName(Offset(410f, 800f), name, offset))
+        assertTrue(boardingNamed(route, above, listOf(listOf(LabelSide.EAST), emptyList()), free))
+    }
+
     @Test fun noRouteStopIsNamedWhereTheMapIsHidden() {
         val route = MapRoute(
             emptyList(),

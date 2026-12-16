@@ -3,7 +3,8 @@ package de.quervia.app.map
 import de.quervia.app.data.METERS_PER_DEGREE_LATITUDE
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.metersPerDegreeLongitude
-import de.quervia.app.transit.TravelMode
+import de.quervia.app.guidance.Navigation
+import de.quervia.app.guidance.Pace
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.log2
@@ -34,10 +35,10 @@ internal enum class FollowReach(val meters: Double) {
 
     companion object {
         /** By bicycle or car the map zooms out as far as the next turn needs; the walks of a connection keep street level. */
-        fun of(mode: TravelMode) = when (mode) {
-            TravelMode.BICYCLE -> BICYCLE
-            TravelMode.CAR -> CAR
-            TravelMode.TRANSIT -> null
+        fun of(navigation: Navigation): FollowReach? = when {
+            navigation.connection != null -> null
+            navigation.pace == Pace.CAR -> CAR
+            else -> BICYCLE
         }
     }
 }
@@ -51,6 +52,8 @@ private const val CAR_REACH_METERS = 3_000.0
  * there, else as close as it fits, and at most as wide as [reach] needs.
  */
 internal fun turnZoom(rider: MapPoint, turn: MapPoint, bearing: Double, view: FollowView, reach: FollowReach): Double {
+    // Without free map above the rider there is nothing to fit: street level, as on foot.
+    if (view.above <= 0f) return FOLLOW_ZOOM
     val widest = minOf(FOLLOW_ZOOM, reachZoom(reach, view))
     val angle = Math.toRadians(bearing)
     val east = (turn.longitude - rider.longitude) * metersPerDegreeLongitude(rider.latitude)

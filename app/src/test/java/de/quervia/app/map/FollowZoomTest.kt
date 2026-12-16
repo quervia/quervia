@@ -59,6 +59,11 @@ class FollowZoomTest {
         assertTrue(zoom(1_250.0) < zoom)
     }
 
+    @Test fun `without free map above the rider the map stays at street level`() {
+        val covered = FollowView(1_080f, 2_400f, 0f, 300f, 24 * density, perMeter)
+        assertEquals(FOLLOW_ZOOM, turnZoom(rider, ahead(1_200.0), 0.0, covered, FollowReach.CAR), 0.0)
+    }
+
     @Test fun `a change under a quarter level is not made`() {
         assertEquals(15.0, steadyZoom(15.0, 15.2), 0.0)
         assertEquals(15.0, steadyZoom(15.0, 14.8), 0.0)

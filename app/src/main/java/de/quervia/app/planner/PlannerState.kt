@@ -13,6 +13,7 @@ import de.quervia.app.data.Recovery
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.data.isOwnPosition
 import de.quervia.app.guidance.Navigation
+import de.quervia.app.guidance.Pace
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.goneRide
 import de.quervia.app.guidance.routeArrival
@@ -372,7 +373,11 @@ internal data class PlannerState(
      */
     val mapRoute: MapRoute get() = when (mode) {
         TravelMode.BICYCLE, TravelMode.CAR ->
-            (navigation?.route ?: route)?.mapRoute(car = mode == TravelMode.CAR, navigation?.progress) ?: MapRoute(emptyList())
+            (navigation?.route ?: route)?.mapRoute(
+                car = navigation?.pace?.let { it == Pace.CAR } ?: (mode == TravelMode.CAR),
+                navigation?.progress
+            )
+                ?: MapRoute(emptyList())
         TravelMode.TRANSIT -> navigation?.connection?.mapRoute(
             navigation.transit,
             navigation.rider,

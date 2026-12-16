@@ -691,7 +691,7 @@ internal fun RouteMap(
         val bottom = cover?.bottom?.toDouble() ?: 0.0
         val free = maxOf(0.0, view.height - top - bottom)
         val padTop = top + free * RIDER_LOW
-        val reach = FollowReach.of(state.mode)
+        val reach = state.navigation?.let(FollowReach::of)
         val turn = route.turn
         val wanted = if (reach != null && turn != null && rider != null) {
             val middle = (padTop + view.height - bottom) / 2

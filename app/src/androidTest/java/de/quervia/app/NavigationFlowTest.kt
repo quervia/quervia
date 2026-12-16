@@ -59,6 +59,7 @@ import de.quervia.app.map.RIDER_ARROW
 import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.LocalDateTime
 import java.util.concurrent.atomic.AtomicInteger
@@ -765,7 +766,7 @@ class NavigationFlowTest {
             fixes.trySend(LocationOutcome.Fix(along(2_000.0), 5f, false))
             waitForText("maneuverText", "Rechts abbiegen auf Rheinufer")
             // 3 of 5 km left: the time first, then the distance.
-            waitForText("navigationRemaining", "Min. · 3,0 km")
+            waitForText("navigationRemaining", "Min.${SEP}3,0 km")
             compose.waitUntil(5_000) { cameraOn(scenario, map, along(2_000.0)) }
             compose.waitUntil(5_000) {
                 looksAt(scenario, map, along(1_900.0)) == setOf(RouteLook.RIDDEN.name) &&

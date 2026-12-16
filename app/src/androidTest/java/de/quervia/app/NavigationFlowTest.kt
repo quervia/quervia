@@ -810,7 +810,7 @@ class NavigationFlowTest {
             val at = compose.onScreen(scenario, map, turn)
             assertTrue("Abbiegung $at nicht in der freien Karte $free", free.contains(at))
             scenario.onActivity { assertTrue("zoom ${map.cameraPosition.zoom}", map.cameraPosition.zoom < 17.0) }
-            compose.assertMarkAndBandAt(at)
+            compose.assertMarkAndBandAt(scenario, map, at, free)
             compose.waitUntil(5_000) {
                 looksAt(scenario, map, along(1_900.0)) == setOf(RouteLook.DRIVEN.name) &&
                     looksAt(scenario, map, along(2_150.0)) == setOf(RouteLook.CAR.name)
@@ -1289,14 +1289,35 @@ private fun ComposeTestRule.assertMotorwayLines() {
         onAllNodes(hasTestTag("maneuverText") and hasText("Rechts halten auf die A 3 Richtung Köln")).fetchSemanticsNodes().isNotEmpty()
     }
     onNodeWithTag("maneuverText").assertTextEquals("Rechts halten auf die A 3 Richtung Köln")
-    onNodeWithTag("maneuverJunction", useUnmergedTree = true).assertTextEquals("Kreuz Bonn/Siegburg")
+    onNodeWithTag("maneuverJunction", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("Kreuz Bonn/Siegburg")
     assertEquals("Kopfzeilen", 2, linesOf("maneuverText") + linesOf("maneuverJunction"))
-    onAllNodesWithTag("thenText", useUnmergedTree = true)[0].assertTextEquals("rechts halten auf die B 55 Richtung Bergisch Gladbach")
+    val then = onAllNodesWithTag("thenText", useUnmergedTree = true)[0]
+    then.assertIsDisplayed().assertTextEquals("rechts halten auf die B 55 Richtung Bergisch Gladbach")
     assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
 }
 
-/** Far up the tilted map the mark on the turn at [at] keeps its 14 dp, and the car's band just below it is at least 6 dp wide. */
-private fun ComposeTestRule.assertMarkAndBandAt(at: Offset) {
+/**
+ * Far up the tilted map, in the upper half of the [free] map, the mark on the turn at [at] keeps its 14 dp, and the car's
+ * band just below its ring is at least 6 dp wide. Measured once the camera has come to rest, so the frame shows its last width.
+ */
+private fun ComposeTestRule.assertMarkAndBandAt(
+    scenario: ActivityScenario<MainActivity>,
+    map: MapLibreMap,
+    at: Offset,
+    free: androidx.compose.ui.geometry.Rect
+) {
+    assertTrue("Abbiegung $at nicht oben in der freien Karte $free", at.y < free.center.y)
+    var last: org.maplibre.android.camera.CameraPosition? = null
+    var since = SystemClock.uptimeMillis()
+    waitUntil(10_000) {
+        var now: org.maplibre.android.camera.CameraPosition? = null
+        scenario.onActivity { now = map.cameraPosition }
+        if (now != last) {
+            last = now
+            since = SystemClock.uptimeMillis()
+        }
+        SystemClock.uptimeMillis() - since >= CAMERA_REST_MS
+    }
     waitForIdle()
     val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
     val inked = inkOf()
@@ -1304,7 +1325,7 @@ private fun ComposeTestRule.assertMarkAndBandAt(at: Offset) {
     try {
         val mark = inkAcross(shot, at, density, inked, rows = 10f)
         assertEquals("Marke ${mark / density} dp", TURN_MARK_DP, mark / density, 1f)
-        val band = inkAcross(shot, Offset(at.x, at.y + (TURN_MARK_DP / 2 + 3f) * density), density, inked, rows = 0f)
+        val band = inkAcross(shot, Offset(at.x, at.y + (TURN_MARK_DP / 2 + 1.5f) * density), density, inked, rows = 0f)
         assertTrue("Band an der Marke ${band / density} dp", band / density >= CAR_BAND_LEAST_DP)
     } finally {
         shot.recycle()
@@ -1323,6 +1344,9 @@ private fun inkOf(): (Int) -> Boolean {
 }
 
 private const val INK_SLACK = 40
+
+/** How long the camera has to stand still to count as at rest. */
+private const val CAMERA_REST_MS = 300L
 
 /**
  * The widest run of ink across the screen around [at], in pixels: from the leftmost to the rightmost inked pixel within 12 dp to

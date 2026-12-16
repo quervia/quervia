@@ -34,7 +34,9 @@ private const val SPAN_PX = 50f
  */
 internal fun carWidening(shrink: Float): Float {
     val needed = CAR_BAND_LEAST_DP / (CAR_BAND_DP * shrink)
-    return if (needed <= 1f) 1f else minOf(ceil(needed / WIDEN_STEP) * WIDEN_STEP, MOST_WIDENING)
+    // Counted in whole steps, so a need of exactly a step is not rounded up one more by the float's error.
+    val steps = ceil(needed / WIDEN_STEP - STEP_SLACK)
+    return if (needed <= 1f) 1f else minOf(steps * WIDEN_STEP, MOST_WIDENING)
 }
 
 /**
@@ -77,3 +79,4 @@ internal const val CAR_BAND_LEAST_DP = 6f
 
 private const val WIDEN_STEP = .1f
 private const val MOST_WIDENING = 2f
+private const val STEP_SLACK = 1e-4f

@@ -180,7 +180,7 @@ private fun stageTop(navigation: Navigation, at: Instant): GuidanceTop.Stage? {
 private fun streetTop(progress: NavigationProgress?, destination: String?): GuidanceTop = when {
     progress == null -> GuidanceTop.Waiting
     progress.arrived -> GuidanceTop.Arrived(destination, progress.next.turn)
-    else -> progress.next.let { GuidanceTop.Step(distanceLabel(progress.metersToNext), it.turn, it.instruction(), it.junctionLabel()) }
+    else -> progress.next.let { GuidanceTop.Step(distanceLabel(progress.metersToNext), it.turn, it.instruction(), it.shownJunction()) }
 }
 
 /**

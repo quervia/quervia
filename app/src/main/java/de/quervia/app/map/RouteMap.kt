@@ -163,7 +163,6 @@ internal fun RouteMap(
         }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
-    // The car's band stays a band at the far end of the tilted map.
     val carBand = remember { CarBand() }
     // The planning shows the map as a strip above the connections or over the full height; a new size frames again.
     var mapSize by remember { mutableStateOf(IntSize.Zero) }

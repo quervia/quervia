@@ -54,6 +54,10 @@ class ManoeuvreTextTest {
         assertEquals("Rechts halten auf die A 59", plain.instruction())
         assertNull(plain.junctionLabel())
         assertEquals("Links abbiegen auf Oberländer Werft", RouteStep(Turn.LEFT, "Oberländer Werft", at, 0.0).instruction())
+        // A junction on another turn is not shown, as the voice does not say it either.
+        val past = RouteStep(Turn.CONTINUE, null, at, 0.0, ref = "A 3", junction = "Kreuz Köln-Ost")
+        assertNull(past.shownJunction())
+        assertEquals("Weiter auf die A 3", past.withJunction())
     }
 
     @Test fun `a manoeuvre within 100 m of the one above says direkt danach, farther apart its distance`() {

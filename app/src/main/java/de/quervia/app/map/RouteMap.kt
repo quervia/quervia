@@ -245,13 +245,15 @@ internal fun RouteMap(
         } else {
             val screen = { point: MapPoint -> screenOf(loaded, point) }
             val now = latestState
-            // No pill beside the position, its halo or the start: they mark "here" and "from here"; none over a stop's name, which
+            // No pill beside the position, its halo, the start or the destination's dot, which MapLibre would drop it beside; none
+            // over a stop's name, which
             // the map would hide it behind, as the names are set first, nor under a control over the map.
             val halo = haloBox(loaded, route)
             val marks = listOfNotNull(
                 (now.navigation?.shownPosition ?: now.position?.point).takeIf { halo == null },
                 route.vehicle?.at,
-                now.drawnStart?.point
+                now.drawnStart?.point,
+                route.destinationMark(now.destination?.point)
             ).map(screen)
             pillsOnScreen(
                 route.pills,

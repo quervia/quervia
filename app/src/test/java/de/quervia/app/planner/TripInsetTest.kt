@@ -13,6 +13,7 @@ import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -249,6 +250,17 @@ internal class TripInsetTest {
         }
     }
 
+    @Test fun `a walk that turns back near its start is closed in on as a whole, its ends and its turn in the area`() {
+        val inset = outOfKoeln.inset()!!
+        val turn = MapPoint(home.latitude + .0012, home.longitude + .0004)
+        val back = listOf(home, turn, MapPoint(home.latitude + .0001, home.longitude + .0001))
+        val fixed = readable(FixedView(inset.points, top = 40f, bottom = 30f), Size(160f, 120f), back)!!
+        back.forEach { at ->
+            assertTrue(at.latitude in fixed.points.minOf { it.latitude }..fixed.points.maxOf { it.latitude })
+            assertTrue(at.longitude in fixed.points.minOf { it.longitude }..fixed.points.maxOf { it.longitude })
+        }
+    }
+
     @Test fun `a card whose map has no room between title and bottom is not drawn, one with a readable walk keeps its area`() {
         val inset = outOfKoeln.inset()!!
         assertNull(readable(FixedView(inset.points, top = 80f, bottom = 60f), Size(160f, 120f), inset.walk))
@@ -287,10 +299,20 @@ internal class TripInsetTest {
         val frame = listOf(Offset(500f, 100f), Offset(510f, 100f), Offset(510f, 110f), Offset(500f, 110f))
         val card = Rect(0f, 400f, 300f, 600f)
         val halo = Offset(505f, 105f)
-        val pointer = pointerTo(frame, halo, 52f, card)
+        val pointer = pointerTo(Offset(505f, 105f), halo, 52f, card)
         assertEquals(card.topRight, pointer.from)
         assertEquals(52f, (pointer.to - halo).getDistance(), .01f)
-        // Without a position it runs to the frame's middle.
-        assertEquals(Offset(505f, 105f), pointerTo(frame, null, 52f, card).to)
+        // Without a position it runs to the area's middle.
+        assertEquals(Offset(505f, 105f), pointerTo(Offset(505f, 105f), null, 52f, card).to)
+    }
+
+    @Test fun `a hairline to an area off the map without the position in it ends on the area's part on the map`() {
+        val map = Rect(0f, 0f, 1080f, 2000f)
+        val card = Rect(0f, 1400f, 400f, 1800f)
+        // The area reaches past the map's right edge, so its frame is not drawn; the position lies far from it.
+        val frame = listOf(Offset(900f, 200f), Offset(1300f, 200f), Offset(1300f, 600f), Offset(900f, 600f))
+        val marks = insetMarks(card, frame, Offset(200f, 1000f), 2.625f, map)
+        assertFalse(marks.outlined)
+        assertEquals(Offset(990f, 400f), marks.pointer.to)
     }
 }

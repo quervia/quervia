@@ -43,7 +43,7 @@ internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, repl
     val offered = replacement?.let { r -> legs.indexOfFirst { r.offers(it) && it.points.size >= 2 } }?.takeIf { it >= 0 }
     val last = legs.indexOfLast { it.drawnRide }
     // In a vehicle: the ride boarded after getting off.
-    val boardAfter = riding?.let(::rideAfter)
+    val boardAfter = riding?.let { rideAfter(it, gone) }
     legs.forEachIndexed { i, leg ->
         if (leg.onStreet || leg.points.size < 2 || i < current) return@forEachIndexed
         leg.from?.takeIf { i != riding }?.let { from ->
@@ -70,8 +70,9 @@ internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, repl
     return labels.groupBy { it.at to it.text }.values.map { same -> same.minBy { it.rank } }
 }
 
-/** The first ride after leg [i]. */
-private fun TransitConnection.rideAfter(i: Int) = (i + 1 until legs.size).firstOrNull { legs[it].drawnRide }
+/** The first ride after leg [i], where it still runs and is not [gone]. */
+private fun TransitConnection.rideAfter(i: Int, gone: Int?) =
+    (i + 1 until legs.size).firstOrNull { legs[it].drawnRide }?.takeIf { (gone == null || it < gone) && !legs[it].cancelled }
 
 /** The names of the stops the ride passes still ahead of the vehicle. */
 private fun TransitStage.Ride.stopsAhead() =

@@ -250,6 +250,10 @@ class MapRouteTest {
         // Walking to the first stop, the stops after it are transfers as before.
         val walking = connection.mapRoute(progress(TransitStage.Walk(0, null, tram, tram.departure)), walk1.points.first())
         assertTrue(walking.labels.none { it.rank == NameRank.BOARD_NEXT })
+        // A next ride that is cancelled is no ride to board: its stop does not outrank the others.
+        val called = connection.copy(legs = connection.legs.map { if (it === rail) rail.copy(cancelled = true) else it })
+        val struck = called.mapRoute(progress(TransitStage.Ride(1, tram, 2, tram.arrival)), p(50.9325, 6.9415))
+        assertTrue(struck.labels.none { it.rank == NameRank.BOARD_NEXT })
     }
 
     @Test fun `a trip that ends with a ride ends at the stop it is left at, one that ends on foot at its last point`() {

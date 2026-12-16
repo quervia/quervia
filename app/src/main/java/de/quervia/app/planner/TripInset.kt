@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.FIXED_VIEW_PADDING_DP
 import de.quervia.app.map.FixedView
-import de.quervia.app.map.metersBetween
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import kotlin.math.cos
@@ -75,7 +74,8 @@ private const val METERS_PER_DEGREE = 111_320.0
 internal fun readable(fixed: FixedView, view: Size, walk: List<MapPoint>): FixedView? {
     val wide = view.width - 2 * FIXED_VIEW_PADDING_DP
     val high = view.height - fixed.top - fixed.bottom
-    val walked = if (walk.size >= 2) metersBetween(walk.first(), walk.last()) / METERS_PER_DEGREE else 0.0
+    // The walk's extent, not its ends' distance: a walk out and back again still has to fit the card whole.
+    val walked = if (walk.size >= 2) Bounds(walk).run { hypot(north - south, (east - west) * across) } else 0.0
     val bounds = Bounds(fixed.points)
     // Degrees of latitude per dp of the card, east-west distances counted as on the ground, as the fixed map frames them.
     val perDp = with(bounds) { maxOf((east - west) * across / wide, (north - south) / high) }

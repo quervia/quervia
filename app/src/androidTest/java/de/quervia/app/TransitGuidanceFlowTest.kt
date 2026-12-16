@@ -3483,7 +3483,11 @@ class TransitGuidanceFlowTest {
                     assertTrue("Rahmen oder Linie des Ausschnitts bei $at außerhalb der Karte $mapBox", mapBox.inflate(1f).contains(at))
                 }
             }
-            if (compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isEmpty()) return
+            // Up to 1.3 times the font size the card has room to name the boarding stop; larger it may give up, never misname it.
+            val fontScale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
+            val mustShow = fontScale <= 1.3f
+            if (!mustShow && compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isEmpty()) return
+            assertTrue("Kein Ausschnitt bei Schrift $fontScale", compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty())
             val named = AtomicReference<List<String>>(emptyList())
             val walk = AtomicReference(0f)
             val read = runCatching {
@@ -3506,7 +3510,7 @@ class TransitGuidanceFlowTest {
             val stillShown = compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty()
             assertTrue(
                 "Ausschnitt ohne Einstieg oder mit zu kurzem Fußweg: ${named.get()}, Fußweg ${walk.get() / density} dp",
-                read.isSuccess || !stillShown
+                read.isSuccess || !mustShow && !stillShown
             )
         } finally {
             scenario.close()

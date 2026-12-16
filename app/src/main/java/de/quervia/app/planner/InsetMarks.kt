@@ -26,25 +26,35 @@ internal data class InsetMarks(val card: Rect, val pointer: Segment, val area: R
 /**
  * The marks of a card at [card] for the [frame] of its area, with the area and [HIDDEN_AROUND] dp at [density] around it kept free
  * of names: a frame too small to see beside the marks in it, under [LEAST_FRAME] dp, or not wholly on the [map], is left out, and
- * the hairline then ends at the position's [halo], which stands there.
+ * the hairline then ends at the position's [halo] where that stands in the area, else at the area's middle as far as it lies on the
+ * map.
  */
 internal fun insetMarks(card: Rect, frame: List<Offset>, halo: Offset?, density: Float, map: Rect): InsetMarks {
-    val area = hiddenAround(frame, HIDDEN_AROUND * density)
+    val area = frame.bounds.inflate(HIDDEN_AROUND * density)
     val outlined = frame.longerSide() >= LEAST_FRAME * density && frame.all { it.x in map.left..map.right && it.y in map.top..map.bottom }
-    val pointer = if (outlined) pointerLine(frame, card) else pointerTo(frame, halo, POSITION_HALO_DP * density, card)
+    val inArea = halo?.takeIf { frame.bounds.contains(it) }
+    val pointer = if (outlined) pointerLine(frame, card) else pointerTo(frame.bounds.onto(map), inArea, POSITION_HALO_DP * density, card)
     return InsetMarks(card, pointer, area, outlined)
 }
 
-/** The box around the [frame]'s corners, grown by [around] on each side. */
-private fun hiddenAround(frame: List<Offset>, around: Float) =
-    Rect(frame.minOf { it.x }, frame.minOf { it.y }, frame.maxOf { it.x }, frame.maxOf { it.y }).inflate(around)
+/** The box around these corners. */
+private val List<Offset>.bounds get() = Rect(minOf { it.x }, minOf { it.y }, maxOf { it.x }, maxOf { it.y })
+
+/** The middle of the part of this box on the [map], or the point of the map nearest its middle where none of it is. */
+private fun Rect.onto(map: Rect): Offset {
+    val part = intersect(map)
+    return if (part.width >= 0f && part.height >= 0f) {
+        part.center
+    } else {
+        Offset(center.x.coerceIn(map.left, map.right), center.y.coerceIn(map.top, map.bottom))
+    }
+}
 
 /**
  * The hairline to an area whose frame is not drawn: from the [card]'s corner nearest the position's [halo] centre to the halo's edge,
- * [radius] from its centre; without a position to the [frame]'s middle.
+ * [radius] from its centre; without a position in the area to its [middle] on the map.
  */
-internal fun pointerTo(frame: List<Offset>, halo: Offset?, radius: Float, card: Rect): Segment {
-    val middle = frame.middle()
+internal fun pointerTo(middle: Offset, halo: Offset?, radius: Float, card: Rect): Segment {
     val from = card.cornerNearest(halo ?: middle)
     if (halo == null) return Segment(from, middle)
     val away = from - halo

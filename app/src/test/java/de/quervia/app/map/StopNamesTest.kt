@@ -249,7 +249,7 @@ class StopNamesTest {
         assertTrue(sides[1].isEmpty())
     }
 
-    @Test fun theNextStopNeverGivesUpTheMarksForItsName() {
+    @Test fun theNextStopGivesUpTheRidesBeforeTheMarksForItsName() {
         val at = Offset(540f, 800f)
         // Rides leave east and west; the destination's dot lies just below the ring and another ring just above it.
         val rides = listOf(Segment(at, Offset(1000f, 800f)), Segment(at, Offset(100f, 800f)))
@@ -257,8 +257,19 @@ class StopNamesTest {
         val labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Bonn Hbf", next = true, action = "Aussteigen"))
         val sides = MapRoute(emptyList(), labels = labels)
             .labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(rides = rides, marks = marks))
-        // East and west lie on the rides, which it may give up; above and below on the marks, which it may not.
+        // East and west lie on the rides, which it gives up first; above and below on the marks, which it keeps clear of then.
         assertEquals(setOf(LabelSide.EAST, LabelSide.WEST), sides.single().toSet())
+    }
+
+    @Test fun theNextStopGivesUpTheMarksOnlyWhereNoSideIsLeft() {
+        val at = Offset(540f, 800f)
+        // Other stops' rings close on every side: the name of the stop acted at next still stands, the other's does not.
+        val marks = listOf(Offset(540f, 760f), Offset(540f, 840f), Offset(470f, 800f), Offset(610f, 800f)).map { Rect(it, 30f) }
+        val labels = listOf(StopLabel(MapPoint(0.0, 0.0), "Zoo/Flora", next = true), StopLabel(MapPoint(0.0, 0.0), "Ebertplatz"))
+        val sides = MapRoute(emptyList(), labels = labels)
+            .labelSides({ PlacedName(at, name, offset) }, NameRoom(map), RouteCourse(marks = marks))
+        assertTrue(sides[0].isNotEmpty())
+        assertTrue(sides[1].isEmpty())
     }
 
     @Test fun theStopWhereTheNextRideIsBoardedKeepsClearOfTheNameOfTheStopToGetOffAt() {

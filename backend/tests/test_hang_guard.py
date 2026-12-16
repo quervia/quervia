@@ -30,7 +30,8 @@ if [ "$1" = 5 ]; then
   echo >> "$POLLS"
   part=$(printf '%03d' $(( $(wc -l < "$POLLS") - 1 )))
   if [ -e "$PARTS/$part" ]; then
-    until [ -e "$ACKS/$part" ]; do "$REAL_SLEEP" 0.01; done
+    for _ in $(seq 400); do [ -e "$ACKS/$part" ] && break; "$REAL_SLEEP" 0.05; done
+    [ -e "$ACKS/$part" ] || { echo "fake sleep: part $part was never read" >&2; exit 1; }
   fi
 fi
 exec "$REAL_SLEEP" 0.2
@@ -40,7 +41,7 @@ polls() { wc -l < "$POLLS"; }
 case "$*" in
   *logcat*)
     for part in "$PARTS"/*; do
-      until [ "$(polls)" -gt "${part##*/}" ]; do "$REAL_SLEEP" 0.01; done
+      until [ "$(polls)" -gt "${part##*/}" ]; do "$REAL_SLEEP" 0.05; done
       cat "$part"
       touch "$ACKS/${part##*/}"
     done

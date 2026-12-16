@@ -194,7 +194,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("startNavigation").performClick()
 
             compose.onNodeWithTag("maneuverText").assertTextEquals("Warte auf Standort …")
-            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 800 m")
+            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 4\u00A0Min.${SEP}800 m")
             compose.onNodeWithTag("startField").assertDoesNotExist()
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
@@ -793,14 +793,18 @@ class NavigationFlowTest {
             val turn = along(3_200.0)
             compose.waitUntil(5_000) { cameraOn(scenario, map, along(2_000.0)) && drawnAt(scenario, map, turn, NEXT_TURN) }
             compose.waitForIdle()
-            val head = compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInWindow
-            val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInWindow
+            // Upright head and footer lie over the map; across they stand in the column beside it.
             val area = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
+            val column = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().firstOrNull()?.boundsInWindow
+            val free = if (column != null) {
+                androidx.compose.ui.geometry.Rect(maxOf(area.left, column.right), area.top, area.right, area.bottom)
+            } else {
+                val head = compose.onNodeWithTag("guidanceOverlay").fetchSemanticsNode().boundsInWindow
+                val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInWindow
+                androidx.compose.ui.geometry.Rect(area.left, head.bottom, area.right, foot.top)
+            }
             val at = compose.onScreen(scenario, map, turn)
-            assertTrue(
-                "Abbiegung $at nicht in der freien Karte ${area.left}..${area.right} x ${head.bottom}..${foot.top}",
-                at.x in area.left..area.right && at.y in head.bottom..foot.top
-            )
+            assertTrue("Abbiegung $at nicht in der freien Karte $free", free.contains(at))
             scenario.onActivity { assertTrue("zoom ${map.cameraPosition.zoom}", map.cameraPosition.zoom < 17.0) }
             compose.waitUntil(5_000) {
                 looksAt(scenario, map, along(1_900.0)) == setOf(RouteLook.DRIVEN.name) &&

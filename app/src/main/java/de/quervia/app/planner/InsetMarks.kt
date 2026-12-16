@@ -1,13 +1,20 @@
 package de.quervia.app.planner
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.FIXED_VIEW_PADDING_DP
+import de.quervia.app.map.FixedView
+import de.quervia.app.map.LABEL_OFFSET
 import de.quervia.app.map.POSITION_HALO_DP
 import de.quervia.app.map.Segment
+import de.quervia.app.map.labelSize
 import de.quervia.app.map.metersBetween
+import de.quervia.app.map.stopTextSize
 
 /**
  * Where the inset stands over the map: its [card], the [pointer] from it to the area it shows, and the part of the main map
@@ -76,6 +83,15 @@ internal fun insetBottom(route: MapRoute, inset: TripInset, offset: Float, nameS
     val boarding = firstBoarding(route, inset)?.takeIf { it.latitude - south <= SOUTH_EDGE_SHARE * span }
     val label = boarding?.let { at -> route.labels.firstOrNull { metersBetween(it.at, at) < 1.0 } }
     return maxOf(FIXED_VIEW_PADDING_DP, label?.let { offset + nameSize(it).height + NAME_SPARE_DP } ?: 0f)
+}
+
+/** The inset's fixed map: its points below the title of [titleHeight] pixels, with room below as [insetBottom] keeps it. */
+internal fun Density.fixedInset(inset: TripInset, route: MapRoute, titleHeight: Int): FixedView {
+    val text = stopTextSize(fontScale)
+    val regular = Paint().apply { typeface = Typeface.DEFAULT }
+    val bold = Paint().apply { typeface = Typeface.DEFAULT_BOLD }
+    val bottom = insetBottom(route, inset, LABEL_OFFSET * text) { labelSize(it, text, regular, bold) }
+    return FixedView(inset.points, titleHeight.toDp().value + TITLE_EDGE + FIXED_VIEW_PADDING_DP, bottom)
 }
 
 /** Within this share of the area's height from its southern edge, the stop is at that edge. */

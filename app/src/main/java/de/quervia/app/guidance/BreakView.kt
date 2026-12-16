@@ -101,8 +101,8 @@ internal fun offeredArrival(navigation: Navigation): OfferedArrival? {
 internal fun offeredFoot(offered: OfferedArrival, arrived: Boolean): GuidanceFoot {
     val phrase = "mit ${offered.name}"
     val cost = offered.instead?.let {
-        // The same rounding as the offer's „gleich“, so footer and offer never disagree.
-        if (compareText(Duration.between(it, offered.connection.arrival).seconds) == SAME) SAME_ARRIVAL else "statt ${clock(it)}"
+        // The same rounding as the offer's cost line, so footer and offer never disagree.
+        if (compareText(Duration.between(it, offered.connection.arrival).seconds) == SAME) SAME else "statt ${clock(it)}"
     }
     return GuidanceFoot(
         arrival = offered.connection.arrival.atZone(PlanningZone),
@@ -115,8 +115,6 @@ internal fun offeredFoot(offered: OfferedArrival, arrived: Boolean): GuidanceFoo
         offered = true
     )
 }
-
-private const val SAME_ARRIVAL = "gleiche Ankunft"
 
 internal fun message(navigation: Navigation, now: Instant): GuidanceMessage? {
     val transit = navigation.transit
@@ -155,8 +153,9 @@ private fun replanMessage(navigation: Navigation): GuidanceMessage.Replan {
 }
 
 /**
- * A further connection found, in the offer's own words against the same [base], as the [rider] would take it: its countdown,
- * where it leaves, what it costs with its transfers, and the button that takes it.
+ * A further connection found, in the offer's own words against the same [base], as the [rider] would take it: its countdown and
+ * whether the way there is enough, where it leaves, what it costs with its transfers, what stays before it, when to set off, and
+ * the button that takes it.
  */
 internal fun choice(option: TransitConnection, base: OfferBase, rider: OfferRider): ReplanChoice {
     val offer = offerView(option, base, rider, emptyList(), keepOld = false)
@@ -164,11 +163,8 @@ internal fun choice(option: TransitConnection, base: OfferBase, rider: OfferRide
     val from = offer.ride?.let { listOfNotNull(it.from?.name?.let { name -> "ab $name" }, clock(it.departure)).joinToString(" ") }
     return ReplanChoice(
         option,
-        offer.ride,
-        offer.countdown ?: "Zu Fuß",
-        offer.where,
+        offer,
         offer.cost + transfers,
-        offer.take,
         listOfNotNull(offer.take, from, "Ankunft ${clock(option.arrival)}").joinToString(", ")
     )
 }

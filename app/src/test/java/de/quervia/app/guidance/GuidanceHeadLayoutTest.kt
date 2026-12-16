@@ -54,6 +54,7 @@ class GuidanceHeadLayoutTest {
 
     private val dom = EbertplatzTransfer.stopB.copy(name = "Köln Dom/Hbf")
     private val toDom = tram12.copy(line = "18", to = dom)
+    private val intercity = tram12.copy(mode = "LONG_DISTANCE", line = "IC 35")
 
     /** On the 18, two stops before „Köln Dom/Hbf“. */
     private fun riding() = navigation(TransitStage.Ride(1, toDom, 2, at(17, 22)), connectionVia(toDom), at(17, 10))
@@ -70,8 +71,8 @@ class GuidanceHeadLayoutTest {
             replan = replan
         )
 
-    /** The 12 cancelled while waiting for it, the 16 offered from the same stop. */
-    private fun broken(): Navigation {
+    /** The [gone] ride (the 12) cancelled while waiting for it, or out of reach, the 16 offered from the same stop. */
+    private fun broken(gone: TransitLeg = tram12, cancelled: Boolean = true): Navigation {
         val instead = tram12.copy(line = "16", headsign = "Niehl", departure = at(17, 20), arrival = at(17, 39), trip = "nv:t5")
         val later = TransitConnection(at(17, 12), at(18, 0), listOf(instead) + connection.legs.drop(2))
         return navigation(
@@ -82,19 +83,19 @@ class GuidanceHeadLayoutTest {
                 reason = "Tram 12 fällt aus.",
                 switched = true,
                 options = listOf(later),
-                replaced = Replaced(tram12, cancelled = true, why = null, arrival = at(17, 49), trips = setOf("nv:t1"))
+                replaced = Replaced(gone, cancelled = cancelled, why = null, arrival = at(17, 49), trips = setOf("nv:t1"))
             )
         )
     }
 
-    private fun show(navigation: Navigation, wide: Boolean) {
+    private fun show(navigation: Navigation, wide: Boolean, fontScale: Float = 2.0f) {
         val layout = GuidanceLayout()
         val actions = GuidanceActions({}, {}, {}, {}, {}, NavigationSession())
         compose.setContent {
             val view = guidanceView(navigation, muted = false, notificationsOff = false, now = at(17, 10))
             val screen = GuidanceScreen(navigation, view, at(17, 10), wide = wide, layout, actions)
             val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, 2.0f)) {
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 QuerviaTheme(dark = false) {
                     if (wide) {
                         Box(Modifier.width(COLUMN_WIDTH).height(COLUMN_HEIGHT)) {
@@ -185,6 +186,28 @@ class GuidanceHeadLayoutTest {
     fun uprightABreakKeepsItsSignBesideItsFirstLine() {
         show(broken(), wide = false)
         assertOnFirstLine("the sign", inHead("Warnung").single(), "maneuverDistance")
+    }
+
+    /**
+     * "⚠ IC 35 schaffst du nicht": at the usual font the words step down until they stand on one line beside sign and pill,
+     * never "nicht" alone below; at twice the font they may wrap, but nothing is cut.
+     */
+    @Config(qualifiers = UPRIGHT)
+    @Test
+    fun uprightABreaksWordsStandOnOneLineAtTheUsualFont() {
+        show(broken(intercity, cancelled = false), wide = false, fontScale = 1.0f)
+        val words = textOf(node("maneuverDistance"))
+        assertEquals(listOf("schaffst du nicht"), lines(words))
+        assertTrue("no smaller than 24 sp: ${words.layoutInput.style.fontSize}", words.layoutInput.style.fontSize.value >= 24f)
+    }
+
+    @Config(qualifiers = UPRIGHT)
+    @Test
+    fun uprightABreaksWordsWrapWholeAtTwiceTheFont() {
+        show(broken(intercity, cancelled = false), wide = false)
+        val large = textOf(node("maneuverDistance"))
+        assertEquals("schaffst du nicht", lines(large).joinToString(" "))
+        assertFalse("cut", large.hasVisualOverflow)
     }
 
     @Test fun waitingAtTheStopTheHeadIsInkAndOnlyTheRideColoursIt() {

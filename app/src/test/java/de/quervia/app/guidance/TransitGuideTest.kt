@@ -57,9 +57,16 @@ class TransitGuideTest {
         assertEquals(4, riding.stopsLeft)
         assertEquals("4 Halte bis Ebertplatz.", said.last().text)
 
-        val last = step(at(17, 16)).stage as TransitStage.Ride
+        val oneLeft = step(at(17, 16)).stage as TransitStage.Ride
+        assertEquals(1, oneLeft.stopsLeft)
+        assertFalse("six minutes before the arrival", oneLeft.getOffNext)
+        assertEquals("4 Halte bis Ebertplatz.", said.last().text)
+
+        val last = step(at(17, 19)).stage as TransitStage.Ride
         assertTrue(last.getOffNext)
         assertEquals(Announcement("Nächste Haltestelle aussteigen: Ebertplatz.", Haptic.ARRIVE), said.last())
+        step(at(17, 20))
+        assertEquals("said once", 1, said.count { it.text.startsWith("Nächste Haltestelle aussteigen") })
 
         val transfer = step(at(17, 22), b).stage as TransitStage.Walk
         assertEquals(2, transfer.leg)
@@ -126,7 +133,7 @@ class TransitGuideTest {
 
         // Gottesweg (17:08 with the delay) is behind, Rudolfplatz (17:12) is next.
         assertEquals(1, (guide.update(null, at(17, 12)).stage as TransitStage.Ride).nextStop)
-        val last = guide.update(null, at(17, 18)).stage as TransitStage.Ride
+        val last = guide.update(null, at(17, 21)).stage as TransitStage.Ride
         assertTrue(last.getOffNext)
         assertEquals(3, last.nextStop)
     }

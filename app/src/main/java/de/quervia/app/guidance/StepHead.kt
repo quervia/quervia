@@ -234,7 +234,7 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
 
 /**
  * The rows of a connection on its way: the stage's row, and across the steps after it ("Danach"). Where room is short across, the
- * "Danach" rows go first, then the strip's second line.
+ * "Danach" rows go first, row by row from the last, then the strip's second line.
  */
 @Composable
 private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection, transit: TransitProgress, room: Int) {
@@ -268,9 +268,7 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
         // With a ride ahead gone for sure the steps after it would not happen at their times: no "Danach" until a new connection.
         if (wide && transit.goneRide() == null) {
             transit.stage.laterFrom(connection)?.let { from ->
-                WholeOrNothing(room - (layout.rows - layout.later), { layout.later = it }) {
-                    LaterRows(laterSteps(connection, transit.times, from))
-                }
+                LaterRows(laterSteps(connection, transit.times, from), room - (layout.rows - layout.later)) { layout.later = it }
             }
         }
     }

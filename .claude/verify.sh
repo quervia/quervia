@@ -390,20 +390,20 @@ if [ $FAST = 1 ]; then
   fast_stage
 else
 # --- 3. Backend ------------------------------------------------------------------------------
-if ! stage rest; then
-  :
-elif [ $DO_BACKEND = 1 ]; then
+if stage rest; then
+if [ $DO_BACKEND = 1 ]; then
   run python-stil python_style
   run python-typen python_types
   run backend python3 -m unittest discover -s backend/tests
 else
   record SKIP backend "Diff berührt backend/ nicht"
 fi
+fi  # stage rest
 
 # --- 4. Android: code style (stage rest); unit tests, lint, build (stage android) -------------
-if ! stage android && ! stage rest; then
-  :
-elif [ $DO_ANDROID = 0 ]; then
+# Code style sits in rest, not android: the android stage is CI's longest job, and ktlint/detekt would lengthen it.
+if stage android || stage rest; then
+if [ $DO_ANDROID = 0 ]; then
   record SKIP android "Diff berührt app/ und Gradle nicht"
 elif [ -z "$SDK" ] && [ -n "${VERIFY_REQUIRE_ANDROID:-}" ]; then
   record FAIL android "kein Android-SDK, aber VERIFY_REQUIRE_ANDROID gesetzt"
@@ -414,12 +414,12 @@ else
   stage rest && run kotlin-stil ./gradlew --console=plain $KOTLIN_STYLE
   stage android && run android ./gradlew --console=plain testDebugUnitTest lintDebug assembleDebug assembleDebugAndroidTest
 fi
+fi  # stage android, rest
 
 # --- 4b. Website: types, build, and the real proxy configuration in Docker -------------------
 # The e2e checks start backend/Caddyfile with compose.proxy.yaml and a stub gateway, so they also guard the app's endpoint.
-if ! stage web; then
-  :
-elif [ $DO_WEB = 0 ]; then
+if stage web; then
+if [ $DO_WEB = 0 ]; then
   record SKIP web "Diff berührt web/ und die Proxy-Konfiguration nicht"
 elif ! command -v npm >/dev/null 2>&1; then
   if [ -n "${VERIFY_REQUIRE_WEB:-}" ]; then record FAIL web "kein npm, aber VERIFY_REQUIRE_WEB gesetzt"; else record SKIP web "kein npm (Node.js); nicht verifiziert"; fi
@@ -444,6 +444,7 @@ else
     run web-e2e web_e2e
   fi
 fi
+fi  # stage web
 fi  # --fast
 fi  # --device-only
 

@@ -65,28 +65,26 @@ jobs:
       fail-fast: false
       matrix:
         stage: [android, web, rest]
-    name: verify (${{ matrix.stage }})
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       # Gradle for android, and for rest's Kotlin code style (ktlint, detekt).
-      - if: matrix.stage != 'web'
+      - if: &gradle matrix.stage != 'web'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - if: matrix.stage != 'web'
+      - if: *gradle
         uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
-      - if: matrix.stage != 'web'
+      - if: *gradle
         uses: gradle/actions/setup-gradle@v4
       # As in android-device.yml: when the Gradle cache was evicted, this job resolves every jar while the device shards do
       # the same, and repo.maven.apache.org answers 429. The mirror has no such limit; the retries cover dropped connections.
-      - if: matrix.stage != 'web'
-        name: Make Gradle downloads robust
+      - name: Make Gradle downloads robust
         run: |
           mkdir -p ~/.gradle/init.d
           cp .github/ci/maven-mirror.init.gradle ~/.gradle/init.d/

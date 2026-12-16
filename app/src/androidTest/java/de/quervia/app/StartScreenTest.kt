@@ -15,6 +15,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -218,7 +220,7 @@ class StartScreenTest {
                 assertEquals(fields.sortedBy { it.positionInWindow.x }, fields)
                 for (field in fields) {
                     assertTrue("${texts(field)} ist niedriger als 48 dp", field.size.height >= 48 * density - 1)
-                    assertTrue("${texts(field)} ist breiter als 160 dp", field.size.width <= 160 * density + 1)
+                    if (field.size.width > 160 * density + 1) assertWidenedOnlyForAWord(field, density)
                 }
                 // The map and its controls end above the row.
                 assertTrue(compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow.bottom <= row.top + 1)
@@ -826,6 +828,25 @@ class StartScreenTest {
 }
 
 /** Closes in on the symbol [layer] draws for [point] until it stands drawn and still, then taps it. */
+/**
+ * A saved field beyond 160 dp is there for a word that needs it: its widest line of the name fills the field inside its
+ * padding, and the field stays inside the row's margins.
+ */
+private fun ComposeTestRule.assertWidenedOnlyForAWord(field: SemanticsNode, density: Float) {
+    val name = onAllNodesWithTag("quickDestination", useUnmergedTree = true).fetchSemanticsNodes()
+        .single { it.id == field.id }.descendantTexts()
+    val widest = name.maxOf { layout -> (0 until layout.lineCount).maxOf { layout.getLineRight(it) - layout.getLineLeft(it) } }
+    val texts = field.config[SemanticsProperties.Text].map { it.text }
+    assertTrue("$texts ist breiter als sein längstes Wort ($widest px)", field.size.width <= widest + 28 * density + 3)
+    val screen = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
+    assertTrue("$texts ist breiter als die Zeile", field.size.width <= screen.widthPixels - 32 * density)
+}
+
+private fun SemanticsNode.descendantTexts(): List<TextLayoutResult> = children.flatMap { child ->
+    val own = mutableListOf<TextLayoutResult>().also { child.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(it) }
+    own + child.descendantTexts()
+}
+
 private fun ComposeTestRule.tapSymbol(scenario: ActivityScenario<MainActivity>, layer: String, point: MapPoint) {
     waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
     val map = AtomicReference<MapLibreMap>()

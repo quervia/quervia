@@ -11,7 +11,7 @@ import de.quervia.app.map.Segment
  * where no route stop is named, since the card names them: that [area] and room around it. The area's frame is drawn
  * where it is [outlined].
  */
-internal data class InsetMarks(val card: Rect, val pointer: Segment, val area: Rect, val outlined: Boolean = true)
+internal data class InsetMarks(val card: Rect, val pointer: Segment, val area: Rect, val outlined: Boolean)
 
 /**
  * The marks of a card at [card] for the [frame] of its area, with [area] kept free of names: a frame too small to see beside the
@@ -33,9 +33,8 @@ internal fun hiddenAround(frame: List<Offset>, around: Float) =
  * [radius] from its centre; without a position to the [frame]'s middle.
  */
 internal fun pointerTo(frame: List<Offset>, halo: Offset?, radius: Float, card: Rect): Segment {
-    val middle = Offset(frame.map { it.x }.average().toFloat(), frame.map { it.y }.average().toFloat())
-    val target = halo ?: middle
-    val from = listOf(card.topLeft, card.topRight, card.bottomLeft, card.bottomRight).minBy { (it - target).getDistanceSquared() }
+    val middle = frame.middle()
+    val from = card.cornerNearest(halo ?: middle)
     if (halo == null) return Segment(from, middle)
     val away = from - halo
     val length = away.getDistance()
@@ -47,9 +46,14 @@ private fun List<Offset>.longerSide() = maxOf(maxOf { it.x } - minOf { it.x }, m
 
 /** The hairline from the [card]'s corner nearest the [frame]'s middle to the frame's corner nearest that. */
 internal fun pointerLine(frame: List<Offset>, card: Rect): Segment {
-    val middle = Offset(frame.map { it.x }.average().toFloat(), frame.map { it.y }.average().toFloat())
-    val from = listOf(card.topLeft, card.topRight, card.bottomLeft, card.bottomRight).minBy { (it - middle).getDistanceSquared() }
+    val from = card.cornerNearest(frame.middle())
     return Segment(from, frame.minBy { (it - from).getDistanceSquared() })
+}
+
+private fun List<Offset>.middle() = Offset(map { it.x }.average().toFloat(), map { it.y }.average().toFloat())
+
+private fun Rect.cornerNearest(point: Offset) = listOf(topLeft, topRight, bottomLeft, bottomRight).minBy {
+    (it - point).getDistanceSquared()
 }
 
 /** Where the first ride shown in the [inset] is boarded; none where the inset shows no ride's start. */

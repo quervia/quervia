@@ -613,7 +613,7 @@ internal fun baseNamesOnRoute(map: MapLibreMap, density: Float, clear: Float = d
         .forEach { feature ->
             val look = de.quervia.app.planner.RouteLook.valueOf(feature.getStringProperty(de.quervia.app.map.LOOK))
             // Just inside the buffer, so a name that only touches its edge does not count.
-            val reach = (de.quervia.app.map.haloWidth(look) / 2 + clear) * density - 1f
+            val reach = (de.quervia.app.map.CASING.getValue(look) / 2 + clear) * density - 1f
             val line = (feature.geometry() as? org.maplibre.geojson.LineString)?.coordinates().orEmpty()
                 .map { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())).let { p -> Offset(p.x, p.y) } }
             line.zipWithNext { a, b ->
@@ -628,9 +628,7 @@ internal fun baseNamesOnRoute(map: MapLibreMap, density: Float, clear: Float = d
                     while (s <= reach) {
                         val p = at + across * s
                         if (p.x in 0f..map.width && p.y in 0f..map.height) {
-                            map.queryRenderedFeatures(RectF(p.x - .5f, p.y - .5f, p.x + .5f, p.y + .5f), *BASE_SYMBOL_LAYERS).forEach {
-                                found += runCatching { it.getStringProperty("name") }.getOrNull() ?: it.toJson()
-                            }
+                            found += baseNamesIn(map, androidx.compose.ui.geometry.Rect(p.x - .5f, p.y - .5f, p.x + .5f, p.y + .5f))
                         }
                         s += step
                     }

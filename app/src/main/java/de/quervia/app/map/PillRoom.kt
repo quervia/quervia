@@ -26,9 +26,9 @@ internal class PillRoom(
     fun clearOfMarks(pill: RoutePill, at: Offset, walks: List<Segment>): Boolean {
         val box = box(pill, at)
         return keepOff.marks.none { box.distanceTo(it) < clear } &&
-            walks.none { it.distanceTo(box) < keepOff.walkClear } &&
             keepOff.halos.none { box.distanceTo(it) < clear } &&
-            (keepOff.names + keepOff.controls).none { it.overlaps(box) }
+            (keepOff.names + keepOff.controls).none { it.overlaps(box) } &&
+            walks.none { it.distanceTo(box) < keepOff.walkClear }
     }
 
     /** The box [pill] takes centred at [at]. */

@@ -219,7 +219,7 @@ internal fun RouteMap(
         // trip, the list's or the chosen trip's, neither is a stop close to the position's disc, which marks "here".
         val start = now.drawnStart?.point?.takeIf { listMap() }
         val own = now.ownDot(aboard = false)?.takeIf { now.navigation == null && fixedView == null }
-        val marks = listOfNotNull(start?.let { it to AT_START_DP }, own?.let { it to AT_POSITION_DP + POSITION_DISC_DP })
+        val marks = listOfNotNull(start?.let { it to AT_START_DP }, own?.let { it to AT_POSITION_DP + POSITION_DOT_DP + POSITION_RIM_DP })
         val atStart = if (marks.isEmpty() || loaded == null) {
             emptyList()
         } else {
@@ -522,7 +522,12 @@ internal fun RouteMap(
             val turned = Expression.has(HEADING)
             style.addLayer(
                 CircleLayer("rider", "rider").withFilter(Expression.not(turned))
-                    .withProperties(circleRadius(9f), circleColor(accent), circleStrokeColor(casing), circleStrokeWidth(3f))
+                    .withProperties(
+                        circleRadius(POSITION_DOT_DP),
+                        circleColor(accent),
+                        circleStrokeColor(casing),
+                        circleStrokeWidth(POSITION_RIM_DP)
+                    )
             )
             style.addLayer(
                 SymbolLayer(RIDER_ARROW, "rider").withFilter(turned).withProperties(
@@ -927,8 +932,9 @@ private const val AT_START_DP = 8f
 /** A stop whose dot lies closer than this to the position's disc, in dp, has no mark of its own on a map of the whole trip. */
 private const val AT_POSITION_DP = 12f
 
-/** The radius of the position's disc, its rim included, as the `rider` layer draws it: 9 dp and a 3 dp rim. */
-private const val POSITION_DISC_DP = 12f
+/** The radius of the position's dot as the `rider` layer draws it, and the rim around it, in dp. */
+private const val POSITION_DOT_DP = 9f
+private const val POSITION_RIM_DP = 3f
 
 /** A name moves aside for the moving position at most this often. */
 private const val DOT_REFIT_MS = 1_000L
@@ -1168,7 +1174,7 @@ private const val TAP_REACH_DP = 16f
  * A place to show on the map: its [point], whether it was [tapped] as a symbol, and the [own] position to keep whole or off, with
  * the radius of its accuracy circle, [accuracy] metres.
  */
-private class ShownPlace(val point: MapPoint, val tapped: Boolean, val own: MapPoint?, val accuracy: Float? = null) {
+private class ShownPlace(val point: MapPoint, val tapped: Boolean, val own: MapPoint?, val accuracy: Float?) {
     /** The radius of the accuracy circle at [zoom], in pixels; none without a known accuracy. */
     fun circle(zoom: Double, density: Float): Float = own?.let { own ->
         accuracy?.takeIf { it.isFinite() && it > 0f }?.let { (it * pixelsPerMeter(zoom, own.latitude, density)).toFloat() }
@@ -1199,7 +1205,7 @@ private class PlaceRoom(view: Size, private val density: Float, cover: MapCover)
      * stands at [placeAt] and the map is [scale] times as large, its disc with an accuracy [circle] of that many pixels then. The
      * place stays in [area], where its pin stands whole.
      */
-    fun shift(ownNow: PointF?, placeNow: Offset, placeAt: Offset, scale: Float, circle: Float = 0f): Offset = ownNow?.let {
+    fun shift(ownNow: PointF?, placeNow: Offset, placeAt: Offset, scale: Float, circle: Float): Offset = ownNow?.let {
         positionOffset(placeAt + (Offset(it.x, it.y) - placeNow) * scale, placeAt, free, area, DiscRoom.of(density, circle))
     } ?: Offset.Zero
 }

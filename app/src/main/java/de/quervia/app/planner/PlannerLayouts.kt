@@ -329,7 +329,7 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val names = remember(route.labels, density) {
         routeNames.endsRoom(route, stopTextSize(density.fontScale) * density.density, END_NAME_EDGE.value * density.density)
     }
-    val growth = remember(inset, mapSize, free, beside == null) { InsetGrowth(upright = beside == null) }
+    val growth = remember(inset, beside == null) { InsetGrowth(upright = beside == null) }
     val place = remember(free, inset, mapSize, route, names, growth.above) {
         free?.takeIf { inset != null }?.let { base ->
             mapSize?.let { growth.place(density, it, base, route.legs.flatMap { leg -> leg.points }, names) }

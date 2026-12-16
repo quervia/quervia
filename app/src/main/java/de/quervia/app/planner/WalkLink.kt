@@ -20,10 +20,11 @@ internal fun TransitConnection.walkLink(
     val toStop = stage is TransitStage.Walk || stage is TransitStage.Wait
     if (boarding == null || rider == null || !toStop) return null
     val current = legOf(stage)
-    val left = (current until boarding).filter { legs[it].walking && legs[it].points.size >= 2 }.map { i ->
-        if (i == current && stage is TransitStage.Walk) splitAt(legs[i].points, rider, meters).second else legs[i].points
+    // The nearest point of each walk left: on the one walked now where the rider stands on it, on those ahead where it comes closest.
+    val nearest = (current until boarding).filter { legs[it].walking && legs[it].points.size >= 2 }.mapNotNull { i ->
+        val walked = i == current && stage is TransitStage.Walk
+        splitAt(legs[i].points, rider, meters.takeIf { walked }).second.takeIf { !walked || it.size >= 2 }?.firstOrNull()
     }
-    val nearest = left.filter { it.size >= 2 }.map { splitAt(it, rider).second.first() }
         .ifEmpty { listOfNotNull(legs[boarding].points.firstOrNull()) }
         .minByOrNull { metersBetween(it, rider) }
         ?.takeIf { metersBetween(it, rider) > LINK_LEAST_METERS }

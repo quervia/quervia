@@ -165,8 +165,7 @@ internal class InsetGrowth(private val upright: Boolean) {
         val least = above ?: return routeInsetPlace(map, cover, points, names, upright)
         if (points.isEmpty()) return null
         val spans = routeSpans(points)
-        placeAtFirst(INSET_SCALES.filter { it > least }.sorted(), map, cover, spans, names)
-            ?: placeAtFirst(INSET_SCALES.filter { it >= least }, map, cover, spans, names)
+        placeAtFirst(INSET_SCALES.filter { it > least }.sorted() + least, map, cover, spans, names)
     }
 
     /** Tells that the card at [place] left out the name of where its first ride is boarded. */

@@ -609,11 +609,6 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * At 1.0, 1.3 and 2.0, as the device stands: on the way to the stop, at "Gleich aussteigen" with and without a transfer after
-     * it, and with an offer after the transfer is lost, the stop acted at next has its name whole on the free map, off the walks,
-     * and the chip of the offer at the map's edge covers no name.
-     */
-    /**
      * The base map gives way to the route at font scale 1.3: no street or town name lies on the walk to the stop or on the tram's
      * track, the tram's pill keeps 8 dp from the walk's dots, and no stop of the base map shows through the name of the stop to
      * get off at.
@@ -861,6 +856,11 @@ class TransitGuidanceFlowTest {
                 }
             }
 
+    /**
+     * At 1.0, 1.3 and 2.0, as the device stands: on the way to the stop, at "Gleich aussteigen" with and without a transfer after
+     * it, and with an offer after the transfer is lost, the stop acted at next has its name whole on the free map, off the walks,
+     * and the chip of the offer at the map's edge covers no name.
+     */
     @Test fun theNextStopKeepsItsNameWholeOnTheMapAtEveryFontSize() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {

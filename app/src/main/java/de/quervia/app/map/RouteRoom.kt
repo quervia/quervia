@@ -1,8 +1,11 @@
 package de.quervia.app.map
 
 import android.util.DisplayMetrics
+import de.quervia.app.data.MapPoint
 import de.quervia.app.planner.MapLeg
-import de.quervia.app.planner.RouteLook
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.Property
@@ -22,9 +25,6 @@ import org.maplibre.geojson.Point
 /** The layers of room along the route; tests read what they hold. */
 internal const val ROUTE_ROOM = "route-room"
 internal const val ROUTE_ROOM_POINTS = "route-room-points"
-
-/** The width of the halo a stretch of [look] lies on, in dp. */
-internal fun haloWidth(look: RouteLook): Float = CASING.getValue(look)
 
 /**
  * Room along the drawn route that the base map's names and symbols keep off: empty squares as wide as each stretch's halo with
@@ -52,7 +52,7 @@ internal fun addRouteRoom(style: Style) {
         iconIgnorePlacement(false)
     )
     style.addLayer(room(ROUTE_ROOM, ROUTE_SOURCE, Property.SYMBOL_PLACEMENT_LINE))
-    // A line's squares begin a step from its ends and from each tile's edge: its points fill those gaps, and its bends.
+    // A line's squares begin a step from its ends and leave gaps where it bends sharply: its ends and bends hold those.
     style.addLayer(room(ROUTE_ROOM_POINTS, ROUTE_ROOM_POINTS, Property.SYMBOL_PLACEMENT_POINT))
 }
 
@@ -67,11 +67,30 @@ private const val ROUTE_ROOM_IMAGE_DP = 10f
 /** How far apart the squares of room stand along the route, in dp: well under the narrowest square, a walk's 16 dp. */
 private const val ROUTE_ROOM_STEP_DP = 6f
 
-/** Every point of the drawn stretches, with its stretch's [LOOK], for the room around the route. */
+/**
+ * The ends of the drawn stretches and the points where they bend by more than [ROUTE_ROOM_BEND_DEGREES], each with its stretch's
+ * [LOOK], for the room around the route: along a straight run the line's own squares hold it.
+ */
 internal fun routeRoomPoints(legs: List<MapLeg>): FeatureCollection = FeatureCollection.fromFeatures(
     legs.filter { it.points.size >= 2 }.flatMap { leg ->
-        leg.points.distinct().map { point ->
+        val points = leg.points.distinct()
+        points.filterIndexed { i, point ->
+            i == 0 || i == points.lastIndex || bends(points[i - 1], point, points[i + 1])
+        }.map { point ->
             Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude)).also { it.addStringProperty(LOOK, leg.look.name) }
         }
     }.toTypedArray()
 )
+
+/** Whether the way from [before] through [at] to [after] turns by more than [ROUTE_ROOM_BEND_DEGREES]. */
+private fun bends(before: MapPoint, at: MapPoint, after: MapPoint): Boolean {
+    val across = cos(Math.toRadians(at.latitude))
+    fun heading(from: MapPoint, to: MapPoint) = atan2(to.latitude - from.latitude, (to.longitude - from.longitude) * across)
+    val turn = Math.toDegrees(abs(heading(before, at) - heading(at, after)))
+    return minOf(turn, FULL_TURN - turn) > ROUTE_ROOM_BEND_DEGREES
+}
+
+private const val FULL_TURN = 360.0
+
+/** A route bending less than this, in degrees, at a point keeps within the room of the squares along it. */
+private const val ROUTE_ROOM_BEND_DEGREES = 10.0

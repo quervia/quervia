@@ -704,14 +704,8 @@ class StartScreenTest {
         application.testService = service
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         // A failure before the test has its scenario closes it here, upright for the next test.
-        var opened = false
-        try {
-            val map = compose.openStopAcrossBeside(scenario, zoom, edged, edgeDp)
-            opened = true
-            return scenario to map
-        } finally {
-            if (!opened) scenario.closeUpright()
-        }
+        return runCatching { scenario to compose.openStopAcrossBeside(scenario, zoom, edged, edgeDp) }
+            .onFailure { scenario.closeUpright() }.getOrThrow()
     }
 
     private fun tapStop(scenario: ActivityScenario<MainActivity>) = compose.tapSymbol(scenario, "stops-dot", stopPoint)

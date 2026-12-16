@@ -2476,6 +2476,8 @@ class TransitGuidanceFlowTest {
 
         delays = mapOf("nv:t1" to 720L)
         replacement = later()
+        // The planner offers the replacement only from the second search on, the one from the guidance.
+        searches.clear()
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
@@ -2613,6 +2615,7 @@ class TransitGuidanceFlowTest {
         atFontScales("1.0", "1.3") { scale ->
             now = at(7, 58)
             goingOnToZoo()
+            searches.clear()
             guided { scenario ->
                 compose.turnTo(scenario, across = true)
                 fixes.trySend(LocationOutcome.Fix(home, 8f, false))

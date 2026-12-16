@@ -594,7 +594,9 @@ class GuidanceColumnTest {
         showAcross(navigation, 1.0f, timelineOpen = true)
         val course = node("timeline").boundsInRoot
         val rows = compose.onAllNodes(
-            (hasTestTag("courseRow") or hasTestTag("stopTime") or hasTestTag("hereMarker")) and hasAnyAncestor(hasTestTag("timeline")),
+            (hasTestTag("courseRow") or hasTestTag("stopTime") or hasTestTag("stopPassed") or hasTestTag("stopAhead")) and
+                hasAnyAncestor(hasTestTag("timeline")) and
+                !hasAnyAncestor(hasTestTag("courseRow")),
             useUnmergedTree = true
         ).fetchSemanticsNodes().map { Rect(it.positionInRoot, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
         val whole = rows.count { it.top >= course.top - 1 && it.bottom <= course.bottom + 1 }

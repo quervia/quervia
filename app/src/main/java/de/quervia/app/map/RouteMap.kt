@@ -1076,14 +1076,14 @@ private class PlaceRoom(view: Size, density: Float, cover: MapCover) {
 
     /** The free map the own position's disc is kept whole on or off. */
     private val free = Rect(cover.left, cover.top, view.width - cover.right, view.height - cover.bottom)
-    private val disc = DiscRoom.of(density, symbol)
+    private val disc = DiscRoom.of(density)
 
     /**
      * How far the map shifts so the [own] position, now at [ownNow] with the place at [placeNow], is whole or off once the place
-     * stands at [placeAt] and the map is [scale] times as large.
+     * stands at [placeAt] and the map is [scale] times as large. The place stays in [area], where its pin stands whole.
      */
     fun shift(ownNow: PointF?, placeNow: Offset, placeAt: Offset, scale: Float): Offset =
-        ownNow?.let { positionOffset(placeAt + (Offset(it.x, it.y) - placeNow) * scale, placeAt, free, disc) } ?: Offset.Zero
+        ownNow?.let { positionOffset(placeAt + (Offset(it.x, it.y) - placeNow) * scale, placeAt, free, area, disc) } ?: Offset.Zero
 }
 
 /**

@@ -6,34 +6,40 @@ import kotlin.math.abs
 
 /**
  * The own position's disc on the map and the room it keeps, in pixels: its radius [disc], the [clear] room kept to the free map's
- * edge where the map moves it in, the [most] the map shifts for it, and the [keepClear] room the framed place keeps meanwhile.
+ * edge where the map moves it in, and the [most] the map shifts for it.
  */
-internal class DiscRoom(val disc: Float, val clear: Float, val most: Float, val keepClear: Float) {
+internal class DiscRoom(val disc: Float, val clear: Float, val most: Float) {
     companion object {
-        fun of(density: Float, keepClear: Float) =
-            DiscRoom(POSITION_HALO_DP * density, POSITION_CLEAR_DP * density, POSITION_SHIFT_MOST_DP * density, keepClear)
+        fun of(density: Float) = DiscRoom(POSITION_HALO_DP * density, POSITION_CLEAR_DP * density, POSITION_SHIFT_MOST_DP * density)
     }
 }
 
 /**
  * How far to shift the map along one axis (positive moves what is shown toward the end of the axis) so the own position's disc,
- * centred at [at], is whole within [from]..[to] with room to spare, or wholly outside it. Null where it already is, or where no
- * shift within reach gets it there while [keep] (the framed place) stays within [from]..[to]. Of the shifts that do, the shorter.
+ * centred at [at], is whole within [along] with room to spare, or wholly outside it. Null where it already is, or where no
+ * shift within reach gets it there while [keep] (the framed place) stays within [keepIn]. Of the shifts that do, the shorter.
  */
-internal fun positionShift(at: Float, from: Float, to: Float, keep: Float, room: DiscRoom): Float? {
+internal fun positionShift(
+    at: Float,
+    along: ClosedFloatingPointRange<Float>,
+    keep: Float,
+    keepIn: ClosedFloatingPointRange<Float>,
+    room: DiscRoom
+): Float? {
+    val (from, to) = along.start to along.endInclusive
     val disc = room.disc
     val whole = at - disc >= from && at + disc <= to
     val outside = at + disc <= from || at - disc >= to
     if (whole || outside) return null
     return listOf(from + disc + room.clear - at, from - disc - at, to - disc - room.clear - at, to + disc - at)
-        .filter { abs(it) <= room.most && keep + it in (from + room.keepClear)..(to - room.keepClear) }
+        .filter { abs(it) <= room.most && keep + it in keepIn }
         .minByOrNull { abs(it) }
 }
 
-/** [positionShift] on both axes of the [free] map, for the position at [own] and the framed place at [place]. */
-internal fun positionOffset(own: Offset, place: Offset, free: Rect, room: DiscRoom) = Offset(
-    positionShift(own.x, free.left, free.right, place.x, room) ?: 0f,
-    positionShift(own.y, free.top, free.bottom, place.y, room) ?: 0f
+/** [positionShift] on both axes of the [free] map, for the position at [own] and the framed place at [place], kept in [keepIn]. */
+internal fun positionOffset(own: Offset, place: Offset, free: Rect, keepIn: Rect, room: DiscRoom) = Offset(
+    positionShift(own.x, free.left..free.right, place.x, keepIn.left..keepIn.right, room) ?: 0f,
+    positionShift(own.y, free.top..free.bottom, place.y, keepIn.top..keepIn.bottom, room) ?: 0f
 )
 
 /** The own position's disc as the map draws it: its halo around the dot, in dp. */

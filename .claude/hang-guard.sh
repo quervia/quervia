@@ -34,51 +34,77 @@ dev() { "$ADB" -s "$ANDROID_SERIAL" "$@"; }
 limit="${VERIFY_TEST_HANG:-210}"
 app="${VERIFY_APP_PACKAGE:-de.quervia.app.dev}"
 events=$(mktemp)
+window=$(mktemp)
 logger=""; command=""
 cleanup() {
   for p in $command $logger; do kill "$p" 2>/dev/null; done
-  rm -f "$events"
+  rm -f "$events" "$window"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
 # Only from now on (-T 1): device-variant.sh may be reading the same buffer, so it is not cleared here.
-dev logcat -v brief -T 1 TestRunner:I ActivityManager:E AndroidRuntime:E '*:S' > "$events" 2>/dev/null &
+# adb itself in the background, not the dev function: a subshell would keep it running after cleanup kills $logger.
+"$ADB" -s "$ANDROID_SERIAL" logcat -v brief -T 1 TestRunner:I ActivityManager:E AndroidRuntime:E '*:S' > "$events" 2>/dev/null &
 logger=$!
 
 "$@" &
 command=$!
 
+# Only whole lines: logcat may be writing the last one while it is read.
+logged() { if [ -n "$(tail -c 1 "$events")" ]; then sed '$d' "$events"; else cat "$events"; fi; }
 # The test running now: the last start or end line names a start. Times are taken on this side, so the device clock
 # does not matter.
-running() { grep -E 'TestRunner.*: (started|finished): ' "$events" | tail -n 1 | sed -n 's/.*: started: \(.*\)/\1/p'; }
-anrs() { grep -cF "ANR in $app" "$events"; }
+running() { logged | grep -E 'TestRunner.*: (started|finished): ' | tail -n 1 | sed -n 's/.*: started: \(.*\)/\1/p'; }
+# Writes the log of the test's own run to $window: from its last "started" up to the next test's. The orchestrator first
+# runs every test once only to list it, which logs "started" and "finished" for all of them before any runs; those lines
+# are not its run. The name goes through ENVIRON, as awk -v would read backslashes in it as escapes.
+own_run() {
+  logged | TEST="started: $1" awk 'index($0, ENVIRON["TEST"]) { run = ""; on = 1 }
+    on && /TestRunner.*: started: / && !index($0, ENVIRON["TEST"]) { on = 0 }
+    on { run = run $0 "\n" }
+    END { printf "%s", run }' > "$window"
+}
+# Whether the system reported the test's own process as not responding: "ANR in <app>" (alone or with its activity, not
+# another package that only starts the same) and on the next line the PID from the runner's own "started" line.
+not_responding() {
+  local pid
+  pid=$(sed -n '1s/^.\/TestRunner( *\([0-9]*\)).*/\1/p' "$window")
+  [ -n "$pid" ] && APP="): ANR in $app" PID="): PID: $pid" awk '
+    function ends(line, tail) { return length(line) >= length(tail) && substr(line, length(line) - length(tail) + 1) == tail }
+    anr && ends($0, ENVIRON["PID"]) { found = 1 }
+    { anr = 0; at = index($0, ENVIRON["APP"]) }
+    at { rest = substr($0, at + length(ENVIRON["APP"])); anr = rest == "" || substr(rest, 1, 1) == " " }
+    END { exit !found }' "$window"
+}
 # "name(de.quervia.app.Class)" as logged by the runner; Class#name is what the runner's class argument takes.
 as_filter() { local method=${1%(*} class=${1##*(}; echo "${class%)}#$method"; }
 hung() { [ -n "${VERIFY_HUNG_FILE:-}" ] && echo "$1" >> "$VERIFY_HUNG_FILE"; return 0; }
-# A test that ended without "finished" lost its process. When the system had declared the app not responding while it
-# ran, its main thread hung (the same deadlock, only the system was faster than the limit): counted like a hang here.
-# Any other loss of the process (a crash) stays an ordinary failure.
+# A test whose own run has no "finished" lost its process. When the system declared that process not responding during
+# the run (e.g. a service start the blocked main thread never reached), its main thread hung: the same deadlock, only the
+# system ended the process before the limit. That counts like a hang. Any other loss of the process (a crash) stays an
+# ordinary failure.
 lost() {
   echo "hang-guard: $(as_filter "$1") endete ohne Ergebnis (Prozess weg)" >&2
-  grep -E 'ActivityManager|AndroidRuntime' "$events" | tail -n 15 >&2
-  if [ "$(anrs)" -gt "$2" ]; then
+  grep -E 'ActivityManager|AndroidRuntime' "$window" | tail -n 15 >&2
+  if not_responding; then
     echo "hang-guard: $(as_filter "$1") war blockiert (ANR), zählt als Hänger" >&2
     hung "$(as_filter "$1")"
   fi
 }
-current=""; since=0; ended=""; anr_base=0
+current=""; since=0; ended=""
 check_lost() {
-  [ -n "$current" ] && [ "$current" != "$ended" ] && ! grep -qF "finished: $current" "$events" && lost "$current" "$anr_base"
-  return 0
+  [ -n "$current" ] && [ "$current" != "$ended" ] || return 0
+  own_run "$current"
+  grep -qF "finished: $current" "$window" || lost "$current"
 }
 while kill -0 "$command" 2>/dev/null; do
   sleep 5
   test=$(running)
   if [ "$test" != "$current" ]; then
     check_lost
-    current=$test; since=$(date +%s); anr_base=$(anrs); continue
+    current=$test; since=$(date +%s); continue
   fi
   [ -z "$test" ] || [ "$test" = "$ended" ] && continue
   if [ $(( $(date +%s) - since )) -ge "$limit" ]; then

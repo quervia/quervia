@@ -1,12 +1,16 @@
 package de.quervia.app.guidance
 
 import androidx.compose.ui.unit.IntSize
+import de.quervia.app.data.MapPoint
 import de.quervia.app.guidance.EbertplatzTransfer.at
 import de.quervia.app.guidance.EbertplatzTransfer.connection
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.TransitConnection
+import de.quervia.app.transit.TransitLeg
+import de.quervia.app.transit.TransitStop
 import de.quervia.app.ui.SEP
+import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -65,6 +69,73 @@ class OfferTest {
         assertEquals("RE5 nehmen", offer.takeShort)
         assertEquals("10${NBSP}Min. zu Fuß", offer.chip!!.how)
         assertEquals("Stattdessen RE5 um 18:20 ab Gleis 2.", offerSpoken(replacement, trips, at(17, 20)))
+    }
+
+    /**
+     * The lost transfer of the jury trip: the guidance walks from Köln Dom/Hbf to the IC at Köln Hbf in 3 minutes (the timetable's
+     * walk between two feeds); the search again from Köln Dom/Hbf walks the same 217 m to the RE5 in 5 (a footpath inside one
+     * feed). Offered, the walk keeps the 3 minutes the rider was shown, and the guidance on it walks them too.
+     */
+    @Test fun aWalkTheGuidanceAlreadyShowedKeepsItsMinutesInTheOffer() {
+        val domStop = MapPoint(50.94180, 6.95761)
+        val hbf = MapPoint(50.94303, 6.95874)
+        val dom = TransitStop("Köln Dom/Hbf", "1", "delfi_de:05315:11211:1:11")
+        val eighteen = tram12.copy(line = "18", to = dom, arrival = at(10, 11), points = listOf(EbertplatzTransfer.a, domStop))
+        val across = TransitLeg(
+            "WALK", null, null, null, null, dom,
+            TransitStop(
+                "Köln Hbf",
+                null,
+                "fv_9nvw"
+            ),
+            at(10, 11), at(10, 14), 216.0, listOf(domStop, hbf)
+        )
+        val intercity = tram18.copy(
+            mode = "RAIL",
+            line = "IC 35",
+            from = across.to,
+            departure = at(10, 17),
+            arrival = at(10, 36),
+            points = listOf(hbf),
+            trip = "fv:ic"
+        )
+        val followed = TransitConnection(at(10, 3), at(10, 36), listOf(eighteen, across, intercity))
+        val fromStop = across.copy(
+            from = dom.copy(platform = null),
+            to = TransitStop("Köln Hbf", null, "delfi_de:05315:11201"),
+            departure = at(10, 27),
+            arrival = at(10, 32),
+            meters = 217.0
+        )
+        val re5 = intercity.copy(line = "RE5", departure = at(10, 32), arrival = at(10, 55), trip = "rv:re5")
+        val found = TransitConnection(at(10, 27), at(10, 55), listOf(fromStop, re5)).walkedAs(followed)
+        val walk = found.legs.first()
+        assertEquals(Duration.between(across.departure, across.arrival), Duration.between(walk.departure, walk.arrival))
+        assertEquals("the ride is reached as found", at(10, 32), walk.arrival)
+        assertEquals(walk.departure, found.departure)
+        val offer = offerView(
+            found,
+            OfferBase(setOf(eighteen.trip!!, "fv:ic"), at(10, 36), at(10, 17)),
+            OfferRider(at(10, 23)),
+            emptyList(),
+            keepOld = false
+        )
+        assertEquals("10:32 ab Köln Hbf${SEP}3${NBSP}Min. Fußweg", offer.where)
+        // Another way, to a stop of another name far off, keeps its own time.
+        val elsewhere = fromStop.copy(
+            to = TransitStop("Köln Breslauer Platz", null, "nv:bp"),
+            points = listOf(domStop, EbertplatzTransfer.d)
+        )
+        val other = TransitConnection(at(10, 27), at(10, 55), listOf(elsewhere, re5))
+        assertEquals(other, other.walkedAs(followed))
+        // Timed as the followed walk, a walk would begin before the ride ahead of it ends: it keeps its own.
+        val tight =
+            TransitConnection(
+                at(10, 3),
+                at(10, 55),
+                listOf(eighteen.copy(arrival = at(10, 30)), fromStop.copy(departure = at(10, 30)), re5)
+            )
+        assertEquals(tight, tight.walkedAs(followed.copy(legs = listOf(eighteen, across.copy(arrival = at(10, 18)), intercity))))
     }
 
     @Test fun aKeptRideThatRunsLateJudgesTheTransferByItsLiveArrival() {

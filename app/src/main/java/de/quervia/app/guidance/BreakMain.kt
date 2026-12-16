@@ -1,15 +1,18 @@
 package de.quervia.app.guidance
 
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.LineState
 import de.quervia.app.transit.PillGround
@@ -18,27 +21,61 @@ import de.quervia.app.ui.Quervia
 import kotlin.math.roundToInt
 
 /**
- * A break: the warning sign, the ride's pill as cancelled or lost, and the two words; sign and pill on their first line. [alone],
- * where the head keeps only this line across, the pill keeps its own size, so the sign and the words keep their room. At font
- * scale 1.0 the words step down to [breakLineStyles] before one of them is left alone on a second line.
+ * A break: the warning sign, the ride's pill as cancelled or lost, and its phrase ("schaffst du nicht", "fällt aus"); sign and
+ * pill on the phrase's first line. [alone], where the head keeps only this line across, the pill keeps its own size, so the sign
+ * and the words keep their room. The phrase stands whole: beside sign and pill in the first of the styles that holds it on one
+ * line there (at font scale 1.0 stepping down to [breakLineStyles]), else on a line of its own below them, never with one of its
+ * words left alone on a line.
  */
 @Composable
-internal fun RowScope.BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, words: FirstLine, alone: Boolean) {
-    Icon(
-        Glyphs.Alert,
-        contentDescription = WARNING,
-        tint = Quervia.colors.alarmOnBanner,
-        modifier = Modifier.size(32.dp).alignBy(FirstLine.Beside)
-    )
-    RidePill(
-        head.ride,
-        if (head.cancelled) LineState.CANCELLED else LineState.LOST,
-        Modifier.alignBy(FirstLine.Beside).then(if (alone) Modifier else Modifier.grown(BREAK_PILL)),
-        PillGround.BANNER
-    )
+internal fun BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, alone: Boolean, modifier: Modifier = Modifier) {
     val styles = if (LocalDensity.current.fontScale <= 1f) breakLineStyles(large) else large
-    FirstLineText(head.words, styles, words, Modifier.testTag("maneuverDistance"))
+    val measurer = rememberTextMeasurer()
+    val tint = Quervia.colors.alarmOnBanner
+    SubcomposeLayout(modifier) { constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val (sign, pill) = subcompose(BreakPart.Marks) {
+            Icon(Glyphs.Alert, contentDescription = WARNING, tint = tint, modifier = Modifier.size(32.dp))
+            RidePill(
+                head.ride,
+                if (head.cancelled) LineState.CANCELLED else LineState.LOST,
+                if (alone) Modifier else Modifier.grown(BREAK_PILL),
+                PillGround.BANNER
+            )
+        }.map { it.measure(loose) }
+        val gap = BREAK_GAP.roundToPx()
+        val room = constraints.maxWidth - sign.width - pill.width - 2 * gap
+        fun laid(style: TextStyle, width: Int) =
+            measurer.measure(head.words, style, constraints = Constraints(maxWidth = width.coerceAtLeast(0)))
+        val besideStyle = styles.takeIf { room > 0 }?.firstOrNull { laid(it, room).lineCount == 1 }
+        val style = besideStyle ?: styles.firstOrNull { laid(it, constraints.maxWidth).lineCount == 1 } ?: styles.last()
+        val wordsWidth = if (besideStyle != null) room else constraints.maxWidth
+        val words = subcompose(BreakPart.Words) {
+            Text(head.words, style = style, modifier = Modifier.testTag("maneuverDistance"))
+        }.single().measure(Constraints.fixedWidth(wordsWidth.coerceAtLeast(0)))
+        val marks = maxOf(sign.height, pill.height)
+        if (besideStyle != null) {
+            // Sign and pill on the middle of the phrase's line.
+            val first = laid(style, room).let { (it.getLineTop(0) + it.getLineBottom(0)) / 2 }.roundToInt()
+            val wordsTop = maxOf(0, marks / 2 - first)
+            val centre = wordsTop + first
+            val height = maxOf(wordsTop + words.height, centre + marks / 2)
+            layout(constraints.maxWidth, height) {
+                sign.place(0, centre - sign.height / 2)
+                pill.place(sign.width + gap, centre - pill.height / 2)
+                words.place(sign.width + pill.width + 2 * gap, wordsTop)
+            }
+        } else {
+            layout(constraints.maxWidth, marks + words.height) {
+                sign.place(0, (marks - sign.height) / 2)
+                pill.place(sign.width + gap, (marks - pill.height) / 2)
+                words.place(0, marks)
+            }
+        }
+    }
 }
+
+private enum class BreakPart { Marks, Words }
 
 /**
  * [large], then the smaller type steps down to `headlineSmall` (24 sp) that it does not hold yet: "schaffst du nicht" stays whole
@@ -54,6 +91,7 @@ private fun breakLineStyles(large: List<TextStyle>): List<TextStyle> {
 }
 
 private const val BREAK_PILL = 1.5f
+private val BREAK_GAP = 12.dp
 private const val WARNING = "Warnung"
 
 /** Drawn [factor] times as large and taking that room, so the row around it makes way. */

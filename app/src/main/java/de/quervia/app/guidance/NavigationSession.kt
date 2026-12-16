@@ -524,10 +524,13 @@ internal class NavigationSession(
         }
     }
 
-    /** Running connections that differ from the one followed, the soonest arrival first; at most three. */
+    /**
+     * Running connections that differ from the one followed, the soonest arrival first; at most three. A walk of the way the followed
+     * connection walks keeps its time.
+     */
     private fun usable(found: List<TransitConnection>, followed: TransitConnection): List<TransitConnection> {
         val trips = followed.rides.mapNotNull { it.trip }.toSet()
-        return found.filter { option ->
+        return found.map { it.walkedAs(followed) }.filter { option ->
             !option.cancelled &&
                 !(
                     option.rides.isNotEmpty() &&

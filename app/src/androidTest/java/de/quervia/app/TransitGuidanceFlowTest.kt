@@ -1934,6 +1934,8 @@ class TransitGuidanceFlowTest {
             // Upright at the usual font the words step down rather than leave one alone on a second line; larger, nothing is cut.
             if (!across() && shownFontScale() <= 1f) assertEquals(1, lineCount("maneuverDistance"))
             assertEquals(null, cutShort("maneuverDistance"))
+            // Where the phrase does not fit beside sign and pill it moves whole below them: never one of its words alone on a line.
+            assertEquals(null, compose.loneWordOfThePhrase())
             waitForTheOffer()
             if (!headLineGaveWayToTheOffer()) {
                 compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
@@ -2913,6 +2915,27 @@ class TransitGuidanceFlowTest {
     }
 
     /**
+     * "an 08:36 · 7 Min. später · dann [18]": the dot before "dann" is the same joint as the dot between the facts, as wide and
+     * right after them.
+     */
+    @Test fun theOffersCostHasOneKindOfDot() = try {
+        cancelled = setOf("nv:t1")
+        replacement = laterWithATransfer()
+        now = at(7, 58)
+        guided { scenario ->
+            compose.turnTo(scenario, across = false)
+            bringAbout(Break.CANCELLED)
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodesWithTag("offerThenJoint", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            val (between, before) = compose.offerCostJoints()
+            assertEquals("the dot between the facts $between px, the one before „dann“ $before px", between, before, 1f)
+        }
+    } finally {
+        cancelled = emptySet()
+    }
+
+    /**
      * At twice the font size "dann" and the pill of the ride after it share a line in the offer's cost, wherever the line wraps.
      */
     @Test fun atTwiceTheFontSizeDannAndItsPillStayTogether() = try {
@@ -3539,3 +3562,33 @@ private const val INK_SLACK = 24
 private const val MIN_INK_PIXELS = 12
 
 /** A box reaching past every edge of the map view, to ask the map for all it draws. */
+
+/** A line of the break's phrase in the head ("schaffst du nicht", "fällt aus") that holds one word of it alone; null where none. */
+private fun SemanticsNodeInteractionsProvider.loneWordOfThePhrase(): String? {
+    val layouts = mutableListOf<TextLayoutResult>()
+    onNodeWithTag("maneuverDistance", useUnmergedTree = true).fetchSemanticsNode()
+        .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    val text = layouts.single()
+    val lines = (0 until text.lineCount).map { text.layoutInput.text.text.substring(text.getLineStart(it), text.getLineEnd(it)).trim() }
+    return lines.takeIf { it.size > 1 }?.firstOrNull { ' ' !in it }?.let { "„$it“ alone in $lines" }
+}
+
+/**
+ * In the offer's cost beside "dann": the width of the first dot between its facts as drawn, and of the dot before "dann", both
+ * from where the text before them ends; px.
+ */
+private fun SemanticsNodeInteractionsProvider.offerCostJoints(): Pair<Float, Float> {
+    val costNode = onNode(hasAnyAncestor(hasTestTag("offerCost")) and hasText("an ", substring = true), useUnmergedTree = true)
+        .fetchSemanticsNode()
+    val layouts = mutableListOf<TextLayoutResult>()
+    costNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    val cost = layouts.single()
+    val shown = cost.layoutInput.text.text
+    val joint = Regex("""[ \u00A0]·[ \u00A0]""").find(shown) ?: error("no dot in „$shown“")
+    val between = cost.getHorizontalPosition(joint.range.last + 1, true) - cost.getHorizontalPosition(joint.range.first, true)
+    val end = costNode.positionInRoot.x + cost.getLineRight(cost.lineCount - 1)
+    val dot = onNodeWithTag("offerThenJoint", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val then = onNodeWithTag("offerThen", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    assertTrue("the dot before „dann“ $dot right after the cost ending at $end", kotlin.math.abs(dot.left - end) <= 1f)
+    return between to (then.left - end)
+}

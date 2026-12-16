@@ -64,6 +64,7 @@ import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
 import de.quervia.app.ui.WithPalette
+import de.quervia.app.ui.keepTail
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -318,7 +319,7 @@ private fun LegRows(
             }
             leg.headsign?.let {
                 Text(
-                    "Richtung $it",
+                    keepTail("Richtung $it"),
                     style = SmallStyle,
                     color = colors.muted,
                     onTextLayout = words::laidOut,

@@ -69,6 +69,21 @@ internal fun keepSlashed(text: AnnotatedString): AnnotatedString {
     }
 }
 
+/** The space before a short last word of a name or a part („Herler Str.“, „Bonn Hbf“): before the text's end or a joint. */
+private val SHORT_TAIL = Regex(""" (?=[^\s·]{1,4}(?:$|[ \u00A0]·))""")
+
+/**
+ * [text] with no line break before a last word of up to four characters: „Richtung Köln Buchheim Herler Str.“ wraps before
+ * „Herler“, never leaving „Str.“ alone on a line. Every part of a row of facts ends so, the dot after it not counted.
+ */
+internal fun keepTail(text: String): String = text.replace(SHORT_TAIL, NBSP_TEXT)
+
+/** [keepTail] with the styles of [text] kept: each space it holds becomes one no-break space in its place. */
+internal fun keepTail(text: AnnotatedString): AnnotatedString =
+    keepTail(text.text).takeIf { it != text.text }?.let { AnnotatedString(it, text.spanStyles, text.paragraphStyles) } ?: text
+
+private const val NBSP_TEXT = "\u00A0"
+
 /**
  * [text] with a line break in place of each joint where the line must wrap, so that no line begins or ends with „·“: parts are
  * set greedily, a part of up to three words („dein Ziel“, „2 Min. Fußweg“) stays on one line, a longer part, or a short one that
@@ -172,8 +187,8 @@ internal fun JoinedText(
         val measure: MeasureText = { part, lines, within, density, direction ->
             measurer.measure(part, laid, overflow, maxLines = lines, constraints = within, layoutDirection = direction, density = density)
         }
-        val drawnSpare = spare?.let(::keepSlashed)
-        JoinedMeasure(keepSlashed(text), drawnSpare, maxLines, measure) {
+        val drawnSpare = spare?.let { keepSlashed(keepTail(it)) }
+        JoinedMeasure(keepSlashed(keepTail(text)), drawnSpare, maxLines, measure) {
             shown.value = it
             withSpare.value = drawnSpare != null && it.layoutInput.text.text.endsWith(drawnSpare.text)
             latestLayout.value(it)

@@ -150,6 +150,12 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
         if (now != marker) marker = now
     }
 
+    /** Whether the rider scrolled the course since it was scrolled to [place]; a value it clamped as it got shorter is not theirs. */
+    private fun riderScrolled(place: Any?): Boolean {
+        val (scrolledTo, value) = scrolledFor ?: return false
+        return scrolledTo == place && value != scroll.value && value <= scroll.maxValue
+    }
+
     /** Scrolls once for each new [place] of the rider, so "Du bist hier" and the row after it are in view below a whole row. */
     @Composable
     fun ScrollTo(place: Any?) {
@@ -158,9 +164,7 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
         // opened or the rows above the marker take their final lines.
         // Not once the rider has scrolled the course for this place.
         LaunchedEffect(place, scroll.viewportSize, scroll.maxValue) {
-            // A value the course clamped as it got shorter is not the rider's.
-            val last = scrolledFor
-            if (last != null && last.first == place && last.second != scroll.value && last.second <= scroll.maxValue) return@LaunchedEffect
+            if (riderScrolled(place)) return@LaunchedEffect
             val (_, at, below) = snapshotFlow { marker }.filterNotNull().first { it.first == place }
             val lane = lane?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
             fun topOf(row: LayoutCoordinates) = lane.localPositionOf(row, Offset.Zero).y.roundToInt()

@@ -259,12 +259,9 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                     detail = LineRoom(
                         room = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
                         height = { layout.detail = it },
-                        missing = { missing ->
-                            // Only once head and foot are measured: a pass before that lacks room the settled column has.
-                            val measured = layout.head > 0 && layout.foot > 0
-                            if (missing > 0 && measured && stripKey != null) {
-                                layout.strip.cut(stripKey, noticeLong = held != null && !noticeShort)
-                            }
+                        missing = layout.strip.whenLacking(stripKey, noticeLong = held != null && !noticeShort) {
+                            // A pass before head and foot are measured lacks room the settled column has.
+                            layout.head > 0 && layout.foot > 0
                         }
                     ),
                     notice = NoticeForm(

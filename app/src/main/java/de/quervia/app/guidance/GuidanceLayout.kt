@@ -213,6 +213,11 @@ internal class StripGiveWay {
         given = if (gave < NOTICE_SHORT && noticeLong) NOTICE_SHORT else BAND_COMPACT
     }
 
+    /** What the strip of [key] does when its second line lacks pixels: [cut], once [measured]. */
+    fun whenLacking(key: Any?, noticeLong: Boolean, measured: () -> Boolean): (Int) -> Unit = { missing ->
+        if (missing > 0 && key != null && measured()) cut(key, noticeLong)
+    }
+
     companion object {
         /** The notice keeps its first sentence. */
         const val NOTICE_SHORT = 1

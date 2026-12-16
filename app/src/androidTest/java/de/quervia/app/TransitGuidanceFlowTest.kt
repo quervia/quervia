@@ -2813,34 +2813,7 @@ class TransitGuidanceFlowTest {
             compose.onAllNodes(hasAnyAncestor(hasTestTag("transitDelay")) and hasText("später", substring = true)).assertCountEquals(0)
             compose.onNodeWithTag("navigationRemaining").assertTextContains("12\u00A0Min. später", substring = true)
             assertWholeInView("replanDelay")
-            // The strip never says how much later: its second line says „… statt …“, or its first row ends with the clock.
-            val strip = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ")
-            assertFalse("Abfahrt sagt „später“: $strip", strip.contains("später"))
-            val countdown = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).fetchSemanticsNode()
-                .config[SemanticsProperties.Text].joinToString(" ")
-            assertTrue(
-                "weder „statt“ noch Uhrzeit: $strip",
-                strip.contains(" statt ") || Regex("\\d\\d:\\d\\d$").containsMatchIn(countdown)
-            )
-            // The line under the arrival keeps 16 dp from „Beenden“.
-            val line = compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-            val stop = compose.onNodeWithTag("stopNavigation").fetchSemanticsNode().boundsInRoot
-            assertTrue("Fußzeile $line zu nah an „Beenden“ $stop", line.right + with(compose.density) { 16.dp.toPx() } <= stop.left + 1)
-            if (!across()) {
-                val button = compose.onNodeWithTag("replanDelay").fetchSemanticsNode().boundsInRoot
-                val band = compose.onNodeWithTag("guidanceBand").fetchSemanticsNode().boundsInRoot
-                val gap = with(compose.density) { 16.dp.toPx() }
-                assertTrue(
-                    "„Andere Verbindungen“ $button nicht direkt über dem Band $band",
-                    button.bottom <= band.top + 1 && band.top - button.bottom <= gap
-                )
-                assertTrue("„Andere Verbindungen“ $button niedriger als 48 dp", button.height >= with(compose.density) { 48.dp.toPx() } - 1)
-                // The notice stays under the head, the button does not stand among the rows.
-                val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
-                compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().forEach {
-                    assertTrue("Hinweis ${it.boundsInRoot} nicht unter dem Kopf $head", it.boundsInRoot.top >= head.bottom - 1)
-                }
-            }
+            assertTheDelaySaidOnceAndAtTheThumb()
             compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")
             compose.onNodeWithTag("replanDelay").assertIsDisplayed().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
@@ -2852,6 +2825,36 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("transitDelay").assertDoesNotExist()
         } finally {
             scenario.close()
+        }
+    }
+
+    /**
+     * With the delay's button: the strip never says how much later, its second line says „… statt …“ or its first row ends with
+     * the clock; the line under the arrival keeps 16 dp from „Beenden“; upright the button stands at the thumb right above the
+     * band, at least 48 dp high, and the notice stays under the head.
+     */
+    private fun assertTheDelaySaidOnceAndAtTheThumb() {
+        val strip = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ")
+        assertFalse("Abfahrt sagt „später“: $strip", strip.contains("später"))
+        val countdown = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString(" ")
+        val clock = Regex("\\d\\d:\\d\\d$").containsMatchIn(countdown)
+        assertTrue("weder „statt“ noch Uhrzeit: $strip", strip.contains(" statt ") || clock)
+        val line = compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val stop = compose.onNodeWithTag("stopNavigation").fetchSemanticsNode().boundsInRoot
+        val gap = with(compose.density) { 16.dp.toPx() }
+        assertTrue("Fußzeile $line zu nah an „Beenden“ $stop", line.right + gap <= stop.left + 1)
+        if (across()) return
+        val button = compose.onNodeWithTag("replanDelay").fetchSemanticsNode().boundsInRoot
+        val band = compose.onNodeWithTag("guidanceBand").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "„Andere Verbindungen“ $button nicht direkt über dem Band $band",
+            button.bottom <= band.top + 1 && band.top - button.bottom <= gap
+        )
+        assertTrue("„Andere Verbindungen“ $button niedriger als 48 dp", button.height >= with(compose.density) { 48.dp.toPx() } - 1)
+        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
+        compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().forEach {
+            assertTrue("Hinweis ${it.boundsInRoot} nicht unter dem Kopf $head", it.boundsInRoot.top >= head.bottom - 1)
         }
     }
 

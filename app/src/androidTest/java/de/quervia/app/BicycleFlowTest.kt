@@ -133,6 +133,32 @@ class BicycleFlowTest {
         }
     }
 
+    /** Street and town names of the base map that lie on the bicycle's band move beside it or give way in the planning. */
+    @Test fun noNameOfTheBaseMapLiesOnTheBikeRoute() {
+        val start = Place("Gottesweg", "Köln", null, MapPoint(50.9260, 6.9300))
+        val corner = MapPoint(50.9345, 6.9300)
+        val end = Place("Venloer Straße", "Köln", null, MapPoint(50.9345, 6.9400))
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
+        application.testService = object : PlanningService {
+            override val mapStyle = namesOnTheWay(start.point, corner, end.point)
+            override suspend fun search(query: String) = listOf(if (query.startsWith("Gottes")) start else end)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, corner, destination), 1_900.0, 420.0)
+        }
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            val map = compose.loadedMap(scenario)
+            compose.searchAndPick("destinationField", "Venloer")
+            compose.searchAndPick("startField", "Gottesweg")
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForStillCamera(scenario, map)
+            compose.assertNoBaseNamesOnTheRoute(scenario, map, "Rad in der Planung")
+        } finally {
+            scenario.close()
+            application.testService = null
+        }
+    }
+
     @Test fun aLongRouteKeepsStartAndDestinationClearOfTheControls() {
         // Public places; the start in Bonn lies at the lower edge of the framed route, where the attribution is.
         val bonn = Place("Bonn Hauptbahnhof", "Bonn", "Bahnhof", MapPoint(50.7320, 7.0972))
@@ -655,6 +681,18 @@ internal fun baseNamesOnRoute(map: MapLibreMap, density: Float, clear: Float = d
         }
     return found
 }
+
+/**
+ * The base map with the streets from [start] to [corner] and on to [end] and towns on and beside that way, whose names would lie
+ * on a route along it.
+ */
+internal fun namesOnTheWay(start: MapPoint, corner: MapPoint, end: MapPoint) = baseMapStyle(
+    baseStreet("Gottesweg", start, corner),
+    baseStreet("Venloer Straße", corner, end),
+    baseTown("Sülz", MapPoint(50.9320, 6.9300)),
+    baseTown("Lindenthal", MapPoint(50.9345, 6.9320)),
+    baseTown("Klettenberg", MapPoint(50.9310, 6.9360))
+)
 
 /** Waits until no name of the base map lies on the drawn route and fails with those still there. */
 internal fun ComposeTestRule.assertNoBaseNamesOnTheRoute(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, where: String) {

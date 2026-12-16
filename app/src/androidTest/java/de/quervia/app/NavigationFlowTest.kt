@@ -146,17 +146,10 @@ class NavigationFlowTest {
         application.testClock = null
     }
 
-    private fun choose(field: String, query: String) = compose.searchAndPick(field, query)
-
     /** Plans the way from Gottesweg to Venloer Straße by car, which the service answers with [drive]. */
-    private fun planByCar(
-        drive: BicycleRoute,
-        style: String? = null,
-        first: (ActivityScenario<MainActivity>) -> Unit = {}
-    ): ActivityScenario<MainActivity> {
+    private fun planByCar(drive: BicycleRoute): ActivityScenario<MainActivity> {
         val bicycles = application.testService!!
         application.testService = object : PlanningService by bicycles {
-            override val mapStyle = style ?: bicycles.mapStyle
             override suspend fun dataStatus() =
                 DataStatus(false, "r", null, null, null, null, planningArea = "Deutschland", carArea = "Deutschland")
             override suspend fun carRoute(start: MapPoint, destination: MapPoint) = drive
@@ -164,46 +157,15 @@ class NavigationFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         runCatching {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-            choose("destinationField", "Venloer")
-            choose("startField", "Gottesweg")
+            compose.chooseVenloerFromGottesweg()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("modeCar").fetchSemanticsNodes().isNotEmpty() }
-            first(scenario)
             compose.onNodeWithTag("modeCar").performClick()
         }.onFailure { scenario.close() }.getOrThrow()
         return scenario
     }
 
-    /**
-     * Street and town names of the base map that lie on the route move beside it or give way: no name lies on the bicycle's band
-     * in the planning, nor on the car's band while guiding.
-     */
-    @Test fun noNameOfTheBaseMapLiesOnTheBikeOrCarRoute() {
-        val style = baseMapStyle(
-            baseStreet("Gottesweg", MapPoint(50.9260, 6.9300), corner),
-            baseStreet("Venloer Straße", corner, MapPoint(50.9345, 6.9400)),
-            baseTown("Sülz", MapPoint(50.9320, 6.9300)),
-            baseTown("Lindenthal", MapPoint(50.9345, 6.9320)),
-            baseTown("Klettenberg", MapPoint(50.9310, 6.9360))
-        )
-        val scenario = planByCar(route, style) { planning ->
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            val map = compose.loadedMap(planning)
-            compose.waitForStillCamera(planning, map)
-            compose.assertNoBaseNamesOnTheRoute(planning, map, "Rad in der Planung")
-        }
-        try {
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("startNavigation").scrolledToWhere(scenario.startScrolls()).performClick()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
-            fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
-            waitForText("maneuverText", "Venloer Straße")
-            val map = compose.loadedMap(scenario)
-            compose.waitForStillCamera(scenario, map)
-            compose.assertNoBaseNamesOnTheRoute(scenario, map, "Auto in der Begleitung")
-        } finally {
-            scenario.closeUpright()
-        }
-    }
+    /** Street and town names of the base map that lie on the car's band move beside it or give way while guiding. */
+    @Test fun noNameOfTheBaseMapLiesOnTheCarRoute() = compose.guidedClearOfBaseNames(application, fixes, corner) { planByCar(route) }
 
     private fun waitForText(tag: String, text: String) = compose.waitUntil(5_000) {
         compose.onAllNodes(hasTestTag(tag) and hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -213,8 +175,7 @@ class NavigationFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-            choose("destinationField", "Venloer")
-            choose("startField", "Gottesweg")
+            compose.chooseVenloerFromGottesweg()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
             // A service that plans no cars still shows the car field, but without a duration and with its reason.
             compose.waitUntil(5_000) {
@@ -283,8 +244,7 @@ class NavigationFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-            choose("destinationField", "Venloer")
-            choose("startField", "Gottesweg")
+            compose.chooseVenloerFromGottesweg()
             // All three modes are asked at once; the car field shows its duration before it is chosen.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
@@ -395,8 +355,7 @@ class NavigationFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-            choose("destinationField", "Venloer")
-            choose("startField", "Gottesweg")
+            compose.chooseVenloerFromGottesweg()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
             compose.assertPanelRestsOnTheSwitch(scenario)
             compose.onNodeWithTag("startNavigation").performClick()
@@ -423,8 +382,7 @@ class NavigationFlowTest {
 
     private fun startNavigation(): ActivityScenario<MainActivity> = ActivityScenario.launch(MainActivity::class.java).also {
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-        choose("destinationField", "Venloer")
-        choose("startField", "Gottesweg")
+        compose.chooseVenloerFromGottesweg()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithTag("startNavigation").performClick()
         // Until the guidance screen shows, the planner may still be listening for the position dot.
@@ -1133,6 +1091,43 @@ internal fun ActivityScenario<MainActivity>.lowColumn(): Boolean = across() && f
 
 /** Whether "Begleiten" scrolls with the route: in the column beside the map above font scale 1.3. */
 internal fun ActivityScenario<MainActivity>.startScrolls(): Boolean = lowColumn()
+
+/** Picks Venloer Straße as the destination and Gottesweg as the start. */
+private fun ComposeTestRule.chooseVenloerFromGottesweg() {
+    searchAndPick("destinationField", "Venloer")
+    searchAndPick("startField", "Gottesweg")
+}
+
+/**
+ * Plans by car with [plan] on a base map whose street and town names lie on the way from Gottesweg round [corner] to Venloer
+ * Straße, guides with the rider on the first street, and checks that no base-map name lies on the band.
+ */
+private fun ComposeTestRule.guidedClearOfBaseNames(
+    application: QuerviaApplication,
+    fixes: Channel<LocationOutcome>,
+    corner: MapPoint,
+    plan: () -> ActivityScenario<MainActivity>
+) {
+    val service = application.testService!!
+    application.testService = object : PlanningService by service {
+        override val mapStyle = namesOnTheWay(MapPoint(50.9260, 6.9300), corner, MapPoint(50.9345, 6.9400))
+    }
+    val scenario = plan()
+    try {
+        waitUntil(5_000) { onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("startNavigation").scrolledToWhere(scenario.startScrolls()).performClick()
+        waitUntil(5_000) { onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
+        fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
+        waitUntil(5_000) {
+            onAllNodes(hasTestTag("maneuverText") and hasText("Venloer Straße", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        val map = loadedMap(scenario)
+        waitForStillCamera(scenario, map)
+        assertNoBaseNamesOnTheRoute(scenario, map, "Auto in der Begleitung")
+    } finally {
+        scenario.closeUpright()
+    }
+}
 
 /** A fixed "Begleiten" stays at [start]; one that scrolls with the route is reached there instead. */
 private fun ComposeTestRule.assertStartStays(scenario: ActivityScenario<MainActivity>, start: DpRect) {

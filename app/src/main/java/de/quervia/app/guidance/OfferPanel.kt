@@ -182,7 +182,8 @@ private fun OfferCost(offer: OfferView) {
     Layout(
         content = {
             JoinedText(offer.cost, style = small, color = muted)
-            Text(SEP.trim(), style = small, color = muted, modifier = Modifier.clearAndSetSemantics {})
+            // The joint as JoinedText sets it between the facts, spaces included, so both dots of the line stand alike.
+            Text(SEP, style = small, color = muted, modifier = Modifier.testTag("offerThenJoint").clearAndSetSemantics {})
             // "dann" holds on to the first pill; further pills wrap after it where the line is too short.
             FlowRow(
                 Modifier.testTag("offerThen"),
@@ -200,16 +201,15 @@ private fun OfferCost(offer: OfferView) {
         modifier = tagged
     ) { measurables, constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val gap = 6.dp.roundToPx()
         val (cost, dot, then) = measurables.map { it.measure(loose) }
         val thenWidth = measurables[2].maxIntrinsicWidth(constraints.maxHeight)
-        val beside = measurables[0].maxIntrinsicWidth(constraints.maxHeight) + dot.width + thenWidth + 2 * gap <= constraints.maxWidth
+        val beside = measurables[0].maxIntrinsicWidth(constraints.maxHeight) + dot.width + thenWidth <= constraints.maxWidth
         val height = if (beside) maxOf(cost.height, then.height) else cost.height + then.height
-        layout(if (beside) cost.width + dot.width + then.width + 2 * gap else constraints.maxWidth, height) {
+        layout(if (beside) cost.width + dot.width + then.width else constraints.maxWidth, height) {
             if (beside) {
                 cost.placeRelative(0, (height - cost.height) / 2)
-                dot.placeRelative(cost.width + gap, (height - dot.height) / 2)
-                then.placeRelative(cost.width + dot.width + 2 * gap, (height - then.height) / 2)
+                dot.placeRelative(cost.width, (height - dot.height) / 2)
+                then.placeRelative(cost.width + dot.width, (height - then.height) / 2)
             } else {
                 cost.placeRelative(0, 0)
                 then.placeRelative(0, cost.height)

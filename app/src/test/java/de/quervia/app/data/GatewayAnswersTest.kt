@@ -33,7 +33,8 @@ import org.robolectric.annotation.Config
 
 /**
  * The app's real HTTP adapter against a stand-in gateway that answers with fixed status lines; Robolectric supplies
- * Android's own org.json, which plain local unit tests lack.
+ * Android's own org.json, which plain local unit tests lack. The requests go through the JDK's HttpURLConnection, not
+ * Android's, and the app's network security config (cleartext only to loopback) is not applied here.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)

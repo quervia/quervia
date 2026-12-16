@@ -9,7 +9,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Robolectric runs Android's own SharedPreferences and org.json; a second store reads the file again, like after a restart. */
+/**
+ * Robolectric runs Android's own SharedPreferences and org.json. Within one process the second store gets the cached
+ * preferences, not a fresh read of the file, so this checks what is written and read back, not a real restart.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class PreferencesDestinationStoreTest {

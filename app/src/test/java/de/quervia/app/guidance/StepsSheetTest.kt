@@ -44,5 +44,7 @@ class StepsSheetTest {
         assertEquals(200, upperThirdScroll(top = 420, bottom = 450, viewport = 300, max = 250, tops = tops))
         // A row top within reach that would push the marker out of view gives way to the course's end.
         assertEquals(250, upperThirdScroll(top = 420, bottom = 450, viewport = 300, max = 250, tops = listOf(0, 120)))
+        // A row top that would leave the marker below the third, where the course's end brings it there, gives way to the end.
+        assertEquals(250, upperThirdScroll(top = 330, bottom = 360, viewport = 300, max = 250, tops = listOf(0, 120, 200, 330)))
     }
 }

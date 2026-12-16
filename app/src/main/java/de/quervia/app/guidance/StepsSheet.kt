@@ -133,6 +133,18 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
     /** Whether the rider dragged the course since their place last changed. */
     private var riderDragged = false
 
+    /** The place last scrolled to, and where that left the course. */
+    private var scrolledFor: Pair<Any?, Int>? = null
+
+    /**
+     * Whether the rider scrolled the course since it was scrolled to [place]: a drag, or a value moved otherwise (TalkBack, a
+     * wheel); a value it clamped as it got shorter is not theirs.
+     */
+    private fun riderScrolled(place: Any?): Boolean {
+        val (scrolledTo, value) = scrolledFor ?: return riderDragged
+        return riderDragged || scrolledTo == place && value != scroll.value && value <= scroll.maxValue
+    }
+
     /** A row the end of the sheet would cut is not drawn until scrolled to, so no line is cut through its letters. */
     val cut = CutRows(whole = true)
 
@@ -155,7 +167,6 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
     @Composable
     fun ScrollTo(place: Any?) {
         this.place = place
-        // Only a drag is the rider's: a value the course clamped as it got shorter, or kept through a turn, is not.
         LaunchedEffect(place) {
             riderDragged = false
             scroll.interactionSource.interactions.collect { if (it is DragInteraction.Start) riderDragged = true }
@@ -164,7 +175,7 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
         // opened or the rows above the marker take their final lines.
         // Not once the rider has scrolled the course for this place.
         LaunchedEffect(place, scroll.viewportSize, scroll.maxValue) {
-            if (riderDragged) return@LaunchedEffect
+            if (riderScrolled(place)) return@LaunchedEffect
             val (_, at, below) = snapshotFlow { marker }.filterNotNull().first { it.first == place }
             val lane = lane?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
             fun topOf(row: LayoutCoordinates) = lane.localPositionOf(row, Offset.Zero).y.roundToInt()
@@ -179,6 +190,7 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
                     rowAlignedScroll(top, top + at.size.height + below.roundToInt(), viewport, scroll.maxValue, tops)
                 }
             )
+            scrolledFor = place to scroll.value
         }
     }
 }
@@ -206,7 +218,8 @@ internal fun upperThirdScroll(top: Int, bottom: Int, viewport: Int, max: Int, to
     if (wanted <= max) return wanted
     // Where the course ends before, it stops at the last row's top it reaches, so no row is cut at the top, unless that row
     // is so high the marker would leave the viewport: then the course's end.
-    return tops.lastOrNull { it <= max && bottom - it <= viewport } ?: max.coerceAtLeast(0)
+    val third = viewport / UPPER_PART
+    return tops.lastOrNull { it <= max && bottom - it <= viewport && (top - it <= third || top - max > third) } ?: max.coerceAtLeast(0)
 }
 
 /** The part of the course, from its top, "Du bist hier" opens in across: a third. */

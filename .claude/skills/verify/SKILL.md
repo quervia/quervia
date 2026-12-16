@@ -16,7 +16,7 @@ Goal: the maintainer reviews evidence instead of diffs.
 ## 2. verify.sh
 
 - `.claude/verify-fast.sh` while iterating and for commits; `.claude/verify.sh` without FAIL before the PR is opened, marked ready or merged.
-- Plan around the durations (measured December 2026): `verify.sh` about 6 min in a cloud session with the Android SDK; `--device` 25–45 min per variant; CI stops the checks job after 40 min and each device job after 75 min. Set a reminder for the wait instead of polling.
+- Plan around the durations (measured December 2026): `verify.sh` about 6 min in a cloud session with the Android SDK; `--device` 25–45 min per variant; CI runs the checks as three parallel jobs (`verify (android|web|rest)`, `--stage`) and stops each after 30 min, each device job after 75 min. Set a reminder for the wait instead of polling.
 - Cloud sessions run Android unit tests, lint and build where the environment has the Android SDK; without it `android` is SKIP and has to run on a device-test machine, otherwise it is not verified. Never device tests in the cloud (no KVM).
 - WARN on `pruefungen-unveraendert`: the diff changes checks or weakens tests. Explain every message in the PR.
 - One run per checkout (`.claude/verify-out/verify.lock`); a second one waits. Exit 75 means "nothing checked": repeat once the other run is done.

@@ -8,7 +8,7 @@ name: Cache prune
 # Superseded: unused for a day and not the most recently used entry of its kind (the key without its trailing hash), so a
 # quiet weekend does not lose main's emulator snapshot.
 # Not pruned here: setup-gradle's extracted entries (gradle-dependencies-v1-<hash>, gradle-transforms-v1-<hash>, …). Their key
-# does not say which job's Gradle home refers to them, and the build and each device shard refer to entries of their own;
+# does not say which job's Gradle home refers to them, and the verify (android) job and each device shard refer to entries of their own;
 # GitHub's eviction ends those that no Gradle home names any more.
 on:
   schedule:

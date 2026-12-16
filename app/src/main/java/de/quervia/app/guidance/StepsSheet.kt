@@ -66,7 +66,7 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
             StepsSheetHead(close, handle = !across)
             if (!across) replan()
             val scroll = rememberScrollState()
-            val rows = remember(scroll) { RowTops(scroll, upperThird = across) }
+            val rows = remember(scroll, across) { RowTops(scroll, upperThird = across) }
             val limit = if (across) Modifier else Modifier.heightIn(max = windowSize().height * 0.55f)
             Column(
                 Modifier.weight(1f, fill = across).then(limit).moreAbove(scroll, colors.surface)

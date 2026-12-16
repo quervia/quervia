@@ -1,6 +1,7 @@
 package de.quervia.app
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.text.TextLayoutResult
@@ -223,6 +224,62 @@ class SavedDestinationsFlowTest {
         } finally {
             setFontScale(fontScale, ::shell)
         }
+    }
+
+    /**
+     * At font scale 2.0 a saved map point's field says „Kartenpunkt“ unbroken and, below, either its whole coordinates or
+     * nothing: no line ends in an ellipsis, no word is split.
+     */
+    @Test fun aSavedMapPointFieldShowsItsWordAndItsCoordinatesWholeOrNot() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        try {
+            setFontScale("2.0", ::shell)
+            PreferencesDestinationStore(application).save(
+                SavedDestinations(
+                    favorites = listOf(Endpoint(MapPoint(50.7374, 7.0952))),
+                    recents = listOf(Endpoint(MapPoint(50.9330, 6.9300)))
+                )
+            )
+            val scenario = ActivityScenario.launch(MainActivity::class.java)
+            try {
+                compose.turnTo(scenario, across = false)
+                compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 2 }
+                assertSavedFieldLines()
+            } finally {
+                scenario.closeUpright()
+            }
+        } finally {
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun textLayout(node: androidx.compose.ui.semantics.SemanticsNode) = mutableListOf<TextLayoutResult>().also {
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
+    }.single()
+
+    private fun assertSavedFieldLines() {
+        val inField = hasAnyAncestor(hasTestTag("quickDestination"))
+        val words = compose.onAllNodes(hasText("Kartenpunkt") and inField, useUnmergedTree = true).fetchSemanticsNodes()
+        assertEquals(2, words.size)
+        words.forEach { node ->
+            val layout = textLayout(node)
+            assertEquals("Kartenpunkt ist ein Wort, eine Zeile", 1, layout.lineCount)
+            assertEquals("Kartenpunkt", layout.layoutInput.text.text)
+            cutShort(layout)?.let { fail("Kartenpunkt gekürzt: $it") }
+        }
+        val isCoordinates = SemanticsMatcher("Koordinaten") { node ->
+            val texts = if (SemanticsProperties.Text in node.config) node.config[SemanticsProperties.Text] else emptyList()
+            texts.any { Regex("""\d+\.\d{3}, \d+\.\d{3}""").matches(it.text) }
+        }
+        // A line that does not fit takes no room; one that stands is whole.
+        compose.onAllNodes(isCoordinates and inField, useUnmergedTree = true).fetchSemanticsNodes().filter { it.size.width > 0 }
+            .forEach { node ->
+                val layout = textLayout(node)
+                assertEquals("Koordinaten ganz in einer Zeile", 1, layout.lineCount)
+                assertTrue("Koordinaten ohne „…“", !layout.layoutInput.text.text.contains('…'))
+                cutShort(layout)?.let { fail("Koordinaten gekürzt: $it") }
+            }
     }
 
     private fun assertSavedMapPointsWhole() {

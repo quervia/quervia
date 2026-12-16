@@ -454,26 +454,13 @@ class StartScreenTest {
     private val failing = AtomicBoolean(false)
 
     private val cafe = MapPoint(50.94, 6.965)
-    private val stopPoint = MapPoint(50.94, 6.96)
 
     /**
-     * One stop symbol in the middle of the start view, in the layer the map draws stops in, and a café beside it, as circles so no
-     * glyphs are needed. The map reads the stops from the world source only where a layer draws it; as in the real style, one
-     * does at every zoom (`world-read`, invisible), as the stops' dots end at zoom 16. The search knows the stop with six lines;
-     * the café's place answer names the stop as its nearest.
+     * The start view's map of [STOP_MAP_STYLE]. The search knows the stop with six lines; the café's place answer names the stop
+     * as its nearest.
      */
     private val service = object : PlanningService {
-        override val mapStyle = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
-            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz","class":"bus"}}]}},
-            "pois":{"type":"geojson","data":{"type":"FeatureCollection","features":[
-            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.965,50.94]},"properties":{"name":"Café Reichard"}}]}},
-            "$STOPS_SOURCE":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}},
-            "layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}},
-            {"id":"stops-dot","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#5c5c5c"}},
-            {"id":"world-read","type":"circle","source":"world","paint":{"circle-radius":1,"circle-opacity":0}},
-            {"id":"poi","type":"circle","source":"pois","paint":{"circle-radius":12,"circle-color":"#8a4b00"}},
-            {"id":"stops","type":"symbol","source":"$STOPS_SOURCE","minzoom":16,
-             "layout":{"icon-image":"$STOP_IMAGE","icon-allow-overlap":true}}]}"""
+        override val mapStyle = STOP_MAP_STYLE
         override suspend fun search(query: String) = listOf(
             Place(
                 "Barbarossaplatz",
@@ -667,37 +654,58 @@ class StartScreenTest {
      */
     @Test fun acrossTheOwnPositionBesideAnOpenedStopIsWholeOrOffTheMap() {
         val own = MapPoint(stopPoint.latitude, stopPoint.longitude - 0.0014)
+        // The stop 40 dp from the map's edge at the column, the position about 30 dp further, across that edge.
+        val (scenario, map) = openStopAcrossBeside(own, 5f, TAP_ZOOM, stopPoint, 40)
+        try {
+            discWholeOrOff(scenario, map, own, stopPoint)?.let { fail("Standort halb unter der Spalte: $it") }
+        } finally {
+            scenario.closeUpright()
+        }
+    }
+
+    /**
+     * Across, a stop opened 70 m from the own position, close in, with an accuracy of 10 m: the light circle around the disc is
+     * larger than its halo and would be cut by the column's edge. The map shifts it whole onto the free map or wholly beside it.
+     */
+    @Test fun acrossTheAccuracyCircleBesideAnOpenedStopIsWholeOrOffTheMap() {
+        val own =
+            MapPoint(stopPoint.latitude, stopPoint.longitude - 70.0 / de.quervia.app.data.metersPerDegreeLongitude(stopPoint.latitude))
+        // Close in, the position's disc 4 dp from the map's edge at the column, its circle of 10 m well across that edge.
+        val (scenario, map) = openStopAcrossBeside(own, 10f, CLOSE_ZOOM, own, 4)
+        try {
+            val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            val circle = AtomicReference<Float>()
+            scenario.onActivity {
+                circle.set((10.0 * de.quervia.app.map.pixelsPerMeter(map.cameraPosition.zoom, own.latitude, density)).toFloat())
+            }
+            assertTrue("Kreis ${circle.get()} px nicht größer als der Halo", circle.get() > 20 * density)
+            discWholeOrOff(scenario, map, own, stopPoint, circle.get())?.let { fail("Genauigkeitskreis halb unter der Spalte: $it") }
+        } finally {
+            scenario.closeUpright()
+        }
+    }
+
+    /**
+     * Starts across with the own position at [own], [accuracy] metres, and opens the stop as [openStopAcrossBeside] does. The
+     * scenario, still open, and its map once the camera is still.
+     */
+    private fun openStopAcrossBeside(
+        own: MapPoint,
+        accuracy: Float,
+        zoom: Double,
+        edged: MapPoint,
+        edgeDp: Int
+    ): Pair<ActivityScenario<MainActivity>, MapLibreMap> {
         application.testLocation = object : de.quervia.app.data.LocationSource {
             override fun access() = de.quervia.app.data.LocationAccess.PRECISE
-            override suspend fun currentFix() = de.quervia.app.data.LocationOutcome.Fix(own, 5f, false)
+            override suspend fun currentFix() = de.quervia.app.data.LocationOutcome.Fix(own, accuracy, false)
         }
         application.testClock = { now }
         application.testService = service
         val scenario = ActivityScenario.launch(MainActivity::class.java)
-        try {
-            compose.turnTo(scenario, across = true)
-            val map = AtomicReference<MapLibreMap>()
-            scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
-            compose.waitUntil(5_000) { map.get() != null }
-            compose.waitForStillCamera(scenario, map.get())
-            val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
-            // The stop 40 dp from the map's edge at the column, the position about 30 dp further, across that edge.
-            scenario.onActivity {
-                val camera = map.get()
-                camera.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stopPoint.latitude, stopPoint.longitude), TAP_ZOOM))
-                val at = camera.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
-                val middle = camera.projection.toScreenLocation(camera.cameraPosition.target!!)
-                val target = camera.projection.fromScreenLocation(android.graphics.PointF(middle.x + at.x - 40 * density, middle.y))
-                camera.moveCamera(CameraUpdateFactory.newLatLng(target))
-            }
-            compose.waitForStillCamera(scenario, map.get())
-            tapStop(scenario)
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().isNotEmpty() }
-            compose.waitForStillCamera(scenario, map.get())
-            discWholeOrOff(scenario, map.get(), own, stopPoint)?.let { fail("Standort halb unter der Spalte: $it") }
-        } finally {
-            scenario.closeUpright()
-        }
+        // A failure before the test has its scenario closes it here, upright for the next test.
+        return runCatching { scenario to compose.openStopAcrossBeside(scenario, zoom, edged, edgeDp) }
+            .onFailure { scenario.closeUpright() }.getOrThrow()
     }
 
     private fun tapStop(scenario: ActivityScenario<MainActivity>) = compose.tapSymbol(scenario, "stops-dot", stopPoint)
@@ -853,14 +861,71 @@ private fun ComposeTestRule.tapSymbol(scenario: ActivityScenario<MainActivity>, 
 }
 
 /**
- * Null where the own position's disc (its 20 dp halo) at [own] stands whole in the map or wholly beside it, and [place] in it;
- * else where they stand.
+ * Turns [scenario] across, moves its map to [zoom] with [edged] [edgeDp] dp from its edge at the column, and opens the stop
+ * there with a tap; its map once the camera is still.
  */
-private fun discWholeOrOff(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, own: MapPoint, place: MapPoint): String? {
+private fun ComposeTestRule.openStopAcrossBeside(
+    scenario: ActivityScenario<MainActivity>,
+    zoom: Double,
+    edged: MapPoint,
+    edgeDp: Int
+): MapLibreMap {
+    turnTo(scenario, across = true)
+    val map = AtomicReference<MapLibreMap>()
+    scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
+    waitUntil(5_000) { map.get() != null }
+    waitForStillCamera(scenario, map.get())
+    val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+    scenario.onActivity {
+        val camera = map.get()
+        camera.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stopPoint.latitude, stopPoint.longitude), zoom))
+        val at = camera.projection.toScreenLocation(LatLng(edged.latitude, edged.longitude))
+        val middle = camera.projection.toScreenLocation(camera.cameraPosition.target!!)
+        val target = camera.projection.fromScreenLocation(android.graphics.PointF(middle.x + at.x - edgeDp * density, middle.y))
+        camera.moveCamera(CameraUpdateFactory.newLatLng(target))
+    }
+    waitForStillCamera(scenario, map.get())
+    // Below zoom 16 the stop is a dot, from there on its symbol.
+    tapSymbol(scenario, if (zoom < 16) "stops-dot" else "stops", stopPoint)
+    waitUntil(5_000) { onAllNodesWithTag("departureRow").fetchSemanticsNodes().isNotEmpty() }
+    waitForStillCamera(scenario, map.get())
+    return map.get()
+}
+
+private val stopPoint = MapPoint(50.94, 6.96)
+
+/**
+ * One stop symbol in the middle of the start view, in the layer the map draws stops in, and a café beside it, as circles so no
+ * glyphs are needed. The map reads the stops from the world source only where a layer draws it; as in the real style, one does
+ * at every zoom (`world-read`, invisible), as the stops' dots end at zoom 16.
+ */
+private val STOP_MAP_STYLE = """{"version":8,"sources":{"world":{"type":"geojson","data":{"type":"FeatureCollection","features":[
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.96,50.94]},"properties":{"name":"Barbarossaplatz","class":"bus"}}]}},
+            "pois":{"type":"geojson","data":{"type":"FeatureCollection","features":[
+            {"type":"Feature","geometry":{"type":"Point","coordinates":[6.965,50.94]},"properties":{"name":"Café Reichard"}}]}},
+            "$STOPS_SOURCE":{"type":"geojson","data":{"type":"FeatureCollection","features":[]}}},
+            "layers":[{"id":"background","type":"background","paint":{"background-color":"#e4ebdb"}},
+            {"id":"stops-dot","type":"circle","source":"world","paint":{"circle-radius":12,"circle-color":"#5c5c5c"}},
+            {"id":"world-read","type":"circle","source":"world","paint":{"circle-radius":1,"circle-opacity":0}},
+            {"id":"poi","type":"circle","source":"pois","paint":{"circle-radius":12,"circle-color":"#8a4b00"}},
+            {"id":"stops","type":"symbol","source":"$STOPS_SOURCE","minzoom":16,
+             "layout":{"icon-image":"$STOP_IMAGE","icon-allow-overlap":true}}]}"""
+
+/**
+ * Null where the own position's disc (its 20 dp halo, or a [circle] of that many pixels around it where larger) at [own] stands
+ * whole in the map or wholly beside it, and [place] in it; else where they stand.
+ */
+private fun discWholeOrOff(
+    scenario: ActivityScenario<MainActivity>,
+    map: MapLibreMap,
+    own: MapPoint,
+    place: MapPoint,
+    circle: Float = 0f
+): String? {
     val seen = AtomicReference<String?>()
     scenario.onActivity { activity ->
         val view = findMapView(activity.window.decorView)!!
-        val disc = 20 * activity.resources.displayMetrics.density
+        val disc = maxOf(20 * activity.resources.displayMetrics.density, circle)
         val at = map.projection.toScreenLocation(LatLng(own.latitude, own.longitude))
         val whole = at.x - disc >= 0f && at.x + disc <= view.width
         val outside = at.x + disc <= 0f || at.x - disc >= view.width
@@ -883,6 +948,9 @@ private fun drawnSymbolAt(activity: MainActivity, map: MapLibreMap, layer: Strin
 
 // Below zoom 16, where the stops beyond walking distance turn from dots into H.
 private const val TAP_ZOOM = 15.5
+
+/** Close enough that a circle of 10 m around the position is larger than its halo. */
+private const val CLOSE_ZOOM = 17.5
 
 // The "poi" layer draws from zoom 16: a start view below that, tapped at 15.5, never shows the symbol.
 private const val POI_TAP_ZOOM = 16.2

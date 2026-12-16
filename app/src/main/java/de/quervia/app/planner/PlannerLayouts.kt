@@ -329,11 +329,10 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
     val names = remember(route.labels, density) {
         routeNames.endsRoom(route, stopTextSize(density.fontScale) * density.density, END_NAME_EDGE.value * density.density)
     }
-    val place = remember(free, inset, mapSize, route, names) {
+    val growth = remember(inset, beside == null) { InsetGrowth(upright = beside == null) }
+    val place = remember(free, inset, mapSize, route, names, growth.above) {
         free?.takeIf { inset != null }?.let { base ->
-            mapSize?.let {
-                with(density) { routeInsetPlace(it, base, route.legs.flatMap { leg -> leg.points }, names, upright = beside == null) }
-            }
+            mapSize?.let { growth.place(density, it, base, route.legs.flatMap { leg -> leg.points }, names) }
         }
     }
     val cover = place?.cover ?: free
@@ -374,7 +373,7 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
             )
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
-        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place) { card = it }
+        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place, onCard = { card = it }) { growth.unnamed(place) }
         // Planning has no following to end.
         NeedleInCorner(main, free?.top, free?.right, card?.card) {}
     }

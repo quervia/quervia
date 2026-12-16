@@ -56,6 +56,21 @@ class PillPlaceTest {
         assertEquals(LineState.CANCELLED, shown.state)
     }
 
+    @Test fun aPillKeepsItsRoomFromAWalksDots() {
+        // The ride runs east; a walk comes down from the north and meets it at its middle, where the pill would stand.
+        val leg = track(6.000, 6.200)
+        val walk = MapLeg(listOf(MapPoint(50.100, 6.100), MapPoint(50.0, 6.100)), street = true, look = RouteLook.WALK)
+        val shown = pillsOnScreen(
+            listOf(pill(leg)),
+            listOf(walk, ride(leg, RouteLook.RIDE)),
+            ::screen,
+            PillRoom(24f, 16f, size = size, keepOff = KeepOff(walkClear = 10f))
+        ).single()
+        val box = PillRoom(24f, 16f, size = size).box(shown, screen(shown.at))
+        val away = walk.points.map(::screen).zipWithNext(::Segment).minOf { it.distanceTo(box) }
+        assertTrue("$away px from the walk", away >= 10f)
+    }
+
     private val free = Rect(0f, 100f, 10000f, 1000f)
     private val size = { _: RoutePill -> Size(56f, 28f) }
 

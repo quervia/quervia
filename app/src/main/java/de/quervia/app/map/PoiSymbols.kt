@@ -168,6 +168,24 @@ internal const val STOP_IMAGE = "stop-h"
 internal const val STOP_DISC = "#f7d117"
 internal const val STOP_GLYPH = "#0a7a3b"
 
+/** A stop as a small dot, where its H would crowd the map: the yellow disc with a green rim, as the base map's stops. */
+internal const val STOP_DOT = "stop-dot"
+
+private const val STOP_DOT_RADIUS_DP = 3f
+private const val STOP_DOT_RIM_DP = 1f
+
+/** The image of [STOP_DOT] at the screen's density. */
+internal fun stopDot(densityDpi: Int): Bitmap {
+    val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
+    val size = (2 * (STOP_DOT_RADIUS_DP + STOP_DOT_RIM_DP) * scale).toInt().coerceAtLeast(1)
+    val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
+    val canvas = Canvas(bitmap)
+    val middle = size / 2f
+    canvas.drawCircle(middle, middle, middle, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = STOP_GLYPH.toColorInt() })
+    canvas.drawCircle(middle, middle, STOP_DOT_RADIUS_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = STOP_DISC.toColorInt() })
+    return bitmap
+}
+
 /** The H on the same 24-unit grid as the place symbols. */
 internal const val STOP_PATH = "M8.5 6.5v11M15.5 6.5v11M8.5 12h7"
 

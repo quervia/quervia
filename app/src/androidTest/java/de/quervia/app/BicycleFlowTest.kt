@@ -133,6 +133,32 @@ class BicycleFlowTest {
         }
     }
 
+    /** Street and town names of the base map that lie on the bicycle's band move beside it or give way in the planning. */
+    @Test fun noNameOfTheBaseMapLiesOnTheBikeRoute() {
+        val start = Place("Gottesweg", "Köln", null, MapPoint(50.9260, 6.9300))
+        val corner = MapPoint(50.9345, 6.9300)
+        val end = Place("Venloer Straße", "Köln", null, MapPoint(50.9345, 6.9400))
+        val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
+        application.testService = object : PlanningService {
+            override val mapStyle = namesOnTheWay(start.point, corner, end.point)
+            override suspend fun search(query: String) = listOf(if (query.startsWith("Gottes")) start else end)
+            override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) =
+                BicycleRoute(listOf(start, corner, destination), 1_900.0, 420.0)
+        }
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            val map = compose.loadedMap(scenario)
+            compose.searchAndPick("destinationField", "Venloer")
+            compose.searchAndPick("startField", "Gottesweg")
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForStillCamera(scenario, map)
+            compose.assertNoBaseNamesOnTheRoute(scenario, map, "Rad in der Planung")
+        } finally {
+            scenario.close()
+            application.testService = null
+        }
+    }
+
     @Test fun aLongRouteKeepsStartAndDestinationClearOfTheControls() {
         // Public places; the start in Bonn lies at the lower edge of the framed route, where the attribution is.
         val bonn = Place("Bonn Hauptbahnhof", "Bonn", "Bahnhof", MapPoint(50.7320, 7.0972))
@@ -320,6 +346,23 @@ internal fun ComposeTestRule.waitUntilFocused(tag: String) =
  * Waits until the camera has not moved for [stillMillis], half a second by default, i.e. a framing animation (600 ms) has ended.
  * A fling after a swipe slows down for longer than that: there a frame that stalls on a slow emulator shows as standing still.
  */
+/**
+ * Waits up to [timeoutMillis] until [check] is true and stays true for [holdMillis]: the map fades its names in and out as it places
+ * them, so a moment without a name is not yet the end state.
+ */
+internal fun ComposeTestRule.waitUntilHolds(timeoutMillis: Long, holdMillis: Long = 1_000, check: () -> Boolean) {
+    var since = -1L
+    waitUntil(timeoutMillis + holdMillis) {
+        val now = SystemClock.uptimeMillis()
+        if (!check()) {
+            since = -1L
+        } else if (since < 0) {
+            since = now
+        }
+        since >= 0 && now - since >= holdMillis
+    }
+}
+
 internal fun ComposeTestRule.waitForStillCamera(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, stillMillis: Long = 500) {
     var last: CameraPosition? = null
     var stillSince = 0L
@@ -530,3 +573,136 @@ internal fun ComposeTestRule.assertEndpointsLikeTheFields(
  * activity, and the next app start then gives the first field the focus, as it would for a keyboard user.
  */
 internal fun touchModeAgain() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+
+// Shared by the map flows (fahrrad, oepnv, oepnv-begleiten, navigation): what the base map draws beside the route.
+
+/** A feature of the base map for [baseMapStyle]: its geometry and properties as GeoJSON. */
+internal fun baseFeature(geometry: org.json.JSONObject, vararg properties: Pair<String, Any>): org.json.JSONObject =
+    org.json.JSONObject().put("type", "Feature").put("geometry", geometry).put(
+        "properties",
+        org.json.JSONObject().also { json -> properties.forEach { (key, value) -> json.put(key, value) } }
+    )
+
+private fun coordinates(point: MapPoint) = org.json.JSONArray().put(point.longitude).put(point.latitude)
+
+/** A town of the base map, whose name the place layer sets at [point]. */
+internal fun baseTown(name: String, point: MapPoint) = baseFeature(
+    org.json.JSONObject().put("type", "Point").put("coordinates", coordinates(point)),
+    "class" to "town",
+    "rank" to 1,
+    "name" to name,
+    "name:latin" to name
+)
+
+/** A street of the base map along [points], whose name the road layer sets along it. */
+internal fun baseStreet(name: String, vararg points: MapPoint) = baseFeature(
+    org.json.JSONObject().put("type", "LineString").put(
+        "coordinates",
+        org.json.JSONArray().also { all ->
+            points.forEach {
+                all.put(coordinates(it))
+            }
+        }
+    ),
+    "class" to "minor",
+    "name" to name,
+    "name:latin" to name
+)
+
+/** A bus stop of the base map at [point], drawn as a dot or H with its name. */
+internal fun baseStop(name: String, point: MapPoint) = baseFeature(
+    org.json.JSONObject().put("type", "Point").put("coordinates", coordinates(point)),
+    "class" to "bus",
+    "subclass" to "bus_stop",
+    "rank" to 1,
+    "name" to name,
+    "name:latin" to name
+)
+
+/** The app's own world style, with its tiles replaced by these [features], so the test draws the real layers of the base map. */
+internal fun baseMapStyle(vararg features: org.json.JSONObject): String {
+    val style = org.json.JSONObject(de.quervia.app.map.worldStyle("http://127.0.0.1:9"))
+    style.getJSONObject("sources").put(
+        "world",
+        org.json.JSONObject().put("type", "geojson")
+            .put("data", org.json.JSONObject().put("type", "FeatureCollection").put("features", org.json.JSONArray(features.toList())))
+    )
+    // A GeoJSON source has a single layer; every layer of the style reads it.
+    val layers = style.getJSONArray("layers")
+    for (i in 0 until layers.length()) layers.getJSONObject(i).remove("source-layer")
+    return style.toString()
+}
+
+/** The symbol layers of the base map in the app: its names and symbols, the stops' dots included. */
+internal val BASE_SYMBOL_LAYERS: Array<String> = org.json.JSONObject(
+    de.quervia.app.map.worldStyle("http://127.0.0.1:9")
+).getJSONArray("layers")
+    .let { layers -> (0 until layers.length()).map { layers.getJSONObject(it) } }
+    .filter { it.getString("type") == "symbol" }.map { it.getString("id") }.toTypedArray()
+
+/** The names of what the base map draws inside [box], in map pixels. Call on the main thread. */
+internal fun baseNamesIn(map: MapLibreMap, box: androidx.compose.ui.geometry.Rect): List<String> =
+    map.queryRenderedFeatures(RectF(box.left, box.top, box.right, box.bottom), *BASE_SYMBOL_LAYERS)
+        .map { feature -> runCatching { feature.getStringProperty("name") }.getOrNull() ?: feature.toJson() }
+
+/**
+ * The names of what the base map draws on the route as it is drawn: within its halo and [clear] dp beside it, on the part of the
+ * map in view, sampled every 2 px along and across it. Call on the main thread.
+ */
+internal fun baseNamesOnRoute(map: MapLibreMap, density: Float, clear: Float = de.quervia.app.map.ROUTE_ROOM_CLEAR_DP): Set<String> {
+    val found = linkedSetOf<String>()
+    val step = 2f
+    map.style!!.getSourceAs<org.maplibre.android.style.sources.GeoJsonSource>(de.quervia.app.map.ROUTE_SOURCE)!!.querySourceFeatures(null)
+        .forEach { feature ->
+            val look = de.quervia.app.planner.RouteLook.valueOf(feature.getStringProperty(de.quervia.app.map.LOOK))
+            // Just inside the buffer, so a name that only touches its edge does not count.
+            val reach = (de.quervia.app.map.CASING.getValue(look) / 2 + clear) * density - 1f
+            val line = (feature.geometry() as? org.maplibre.geojson.LineString)?.coordinates().orEmpty()
+                .map { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())).let { p -> Offset(p.x, p.y) } }
+            line.zipWithNext { a, b ->
+                val length = (b - a).getDistance()
+                if (length == 0f) return@zipWithNext
+                val along = (b - a) / length
+                val across = Offset(-along.y, along.x)
+                var t = 0f
+                while (t <= length) {
+                    val at = a + along * t
+                    var s = -reach
+                    while (s <= reach) {
+                        val p = at + across * s
+                        if (p.x in 0f..map.width && p.y in 0f..map.height) {
+                            found += baseNamesIn(map, androidx.compose.ui.geometry.Rect(p.x - .5f, p.y - .5f, p.x + .5f, p.y + .5f))
+                        }
+                        s += step
+                    }
+                    t += step
+                }
+            }
+        }
+    return found
+}
+
+/**
+ * The base map with the streets from [start] to [corner] and on to [end] and towns on and beside that way, whose names would lie
+ * on a route along it.
+ */
+internal fun namesOnTheWay(start: MapPoint, corner: MapPoint, end: MapPoint) = baseMapStyle(
+    baseStreet("Gottesweg", start, corner),
+    baseStreet("Venloer Straße", corner, end),
+    baseTown("Sülz", MapPoint(50.9320, 6.9300)),
+    baseTown("Lindenthal", MapPoint(50.9345, 6.9320)),
+    baseTown("Klettenberg", MapPoint(50.9310, 6.9360))
+)
+
+/** Waits until no name of the base map lies on the drawn route and fails with those still there. */
+internal fun ComposeTestRule.assertNoBaseNamesOnTheRoute(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, where: String) {
+    val found = AtomicReference<Set<String>>(emptySet())
+    val clear = runCatching {
+        // Each look samples the whole route: under load one takes seconds.
+        waitUntilHolds(30_000) {
+            scenario.onActivity { activity -> found.set(baseNamesOnRoute(map, activity.resources.displayMetrics.density)) }
+            found.get().isEmpty()
+        }
+    }
+    assertTrue("Namen der Grundkarte auf der Route ($where): ${found.get()} ${clear.exceptionOrNull() ?: ""}", clear.isSuccess)
+}

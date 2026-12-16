@@ -10,7 +10,15 @@ import kotlin.math.abs
  */
 internal class DiscRoom(val disc: Float, val clear: Float, val most: Float) {
     companion object {
-        fun of(density: Float) = DiscRoom(POSITION_HALO_DP * density, POSITION_CLEAR_DP * density, POSITION_SHIFT_MOST_DP * density)
+        /**
+         * The disc with its halo, or the accuracy circle of radius [circle] pixels around it where that is larger, up to
+         * [POSITION_CIRCLE_MOST_DP]: a larger circle may run under the controls.
+         */
+        fun of(density: Float, circle: Float = 0f) = DiscRoom(
+            maxOf(POSITION_HALO_DP * density, minOf(circle, POSITION_CIRCLE_MOST_DP * density)),
+            POSITION_CLEAR_DP * density,
+            POSITION_SHIFT_MOST_DP * density
+        )
     }
 }
 
@@ -47,6 +55,9 @@ internal const val POSITION_HALO_DP = 20f
 
 /** Room kept between the disc and the edge of the free map where the map moves it in. */
 private const val POSITION_CLEAR_DP = 8f
+
+/** The largest accuracy circle the map keeps whole or off, in dp. */
+private const val POSITION_CIRCLE_MOST_DP = 48f
 
 /** The farthest the map shifts, without zooming, to show the position whole or not at all. */
 private const val POSITION_SHIFT_MOST_DP = 48f

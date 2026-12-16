@@ -13,7 +13,7 @@ internal val LocalFixedView = staticCompositionLocalOf<FixedView?> { null }
  * A fixed map's [points] and the room it leaves above them, in dp: more than at its other sides where a title stands over its
  * top.
  */
-internal data class FixedView(val points: List<MapPoint>, val top: Float = FIXED_VIEW_PADDING_DP)
+internal data class FixedView(val points: List<MapPoint>, val top: Float = FIXED_VIEW_PADDING_DP, val bottom: Float = FIXED_VIEW_PADDING_DP)
 
 /** The tag of a fixed map's view, so that what looks for the main map passes it by. */
 internal const val FIXED_MAP_TAG = "fixedMap"

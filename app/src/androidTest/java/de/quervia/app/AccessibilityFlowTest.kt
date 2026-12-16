@@ -105,6 +105,7 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag(field).performTextInput(query)
             compose.onNodeWithTag(field).performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
+            compose.awaitKeyboardGone(scenario)
             compose.onAllNodesWithTag("searchResult")[0].performScrollTo().performClick()
         }
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
@@ -150,6 +151,7 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("routeHeader").performClick()
             assertEquals(emptyList<String>(), unnamedControls())
             compose.onNodeWithTag("destinationField").performClick()
+            compose.awaitKeyboard(scenario)
             compose.onNodeWithTag("savedList").assertIsDisplayed()
             assertEquals(emptyList<String>(), unnamedControls())
             compose.onNodeWithTag("closeSearch").performClick()
@@ -183,6 +185,7 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("destinationField").performTextInput("Köln Zoo")
             compose.onNodeWithTag("destinationField").performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
+            compose.awaitKeyboardGone(scenario)
             compose.onAllNodesWithTag("searchResult")[0].performScrollTo().performClick()
             compose.onNodeWithTag("modeTransit").performClick()
             compose.onNodeWithTag("planColumn").assertIsDisplayed()
@@ -212,6 +215,7 @@ class AccessibilityFlowTest {
             compose.turnTo(scenario, across = true)
             compose.onNodeWithTag("planColumn").assertIsDisplayed()
             compose.onNodeWithTag("destinationField").performClick()
+            compose.awaitKeyboard(scenario)
             compose.onNodeWithTag("aboutQuervia").performScrollTo().performClick()
             val root = compose.onRoot().fetchSemanticsNode().size
             val page = compose.onNodeWithTag("aboutScreen").assertIsDisplayed().fetchSemanticsNode().size

@@ -1612,7 +1612,12 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("navigationRemaining").let {
                 assertEquals(1, lineCount("navigationRemaining"))
                 it.assertTextContains("statt 08:2", substring = true)
-                if (!across() && !large) it.assertContentDescriptionContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
+                it.assertContentDescriptionContains("mit Linie 16 ·\u00A0statt 08:2", substring = true)
+                if (across() || large) {
+                    compose.onAllNodes(
+                        hasTestTag("navigationRemaining") and hasText("Linie", substring = true)
+                    ).assertCountEquals(0)
+                }
             }
             assertNoOfferChip(scenario)
             // The offered 16 runs on the cancelled 12's track and covers it: no struck pill there, head and band carry the 12.
@@ -2631,7 +2636,7 @@ class TransitGuidanceFlowTest {
                     )
                     ).toInt() until (left + layout.getLineRight(line)).toInt().coerceAtMost(image.width)
                 val ys = maxOf(from, view.top).toInt() until view.bottom.toInt().coerceAtMost(image.height)
-                val inked = ys.flatMap { y -> xs.filter { x -> isInk(image.getPixel(x, y), surface) }.map { x -> x to y } }
+                val inked = ys.flatMap { y -> xs.filter { x -> !sameColour(image.getPixel(x, y), surface) }.map { x -> x to y } }
                 val ink = inked.size
                 val seen = (inked.take(1) + inked.takeLast(1)).joinToString { (x, y) -> "($x,$y) #%08X".format(image.getPixel(x, y)) }
                 val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
@@ -2648,14 +2653,6 @@ class TransitGuidanceFlowTest {
                 )
             }
         }
-    }
-
-    /**
-     * A pixel unlike [surface] by more than the software renderer's rounding: the CI emulator blends the cover's last pixel row
-     * at the viewport's edge to #FEFFFE on white, which is no letter.
-     */
-    private fun isInk(pixel: Int, surface: Int) = listOf(16, 8, 0).any { shift ->
-        kotlin.math.abs((pixel shr shift and 0xFF) - (surface shr shift and 0xFF)) > INK_SLACK
     }
 
     /**

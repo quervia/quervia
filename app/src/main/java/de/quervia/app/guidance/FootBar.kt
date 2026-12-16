@@ -164,17 +164,18 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken },
                 oneLine = true
             )
-            foot.remainingChoices(short).takeIf { it.isNotEmpty() }?.let { FootRemaining(it) }
+            foot.remainingChoices(short).takeIf { it.isNotEmpty() }?.let { FootRemaining(it, foot.remaining ?: it.first()) }
         }
     }
 }
 
 /**
  * The phrase below the time, in one line: like the controls' words it grows with the system font only up to [LARGE_FONT]. The
- * first of [choices] that fits stands; where none fits, the next smaller size is tried, and at the smallest the last choice stands.
+ * first of [choices] that fits stands; where none fits, the next smaller size is tried, and at the smallest the last choice
+ * stands. TalkBack hears [said].
  */
 @Composable
-private fun FootRemaining(choices: List<String>) {
+private fun FootRemaining(choices: List<String>, said: String) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current.upToLargeFont()
     BoxWithConstraints {
@@ -193,8 +194,8 @@ private fun FootRemaining(choices: List<String>) {
                 color = Quervia.colors.muted,
                 maxLines = 1,
                 softWrap = false,
-                // TalkBack hears the whole phrase, also where the line keeps only its short form.
-                modifier = Modifier.testTag("navigationRemaining").semantics { contentDescription = choices.first() }
+                // TalkBack hears the whole phrase, also where the line keeps only its short form or the layout is short.
+                modifier = Modifier.testTag("navigationRemaining").semantics { contentDescription = said }
             )
         }
     }

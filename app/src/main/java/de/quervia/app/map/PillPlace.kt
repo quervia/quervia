@@ -158,5 +158,12 @@ internal fun Rect.distanceTo(point: Offset): Float {
     return Offset(dx, dy).getDistance()
 }
 
+/** The least distance between two boxes; none where they overlap. */
+internal fun Rect.distanceTo(other: Rect): Float {
+    val dx = maxOf(left - other.right, 0f, other.left - right)
+    val dy = maxOf(top - other.bottom, 0f, other.top - bottom)
+    return Offset(dx, dy).getDistance()
+}
+
 private const val MIN_STEP = 2f
 private const val STEPS_PER_LEAST = 6f

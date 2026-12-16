@@ -72,7 +72,9 @@ rotation() { dev shell dumpsys window displays 2>/dev/null | sed -n 's/.*mCurren
 sampler=$!
 # Which test starts and ends, crashes and ANRs: enough to name a test that hangs.
 dev logcat -c 2>/dev/null
-dev logcat -v time TestRunner:I AndroidRuntime:E ActivityManager:E '*:S' > "$events" 2>/dev/null &
+# adb itself in the background, not the dev function: a backgrounded function runs in a subshell, and killing that would leave
+# adb logcat running for good.
+"$ADB" -s "$ANDROID_SERIAL" logcat -v time TestRunner:I AndroidRuntime:E ActivityManager:E '*:S' > "$events" 2>/dev/null &
 logger=$!
 
 "$@" &

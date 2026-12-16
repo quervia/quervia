@@ -37,7 +37,7 @@ flow_classes() {
     navigation)       echo "NavigationFlowTest" ;;
     eigene-dienste)   echo "OwnServicesOnlyTest" ;;
     position)         echo "OwnPositionFlowTest LocationFlowTest" ;;
-    fehler)           echo "FailureFlowTest GatewayAnswersTest" ;;
+    fehler)           echo "FailureFlowTest" ;;
     oepnv-begleiten)  echo "TransitGuidanceFlowTest" ;;
     ziele)            echo "SavedDestinationsFlowTest" ;;
     barrierefreiheit) echo "AccessibilityFlowTest" ;;

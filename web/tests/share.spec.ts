@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import jsQR from "jsqr";
-import { choose, DOM, json, NOW, ZOO } from "./fixtures";
+import { choose, DOM, json, mapReady, NOW, ZOO } from "./fixtures";
 
 // Phase 5: a planned route goes to Quervia for Android as https://…/route#…, as a link, a QR code or, on Android,
 // an intent link; without the app the same link opens the route on the website.
@@ -33,7 +33,7 @@ async function setUp(page: Page, path = "/karte") {
     return json(route, { error: "no_connection" }, 422);
   });
   await page.goto(path);
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+  await mapReady(page);
   return { bicycle, transit };
 }
 

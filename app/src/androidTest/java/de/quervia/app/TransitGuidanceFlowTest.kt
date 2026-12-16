@@ -53,6 +53,8 @@ import de.quervia.app.map.LABEL_NAME
 import de.quervia.app.map.LABEL_OFFSET
 import de.quervia.app.map.LABEL_PLATFORM
 import de.quervia.app.map.LOOK
+import de.quervia.app.map.ORDER
+import de.quervia.app.map.POSITION_HALO_DP
 import de.quervia.app.map.PlacedName
 import de.quervia.app.map.ROUTE_CASING
 import de.quervia.app.map.ROUTE_LABELS
@@ -68,9 +70,11 @@ import de.quervia.app.map.degreesOffNorth
 import de.quervia.app.map.distanceTo
 import de.quervia.app.map.firstSide
 import de.quervia.app.map.labelSize
+import de.quervia.app.map.metersBetween
 import de.quervia.app.map.pillSizes
 import de.quervia.app.map.stopTextSize
 import de.quervia.app.map.visibleLength
+import de.quervia.app.planner.NameRank
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.planner.RoutePill
 import de.quervia.app.planner.StopLabel
@@ -83,6 +87,7 @@ import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
+import de.quervia.app.transit.cssHex
 import de.quervia.app.transit.modeColor
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.SEP
@@ -500,6 +505,7 @@ class TransitGuidanceFlowTest {
             }
             lineNumberIn("offerDeparture", "18").assertIsDisplayed()
             assertTakes("18")
+            assertTheOfferedBoardingNamedBeforeAPassedStop(scenario)
 
             // The 16 has left: the transfer is lost for sure, and the guidance goes on in the 12 as one ride.
             now = at(8, 35)
@@ -560,9 +566,11 @@ class TransitGuidanceFlowTest {
             val map = compose.loadedMap(scenario)
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
+            assertTheWalkThereIsGone(scenario, map)
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Halte")
+            assertTheBoardingStopIsBehind(scenario, map)
             val bearing = java.util.concurrent.atomic.AtomicReference(0.0)
             fun bearing(): Double {
                 scenario.onActivity { bearing.set(map.cameraPosition.bearing) }
@@ -595,55 +603,109 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * At 1.0, 1.3 and 2.0, as the device stands: on the way to the stop, at "Gleich aussteigen" with and without a transfer after
+     * At 1.0, 1.3 and 2.0: on the way to the stop, waiting there, at "Gleich aussteigen" with and without a transfer after
      * it, and with an offer after the transfer is lost, the stop acted at next has its name whole on the free map, off the walks,
      * and the chip of the offer at the map's edge covers no name.
+     *
+     * Each case is guided once and the system font changes while it is guided, which recreates the activity and its map as the
+     * rider changing the font would. Each case is also launched fresh at 1.3 or 2.0: the transfer and no connection at 1.3, the
+     * offer at 2.0, and the way to the stop once more as its own run at 2.0.
      */
     @Test fun theNextStopKeepsItsNameWholeOnTheMapAtEveryFontSize() {
+        // Each case ends at the font the next one is launched at, so only the first launch follows a change.
+        restoringFontScale {
+            namedOnTheWayAndGettingOff(transfer = false, onTheWay = listOf("1.0", "1.3", "2.0"), gettingOff = listOf("1.0", "2.0", "1.3"))
+            namedOnTheWayAndGettingOff(transfer = true, onTheWay = emptyList(), gettingOff = listOf("1.3", "1.0", "2.0"))
+            namedWithTheOffer(listOf("2.0", "1.0", "1.3"))
+            namedWithoutAConnection(listOf("1.3", "1.0", "2.0"))
+            namedOnTheWayAndGettingOff(transfer = false, onTheWay = listOf("2.0"), gettingOff = listOf("2.0"))
+        }
+    }
+
+    /** Runs [check] and puts the system's font scale back as it stood before. */
+    private fun restoringFontScale(check: () -> Unit) {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
-            for (scale in listOf("1.0", "1.3", "2.0")) {
-                setFontScale(scale, ::shell)
-                namedOnTheWayAndGettingOff(scale, transfer = false)
-                namedOnTheWayAndGettingOff(scale, transfer = true)
-                namedWithTheOffer(scale)
-                namedWithoutAConnection(scale)
-            }
+            check()
         } finally {
             setFontScale(fontScale, ::shell)
         }
     }
 
-    private fun namedOnTheWayAndGettingOff(scale: String, transfer: Boolean) {
+    /**
+     * Sets the system font to each of [scales] in turn while [scenario] guides, where it is not the font already set, and runs
+     * [check] at each once the recreated activity shows its map at that font.
+     */
+    private fun atEachFont(scenario: ActivityScenario<MainActivity>, scales: List<String>, check: (String) -> Unit) {
+        scales.forEach { scale ->
+            fun atScale() = abs(fontScaleOf(scenario) - scale.toFloat()) < .01f
+            if (!atScale()) {
+                setFontScale(scale, ::shell)
+                compose.waitUntil(10_000, ::atScale)
+                compose.waitUntil(15_000) {
+                    compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty()
+                }
+                compose.waitForIdle()
+            }
+            check(scale)
+        }
+    }
+
+    /**
+     * Sets the system font to [scale] before a launch, where it is not set already, and waits until the system's configuration
+     * rests, also after a change made before: an activity launched while a change still spreads is recreated right after its
+     * start and can lose its window.
+     */
+    private fun fontBeforeLaunch(scale: String) {
+        if (shell("settings get system font_scale").toFloatOrNull()?.let { abs(it - scale.toFloat()) < .01f } != true) {
+            setFontScale(scale, ::shell)
+        }
+        awaitSettledConfiguration()
+    }
+
+    private fun namedOnTheWayAndGettingOff(transfer: Boolean, onTheWay: List<String>, gettingOff: List<String>) {
         now = at(7, 58)
         planned = if (transfer) ({ withTransfer() }) else ({ connection() })
+        fontBeforeLaunch((onTheWay + gettingOff).first())
         val scenario = startGuidance()
         try {
-            if (!transfer) {
+            if (onTheWay.isNotEmpty()) {
                 fixes.trySend(LocationOutcome.Fix(home, 8f, false))
                 waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
-                assertNextStopNamed(scenario, "auf dem Weg zur Haltestelle bei $scale", boarding = true)
+                atEachFont(scenario, onTheWay) { scale ->
+                    waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
+                    assertNextStopNamed(scenario, "auf dem Weg zur Haltestelle bei $scale", boarding = true)
+                }
             }
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
             // At the stop: across at large fonts the head keeps only its first line once the offer stands, so no "Richtung".
             compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
+            // Waiting there the position's halo lies on the stop's ring, and its name still stands.
+            atEachFont(scenario, onTheWay.reversed()) { scale ->
+                compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
+                assertNextStopNamed(scenario, "an der Haltestelle bei $scale", boarding = true)
+            }
             now = at(8, 5)
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Halte")
             now = at(8, 21)
             fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
             waitForText("maneuverDistance", "Gleich aussteigen")
-            assertNextStopNamed(scenario, "Gleich aussteigen${if (transfer) " mit Umstieg" else ""} bei $scale")
+            atEachFont(scenario, gettingOff) { scale ->
+                waitForText("maneuverDistance", "Gleich aussteigen")
+                assertNextStopNamed(scenario, "Gleich aussteigen${if (transfer) " mit Umstieg" else ""} bei $scale")
+            }
         } finally {
             application.navigation.stop()
             scenario.close()
         }
     }
 
-    private fun namedWithTheOffer(scale: String) {
+    private fun namedWithTheOffer(scales: List<String>) {
         now = at(7, 58)
         goingOnToZoo()
         searches.clear()
+        fontBeforeLaunch(scales.first())
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
@@ -654,8 +716,10 @@ class TransitGuidanceFlowTest {
             now = at(8, 35)
             fixes.trySend(LocationOutcome.Fix(at0821, 8f, false))
             waitForText("maneuverDistance", "schaffst du nicht")
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
-            assertNextStopNamed(scenario, "Anschluss verpasst mit Angebot bei $scale", offerFrom = ZOO_POINT)
+            atEachFont(scenario, scales) { scale ->
+                compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
+                assertNextStopNamed(scenario, "Anschluss verpasst mit Angebot bei $scale", offerFrom = ZOO_POINT)
+            }
         } finally {
             application.navigation.stop()
             scenario.close()
@@ -665,15 +729,18 @@ class TransitGuidanceFlowTest {
         }
     }
 
-    private fun namedWithoutAConnection(scale: String) {
+    private fun namedWithoutAConnection(scales: List<String>) {
         now = at(7, 58)
         cancelled = setOf("nv:t1")
+        fontBeforeLaunch(scales.first())
         val scenario = startGuidance()
         try {
             fixes.trySend(LocationOutcome.Fix(home, 8f, false))
-            waitForText("replanFailure", "Keine andere Verbindung gefunden.")
-            // Without a connection no stop is the next one: its name stands whole or not at all, and never across the walk.
-            assertNamesOffTheWalks(scenario, "keine Verbindung bei $scale", mayBeNone = true)
+            atEachFont(scenario, scales) { scale ->
+                waitForText("replanFailure", "Keine andere Verbindung gefunden.")
+                // Without a connection no stop is the next one: its name stands whole or not at all, and never across the walk.
+                assertNamesOffTheWalks(scenario, "keine Verbindung bei $scale", mayBeNone = true)
+            }
         } finally {
             application.navigation.stop()
             scenario.close()
@@ -897,9 +964,89 @@ class TransitGuidanceFlowTest {
             .assertTextContains("ab Zollstockgürtel", substring = true)
     }
 
+    /**
+     * Where room is short the boarding stop of the offered ride keeps its name before a stop the tram only passes: once the map
+     * rests, no passed stop is named while the offered boarding stop is not, and it stays so once the app is idle.
+     */
+    private fun assertTheOfferedBoardingNamedBeforeAPassedStop(scenario: ActivityScenario<MainActivity>) {
+        val map = compose.loadedMap(scenario)
+        val ranks = java.util.concurrent.atomic.AtomicReference<Set<String?>>(emptySet())
+        fun inOrder(): Boolean {
+            var ok = false
+            scenario.onActivity {
+                ranks.set(
+                    map.queryRenderedFeatures(
+                        RectF(0f, 0f, map.width, map.height),
+                        ROUTE_LABELS,
+                        de.quervia.app.map.END_STOP_LABELS,
+                        de.quervia.app.map.NEXT_STOP_LABEL
+                    ).map { it.getStringProperty(de.quervia.app.map.RANK) }.toSet()
+                )
+                val offerSet = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_LABELS)!!.querySourceFeatures(null)
+                    .any { it.getStringProperty(de.quervia.app.map.RANK) == NameRank.OFFER.name }
+                ok = !offerSet || NameRank.PASSED.name !in ranks.get() || NameRank.OFFER.name in ranks.get()
+            }
+            return ok
+        }
+        val held = runCatching {
+            compose.waitUntil(5_000) { inOrder() }
+            compose.waitForIdle()
+            check(inOrder())
+        }
+        assertTrue("Haltestelle passiert benannt, Einstieg des Angebots nicht: ${ranks.get()}", held.isSuccess)
+    }
+
+    /** Waiting at the stop the walk there is over: no walk of it is drawn, walked or not. */
+    private fun assertTheWalkThereIsGone(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+        compose.waitUntil(5_000) {
+            val walks = java.util.concurrent.atomic.AtomicReference<List<List<MapPoint>>>()
+            scenario.onActivity { walks.set(routeWalksOf(map)) }
+            walks.get().none { walk -> walk.any { metersBetween(it, home) < 1.0 } }
+        }
+    }
+
+    /** On board the stop where the tram was boarded lies behind it: its ring is grey and it has no name. */
+    private fun assertTheBoardingStopIsBehind(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
+        val ridden = paletteOf(scenario).ridden.toArgb().cssHex()
+        val behind = runCatching {
+            compose.waitUntil(5_000) {
+                val ok = java.util.concurrent.atomic.AtomicBoolean(false)
+                scenario.onActivity { activity ->
+                    val rings = map.style!!.getSourceAs<GeoJsonSource>("ride-stops")!!.querySourceFeatures(null).filter {
+                        val at = it.geometry() as Point
+                        metersBetween(MapPoint(at.latitude(), at.longitude()), stopPoint) < 1.0
+                    }
+                    val grey = rings.isNotEmpty() && rings.all { it.getStringProperty("color").equals(ridden, ignoreCase = true) }
+                    ok.set(grey && routeNamesOn(map, activity).none { it.text == board.name })
+                }
+                ok.get()
+            }
+        }
+        assertTrue("Einstieg Zollstockgürtel noch farbig oder benannt", behind.isSuccess)
+    }
+
     private fun waitForTheOffer() {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
         compose.waitForIdle()
+    }
+
+    /**
+     * No name of a route stop set on the map and no pill drawn lies on the position's halo, the north needle or "Zur Position",
+     * each with 8 dp around it, and every pill keeps 16 dp from the halo. A name moves aside within a second of the position.
+     */
+    private fun assertRouteMarksClearOfTheControls(scenario: ActivityScenario<MainActivity>) {
+        val map = compose.loadedMap(scenario)
+        val problems = java.util.concurrent.atomic.AtomicReference<List<String>>(emptyList())
+        val clear = runCatching {
+            compose.waitUntil(5_000) {
+                val controls = listOf("northNeedle", "centerOnPosition").flatMap { tag ->
+                    compose.onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.boundsInWindow }
+                }
+                scenario.onActivity { activity -> problems.set(marksOnControls(map, activity, controls)) }
+                problems.get().isEmpty()
+            }
+        }
+        assertTrue(problems.get().joinToString(), clear.isSuccess)
     }
 
     /** Across above font scale 1.3, where an offer stands and does not fit otherwise, the head keeps only its first line. */
@@ -1438,6 +1585,7 @@ class TransitGuidanceFlowTest {
             assertNoOfferChip(scenario)
             // The offered 16 runs on the cancelled 12's track and covers it: no struck pill there, head and band carry the 12.
             assertEquals("Pillen auf der Karte", setOf("16" to LineState.OFFERED.name), routePills(scenario, 1))
+            assertRouteMarksClearOfTheControls(scenario)
 
             // Offered, not taken: the offer is the 16's only departure on screen, no strip in its line colour above it.
             compose.onAllNodesWithTag("thenManeuver").assertCountEquals(0)
@@ -1455,6 +1603,7 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch", substring = true)
             assertEquals(listOf("16"), application.navigation.state.value!!.connection!!.rides.map { it.line })
             assertEquals(null, application.navigation.state.value!!.replan)
+            assertRouteMarksClearOfTheControls(scenario)
         } finally {
             scenario.close()
         }
@@ -1636,8 +1785,8 @@ class TransitGuidanceFlowTest {
             assertTrue("Knöpfe umgebrochen: Ankunft $arrival, Beenden $stop", stop.top < arrival.bottom && stop.bottom > arrival.top)
             compose.onNodeWithTag("navigationRemaining").assertDoesNotExist()
             compose.onAllNodes(hasText("08:24") or hasText("08:23") or hasText("noch", substring = true)).assertCountEquals(0)
-            // On the map the tram is thin and grey with its cancelled pill, as the way after it; the walk to its stop stays dotted
-            // in ink. No layer of the route is dashed.
+            // On the map the tram is thin and grey with its cancelled pill, as the way after it; the walk to its stop leads nowhere
+            // now and is grey dots like it, none in ink. No layer of the route is dashed.
             val map = compose.loadedMap(scenario)
             val drawn = java.util.concurrent.atomic.AtomicReference<Map<String, Set<String?>>>()
             val pills = java.util.concurrent.atomic.AtomicReference<Set<Pair<String?, String?>>>()
@@ -1651,7 +1800,7 @@ class TransitGuidanceFlowTest {
                         val view = findMapView(activity.window.decorView)!!
                         val screen = android.graphics.RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
                         drawn.set(
-                            listOf(ROUTE_LINE, WALK_ROUTE).associateWith { layer ->
+                            listOf(ROUTE_LINE, WALKED_ROUTE, WALK_ROUTE).associateWith { layer ->
                                 map.queryRenderedFeatures(screen, layer).map { it.getStringProperty(LOOK) }.toSet()
                             }
                         )
@@ -1664,11 +1813,12 @@ class TransitGuidanceFlowTest {
                         )
                         allowed.set(cancelledPillsAllowed(activity, map, freeMap(activity, mapBounds, head, foot), home))
                     }
-                    drawn.get().values.all { it.isNotEmpty() } && allowed.get().allows(pills.get())
+                    listOf(ROUTE_LINE, WALKED_ROUTE).all { drawn.get()[it]!!.isNotEmpty() } && allowed.get().allows(pills.get())
                 }
             }
             assertEquals("Strecken auf der Karte", setOf(RouteLook.CANCELLED.name), drawn.get()[ROUTE_LINE])
-            assertEquals("Fußweg zur Haltestelle", setOf(RouteLook.WALK.name), drawn.get()[WALK_ROUTE])
+            assertEquals("Fußweg zur ausgefallenen Fahrt", setOf(RouteLook.WALKED.name), drawn.get()[WALKED_ROUTE])
+            assertEquals("Fußweg in Tinte", emptySet<String?>(), drawn.get()[WALK_ROUTE])
             assertTrue(
                 "Pille auf der Strecke: ${pills.get()}, nötig ${allowed.get()?.required}, möglich ${allowed.get()?.possible}, " +
                     "${allowed.get()?.measured}",
@@ -2426,7 +2576,7 @@ class TransitGuidanceFlowTest {
      */
     @Test fun acrossABreakKeepsTheBandAndTheOrderOfUpright() {
         try {
-            atFontScales("1.0", "1.3") { scale -> Break.entries.forEach { breakAcrossAsUpright(scale, it) } }
+            restoringFontScale { Break.entries.forEach { breakAcrossAsUpright(it) } }
         } finally {
             cancelled = emptySet()
             delays = emptyMap()
@@ -2540,34 +2690,48 @@ class TransitGuidanceFlowTest {
         }
     }
 
-    private fun breakAcrossAsUpright(scale: String, kind: Break) {
+    /**
+     * One guidance for each [kind], launched at 1.3: the break is brought about upright and read there and across, then the
+     * system font changes to 1.0 while it stands across, which recreates the activity, and it is read across and upright again.
+     */
+    private fun breakAcrossAsUpright(kind: Break) {
         now = at(7, 58)
         asked.clear()
         searches.clear()
         cancelled = if (kind == Break.CANCELLED) setOf("nv:t1") else emptySet()
         delays = if (kind == Break.DELAY) mapOf("nv:t1" to 300L) else emptyMap()
         replacement = later()
+        fontBeforeLaunch("1.3")
         guided { scenario ->
             compose.turnTo(scenario, across = false)
             bringAbout(kind)
             val upright = blockOrder()
             compose.turnTo(scenario, across = true)
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag(messageTag(kind)).fetchSemanticsNodes().isNotEmpty() }
-            compose.waitForIdle()
-            assertBreakAcrossAsUpright("$scale, $kind", upright, offered = kind != Break.DELAY)
+            awaitMessage(kind)
+            assertSameOrder("1.3, $kind", upright, blockOrder())
+            assertBreakWholeAcross("1.3, $kind", offered = kind != Break.DELAY)
+            atEachFont(scenario, listOf("1.0")) {
+                awaitMessage(kind)
+                val across = blockOrder()
+                assertBreakWholeAcross("1.0, $kind", offered = kind != Break.DELAY)
+                compose.turnTo(scenario, across = false)
+                awaitMessage(kind)
+                assertSameOrder("1.0, $kind", upright = blockOrder(), across = across)
+            }
         }
     }
 
+    private fun awaitMessage(kind: Break) {
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag(messageTag(kind)).fetchSemanticsNodes().isNotEmpty() }
+        compose.waitForIdle()
+    }
+
     /** Runs [check] at each of the system's font [scales] in turn, and puts the font scale back after. */
-    private fun atFontScales(vararg scales: String, check: (String) -> Unit) {
-        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        try {
-            scales.forEach {
-                setFontScale(it, ::shell)
-                check(it)
-            }
-        } finally {
-            setFontScale(fontScale, ::shell)
+    private fun atFontScales(vararg scales: String, check: (String) -> Unit) = restoringFontScale {
+        scales.forEach {
+            setFontScale(it, ::shell)
+            awaitSettledConfiguration()
+            check(it)
         }
     }
 
@@ -2596,8 +2760,7 @@ class TransitGuidanceFlowTest {
                 waitForText("maneuverDistance", "schaffst du nicht")
             }
         }
-        compose.waitUntil(5_000) { compose.onAllNodesWithTag(messageTag(kind)).fetchSemanticsNodes().isNotEmpty() }
-        compose.waitForIdle()
+        awaitMessage(kind)
     }
 
     /** The blocks of the guidance shown, from the top: head, departure row, message, band and foot. */
@@ -2607,11 +2770,15 @@ class TransitGuidanceFlowTest {
             .sortedBy { it.second }
             .map { it.first }
 
-    private fun assertBreakAcrossAsUpright(what: String, upright: List<String>, offered: Boolean) {
-        val across = blockOrder()
+    /** Across shows the blocks [upright] shows, in the same order, with the band among them. */
+    private fun assertSameOrder(what: String, upright: List<String>, across: List<String>) {
         assertTrue("$what: Band fehlt quer: $across", "guidanceBand" in across)
         assertEquals("$what: Reihenfolge quer wie hochkant", upright.filter { it in across }, across)
         assertTrue("$what: quer fehlt, was hochkant steht: $upright, quer $across", across.containsAll(upright - "thenManeuver"))
+    }
+
+    /** Across, the message of the break, offered or not, stands whole and does not scroll. */
+    private fun assertBreakWholeAcross(what: String, offered: Boolean) {
         // The message is whole: it does not scroll, and what it says lies within it.
         val message = compose.onNodeWithTag("guidanceMessage").fetchSemanticsNode()
         assertTrue(
@@ -2745,7 +2912,9 @@ internal fun routeNamesOn(map: MapLibreMap, context: Context): List<MapName> {
     val regular = Paint().apply { typeface = Typeface.DEFAULT }
     val bold = Paint().apply { typeface = Typeface.DEFAULT_BOLD }
     val source = map.style!!.getSourceAs<GeoJsonSource>(ROUTE_LABELS)!!
-    return source.querySourceFeatures(null).map { feature ->
+    // The source answers per tile: a name near a tile's edge comes once from each tile, at coordinates rounded to that tile, so
+    // the copies can lie a fraction of a pixel apart. Each name is set once with its own order (setLabels).
+    return source.querySourceFeatures(null).distinctBy { it.getNumberProperty(ORDER) }.map { feature ->
         val label = stopLabelOf(feature)
         val point = feature.geometry() as Point
         val at = map.projection.toScreenLocation(LatLng(point.latitude(), point.longitude()))
@@ -2755,7 +2924,40 @@ internal fun routeNamesOn(map: MapLibreMap, context: Context): List<MapName> {
             label.next,
             PlacedName(Offset(at.x, at.y), labelSize(label, textPx, regular, bold), LABEL_OFFSET * textPx).box(side)
         )
-    }.distinctBy { it.text to it.box }
+    }
+}
+
+/**
+ * What of the route lies on the position's halo or the [controls] over the map (in the window's pixels): every stop name set and
+ * every pill drawn there, with 8 dp around halo and controls (the next stop's name only on the controls), and every pill closer
+ * than 16 dp to the halo. Call on the main thread.
+ */
+internal fun marksOnControls(map: MapLibreMap, activity: android.app.Activity, controls: List<Rect>): List<String> {
+    val density = activity.resources.displayMetrics.density
+    val view = findMapView(activity.window.decorView)!!
+    val origin = IntArray(2).also(view::getLocationInWindow).let { Offset(it[0].toFloat(), it[1].toFloat()) }
+    fun screen(p: Point) = map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())).let { Offset(it.x, it.y) }
+    val halos = map.style!!.getSourceAs<GeoJsonSource>("rider")!!.querySourceFeatures(null)
+        .mapNotNull { (it.geometry() as? Point)?.let(::screen) }.map { Rect(it, POSITION_HALO_DP * density) }
+    val buttons = controls.map { it.translate(-origin).inflate(8 * density) }
+    val taken = halos.map { it.inflate(8 * density) } + buttons
+    val pills = pillBoxesOn(map, activity)
+    // Where no side is free of the halo, the stop acted at next keeps its name over it.
+    return routeNamesOn(map, activity).filter { name -> (if (name.next) buttons else taken).any { it.overlaps(name.box) } }
+        .map { "Name ${it.text} auf ${it.box}" } +
+        pills.filter { (_, box) -> taken.any { it.overlaps(box) } }.map { "Pille ${it.first} auf ${it.second}" } +
+        pills.filter { (_, box) -> halos.any { it.distanceTo(box) < 16 * density } }.map { "Pille ${it.first} neben dem Halo ${it.second}" }
+}
+
+/** Each pill drawn on the route, by its label, with the box it takes on the screen. Call on the main thread. */
+internal fun pillBoxesOn(map: MapLibreMap, context: Context): List<Pair<String, Rect>> {
+    val sizes = pillSizes(context)
+    return map.queryRenderedFeatures(RectF(0f, 0f, map.width, map.height), ROUTE_PILLS, BOARDING_PILL).map { feature ->
+        val at = (feature.geometry() as Point).let { p -> map.projection.toScreenLocation(LatLng(p.latitude(), p.longitude())) }
+        val label = feature.getStringProperty("label")
+        val size = sizes(RoutePill(label, LineColors(0, 0), LineState.valueOf(feature.getStringProperty("state")), MapPoint(0.0, 0.0)))
+        label to Rect(at.x - size.width / 2, at.y - size.height / 2, at.x + size.width / 2, at.y + size.height / 2)
+    }
 }
 
 /**
@@ -2788,6 +2990,12 @@ internal fun pillsOffTheirTrack(map: MapLibreMap, context: Context): List<String
         }
     }
 }
+
+/** The walks of the route the map draws, walked or not, each as its points. Call on the main thread. */
+internal fun routeWalksOf(map: MapLibreMap): List<List<MapPoint>> =
+    map.style!!.getSourceAs<GeoJsonSource>(ROUTE_SOURCE)!!.querySourceFeatures(null)
+        .filter { it.getStringProperty(LOOK) in setOf(RouteLook.WALK.name, RouteLook.WALKED.name) }
+        .map { feature -> (feature.geometry() as? LineString)?.coordinates().orEmpty().map { MapPoint(it.latitude(), it.longitude()) } }
 
 /** The lines of every route stop's name as the map sets them, top to bottom. Call on the main thread. */
 internal fun routeLabelLinesOn(map: MapLibreMap): List<List<String>> =

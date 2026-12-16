@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import type { Leg, Rental, Stop } from "../src/api";
-import { answerSearchAndRoute, at, choose, DOM, HBF, json, leg, NOW, openPage, walk, ZOO } from "./fixtures";
+import { answerSearchAndRoute, at, choose, DOM, HBF, json, leg, mapReady, NOW, openPage, walk, ZOO } from "./fixtures";
 
 // Phase 3: transit and Bike & Ride on the website, answered by fixtures in the gateway's shape (backend/server.py).
 
@@ -365,8 +365,7 @@ test.describe("transit", () => {
   });
 
   test("goes through the proxy to the gateway", async ({ page }) => {
-    await page.goto("/karte");
-    await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+    await openPage(page);
     // The stub gateway (tests/edge.Caddyfile) answers /search, /route and /transit; its /status has no live data.
     await choose(page, "Wohin?", "Stub", /Stub-Ort/);
     await page.getByRole("tab", { name: /^Öffis/ }).click();
@@ -437,6 +436,8 @@ test.describe("Nur Nahverkehr", () => {
   const option = (page: Page) => page.getByRole("button", { name: "Nur Nahverkehr" });
 
   test("leaves out long-distance trains also for Bike & Ride and is kept in this browser", async ({ page }) => {
+    // Opens the map twice (setUp, reload): each load has mapReady's budget, which the default test timeout does not hold twice.
+    test.slow();
     const bodies = await setUp(page, (body) => ({ body: answer([body.regionalOnly ? FIRST : ICE]) }), regional);
     await zooToDom(page);
     await expect(cards(page).first()).toContainText("ICE 512");
@@ -456,7 +457,7 @@ test.describe("Nur Nahverkehr", () => {
     expect(bodies[2].regionalOnly).toBe(true);
 
     await page.reload();
-    await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+    await mapReady(page);
     await zooToDom(page);
     await expect(option(page)).toHaveAttribute("aria-pressed", "true");
     await expect.poll(() => bodies.at(-1)?.regionalOnly).toBe(true);

@@ -1,15 +1,21 @@
 name: Cache prune
-# Every change to the dependencies or the build gives main new Gradle cache entries under new keys; the old ones stay until
-# the repository reaches its 10 GB limit. Next to main's emulator snapshot (3.5 GB) and system image (1.9 GB), that leaves
-# no room for a pull request that takes its own snapshot, and GitHub then evicts entries main still uses. This job deletes
-# main's superseded entries.
-# Superseded: unused for a day and not the most recently used entry of its kind (the key without its trailing hash). Several
-# entries of a kind can be in use at once (each job's Gradle home names its own dependency entries); those are read on every
-# run and stay. The newest of each kind stays even when unused, so a quiet weekend does not lose main's emulator snapshot.
+# When the emulator image or its settings change, or the Gradle build changes, main saves new cache entries under new keys;
+# the old ones stay until GitHub evicts them after 7 days unused. Next to main's emulator snapshot (3.5 GB) and system image
+# (1.9 GB), a superseded snapshot leaves no room for a pull request that takes its own, and GitHub then evicts entries main
+# still uses. This job deletes main's superseded entries.
+# Superseded: unused for a day and not the most recently used entry of its kind (the key without its trailing hash), so a
+# quiet weekend does not lose main's emulator snapshot.
+# Not pruned here: setup-gradle's extracted entries (gradle-dependencies-v1-<hash>, gradle-transforms-v1-<hash>, …). Their key
+# does not say which job's Gradle home refers to them, and the build and each device shard refer to entries of their own;
+# GitHub's eviction ends those that no Gradle home names any more.
 on:
   schedule:
     - cron: '17 3 * * *'
   workflow_dispatch:
+
+# A manual run during the scheduled one would try to delete the same entries and report the second delete as failed.
+concurrency:
+  group: cache-prune
 
 permissions:
   actions: write
@@ -19,20 +25,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - env:
+      - shell: bash  # with -o pipefail: a failed listing must not pass as "nothing to prune"
+        env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&per_page=100" --jq '.actions_caches[]' \
-            | jq -rs --arg before "$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" '
-                group_by(.key | sub("-[0-9a-f]{16,}$"; ""))[]
-                | sort_by(.last_accessed_at)[:-1][]
-                | select(.last_accessed_at < $before)
-                | "\(.id) \(.size_in_bytes / 1048576 | floor) MB \(.last_accessed_at) \(.key)"' > superseded
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?ref=refs/heads/main&per_page=100" --jq '.actions_caches[]' > caches
+          [ -s caches ] || { echo '::error::no cache entries listed for main'; exit 1; }
+          jq -rs --arg before "$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)" '
+              map(select(.key | test("^gradle-[a-z-]+-v1-[0-9a-f]+$") | not))
+              | group_by(.key | sub("-[0-9a-f]{16,}$"; ""))[]
+              | sort_by(.last_accessed_at)[:-1][]
+              | select(.last_accessed_at < $before)
+              | "\(.id) \(.size_in_bytes / 1048576 | floor) MB \(.last_accessed_at) \(.key)"' caches > superseded
           cat superseded
           count=$(wc -l < superseded)
-          echo "$count superseded entries, $(awk '{s += $2} END {print s + 0}' superseded) MB"
+          echo "$count superseded entries, $(awk '{s += $2} END {print s + 0}' superseded) MB, of $(jq -s length caches) on main"
           failed=0
           while read -r id _; do
-            gh cache delete --repo "$GITHUB_REPOSITORY" "$id" || failed=$((failed + 1))
+            gh cache delete --repo "$GITHUB_REPOSITORY" "$id" < /dev/null || failed=$((failed + 1))
           done < superseded
           [ "$failed" = 0 ] || { echo "::error::$failed of $count superseded caches not deleted"; exit 1; }

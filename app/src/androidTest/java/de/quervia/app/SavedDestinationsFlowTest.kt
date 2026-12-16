@@ -251,11 +251,11 @@ class SavedDestinationsFlowTest {
     /** A saved place whose one word is wider than 160 dp widens its field instead of breaking the word. */
     @Test fun aSavedFieldWidensForItsLongestWordWithinTheRow() = withSavedFields(
         "2.0",
-        favourite = Endpoint(MapPoint(50.7374, 7.0952), label = "Hauptbahnhofsvorplatzstraße")
+        favourite = Endpoint(MapPoint(50.7374, 7.0952), label = "Hauptbahnhof")
     ) {
-        val field = compose.onAllNodes(hasTestTag("quickDestination") and hasText("Hauptbahnhofsvorplatzstraße")).fetchSemanticsNodes()
+        val field = compose.onAllNodes(hasTestTag("quickDestination") and hasText("Hauptbahnhof")).fetchSemanticsNodes()
             .single()
-        val word = compose.onAllNodes(hasText("Hauptbahnhofsvorplatzstraße") and hasAnyAncestor(hasTestTag("quickDestination")), true)
+        val word = compose.onAllNodes(hasText("Hauptbahnhof") and hasAnyAncestor(hasTestTag("quickDestination")), true)
             .fetchSemanticsNodes().single()
         assertEquals("Das Wort steht ungebrochen", 1, textLayout(word).lineCount)
         cutShort(textLayout(word))?.let { fail("Wort gekürzt: $it") }

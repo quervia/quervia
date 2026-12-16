@@ -261,6 +261,27 @@ internal class TripInsetTest {
         }
     }
 
+    @Test fun `the area keeps room beside the boarding stop for its name, which reaches into the card's padding`() {
+        val inset = outOfKoeln.inset()!!
+        val view = Size(160f, 120f)
+        val fixed = readable(FixedView(inset.points, top = 40f, bottom = 30f), view, inset.walk, BoardingName(neumarkt, 70f))!!
+        val south = fixed.points.minOf { it.latitude }
+        val north = fixed.points.maxOf { it.latitude }
+        val perDp = (north - south) / (view.height - 40f - 30f)
+        val across = kotlin.math.cos(Math.toRadians((south + north) / 2))
+        // 70 dp each side, 24 of them in the padding: 46 dp of the area on either side of the stop.
+        val reach = 46 * perDp / across
+        assertTrue(neumarkt.longitude - fixed.points.minOf { it.longitude } >= reach * .99)
+        assertTrue(fixed.points.maxOf { it.longitude } - neumarkt.longitude >= reach * .99)
+        listOf(home, neumarkt).forEach { at ->
+            assertTrue(
+                at.longitude in fixed.points.minOf {
+                    it.longitude
+                }..fixed.points.maxOf { it.longitude }
+            )
+        }
+    }
+
     @Test fun `a card whose map has no room between title and bottom is not drawn, one with a readable walk keeps its area`() {
         val inset = outOfKoeln.inset()!!
         assertNull(readable(FixedView(inset.points, top = 80f, bottom = 60f), Size(160f, 120f), inset.walk))

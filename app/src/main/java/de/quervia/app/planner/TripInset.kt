@@ -66,12 +66,18 @@ private val NOT_TOWNS = setOf("Alte", "Alter", "Altes", "Am", "An", "Auf", "Bei"
 private const val METERS_PER_DEGREE = 111_320.0
 
 /**
- * [fixed] in a card of [view] dp, its [walk] from the position to the first stop at least [LEAST_WALK_DP] long: where all its
- * points fitted in leave the walk shorter, the area shrinks around the walk until it is that long, as near their middle as keeps
- * the walk whole in it, and the rides may leave the card at its edge. None where the card leaves its map less than
- * [LEAST_MAP_DP] beside or between title and bottom.
+ * The name of the stop where the inset's first ride is boarded: it stands [at] that stop and reaches [half] dp to each side of it.
  */
-internal fun readable(fixed: FixedView, view: Size, walk: List<MapPoint>): FixedView? {
+internal class BoardingName(val at: MapPoint, val half: Float)
+
+/**
+ * [fixed] made readable in a card of [view] dp: where its points fitted in leave the [walk] to the first ride shorter than
+ * [LEAST_WALK_DP], or leave the [name] of the stop where that ride is boarded no room beside the card's edge, the area closes in
+ * around the walk and that name until the walk is that long, as near the middle of all the points as keeps both whole in it; the
+ * rides may then leave the card at its edge. None where the card leaves its map less than [LEAST_MAP_DP] beside or between title
+ * and bottom.
+ */
+internal fun readable(fixed: FixedView, view: Size, walk: List<MapPoint>, name: BoardingName? = null): FixedView? {
     val wide = view.width - 2 * FIXED_VIEW_PADDING_DP
     val high = view.height - fixed.top - fixed.bottom
     // The walk's extent, not its ends' distance: a walk out and back again still has to fit the card whole.
@@ -79,28 +85,35 @@ internal fun readable(fixed: FixedView, view: Size, walk: List<MapPoint>): Fixed
     val bounds = Bounds(fixed.points)
     // Degrees of latitude per dp of the card, east-west distances counted as on the ground, as the fixed map frames them.
     val perDp = with(bounds) { maxOf((east - west) * across / wide, (north - south) / high) }
+    val target = if (walked > 0.0 && walked / perDp < LEAST_WALK_DP) walked / LEAST_WALK_DP else perDp
+    // The name reaches past the area into the card's padding, so it needs only the rest inside the area.
+    val reach = name?.let { maxOf(0f, it.half - FIXED_VIEW_PADDING_DP) * target / bounds.across } ?: 0.0
+    val nameSpan = name?.let {
+        listOf(
+            MapPoint(it.at.latitude, it.at.longitude - reach),
+            MapPoint(it.at.latitude, it.at.longitude + reach)
+        )
+    }
     return when {
         wide < LEAST_MAP_DP || high < LEAST_MAP_DP -> null
-        walked <= 0.0 || walked / perDp >= LEAST_WALK_DP -> fixed
-        else -> closeIn(fixed, bounds, walk, walked / LEAST_WALK_DP, Size(wide, high))
+        target == perDp && nameSpan.orEmpty().all { it.longitude in bounds.west..bounds.east } -> fixed
+        else -> closeIn(fixed, bounds, walk + nameSpan.orEmpty(), target, Size(wide, high))
     }
 }
 
 /**
- * [fixed], whose points span [bounds], with its area closed in around the [walk] at [target] degrees of latitude per dp, in a map
- * of [room] dp, as near the middle of all its points as keeps the walk whole in it.
+ * [fixed], whose points span [bounds], with its area at [target] degrees of latitude per dp in a map of [room] dp, as near the
+ * middle of all its points as keeps the points to [keep] whole in it.
  */
-private fun closeIn(fixed: FixedView, bounds: Bounds, walk: List<MapPoint>, target: Double, room: Size): FixedView = with(bounds) {
-    val high = room.height
-    val wide = room.width
-    val halfHigh = target * high / 2
-    val halfWide = target * wide / 2 / across
+private fun closeIn(fixed: FixedView, bounds: Bounds, keep: List<MapPoint>, target: Double, room: Size): FixedView = with(bounds) {
+    val halfHigh = target * room.height / 2
+    val halfWide = target * room.width / 2 / across
 
-    // The area's middle: the points' own where the walk stays inside, else the nearest that keeps it, else the walk's.
+    // The area's middle: the points' own where the kept ones stay inside, else the nearest that keeps them, else theirs.
     fun middle(from: Double, to: Double, first: Double, last: Double, half: Double): Double =
         if (last - half <= first + half) ((from + to) / 2).coerceIn(last - half, first + half) else (first + last) / 2
-    val lat = middle(south, north, walk.minOf { it.latitude }, walk.maxOf { it.latitude }, halfHigh)
-    val lon = middle(west, east, walk.minOf { it.longitude }, walk.maxOf { it.longitude }, halfWide)
+    val lat = middle(south, north, keep.minOf { it.latitude }, keep.maxOf { it.latitude }, halfHigh)
+    val lon = middle(west, east, keep.minOf { it.longitude }, keep.maxOf { it.longitude }, halfWide)
     return fixed.copy(points = listOf(MapPoint(lat - halfHigh, lon - halfWide), MapPoint(lat + halfHigh, lon + halfWide)))
 }
 

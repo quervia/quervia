@@ -98,14 +98,18 @@ internal fun insetBottom(route: MapRoute, inset: TripInset, offset: Float, nameS
 
 /**
  * The inset's fixed map in a card of [view] dp: its points below the title of [titleHeight] pixels, with room below as
- * [insetBottom] keeps it, the first walk long enough to read ([readable]); none where the card leaves its map no room.
+ * [insetBottom] keeps it, the first walk long enough to read and room beside the boarding stop for its name ([readable]); none
+ * where the card leaves its map no room.
  */
 internal fun Density.fixedInset(inset: TripInset, route: MapRoute, titleHeight: Int, view: Size): FixedView? {
     val text = stopTextSize(fontScale)
     val regular = Paint().apply { typeface = Typeface.DEFAULT }
     val bold = Paint().apply { typeface = Typeface.DEFAULT_BOLD }
     val bottom = insetBottom(route, inset, LABEL_OFFSET * text) { labelSize(it, text, regular, bold) }
-    return readable(FixedView(inset.points, titleHeight.toDp().value + TITLE_EDGE + FIXED_VIEW_PADDING_DP, bottom), view, inset.walk)
+    val boarding = firstBoarding(route, inset)?.let { at -> route.labels.firstOrNull { metersBetween(it.at, at) < 1.0 } }
+    val name = boarding?.let { BoardingName(it.at, labelSize(it, text, regular, bold).width / 2 + NAME_SPARE_DP) }
+    val top = titleHeight.toDp().value + TITLE_EDGE + FIXED_VIEW_PADDING_DP
+    return readable(FixedView(inset.points, top, bottom), view, inset.walk, name)
 }
 
 /** Within this share of the area's height from its southern edge, the stop is at that edge. */

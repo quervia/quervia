@@ -77,6 +77,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -644,7 +645,7 @@ class StartScreenTest {
         awaitSettledConfiguration()
         val again = ActivityScenario.launch(MainActivity::class.java)
         try {
-            tapSymbol(again, "poi", cafe)
+            compose.tapSymbol(again, "poi", cafe)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("nearStop").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("placeName").assertTextEquals("Café Reichard")
             compose.onNodeWithTag("nearStop").assertTextContains("Barbarossaplatz", substring = true)
@@ -660,7 +661,46 @@ class StartScreenTest {
         }
     }
 
-    private fun tapStop(scenario: ActivityScenario<MainActivity>) = tapSymbol(scenario, "stops-dot", stopPoint)
+    /**
+     * Across, a stop opened 100 m from the own position, whose disc would lie half under the column's edge: the map shifts a
+     * little, without zooming, so the disc (its 20 dp halo) is whole on the map or wholly beside it. Before, it was cut in half.
+     */
+    @Test fun acrossTheOwnPositionBesideAnOpenedStopIsWholeOrOffTheMap() {
+        val own = MapPoint(stopPoint.latitude, stopPoint.longitude - 0.0014)
+        application.testLocation = object : de.quervia.app.data.LocationSource {
+            override fun access() = de.quervia.app.data.LocationAccess.PRECISE
+            override suspend fun currentFix() = de.quervia.app.data.LocationOutcome.Fix(own, 5f, false)
+        }
+        application.testClock = { now }
+        application.testService = service
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            compose.turnTo(scenario, across = true)
+            val map = AtomicReference<MapLibreMap>()
+            scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
+            compose.waitUntil(5_000) { map.get() != null }
+            compose.waitForStillCamera(scenario, map.get())
+            val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            // The stop 40 dp from the map's edge at the column, the position about 30 dp further, across that edge.
+            scenario.onActivity {
+                val camera = map.get()
+                camera.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(stopPoint.latitude, stopPoint.longitude), TAP_ZOOM))
+                val at = camera.projection.toScreenLocation(LatLng(stopPoint.latitude, stopPoint.longitude))
+                val middle = camera.projection.toScreenLocation(camera.cameraPosition.target!!)
+                val target = camera.projection.fromScreenLocation(android.graphics.PointF(middle.x + at.x - 40 * density, middle.y))
+                camera.moveCamera(CameraUpdateFactory.newLatLng(target))
+            }
+            compose.waitForStillCamera(scenario, map.get())
+            tapStop(scenario)
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("departureRow").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForStillCamera(scenario, map.get())
+            discWholeOrOff(scenario, map.get(), own, stopPoint)?.let { fail("Standort halb unter der Spalte: $it") }
+        } finally {
+            scenario.closeUpright()
+        }
+    }
+
+    private fun tapStop(scenario: ActivityScenario<MainActivity>) = compose.tapSymbol(scenario, "stops-dot", stopPoint)
 
     /**
      * The tapped stop is marked by the pin that carries the H, standing on the stop; its own H on the map is gone (the stop is
@@ -775,39 +815,60 @@ class StartScreenTest {
         kotlin.math.abs(android.graphics.Color.blue(a) - android.graphics.Color.blue(b)) < 40
 
     /** Taps the symbol at [point] in [layer] once the map draws it on screen. */
-    private fun tapSymbol(scenario: ActivityScenario<MainActivity>, layer: String, point: MapPoint) {
-        compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
-        val map = AtomicReference<MapLibreMap>()
-        scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
-        compose.waitUntil(5_000) { map.get() != null }
-        // Close in on the symbol where it stands: the start view depends on where earlier tests left the map, and from afar the
-        // stop beside the café would lie under the same finger. Zooming around the symbol keeps it clear of the search card.
-        compose.waitForStillCamera(scenario, map.get())
-        val symbol = AtomicReference<android.graphics.PointF>()
-        // The map's own start flight can still carry the camera away after a stall, so the zoom is applied again until the symbol
-        // stands drawn, and the symbol must still stand there once the camera rests: a late flight moves it from under the finger.
-        var tries = 0
-        while (symbol.get() == null && tries++ < 3) {
-            val drawn = {
-                scenario.onActivity { activity ->
-                    val camera = map.get()
-                    val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
-                    val closer = (if (layer == "poi") POI_TAP_ZOOM else TAP_ZOOM) - camera.cameraPosition.zoom
-                    if (closer > 0) {
-                        camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
-                    } else {
-                        symbol.set(drawnSymbolAt(activity, camera, layer, point))
-                    }
+}
+
+/** Closes in on the symbol [layer] draws for [point] until it stands drawn and still, then taps it. */
+private fun ComposeTestRule.tapSymbol(scenario: ActivityScenario<MainActivity>, layer: String, point: MapPoint) {
+    waitUntil(15_000) { onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+    val map = AtomicReference<MapLibreMap>()
+    scenario.onActivity { activity -> findMapView(activity.window.decorView)!!.getMapAsync { map.set(it) } }
+    waitUntil(5_000) { map.get() != null }
+    // Close in on the symbol where it stands: the start view depends on where earlier tests left the map, and from afar the
+    // stop beside the café would lie under the same finger. Zooming around the symbol keeps it clear of the search card.
+    waitForStillCamera(scenario, map.get())
+    val symbol = AtomicReference<android.graphics.PointF>()
+    // The map's own start flight can still carry the camera away after a stall, so the zoom is applied again until the symbol
+    // stands drawn, and the symbol must still stand there once the camera rests: a late flight moves it from under the finger.
+    var tries = 0
+    while (symbol.get() == null && tries++ < 3) {
+        val drawn = {
+            scenario.onActivity { activity ->
+                val camera = map.get()
+                val at = camera.projection.toScreenLocation(LatLng(point.latitude, point.longitude))
+                val closer = (if (layer == "poi") POI_TAP_ZOOM else TAP_ZOOM) - camera.cameraPosition.zoom
+                if (closer > 0) {
+                    camera.moveCamera(CameraUpdateFactory.zoomBy(closer, android.graphics.Point(at.x.toInt(), at.y.toInt())))
+                } else {
+                    symbol.set(drawnSymbolAt(activity, camera, layer, point))
                 }
-                symbol.get() != null
             }
-            runCatching { compose.waitUntil(15_000, drawn) }
-            compose.waitForStillCamera(scenario, map.get())
-            scenario.onActivity { activity -> symbol.set(drawnSymbolAt(activity, map.get(), layer, point)) }
+            symbol.get() != null
         }
-        assertNotNull("Symbol $layer nicht gezeichnet bei Zoom ${map.get().cameraPosition.zoom}", symbol.get())
-        compose.onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }
+        runCatching { waitUntil(15_000, drawn) }
+        waitForStillCamera(scenario, map.get())
+        scenario.onActivity { activity -> symbol.set(drawnSymbolAt(activity, map.get(), layer, point)) }
     }
+    assertNotNull("Symbol $layer nicht gezeichnet bei Zoom ${map.get().cameraPosition.zoom}", symbol.get())
+    onNodeWithTag("map").performTouchInput { click(Offset(symbol.get().x, symbol.get().y)) }
+}
+
+/**
+ * Null where the own position's disc (its 20 dp halo) at [own] stands whole in the map or wholly beside it, and [place] in it;
+ * else where they stand.
+ */
+private fun discWholeOrOff(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, own: MapPoint, place: MapPoint): String? {
+    val seen = AtomicReference<String?>()
+    scenario.onActivity { activity ->
+        val view = findMapView(activity.window.decorView)!!
+        val disc = 20 * activity.resources.displayMetrics.density
+        val at = map.projection.toScreenLocation(LatLng(own.latitude, own.longitude))
+        val whole = at.x - disc >= 0f && at.x + disc <= view.width
+        val outside = at.x + disc <= 0f || at.x - disc >= view.width
+        val stop = map.projection.toScreenLocation(LatLng(place.latitude, place.longitude))
+        val ok = (whole || outside) && stop.x in 0f..view.width.toFloat()
+        seen.set(if (ok) null else "Standort bei ${at.x} (Scheibe ±$disc) in 0..${view.width}, Ort bei ${stop.x}")
+    }
+    return seen.get()
 }
 
 private const val RELOAD_IN_TEST = 400L

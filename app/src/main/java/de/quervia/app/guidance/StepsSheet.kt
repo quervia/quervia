@@ -40,9 +40,9 @@ import kotlinx.coroutines.flow.first
  * What "Schritte" opens above the bar at the bottom: on a connection its course with live times, what lies behind dimmed and
  * where the rider is, with "Andere Verbindungen" above it to search the rest of the way by hand while under way; on a street
  * route the turns still to come. At most a bit over half the screen high and, through [modifier], never over the current step,
- * so the map and the step stay in view; dragging its handle down or the close button shuts it. Its title, close button and
- * "Andere Verbindungen" stand fixed at every font size; only the course below them scrolls, fading at both ends, and opens with
- * "Du bist hier" in view and a whole row at its top.
+ * so the map and the step stay in view; dragging its handle down or the close button shuts it. Upright its title, close button
+ * and "Andere Verbindungen" stand fixed at every font size; across only the title does, and above font scale 1.3 not even that.
+ * What scrolls fades at both ends and opens with "Du bist hier" in view and a whole row at its top.
  */
 @Composable
 internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
@@ -59,34 +59,32 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
         border = BorderStroke(1.dp, colors.edge)
     ) {
         Column(Modifier.testTag("timelineSheet")) {
+            val replan: @Composable () -> Unit = { if (connection != null && foot.replan) ReplanButton(guidance, close) }
+            // Across the column is low: "Andere Verbindungen" scrolls as the course's first row, and above font scale 1.3 the
+            // title with its close button too, which back still reaches.
+            val across = guidance.wide
+            val titleScrolls = across && LocalDensity.current.fontScale > LARGE_FONT
             // Measured at its whole height, also where the column cuts it, so the column knows to give the course its whole height.
             Column(Modifier.wrapContentHeight(Alignment.Top, unbounded = true).onSizeChanged { guidance.layout.sheetTop = it.height }) {
-                StepsSheetHead(close)
-                if (connection != null && foot.replan) {
-                    Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
-                        // The search shows its result where a new connection is offered, so the steps make way for it.
-                        EdgeButton(REPLAN, "replanTransit", enabled = foot.replanEnabled) {
-                            close()
-                            guidance.actions.replan()
-                        }
-                    }
-                }
+                if (!titleScrolls) StepsSheetHead(close)
+                if (!across) replan()
             }
             val scroll = rememberScrollState()
+            val rows = remember(scroll) { RowTops(scroll) }
             Column(
                 Modifier.weight(1f, fill = false).heightIn(max = height).moreBothWays(scroll, colors.surface).verticalScroll(scroll)
-                    .padding(horizontal = 20.dp).padding(top = COURSE_TOP).testTag("timeline")
+                    .onPlaced { rows.lane = it }.testTag("timeline")
             ) {
-                if (connection != null) {
-                    val transit = navigation.transit
-                    val here = transit?.here()
-                    // Scrolled to again where the rider moves on in the course, not as the metres to go count down.
-                    val place = here?.let { Triple(it.leg, it.waiting, it.beforeStop) }
-                    val inset = with(LocalDensity.current) { COURSE_TOP.roundToPx() }
-                    val rows = remember(scroll, inset) { RowTops(scroll, inset) }
-                    rows.ScrollTo(place)
-                    CompositionLocalProvider(LocalCourseRows provides rows) {
-                        Column(Modifier.onPlaced { rows.content = it }) {
+                if (titleScrolls) StepsSheetHead(close)
+                if (across) replan()
+                Column(Modifier.padding(horizontal = 20.dp).padding(top = COURSE_TOP)) {
+                    if (connection != null) {
+                        val transit = navigation.transit
+                        val here = transit?.here()
+                        // Scrolled to again where the rider moves on in the course, not as the metres to go count down.
+                        val place = here?.let { Triple(it.leg, it.waiting, it.beforeStop) }
+                        rows.ScrollTo(place)
+                        CompositionLocalProvider(LocalCourseRows provides rows) {
                             ConnectionTimeline(
                                 connection,
                                 transit?.times?.takeIf { it.size == connection.legs.size },
@@ -94,12 +92,24 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
                                 navigation.arrived
                             )
                         }
+                    } else {
+                        RouteSteps(navigation)
                     }
-                } else {
-                    RouteSteps(navigation)
                 }
             }
             HorizontalDivider(color = colors.line)
+        }
+    }
+}
+
+/** "Andere Verbindungen", to search the rest of the way by hand. */
+@Composable
+private fun ReplanButton(guidance: GuidanceScreen, close: () -> Unit) {
+    Box(Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp)) {
+        // The search shows its result where a new connection is offered, so the steps make way for it.
+        EdgeButton(REPLAN, "replanTransit", enabled = guidance.guide.foot.replanEnabled) {
+            close()
+            guidance.actions.replan()
         }
     }
 }
@@ -108,11 +118,11 @@ internal fun StepsSheet(guidance: GuidanceScreen, modifier: Modifier) {
 private val COURSE_TOP = 4.dp
 
 /** Where the rows of the course begin within it, so it can open with a whole row at its top; and where "Du bist hier" lies. */
-private class RowTops(private val scroll: ScrollState, private val inset: Int) : CourseRows {
+private class RowTops(private val scroll: ScrollState) : CourseRows {
     private val rows = mutableMapOf<Any, LayoutCoordinates>()
 
-    /** The course's content, which the rows' places are measured from. */
-    var content: LayoutCoordinates? = null
+    /** All that scrolls, the course and what stands above it in the sheet's scrolling part, which the rows' places are measured from. */
+    var lane: LayoutCoordinates? = null
 
     /** The marker and the height below it to show, kept with the place of the rider it was placed for. */
     private var marker by mutableStateOf<Triple<Any?, LayoutCoordinates, Float>?>(null)
@@ -138,14 +148,12 @@ private class RowTops(private val scroll: ScrollState, private val inset: Int) :
         // Again where the viewport changes, e.g. as the column across settles its sizes after the sheet opened.
         LaunchedEffect(place, scroll.viewportSize) {
             val (_, at, below) = snapshotFlow { marker }.filterNotNull().first { it.first == place }
-            val content = content?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
-            fun topOf(row: LayoutCoordinates) = content.localPositionOf(row, Offset.Zero).y.roundToInt()
+            val lane = lane?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
+            fun topOf(row: LayoutCoordinates) = lane.localPositionOf(row, Offset.Zero).y.roundToInt()
             val top = topOf(at)
-            val tops = rows.values.filter { it.isAttached }.map(::topOf).sorted()
-            // The rows lie [inset] below the top of what scrolls.
-            val to = rowAlignedScroll(top, top + at.size.height + below.roundToInt(), scroll.viewportSize, scroll.maxValue - inset, tops)
-            // At the course's start nothing lies above: no fade over its first row.
-            scroll.scrollTo(if (to == 0) 0 else to + inset)
+            // The top of what scrolls counts as a row's: what stands above the course, and nothing above it to fade.
+            val tops = (listOf(0) + rows.values.filter { it.isAttached }.map(::topOf)).sorted()
+            scroll.scrollTo(rowAlignedScroll(top, top + at.size.height + below.roundToInt(), scroll.viewportSize, scroll.maxValue, tops))
         }
     }
 }

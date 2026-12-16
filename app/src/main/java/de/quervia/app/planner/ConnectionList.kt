@@ -39,13 +39,14 @@ import de.quervia.app.transit.label
 import de.quervia.app.transit.leaveLabel
 import de.quervia.app.transit.liveColumnOf
 import de.quervia.app.transit.timetableNotice
+import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
+import de.quervia.app.ui.LocalCutRows
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
 import de.quervia.app.ui.inControl
-import de.quervia.app.ui.moreBelow
-import de.quervia.app.ui.moreBothWays
+import de.quervia.app.ui.moreAbove
 import java.time.ZonedDateTime
 
 /**
@@ -69,6 +70,7 @@ internal fun ConnectionList(
 ) {
     val colors = Quervia.colors
     val firstRow = remember { FirstRowInView() }
+    val cut = remember { CutRows() }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
             // Parts the list from the map strip above it; in the column beside the map the header's own line does.
@@ -77,7 +79,10 @@ internal fun ConnectionList(
             Column(
                 Modifier.fillMaxSize()
                     .then(
-                        if (oneLine) firstRow.viewport.moreBothWays(scroll, colors.surface) else Modifier.moreBelow(scroll, colors.surface)
+                        with(cut) {
+                            (if (oneLine) firstRow.viewport.moreAbove(scroll, colors.surface) else Modifier)
+                                .moreBelowWholeLines(scroll, colors.surface)
+                        }
                     )
                     .verticalScroll(scroll)
                     .padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")
@@ -112,7 +117,9 @@ internal fun ConnectionList(
                         PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
                     }
                     connections != null -> {
-                        ConnectionRows(state, model, connections, arrivalInLine, firstRow)
+                        CompositionLocalProvider(LocalCutRows provides cut) {
+                            ConnectionRows(state, model, connections, arrivalInLine, firstRow)
+                        }
                         if (oneLine) firstRow.Keep(listOf(state.start, state.destination, state.time, state.regionalOnly), scroll)
                     }
                 }

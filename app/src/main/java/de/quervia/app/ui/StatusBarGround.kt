@@ -23,7 +23,7 @@ internal fun StatusBarGround(modifier: Modifier = Modifier) {
     val bar = WindowInsets.statusBars.getTop(density).toFloat()
     if (bar <= 0f) return
     val color = Quervia.colors.surface
-    val fade = with(density) { MORE_BELOW.toPx() }
+    val fade = with(density) { MORE_ABOVE.toPx() }
     Canvas(modifier.fillMaxWidth().height(with(density) { (bar + fade).toDp() }).testTag("statusBarGround")) {
         drawRect(color, size = Size(size.width, bar))
         drawRect(

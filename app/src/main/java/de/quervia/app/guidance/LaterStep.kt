@@ -1,11 +1,13 @@
 package de.quervia.app.guidance
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
@@ -58,16 +60,27 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
 
 internal const val MAX_LATER = 4
 
-/** "Danach" across: the steps after the top as rows of time, pill and text; each row whole. */
+/**
+ * "Danach" across: the steps after the top as rows of time, pill and text, as many whole rows from the first as fit in [room]
+ * pixels, and the title only with at least one; [shown] learns the height they take.
+ */
 @Composable
-internal fun LaterRows(steps: List<LaterStep>) {
+internal fun LaterRows(steps: List<LaterStep>, room: Int, shown: (Int) -> Unit) {
     if (steps.isEmpty()) return
-    GuidanceRow { Text("Danach", style = Quervia.type.note, color = Quervia.colors.muted) }
-    steps.forEach { step ->
-        GuidanceRow(Modifier.testTag("laterStep").semantics(mergeDescendants = true) {}) {
-            Text(step.time, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
-            step.ride?.let { RidePill(it, it.ownState()) }
-            JoinedText(step.text, style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
+    WholeRows(room, shown, leading = 1) {
+        // A title, not a row: low, so the room under the stage holds one more step.
+        Text(
+            "Danach",
+            style = Quervia.type.note,
+            color = Quervia.colors.muted,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 2.dp)
+        )
+        steps.forEach { step ->
+            GuidanceRow(Modifier.testTag("laterStep").semantics(mergeDescendants = true) {}) {
+                Text(step.time, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                step.ride?.let { RidePill(it, it.ownState()) }
+                JoinedText(step.text, style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
+            }
         }
     }
 }

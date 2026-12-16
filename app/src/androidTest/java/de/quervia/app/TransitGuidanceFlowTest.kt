@@ -1959,6 +1959,60 @@ class TransitGuidanceFlowTest {
                 ahead[next].positionInRoot.y >= here - 1
         )
         assertWholeInView("stopAhead", next)
+        // Across only the title stands fixed: "Andere Verbindungen" is the first thing in what scrolls.
+        compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timeline"))).assertExists()
+    }
+
+    /**
+     * Across at the usual font, walking to the stop and waiting there, "Danach" fills the room under the stage with as many whole
+     * rows as fit: at least one, each whole between head and foot, and where a step is left out less room below the last one than
+     * a row takes. Before, the rows stood all or none, and the room stayed empty.
+     */
+    @Test fun acrossTheRowsAfterTheStageFillTheRoomRowByRow() {
+        val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
+        try {
+            setFontScale("1.0", ::shell)
+            now = at(7, 58)
+            asked.clear()
+            val scenario = startGuidance()
+            try {
+                compose.turnTo(scenario, across = true)
+                compose.waitUntil(5_000) { asked.isNotEmpty() }
+                fixes.trySend(LocationOutcome.Fix(home, 8f, false))
+                compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Walk }
+                compose.waitForIdle()
+                assertLaterRowsFill("zu Fuß")
+                now = at(8, 1)
+                fixes.trySend(LocationOutcome.Fix(stopPoint, 8f, false))
+                compose.waitUntil(5_000) { application.navigation.state.value?.transit?.stage is TransitStage.Wait }
+                compose.waitForIdle()
+                assertLaterRowsFill("wartend")
+            } finally {
+                application.navigation.stop()
+                scenario.closeUpright()
+            }
+        } finally {
+            setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun assertLaterRowsFill(what: String) {
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("laterStep", useUnmergedTree = true).fetchSemanticsNodes().any { it.layoutInfo.isPlaced }
+        }
+        val (from, foot) = rowsArea()
+        val rows = compose.onAllNodesWithTag("laterStep", useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { it.layoutInfo.isPlaced }
+            .map { Rect(it.positionInRoot, androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat())) }
+            .sortedBy { it.top }
+        val all = compose.onAllNodesWithTag("laterStep", useUnmergedTree = true).fetchSemanticsNodes().size
+        rows.forEach { assertTrue("$what: Zeile $it nicht ganz zwischen $from und $foot", it.top >= from - 1 && it.bottom <= foot + 1) }
+        if (rows.size < all) {
+            assertTrue(
+                "$what: ${rows.size} von $all Zeilen, darunter ${foot - rows.last().bottom} px frei",
+                foot - rows.last().bottom < rows.maxOf { it.height } + 2 * compose.onRoot().fetchSemanticsNode().layoutInfo.density.density
+            )
+        }
     }
 
     /**
@@ -2432,6 +2486,49 @@ class TransitGuidanceFlowTest {
             assertTrue("$what: Knopf sagt „$take“", take.endsWith("nehmen"))
             compose.onNodeWithTag("otherOffers").assertTextEquals("Andere")
             assertTheFootControlsKeepTheirWords()
+            assertHeadAtFullStrength(what)
+            assertNoLineCutToASliver(what, column)
+        }
+    }
+
+    /**
+     * The head's ground beside its large line has, at every height of that line, the colour it has at the head's top: no fade
+     * of what scrolls lies over the head.
+     */
+    private fun assertHeadAtFullStrength(what: String) {
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode()
+        val line = compose.onNodeWithTag("maneuverDistance").fetchSemanticsNode()
+        val x = (head.positionInRoot.x + 4).toInt()
+        val top = maxOf(head.boundsInRoot.top, head.positionInRoot.y).toInt() + 2
+        val ground = image.getPixel(x, top)
+        val from = line.positionInRoot.y.toInt()
+        // Within what of the head is in view.
+        val to = minOf(from + line.size.height, head.boundsInRoot.bottom.toInt())
+        val washed = (from until to).filter { image.getPixel(x, it) != ground }
+        assertTrue("$what: Kopf beim Bruch ausgeblendet bei y ${washed.take(5)}… von $from+${line.size.height}", washed.isEmpty())
+    }
+
+    /** Every line of text in the [column] is in view whole, or at least half of it, or not at all: never a sliver. */
+    private fun assertNoLineCutToASliver(what: String, column: Rect) {
+        val texts = compose.onAllNodes(hasAnyAncestor(hasTestTag("guidanceColumn")), useUnmergedTree = true).fetchSemanticsNodes()
+            .filter { SemanticsActions.GetTextLayoutResult in it.config && it.layoutInfo.isPlaced }
+        texts.forEach { node ->
+            val layouts = mutableListOf<TextLayoutResult>()
+            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+            val layout = layouts.firstOrNull() ?: return@forEach
+            val shown = node.boundsInRoot
+            if (shown.isEmpty) return@forEach
+            val top = node.positionInRoot.y
+            for (line in 0 until layout.lineCount) {
+                val from = top + layout.getLineTop(line)
+                val to = top + layout.getLineBottom(line)
+                val seen = minOf(to, shown.bottom, column.bottom) - maxOf(from, shown.top, column.top)
+                assertTrue(
+                    "$what: Zeile ${line + 1} von „${layout.layoutInput.text}“ nur $seen von ${to - from} px zu sehen",
+                    seen <= 0f || seen >= (to - from) / 2f - 1f
+                )
+            }
         }
     }
 

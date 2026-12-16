@@ -1,6 +1,7 @@
 package de.quervia.app
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -22,6 +23,7 @@ import de.quervia.app.planner.fieldLabel
 import java.util.Collections
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -30,6 +32,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Real on-device store; each launch builds a new ViewModel that reads it again, like after a restart. */
+private val COORDINATES = Regex("""\d+\.\d{3}, \d+\.\d{3}""")
+
 @RunWith(AndroidJUnit4::class)
 class SavedDestinationsFlowTest {
     @get:Rule val compose = createEmptyComposeRule()
@@ -230,22 +234,49 @@ class SavedDestinationsFlowTest {
      * At font scale 2.0 a saved map point's field says „Kartenpunkt“ unbroken and, below, either its whole coordinates or
      * nothing: no line ends in an ellipsis, no word is split.
      */
-    @Test fun aSavedMapPointFieldShowsItsWordAndItsCoordinatesWholeOrNot() {
+    @Test fun aSavedMapPointFieldShowsItsWordAndItsCoordinatesWholeOrNot() = withSavedFields("2.0") { assertSavedFieldLines() }
+
+    /** Where the field has the room, the map point's coordinates stand below its word, with three decimals. */
+    @Test fun aSavedMapPointFieldShowsItsCoordinatesWhereTheyFit() = withSavedFields("1.0") {
+        assertSavedFieldLines()
+        val shown = compose.onAllNodes(isCoordinates and hasAnyAncestor(hasTestTag("quickDestination")), useUnmergedTree = true)
+            .fetchSemanticsNodes().filter { it.size.width > 0 }
+        assertEquals(2, shown.size)
+        assertEquals(
+            listOf("50.737, 7.095", "50.933, 6.930"),
+            shown.map { it.config[SemanticsProperties.Text].single().text }.sorted()
+        )
+    }
+
+    /** A saved place whose one word is wider than 160 dp widens its field instead of breaking the word. */
+    @Test fun aSavedFieldWidensForItsLongestWordWithinTheRow() = withSavedFields(
+        "2.0",
+        favourite = Endpoint(MapPoint(50.7374, 7.0952), label = "Hauptbahnhofsvorplatzstraße")
+    ) {
+        val field = compose.onAllNodes(hasTestTag("quickDestination") and hasText("Hauptbahnhofsvorplatzstraße")).fetchSemanticsNodes()
+            .single()
+        val word = compose.onAllNodes(hasText("Hauptbahnhofsvorplatzstraße") and hasAnyAncestor(hasTestTag("quickDestination")), true)
+            .fetchSemanticsNodes().single()
+        assertEquals("Das Wort steht ungebrochen", 1, textLayout(word).lineCount)
+        cutShort(textLayout(word))?.let { fail("Wort gekürzt: $it") }
+        val screen = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics
+        val limit = screen.widthPixels - 32 * screen.density
+        assertTrue("Feld ${field.size.width} px breiter als die Zeile ($limit px)", field.size.width <= limit)
+    }
+
+    private fun withSavedFields(fontScaleToSet: String, favourite: Endpoint = Endpoint(MapPoint(50.7374, 7.0952)), check: () -> Unit) {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
-            setFontScale("2.0", ::shell)
+            setFontScale(fontScaleToSet, ::shell)
             PreferencesDestinationStore(application).save(
-                SavedDestinations(
-                    favorites = listOf(Endpoint(MapPoint(50.7374, 7.0952))),
-                    recents = listOf(Endpoint(MapPoint(50.9330, 6.9300)))
-                )
+                SavedDestinations(favorites = listOf(favourite), recents = listOf(Endpoint(MapPoint(50.9330, 6.9300))))
             )
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 compose.turnTo(scenario, across = false)
                 compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("quickDestination").fetchSemanticsNodes().size == 2 }
-                assertSavedFieldLines()
+                check()
             } finally {
                 scenario.closeUpright()
             }
@@ -254,7 +285,12 @@ class SavedDestinationsFlowTest {
         }
     }
 
-    private fun textLayout(node: androidx.compose.ui.semantics.SemanticsNode) = mutableListOf<TextLayoutResult>().also {
+    private val isCoordinates = SemanticsMatcher("Koordinaten") { node ->
+        val texts = if (SemanticsProperties.Text in node.config) node.config[SemanticsProperties.Text] else emptyList()
+        texts.any { COORDINATES.matches(it.text) }
+    }
+
+    private fun textLayout(node: SemanticsNode) = mutableListOf<TextLayoutResult>().also {
         node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(it)
     }.single()
 
@@ -268,16 +304,12 @@ class SavedDestinationsFlowTest {
             assertEquals("Kartenpunkt", layout.layoutInput.text.text)
             cutShort(layout)?.let { fail("Kartenpunkt gekürzt: $it") }
         }
-        val isCoordinates = SemanticsMatcher("Koordinaten") { node ->
-            val texts = if (SemanticsProperties.Text in node.config) node.config[SemanticsProperties.Text] else emptyList()
-            texts.any { Regex("""\d+\.\d{3}, \d+\.\d{3}""").matches(it.text) }
-        }
         // A line that does not fit takes no room; one that stands is whole.
         compose.onAllNodes(isCoordinates and inField, useUnmergedTree = true).fetchSemanticsNodes().filter { it.size.width > 0 }
             .forEach { node ->
                 val layout = textLayout(node)
                 assertEquals("Koordinaten ganz in einer Zeile", 1, layout.lineCount)
-                assertTrue("Koordinaten ohne „…“", !layout.layoutInput.text.text.contains('…'))
+                assertFalse("Koordinaten ohne „…“", layout.layoutInput.text.text.contains('…'))
                 cutShort(layout)?.let { fail("Koordinaten gekürzt: $it") }
             }
     }

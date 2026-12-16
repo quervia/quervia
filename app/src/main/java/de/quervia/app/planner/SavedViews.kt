@@ -123,7 +123,7 @@ private fun SavedField(kind: String, name: String, below: String?, visible: Dp, 
         val widest = name.split(' ').maxOf { measurer.measure(it, titleStyle, softWrap = false, density = density).size.width }
         with(density) { widest.toDp() }
     }
-    val cap = maxOf(160.dp, longestWord + FIELD_PADDING * 2).coerceAtMost(visible)
+    val cap = maxOf(160.dp, longestWord + FIELD_PADDING * 2).coerceAtMost(visible.coerceAtLeast(0.dp))
     Column(
         Modifier.widthIn(max = cap).fillMaxHeight().heightIn(min = 48.dp).clip(shape).border(1.dp, colors.control, shape)
             .clickable(

@@ -244,6 +244,7 @@ internal fun MapRoute.labelSides(
         course.marks.none { (it.center - name.at).getDistance() > 1f && it.overlaps(box) }
     }
     val offRoute = fittingSides(name, order, room.withLines(course.walks + course.rides))
+    debugSides(label, name, order, room, course)
     val strict = offMarks(offRoute)
     if (strict.isNotEmpty() || !label.next) {
         strict
@@ -346,6 +347,10 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
     fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
         fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
         val placed = route.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
+        android.util.Log.d(
+            "Q264",
+            "fit labels=${route.labels.map { it.lines.firstOrNull() }} room=${room != null} map=${map.width}x${map.height}"
+        )
         val sides = if (room == null) {
             route.labels.map { sideOrder(leansWest = false) }
         } else {
@@ -426,3 +431,27 @@ internal fun setLabels(style: Style, route: MapRoute, sides: List<List<LabelSide
 /** The names of where the route's rides begin and end: its first and its last; on board a stop only passed is no end. */
 internal val MapRoute.endLabels: List<StopLabel> get() =
     listOfNotNull(labels.firstOrNull()?.takeIf { it.rank != NameRank.PASSED }, labels.lastOrNull()).distinct()
+
+// TEMPORARY diagnostics for the inset's names; removed before merge.
+private fun debugSides(label: StopLabel, name: PlacedName, order: List<LabelSide>, room: NameRoom, course: RouteCourse) {
+    val why = order.joinToString("; ") { side ->
+        val box = name.box(side)
+        val free = room.free
+        listOfNotNull(
+            "edge".takeIf { box.left < free.left || box.top < free.top || box.right > free.right || box.bottom > free.bottom },
+            "keepClear".takeIf { room.keepClear?.overlaps(box) == true },
+            "hidden".takeIf { room.hidden?.overlaps(box) == true },
+            "obstacle".takeIf { room.around.obstacles.any { it.overlaps(box) } },
+            "halo".takeIf { room.around.halo?.overlaps(box) == true },
+            "walk".takeIf { course.walks.any { it.crosses(box) } },
+            "ride".takeIf { course.rides.any { it.crosses(box) } },
+            "mark".takeIf { course.marks.any { (it.center - name.at).getDistance() > 1f && it.overlaps(box) } },
+            "line".takeIf { room.lines.any { it.crosses(box) } }
+        ).joinToString(",").ifEmpty { "ok" }.let { "$side=$it" }
+    }
+    android.util.Log.d(
+        "Q264",
+        "${label.lines.firstOrNull()} at=${name.at} size=${name.size} free=${room.free} hidden=${room.hidden} keep=${room.keepClear} " +
+            "halo=${room.around.halo} obstacles=${room.around.obstacles} :: $why"
+    )
+}

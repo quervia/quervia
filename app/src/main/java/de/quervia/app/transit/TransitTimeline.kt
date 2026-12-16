@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import de.quervia.app.guidance.LegTimes
-import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.distanceLabel
@@ -66,7 +65,6 @@ import de.quervia.app.ui.SEP
 import de.quervia.app.ui.WithPalette
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import kotlin.math.roundToInt
 
 /**
  * Where the rider is in a guided connection: on leg [leg], [waiting] at the first stop of its ride, or riding before stop
@@ -107,8 +105,10 @@ internal fun TransitProgress.here(): TimelineHere? = when (val current = stage) 
     }
     is TransitStage.Ride -> {
         val exit = current.ride.to?.name
-        val left = if (current.getOffNext) "nächste aussteigen" else "noch ${current.stopsLeft} Halte"
-        val next = if (current.getOffNext) {
+        // The course says what is so: the stop to get off at is next, however far off; the head says when to get ready.
+        val exitNext = current.exitNext
+        val left = if (exitNext) "nächste aussteigen" else "noch ${current.stopsLeft} Halte"
+        val next = if (exitNext) {
             "nächste Haltestelle aussteigen: ${exit ?: "Ausstieg"}"
         } else {
             "noch ${current.stopsLeft} Halte bis ${exit ?: "zum Ausstieg"}"
@@ -706,6 +706,6 @@ private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: T
     }
 }
 
-/** "Fußweg 5 Min. · 111 m zu Zollstockgürtel": a number never breaks from its unit. */
+/** "Fußweg 5 Min. · 110 m zu Zollstockgürtel": the length in the steps of [distanceLabel]; a number never breaks from its unit. */
 internal fun walkLine(seconds: Long, meters: Double, to: String) =
-    "Fußweg ${unbroken(minutes(seconds))}$SEP${meters.roundToInt()}${NBSP}m$to"
+    "Fußweg ${unbroken(minutes(seconds))}$SEP${unbroken(distanceLabel(meters))}$to"

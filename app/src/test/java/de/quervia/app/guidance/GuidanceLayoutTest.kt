@@ -351,7 +351,7 @@ class GuidanceLayoutTest {
         assertNotEquals("another walk", owner(toTheBicycle), owner(toTheBicycle.copy(leg = 1)))
         val riding = TransitStage.Ride(1, tram, 3, arrival)
         assertEquals("the stops left change only the first line", owner(riding), owner(riding.copy(stopsLeft = 2)))
-        val next = riding.copy(stopsLeft = 1)
+        val next = riding.copy(stopsLeft = 1, getOffNext = true)
         assertNotEquals("the exit is next", owner(riding), owner(next))
         assertNotEquals("time to get off", owner(next), owner(next.copy(exitSoon = true)))
     }

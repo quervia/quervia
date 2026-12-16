@@ -87,7 +87,7 @@ private val MARK_WIDTH = 4.dp
 private fun TransitConnection.bandSummary() = buildList {
     if (rides.isNotEmpty()) add(if (transfers == 1) "1 Umstieg" else "$transfers Umstiege")
     if (cycleMeters > 0) add("${distanceLabel(cycleMeters)} ${if (rented) "Leihrad" else "Rad"} (${minutes(cycleSeconds)})")
-    if (walkMeters > 0) add("${walkMeters.roundToInt()} m Fußweg (${minutes(walkSeconds)})")
+    if (walkMeters > 0) add("${distanceLabel(walkMeters)} Fußweg (${minutes(walkSeconds)})")
 }.joinToString(" · ")
 
 /**

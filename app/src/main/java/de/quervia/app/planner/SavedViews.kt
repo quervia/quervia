@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.SavedDestinations
 import de.quervia.app.ui.BottomBar
 import de.quervia.app.ui.Glyphs
+import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.moreAfter
 
@@ -108,7 +109,7 @@ private fun SavedField(kind: String, name: String, tag: String, action: String, 
         verticalArrangement = Arrangement.Top
     ) {
         Text(kind, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = colors.muted, maxLines = 1)
-        Text(
+        JoinedText(
             name,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.Bold,

@@ -32,7 +32,8 @@ import java.util.Locale
 
 internal val PointSelection.label get() = if (this == PointSelection.START) "Start" else "Ziel"
 
-internal fun Endpoint.fieldText() = label ?: String.format(Locale.ROOT, "Kartenpunkt · %.4f, %.4f", point.latitude, point.longitude)
+// No-break space inside the coordinates: a two-line field must not break between them and cut the longitude.
+internal fun Endpoint.fieldText() = label ?: String.format(Locale.ROOT, "Kartenpunkt · %.4f,\u00A0%.4f", point.latitude, point.longitude)
 
 /**
  * One line of the search, at least 56 dp: symbol, name, kind and place below in muted, on the right the distance or an
@@ -62,7 +63,7 @@ internal fun PlaceRow(
             Icon(glyph, contentDescription = null, tint = colors.muted, modifier = Modifier.size(20.dp))
         }
         Column(Modifier.weight(1f).padding(start = 16.dp, end = 12.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, style = Quervia.type.body, color = colors.text)
+            JoinedText(title, fontWeight = FontWeight.SemiBold, style = Quervia.type.body, color = colors.text)
             stop?.let { StopLinePills(it, Modifier.padding(vertical = 3.dp)) }
             detail?.let { JoinedText(it, style = Quervia.type.note, color = colors.muted) }
         }

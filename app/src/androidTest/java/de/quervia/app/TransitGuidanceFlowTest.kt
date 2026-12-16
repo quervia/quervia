@@ -2631,7 +2631,10 @@ class TransitGuidanceFlowTest {
                     )
                     ).toInt() until (left + layout.getLineRight(line)).toInt().coerceAtMost(image.width)
                 val ys = maxOf(from, view.top).toInt() until view.bottom.toInt().coerceAtMost(image.height)
-                val ink = ys.sumOf { y -> xs.count { x -> image.getPixel(x, y) != surface } }
+                val inked = ys.flatMap { y -> xs.filter { x -> image.getPixel(x, y) != surface }.map { x -> x to y } }
+                val ink = inked.size
+                val seen = (inked.take(1) + inked.takeLast(1)).joinToString { (x, y) -> "($x,$y) #%08X".format(image.getPixel(x, y)) }
+                val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
                 var lane = node.parent
                 while (lane != null && SemanticsProperties.VerticalScrollAxisRange !in lane.config) lane = lane.parent
                 val range = lane?.config?.get(SemanticsProperties.VerticalScrollAxisRange)
@@ -2639,9 +2642,7 @@ class TransitGuidanceFlowTest {
                 assertEquals(
                     "$what: Zeile ${line + 1} von „${layout.layoutInput.text}“ ($from–$to) am unteren Rand von $view angeschnitten; " +
                         "Bildlauf ${lane?.boundsInRoot} (${lane?.size}) bei ${range?.value?.invoke()} von ${range?.maxValue?.invoke()}, " +
-                        "Blatt ${sheet.boundsInRoot} (${sheet.size}), Fuß ${compose.onNodeWithTag(
-                            "guidanceFoot"
-                        ).fetchSemanticsNode().boundsInRoot}",
+                        "Blatt ${sheet.boundsInRoot} (${sheet.size}), Fuß $foot; Tinte $seen gegen #%08X".format(surface),
                     0,
                     ink
                 )

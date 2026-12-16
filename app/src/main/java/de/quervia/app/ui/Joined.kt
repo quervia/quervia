@@ -187,10 +187,12 @@ internal fun JoinedText(
         val measure: MeasureText = { part, lines, within, density, direction ->
             measurer.measure(part, laid, overflow, maxLines = lines, constraints = within, layoutDirection = direction, density = density)
         }
-        val drawnSpare = spare?.let { keepSlashed(keepTail(it)) }
-        JoinedMeasure(keepSlashed(keepTail(text)), drawnSpare, maxLines, measure) {
+        val kept = Drawn(keepSlashed(keepTail(text)), spare?.let { keepSlashed(keepTail(it)) })
+        val loose = Drawn(keepSlashed(text), spare?.let(::keepSlashed))
+        JoinedMeasure(kept, loose, maxLines, measure) {
             shown.value = it
-            withSpare.value = drawnSpare != null && it.layoutInput.text.text.endsWith(drawnSpare.text)
+            val drawn = it.layoutInput.text.text
+            withSpare.value = listOfNotNull(kept.spare, loose.spare).any { s -> drawn.endsWith(s.text) }
             latestLayout.value(it)
         }
     }
@@ -213,13 +215,28 @@ internal fun JoinedText(
     )
 }
 
+/** Whether a line ends inside a word: neither side of the break is a space, a line feed or a hyphen. */
+private fun TextLayoutResult.splitsAWord(): Boolean {
+    val shown = layoutInput.text.text
+    return (0 until lineCount - 1).any { line ->
+        val end = getLineEnd(line)
+        end in 1 until shown.length && listOf(shown[end - 1], shown[end]).none { it.isWhitespace() || it == '-' }
+    }
+}
+
 /** Lays out a text with the given line limit and constraints. */
 private typealias MeasureText = (AnnotatedString, Int, Constraints, Density, LayoutDirection) -> TextLayoutResult
 
-/** Measures [text] broken at its joints for the width given; keeps the layout for drawing and semantics. */
+/** A text as drawn and its spare part. */
+private class Drawn(val text: AnnotatedString, val spare: AnnotatedString?)
+
+/**
+ * Measures the [kept] text broken at its joints for the width given; keeps the layout for drawing and semantics. Where a short last
+ * word held to the one before it ([keepTail]) leaves a word too long for the line, so that it breaks inside, [loose] is laid out.
+ */
 private class JoinedMeasure(
-    private val text: AnnotatedString,
-    private val spare: AnnotatedString?,
+    private val kept: Drawn,
+    private val loose: Drawn,
     private val maxLines: Int,
     private val measureText: MeasureText,
     private val laidOut: (TextLayoutResult) -> Unit
@@ -229,6 +246,12 @@ private class JoinedMeasure(
         direction: LayoutDirection,
         final: Constraints = Constraints(maxWidth = width)
     ): TextLayoutResult {
+        val held = layout(kept, width, direction, final)
+        return if (held.splitsAWord()) layout(loose, width, direction, final) else held
+    }
+
+    private fun Density.layout(drawn: Drawn, width: Int, direction: LayoutDirection, final: Constraints): TextLayoutResult {
+        val (text, spare) = drawn.text to drawn.spare
         fun measure(it: AnnotatedString, lines: Int = maxLines, within: Constraints = Constraints(maxWidth = width)) =
             measureText(it, lines, within, this, direction)
         fun broken(it: AnnotatedString) =

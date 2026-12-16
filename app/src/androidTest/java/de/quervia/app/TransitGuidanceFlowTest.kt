@@ -2928,6 +2928,9 @@ class TransitGuidanceFlowTest {
             compose.waitUntil(
                 5_000
             ) { compose.onAllNodesWithTag("offerThenJoint", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            compose.onNodeWithTag("offerThenJoint", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("offerThen", useUnmergedTree = true).assertIsDisplayed()
             val (between, before) = compose.offerCostJoints()
             assertEquals("the dot between the facts $between px, the one before „dann“ $before px", between, before, 1f)
         }
@@ -3561,8 +3564,6 @@ private const val INK_SLACK = 24
 /** The least pixels of ink that make a name drawn: a few strokes of its letters. */
 private const val MIN_INK_PIXELS = 12
 
-/** A box reaching past every edge of the map view, to ask the map for all it draws. */
-
 /** A line of the break's phrase in the head ("schaffst du nicht", "fällt aus") that holds one word of it alone; null where none. */
 private fun SemanticsNodeInteractionsProvider.loneWordOfThePhrase(): String? {
     val layouts = mutableListOf<TextLayoutResult>()
@@ -3592,3 +3593,5 @@ private fun SemanticsNodeInteractionsProvider.offerCostJoints(): Pair<Float, Flo
     assertTrue("the dot before „dann“ $dot right after the cost ending at $end", kotlin.math.abs(dot.left - end) <= 1f)
     return between to (then.left - end)
 }
+
+/** A box reaching past every edge of the map view, to ask the map for all it draws. */

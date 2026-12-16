@@ -14,8 +14,16 @@ import java.time.Duration
 internal fun TransitLeg.leavesWhere(other: TransitLeg): Boolean =
     sameStop(from, points.firstOrNull(), other.from, other.points.firstOrNull())
 
-/** Whether this leg arrives at the same stop as [other], told apart as [leavesWhere] tells where legs leave. */
-internal fun TransitLeg.arrivesWhere(other: TransitLeg): Boolean = sameStop(to, points.lastOrNull(), other.to, other.points.lastOrNull())
+/**
+ * Whether this walk goes from where [other] starts to where it ends: the same stop or spot at each end. A name alone does not
+ * count here, as one station's name stands for platforms minutes apart.
+ */
+private fun TransitLeg.sameWayAs(other: TransitLeg): Boolean =
+    sameSpot(from, points.firstOrNull(), other.from, other.points.firstOrNull()) &&
+        sameSpot(to, points.lastOrNull(), other.to, other.points.lastOrNull())
+
+private fun sameSpot(x: TransitStop?, p: MapPoint?, y: TransitStop?, q: MapPoint?): Boolean =
+    x?.id != null && x.id == y?.id || p != null && q != null && metersBetween(p, q) <= SAME_STOP_METERS
 
 private fun sameStop(x: TransitStop?, p: MapPoint?, y: TransitStop?, q: MapPoint?): Boolean = x != null &&
     y != null &&
@@ -33,15 +41,16 @@ private fun sameStop(x: TransitStop?, p: MapPoint?, y: TransitStop?, q: MapPoint
  * This connection with each walk that goes the way of a walk in [followed], from the same stop to the same stop, timed as that
  * walk and still reaching its ride when it did: one walk has one time on screen. The timetable may time one way differently
  * within a trip and from a stop searched from (Köln Dom/Hbf to Köln Hbf: 3 minutes between two feeds, 5 as a footpath inside
- * one). A walk keeps its own time where the followed one would begin before the leg ahead of it ends.
+ * one). A walk keeps its own time where the followed one would begin before the leg ahead of it ends, or before the connection
+ * leaves.
  */
 internal fun TransitConnection.walkedAs(followed: TransitConnection): TransitConnection {
     val walks = followed.legs.filter { it.walking }
     val timed = legs.mapIndexed { index, leg ->
-        val same = walks.firstOrNull { leg.walking && it.leavesWhere(leg) && it.arrivesWhere(leg) }
-        val free = legs.getOrNull(index - 1)?.arrival
+        val same = walks.firstOrNull { leg.walking && it.sameWayAs(leg) }
+        val free = legs.getOrNull(index - 1)?.arrival ?: departure
         val start = same?.let { leg.arrival.minus(Duration.between(it.departure, it.arrival)) }
-            ?.takeIf { it != leg.departure && free?.let(it::isBefore) != true }
+            ?.takeIf { it != leg.departure && !it.isBefore(free) }
         start?.let { leg.copy(departure = it) } ?: leg
     }
     if (timed == legs) return this

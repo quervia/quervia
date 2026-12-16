@@ -164,28 +164,27 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken },
                 oneLine = true
             )
-            (if (short) foot.remainingShort else foot.remaining)?.let { FootRemaining(it) }
+            foot.remainingChoices(short).takeIf { it.isNotEmpty() }?.let { FootRemaining(it) }
         }
     }
 }
 
 /**
- * The phrase below the time, in one line: like the controls' words it grows with the system font only up to [LARGE_FONT], its parts
- * never break inside, and a part that does not fit is dropped from the end. Where not even the first part fits, it takes a smaller
- * size.
+ * The phrase below the time, in one line: like the controls' words it grows with the system font only up to [LARGE_FONT]. The
+ * first of [choices] that fits stands; where none fits, the next smaller size is tried, and at the smallest the last choice stands.
  */
 @Composable
-private fun FootRemaining(phrase: String) {
+private fun FootRemaining(choices: List<String>) {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current.upToLargeFont()
     BoxWithConstraints {
         val room = constraints.maxWidth
         val styles = listOf(Quervia.type.bodySmall, Quervia.type.note, Quervia.type.label)
-        val (text, style) = remember(phrase, room, styles, density) {
+        val (text, style) = remember(choices, room, styles, density) {
             styles.firstNotNullOfOrNull { style ->
-                remainingFitting(phrase) { measurer.measure(it, style, density = density, softWrap = false).size.width <= room }
+                choices.firstOrNull { measurer.measure(it, style, density = density, softWrap = false).size.width <= room }
                     ?.let { it to style }
-            } ?: (remainingParts(phrase).first() to styles.last())
+            } ?: (choices.last() to styles.last())
         }
         CompositionLocalProvider(LocalDensity provides density) {
             Text(
@@ -194,8 +193,8 @@ private fun FootRemaining(phrase: String) {
                 color = Quervia.colors.muted,
                 maxLines = 1,
                 softWrap = false,
-                // TalkBack hears the whole phrase, also where the line keeps only its first parts.
-                modifier = Modifier.testTag("navigationRemaining").semantics { contentDescription = phrase }
+                // TalkBack hears the whole phrase, also where the line keeps only its short form.
+                modifier = Modifier.testTag("navigationRemaining").semantics { contentDescription = choices.first() }
             )
         }
     }

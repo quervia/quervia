@@ -385,13 +385,14 @@ class GuidanceViewTest {
         assertEquals(StageSymbol.ARRIVE, (arrived.head as GuidanceTop.Stage).symbol)
     }
 
-    @Test fun `the phrase below the arrival never breaks inside a part and drops parts from its end`() {
-        val phrase = "5${NBSP}Min. später${SEP}noch 29${NBSP}Min."
-        assertEquals(listOf("5${NBSP}Min. später", "noch 29${NBSP}Min."), remainingParts(phrase))
-        // Room for 14 characters: the first part alone, never „noch“ without its number.
-        val fits = { text: String -> text.length <= 14 }
-        assertEquals("5${NBSP}Min. später", remainingFitting(phrase, fits))
-        assertEquals(phrase, remainingFitting(phrase) { true })
-        assertNull(remainingFitting(phrase) { false })
+    @Test fun `where the whole phrase below the arrival does not fit its short form keeps what matters most`() {
+        val late = GuidanceFoot(null, "5${NBSP}Min. später${SEP}noch 29${NBSP}Min.", "5${NBSP}Min. später", true, true, FINISH)
+        assertEquals(listOf("5${NBSP}Min. später${SEP}noch 29${NBSP}Min.", "5${NBSP}Min. später"), late.remainingChoices(false))
+        assertEquals(listOf("5${NBSP}Min. später"), late.remainingChoices(true))
+        // An offer keeps what the change costs, not the line it names.
+        val offer = late.copy(remaining = "mit Linie 16${SEP}statt 08:24", remainingShort = "statt 08:24")
+        assertEquals("statt 08:24", offer.remainingChoices(false).last())
+        val onTime = late.copy(remaining = "noch 29${NBSP}Min.", remainingShort = "noch 29${NBSP}Min.")
+        assertEquals(listOf("noch 29${NBSP}Min."), onTime.remainingChoices(false))
     }
 }

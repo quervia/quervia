@@ -1344,18 +1344,20 @@ private fun inkLeftOf(shot: android.graphics.Bitmap, at: Offset, density: Float,
     }
 }
 
-/** Whether a pixel is the ink of the theme the device shows. */
+/**
+ * Whether a pixel is the ink of the theme the device shows: nearer to it than to the surface, so an edge pixel the line covers at
+ * least half counts, as the eye reads the line's width.
+ */
 private fun inkOf(): (Int) -> Boolean {
     val night = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.uiMode and
         Configuration.UI_MODE_NIGHT_MASK
-    val ink = de.quervia.app.ui.paletteFor(dark = night == Configuration.UI_MODE_NIGHT_YES).text.toArgb()
-    return { c ->
-        listOf(android.graphics.Color::red, android.graphics.Color::green, android.graphics.Color::blue)
-            .all { channel -> kotlin.math.abs(channel(c) - channel(ink)) <= INK_SLACK }
-    }
+    val palette = de.quervia.app.ui.paletteFor(dark = night == Configuration.UI_MODE_NIGHT_YES)
+    val ink = palette.text.toArgb()
+    val surface = palette.surface.toArgb()
+    val channels = listOf(android.graphics.Color::red, android.graphics.Color::green, android.graphics.Color::blue)
+    fun distance(a: Int, b: Int) = channels.sumOf { channel -> (channel(a) - channel(b)).let { it * it } }
+    return { c -> distance(c, ink) < distance(c, surface) }
 }
-
-private const val INK_SLACK = 40
 
 /** How long the camera has to stand still to count as at rest. */
 private const val CAMERA_REST_MS = 300L

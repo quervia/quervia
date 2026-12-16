@@ -477,7 +477,7 @@ const showFirstView = showWhereThePersonIs(map, mapScene, () => plan.start !== n
 refreshStatus();
 render();
 
-// For the page's own tests (web/tests): the map, and a mark once its style has loaded.
+// For the page's own tests (web/tests): the map, and a mark once it has loaded its first tiles and drawn them.
 (window as unknown as { quervia: { map: MapLibreMap } }).quervia = { map };
 map.once("load", () => {
   openSharedRoute();

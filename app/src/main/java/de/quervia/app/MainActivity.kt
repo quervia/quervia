@@ -45,6 +45,8 @@ import de.quervia.app.guidance.Guidance
 import de.quervia.app.guidance.NavigationScreen
 import de.quervia.app.guidance.NavigationService
 import de.quervia.app.guidance.NavigationSession
+import de.quervia.app.map.LocalMapObstacles
+import de.quervia.app.map.MapObstacles
 import de.quervia.app.map.OfflineRoute
 import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.EndpointDialog
@@ -205,20 +207,24 @@ class MainActivity : ComponentActivity() {
                     }
                     // After a route from a link, so the map frames that route instead of moving to the user.
                     LaunchedEffect(Unit) { model.showWhereTheUserIs() }
-                    if (state.navigation != null) {
-                        NavigationScreen(
-                            state, service.mapStyle, app.navigation, model::stopNavigation, model::replanTransit,
-                            model::adoptConnection, model::dismissReplan, model::searchAgainFromHere, model.now
-                        )
-                    } else {
-                        PlannerScreen(
-                            state,
-                            service.mapStyle,
-                            model,
-                            useLocation = { ask(LocationAction.Start) },
-                            centerOnPosition = { ask(LocationAction.Center) },
-                            navigate = { ask(LocationAction.Guide(it)) }
-                        ) { settings = true }
+                    // The controls over the map, which its stop names and pills keep clear of.
+                    val obstacles = remember { MapObstacles() }
+                    CompositionLocalProvider(LocalMapObstacles provides obstacles) {
+                        if (state.navigation != null) {
+                            NavigationScreen(
+                                state, service.mapStyle, app.navigation, model::stopNavigation, model::replanTransit,
+                                model::adoptConnection, model::dismissReplan, model::searchAgainFromHere, model.now
+                            )
+                        } else {
+                            PlannerScreen(
+                                state,
+                                service.mapStyle,
+                                model,
+                                useLocation = { ask(LocationAction.Start) },
+                                centerOnPosition = { ask(LocationAction.Center) },
+                                navigate = { ask(LocationAction.Guide(it)) }
+                            ) { settings = true }
+                        }
                     }
                     if (settings) {
                         EndpointDialog(endpoint, onDismiss = { settings = false }) { next ->

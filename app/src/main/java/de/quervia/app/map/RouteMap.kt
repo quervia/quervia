@@ -2,6 +2,7 @@ package de.quervia.app.map
 
 import android.graphics.PointF
 import android.graphics.RectF
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -9,7 +10,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -43,6 +46,9 @@ import kotlin.math.cos
 import kotlin.math.log2
 import kotlin.math.pow
 import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -175,17 +181,53 @@ internal fun RouteMap(
     val latestStopText by rememberUpdatedState(stopText)
     val shownNames = LocalShownNames.current
     val routeNames = remember(shownNames, density) { RouteNames(shownNames, density) }
-    fun fitLabels(style: Style, loaded: MapLibreMap) =
-        routeNames.fit(style, loaded, latestState.mapRoute, latestNameCover.room(view.width, view.height), latestStopText * density)
+    // The controls laid over this map, and where the map lies in the window, which their boxes are measured in. A fixed map in a
+    // card has none over it.
+    val obstacles = LocalMapObstacles.current.takeIf { fixedView == null }
+    val mapOrigin = remember { arrayOf(Offset.Zero) }
+    fun screenOf(loaded: MapLibreMap, point: MapPoint) = loaded.projection.toScreenLocation(point.latLng()).let { Offset(it.x, it.y) }
+
+    /** The own position's halo on the screen, if it is drawn. */
+    fun haloBox(loaded: MapLibreMap, route: MapRoute): Rect? =
+        latestState.ownDot(route.vehicle != null)?.let { Rect(screenOf(loaded, it), POSITION_HALO_DP * density) }
+    fun controls(): List<Rect> = obstacles?.on(mapOrigin[0]).orEmpty().map { it.inflate(OBSTACLE_CLEAR_DP * density) }
+
+    // The map above the connection list, which shows a whole trip; not the chosen trip's, nor one in a card.
+    fun listMap() = latestState.navigation == null && !latestTrip && fixedView == null
+    fun fitLabels(style: Style, loaded: MapLibreMap) {
+        val now = latestState
+        val route = now.mapRoute
+        // On the list's map the names keep apart from the start, the position and each other.
+        val spread = if (listMap() && now.mode == TravelMode.TRANSIT) {
+            val marks = listOfNotNull(now.drawnStart?.point, now.ownDot(aboard = false))
+            Spread(marks.map { screenOf(loaded, it) }, LIST_NAME_APART_DP * density)
+        } else {
+            null
+        }
+        val halo = haloBox(loaded, route)?.inflate(OBSTACLE_CLEAR_DP * density)
+        val room = latestNameCover.room(view.width, view.height)?.around(NamesAround(controls(), spread, halo))
+        routeNames.fit(style, loaded, route, room, latestStopText * density)
+    }
     // Which transfers were drawn as capsules, and which of those as rings, at the zoom last drawn at, so a camera at rest redraws
     // the stops only when that changes.
-    val capsules = remember { arrayOfNulls<List<Pair<Boolean, Boolean>>>(1) }
-    fun stopsAtZoom(style: Style, zoom: Double, colors: Palette) {
-        val stops = latestState.mapStops
-        val drawn = stops.map { drawnAsCapsule(it, zoom) to capsuleAsRing(it, zoom) }
+    val capsules = remember { arrayOfNulls<Pair<List<Pair<Boolean, Boolean>>, List<MapPoint>>>(1) }
+    fun stopsAtZoom(style: Style, loaded: MapLibreMap?, colors: Palette) {
+        val zoom = loaded?.cameraPosition?.zoom ?: 0.0
+        val now = latestState
+        val stops = now.mapStops
+        // On the list's map a stop right at the start is not drawn as a mark of its own: the start marks it.
+        val start = now.drawnStart?.point?.takeIf { listMap() }
+        val atStart = if (start == null || loaded == null) {
+            emptyList()
+        } else {
+            val from = screenOf(loaded, start)
+            stops.flatMap { listOfNotNull(it.point, it.transfer?.point) }
+                .filter { (screenOf(loaded, it) - from).getDistance() < AT_START_DP * density }
+        }
+        val drawn = stops.map { drawnAsCapsule(it, zoom) to capsuleAsRing(it, zoom) } to atStart
         if (drawn == capsules[0]) return
         capsules[0] = drawn
-        updateStops(style, stops, colors, zoom)
+        updateStops(style, stops, colors, zoom, atStart.toSet())
     }
     // The pills drawn at the camera last at rest, so that they are set anew only when that changes.
     val shownPills = remember { arrayOfNulls<List<RoutePill>>(1) }
@@ -196,26 +238,27 @@ internal fun RouteMap(
         val pills = if (loaded == null || view.width == 0) {
             route.pills
         } else {
-            fun screen(point: MapPoint) = loaded.projection.toScreenLocation(point.latLng()).let { Offset(it.x, it.y) }
+            val screen = { point: MapPoint -> screenOf(loaded, point) }
             val now = latestState
-            // No pill beside the position or the start: they mark "here" and "from here"; none over a stop's name, which the map
-            // would hide it behind, as the names are set first.
+            // No pill beside the position, its halo or the start: they mark "here" and "from here"; none over a stop's name, which
+            // the map would hide it behind, as the names are set first, nor under a control over the map.
+            val halo = haloBox(loaded, route)
             val marks = listOfNotNull(
-                now.navigation?.shownPosition ?: now.position?.point,
+                (now.navigation?.shownPosition ?: now.position?.point).takeIf { halo == null },
                 route.vehicle?.at,
                 now.drawnStart?.point
-            ).map(::screen)
+            ).map(screen)
             pillsOnScreen(
                 route.pills,
                 route.legs,
-                ::screen,
+                screen,
                 PillRoom(
                     PILL_LEAST_DP * density,
                     PILL_CLEAR_DP * density,
                     latestNameCover.room(view.width, view.height)?.free,
                     pillSizes,
                     PILL_EDGE_DP * density,
-                    KeepOff(marks, routeNames.boxes)
+                    KeepOff(marks, routeNames.boxes, listOfNotNull(halo), controls())
                 ),
                 loaded.seenArea()
             )
@@ -223,6 +266,12 @@ internal fun RouteMap(
         if (pills == shownPills[0]) return
         shownPills[0] = pills
         setPills(style, pills, route.boardingPills(), latestColors, context)
+    }
+
+    // The names first: the pills keep off them.
+    fun refit(style: Style, loaded: MapLibreMap) {
+        fitLabels(style, loaded)
+        pillsInView(style, loaded)
     }
     fun saveCamera(loaded: MapLibreMap) {
         val position = loaded.cameraPosition
@@ -276,7 +325,7 @@ internal fun RouteMap(
                     loaded.addOnCameraIdleListener {
                         readyStyle?.let {
                             fitLabels(it, loaded)
-                            stopsAtZoom(it, loaded.cameraPosition.zoom, latestColors)
+                            stopsAtZoom(it, loaded, latestColors)
                             pillsInView(it, loaded)
                         }
                         saveCamera(loaded)
@@ -334,6 +383,8 @@ internal fun RouteMap(
         },
         modifier = modifier.onSizeChanged {
             mapSize = it
+        }.onGloballyPositioned {
+            mapOrigin[0] = it.positionInWindow()
         }.semantics { contentDescription = if (readyStyle != null) "Karte bereit" else "Karte lädt" }
     )
     // The start map shows the stops in walking distance of a precise position until a destination is chosen; that distance
@@ -485,7 +536,7 @@ internal fun RouteMap(
             if (fixedView != null) PLACE_NAME_LAYERS.forEach { style.getLayer(it)?.setProperties(visibility(Property.NONE)) }
             updateMap(style, latestState, latestState.mapRoute, colors)
             capsules[0] = null
-            stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
+            stopsAtZoom(style, map, colors)
             routeNames.reset()
             map?.let { fitLabels(style, it) }
             pillsInView(style, map, fresh = true)
@@ -498,20 +549,20 @@ internal fun RouteMap(
     val heading = state.navigation?.progress?.bearing
     // While navigating, a fix too coarse to guide by is still shown, with its circle, as where the rider is now.
     val position = if (navigating) state.navigation?.roughFix else state.position
-    // An approximate position is only an area; a sharp dot in its middle would claim a precision it does not have.
-    val dot = if (position != null) position.takeUnless { it.approximate }?.point else rider
     // Only the rider on the route has a direction of travel; a coarse fix drawn instead of it stays a dot.
     val arrow = state.navigation?.heading?.takeIf { position == null }
     // On board the rider is the vehicle, in the line's colours, instead of the dot.
     // Made once per composition: the route, its pills, labels and vehicle all come from it.
     val route = state.mapRoute
     val vehicle = route.vehicle.takeIf { position == null }
-    LaunchedEffect(readyStyle, dot, position, arrow, vehicle) {
+    // The dot with its halo, which the route's names and pills keep clear of.
+    val ownDot = state.ownDot(route.vehicle != null)
+    LaunchedEffect(readyStyle, ownDot, position, arrow, vehicle) {
         val style = readyStyle ?: return@LaunchedEffect
         updateVehicle(style, vehicle, colors, resources.displayMetrics.densityDpi)
         style.getSourceAs<GeoJsonSource>("rider")?.setGeoJson(
             FeatureCollection.fromFeatures(
-                listOfNotNull(dot.takeIf { vehicle == null }).map {
+                listOfNotNull(ownDot).map {
                     Feature.fromGeometry(
                         Point.fromLngLat(it.longitude, it.latitude)
                     ).apply { if (arrow != null) addNumberProperty(HEADING, arrow) }
@@ -650,7 +701,7 @@ internal fun RouteMap(
         val style = readyStyle ?: return@LaunchedEffect
         updateMap(style, state, route, colors)
         capsules[0] = null
-        stopsAtZoom(style, map?.cameraPosition?.zoom ?: 0.0, colors)
+        stopsAtZoom(style, map, colors)
         routeNames.reset()
         map?.let { fitLabels(style, it) }
         pillsInView(style, map, fresh = true)
@@ -658,10 +709,29 @@ internal fun RouteMap(
     // A card put over the map, a new free map or another font size: the names fit anew, and the pills keep to the free map.
     LaunchedEffect(readyStyle, map, nameCover, stopText) {
         val style = readyStyle ?: return@LaunchedEffect
-        map?.let {
-            fitLabels(style, it)
-            pillsInView(style, it)
+        map?.let { refit(style, it) }
+    }
+    // A control shown or moved over the map: the names and pills keep clear of it once it rests. While the window changes, as
+    // the keyboard opens or the screen turns, the controls move every frame; a fit each frame would hold up the main thread.
+    LaunchedEffect(readyStyle, map, obstacles) {
+        val style = readyStyle ?: return@LaunchedEffect
+        val loaded = map ?: return@LaunchedEffect
+        snapshotFlow { obstacles?.on(Offset.Zero) }.drop(1).collectLatest {
+            delay(OBSTACLE_REST_MS)
+            refit(style, loaded)
         }
+    }
+    // The position moves: the names and pills keep clear of its halo, though a name changes its side at most once a second. While
+    // the camera follows the rider, each fix moves it and its rest fits them already.
+    val lastDotFit = remember { longArrayOf(0L) }
+    LaunchedEffect(readyStyle, map, ownDot, following) {
+        val style = readyStyle ?: return@LaunchedEffect
+        val loaded = map ?: return@LaunchedEffect
+        if (following) return@LaunchedEffect
+        val wait = lastDotFit[0] + DOT_REFIT_MS - SystemClock.uptimeMillis()
+        if (wait > 0) delay(wait)
+        lastDotFit[0] = SystemClock.uptimeMillis()
+        refit(style, loaded)
     }
     // [frameKey] frames anew when the edges change without the map's size: across, the status bar's height arrives after the
     // first frame, while the map beside the column keeps its size.
@@ -822,8 +892,23 @@ private const val PILL_LEAST_DP = 24f
 /** The room a pill keeps to every edge of the free map, in dp; the status bar's strip counts as covered. */
 private const val PILL_EDGE_DP = 8f
 
-/** How far a cancelled ride's pill keeps from a ride over its track, and every pill from the position and the start, in dp. */
+/** How far a cancelled ride's pill keeps from a ride over its track, and every pill from the position's halo and the start, in dp. */
 private const val PILL_CLEAR_DP = 16f
+
+/** The radius of the halo around the own position, in dp. */
+
+/** How far the route's names and pills keep from the position's halo and the controls over the map, in dp. */
+private const val OBSTACLE_CLEAR_DP = 8f
+
+/** How far apart the list's map keeps the stops it names, and from the start and the position, in dp. */
+private const val LIST_NAME_APART_DP = 24f
+
+/** A stop closer than this to the start, in dp, has no dot of its own on the list's map. */
+private const val AT_START_DP = 8f
+
+/** A name moves aside for the moving position at most this often. */
+private const val DOT_REFIT_MS = 1_000L
+private const val OBSTACLE_REST_MS = 150L
 
 /**
  * Moves the camera to hold the chosen trip's [frame] in the free map under [cover] of a map of [size], below the card the cover
@@ -1138,6 +1223,20 @@ private val PlaceView.isStop get() = board != null
 private val PlannerState.drawnStart get() = start?.takeIf { navigation == null }
 
 /**
+ * Where the own position's disc with its halo stands, as the map draws it: the precise fix, or while navigating the rider; none
+ * for an approximate fix, which is only an area, nor on board, where the vehicle stands instead.
+ */
+private fun PlannerState.ownDot(aboard: Boolean): MapPoint? {
+    val nav = navigation
+    val position = if (nav != null) nav.roughFix else position
+    return when {
+        position != null -> position.takeUnless { it.approximate }?.point
+        aboard -> null
+        else -> nav?.shownPosition
+    }
+}
+
+/**
  * Sets the route and its ends. While a guidance runs the start is not drawn: next to the position it would be a second mark for
  * "here", and the walked dots in grey show where one came from.
  */
@@ -1156,13 +1255,14 @@ private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors
 
 /**
  * The connection's stops at [zoom]: the dots where rides are boarded and left, and the transfers whose two stops read as one place
- * as capsules; a transfer farther apart is the two stops' own dots.
+ * as capsules; a transfer farther apart is the two stops' own dots. The dots at the points [left] are left out, and the capsules
+ * with both ends there.
  */
-private fun updateStops(style: Style, stops: List<MapStop>, colors: Palette, zoom: Double) {
+private fun updateStops(style: Style, stops: List<MapStop>, colors: Palette, zoom: Double, left: Set<MapPoint> = emptySet()) {
     // Each stop carries its number, so that a stop cut in pieces by the tiles is still one stop.
     style.getSourceAs<GeoJsonSource>(RIDE_STOPS)?.setGeoJson(
         FeatureCollection.fromFeatures(
-            dotStops(stops, zoom).mapIndexed { n, stop ->
+            dotStops(stops, zoom).filter { it.point !in left }.mapIndexed { n, stop ->
                 Feature.fromGeometry(Point.fromLngLat(stop.point.longitude, stop.point.latitude)).also { feature ->
                     feature.addNumberProperty("n", n)
                     feature.addBooleanProperty("passed", stop.passed)
@@ -1179,7 +1279,7 @@ private fun updateStops(style: Style, stops: List<MapStop>, colors: Palette, zoo
     )
     style.getSourceAs<GeoJsonSource>(TRANSFERS)?.setGeoJson(
         FeatureCollection.fromFeatures(
-            capsuleStops(stops, zoom).mapIndexed { n, stop ->
+            capsuleStops(stops, zoom).filter { it.point !in left || it.transfer!!.point !in left }.mapIndexed { n, stop ->
                 val to = stop.transfer!!.point
                 val from = Point.fromLngLat(stop.point.longitude, stop.point.latitude)
                 // A line of no length draws nothing; the same stop, or one too close to keep its line, is a ring instead.

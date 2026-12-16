@@ -6,11 +6,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
+internal const val ZOO_TO_DOM = "from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle"
+
 /** The links the website writes (web/src/share.ts, checked there by web/tests/share.spec.ts) open the same route here. */
 class RouteLinkTest {
     private val zoo = Endpoint(MapPoint(50.9584, 6.9739), "Kölner Zoo")
     private val dom = Endpoint(MapPoint(50.9413, 6.9583), "Kölner Dom")
-    private val fragment = "from=50.9584%2C6.9739&fromName=K%C3%B6lner+Zoo&to=50.9413%2C6.9583&toName=K%C3%B6lner+Dom&mode=bicycle"
+    private val fragment = ZOO_TO_DOM
 
     @Test fun `a link from the website gives its start, destination and mode`() {
         assertEquals(SharedRoute(zoo, dom, TravelMode.BICYCLE), RouteLink.parse("https://quervia.de/route#$fragment"))

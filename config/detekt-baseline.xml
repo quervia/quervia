@@ -37,12 +37,9 @@
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb: String, place: String, live: Boolean, cancelled: Boolean)</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$internal fun TransitProgress.here(): TimelineHere?</ID>
     <ID>CyclomaticComplexMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
-    <ID>DestructuringDeclarationWithTooManyEntries:GatewayAnswersTest.kt$GatewayAnswersTest$val (walk, rented, ride, free) = connection.legs</ID>
     <ID>LargeClass:TransitFlowTest.kt$TransitFlowTest</ID>
     <ID>LargeClass:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest</ID>
     <ID>LongMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsClearOfTheControls( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, points: List&lt;MapPoint&gt;, own: LocationOutcome.Fix? = null )</ID>
-    <ID>LongMethod:GatewayAnswersTest.kt$GatewayAnswersTest$@Test fun bikeAndRideAsksForTheBicycleAndCyclesToTheStopAsSent()</ID>
-    <ID>LongMethod:GatewayAnswersTest.kt$GatewayAnswersTest$@Test fun rentalBicyclesAreAskedForAndTheirStationsAndLinkArriveAsSent()</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
     <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
     <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheMapStandsBesideTheColumnInFullHeightAndFramesTheRouteInItsOwnArea()</ID>

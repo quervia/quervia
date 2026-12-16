@@ -127,6 +127,24 @@ class PillPlaceTest {
         assertTrue("$box beside the position", box.distanceTo(position) >= 16f)
     }
 
+    @Test fun aPillKeeps16PixelsFromThePositionsHaloAndStaysOffTheControls() {
+        val leg = track(6.000, 6.200, latitude = -0.300)
+        // The position with a halo of 40 px across stands on the track 60 px past the stop; a control lies 160 to 220 px past it.
+        val center = screen(MapPoint(-0.300, 6.060))
+        val halo = Rect(center, 20f)
+        val control = Rect(screen(MapPoint(-0.300, 6.160)).x, 270f, screen(MapPoint(-0.300, 6.220)).x, 330f)
+        val shown = pillsOnScreen(
+            listOf(boarded(leg)),
+            emptyList(),
+            ::screen,
+            PillRoom(24f, 16f, free, size, keepOff = KeepOff(halos = listOf(halo), controls = listOf(control)))
+        ).single()
+        val at = screen(shown.at)
+        val box = Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f)
+        assertTrue("$box from the halo $halo", box.distanceTo(halo) >= 16f)
+        assertTrue("$box on the control $control", !box.overlaps(control))
+    }
+
     @Test fun aPillNeverLiesOnAnotherRide() {
         val leg = track(6.000, 6.200, latitude = -0.300)
         // Another line runs along the first half of the track.

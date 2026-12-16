@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { expectNoSidewaysOverflowAtDoubleText, violations } from "./fixtures";
+import { expectNoSidewaysOverflowAtDoubleText, mapReady, violations } from "./fixtures";
 import { get, WEB } from "./http";
 
 // The page about Quervia at "/": what it does, the way to the map and to the app test, and what search engines read.
@@ -58,7 +58,7 @@ test("says what Quervia is and leads to the map, which keeps working at its own 
   // The one filled button of the first screen opens the map.
   await page.getByRole("main").getByRole("link", { name: "Karte öffnen" }).first().click();
   await expect(page).toHaveURL(/\/karte$/);
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+  await mapReady(page);
   await page.getByRole("link", { name: "Über Quervia" }).click();
   await expect(page).toHaveURL(/\/$/);
 });

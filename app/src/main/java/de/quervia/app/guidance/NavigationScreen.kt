@@ -30,12 +30,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import de.quervia.app.map.LocalMapObstacles
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalShownNames
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.NeedleInCorner
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.ShownNames
+import de.quervia.app.map.mapObstacle
 import de.quervia.app.notificationsAllowed
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TransitConnection
@@ -364,7 +366,7 @@ private fun CenterOnRider(guidance: GuidanceScreen, modifier: Modifier) {
     val located = guidance.navigation.shownPosition != null
     Surface(
         onClick = { if (located) guidance.layout.following = true else guidance.layout.noPosition++ },
-        modifier = modifier.size(52.dp).testTag("centerOnPosition"),
+        modifier = modifier.size(52.dp).mapObstacle(LocalMapObstacles.current).testTag("centerOnPosition"),
         shape = RoundedCornerShape(26.dp),
         color = colors.surface,
         border = BorderStroke(1.dp, colors.control)

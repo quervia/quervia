@@ -34,7 +34,7 @@ android {
         targetSdk = 36
         versionCode = 6
         versionName = "0.4.0"
-        testInstrumentationRunner = "de.quervia.app.MapRendererRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
             "String",
             "DEFAULT_ENDPOINT",
@@ -101,10 +101,13 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.10.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.10.0")
-    // Users get Vulkan. The debug build carries both renderers so the device tests can run on OpenGL ES (MapRendererRunner);
-    // run by hand it picks Vulkan like the release build.
+    // Users get Vulkan. The debug build, which the device tests run, draws with OpenGL ES: on the emulator's Vulkan driver two
+    // live maps deadlock now and then. -PquerviaDebugVulkan puts the debug build on Vulkan like the release build.
     releaseImplementation("org.maplibre.gl:android-sdk:13.8.0")
-    debugImplementation("org.maplibre.gl:android-sdk-vulkan-opengl:13.8.0")
+    debugImplementation(
+        "org.maplibre.gl:" +
+            (if (providers.gradleProperty("querviaDebugVulkan").isPresent) "android-sdk" else "android-sdk-opengl") + ":13.8.0"
+    )
     // One coroutines version for the app and its unit tests, so the tests run the coroutines the app ships.
     implementation(platform("org.jetbrains.kotlinx:kotlinx-coroutines-bom:1.11.0"))
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android")

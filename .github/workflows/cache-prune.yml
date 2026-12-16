@@ -2,7 +2,8 @@ name: Cache prune
 # When the emulator image or its settings change, or the Gradle build changes, main saves new cache entries under new keys;
 # the old ones stay until GitHub evicts them after 7 days unused. Next to main's emulator snapshot (3.5 GB) and system image
 # (1.9 GB), a superseded snapshot leaves no room for a pull request that takes its own, and GitHub then evicts entries main
-# still uses. This job deletes main's superseded entries.
+# still uses. This job deletes main's superseded entries, and the caches of closed pull requests that cache-cleanup.yml did
+# not delete (pull requests from forks, a failed run).
 # Superseded: unused for a day and not the most recently used entry of its kind (the key without its trailing hash), so a
 # quiet weekend does not lose main's emulator snapshot.
 # Not pruned here: setup-gradle's extracted entries (gradle-dependencies-v1-<hash>, gradle-transforms-v1-<hash>, …). Their key
@@ -45,3 +46,25 @@ jobs:
             gh cache delete --repo "$GITHUB_REPOSITORY" "$id" < /dev/null || failed=$((failed + 1))
           done < superseded
           [ "$failed" = 0 ] || { echo "::error::$failed of $count superseded caches not deleted"; exit 1; }
+      # An hour after closing, so the pull request's own cache-cleanup run has ended and does not delete the same entries.
+      - name: Delete the caches of closed pull requests
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100" \
+            --jq '.actions_caches[] | select(.ref | test("^refs/pull/[0-9]+/merge$")) | "\(.id) \(.ref) \(.size_in_bytes / 1048576 | floor) MB \(.key)"' > pr-caches
+          before=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ)
+          count=0
+          failed=0
+          while read -r id ref rest; do
+            number=${ref#refs/pull/}
+            closed=$(gh api "repos/$GITHUB_REPOSITORY/pulls/${number%/merge}" --jq '.closed_at // ""' < /dev/null)
+            [ -n "$closed" ] && [[ "$closed" < "$before" ]] || continue
+            echo "$id $ref $rest"
+            count=$((count + 1))
+            gh cache delete --repo "$GITHUB_REPOSITORY" "$id" < /dev/null || failed=$((failed + 1))
+          done < pr-caches
+          echo "$count caches of closed pull requests, of $(wc -l < pr-caches) of pull requests"
+          [ "$failed" = 0 ] || { echo "::error::$failed of $count caches of closed pull requests not deleted"; exit 1; }

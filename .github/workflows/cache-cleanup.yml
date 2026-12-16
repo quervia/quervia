@@ -2,10 +2,12 @@ name: Cache cleanup
 # A pull request's caches (emulator snapshot ~3.7 GB, system image ~2 GB, Gradle) serve only that pull request. Left behind,
 # they push the repository over its 10 GB cache limit, and GitHub then evicts main's emulator snapshot, which every pull
 # request loads: the next run takes a new one, about 5 minutes longer.
-# pull_request_target, so the token may delete also for pull requests from forks; no code of the pull request runs here.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target in public repositories unless an Actions policy
+# allows it, and the run then ends in startup_failure without a job. A fork's pull_request run gets only a read token, so
+# this job skips forks; cache-prune.yml deletes the caches of closed pull requests every night, forks' and missed ones.
 # Caches of workflow_dispatch runs on a branch (refs/heads/BRANCH) are not covered; GitHub's eviction ends them.
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
 
 permissions:
@@ -13,11 +15,13 @@ permissions:
 
 jobs:
   delete:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       # Closing a pull request does not stop its runs; one still running would save its snapshot after the deletion,
       # and nothing would delete that. So its runs are cancelled first, and the deletion waits until they have ended.
+      # This run is a pull_request run on the same commit too; it leaves itself out.
       - name: Stop the pull request's runs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -25,7 +29,7 @@ jobs:
         run: |
           running() {
             gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
-              --jq '.workflow_runs[] | select(.status != "completed") | .id'
+              --jq '.workflow_runs[] | select(.status != "completed") | .id' | grep -vx "$GITHUB_RUN_ID"
           }
           # A run may end between the list and its cancel; the wait below checks that all have ended.
           for id in $(running); do echo "cancelling run $id"; gh run cancel --repo "$GITHUB_REPOSITORY" "$id" || true; done

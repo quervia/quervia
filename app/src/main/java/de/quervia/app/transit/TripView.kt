@@ -2,7 +2,6 @@ package de.quervia.app.transit
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -31,13 +30,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -151,57 +147,52 @@ internal fun TripSheet(
 /**
  * The head of the trip on the surface: "10:20 – 10:54" and the duration, the line band as in the list, then "Los in 20 Min.",
  * a tight transfer ("⚠ 1 Umstieg, knapp") and how late it runs. Without a ride, a walk only, how the way is made. In the
- * [column] across, where the course has little height, "Los in 20 Min." stands in the times' line where that line has room.
+ * [column] across, where the course has little height, "Los in 20 Min." stands in the times' line as in the list where that line
+ * has room, else on its own line below the times.
  */
 @Composable
 private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant, column: Boolean) {
     val struck = if (connection.cancelled) TextDecoration.LineThrough else null
-    val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
-    val duration = minutes(connection.seconds)
     val leave = leaveLabel(connection.departure, now).takeIf { !connection.cancelled }
-    val timesStyle = Quervia.type.headlineSmall.copy(fontWeight = FontWeight.Bold)
-    val durationStyle = Quervia.type.time.copy(fontWeight = FontWeight.Bold)
-    val leaveStyle = Quervia.type.bodySmall.copy(fontWeight = FontWeight.SemiBold)
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(
+    Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 12.dp).testTag("tripHead")
             .semantics(mergeDescendants = true) { heading() }
     ) {
-        val gap = with(LocalDensity.current) { TIMES_GAP.roundToPx() }
-        fun width(text: String, style: TextStyle) = measurer.measure(text, style, maxLines = 1).size.width
-        val leaveInTimes = column &&
-            leave != null &&
-            width(times, timesStyle) + gap + width(leave, leaveStyle) + gap + width(duration, durationStyle) <= constraints.maxWidth
-        Column {
-            // On one baseline, after the times as in the list, the duration at the end.
-            Row(horizontalArrangement = Arrangement.spacedBy(TIMES_GAP)) {
-                // Marks relate to the requested day, as in the list.
-                // Where "Los in …" stands here everything was measured to fit; otherwise the times take what the duration leaves.
-                Text(
-                    times,
-                    style = timesStyle,
-                    textDecoration = struck,
-                    modifier = Modifier.alignByBaseline().then(if (leaveInTimes) Modifier else Modifier.weight(1f)).testTag("tripTimes")
-                )
-                if (leaveInTimes && leave != null) LeaveText(leave, Modifier.weight(1f).alignByBaseline())
-                Text(
-                    duration,
-                    style = durationStyle,
-                    textDecoration = struck,
-                    modifier = Modifier.alignByBaseline().testTag("tripDuration")
-                )
-            }
-            LineBand(connection, Modifier.fillMaxWidth().padding(vertical = 8.dp))
-            TripFacts(connection, leave.takeIf { !leaveInTimes })
+        // Marks relate to the requested day, as in the list.
+        val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
+        val timesText: @Composable (Modifier) -> Unit = {
+            Text(
+                times,
+                style = Quervia.type.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                textDecoration = struck,
+                modifier = it.testTag("tripTimes")
+            )
         }
+        val durationText: @Composable (Modifier) -> Unit = {
+            Text(
+                minutes(connection.seconds),
+                style = Quervia.type.time,
+                fontWeight = FontWeight.Bold,
+                textDecoration = struck,
+                modifier = it.testTag("tripDuration")
+            )
+        }
+        if (column) {
+            HeadLayout(
+                times = { timesText(Modifier) },
+                leave = { Row { leave?.let { LeaveText(it, Modifier.testTag("tripLeave")) } } },
+                duration = { durationText(Modifier) }
+            )
+        } else {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                timesText(Modifier.weight(1f))
+                durationText(Modifier)
+            }
+        }
+        LineBand(connection, Modifier.fillMaxWidth().padding(vertical = 8.dp))
+        TripFacts(connection, leave.takeIf { !column })
     }
-}
-
-private val TIMES_GAP = 12.dp
-
-@Composable
-private fun LeaveText(text: String, modifier: Modifier = Modifier) {
-    Text(text, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = modifier.testTag("tripLeave"))
 }
 
 /**
@@ -220,7 +211,7 @@ private fun TripFacts(connection: TransitConnection, leave: String?) {
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         itemVerticalAlignment = Alignment.CenterVertically
     ) {
-        leave?.let { LeaveText(it) }
+        leave?.let { LeaveText(it, Modifier.testTag("tripLeave")) }
         tight?.let {
             Row(
                 Modifier.testTag("tripTight"),

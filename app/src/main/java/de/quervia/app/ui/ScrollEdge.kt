@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 
@@ -25,15 +26,21 @@ internal fun Modifier.moreBelow(scroll: ScrollState, color: Color) = moreBelowFr
 internal fun Modifier.moreBelowFrom(scroll: ScrollState, color: Color, from: () -> Float) = drawWithContent {
     drawContent()
     if (scroll.canScrollForward) {
-        val start = maxOf(size.height - MORE_BELOW.toPx(), from() - scroll.value)
-        if (start < size.height) {
-            drawRect(
-                Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), startY = start, endY = size.height),
-                Offset(0f, start),
-                Size(size.width, size.height - start)
-            )
-        }
+        val usual = size.height - MORE_BELOW.toPx()
+        // The scroll is read only where [from] can lie below the usual start, so other columns do not draw at every step.
+        val least = from()
+        fadeBelow(color, if (least <= usual) usual else maxOf(usual, least - scroll.value))
     }
+}
+
+/** A fade to [color] from [start] down to the end, where it is full. */
+internal fun DrawScope.fadeBelow(color: Color, start: Float) {
+    if (start >= size.height) return
+    drawRect(
+        Brush.verticalGradient(listOf(color.copy(alpha = 0f), color), startY = start, endY = size.height),
+        Offset(0f, start),
+        Size(size.width, size.height - start)
+    )
 }
 
 /** The fade over content that scrolls on under a fixed footer, button or bar. */

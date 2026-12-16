@@ -456,7 +456,7 @@ internal fun RouteMap(
             // The halo lies flat on the tilted map like the arrow; on the flat planning map it is the same circle as before.
             style.addLayer(
                 CircleLayer("rider-halo", "rider").withProperties(
-                    circleRadius(20f),
+                    circleRadius(POSITION_HALO_DP),
                     circleColor(accent),
                     circleOpacity(.2f),
                     circlePitchAlignment(Property.CIRCLE_PITCH_ALIGNMENT_MAP)

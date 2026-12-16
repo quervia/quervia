@@ -2634,9 +2634,10 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * "Schritte" keeps its title, its close button and "Andere Verbindungen" fixed at its top, upright and across, at the usual
-     * font, at 1.3 and at twice its size; only the course scrolls, and it opens with a whole row at its top and "Du bist hier" in
-     * view. Nothing of the sheet lies under the status bar.
+     * "Schritte" opens with a whole row at the top of its course and "Du bist hier" in view, at the usual font, at 1.3 and at
+     * twice its size. Upright its title, its close button and "Andere Verbindungen" stay fixed at its top. Across only the title
+     * and the close button stay, and "Andere Verbindungen" is the first row that scrolls; above 1.3 across the title scrolls too.
+     * Nothing of the sheet lies under the status bar.
      */
     @Test fun theStepsKeepTheirTopAndOpenOnAWholeRow() = atFontScales("1.0", "1.3", "2.0") { scale ->
         now = at(7, 58)
@@ -2648,14 +2649,18 @@ class TransitGuidanceFlowTest {
             fixes.trySend(LocationOutcome.Fix(at0805, 8f, false))
             waitForText("maneuverDistance", "Noch 3 Halte")
             compose.onNodeWithTag("showTimeline").performClick()
-            assertStepsTopFixedAndWholeRow(scenario, "$scale, hochkant")
+            assertStepsTopFixedAndWholeRow(scenario, "$scale, hochkant", fixed = listOf("Schritte", "closeTimeline", "replanTransit"))
             compose.turnTo(scenario, across = true)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("timelineSheet").fetchSemanticsNodes().isNotEmpty() }
-            assertStepsTopFixedAndWholeRow(scenario, "$scale, quer")
+            assertStepsTopFixedAndWholeRow(
+                scenario,
+                "$scale, quer",
+                fixed = if (scale.toFloat() > LARGE_FONT) emptyList() else listOf("Schritte", "closeTimeline")
+            )
         }
     }
 
-    private fun assertStepsTopFixedAndWholeRow(scenario: ActivityScenario<MainActivity>, what: String) {
+    private fun assertStepsTopFixedAndWholeRow(scenario: ActivityScenario<MainActivity>, what: String, fixed: List<String>) {
         fun course() = compose.onNodeWithTag("timeline").fetchSemanticsNode().boundsInRoot
         fun marker() = compose.onAllNodesWithTag("hereMarker", useUnmergedTree = true).fetchSemanticsNodes().firstOrNull()
 
@@ -2679,9 +2684,8 @@ class TransitGuidanceFlowTest {
             "$what: Blatt beginnt bei ${sheet.positionInRoot.y} unter der Statusleiste ($statusBar)",
             sheet.positionInRoot.y >= statusBar - 1
         )
-        // The top stands whole above the course, which scrolls below it.
-        val title = compose.onNode(hasText("Schritte") and hasAnyAncestor(hasTestTag("timelineSheet")), useUnmergedTree = true)
-        listOf(title, compose.onNodeWithTag("closeTimeline"), compose.onNodeWithTag("replanTransit")).forEach { node ->
+        // The fixed top stands whole above the course, which scrolls below it.
+        fixed.map { stepsTopPart(it, "timelineSheet") }.forEach { node ->
             val bounds = node.assertIsDisplayed().fetchSemanticsNode().let { it.positionInRoot.y to it.positionInRoot.y + it.size.height }
             assertTrue(
                 "$what: Kopf des Blatts $bounds nicht zwischen Statusleiste $statusBar und Verlauf ${course().top}",
@@ -2702,6 +2706,17 @@ class TransitGuidanceFlowTest {
                     to <= top + 1 || from >= top - 1
                 )
             }
+        // What is not fixed is part of what scrolls, and scrolling brings it whole into view.
+        listOf("Schritte", "closeTimeline", "replanTransit").filterNot { it in fixed }.forEach { name ->
+            stepsTopPart(name, "timeline").assertExists("$what: $name nicht im scrollenden Teil").performScrollTo().assertIsDisplayed()
+        }
+    }
+
+    /** A part of the steps sheet's top inside [within]: the title "Schritte" or the node tagged [name]. */
+    private fun stepsTopPart(name: String, within: String) = if (name == "Schritte") {
+        compose.onNode(hasText("Schritte") and hasAnyAncestor(hasTestTag(within)), useUnmergedTree = true)
+    } else {
+        compose.onNode(hasTestTag(name) and hasAnyAncestor(hasTestTag(within)))
     }
 }
 

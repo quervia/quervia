@@ -67,7 +67,7 @@ internal const val MAX_LATER = 4
 @Composable
 internal fun LaterRows(steps: List<LaterStep>, room: Int, shown: (Int) -> Unit) {
     if (steps.isEmpty()) return
-    WholeRows(room, shown, leading = 1) {
+    WholeRows(room, shown) {
         // A title, not a row: low, so the room under the stage holds one more step.
         Text(
             "Danach",

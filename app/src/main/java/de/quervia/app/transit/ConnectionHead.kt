@@ -98,7 +98,7 @@ private fun DurationText(text: String, modifier: Modifier = Modifier, decoration
 }
 
 @Composable
-private fun LeaveText(text: String, modifier: Modifier = Modifier) {
+internal fun LeaveText(text: String, modifier: Modifier = Modifier) {
     Text(text, style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = modifier)
 }
 
@@ -108,7 +108,7 @@ private fun LeaveText(text: String, modifier: Modifier = Modifier) {
  * shares that line or takes the next one.
  */
 @Composable
-private fun HeadLayout(times: @Composable () -> Unit, leave: @Composable () -> Unit, duration: @Composable () -> Unit) {
+internal fun HeadLayout(times: @Composable () -> Unit, leave: @Composable () -> Unit, duration: @Composable () -> Unit) {
     val stacked = LocalDensity.current.fontScale > LARGE_TYPE
     Layout(contents = listOf(times, leave, duration)) { (timesPart, leavePart, durationPart), constraints ->
         val width = constraints.maxWidth

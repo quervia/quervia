@@ -11,7 +11,7 @@ import kotlin.math.abs
 internal class DiscRoom(val disc: Float, val clear: Float, val most: Float, val keepClear: Float) {
     companion object {
         fun of(density: Float, keepClear: Float) =
-            DiscRoom(POSITION_DISC_DP * density, POSITION_CLEAR_DP * density, POSITION_SHIFT_MOST_DP * density, keepClear)
+            DiscRoom(POSITION_HALO_DP * density, POSITION_CLEAR_DP * density, POSITION_SHIFT_MOST_DP * density, keepClear)
     }
 }
 
@@ -36,8 +36,8 @@ internal fun positionOffset(own: Offset, place: Offset, free: Rect, room: DiscRo
     positionShift(own.y, free.top, free.bottom, place.y, room) ?: 0f
 )
 
-/** The own position's disc as the map draws it: its halo of 20 dp around the dot. */
-private const val POSITION_DISC_DP = 20f
+/** The own position's disc as the map draws it: its halo around the dot, in dp. */
+internal const val POSITION_HALO_DP = 20f
 
 /** Room kept between the disc and the edge of the free map where the map moves it in. */
 private const val POSITION_CLEAR_DP = 8f

@@ -2813,6 +2813,19 @@ class TransitGuidanceFlowTest {
             compose.onAllNodes(hasAnyAncestor(hasTestTag("transitDelay")) and hasText("später", substring = true)).assertCountEquals(0)
             compose.onNodeWithTag("navigationRemaining").assertTextContains("12\u00A0Min. später", substring = true)
             assertWholeInView("replanDelay")
+            // The strip never says how much later: its second line says „… statt …“, or its first row ends with the clock.
+            val strip = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ")
+            assertFalse("Abfahrt sagt „später“: $strip", strip.contains("später"))
+            val countdown = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).fetchSemanticsNode()
+                .config[SemanticsProperties.Text].joinToString(" ")
+            assertTrue(
+                "weder „statt“ noch Uhrzeit: $strip",
+                strip.contains(" statt ") || Regex("\\d\\d:\\d\\d$").containsMatchIn(countdown)
+            )
+            // The line under the arrival keeps 16 dp from „Beenden“.
+            val line = compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            val stop = compose.onNodeWithTag("stopNavigation").fetchSemanticsNode().boundsInRoot
+            assertTrue("Fußzeile $line zu nah an „Beenden“ $stop", line.right + with(compose.density) { 16.dp.toPx() } <= stop.left + 1)
             if (!across()) {
                 val button = compose.onNodeWithTag("replanDelay").fetchSemanticsNode().boundsInRoot
                 val band = compose.onNodeWithTag("guidanceBand").fetchSemanticsNode().boundsInRoot

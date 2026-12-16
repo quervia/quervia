@@ -158,7 +158,9 @@ private class RowTops(private val scroll: ScrollState, private val upperThird: B
         // opened or the rows above the marker take their final lines.
         // Not once the rider has scrolled the course for this place.
         LaunchedEffect(place, scroll.viewportSize, scroll.maxValue) {
-            if (scrolledFor?.first == place && scrolledFor?.second != scroll.value) return@LaunchedEffect
+            // A value the course clamped as it got shorter is not the rider's.
+            val last = scrolledFor
+            if (last != null && last.first == place && last.second != scroll.value && last.second <= scroll.maxValue) return@LaunchedEffect
             val (_, at, below) = snapshotFlow { marker }.filterNotNull().first { it.first == place }
             val lane = lane?.takeIf { it.isAttached && at.isAttached } ?: return@LaunchedEffect
             fun topOf(row: LayoutCoordinates) = lane.localPositionOf(row, Offset.Zero).y.roundToInt()

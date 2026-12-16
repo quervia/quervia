@@ -238,7 +238,10 @@ internal fun ComposeTestRule.assertControlWholeOrAbsent(scenario: ActivityScenar
     val area = onNodeWithTag(panel).fetchSemanticsNode().boundsInRoot
     val control = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
     val fade = with(density) { MORE_BELOW.toPx() }
-    if (control.bottom <= area.bottom - fade + 1 || control.top >= area.bottom) return
+    // Without more below, no fade is drawn and the control stands whole as it should.
+    val range = onNodeWithTag(panel).fetchSemanticsNode().config.getOrNull(SemanticsProperties.VerticalScrollAxisRange)
+    val more = range != null && range.value() < range.maxValue() - 1
+    if (!more || control.bottom <= area.bottom - fade + 1 || control.top >= area.bottom) return
     val surface = paletteOf(scenario).surface.toArgb()
     val image = onRoot().captureToImage().asAndroidBitmap()
     val ys = control.top.toInt().coerceAtLeast(0) until minOf(control.bottom, area.bottom).toInt().coerceAtMost(image.height)

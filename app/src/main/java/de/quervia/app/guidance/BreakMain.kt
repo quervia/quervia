@@ -45,18 +45,18 @@ internal fun BreakMain(head: GuidanceTop.Break, large: List<TextStyle>, alone: B
         }.map { it.measure(loose) }
         val gap = BREAK_GAP.roundToPx()
         val room = constraints.maxWidth - sign.width - pill.width - 2 * gap
-        fun laid(style: TextStyle, width: Int) =
-            measurer.measure(head.words, style, constraints = Constraints(maxWidth = width.coerceAtLeast(0)))
-        val besideStyle = styles.takeIf { room > 0 }?.firstOrNull { laid(it, room).lineCount == 1 }
-        val style = besideStyle ?: styles.firstOrNull { laid(it, constraints.maxWidth).lineCount == 1 } ?: styles.last()
-        val wordsWidth = if (besideStyle != null) room else constraints.maxWidth
+        fun oneLine(style: TextStyle, width: Int) =
+            measurer.measure(head.words, style, constraints = Constraints(maxWidth = width.coerceAtLeast(0))).takeIf { it.lineCount == 1 }
+        // The phrase's layout beside sign and pill, where one style holds it on one line there.
+        val beside = if (room > 0) styles.firstNotNullOfOrNull { oneLine(it, room) } else null
+        val style = beside?.layoutInput?.style ?: styles.firstOrNull { oneLine(it, constraints.maxWidth) != null } ?: styles.last()
         val words = subcompose(BreakPart.Words) {
             Text(head.words, style = style, modifier = Modifier.testTag("maneuverDistance"))
-        }.single().measure(Constraints.fixedWidth(wordsWidth.coerceAtLeast(0)))
+        }.single().measure(Constraints.fixedWidth(if (beside != null) room else constraints.maxWidth))
         val marks = maxOf(sign.height, pill.height)
-        if (besideStyle != null) {
+        if (beside != null) {
             // Sign and pill on the middle of the phrase's line.
-            val first = laid(style, room).let { (it.getLineTop(0) + it.getLineBottom(0)) / 2 }.roundToInt()
+            val first = ((beside.getLineTop(0) + beside.getLineBottom(0)) / 2).roundToInt()
             val wordsTop = maxOf(0, marks / 2 - first)
             val centre = wordsTop + first
             val height = maxOf(wordsTop + words.height, centre + marks / 2)
@@ -79,7 +79,7 @@ private enum class BreakPart { Marks, Words }
 
 /**
  * [large], then the smaller type steps down to `headlineSmall` (24 sp) that it does not hold yet: "schaffst du nicht" stays whole
- * on one line beside sign and pill where a smaller step holds it. Above font scale 1.0 two lines are allowed instead.
+ * on one line beside sign and pill where a smaller step holds it. Above font scale 1.0 it moves below them instead.
  */
 @Composable
 private fun breakLineStyles(large: List<TextStyle>): List<TextStyle> {

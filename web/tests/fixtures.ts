@@ -43,9 +43,17 @@ export async function answerSearchAndRoute(page: Page, steps: unknown[] = []) {
   );
 }
 
+/** The map's mark comes after MapLibre's workers, first tiles and first frame: page-load work, which takes longer than
+ *  expect's 5 s on a busy machine. */
+const MAP_READY_MS = 20_000;
+
+export async function mapReady(page: Page) {
+  await expect(page.locator("body")).toHaveAttribute("data-map", "ready", { timeout: MAP_READY_MS });
+}
+
 export async function openPage(page: Page) {
   await page.goto("/karte");
-  await expect(page.locator("body")).toHaveAttribute("data-map", "ready");
+  await mapReady(page);
 }
 
 export async function choose(page: Page, field: "Wohin?" | "Start", text: string, hit: RegExp) {

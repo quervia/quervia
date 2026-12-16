@@ -102,6 +102,12 @@ jobs:
     # Room for a miss (build up to 20 minutes, settle and save about 6) before VERIFY_VARIANT_LIMIT's 30 minutes of tests,
     # so a hung test is still named instead of the job ending without a trace.
     timeout-minutes: 60
+    # Only main saves the system image and the snapshot (5.7 GB together). Saved by every pull request, they took the
+    # repository over its 10 GB cache limit and GitHub evicted main's entries, and a pull request's own snapshot within
+    # minutes, before its shards restored it. A pull request restores main's; on a miss its shards take the snapshot
+    # without saving it.
+    env:
+      SAVE_CACHES: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     strategy:
       # One variant or shard failing must not hide what the others find.
       fail-fast: false
@@ -147,9 +153,10 @@ jobs:
         run: |
           (./gradlew --console=plain assembleDebug assembleDebugAndroidTest; echo $? > /tmp/build.rc) > /tmp/build.log 2>&1 &
           echo $! > /tmp/build.pid
-      # One system image for all variants. A cache hit skips the ~1 GB download; a miss downloads it with retries,
-      # and only a job that passed saves the cache, so a corrupt download is never kept.
-      - uses: actions/cache@v4
+      # One system image for all variants. A cache hit skips the ~1 GB download; a miss downloads it with retries, and
+      # only a complete install is saved, so a corrupt download is never kept.
+      - uses: actions/cache/restore@v4
+        id: sysimage
         with:
           path: |
             ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
@@ -164,6 +171,13 @@ jobs:
             sleep $((attempt * 20))
           done
           exit 1
+      - if: env.SAVE_CACHES == 'true' && steps.sysimage.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ${{ env.ANDROID_HOME }}/system-images/android-35/google_apis/x86_64
+            ${{ env.ANDROID_HOME }}/emulator
+          key: emulator-sysimage-api35-google_apis-x86_64
       # Everything the snapshot depends on: emulator and image revisions, the AVD settings, the emulator runner that
       # creates the AVD, and the settle script. A change to any of them takes a new snapshot instead of loading one the
       # emulator would refuse (it then cold-boots). The revisions are this shard's own, so a shard that sdkmanager gave
@@ -216,14 +230,14 @@ jobs:
       - if: steps.snapshot.outputs.cache-hit != 'true'
         name: Check the snapshot was written
         run: ls ~/.android/avd/*.avd/snapshots/default_boot/snapshot.pb
-      - if: steps.snapshot.outputs.cache-hit != 'true'
+      - if: env.SAVE_CACHES == 'true' && steps.snapshot.outputs.cache-hit != 'true'
         uses: actions/cache/restore@v4
         id: saved
         with:
           path: ${{ env.SNAPSHOT_PATHS }}
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
-      - if: steps.snapshot.outputs.cache-hit != 'true' && steps.saved.outputs.cache-hit != 'true'
+      - if: env.SAVE_CACHES == 'true' && steps.snapshot.outputs.cache-hit != 'true' && steps.saved.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: ${{ env.SNAPSHOT_PATHS }}

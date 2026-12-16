@@ -680,13 +680,22 @@ class TransitFlowTest {
         compose.onNodeWithTag(kind).performScrollTo().performClick()
         day?.let { compose.onNodeWithTag(it).performScrollTo().performClick() }
         compose.onNodeWithTag(kind).assertIsSelected()
+        day?.let { compose.onNodeWithTag(it).assertIsSelected() }
         compose.onNodeWithTag("confirmTime").performClick()
     }
 
-    /** Waits until the time button names [description]; the same tap cleared the previous time's connections. */
-    private fun awaitTime(description: String) = compose.waitUntil(5_000) {
-        compose.onAllNodes(hasTestTag("transitTime") and hasContentDescription(description, substring = true))
-            .fetchSemanticsNodes().isNotEmpty()
+    /**
+     * Waits until the time button names [description]; the same tap cleared the previous time's connections. On timeout it fails
+     * with the button's semantics, so the message shows the time it named instead.
+     */
+    private fun awaitTime(description: String) {
+        val named = hasContentDescription(description, substring = true)
+        try {
+            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("transitTime") and named).fetchSemanticsNodes().isNotEmpty() }
+        } catch (timeout: ComposeTimeoutException) {
+            compose.onNodeWithTag("transitTime").assert(named)
+            throw timeout
+        }
     }
 
     @Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse() {

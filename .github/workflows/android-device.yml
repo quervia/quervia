@@ -351,7 +351,7 @@ jobs:
   # or comments on the one still open, with the failed checks and the run.
   alert:
     needs: device
-    if: ${{ failure() && github.event_name == 'push' }}
+    if: ${{ failure() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -364,8 +364,10 @@ jobs:
           TITLE: Device tests red on main
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          # shellcheck disable=SC2016 # the single-quoted strings are jq programs, not shell
           failed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
             --jq '.jobs[] | select(.name | startswith("device (")) | select(.name | contains(", shard ") | not) | select(.conclusion == "failure") | "- `\(.name)`"')
           body=$(printf 'Run %s on %s failed:\n\n%s\n\nmain alone runs the larger-font variants; fix or file the failures before the next merge.' "$RUN" "${GITHUB_SHA:0:8}" "${failed:-"- (no summary job failed; see the run)"}")
-          issue=$(gh issue list --state open --search "in:title \"$TITLE\"" --json number,title --jq ".[] | select(.title == \"$TITLE\") | .number" | head -1)
+          # Listed, not searched: the search index lags behind a just-opened issue.
+          issue=$(gh issue list --state open --limit 200 --json number,title --jq 'map(select(.title == env.TITLE))[0].number // empty')
           if [ -n "$issue" ]; then gh issue comment "$issue" --body "$body"; else gh issue create --title "$TITLE" --label needs-triage --body "$body"; fi

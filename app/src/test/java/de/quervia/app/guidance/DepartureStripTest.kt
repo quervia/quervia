@@ -2,9 +2,12 @@ package de.quervia.app.guidance
 
 import de.quervia.app.guidance.EbertplatzTransfer.at
 import de.quervia.app.guidance.EbertplatzTransfer.connection
+import de.quervia.app.guidance.EbertplatzTransfer.stopC
 import de.quervia.app.guidance.EbertplatzTransfer.tram12
 import de.quervia.app.guidance.EbertplatzTransfer.tram18
 import de.quervia.app.transit.Rental
+import de.quervia.app.transit.TransitLeg
+import de.quervia.app.transit.TransitStop
 import de.quervia.app.ui.SEP
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -124,7 +127,7 @@ class DepartureStripTest {
         assertEquals(
             listOf(
                 LaterStep("17:03", tram12, "Richtung Merkenich${SEP}4${NBSP}Halte bis Ebertplatz${SEP}an 17:22"),
-                LaterStep("17:22", null, "Zu Fuß zu Ebertplatz${SEP}1 Min."),
+                LaterStep("17:22", null, "Umsteigen${SEP}1${NBSP}Min. zu Gleis${NBSP}2"),
                 LaterStep("17:34", tram18, "Richtung Thielenbruch${SEP}2${NBSP}Halte bis Slabystr.${SEP}an 17:41"),
                 LaterStep("17:49", null, "dein Ziel")
             ),
@@ -135,6 +138,28 @@ class DepartureStripTest {
         assertEquals(1, TransitStage.Walk(0, null, tram12, null).laterFrom(connection))
         assertEquals(4, TransitStage.Ride(1, tram12, 1, at(17, 22)).laterFrom(connection))
         assertEquals(2, TransitStage.Ride(1, tram12, 3, at(17, 22)).laterFrom(connection))
+    }
+
+    /**
+     * A walk between two rides at stops of one name is a transfer, with the next ride's platform where known; a walk to a stop of
+     * another name, or from the start, goes "zu" that stop.
+     */
+    @Test fun laterStepsCallAWalkInsideOneStopATransfer() {
+        fun walkRow(legs: List<TransitLeg>) = laterSteps(connection.copy(legs = legs), emptyList(), 0)
+            .single { it.ride == null && it.time == "17:22" }.text
+        val legs = connection.legs
+        val noPlatform = legs.toMutableList().apply { set(3, tram18.copy(from = stopC.copy(platform = null))) }
+        assertEquals("Umsteigen${SEP}1${NBSP}Min. Fußweg", walkRow(noPlatform))
+        val bus = legs.toMutableList().apply { set(3, tram18.copy(mode = "BUS")) }
+        assertEquals("Umsteigen${SEP}1${NBSP}Min. zu Steig${NBSP}2", walkRow(bus))
+        val elsewhere = TransitStop("Ebertplatz Nord", "2", "nv:e")
+        val other = legs.toMutableList().apply {
+            set(2, legs[2].copy(to = elsewhere))
+            set(3, tram18.copy(from = elsewhere))
+        }
+        assertEquals("Zu Fuß zu Ebertplatz Nord${SEP}1${NBSP}Min.", walkRow(other))
+        val first = laterSteps(connection, emptyList(), 0).first()
+        assertEquals("Zu Fuß zu Zollstockgürtel${SEP}5${NBSP}Min.", first.text)
     }
 
     @Test fun waitingTheRowSaysHowFarTheRideTakesTheRider() {

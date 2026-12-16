@@ -144,7 +144,7 @@ private fun HeadMain(head: GuidanceTop, large: List<TextStyle>, alone: Boolean) 
                 modifier = Modifier.alignBy(FirstLine.Centre).then(words.line).testTag("maneuverText")
             )
             is GuidanceTop.Step -> FirstLineText(head.distance, large, words, Modifier.testTag("maneuverDistance"))
-            is GuidanceTop.Break -> BreakMain(head, large, words, alone)
+            is GuidanceTop.Break -> BreakMain(head, large, alone, Modifier.weight(1f))
         }
     }
 }

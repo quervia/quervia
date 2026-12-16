@@ -446,8 +446,11 @@ internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant)
 internal fun TransitStop.label(mode: String): String {
     val platform = platform ?: return name
     if (name.contains("($platform)") || name.contains("Gleis $platform") || name.contains("Steig $platform")) return name
-    return "$name$SEP${if (mode == "BUS" || mode == "COACH") "Steig" else "Gleis"} $platform"
+    return "$name$SEP${platformWord(mode)} $platform"
 }
+
+/** What a platform is called where [mode] leaves: "Steig" for a bus or coach, "Gleis" for the rest. */
+internal fun platformWord(mode: String) = if (mode == "BUS" || mode == "COACH") "Steig" else "Gleis"
 
 internal fun departureNow(): ZonedDateTime = ZonedDateTime.now(PlanningZone)
 

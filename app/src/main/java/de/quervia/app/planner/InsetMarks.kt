@@ -2,9 +2,12 @@ package de.quervia.app.planner
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
+import de.quervia.app.map.FIXED_VIEW_PADDING_DP
 import de.quervia.app.map.POSITION_HALO_DP
 import de.quervia.app.map.Segment
+import de.quervia.app.map.metersBetween
 
 /**
  * Where the inset stands over the map: its [card], the [pointer] from it to the area it shows, and the part of the main map
@@ -61,6 +64,25 @@ internal fun firstBoarding(route: MapRoute, inset: TripInset): MapPoint? {
     val shown = inset.points.toSet()
     return route.legs.firstOrNull { it.line != null && it.points.firstOrNull() in shown }?.points?.first()
 }
+
+/**
+ * The room the inset's map keeps below its points, in dp: where the first ride is boarded at the area's southern edge, the room
+ * that stop's name of [nameSize], [offset] from its ring, needs below it, so it has one side to stand on; else
+ * [FIXED_VIEW_PADDING_DP].
+ */
+internal fun insetBottom(route: MapRoute, inset: TripInset, offset: Float, nameSize: (StopLabel) -> Size): Float {
+    val south = inset.points.minOf { it.latitude }
+    val span = inset.points.maxOf { it.latitude } - south
+    val boarding = firstBoarding(route, inset)?.takeIf { it.latitude - south <= SOUTH_EDGE_SHARE * span }
+    val label = boarding?.let { at -> route.labels.firstOrNull { metersBetween(it.at, at) < 1.0 } }
+    return maxOf(FIXED_VIEW_PADDING_DP, label?.let { offset + nameSize(it).height + NAME_SPARE_DP } ?: 0f)
+}
+
+/** Within this share of the area's height from its southern edge, the stop is at that edge. */
+private const val SOUTH_EDGE_SHARE = .1
+
+/** A little room below a name at the card's edge, in dp. */
+private const val NAME_SPARE_DP = 4f
 
 // Below this longer side, in dp, the frame around the inset's area is not drawn: it would be a speck among the marks in it.
 private const val LEAST_FRAME = 24

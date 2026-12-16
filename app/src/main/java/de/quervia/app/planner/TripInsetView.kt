@@ -1,5 +1,7 @@
 package de.quervia.app.planner
 
+import android.graphics.Paint
+import android.graphics.Typeface
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.FIXED_VIEW_PADDING_DP
 import de.quervia.app.map.FixedView
+import de.quervia.app.map.LABEL_OFFSET
 import de.quervia.app.map.LocalFixedView
 import de.quervia.app.map.LocalMapReady
 import de.quervia.app.map.LocalNameCover
@@ -55,6 +58,7 @@ import de.quervia.app.map.NameCover
 import de.quervia.app.map.RouteMap
 import de.quervia.app.map.Segment
 import de.quervia.app.map.ShownNames
+import de.quervia.app.map.labelSize
 import de.quervia.app.map.metersBetween
 import de.quervia.app.map.stopTextSize
 import de.quervia.app.ui.Quervia
@@ -211,9 +215,13 @@ private fun BoxScope.InsetOnMap(
     // The card's map keeps its points below the title „In Köln“ in its corner, the own position's halo included.
     val measurer = rememberTextMeasurer()
     val titleStyle = Quervia.type.label.copy(fontWeight = FontWeight.SemiBold)
-    val fixed = remember(inset, density, titleStyle) {
+    val fixed = remember(inset, density, titleStyle, state.mapRoute) {
         val title = measurer.measure(inset.label, titleStyle)
-        FixedView(inset.points, with(density) { title.size.height.toDp().value } + TITLE_EDGE + FIXED_VIEW_PADDING_DP)
+        val top = with(density) { title.size.height.toDp().value } + TITLE_EDGE + FIXED_VIEW_PADDING_DP
+        val text = stopTextSize(density.fontScale)
+        val regular = Paint().apply { typeface = Typeface.DEFAULT }
+        val bold = Paint().apply { typeface = Typeface.DEFAULT_BOLD }
+        FixedView(inset.points, top, insetBottom(state.mapRoute, inset, LABEL_OFFSET * text) { labelSize(it, text, regular, bold) })
     }
     val frame = remember(rests, size, fixed) {
         frameOf(fixed, view, FIXED_VIEW_PADDING_DP).map(::screen)
@@ -359,8 +367,8 @@ private const val NAMES_REST_MS = 600L
 internal class InsetSpot(val card: Size, val margin: Float, val room: Float, val gap: Float = 0f, val beside: Float = 0f)
 
 /**
- * The corners of the area the inset shows: its points fitted with [padding] at the sides and below and the [FixedView.top] room
- * above into a map of [view]'s size, as the fixed map frames them, so the frame is as wide and as high as what the card shows.
+ * The corners of the area the inset shows: its points fitted with [padding] at the sides, [FixedView.bottom] below and the
+ * [FixedView.top] room above into a map of [view]'s size, as the fixed map frames them, so the frame is as wide and as high as what the card shows.
  */
 private fun frameOf(fixed: FixedView, view: Size, padding: Float): List<MapPoint> {
     val points = fixed.points
@@ -370,11 +378,11 @@ private fun frameOf(fixed: FixedView, view: Size, padding: Float): List<MapPoint
     val east = points.maxOf { it.longitude }
     val across = cos(Math.toRadians((south + north) / 2))
     // Degrees of latitude per dp of the card, east-west distances counted as on the ground.
-    val perDp = maxOf((east - west) * across / (view.width - 2 * padding), (north - south) / (view.height - padding - fixed.top))
+    val perDp = maxOf((east - west) * across / (view.width - 2 * padding), (north - south) / (view.height - fixed.bottom - fixed.top))
     val halfHigh = perDp * view.height / 2
     val halfWide = perDp * view.width / 2 / across
     // The points stand in the middle of the room below the title, so the area reaches further north than south.
-    val middleLat = (south + north) / 2 + perDp * (fixed.top - padding) / 2
+    val middleLat = (south + north) / 2 + perDp * (fixed.top - fixed.bottom) / 2
     val middleLon = (west + east) / 2
     return listOf(
         MapPoint(middleLat + halfHigh, middleLon - halfWide),

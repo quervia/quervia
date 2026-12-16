@@ -230,6 +230,15 @@ internal class TripInsetTest {
         assertEquals(listOf(.7f, .85f, 1f, 1f), sizes.drop(1))
     }
 
+    @Test fun `where the first ride is boarded at the inset's southern edge, its map keeps room below for the stop's name`() {
+        val route = outOfKoeln.mapRoute(null, null)
+        val name = Size(90f, 35f)
+        val atSouth = TripInset("In Köln", listOf(neumarkt, MapPoint(50.9400, 6.9470)))
+        assertEquals(10f + 35f + 4f, insetBottom(route, atSouth, 10f) { name })
+        val atNorth = TripInset("In Köln", listOf(MapPoint(50.9200, 6.9470), neumarkt))
+        assertEquals(de.quervia.app.map.FIXED_VIEW_PADDING_DP, insetBottom(route, atNorth, 10f) { name })
+    }
+
     @Test fun `the first boarding the inset shows is where its first ride starts`() {
         val inset = outOfKoeln.inset()!!
         assertEquals(neumarkt, firstBoarding(outOfKoeln.mapRoute(null, null), inset))

@@ -752,7 +752,15 @@ internal fun RouteMap(
             if (mapSize.width > 0 && mapSize.height > 0) {
                 val bounds = LatLngBounds.fromLatLngs(fixedView.points.map { it.latLng() })
                 val side = (FIXED_VIEW_PADDING_DP * density).toInt()
-                loaded.moveCamera(CameraUpdateFactory.newLatLngBounds(bounds, side, (fixedView.top * density).toInt(), side, side))
+                loaded.moveCamera(
+                    CameraUpdateFactory.newLatLngBounds(
+                        bounds,
+                        side,
+                        (fixedView.top * density).toInt(),
+                        side,
+                        (fixedView.bottom * density).toInt()
+                    )
+                )
             }
             return@LaunchedEffect
         }

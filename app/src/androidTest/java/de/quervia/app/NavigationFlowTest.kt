@@ -201,7 +201,7 @@ class NavigationFlowTest {
             waitForText("maneuverText", "Rechts abbiegen auf Venloer Straße")
             compose.onNodeWithTag("maneuverDistance").assertTextEquals("400 m")
             compose.onNodeWithTag("thenManeuver").assertTextContains("in 60 m", substring = true)
-            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 700 m")
+            compose.onNodeWithTag("navigationRemaining").assertTextEquals("noch 3\u00A0Min.${SEP}700 m")
             // The same three controls as on a connection, reached by their words.
             listOf("Beenden", "Ton", "Schritte").forEach { compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed() }
 

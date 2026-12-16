@@ -201,6 +201,22 @@ class GuidanceHeadLayoutTest {
         assertTrue("no smaller than 24 sp: ${words.layoutInput.style.fontSize}", words.layoutInput.style.fontSize.value >= 24f)
     }
 
+    /**
+     * At font scale 1.3 "schaffst du nicht" does not fit beside sign and pill: it moves whole to the line below them, never
+     * "schaffst du" beside them and "nicht" alone below.
+     */
+    @Config(qualifiers = UPRIGHT)
+    @Test
+    fun uprightABreaksPhraseMovesWholeBelowSignAndPill() {
+        show(broken(intercity, cancelled = false), wide = false, fontScale = 1.3f)
+        val words = node("maneuverDistance")
+        assertEquals(listOf("schaffst du nicht"), lines(textOf(words)))
+        val sign = inHead("Warnung").single().boundsInRoot
+        val pill = inHead(lineOf(intercity)).single().boundsInRoot
+        assertTrue("below the sign: ${words.boundsInRoot} / $sign", words.boundsInRoot.top >= sign.bottom - 1f)
+        assertTrue("below the pill: ${words.boundsInRoot} / $pill", words.boundsInRoot.top >= pill.bottom - 1f)
+    }
+
     @Config(qualifiers = UPRIGHT)
     @Test
     fun uprightABreaksWordsWrapWholeAtTwiceTheFont() {

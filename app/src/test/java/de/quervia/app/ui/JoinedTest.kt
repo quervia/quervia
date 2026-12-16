@@ -78,4 +78,13 @@ class JoinedTest {
         val bold = shown.spanStyles.single { it.item.fontWeight == FontWeight.Bold }
         assertEquals("pünktlich", shown.text.substring(bold.start, bold.end).trim())
     }
+
+    @Test
+    fun aShortLastWordWrapsWithTheWordBeforeIt() {
+        val text = keepTail(AnnotatedString("Richtung Köln Buchheim Herler Str.${SEP}2\u00A0Halte"))
+        for (width in 12..40) {
+            val lines = breakJoined(text) { it.length <= width }.text.split('\n')
+            assertTrue("$width: $lines", lines.none { it.trim() == "Str." })
+        }
+    }
 }

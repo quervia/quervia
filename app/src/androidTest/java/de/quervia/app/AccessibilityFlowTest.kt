@@ -103,6 +103,7 @@ class AccessibilityFlowTest {
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
             compose.onNodeWithTag(field).performTextInput(query)
+            compose.awaitKeyboard(scenario)
             compose.onNodeWithTag(field).performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.awaitKeyboardGone(scenario)
@@ -183,6 +184,7 @@ class AccessibilityFlowTest {
             compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
             // Only the destination: the fields stay open above the panel, which leaves it low.
             compose.onNodeWithTag("destinationField").performTextInput("Köln Zoo")
+            compose.awaitKeyboard(scenario)
             compose.onNodeWithTag("destinationField").performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.awaitKeyboardGone(scenario)

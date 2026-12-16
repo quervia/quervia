@@ -40,7 +40,9 @@ env:
   # The AVD the snapshot is taken from; all of it goes into the snapshot's cache key. The shards add -no-snapshot-save.
   AVD_RAM: 4096M
   AVD_DISK: 6000M
-  EMULATOR_OPTIONS: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+  # The debug build draws its maps with OpenGL ES (app/build.gradle.kts). Under swiftshader_indirect MapLibre's OpenGL ES
+  # renderer leaves symbols undrawn (map text, the pin's H); swangle_indirect (ANGLE on SwiftShader) draws them.
+  EMULATOR_OPTIONS: -no-window -gpu swangle_indirect -noaudio -no-boot-anim -camera-back none
 
 jobs:
   changes:

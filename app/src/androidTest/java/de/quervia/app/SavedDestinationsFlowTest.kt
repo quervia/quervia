@@ -196,8 +196,8 @@ class SavedDestinationsFlowTest {
      */
     @Test fun aSavedMapPointNeverWrapsAtItsDot() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
-        setFontScale("1.3", ::shell)
         try {
+            setFontScale("1.3", ::shell)
             PreferencesDestinationStore(application).save(
                 SavedDestinations(
                     favorites = listOf(Endpoint(MapPoint(50.7374, 7.0952))),

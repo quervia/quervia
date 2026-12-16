@@ -2,6 +2,9 @@ name: Android device tests
 # The instrumented tests on an emulator, upright, across, across at font scale 1.3 and at 2.0 both ways: most interface bugs that slipped
 # through showed only across or at a large font, and no check before a merge ran the device tests at all.
 # Each variant runs in three shards; the job "device (VARIANT)" sums them up under the name the main ruleset requires.
+# A pull request runs only upright and across (PR_VARIANTS), so its device tests do not wait for 15 shards in the 20 jobs
+# the organisation may run at once; a push to main and a manual run take all variants (ALL_VARIANTS). On a pull request,
+# "device (VARIANT)" of a variant that waits for main passes with a note, as the ruleset still requires device (quer13).
 # Across at 2.0 (quer20) only informs: content there may be reached by scrolling instead of standing all at once (DESIGN.md,
 # The Grow-Along Rule), so its failures show as a warning and never turn the check red.
 on:
@@ -31,6 +34,8 @@ permissions:
   contents: read
 
 env:
+  ALL_VARIANTS: '["hoch", "quer", "quer13", "hoch20", "quer20"]'
+  PR_VARIANTS: '["hoch", "quer"]'
   # What the emulator snapshot keeps: the AVD with its snapshot, and the adb key the emulator trusts.
   SNAPSHOT_PATHS: |
     ~/.android/avd/*
@@ -47,7 +52,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
-      app: ${{ steps.diff.outputs.app }}
+      all: ${{ env.ALL_VARIANTS }}
+      # The variants this run tests: [] when a pull request changed no app file.
+      variants: ${{ steps.diff.outputs.variants }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -60,26 +67,12 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
           if [ "$EVENT" != pull_request ]; then
-            echo 'app=true' >> "$GITHUB_OUTPUT"
+            echo "variants=$ALL_VARIANTS" >> "$GITHUB_OUTPUT"
           elif git diff --name-only "$BASE...$HEAD" | grep -Eq '^(app/|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.claude/(verify|device-variant|emulator-lock|hang-guard)\.sh$|\.github/workflows/android-device\.yml$|\.github/ci/)'; then
-            echo 'app=true' >> "$GITHUB_OUTPUT"
+            echo "variants=$PR_VARIANTS" >> "$GITHUB_OUTPUT"
           else
-            echo 'app=false' >> "$GITHUB_OUTPUT"
+            echo 'variants=[]' >> "$GITHUB_OUTPUT"
           fi
-
-  # Same names as the device jobs, so the required checks are met without an emulator when no app file changed.
-  # A skipped matrix job would report the unexpanded name, which no ruleset matches.
-  device-skip:
-    needs: changes
-    if: needs.changes.outputs.app != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    strategy:
-      matrix:
-        variant: &variants [hoch, quer, quer13, hoch20, quer20]
-    name: device (${{ matrix.variant }})
-    steps:
-      - run: echo 'No app file changed, device tests not needed.'
 
   # One emulator snapshot for all shards, taken once the system has come to rest (.github/ci/emulator-settle.sh): a cold boot
   # per shard left the first minutes of every shard to launcher and Play services ANRs that took the app's window focus.
@@ -87,7 +80,7 @@ jobs:
   # Only a job that passed saves the snapshot, so a broken one is never kept.
   emulator-snapshot:
     needs: changes
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.variants != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     name: emulator snapshot
@@ -174,7 +167,7 @@ jobs:
   # Keep the shard list in step with SHARD_COUNT at the top.
   device-shard:
     needs: [changes, emulator-snapshot]
-    if: needs.changes.outputs.app == 'true'
+    if: needs.changes.outputs.variants != '[]'
     # Only GitHub-hosted runners (see android.yml). Their Linux runners have KVM, so the emulator runs accelerated.
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -182,7 +175,7 @@ jobs:
       # One variant or shard failing must not hide what the others find.
       fail-fast: false
       matrix:
-        variant: *variants
+        variant: ${{ fromJSON(needs.changes.outputs.variants) }}
         shard: [0, 1, 2]
     name: device (${{ matrix.variant }}, shard ${{ matrix.shard }})
     steps:
@@ -300,11 +293,13 @@ jobs:
           echo '::warning title=device (quer20)::Device tests across at font scale 2.0 failed. This variant only informs and does not block a merge; see the log of the step above.'
           echo '**device (quer20, shard ${{ matrix.shard }})**: tests failed; informational only, not a merge blocker.' >> "$GITHUB_STEP_SUMMARY"
 
-  # The required checks carry the variant's name only; each one is green when all shards of its variant passed.
+  # The required checks carry the variant's name only; each one is green when all shards of its variant passed, or when
+  # this run does not test the variant. It runs for every variant: a skipped matrix job would report the unexpanded
+  # name, which no ruleset matches, and the required checks would stay pending.
   # A matrix job's result in needs covers all variants at once, so the shards' own results come from the run's job list.
   device:
     needs: [changes, emulator-snapshot, device-shard]
-    if: ${{ !cancelled() && needs.changes.outputs.app == 'true' }}
+    if: ${{ !cancelled() && needs.changes.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -312,14 +307,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: *variants
+        variant: ${{ fromJSON(needs.changes.outputs.all) }}
     name: device (${{ matrix.variant }})
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           VARIANT: ${{ matrix.variant }}
+          VARIANTS: ${{ needs.changes.outputs.variants }}
           SNAPSHOT: ${{ needs.emulator-snapshot.result }}
         run: |
+          if [ "$VARIANTS" = '[]' ]; then echo 'No app file changed, device tests not needed.'; exit 0; fi
+          if ! jq -e --arg v "$VARIANT" 'index($v)' <<< "$VARIANTS" > /dev/null; then
+            echo "Pull requests test $VARIANTS only; $VARIANT runs on main after the merge."
+            echo "**device ($VARIANT)**: not tested on pull requests, runs on main after the merge." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           [ "$SNAPSHOT" = success ] || { echo "::error::the job emulator snapshot ended with $SNAPSHOT, so no shard ran"; exit 1; }
           gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
             --jq ".jobs[] | select(.name | startswith(\"device ($VARIANT, shard \")) | \"\(.conclusion) \(.name)\"" > shards

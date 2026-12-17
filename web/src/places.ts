@@ -1,4 +1,5 @@
 import type { Endpoint, Place, PlaceDetails, Point } from "./api";
+import { DOT } from "./text";
 
 // Same wording as the app's PlaceKinds.kt, so a hit reads alike in both.
 const placeTypes: Record<string, Record<string, string>> = {
@@ -124,7 +125,7 @@ const areaKinds = new Set([...Object.values(placeTypes.place), "Ort", "Straße",
  */
 export function placeLike(endpoint: { label: string; detail?: string; hours?: string } | null): boolean {
   if (!endpoint?.label) return false;
-  return endpoint.hours !== undefined || (endpoint.detail !== undefined && !areaKinds.has(endpoint.detail.split(" · ")[0]));
+  return endpoint.hours !== undefined || (endpoint.detail !== undefined && !areaKinds.has(endpoint.detail.split(/[ \u00A0]· /)[0]));
 }
 
 /** A place as the place view shows it: name, "kind · place", the station mark and what OSM knows about it. */
@@ -140,7 +141,7 @@ export const shownPlace = (place: Place): ShownPlace => ({
   lat: place.lat,
   lon: place.lon,
   station: isStation(place.category, place.type),
-  detail: [place.category ? placeKind(place.category, place.type) : null, place.locality].filter(Boolean).join(" · ") || null,
+  detail: [place.category ? placeKind(place.category, place.type) : null, place.locality].filter(Boolean).join(DOT) || null,
   ...(place.details ? { details: place.details } : {}),
 });
 

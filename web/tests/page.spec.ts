@@ -635,9 +635,9 @@ test.describe("bicycle route", () => {
     // 14:00 in Köln plus 12 minutes.
     await expect(card).toContainText("3,4 km · Ankunft ca. 14:12");
     await expect(card.getByRole("list", { name: "Abbiegungen" }).getByRole("listitem")).toHaveText([
-      /^Los auf Riehler Straße\s*1,3 km$/,
-      /^Links abbiegen auf Turiner Straße\s*1,0 km$/,
-      /^Im Kreisverkehr 2\. Ausfahrt auf Domkloster\s*60 m$/,
+      /^Los auf Riehler Straße\s*1,3\u00A0km$/,
+      /^Links abbiegen auf Turiner Straße\s*1,0\u00A0km$/,
+      /^Im Kreisverkehr 2\. Ausfahrt auf Domkloster\s*60\u00A0m$/,
       /^Ziel erreicht$/,
     ]);
     expect(bodies).toEqual([{ start: { lat: ZOO.lat, lon: ZOO.lon }, destination: { lat: DOM.lat, lon: DOM.lon } }]);
@@ -745,9 +745,9 @@ test.describe("bicycle route", () => {
     // 22:00 in Köln plus 5 hours 14 minutes ends the next day.
     await expect(card).toContainText("553,4 km · Ankunft ca. 03:13 (+1)");
     await expect(card.getByRole("list", { name: "Abbiegungen" }).getByRole("listitem")).toHaveText([
-      /^Los auf die A 59\s*9,0 km$/,
-      /^Rechts halten auf die A 3 Richtung Köln, Frankfurt am Main, Siegburg – Kreuz Bonn\/Siegburg\s*540,0 km$/,
-      /^Links halten Richtung Wörnitz, Weltringen – Ausfahrt Wörnitz\s*4,0 km$/,
+      /^Los auf die A 59\s*9,0\u00A0km$/,
+      /^Rechts halten auf die A 3 Richtung Köln, Frankfurt am Main, Siegburg – Kreuz Bonn\/Siegburg\s*540,0\u00A0km$/,
+      /^Links halten Richtung Wörnitz, Weltringen – Ausfahrt Wörnitz\s*4,0\u00A0km$/,
       /^Ziel erreicht$/,
     ]);
     await expect(page.locator("#footnote")).toHaveText(
@@ -796,7 +796,7 @@ test.describe("bicycle route", () => {
     expect(bodies[0].start.lat).toBeCloseTo(first.lat, 5);
     expect(bodies[0].start.lon).toBeCloseTo(first.lng, 5);
     expect(bodies[0].destination).toEqual({ lat: DOM.lat, lon: DOM.lon });
-    await expect(page.locator("#route-from")).toHaveText(/^von Kartenpunkt · 50\.\d{4}, 6\.\d{4}$/);
+    await expect(page.locator("#route-from")).toHaveText(/^von Kartenpunkt\u00A0· 50\.\d{4}, 6\.\d{4}$/);
     await expect(page.getByRole("region", { name: "Fahrradroute" })).toBeVisible();
 
     await settled(page);
@@ -806,7 +806,7 @@ test.describe("bicycle route", () => {
     expect(bodies[1].start).toEqual(bodies[0].start);
     expect(bodies[1].destination.lat).toBeCloseTo(second.lat, 5);
     expect(bodies[1].destination.lon).toBeCloseTo(second.lng, 5);
-    await expect(page.locator("#route-title")).toHaveText(/^Kartenpunkt · /);
+    await expect(page.locator("#route-title")).toHaveText(/^Kartenpunkt\u00A0· /);
   });
 
   test("frames both chosen points even where the route begins away from them", async ({ page }) => {

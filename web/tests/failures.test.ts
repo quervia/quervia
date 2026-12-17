@@ -82,7 +82,7 @@ describe("wording", () => {
 
   test("cycling faster than Bike & Ride shows the way only where it is known", () => {
     expect(said({ kind: "cycling_faster", seconds: 2700, meters: 24_000 })).toEqual({
-      text: "Mit dem Rad direkt bist du schneller am Ziel (45 Min., 24,0 km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.",
+      text: "Mit dem Rad direkt bist du schneller am Ziel (45\u00A0Min., 24,0\u00A0km) als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.",
       recovery: "none",
     });
     expect(said({ kind: "cycling_faster", seconds: null, meters: null }).text).toBe(

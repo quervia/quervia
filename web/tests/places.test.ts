@@ -21,7 +21,7 @@ describe("a hit as a place", () => {
       lat: 50.9409,
       lon: 6.9568,
       station: false,
-      detail: "Café · Altstadt-Nord, Köln",
+      detail: "Café\u00A0· Altstadt-Nord, Köln",
       details: CAFE.details,
     });
     expect(shownPlace(STATION).station).toBe(true);
@@ -36,7 +36,7 @@ describe("a hit as a place", () => {
       lat: 50.9409,
       lon: 6.9568,
       label: "Café Reichard",
-      detail: "Café · Altstadt-Nord, Köln",
+      detail: "Café\u00A0· Altstadt-Nord, Köln",
       hours: "Mo-Su 08:30-20:00",
     });
     expect(placeEndpoint(shownPlace({ ...STATION, locality: null, category: null }))).toEqual({
@@ -62,7 +62,7 @@ describe("the destination's place view", () => {
         name: "Café Reichard",
         lat: 50.9409,
         lon: 6.9568,
-        detail: "Café · Altstadt-Nord, Köln",
+        detail: "Café\u00A0· Altstadt-Nord, Köln",
         station: false,
         details: { openingHours: "Mo-Su 08:30-20:00" },
       },

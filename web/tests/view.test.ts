@@ -110,7 +110,7 @@ describe("mode switch", () => {
       carOffered: true,
     });
     expect(shownFields.transit).toMatchObject({ time: "…", said: " wird berechnet", selected: false });
-    expect(shownFields.bicycle).toMatchObject({ time: "13 Min.", said: " 13 Min.", selected: true, hidden: false });
+    expect(shownFields.bicycle).toMatchObject({ time: "13\u00A0Min.", said: " 13\u00A0Min.", selected: true, hidden: false });
     expect(shownFields.car).toMatchObject({ time: "–", said: " keine Route", hidden: false });
   });
 
@@ -121,7 +121,11 @@ describe("mode switch", () => {
       car: { loading: false, seconds: 3_600 },
     };
     const shownFields = fields({ ...both, answers, carOffered: true });
-    expect([shownFields.transit.time, shownFields.bicycle.time, shownFields.car.time]).toEqual(["1 Std. 32", "2 Min.", "1 Std."]);
+    expect([shownFields.transit.time, shownFields.bicycle.time, shownFields.car.time]).toEqual([
+      "1\u00A0Std.\u00A032",
+      "2\u00A0Min.",
+      "1\u00A0Std.",
+    ]);
   });
 
   test("after closing the route no field keeps a duration of the old one", () => {

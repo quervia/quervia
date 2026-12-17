@@ -227,7 +227,7 @@ function stubMap() {
 }
 
 describe("map adapter", () => {
-  const colours = () => ({ accent: "#1f6b4a", surface: "#ffffff", ink: "#111418" });
+  const colours = () => ({ accent: "#111418", surface: "#ffffff", ink: "#111418" });
 
   test("a scene shown before the style has loaded appears once it has, and again after every style change", () => {
     const stub = stubMap();

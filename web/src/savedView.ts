@@ -22,6 +22,9 @@ export interface SavedHost {
   focusSearch(): void;
 }
 
+const starIcon = () => icon(["path", { d: "M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z" }]);
+const recentIcon = () => icon(["circle", { cx: "12", cy: "12", r: "8" }], ["path", { d: "M12 8v4l3 2" }]);
+
 /** A favourite star: pressed for a favourite; its title says what a click does. */
 export function showStar(star: HTMLButtonElement, pressed: boolean, add: string) {
   star.setAttribute("aria-pressed", String(pressed));
@@ -99,7 +102,7 @@ export class SavedView {
   }
 
   private choice(endpoint: Endpoint, kind: "favorite" | "recent"): HTMLButtonElement {
-    const choose = button(`place ${kind}`, endpoint.label);
+    const choose = button(`place ${kind}`, kind === "favorite" ? starIcon() : recentIcon(), el("span", null, endpoint.label));
     // From the keyboard (no pointer, detail 0) the focus goes on to the field still to fill, since the button itself goes away.
     choose.addEventListener("click", (event) => this.host.chosen(endpoint, event.detail === 0));
     return choose;

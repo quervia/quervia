@@ -121,7 +121,7 @@ const cards = (page: Page) => page.locator("#connection-list > li");
 const suggestions = (page: Page) => page.locator("#suggestion-list > li:not(.pending)");
 const timeButton = (page: Page) => page.getByRole("button", { name: /Reisezeit ändern$/ });
 /** The opened connection in the column. */
-const trip = (page: Page) => page.getByRole("region", { name: /^\d+ Min\./ });
+const trip = (page: Page) => page.getByRole("region", { name: /^\d{2}:\d{2} – \d{2}:\d{2}/ });
 const steps = (page: Page) => trip(page).getByRole("list", { name: "Verlauf" }).locator(":scope > li");
 const back = (page: Page) => page.getByRole("button", { name: /^Alle Verbindungen nach / });
 
@@ -160,7 +160,7 @@ test.describe("transit", () => {
     // The line band: a pill per ride with its number, walking as dots, read out in words.
     await expect(first.locator(".pill")).toHaveText(["18", "RE 5"]);
     await expect(first.locator(".piece")).toHaveCount(5);
-    await expect(first.getByRole("img")).toHaveAttribute("aria-label", "1 Umstieg · 900 m Fußweg (12 Min.)");
+    await expect(first.getByRole("img")).toHaveAttribute("aria-label", "1\u00A0Umstieg\u00A0· 900\u00A0m Fußweg (12\u00A0Min.)");
     // On the right how punctual it runs; read out with which rides the live data cover.
     await expect(first.locator(".punctuality")).toHaveText("+2 Min.");
     await expect(first).toContainText("Live: bis +2 Min.");
@@ -193,17 +193,20 @@ test.describe("transit", () => {
     await expect(page.getByRole("tablist", { name: "Verkehrsmittel" })).toBeHidden();
     await expect(back(page)).toBeFocused();
     await expect(back(page)).toHaveText("Alle Verbindungen nach Kölner Dom");
-    await expect(trip(page).getByRole("heading")).toHaveText("53 Min. 14:04 – 14:57 · +2 Min.");
+    await expect(trip(page).getByRole("heading")).toHaveText("14:04 – 14:57 53 Min.");
+    await expect(trip(page).locator(".trip-line")).toHaveText("Stadtbahn 18 · Richtung Bonn Hbf");
+    await expect(trip(page).locator(".trip-summary")).toHaveText("ab Köln Zoo/Flora · 1 Umstieg · +2 Min.");
+    await expect(back(page).locator("svg")).toHaveCount(1);
     await expect(steps(page)).toHaveText([
       /^14:04\s*Kölner Zoo$/,
       "Fußweg 4 Min. · 300 m",
-      /^14:08\s*Köln Zoo\/Flora 18 Richtung Bonn Hbf · pünktlich$/,
+      /^14:08\s*Köln Zoo\/Flora 18 Richtung Bonn Hbf\u00A0· pünktlich$/,
       "Stadtbahn 18 · 12 Min.",
-      /^14:20 laut Fahrplan 14:18\s*Köln Hbf · Gleis 2 · \+2 Min\.$/,
+      /^14:20 laut Fahrplan 14:18\s*Köln Hbf\u00A0· Gleis\u00A02\u00A0· \+2\u00A0Min\.$/,
       "Umstieg in Köln Hbf: 8 Min., davon 3 Min. Fußweg · 200 m",
-      /^14:28\s*Köln Hbf · Gleis 4 RE 5 Richtung Koblenz Hbf · pünktlich$/,
+      /^14:28\s*Köln Hbf\u00A0· Gleis\u00A04 RE 5 Richtung Koblenz Hbf\u00A0· pünktlich$/,
       "Zug RE 5 · 24 Min.",
-      /^14:52\s*Bonn Hbf · Gleis 1 · pünktlich$/,
+      /^14:52\s*Bonn Hbf\u00A0· Gleis\u00A01\u00A0· pünktlich$/,
       "Fußweg 5 Min. · 400 m",
       /^14:57\s*Kölner Dom$/,
     ]);
@@ -232,7 +235,9 @@ test.describe("transit", () => {
     await expect(trip(page)).toBeHidden();
     await expect(cards(page).nth(0).getByRole("button")).toBeFocused();
     await cards(page).nth(1).getByRole("button").click();
-    await expect(trip(page).getByRole("heading")).toHaveText("46 Min. 14:24 – 15:10");
+    await expect(trip(page).getByRole("heading")).toHaveText("14:24 – 15:10 46 Min.");
+    await expect(trip(page).locator(".trip-line")).toHaveText("Zug S 23 · Richtung Euskirchen");
+    await expect(trip(page).locator(".trip-summary")).toHaveText("ab Köln Zoo/Flora · direkt");
     await page.keyboard.press("Escape");
     await expect(cards(page).nth(1).getByRole("button")).toBeFocused();
     await expect(page.getByRole("tablist", { name: "Verkehrsmittel" })).toBeVisible();
@@ -416,7 +421,8 @@ test.describe("live state of the open connection", () => {
     await expect(steps(page).nth(6)).toContainText("14:32");
     await expect(steps(page).nth(6)).toContainText("Köln Hbf · Gleis 4 RE 5 Richtung Koblenz Hbf · +4 Min.");
     // The walk after the last ride starts when it arrives, so the connection arrives four minutes later too.
-    await expect(trip(page).getByRole("heading")).toHaveText("57 Min. 14:04 – 15:01 · +5 Min.");
+    await expect(trip(page).getByRole("heading")).toHaveText("14:04 – 15:01 57 Min.");
+    await expect(trip(page).locator(".trip-summary")).toHaveText("ab Köln Zoo/Flora · 1 Umstieg · +5 Min.");
     // Drawn anew, the keyboard stays where it was.
     await expect(back(page)).toBeFocused();
     await back(page).click();
@@ -447,6 +453,7 @@ test.describe("Nur Nahverkehr", () => {
 
     await option(page).click();
     await expect(option(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(option(page).locator("svg")).toBeVisible();
     await expect(page.getByText("Ohne Fernverkehr wie ICE, EC, FlixTrain und Nachtzüge – für das Deutschlandticket.")).toBeVisible();
     await expect(cards(page)).toHaveCount(1);
     await expect(cards(page).first()).toContainText("RE 5");
@@ -460,6 +467,7 @@ test.describe("Nur Nahverkehr", () => {
     await mapReady(page);
     await zooToDom(page);
     await expect(option(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(option(page).locator("svg")).toBeVisible();
     await expect.poll(() => bodies.at(-1)?.regionalOnly).toBe(true);
   });
 
@@ -532,10 +540,13 @@ test.describe("Bike & Ride", () => {
     await expect(row.locator(".pill")).toHaveText(["Rad", "RE 5"]);
     await expect(row).toContainText("14:10 – 14:57");
     await expect(row).toContainText("47 Min. · mit dem Rad");
-    await expect(row.getByRole("img")).toHaveAttribute("aria-label", "0 Umstiege · 4,2 km Rad (16 Min.) · 400 m Fußweg (5 Min.)");
+    await expect(row.getByRole("img")).toHaveAttribute(
+      "aria-label",
+      "0\u00A0Umstiege\u00A0· 4,2\u00A0km Rad (16\u00A0Min.)\u00A0· 400\u00A0m Fußweg (5\u00A0Min.)",
+    );
     await row.getByRole("button").click();
     await expect(steps(page).nth(0)).toHaveText(/^14:10\s*Kölner Zoo$/);
-    await expect(steps(page).nth(1)).toHaveText(/^Rad 16 Min\. · 4,2 km\s*Rad an der Haltestelle abstellen$/);
+    await expect(steps(page).nth(1)).toHaveText(/^Rad 16\u00A0Min\.\u00A0· 4,2\u00A0km\s*Rad an der Haltestelle abstellen$/);
     // The cycled stretch is ink in the band of the trip, as in the line band of the list.
     await expect(steps(page).nth(1).locator(".rail")).toHaveClass(/above-cycle/);
     await expect.poll(() => rendered(page, "route")).toBeGreaterThan(0);
@@ -639,7 +650,7 @@ test.describe("rental bicycles", () => {
     await expect(row).toContainText("14:09 – 14:51");
     await expect(row).toContainText("42 Min. · mit Leihrad");
     await expect(row).toContainText("Braucht ein Konto bei KVB Rad.");
-    await expect(row.getByRole("img")).toHaveAttribute("aria-label", /3,2 km Leihrad \(8 Min\.\)/);
+    await expect(row.getByRole("img")).toHaveAttribute("aria-label", /3,2\u00A0km Leihrad \(8\u00A0Min\.\)/);
     await expect(page.locator("#footnote")).toContainText("Leihräder: nextbike, CC0 1.0.");
     await row.getByRole("button").click();
     await expect(steps(page).nth(1)).toHaveText("Fußweg 2 Min. · 150 m zur Leihradstation Riehler Str.");
@@ -864,6 +875,25 @@ for (const scheme of ["light", "dark"] as const) {
           edged: scheme === "dark" ? c.edgedDark : c.edgedLight,
         })),
       );
+    });
+
+    test("a trip without a ride uses the banner colour and sets times larger than duration", async ({ page }) => {
+      const walkOnly = { departure: at(4), arrival: at(24), cancelled: false, legs: [walk(4, 24, { meters: 1_500 })] };
+      await setUp(page, () => ({ body: answer([walkOnly]) }));
+      await zooToDom(page);
+      await cards(page).first().getByRole("button").first().click();
+      const head = trip(page).locator(".trip-head.ink");
+      await expect(head).toBeVisible();
+      await expect(head.locator(".trip-line")).toHaveText("zu Fuß");
+      const look = await head.evaluate((node) => {
+        const style = getComputedStyle(node);
+        const times = parseFloat(getComputedStyle(node.querySelector(".trip-times")!).fontSize);
+        const duration = parseFloat(getComputedStyle(node.querySelector(".trip-duration")!).fontSize);
+        return { background: style.backgroundColor, color: style.color, times, duration };
+      });
+      expect(look.background).toBe(scheme === "dark" ? "rgb(44, 50, 58)" : "rgb(17, 20, 24)");
+      expect(look.color).toBe("rgb(255, 255, 255)");
+      expect(look.times).toBeGreaterThan(look.duration);
     });
   });
 }

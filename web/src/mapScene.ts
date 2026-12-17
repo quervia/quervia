@@ -31,7 +31,7 @@ const colour = (name: string, fallback: string) => getComputedStyle(document.doc
 
 /** The page's colours (theme.css) for the scene, read anew for each scheme. */
 export const pageColours = (): SceneColours => ({
-  accent: colour("--accent", "#1f6b4a"),
+  accent: colour("--accent", "#111418"),
   surface: colour("--surface", "#ffffff"),
   ink: colour("--text", "#111418"),
 });

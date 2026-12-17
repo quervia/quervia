@@ -7,6 +7,7 @@ import { destinationPlace, placeEndpoint, placeLike, type ShownPlace, shownPlace
 import { detailRows, hoursBlock, lineState, nowInKoeln } from "./placeView";
 import { type SavedView, showStar } from "./savedView";
 import type { Target } from "./search";
+import { DOT } from "./text";
 
 /** The state of today's opening hours moves on with the clock; checked this often. */
 const HOURS_REFRESH_MS = 30_000;
@@ -223,7 +224,7 @@ export class PlaceSheet {
     this.name.textContent = place.name;
     const position = this.host.position();
     const here = position ? distanceLabel(metresBetween(position, place)) : null;
-    const kind = [place.detail, here].filter(Boolean).join(" · ");
+    const kind = [place.detail, here].filter(Boolean).join(DOT);
     this.kind.textContent = kind;
     this.kind.hidden = kind === "";
     this.loading.hidden = !view.loading;

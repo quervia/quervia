@@ -32,7 +32,7 @@ test.describe("favourites and recent destinations", () => {
     // With kind and place, as the app keeps them, so "Ort ansehen" also works for a saved destination.
     expect(await stored(page)).toEqual({
       favorites: [],
-      recents: [{ lat: DOM.lat, lon: DOM.lon, label: DOM.name, detail: "Sehenswürdigkeit · Altstadt-Nord, Köln" }],
+      recents: [{ lat: DOM.lat, lon: DOM.lon, label: DOM.name, detail: "Sehenswürdigkeit\u00A0· Altstadt-Nord, Köln" }],
     });
 
     await openPage(page);
@@ -56,7 +56,7 @@ test.describe("favourites and recent destinations", () => {
     await expect(star(page)).toHaveAttribute("aria-pressed", "true");
     // The station mark is kept, so transit later starts at the trains as from a search hit.
     expect((await stored(page)).favorites).toEqual([
-      { lat: HBF.lat, lon: HBF.lon, label: HBF.name, station: true, detail: "Bahnhof · Köln" },
+      { lat: HBF.lat, lon: HBF.lon, label: HBF.name, station: true, detail: "Bahnhof\u00A0· Köln" },
     ]);
 
     await page.getByRole("button", { name: "Route schließen" }).click();
@@ -66,6 +66,19 @@ test.describe("favourites and recent destinations", () => {
     await expect(
       list.getByRole("list", { name: "Favoriten" }).getByRole("button", { name: "Köln Hauptbahnhof", exact: true }),
     ).toBeVisible();
+    await expect(list.locator("button.place.favorite svg")).toHaveCount(1);
+    await expect(list.locator("button.place.recent svg")).toHaveCount(1);
+    const favSvg = (await list.locator("button.place.favorite svg").boundingBox())!;
+    const favText = (await list.locator("button.place.favorite span").boundingBox())!;
+    expect(favSvg.x + favSvg.width).toBeLessThanOrEqual(favText.x);
+    const headingStyle = await list
+      .locator("h2")
+      .first()
+      .evaluate((node) => {
+        const style = getComputedStyle(node);
+        return { transform: style.textTransform, size: style.fontSize, weight: style.fontWeight };
+      });
+    expect(headingStyle).toEqual({ transform: "none", size: "13px", weight: "600" });
     await expect(
       list.getByRole("list", { name: "Letzte Ziele" }).getByRole("button", { name: "Köln Hauptbahnhof", exact: true }),
     ).toBeVisible();

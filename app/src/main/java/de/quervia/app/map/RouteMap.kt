@@ -227,10 +227,12 @@ internal fun RouteMap(
             stops.flatMap { listOfNotNull(it.point, it.transfer?.point) }
                 .filter { stop -> screenOf(loaded, stop).let { at -> near.any { (from, reach) -> (at - from).getDistance() < reach } } }
         }
-        val drawn = stops.map { drawnAsCapsule(it, zoom) to capsuleAsRing(it, zoom) } to atStart
+        // The destination's dot stands in place of the ring where the last ride is left.
+        val left = atStart + listOfNotNull(now.mapRoute.rideEnd.takeIf { now.destination != null })
+        val drawn = stops.map { drawnAsCapsule(it, zoom) to capsuleAsRing(it, zoom) } to left
         if (drawn == capsules[0]) return
         capsules[0] = drawn
-        updateStops(style, stops, colors, zoom, atStart.toSet())
+        updateStops(style, stops, colors, zoom, left.toSet())
     }
     // The pills drawn at the camera last at rest, so that they are set anew only when that changes.
     val shownPills = remember { arrayOfNulls<List<RoutePill>>(1) }
@@ -243,13 +245,15 @@ internal fun RouteMap(
         } else {
             val screen = { point: MapPoint -> screenOf(loaded, point) }
             val now = latestState
-            // No pill beside the position, its halo or the start: they mark "here" and "from here"; none over a stop's name, which
+            // No pill beside the position, its halo, the start or the destination's dot, which MapLibre would drop it beside; none
+            // over a stop's name, which
             // the map would hide it behind, as the names are set first, nor under a control over the map.
             val halo = haloBox(loaded, route)
             val marks = listOfNotNull(
                 (now.navigation?.shownPosition ?: now.position?.point).takeIf { halo == null },
                 route.vehicle?.at,
-                now.drawnStart?.point
+                now.drawnStart?.point,
+                route.destinationMark(now.destination?.point)
             ).map(screen)
             pillsOnScreen(
                 route.pills,
@@ -261,7 +265,15 @@ internal fun RouteMap(
                     latestNameCover.room(view.width, view.height)?.free,
                     pillSizes,
                     PILL_EDGE_DP * density,
-                    KeepOff(marks, routeNames.boxes, listOfNotNull(halo), controls(), (PILL_WALK_DP + WALK_DOT_DP / 2) * density)
+                    // MapLibre keeps a pill and a name their paddings apart, or drops the pill.
+                    KeepOff(
+                        marks,
+                        routeNames.boxes.map { it.inflate((LABEL_PADDING + PILL_PADDING) * density) },
+                        listOfNotNull(halo),
+                        controls(),
+                        (PILL_WALK_DP + WALK_DOT_DP / 2) * density,
+                        PILL_APART_DP * density
+                    )
                 ),
                 loaded.seenArea()
             )
@@ -587,6 +599,10 @@ internal fun RouteMap(
         style.getSourceAs<GeoJsonSource>(
             "accuracy"
         )?.setGeoJson(FeatureCollection.fromFeatures(listOfNotNull(area).map(Feature::fromGeometry).toTypedArray()))
+    }
+    // While a guidance runs the stops off the route step back in grey, so the route is the only colour on the map.
+    LaunchedEffect(readyStyle, navigating, colors) {
+        readyStyle?.let { setStopImages(it, resources.displayMetrics.densityDpi, colors, quiet = navigating) }
     }
     val placeView = state.placeView
     LaunchedEffect(readyStyle, placeView?.place?.point, placeView?.isStop) { readyStyle?.let { updatePlace(it, placeView) } }
@@ -940,6 +956,9 @@ internal const val OFFER_LEAST_METERS = 300.0
 
 /** A pill only where this much of its leg besides it is on the map, and this far past the stop where its ride is boarded, in dp. */
 private const val PILL_LEAST_DP = 24f
+
+/** Between the boxes of two pills, in dp, as at a fork where an offered ride leaves the stop of a cancelled one. */
+private const val PILL_APART_DP = 24f
 
 /** The room a pill keeps from the dots of a walk, in dp. */
 private const val PILL_WALK_DP = 8f
@@ -1323,7 +1342,9 @@ private fun PlannerState.ownDot(aboard: Boolean): MapPoint? {
 private fun updateMap(style: Style, state: PlannerState, route: MapRoute, colors: Palette) {
     updateRoute(style, route, colors)
     val start = state.drawnStart
-    val points = listOfNotNull(start?.let { PointKind.START to it.point }, state.destination?.let { PointKind.DESTINATION to it.point })
+    // A trip that ends with a ride ends at the stop it is left at: the destination's dot stands there, at the end of the track.
+    val end = route.destinationMark(state.destination?.point)
+    val points = listOfNotNull(start?.let { PointKind.START to it.point }, end?.let { PointKind.DESTINATION to it })
     style.getSourceAs<GeoJsonSource>("points")?.setGeoJson(
         FeatureCollection.fromFeatures(
             points.map { (kind, point) ->
@@ -1373,6 +1394,15 @@ private fun updateStops(style: Style, stops: List<MapStop>, colors: Palette, zoo
             }.toTypedArray()
         )
     )
+}
+
+/** The stops' H and dot in the sign's colours, or [quiet] in the ridden grey while a guidance runs. */
+private fun setStopImages(style: Style, densityDpi: Int, colors: Palette, quiet: Boolean) {
+    val ridden = colors.ridden.toArgb()
+    // Quiet, the H is drawn in the map's ground on a grey disc, the dot grey all over: the route is the only colour then.
+    val (sign, dot) = if (quiet) StopInk(ridden, colors.surface.toArgb()) to StopInk(ridden, ridden) else SIGN_INK to SIGN_INK
+    style.addImage(STOP_IMAGE, stopSymbol(densityDpi, dark = colors.dark, ink = sign))
+    style.addImage(STOP_DOT, stopDot(densityDpi, dot))
 }
 
 /** What a point in the `points` source stands for; the map draws each kind like its search field. */

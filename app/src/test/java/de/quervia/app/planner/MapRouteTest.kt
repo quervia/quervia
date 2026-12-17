@@ -8,6 +8,7 @@ import de.quervia.app.data.metersPerDegreeLongitude
 import de.quervia.app.guidance.TransitProblem
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
+import de.quervia.app.map.OFFER_DASH
 import de.quervia.app.map.PillRoom
 import de.quervia.app.map.Segment
 import de.quervia.app.map.distanceTo
@@ -242,6 +243,28 @@ class MapRouteTest {
         assertEquals(NameRank.OFFER, route.labels.single { it.text == "Von RE5" }.rank)
     }
 
+    @Test fun `in the vehicle the stop where the next ride is boarded ranks right after the stop to get off at`() {
+        val route = connection.mapRoute(progress(TransitStage.Ride(1, tram, 2, tram.arrival)), p(50.9325, 6.9415))
+        assertEquals(NameRank.NEXT, route.labels.single { it.text == "Bis 16" }.rank)
+        assertEquals(NameRank.BOARD_NEXT, route.labels.single { it.text == "Von RE5" }.rank)
+        // Walking to the first stop, the stops after it are transfers as before.
+        val walking = connection.mapRoute(progress(TransitStage.Walk(0, null, tram, tram.departure)), walk1.points.first())
+        assertTrue(walking.labels.none { it.rank == NameRank.BOARD_NEXT })
+        // A next ride that is cancelled is no ride to board: its stop does not outrank the others.
+        val called = connection.copy(legs = connection.legs.map { if (it === rail) rail.copy(cancelled = true) else it })
+        val struck = called.mapRoute(progress(TransitStage.Ride(1, tram, 2, tram.arrival)), p(50.9325, 6.9415))
+        assertTrue(struck.labels.none { it.rank == NameRank.BOARD_NEXT })
+    }
+
+    @Test fun `a trip that ends with a ride ends at the stop it is left at, one that ends on foot at its last point`() {
+        assertEquals(rail.points.last(), connection.mapRoute(null, null).rideEnd)
+        val walkAfter = leg("WALK", null, listOf(rail.points.last(), p(50.919, 6.919)), 40L to 45L)
+        assertNull(connection.copy(legs = connection.legs + walkAfter).mapRoute(null, null).rideEnd)
+        // In the guidance as well, also once the rider is on the last ride.
+        val onRail = connection.mapRoute(progress(TransitStage.Ride(3, rail, 1, rail.arrival)), rail.points[1])
+        assertEquals(rail.points.last(), onRail.rideEnd)
+    }
+
     @Test fun `on a line that doubles back the ride is cut at the metres reached, not at the nearer first pass`() {
         // Out east about 700 m and back to 70 m from the start: a fix near the end lies as near the way out as the way back.
         val start = MapPoint(50.94, 6.95)
@@ -322,23 +345,34 @@ class MapRouteTest {
         assertTrue(missed.pills.isEmpty())
     }
 
-    @Test fun `ridden and cancelled are grey, an offer lighter than the ride, bike and car in ink`() {
+    @Test fun `ridden and cancelled are grey, an offer in its full colour, bike and car in ink`() {
         listOf(false, true).forEach { dark ->
             val colors = paletteFor(dark)
             val line = tram.lineColors()
             fun drawn(look: RouteLook) = MapLeg(tram.points, street = false, line = line, look = look).drawnColor(colors)
             assertEquals(line.background, drawn(RouteLook.RIDE))
             assertEquals(line.background, drawn(RouteLook.SCHEMATIC))
+            assertEquals(line.background, drawn(RouteLook.OFFERED))
             assertEquals(colors.ridden.toArgb(), drawn(RouteLook.RIDDEN))
             assertEquals(colors.ridden.toArgb(), drawn(RouteLook.CANCELLED))
             assertEquals(colors.text.toArgb(), drawn(RouteLook.BIKE))
             assertEquals(colors.text.toArgb(), drawn(RouteLook.CAR))
             assertNull(MapLeg(walk1.points, street = true, look = RouteLook.WALK).drawnColor(colors))
-            // The offer stands less apart from the halo than the ride itself, but still apart from it.
-            val surface = colors.surface.toArgb() and 0xFFFFFF
-            val offer = drawn(RouteLook.OFFERED)!! and 0xFFFFFF
-            assertTrue("dark=$dark", contrast(offer, surface) < contrast(line.background, surface))
-            assertTrue("dark=$dark", contrast(offer, surface) > 1.2)
+        }
+    }
+
+    @Test fun `an offered ride is dashed and stands 3 to 1 against the light and the dark map`() {
+        // Twice as long as the line is wide, the gaps one and a half: MapLibre counts a dash array in line widths.
+        assertEquals(listOf(2f, 1.5f), OFFER_DASH.toList())
+        // The offered rides of the test trips: tram 9 and RE 5, each in its vehicle type's colour; the map's ground by day and night.
+        val offers = listOf(tram, rail)
+        listOf(false, true).forEach { dark ->
+            val ground = paletteFor(dark).ground.toArgb() and 0xFFFFFF
+            offers.forEach { ride ->
+                val drawn = MapLeg(ride.points, street = false, line = ride.lineColors(), look = RouteLook.OFFERED)
+                    .drawnColor(paletteFor(dark))!! and 0xFFFFFF
+                assertTrue("${ride.mode} dark=$dark", contrast(drawn, ground) >= 3.0)
+            }
         }
     }
 }

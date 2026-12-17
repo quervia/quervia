@@ -22,17 +22,17 @@ internal data class StopLabel(
 }
 
 /**
- * Which stop names the map keeps first where room is short: the stop acted at next, where an offered ride is boarded, the
- * destination, the transfers, then the stops a ride only passes.
+ * Which stop names the map keeps first where room is short: the stop acted at next, in a vehicle where the next ride is boarded
+ * after it, where an offered ride is boarded, the destination, the transfers, then the stops a ride only passes.
  */
-internal enum class NameRank { NEXT, OFFER, DESTINATION, TRANSFER, PASSED }
+internal enum class NameRank { NEXT, BOARD_NEXT, OFFER, DESTINATION, TRANSFER, PASSED }
 
 /**
  * The names of the stops the trip boards and leaves at, and while riding of the stops on the ride still ahead of the vehicle.
  * The stop the rider acts at next stands out: the stop to board at on the way there, the stop to get off at in the vehicle, with
  * "Aussteigen" below it. What lies behind the rider has no name: neither the stops of the stages over, nor where the ride the
- * rider is on was boarded. Each carries its [NameRank]; the boarding stop of the first ride a
- * [replacement] offers ranks right after the next one.
+ * rider is on was boarded. Each carries its [NameRank]: in a vehicle the stop where the next ride is boarded, and the boarding
+ * stop of the first ride a [replacement] offers, rank right after the next one.
  */
 internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, replacement: Replacement?): List<StopLabel> {
     val labels = mutableListOf<StopLabel>()
@@ -41,7 +41,9 @@ internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, repl
     val riding = ride?.leg
     val current = stage?.let(::legOf) ?: -1
     val offered = replacement?.let { r -> legs.indexOfFirst { r.offers(it) && it.points.size >= 2 } }?.takeIf { it >= 0 }
-    val last = legs.indexOfLast { !it.onStreet && it.points.size >= 2 }
+    val last = legs.indexOfLast { it.drawnRide }
+    // In a vehicle: the ride boarded after getting off.
+    val boardAfter = riding?.let { rideAfter(it, gone) }
     legs.forEachIndexed { i, leg ->
         if (leg.onStreet || leg.points.size < 2 || i < current) return@forEachIndexed
         leg.from?.takeIf { i != riding }?.let { from ->
@@ -50,7 +52,7 @@ internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, repl
                 from.name,
                 next = i == nextBoard,
                 platform = from.platform?.let(::platformLabel),
-                rank = ranked(i == nextBoard, if (i == offered) NameRank.OFFER else NameRank.TRANSFER)
+                rank = ranked(i == nextBoard, boardingRank(i, offered, boardAfter))
             )
         }
         if (ride != null && i == riding) labels += ride.stopsAhead()
@@ -68,9 +70,20 @@ internal fun TransitConnection.stopLabels(stage: TransitStage?, gone: Int?, repl
     return labels.groupBy { it.at to it.text }.values.map { same -> same.minBy { it.rank } }
 }
 
+/** The first ride after leg [i], where it still runs and is not [gone]. */
+private fun TransitConnection.rideAfter(i: Int, gone: Int?) =
+    (i + 1 until legs.size).firstOrNull { legs[it].drawnRide }?.takeIf { (gone == null || it < gone) && !legs[it].cancelled }
+
 /** The names of the stops the ride passes still ahead of the vehicle. */
 private fun TransitStage.Ride.stopsAhead() =
     ride.stops.drop(nextStop.coerceAtLeast(0)).mapNotNull { stop -> stop.name?.let { StopLabel(stop.point, it, rank = NameRank.PASSED) } }
+
+/** The rank of the name where ride [i] is boarded, other than the next: the [offered] ride's, the one boarded [after] getting off. */
+private fun boardingRank(i: Int, offered: Int?, after: Int?) = when (i) {
+    offered -> NameRank.OFFER
+    after -> NameRank.BOARD_NEXT
+    else -> NameRank.TRANSFER
+}
 
 /** The rank of a stop's name: first where it is acted at [next], else [otherwise]. */
 private fun ranked(next: Boolean, otherwise: NameRank) = if (next) NameRank.NEXT else otherwise

@@ -56,6 +56,22 @@ class PillPlaceTest {
         assertEquals(LineState.CANCELLED, shown.state)
     }
 
+    @Test fun atAForkTwoPillsKeepTheirDistanceAndTheCancelledOneMovesOnAlongItsOwnTrack() {
+        // An offered ride and a cancelled one leave the same stop; the offer turns north after 60 px, the cancelled runs on east.
+        val cancelledLeg = track(6.000, 6.300)
+        val offeredLeg = track(6.000, 6.060) + MapPoint(50.3, 6.060)
+        val size = { _: RoutePill -> Size(40f, 24f) }
+        val offered = RoutePill("9", line, LineState.OFFERED, offeredLeg.first(), nearBoarding = true, leg = offeredLeg)
+        val cancelled = RoutePill("18", line, LineState.CANCELLED, cancelledLeg[1], leg = cancelledLeg)
+        val room = PillRoom(24f, 16f, size = size, keepOff = KeepOff(pillsApart = 24f))
+        val shown = pillsOnScreen(listOf(cancelled, offered), listOf(ride(offeredLeg, RouteLook.OFFERED)), ::screen, room)
+        assertEquals(listOf("18", "9"), shown.map { it.label })
+        val (struck, offer) = shown.map { room.box(it, screen(it.at)) }
+        assertTrue("${struck.distanceTo(offer)} px apart", struck.distanceTo(offer) >= 24f)
+        // The offered ride's track runs through neither box but its own.
+        offeredLeg.map(::screen).zipWithNext(::Segment).forEach { assertTrue(!it.crosses(struck)) }
+    }
+
     @Test fun aPillKeepsItsRoomFromAWalksDots() {
         // The ride runs east; a walk comes down from the north and meets it at its middle, where the pill would stand.
         val leg = track(6.000, 6.200)

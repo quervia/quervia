@@ -23,6 +23,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import de.quervia.app.about.AboutScreen
+import de.quervia.app.map.LocalMapStates
+import de.quervia.app.map.RouteMapState
 import de.quervia.app.place.DestinationPlaceLine
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceSheet
@@ -55,8 +57,14 @@ internal fun PlannerScreen(
             model.chooseTime(kind, local).also { if (it == null) timeDialog = false }
         }
     }
-    // Hoisted, so a rotation between the layouts keeps where each was scrolled to.
-    val scrolls = PlannerScrolls(list = rememberScrollState(), trip = rememberScrollState(), panel = rememberScrollState())
+    // Hoisted, so a rotation between the layouts keeps where each was scrolled to, the map camera and whether "Hinweise" is open.
+    val scrolls = PlannerScrolls(
+        list = rememberScrollState(),
+        trip = rememberScrollState(),
+        panel = rememberScrollState(),
+        notesOpen = rememberSaveable(state.idle) { mutableStateOf(false) }
+    )
+    val mapState = rememberSaveable(saver = RouteMapState.saver) { RouteMapState() }
     val frame = remember { MapFrame() }
     val planner = Planner(
         state,
@@ -90,7 +98,9 @@ internal fun PlannerScreen(
             .focusGroup()
     ) {
         // From 600 dp on, the column stands beside the map, which keeps the full height.
-        if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
+        CompositionLocalProvider(LocalMapStates provides mapOf("planner" to mapState)) {
+            if (wideWindow()) WidePlanner(planner, style, frame) else UprightPlanner(planner, style, frame)
+        }
     }
     if (state.aboutOpen) AboutScreen(state.dataStatus, close = model::closeAbout)
 }
@@ -103,8 +113,8 @@ internal class PlannerExits(
     val settings: () -> Unit
 )
 
-/** How far the list, the chosen trip and the route's panel are scrolled; kept above both layouts. */
-internal class PlannerScrolls(val list: ScrollState, val trip: ScrollState, val panel: ScrollState)
+/** How far the list, the chosen trip and the route's panel are scrolled, and whether the route notes are open; kept above both layouts. */
+internal class PlannerScrolls(val list: ScrollState, val trip: ScrollState, val panel: ScrollState, val notesOpen: MutableState<Boolean>)
 
 /**
  * What the parts of the planning screen share: the state they lay out, the model they act on, and the focus they let go of.

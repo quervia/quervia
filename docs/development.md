@@ -6,8 +6,8 @@ Native Android app for self-hosted maps and routes. It started from a V1 specifi
 
 ## Requirements
 
-- JDK 17, Android SDK 36 / Build Tools 35, Android device or emulator from API 26.
-- Gradle 8.14.8 via the committed wrapper with distribution checksum; AGP 8.13.2, Kotlin/Compose compiler 2.2.10, Compose BOM 2026.06.01 and MapLibre Native 13.8.0 pinned. Newer Compose and Lifecycle versions need AGP 9.1 and compileSdk 37.
+- JDK 17, Android SDK 37.1 / Build Tools 36, Android device or emulator from API 26.
+- Gradle 9.9.4 via the committed wrapper with distribution checksum; AGP 9.5.3 (built-in Kotlin 2.2.10), Compose compiler 2.2.10, Compose BOM 2026.12.00, Lifecycle 2.11.1 and MapLibre Native 13.8.0 pinned.
 - Python 3.11+ for data preparation and backend tests. Docker Compose; for regional data preparation up to 8 GiB container RAM plus VM/system reserve. No hosted server required.
 - Android Studio can open the project directly. Configure the SDK via ANDROID_HOME or the uncommitted local.properties.
 

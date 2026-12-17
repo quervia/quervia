@@ -31,10 +31,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.map.LocalMapObstacles
 import de.quervia.app.map.LocalMapReady
+import de.quervia.app.map.LocalMapStates
 import de.quervia.app.map.LocalShownNames
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.NeedleInCorner
 import de.quervia.app.map.RouteMap
+import de.quervia.app.map.RouteMapState
 import de.quervia.app.map.ShownNames
 import de.quervia.app.map.mapObstacle
 import de.quervia.app.notificationsAllowed
@@ -88,6 +90,7 @@ internal fun NavigationScreen(
     val now = navigation.transit?.at ?: clock().toInstant()
     val guide = guidanceView(navigation, muted, notificationsOff, now)
     val layout = rememberSaveable(saver = GuidanceLayout.saver) { GuidanceLayout() }
+    val mapState = rememberSaveable(saver = RouteMapState.saver) { RouteMapState() }
     BackHandler(enabled = layout.timelineOpen) { layout.timelineOpen = false }
     LaunchedEffect(layout.noPosition) {
         if (layout.noPosition == 0) return@LaunchedEffect
@@ -99,7 +102,9 @@ internal fun NavigationScreen(
     val guidance =
         GuidanceScreen(navigation, guide, now, wide, layout, GuidanceActions(stop, replan, adopt, dismissReplan, searchAgain, session))
     StatusBarSymbols(guide.head, wide)
-    if (wide) WideGuidance(guidance, state, style) else UprightGuidance(guidance, state, style)
+    CompositionLocalProvider(LocalMapStates provides mapOf("navigation" to mapState)) {
+        if (wide) WideGuidance(guidance, state, style) else UprightGuidance(guidance, state, style)
+    }
 }
 
 /** What the guidance's controls do. */

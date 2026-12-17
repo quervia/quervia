@@ -43,8 +43,11 @@ internal sealed interface GuidanceTop {
     /** At the destination of a street route; [turn] the step shown last, mostly the arrival's. */
     data class Arrived(val destination: String?, val turn: Turn) : GuidanceTop
 
-    /** The next manoeuvre of a street route, or of the walk to a stop: [distance] large, [instruction] below. */
-    data class Step(val distance: String, val turn: Turn, val instruction: String) : GuidanceTop
+    /**
+     * The next manoeuvre of a street route, or of the walk to a stop: [distance] large, [instruction] below and the motorway's
+     * [junction], where it has one, on a line of its own.
+     */
+    data class Step(val distance: String, val turn: Turn, val instruction: String, val junction: String? = null) : GuidanceTop
 
     /**
      * A stage of a connection: [large] what counts now, [line] below it. With a [ride] the head shows its pill, and takes its line's
@@ -75,18 +78,6 @@ internal sealed interface GuidanceTop {
 
 /** The symbol before a stage without a vehicle: on foot, by bicycle, or arrived. */
 internal enum class StageSymbol { WALK, BICYCLE, ARRIVE }
-
-/** A manoeuvre after the next one: [instruction] is the destination's name for the arrival. */
-internal data class ThenStep(val turn: Turn, val instruction: String, val afterMeters: Double) {
-    val after get() = "in ${distanceLabel(afterMeters)}"
-
-    /** "halb rechts auf Heumarkt" after "Dann ↗ in 560 m"; the arrival "am Ziel: ‹Ort›". */
-    val text get() = if (turn == Turn.ARRIVE) {
-        listOfNotNull("am Ziel", instruction.ifEmpty { null }).joinToString(": ")
-    } else {
-        instruction.replaceFirstChar { it.lowercase() }
-    }
-}
 
 internal sealed interface GuidanceMessage {
     /** A replacement or another connection found, to take with "nehmen" or choose among "Andere". */
@@ -153,9 +144,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     val offered = (message as? GuidanceMessage.Offer)?.let { offeredArrival(navigation) }
     return GuidanceView(
         head = top(navigation, at),
-        then = progress?.takeIf { transit == null && !it.arrived }?.upcoming?.map { (step, after) ->
-            ThenStep(step.turn, if (step.turn == Turn.ARRIVE) navigation.destination.orEmpty() else step.instruction(), after)
-        }.orEmpty(),
+        then = progress?.takeIf { transit == null && !it.arrived }?.let { thenSteps(it.upcoming, navigation.destination) }.orEmpty(),
         message = message,
         warnings = warnings(navigation, muted),
         notificationsOff = notificationsOff && !arrived,
@@ -191,7 +180,7 @@ private fun stageTop(navigation: Navigation, at: Instant): GuidanceTop.Stage? {
 private fun streetTop(progress: NavigationProgress?, destination: String?): GuidanceTop = when {
     progress == null -> GuidanceTop.Waiting
     progress.arrived -> GuidanceTop.Arrived(destination, progress.next.turn)
-    else -> GuidanceTop.Step(distanceLabel(progress.metersToNext), progress.next.turn, progress.next.instruction())
+    else -> progress.next.let { GuidanceTop.Step(distanceLabel(progress.metersToNext), it.turn, it.instruction(), it.shownJunction()) }
 }
 
 /**
@@ -234,7 +223,7 @@ private fun notification(navigation: Navigation, at: Instant): Pair<String, Stri
     if (progress.arrived) return "Ziel erreicht" to (navigation.destination ?: "Navigation beendet")
     val arrival = arrival(navigation, at)!!
     val to = navigation.destination?.let { " bis $it" }.orEmpty()
-    return "${distanceLabel(progress.metersToNext)} · ${progress.next.instruction()}" to
+    return "${distanceLabel(progress.metersToNext)} · ${progress.next.withJunction()}" to
         String.format(
             Locale.GERMANY,
             "Ankunft ca. %02d:%02d · %s%s",

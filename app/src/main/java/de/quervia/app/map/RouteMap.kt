@@ -163,6 +163,7 @@ internal fun RouteMap(
         }
     }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val carBand = remember { CarBand() }
     // The planning shows the map as a strip above the connections or over the full height; a new size frames again.
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
     // Where the first view left the camera, or where it opened; anything else that moves it ends the first view.
@@ -337,6 +338,7 @@ internal fun RouteMap(
                     loaded.cameraPosition = CameraPosition.Builder()
                         .target(LatLng(camera[0], camera[1])).zoom(camera[2]).tilt(camera[3]).bearing(camera[4]).build()
                     startCamera = loaded.cameraPosition
+                    loaded.addOnCameraMoveListener { readyStyle?.let { carBand.widen(it, loaded) } }
                     loaded.addOnCameraIdleListener {
                         readyStyle?.let {
                             fitLabels(it, loaded)
@@ -556,7 +558,10 @@ internal fun RouteMap(
             // While a route is followed the map is quiet: place symbols only once zoomed far in, as in the car; stops stay.
             if (latestState.navigation != null) PLACE_SYMBOL_LAYERS.forEach { style.getLayer(it)?.minZoom = QUIET_PLACE_ZOOM }
             if (fixedView != null) PLACE_NAME_LAYERS.forEach { style.getLayer(it)?.setProperties(visibility(Property.NONE)) }
-            updateMap(style, latestState, latestState.mapRoute, colors)
+            val shown = latestState.mapRoute
+            updateMap(style, latestState, shown, colors)
+            carBand.follow(shown)
+            map?.let { carBand.widen(style, it) }
             capsules[0] = null
             stopsAtZoom(style, map, colors)
             routeNames.reset()
@@ -748,6 +753,8 @@ internal fun RouteMap(
     LaunchedEffect(readyStyle, state.start, state.destination, route, navigating) {
         val style = readyStyle ?: return@LaunchedEffect
         updateMap(style, state, route, colors)
+        carBand.follow(route)
+        map?.let { carBand.widen(style, it) }
         capsules[0] = null
         stopsAtZoom(style, map, colors)
         routeNames.reset()

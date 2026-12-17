@@ -218,10 +218,14 @@ class AnnouncerTest {
         )
     }
 
-    @Test fun signsAreShownWithUpToThreeDestinationsAndExitsByName() {
-        assertEquals("Rechts halten auf die A 3 Richtung Köln, Frankfurt am Main, Siegburg – Kreuz Bonn/Siegburg", keepRight.instruction())
+    @Test fun signsAreShownWithTheirFirstDestinationAndExitsByNameOnALineOfTheirOwn() {
+        // Shown: the first place only, the junction apart; spoken, two places and the junction.
+        assertEquals("Rechts halten auf die A 3 Richtung Köln", keepRight.instruction())
+        assertEquals("Kreuz Bonn/Siegburg", keepRight.junctionLabel())
+        assertEquals("Rechts halten auf die A 3 Richtung Köln – Kreuz Bonn/Siegburg", keepRight.withJunction())
         val ramp = RouteStep(Turn.KEEP_RIGHT, null, fork, 0.0, towards = "Wörnitz; Weltringen", junction = "Wörnitz")
-        assertEquals("Rechts halten Richtung Wörnitz, Weltringen – Ausfahrt Wörnitz", ramp.instruction())
+        assertEquals("Rechts halten Richtung Wörnitz", ramp.instruction())
+        assertEquals("Ausfahrt Wörnitz", ramp.junctionLabel())
         assertEquals("links halten Richtung Wörnitz und Weltringen, Ausfahrt Wörnitz", spoken(ramp.copy(turn = Turn.KEEP_LEFT)))
         assertEquals("Links halten", RouteStep(Turn.KEEP_LEFT, null, fork, 0.0).instruction())
         // A named street wins over the road number; without either the step says only where to turn.

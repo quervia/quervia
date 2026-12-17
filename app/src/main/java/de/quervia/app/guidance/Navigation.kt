@@ -84,20 +84,14 @@ private fun RouteStep.wayName(): String? = when (way) {
     Way.SERVICE, Way.ROAD, null -> null
 }
 
-/** Signs list destinations separated by commas or semicolons; a few are enough to recognise the sign. */
-internal fun RouteStep.destinations(limit: Int): List<String> =
-    towards?.split(',', ';')?.map { it.trim() }?.filter { it.isNotEmpty() }?.distinct()?.take(limit).orEmpty()
-
-/** Motorway interchanges are named as such ("Kreuz Köln-Ost"), every other junction is an exit. */
-internal fun RouteStep.junctionLabel(): String? = junction?.let {
-    if (it.startsWith("Kreuz") || it.startsWith("Dreieck") || it.startsWith("Autobahn")) it else "Ausfahrt $it"
-}
-
+/**
+ * What to do, in one short line: the manoeuvre, where it leads and at a fork of the signs only their first place ("Links halten auf
+ * die A 4 Richtung Olpe"). The junction stands on a line of its own ([junctionLabel]); further places only the voice says.
+ */
 internal fun RouteStep.instruction(): String {
     if (turn == Turn.KEEP_LEFT || turn == Turn.KEEP_RIGHT) {
         val side = if (turn == Turn.KEEP_LEFT) "Links halten" else "Rechts halten"
-        val towards = destinations(limit = 3).takeIf { it.isNotEmpty() }?.let { " Richtung ${it.joinToString(", ")}" }.orEmpty()
-        return side + onto() + towards + junctionLabel()?.let { " – $it" }.orEmpty()
+        return side + onto() + firstPlace()?.let { " Richtung $it" }.orEmpty()
     }
     val on = onto()
     return when (turn) {

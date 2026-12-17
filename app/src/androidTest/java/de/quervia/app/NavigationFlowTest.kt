@@ -1304,7 +1304,11 @@ private fun ComposeTestRule.assertMotorwayLines() {
     }
     val then = onAllNodesWithTag("thenText", useUnmergedTree = true)[0]
     then.assertIsDisplayed().assertTextEquals("rechts halten auf die B 55 Richtung Bergisch Gladbach")
-    assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
+    // Like the head, the row wraps further at larger text: two lines at the normal size, whole at every size.
+    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale <= 1f) {
+        assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
+    }
+    assertWholeText("thenText")
 }
 
 /**
@@ -1388,7 +1392,7 @@ private fun inkAcross(shot: android.graphics.Bitmap, at: Offset, density: Float,
 
 /** The text tagged [tag] is drawn whole: laid out without cut-off lines and not clipped by a parent. */
 private fun ComposeTestRule.assertWholeText(tag: String) {
-    val node = onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+    val node = onAllNodesWithTag(tag, useUnmergedTree = true)[0].assertIsDisplayed().fetchSemanticsNode()
     val results = mutableListOf<TextLayoutResult>()
     node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
     assertNull(tag, cutShort(results.single()))

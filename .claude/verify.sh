@@ -514,6 +514,7 @@ device_run() {
   local log="$OUT/$1.log" hung="$OUT/$1.hung" start end rc again
   local cmd=("$ROOT/.claude/emulator-lock.sh")
   [ -n "$variant" ] && cmd+=("$ROOT/.claude/device-variant.sh" "$variant")
+  cmd+=("$ROOT/.claude/clean-install.sh" "$ADB")
   cmd+=("$ROOT/.claude/hang-guard.sh" ./gradlew --console=plain connectedDebugAndroidTest "${GRADLE_ARGS[@]}")
   rm -f "$hung"
   rm -rf app/build/outputs/androidTest-results/connected

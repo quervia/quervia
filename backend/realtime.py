@@ -352,7 +352,17 @@ def encode(value):
 
 
 def decode(data):
-    value = json.loads(data)
+    # A Germany-wide snapshot repeats the same arrival/departure pairs at hundreds of thousands of stops.
+    # Share them as each station map is parsed, before the next one is allocated. The server only reads them.
+    pairs = {}
+
+    def share_platforms(mapping):
+        for key, value in mapping.items():
+            if isinstance(value, list) and len(value) == 2:
+                mapping[key] = pairs.setdefault(tuple(value), value)
+        return mapping
+
+    value = json.loads(data, object_hook=share_platforms)
     if type(value["timestamp"]) is not int:
         raise ValueError("no timestamp")
     return {**value, "messages": {feed: base64.b64decode(message, validate=True) for feed, message in value["messages"].items()}}
@@ -381,16 +391,21 @@ class Snapshot:
         version = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
         with self.lock:
             if self.loaded[0] != version:
-                try:
-                    with open(self.path, "rb") as file:
-                        self.loaded = (version, decode(file.read()))
-                except (OSError, ValueError, KeyError, TypeError, AttributeError):
-                    self.loaded = (version, None)
+                # The old snapshot cannot be served on failure. Drop it before allocating the replacement.
+                self.loaded = (version, None)
+                with (
+                    contextlib.suppress(OSError, ValueError, KeyError, TypeError, AttributeError),
+                    open(self.path, encoding="utf-8") as file,
+                ):
+                    self.loaded = (version, decode(file.read()))
             return self.loaded[1]
+
+    def is_fresh(self, value):
+        return value is not None and self.clock() - value["timestamp"] <= STALE_AFTER
 
     def fresh(self):
         value = self.last()
-        return value if value and self.clock() - value["timestamp"] <= STALE_AFTER else None
+        return value if self.is_fresh(value) else None
 
     def message(self, feed):
         value = self.fresh()
@@ -404,7 +419,7 @@ class Snapshot:
         except OSError:
             error = None
         return {
-            "fresh": self.fresh() is not None,
+            "fresh": self.is_fresh(last),
             "feedTimestamp": last and last["timestamp"],
             "tripUpdates": last and last["tripUpdates"],
             "unmatchedTripUpdates": last and last["unmatchedTripUpdates"],

@@ -11,14 +11,18 @@ import androidx.compose.ui.graphics.toArgb
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.MapPoint
 import de.quervia.app.guidance.Navigation
+import de.quervia.app.map.DOT_ROOM
+import de.quervia.app.map.ENDPOINTS_ROOM
 import de.quervia.app.map.HEADING
 import de.quervia.app.map.PLACE_SYMBOL_LAYERS
 import de.quervia.app.map.PoiKind
 import de.quervia.app.map.QUIET_PLACE_ZOOM
 import de.quervia.app.map.RIDER_ARROW
 import de.quervia.app.map.RIDER_ARROW_DP
+import de.quervia.app.map.RIDER_ROOM
 import de.quervia.app.map.STOP_LAYERS
 import de.quervia.app.map.darkMapStyle
+import de.quervia.app.map.dotRoom
 import de.quervia.app.map.poiSymbol
 import de.quervia.app.map.riderArrow
 import de.quervia.app.transit.cssHex
@@ -219,6 +223,7 @@ internal class CarMap(
         val builder = Style.Builder().fromJson(json)
         val dpi = view?.resources?.displayMetrics?.densityDpi ?: carContext.resources.displayMetrics.densityDpi
         PoiKind.entries.forEach { builder.withImage(it.image, poiSymbol(it, dpi, dark = dark)) }
+        builder.withImage(DOT_ROOM, dotRoom(dpi))
         // The phone's arrow, larger to be read at arm's length.
         builder.withImage(RIDER_ARROW, riderArrow(dpi, palette.accent.toArgb(), palette.surface.toArgb(), RIDER_ARROW_DP * CAR_ARROW_SCALE))
         loaded.setStyle(builder) { ready ->
@@ -234,14 +239,15 @@ internal class CarMap(
         }
     }
 
-    /** The route, the destination and the car on top of the map. */
     @Suppress("MagicNumber") // Widths and sizes of the layers are design values, as in Compose layout code.
     private fun Style.addCarLayers(accent: String, casing: String) {
+        val names = carRouteAnchor(layers.asSequence().filterIsInstance<SymbolLayer>().map { it.id })
+        fun underNames(layer: LineLayer) = if (names != null) addLayerBelow(layer, names) else addLayer(layer)
         addSource(GeoJsonSource("route", FeatureCollection.fromFeatures(emptyArray<Feature>())))
-        addLayer(
+        underNames(
             LineLayer("route-casing", "route").withProperties(lineColor(casing), lineWidth(12f), lineCap("round"), lineJoin("round"))
         )
-        addLayer(
+        underNames(
             LineLayer("car-route", "route").withProperties(lineColor(accent), lineWidth(8f), lineCap("round"), lineJoin("round"))
         )
         addSource(GeoJsonSource("destination", FeatureCollection.fromFeatures(emptyArray<Feature>())))
@@ -252,6 +258,9 @@ internal class CarMap(
             ).withProperties(circleRadius(8f), circleColor(accent), circleStrokeColor(casing), circleStrokeWidth(3f))
         )
         addSource(GeoJsonSource("car", FeatureCollection.fromFeatures(emptyArray<Feature>())))
+        // Circles do not participate in symbol placement. Reserve space so names can move aside.
+        addLayer(SymbolLayer(ENDPOINTS_ROOM, "destination").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
+        addLayer(SymbolLayer(RIDER_ROOM, "car").withProperties(iconImage(DOT_ROOM), iconAllowOverlap(true)))
         // As on the phone: an arrow flat on the map in the direction of travel while on the route, else a dot.
         addLayer(
             CircleLayer("car-halo", "car").withProperties(
@@ -364,3 +373,5 @@ internal fun carMark(navigation: Navigation?): FeatureCollection = FeatureCollec
         Feature.fromGeometry(point(rider)).apply { navigation?.heading?.let { addNumberProperty(HEADING, it) } }
     }.toTypedArray()
 )
+
+internal fun carRouteAnchor(symbolIds: Sequence<String>): String? = symbolIds.firstOrNull { it != "stops-dot" }

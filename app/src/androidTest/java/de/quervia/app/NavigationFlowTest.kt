@@ -30,6 +30,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -1290,7 +1291,15 @@ private fun ComposeTestRule.assertMotorwayLines() {
     }
     onNodeWithTag("maneuverText").assertTextEquals("Rechts halten auf die A 3 Richtung Köln")
     onNodeWithTag("maneuverJunction", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("Kreuz Bonn/Siegburg")
-    assertEquals("Kopfzeilen", 2, linesOf("maneuverText") + linesOf("maneuverJunction"))
+    // The junction is a row of its own at every size; only at the normal size must the manoeuvre fit one line, larger text wraps it.
+    val manoeuvre = onNodeWithTag("maneuverText").getUnclippedBoundsInRoot()
+    val junction = onNodeWithTag("maneuverJunction", useUnmergedTree = true).getUnclippedBoundsInRoot()
+    assertTrue("Knoten unter der Anweisung", junction.top >= manoeuvre.bottom - 1.dp)
+    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale <= 1f) {
+        assertEquals("Kopfzeilen", 2, linesOf("maneuverText") + linesOf("maneuverJunction"))
+    } else {
+        assertTrue("Anweisung höchstens zwei Zeilen", linesOf("maneuverText") <= 2)
+    }
     val then = onAllNodesWithTag("thenText", useUnmergedTree = true)[0]
     then.assertIsDisplayed().assertTextEquals("rechts halten auf die B 55 Richtung Bergisch Gladbach")
     assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)

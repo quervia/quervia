@@ -30,6 +30,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
@@ -1282,8 +1283,9 @@ private const val JETZT_A3_DANN_B55 = "Jetzt rechts halten auf die A 3 Richtung 
     "dann rechts halten auf die B 55 Richtung Bergisch Gladbach - Refrath, Ausfahrt Bergisch Gladbach-Refrath."
 
 /**
- * On the A 3 before [b55Exit]: two short lines, the manoeuvre with the first place and the junction whole below; the row after
- * it at most two lines, without the junction.
+ * On the A 3 before [b55Exit]: the manoeuvre with the first place and the junction whole on a row below; the row after it
+ * without the junction. At the normal text size the head is two lines and the row after it at most two; larger text wraps them
+ * further, so there they only have to be drawn whole.
  */
 private fun ComposeTestRule.assertMotorwayLines() {
     waitUntil(5_000) {
@@ -1291,10 +1293,24 @@ private fun ComposeTestRule.assertMotorwayLines() {
     }
     onNodeWithTag("maneuverText").assertTextEquals("Rechts halten auf die A 3 Richtung Köln")
     onNodeWithTag("maneuverJunction", useUnmergedTree = true).assertIsDisplayed().assertTextEquals("Kreuz Bonn/Siegburg")
-    assertEquals("Kopfzeilen", 2, linesOf("maneuverText") + linesOf("maneuverJunction"))
+    // The junction is a row of its own at every size; only at the normal size must the manoeuvre fit one line, larger text wraps it.
+    val manoeuvre = onNodeWithTag("maneuverText").getUnclippedBoundsInRoot()
+    val junction = onNodeWithTag("maneuverJunction", useUnmergedTree = true).getUnclippedBoundsInRoot()
+    assertTrue("Knoten unter der Anweisung", junction.top >= manoeuvre.bottom - 1.dp)
+    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale <= 1f) {
+        assertEquals("Kopfzeilen", 2, linesOf("maneuverText") + linesOf("maneuverJunction"))
+    } else {
+        assertTrue("Anweisung höchstens zwei Zeilen", linesOf("maneuverText") <= 2)
+        assertWholeText("maneuverText")
+        assertWholeText("maneuverJunction")
+    }
     val then = onAllNodesWithTag("thenText", useUnmergedTree = true)[0]
     then.assertIsDisplayed().assertTextEquals("rechts halten auf die B 55 Richtung Bergisch Gladbach")
-    assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
+    // Like the head, the row wraps further at larger text: two lines at the normal size, whole at every size.
+    if (onRoot().fetchSemanticsNode().layoutInfo.density.fontScale <= 1f) {
+        assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
+    }
+    assertWholeText("thenText")
 }
 
 /** Waits until the camera has stood still for a while, so what is projected onto the screen is where it is drawn. */
@@ -1373,6 +1389,16 @@ private fun inkAcross(shot: android.graphics.Bitmap, at: Offset, density: Float,
         val inks = (x - reach..x + reach).filter { it in 0 until shot.width && y in 0 until shot.height && inked(shot.getPixel(it, y)) }
         if (inks.isEmpty()) 0f else (inks.last() - inks.first() + 1).toFloat()
     }
+}
+
+/** The text tagged [tag] is drawn whole: laid out without cut-off lines and not clipped by a parent. */
+private fun ComposeTestRule.assertWholeText(tag: String) {
+    val node = onAllNodesWithTag(tag, useUnmergedTree = true)[0].assertIsDisplayed().fetchSemanticsNode()
+    val results = mutableListOf<TextLayoutResult>()
+    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+    assertNull(tag, cutShort(results.single()))
+    assertEquals("$tag Breite", node.size.width.toFloat(), node.boundsInWindow.width, 0.5f)
+    assertEquals("$tag Höhe", node.size.height.toFloat(), node.boundsInWindow.height, 0.5f)
 }
 
 /** How many lines the first text tagged [tag] is laid out in. */

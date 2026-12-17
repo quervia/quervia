@@ -1282,8 +1282,9 @@ private const val JETZT_A3_DANN_B55 = "Jetzt rechts halten auf die A 3 Richtung 
     "dann rechts halten auf die B 55 Richtung Bergisch Gladbach - Refrath, Ausfahrt Bergisch Gladbach-Refrath."
 
 /**
- * On the A 3 before [b55Exit]: two short lines, the manoeuvre with the first place and the junction whole below; the row after
- * it at most two lines, without the junction.
+ * On the A 3 before [b55Exit]: the manoeuvre with the first place and the junction whole on a row below; the row after it
+ * without the junction. At the normal text size the head is two lines and the row after it at most two; larger text wraps them
+ * further, so there they only have to be drawn whole.
  */
 private fun ComposeTestRule.assertMotorwayLines() {
     waitUntil(5_000) {

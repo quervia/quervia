@@ -57,6 +57,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class CarNavigationTest {
+    @Test fun theRouteCoversStopDotsButLeavesTheFirstNameAndAllLaterSymbolsAboveIt() {
+        assertEquals("street", carRouteAnchor(sequenceOf("stops-dot", "street", "town")))
+        assertEquals("town", carRouteAnchor(sequenceOf("town", "street")))
+        assertNull(carRouteAnchor(sequenceOf("stops-dot")))
+        assertNull(carRouteAnchor(emptySequence()))
+    }
+
     private val start = MapPoint(50.9300, 6.9300)
     private val corner = MapPoint(50.9345, 6.9300)
     private val end = MapPoint(50.9345, 6.9400)

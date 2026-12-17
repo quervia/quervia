@@ -7,6 +7,7 @@ import ssl
 import subprocess
 import sys
 import threading
+import tracemalloc
 import unittest
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -369,6 +370,35 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(1, len(entities(self.snapshot.message("nv"))))
         self.store("bus-7", "bus-8")
         self.assertEqual(2, len(entities(self.snapshot.message("nv"))))
+
+    def test_platform_snapshot_replacement_fits_the_server_budget(self):
+        server = realtime.Snapshots(str(self.path.parent), clock=lambda: self.now[0])
+        path = self.path.with_name("delfi.json")
+        stations = {f"de:08111:{index:06}": ["12", "13"] for index in range(10)}
+        stations["terminus"] = ["12", None]
+        days = {"20261205": stations}
+        value = realtime.split(feed(self.now[0]), {"delfi": {}})
+        value["platforms"] = {str(trip): days for trip in range(3000)}
+        realtime.write_snapshot(path, value)
+        replacement = path.with_suffix(".next")
+        value["platforms"]["new"] = days
+        realtime.write_snapshot(replacement, value)
+
+        already_tracing = tracemalloc.is_tracing()
+        if not already_tracing:
+            tracemalloc.start()
+        try:
+            tracemalloc.reset_peak()
+            baseline = tracemalloc.get_traced_memory()[0]
+            self.assertEqual({"1": days}, server.platforms(["1", "new"]))
+            replacement.replace(path)
+            self.assertEqual({"new": days}, server.platforms(["new"]))
+            peak = tracemalloc.get_traced_memory()[1] - baseline
+        finally:
+            if not already_tracing:
+                tracemalloc.stop()
+        # At 49 MB, leave half the 512 MiB limit for the other source, interpreter and allocator overhead.
+        self.assertLess(peak, 5 * path.stat().st_size)
 
     def test_an_unreadable_snapshot_counts_as_none(self):
         self.path.write_bytes(b'{"timestamp": 1795200000, "messages": {"nv": "kein base64!"}}')

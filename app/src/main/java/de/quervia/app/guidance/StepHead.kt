@@ -182,13 +182,17 @@ private fun HeadLine(head: GuidanceTop, short: Boolean, firstLine: (Float) -> Un
         is GuidanceTop.Arrived -> head.destination?.let {
             JoinedText(it, style = Quervia.type.time, fontWeight = FontWeight.Medium, onTextLayout = measured)
         }
-        is GuidanceTop.Step -> Text(
-            head.instruction,
-            style = Quervia.type.time,
-            fontWeight = FontWeight.Medium,
-            onTextLayout = measured,
-            modifier = Modifier.testTag("maneuverText")
-        )
+        // The junction on a line of its own, whole, so the manoeuvre stays short: "Links halten auf die A 4 Richtung Olpe".
+        is GuidanceTop.Step -> Column {
+            Text(
+                head.instruction,
+                style = Quervia.type.time,
+                fontWeight = FontWeight.Medium,
+                onTextLayout = measured,
+                modifier = Modifier.testTag("maneuverText")
+            )
+            head.junction?.let { JoinedText(it, style = Quervia.type.time, modifier = Modifier.testTag("maneuverJunction")) }
+        }
     }
 }
 
@@ -207,10 +211,12 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
         if (!navigation.arrived) TransitRows(guidance, navigation.connection, transit, room)
     } else if (then.isNotEmpty()) {
         ThenRow(then.first())
-        // Across the column has room for the way on: the following steps and the destination, as rows.
+        // Across the column has room for the way on: the following steps and the destination, as many whole rows as fit, none cut.
         if (guidance.wide && then.size > 1) {
-            GuidanceRow { Text("Weiter, ab hier", style = Quervia.type.note, color = Quervia.colors.muted) }
-            then.drop(1).forEach { ThenRow(it, lead = false) }
+            WholeRows(room - (layout.rows - layout.later), { layout.later = it }) {
+                GuidanceRow { Text("Weiter, ab hier", style = Quervia.type.note, color = Quervia.colors.muted) }
+                then.drop(1).forEach { ThenRow(it, lead = false) }
+            }
         }
     }
     if (guidance.guide.notificationsOff) {
@@ -301,7 +307,7 @@ private fun ThenRow(step: ThenStep, lead: Boolean = true) {
         if (lead) Text("Dann", style = Quervia.type.body, color = Quervia.colors.muted)
         Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(20.dp))
         Text(step.after, style = Quervia.type.body, fontWeight = FontWeight.Bold)
-        Text(step.text, style = Quervia.type.body, modifier = Modifier.weight(1f))
+        Text(step.text, style = Quervia.type.body, modifier = Modifier.weight(1f).testTag("thenText"))
     }
 }
 

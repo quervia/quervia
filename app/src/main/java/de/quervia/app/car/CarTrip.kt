@@ -20,8 +20,8 @@ import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.guidanceView
-import de.quervia.app.guidance.instruction
 import de.quervia.app.guidance.then
+import de.quervia.app.guidance.withJunction
 import java.time.ZonedDateTime
 import kotlin.math.ceil
 import kotlin.math.max
@@ -94,7 +94,7 @@ internal fun carStep(step: RouteStep, icon: (Turn) -> CarIcon?): Step {
         roundaboutExit(step)?.let { setRoundaboutExitNumber(it) }
         icon(step.turn)?.let { setIcon(it) }
     }.build()
-    return Step.Builder(step.instruction()).setManeuver(maneuver).apply { carRoad(step)?.let { setRoad(it) } }.build()
+    return Step.Builder(step.withJunction()).setManeuver(maneuver).apply { carRoad(step)?.let { setRoad(it) } }.build()
 }
 
 /** The routing card: the next manoeuvre with its distance, and the one right after it when it follows closely. */

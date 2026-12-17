@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.guidance.distanceLabel
-import de.quervia.app.guidance.instruction
+import de.quervia.app.guidance.withJunction
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 
@@ -51,7 +51,7 @@ internal fun FirstSteps(steps: List<RouteStep>, room: Int = Int.MAX_VALUE) {
                         modifier = Modifier.widthIn(min = 48.dp)
                     )
                     Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(step.instruction(), style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
+                    Text(step.withJunction(), style = Quervia.type.bodySmall, modifier = Modifier.weight(1f))
                 }
             }
         },

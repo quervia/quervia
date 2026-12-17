@@ -679,7 +679,23 @@ class TransitFlowTest {
         compose.onNodeWithTag("timeDialog").assertExists()
         compose.onNodeWithTag(kind).performScrollTo().performClick()
         day?.let { compose.onNodeWithTag(it).performScrollTo().performClick() }
+        compose.onNodeWithTag(kind).assertIsSelected()
+        day?.let { compose.onNodeWithTag(it).assertIsSelected() }
         compose.onNodeWithTag("confirmTime").performClick()
+    }
+
+    /**
+     * Waits until the time button names [description]; the same tap cleared the previous time's connections. On timeout it fails
+     * with the button's semantics, so the message shows the time it named instead.
+     */
+    private fun awaitTime(description: String) {
+        val named = hasContentDescription(description, substring = true)
+        try {
+            compose.waitUntil(5_000) { compose.onAllNodes(hasTestTag("transitTime") and named).fetchSemanticsNodes().isNotEmpty() }
+        } catch (timeout: ComposeTimeoutException) {
+            compose.onNodeWithTag("transitTime").assert(named)
+            throw timeout
+        }
     }
 
     @Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse() {
@@ -1679,6 +1695,7 @@ class TransitFlowTest {
 
             // The dialog opens on the chosen day; a planned departure today replaces the arrival choice.
             chooseTime("timeDepart", "dayToday")
+            awaitTime("Abfahrt Mi 18.11. 07:55")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 2 }
             // Today the button names only the time.
             compose.onNodeWithTag("transitTime").assert(hasContentDescription("Abfahrt Mi 18.11. 07:55", substring = true))
@@ -1689,6 +1706,7 @@ class TransitFlowTest {
 
             // Back to "Abfahrt jetzt": planned from the current time again.
             chooseTime("timeNow", null)
+            awaitTime("Abfahrt jetzt")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 2 }
             compose.onNodeWithTag(
                 "transitTime"

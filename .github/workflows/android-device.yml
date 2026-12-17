@@ -20,6 +20,7 @@ on:
       - 'gradle.properties'
       - '.claude/verify.sh'
       - '.claude/device-variant.sh'
+      - '.claude/clean-install.sh'
       - '.claude/hang-guard.sh'
       - '.claude/emulator-lock.sh'
       - '.github/workflows/android-device.yml'
@@ -80,7 +81,7 @@ jobs:
           echo "shards=$(jq -nc "[range($shards)]")" >> "$GITHUB_OUTPUT"
           if [ "$EVENT" != pull_request ]; then
             echo "variants=$ALL_VARIANTS" >> "$GITHUB_OUTPUT"
-          elif git diff --name-only "$BASE...$HEAD" | grep -Eq '^(app/|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.claude/(verify|device-variant|emulator-lock|hang-guard)\.sh$|\.github/workflows/android-device\.yml$|\.github/ci/)'; then
+          elif git diff --name-only "$BASE...$HEAD" | grep -Eq '^(app/|gradle/|[^/]*\.gradle\.kts$|gradle\.properties$|\.claude/(verify|device-variant|clean-install|emulator-lock|hang-guard)\.sh$|\.github/workflows/android-device\.yml$|\.github/ci/)'; then
             echo "variants=$PR_VARIANTS" >> "$GITHUB_OUTPUT"
           else
             echo 'variants=[]' >> "$GITHUB_OUTPUT"

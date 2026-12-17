@@ -1,7 +1,8 @@
 import type { Connection, Leg, Rental } from "./api";
 import { distanceLabel } from "./directions";
-import { el } from "./dom";
+import { el, icon } from "./dom";
 import { edged, lineColors } from "./lines";
+import { DOT, NBSP } from "./text";
 import {
   bandPieces,
   cancelled,
@@ -41,13 +42,13 @@ export function linePill(leg: Leg, dark: boolean, className = "pill"): HTMLSpanE
 function bandSummary(connection: Connection): string {
   const parts: string[] = [];
   const count = transfers(connection);
-  if (rides(connection).length > 0) parts.push(count === 1 ? "1 Umstieg" : `${count} Umstiege`);
+  if (rides(connection).length > 0) parts.push(count === 1 ? `1${NBSP}Umstieg` : `${count}${NBSP}Umstiege`);
   const bicycle = onFoot(connection, "BICYCLE");
   if (bicycle.meters > 0)
     parts.push(`${distanceLabel(bicycle.meters)} ${rented(connection) ? "Leihrad" : "Rad"} (${rideMinutes(bicycle.seconds)})`);
   const walk = onFoot(connection, "WALK");
-  if (walk.meters > 0) parts.push(`${Math.round(walk.meters)} m Fußweg (${rideMinutes(walk.seconds)})`);
-  return parts.join(" · ");
+  if (walk.meters > 0) parts.push(`${Math.round(walk.meters)}${NBSP}m Fußweg (${rideMinutes(walk.seconds)})`);
+  return parts.join(DOT);
 }
 
 /**
@@ -93,7 +94,7 @@ export interface RowOptions {
 function rowTop(connection: Connection, options: RowOptions, gone: boolean): HTMLElement {
   const times = `${clock(connection.departure, options.reference ?? undefined)} – ${clock(connection.arrival, options.reference ?? connection.departure)}`;
   const timeText = gone ? el("span", null, hidden("laut Fahrplan "), el("s", "times", times)) : el("span", "times", times);
-  const duration = [rideMinutes((connection.arrival - connection.departure) / 1000), wayNote(connection)].filter(Boolean).join(" · ");
+  const duration = [rideMinutes((connection.arrival - connection.departure) / 1000), wayNote(connection)].filter(Boolean).join(DOT);
   return el("span", "top", timeText, el("span", "duration", duration));
 }
 
@@ -204,11 +205,11 @@ function stopTime(time: number, delay: number | null, leg: Leg, day: number): HT
 
 /** How a stop is reached in live data: late, on time, without live data, or cancelled. */
 function stopState(delay: number | null, leg: Leg, connection: Connection): HTMLElement | null {
-  if (leg.cancelled) return el("strong", "late", " · fällt aus");
+  if (leg.cancelled) return el("strong", "late", `${DOT}fällt aus`);
   const late = delay !== null ? delayLabel(delay) : null;
-  if (late) return el("strong", "late", ` · ${late}`);
-  if (delay !== null) return el("span", "on-time", " · pünktlich");
-  return connection.live ? el("span", "muted", " · ohne Live-Daten") : null;
+  if (late) return el("strong", "late", `${DOT}${late}`);
+  if (delay !== null) return el("span", "on-time", `${DOT}pünktlich`);
+  return connection.live ? el("span", "muted", `${DOT}ohne Live-Daten`) : null;
 }
 
 /** A ride with a rental bicycle: where to pick it up and leave it, and the operator's own page. */
@@ -228,7 +229,7 @@ function rentalText(leg: Leg, rental: Rental, duration: string): (Node | string)
     el(
       "strong",
       null,
-      `${rental.electric ? "Leih-E-Bike" : "Leihrad"} ${duration} · ${distanceLabel(leg.meters)}${rental.dropOff ? ` zur Station ${rental.dropOff}` : ""}`,
+      `${rental.electric ? "Leih-E-Bike" : "Leihrad"} ${duration}${DOT}${distanceLabel(leg.meters)}${rental.dropOff ? ` zur Station ${rental.dropOff}` : ""}`,
     ),
     el("span", "muted small block", `${system}: ${where}`),
   ];
@@ -261,7 +262,42 @@ const railOf = (leg: Leg | undefined): Rail =>
         ? { kind: "cycle" }
         : { kind: "ride", color: lineColors(leg).background };
 
-/** The head in the colour of the first line with the duration, the times and how punctual it runs. */
+/** First line and direction of a trip, or how a trip without rides is travelled. */
+function tripFirstLine(connection: Connection, first: Leg | null): string | null {
+  if (!first) return wayNote(connection);
+  const vehicle = modeLabel(first.mode);
+  const line = lineLabel(first);
+  return [line === vehicle ? vehicle : `${vehicle} ${line}`, first.headsign ? `Richtung ${first.headsign}` : null]
+    .filter(Boolean)
+    .join(DOT);
+}
+
+/** Boarding stop, transfer count, bike note and live state joined with non-breaking dots. */
+function tripSummary(connection: Connection, first: Leg | null, gone: boolean): HTMLElement | null {
+  const count = transfers(connection);
+  const transferText = count === 0 ? null : count === 1 ? `1${NBSP}Umstieg` : `${count}${NBSP}Umstiege`;
+  const punctualityState = punctuality(connection);
+  const state = gone ? liveSummary(connection) : (punctualityState?.text ?? null);
+  const late = gone || punctualityState?.late === true;
+  const parts = [
+    first?.from ? `ab ${stopLabel(first.from, first.mode)}` : null,
+    transferText,
+    first ? wayNote(connection) : null,
+    state ? (late ? el("strong", null, state) : state) : null,
+  ].filter((part): part is string | HTMLElement => part !== null);
+  if (parts.length === 0) return null;
+  const summary = el("p", "trip-summary");
+  parts.forEach((part, index) => {
+    if (index > 0) summary.append(DOT);
+    summary.append(part);
+  });
+  return summary;
+}
+
+/**
+ * The head in the colour of the first line (or the banner without a ride): times large with the duration at the right,
+ * then the first line with its direction, then where it leaves from, transfers and how punctual it runs.
+ */
 function tripHead(connection: Connection, options: TripOptions): HTMLElement {
   const first = rides(connection)[0] ?? null;
   const head = el("div", "trip-head");
@@ -274,17 +310,21 @@ function tripHead(connection: Connection, options: TripOptions): HTMLElement {
     head.classList.add("ink");
   }
   const gone = cancelled(connection);
-  const state = gone ? liveSummary(connection) : (punctuality(connection)?.text ?? null);
   const times = `${clock(connection.departure, options.reference ?? undefined)} – ${clock(connection.arrival, options.reference ?? connection.departure)}`;
+  const duration = rideMinutes((connection.arrival - connection.departure) / 1000);
   const title = el(
     "h2",
     null,
-    el("span", "trip-duration", rideMinutes((connection.arrival - connection.departure) / 1000)),
+    el("span", "trip-times", gone ? hidden("laut Fahrplan ") : null, gone ? el("s", null, times) : times),
     " ",
-    el("span", "trip-times", gone ? el("s", null, times) : times, state ? el("strong", null, ` · ${state}`) : null),
+    el("span", "trip-duration", gone ? el("s", null, duration) : duration),
   );
   title.id = "trip-title";
   head.append(title);
+  const ride = tripFirstLine(connection, first);
+  if (ride) head.append(el("p", "trip-line", ride));
+  const summary = tripSummary(connection, first, gone);
+  if (summary) head.append(summary);
   return head;
 }
 
@@ -322,14 +362,14 @@ function streetRow(leg: Leg, index: number, trip: Timeline): HTMLLIElement {
   if (leg.rental) return between(...rentalText(leg, leg.rental, duration));
   if (leg.mode === "BICYCLE") {
     return between(
-      el("strong", null, `Rad ${duration} · ${distanceLabel(leg.meters)}`),
+      el("strong", null, `Rad ${duration}${DOT}${distanceLabel(leg.meters)}`),
       // The bicycle stays where the ride after it starts; the planner knows no parkings, so none is named.
       rides(trip.connection).length > 0 && after ? el("span", "muted small block", "Rad an der Haltestelle abstellen") : null,
     );
   }
   const pickUp = after?.rental ?? null;
   const to = pickUp ? (pickUp.pickUp ? ` zur Leihradstation ${pickUp.pickUp}` : " zum Leihrad") : "";
-  return between(el("span", "muted", `Fußweg ${duration} · ${Math.round(leg.meters)} m${to}`));
+  return between(el("span", "muted", `Fußweg ${duration}${DOT}${Math.round(leg.meters)}${NBSP}m${to}`));
 }
 
 /** The stops a ride passes, behind a button that shows or hides them; kept open across live refreshes. */
@@ -343,7 +383,11 @@ function passedStops(leg: Leg, index: number, trip: Timeline): (Node | string)[]
   );
   list.setAttribute("aria-label", "Zwischenhalte");
   list.hidden = !open;
-  const toggle = el("button", "link stops-toggle", leg.stops.length === 1 ? "1 Zwischenhalt" : `${leg.stops.length} Zwischenhalte`);
+  const toggle = el(
+    "button",
+    "link stops-toggle",
+    leg.stops.length === 1 ? `1${NBSP}Zwischenhalt` : `${leg.stops.length}${NBSP}Zwischenhalte`,
+  );
   toggle.type = "button";
   toggle.setAttribute("aria-expanded", String(open));
   toggle.addEventListener("click", () => {
@@ -353,7 +397,7 @@ function passedStops(leg: Leg, index: number, trip: Timeline): (Node | string)[]
     list.hidden = !now;
     toggle.setAttribute("aria-expanded", String(now));
   });
-  return [" · ", toggle, list];
+  return [DOT, toggle, list];
 }
 
 /** The transfer after a ride: its time, the walk within it, and whether the live data endanger it. */
@@ -363,7 +407,7 @@ function transferRow(leg: Leg, index: number, trip: Timeline): HTMLLIElement | n
   const legs = trip.connection.legs;
   const next = trip.capsules.nextRide(index);
   const walked = legs.slice(index + 1, next).reduce((sum, other) => sum + other.meters, 0);
-  const walk = transfer.walkSeconds > 0 ? `, davon ${rideMinutes(transfer.walkSeconds)} Fußweg · ${Math.round(walked)} m` : "";
+  const walk = transfer.walkSeconds > 0 ? `, davon ${rideMinutes(transfer.walkSeconds)} Fußweg${DOT}${Math.round(walked)}${NBSP}m` : "";
   const tight = trip.endangered === legs[next];
   return timelineRow(
     `between transfer${tight ? " tight" : ""}`,
@@ -404,7 +448,7 @@ function rideRows(leg: Leg, index: number, trip: Timeline): HTMLLIElement[] {
     rail,
     null,
     null,
-    el("span", "muted", `${lineLabel(leg) === vehicle ? vehicle : `${vehicle} ${lineLabel(leg)}`} · ${duration}`),
+    el("span", "muted", `${lineLabel(leg) === vehicle ? vehicle : `${vehicle} ${lineLabel(leg)}`}${DOT}${duration}`),
   );
   if (leg.stops.length > 0) ride.querySelector(".what")!.append(...passedStops(leg, index, trip));
   const alight = timelineRow(
@@ -426,7 +470,8 @@ function rideRows(leg: Leg, index: number, trip: Timeline): HTMLLIElement[] {
  * capsule. Walks are dotted, a cycled stretch is ink.
  */
 export function tripView(connection: Connection, options: TripOptions): Node[] {
-  const back = el("button", "trip-back", `Alle Verbindungen nach ${options.destinationName}`);
+  const backIcon = icon(["path", { d: "M19 12H5M11 6l-6 6 6 6" }]);
+  const back = el("button", "trip-back", backIcon, `Alle Verbindungen nach ${options.destinationName}`);
   back.type = "button";
   back.addEventListener("click", options.back);
 

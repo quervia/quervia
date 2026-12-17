@@ -1,4 +1,5 @@
 import type { Point, RouteStep } from "./api";
+import { DOT, NBSP } from "./text";
 
 type Signed = Pick<RouteStep, "turn" | "street" | "exit"> & Partial<Pick<RouteStep, "ref" | "towards" | "towardsRef" | "junction">>;
 
@@ -59,25 +60,25 @@ const oneDecimal = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 1, ma
 
 /** Distances in steps a rider can judge, as in the app: 10 m below 100 m, 50 m below 1 km, then tenths of a kilometre. */
 export function distanceLabel(meters: number): string {
-  if (meters < 95) return `${Math.max(0, Math.round(meters / 10) * 10)} m`;
-  if (meters < 975) return `${Math.round(meters / 50) * 50} m`;
-  return `${oneDecimal.format(meters / 1000)} km`;
+  if (meters < 95) return `${Math.max(0, Math.round(meters / 10) * 10)}${NBSP}m`;
+  if (meters < 975) return `${Math.round(meters / 50) * 50}${NBSP}m`;
+  return `${oneDecimal.format(meters / 1000)}${NBSP}km`;
 }
 
 /** The route's length as in the app's summary: always one decimal. */
 export function kilometres(meters: number): string {
-  return `${oneDecimal.format(meters / 1000)} km`;
+  return `${oneDecimal.format(meters / 1000)}${NBSP}km`;
 }
 
 export function minutes(seconds: number): string {
-  return `${Math.ceil(seconds / 60)} Min.`;
+  return `${Math.ceil(seconds / 60)}${NBSP}Min.`;
 }
 
 /** Started minutes; from an hour on as hours and minutes, as in the app. */
 export function duration(seconds: number): string {
   const total = Math.ceil(seconds / 60);
-  if (total < 60) return `${total} Min.`;
-  return total % 60 === 0 ? `${total / 60} Std.` : `${Math.floor(total / 60)} Std. ${total % 60} Min.`;
+  if (total < 60) return `${total}${NBSP}Min.`;
+  return total % 60 === 0 ? `${total / 60}${NBSP}Std.` : `${Math.floor(total / 60)}${NBSP}Std. ${total % 60}${NBSP}Min.`;
 }
 
 /**
@@ -86,9 +87,9 @@ export function duration(seconds: number): string {
  */
 export function switchDuration(seconds: number, transit: boolean): string {
   const total = transit ? Math.round(seconds / 60) : Math.ceil(seconds / 60);
-  if (total < 60) return `${total} Min.`;
+  if (total < 60) return `${total}${NBSP}Min.`;
   const rest = total % 60;
-  return `${Math.floor(total / 60)} Std.${rest > 0 ? ` ${rest}` : ""}`;
+  return `${Math.floor(total / 60)}${NBSP}Std.${rest > 0 ? `${NBSP}${rest}` : ""}`;
 }
 
 // Times are those of the planning area, like the app's PlanningZone, whatever zone the browser is in.
@@ -105,14 +106,17 @@ export function arrival(now: Date, seconds: number): string {
 
 /** A point chosen on the map, named like the app's Endpoint.fieldText(). */
 export function mapPointLabel(lat: number, lon: number): string {
-  return `Kartenpunkt · ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  return `Kartenpunkt${DOT}${lat.toFixed(4)}, ${lon.toFixed(4)}`;
 }
 
 /** The own position as a start, with the radius the browser reports (never a made-up precision), as in the app. */
 export function positionLabel(accuracy: number | null): string {
   if (accuracy === null || !Number.isFinite(accuracy) || accuracy <= 0) return "Mein Standort";
-  const radius = accuracy < 1000 ? `± ${Math.max(10, Math.round(accuracy / 10) * 10)} m` : `± ${oneDecimal.format(accuracy / 1000)} km`;
-  return `Mein Standort · ${radius}`;
+  const radius =
+    accuracy < 1000
+      ? `±${NBSP}${Math.max(10, Math.round(accuracy / 10) * 10)}${NBSP}m`
+      : `±${NBSP}${oneDecimal.format(accuracy / 1000)}${NBSP}km`;
+  return `Mein Standort${DOT}${radius}`;
 }
 
 /** Metres per degree of longitude at the equator, and of latitude. */

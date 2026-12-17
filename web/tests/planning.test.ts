@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { Connection, DataStatus, Leg } from "../src/api";
+import { distanceLabel, duration, mapPointLabel } from "../src/directions";
 import { isOwnPosition, positionEndpoint } from "../src/position";
-import { quickestSeconds, requestedTime, timeChoice, timeLabel } from "../src/transit";
+import { delayLabel, quickestSeconds, requestedTime, rideMinutes, stopLabel, timeChoice, timeLabel } from "../src/transit";
 import { footnote, hasLiveData, type NoticeState } from "../src/transitNotes";
 
 // The planning's small rules that main.ts and its parts apply to the page, without a browser.
@@ -76,8 +77,8 @@ describe("notices", () => {
   });
 
   test("transit names its sources, the rental bicycles' only while one is offered", () => {
-    expect(footnote(state({}))).toBe("Fahrplan: DELFI e.V., CC BY 4.0 · 2026-11-24.");
-    expect(footnote(state({ rental: true }))).toBe("Fahrplan: DELFI e.V., CC BY 4.0 · 2026-11-24. Leihräder: nextbike, CC0.");
+    expect(footnote(state({}))).toBe("Fahrplan: DELFI e.V., CC BY 4.0\u00A0· 2026-11-24.");
+    expect(footnote(state({ rental: true }))).toBe("Fahrplan: DELFI e.V., CC BY 4.0\u00A0· 2026-11-24. Leihräder: nextbike, CC0.");
     expect(footnote(state({ status: null }))).toBe("");
   });
 
@@ -92,8 +93,22 @@ describe("notices", () => {
 describe("own position as start", () => {
   test("is named with its accuracy and recognised as the own position, a copy of it is not", () => {
     const endpoint = positionEndpoint({ latitude: 50.94, longitude: 6.96, accuracy: 24 } as GeolocationCoordinates);
-    expect(endpoint).toEqual({ lat: 50.94, lon: 6.96, label: "Mein Standort · ± 20 m" });
+    expect(endpoint).toEqual({ lat: 50.94, lon: 6.96, label: "Mein Standort\u00A0· ±\u00A020\u00A0m" });
     expect(isOwnPosition(endpoint)).toBe(true);
     expect(isOwnPosition({ ...endpoint })).toBe(false);
+  });
+});
+
+describe("non-breaking spaces", () => {
+  test("numbers keep their units and dots stay attached to the word before them", () => {
+    expect(rideMinutes(360)).toBe("6\u00A0Min.");
+    expect(delayLabel(720)).toBe("+12\u00A0Min.");
+    expect(delayLabel(-60)).toBe("−1\u00A0Min.");
+    expect(stopLabel({ name: "Köln Hbf", platform: "2", id: null }, "RAIL")).toBe("Köln Hbf\u00A0· Gleis\u00A02");
+    expect(stopLabel({ name: "Neumarkt", platform: "A", id: null }, "BUS")).toBe("Neumarkt\u00A0· Steig\u00A0A");
+    expect(distanceLabel(300)).toBe("300\u00A0m");
+    expect(distanceLabel(2_300)).toBe("2,3\u00A0km");
+    expect(duration(5_400)).toBe("1\u00A0Std. 30\u00A0Min.");
+    expect(mapPointLabel(50.9413, 6.9583)).toBe("Kartenpunkt\u00A0· 50.9413, 6.9583");
   });
 });

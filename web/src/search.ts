@@ -2,6 +2,7 @@ import { type Place, type Point, search } from "./api";
 import { button, el, element, retryWith, say } from "./dom";
 import { ServiceError } from "./failures";
 import { placeKind } from "./places";
+import { DOT } from "./text";
 
 // Same thresholds as the app's PlannerViewModel.
 const SUGGEST_FROM = 3;
@@ -142,7 +143,7 @@ export class PlaceSearch {
         null,
         el("span", null, place.name),
         el("br", null),
-        el("span", "muted", [placeKind(place.category, place.type), place.locality].filter(Boolean).join(" · ")),
+        el("span", "muted", [placeKind(place.category, place.type), place.locality].filter(Boolean).join(DOT)),
       );
       // From the keyboard (no pointer, detail 0) the focus has to go on, since the hit itself goes away.
       hit.addEventListener("click", (event) => this.host.chosen(target, place, event.detail === 0));

@@ -4,6 +4,7 @@ import { arrival, distanceLabel, duration, instruction, kilometres } from "./dir
 import { button, el, element } from "./dom";
 import { ServiceError } from "./failures";
 import { CLOSE_ZOOM, flyCloser } from "./mapScene";
+import { DOT } from "./text";
 import type { Mode } from "./view";
 
 export type Street = Exclude<Mode, "transit">;
@@ -85,7 +86,7 @@ export class StreetRoutes {
     if (!route) return;
     this.duration.textContent = duration(route.seconds);
     this.card.setAttribute("aria-label", mode === "car" ? "Autoroute" : "Fahrradroute");
-    this.details.textContent = `${kilometres(route.meters)} · ${arrival(now, route.seconds)}`;
+    this.details.textContent = `${kilometres(route.meters)}${DOT}${arrival(now, route.seconds)}`;
     const last = route.coordinates[route.coordinates.length - 1];
     const steps: RouteStep[] = [...route.steps, { turn: "ARRIVE", street: null, at: last, meters: 0 }];
     this.steps.replaceChildren(...steps.map((step) => el("li", null, this.stepButton(step))));

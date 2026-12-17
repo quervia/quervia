@@ -196,7 +196,7 @@ test.describe("place view", () => {
       lat: CAFE.lat,
       lon: CAFE.lon,
       label: CAFE.name,
-      detail: "Café · Altstadt-Nord, Köln",
+      detail: "Café\u00A0· Altstadt-Nord, Köln",
       hours: CAFE_PLACE.details.openingHours,
     });
 
@@ -226,7 +226,7 @@ test.describe("place view", () => {
     await showCafe(page);
     const { x, y } = await onPage(page, CAFE.lon + 0.002, CAFE.lat + 0.001);
     await page.mouse.click(x, y);
-    await expect(page.getByRole("searchbox", { name: "Wohin?" })).toHaveValue(/^Kartenpunkt · 50\.94/);
+    await expect(page.getByRole("searchbox", { name: "Wohin?" })).toHaveValue(/^Kartenpunkt\u00A0· 50\.94/);
     await expect(placeView(page)).toBeHidden();
     expect(asked).toEqual([]);
   });
@@ -295,7 +295,7 @@ test.describe("the planning's line to the destination's place", () => {
               lat: 50.9413,
               lon: 6.9583,
               label: "Testcafé",
-              detail: "Café · Altstadt-Nord, Köln",
+              detail: "Café\u00A0· Altstadt-Nord, Köln",
               hours: "Mo-Sa 08:00-18:00; Su 10:00-16:00",
             },
           ],

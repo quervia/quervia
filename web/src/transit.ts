@@ -1,4 +1,5 @@
 import type { Connection, DataStatus, Leg, Stop } from "./api";
+import { DOT, NBSP } from "./text";
 
 /**
  * Times of the planning area, as in the app's Transit.kt (PlanningZone): requests and shown times are wall-clock times in
@@ -88,13 +89,13 @@ export function clock(ms: number, reference?: number): string {
 
 /** Durations of connections and legs, rounded like the app's Transit.minutes. */
 export function rideMinutes(seconds: number): string {
-  return `${Math.round(seconds / 60)} Min.`;
+  return `${Math.round(seconds / 60)}${NBSP}Min.`;
 }
 
 /** Delay as shown, e.g. "+4 Min." or "−1 Min."; null when it rounds to on time. */
 export function delayLabel(seconds: number): string | null {
   const rounded = Math.round(seconds / 60);
-  return rounded > 0 ? `+${rounded} Min.` : rounded < 0 ? `−${-rounded} Min.` : null;
+  return rounded > 0 ? `+${rounded}${NBSP}Min.` : rounded < 0 ? `−${-rounded}${NBSP}Min.` : null;
 }
 
 export function modeLabel(mode: string): string {
@@ -136,7 +137,7 @@ export function stopLabel(stop: Stop, mode: string): string {
   if (!platform) return stop.name;
   if (stop.name.includes(`(${platform})`) || stop.name.includes(`Gleis ${platform}`) || stop.name.includes(`Steig ${platform}`))
     return stop.name;
-  return `${stop.name} · ${mode === "BUS" || mode === "COACH" ? "Steig" : "Gleis"} ${platform}`;
+  return `${stop.name}${DOT}${mode === "BUS" || mode === "COACH" ? "Steig" : "Gleis"}${NBSP}${platform}`;
 }
 
 export const rides = (connection: Connection) => connection.legs.filter((leg) => !onStreet(leg));

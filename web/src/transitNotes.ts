@@ -1,5 +1,6 @@
 import type { Connection, DataStatus } from "./api";
 import { element } from "./dom";
+import { DOT } from "./text";
 import { timetableNotice, wallOf } from "./transit";
 import type { Mode } from "./view";
 
@@ -17,7 +18,7 @@ export function footnote({ mode, status, rental }: NoticeState): string {
   if (mode === "bicycle") return "Entfernung und Fahrzeit sind Schätzungen.";
   if (mode === "car") return "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen.";
   return [
-    status?.transitAttribution ? `${status.transitAttribution}${status.feedVersion ? ` · ${status.feedVersion}` : ""}.` : null,
+    status?.transitAttribution ? `${status.transitAttribution}${status.feedVersion ? `${DOT}${status.feedVersion}` : ""}.` : null,
     rental && status?.rentalAttribution ? `${status.rentalAttribution}.` : null,
   ]
     .filter(Boolean)

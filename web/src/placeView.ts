@@ -1,6 +1,7 @@
 import type { PlaceDetails } from "./api";
 import { el, icon } from "./dom";
 import { type LocalTime, localTime, OpeningHours, openStateShort, openStateText, openWithoutWarning } from "./hours";
+import { DOT, NBSP } from "./text";
 import { wallOf } from "./transit";
 
 /**
@@ -54,7 +55,13 @@ export function hoursBlock(text: string, now: LocalTime): HTMLElement {
   const state = hours?.stateAt(now) ?? null;
   const column = el("div", "hours-text");
   if (state)
-    column.append(el("p", `open-state ${openWithoutWarning(state, now) ? "state-live" : "state-warn"}`, openStateText(state, now)));
+    column.append(
+      el(
+        "p",
+        `open-state ${openWithoutWarning(state, now) ? "state-live" : "state-warn"}`,
+        openStateText(state, now).replaceAll(" · ", DOT),
+      ),
+    );
   if (hours) {
     column.append(weekList(hours, now));
     if (hours.mentionsHolidays) column.append(el("p", "holiday-note", "An Feiertagen einzelner Bundesländer kann es abweichen."));
@@ -108,5 +115,8 @@ export function lineState(hours: string | undefined, now: LocalTime): (Node | st
   const state = OpeningHours.parse(hours)?.stateAt(now);
   if (!state) return [];
   const [word, time] = openStateShort(state, now);
-  return [el("strong", openWithoutWarning(state, now) ? "state-live" : "state-warn", word), ...(time ? [` ${time}`] : [])];
+  return [
+    el("strong", openWithoutWarning(state, now) ? "state-live" : "state-warn", word),
+    ...(time ? [time.startsWith("· ") ? `${NBSP}${time}` : ` ${time}`] : []),
+  ];
 }

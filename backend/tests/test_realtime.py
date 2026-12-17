@@ -384,14 +384,19 @@ class SnapshotTest(unittest.TestCase):
         value["platforms"]["new"] = days
         realtime.write_snapshot(replacement, value)
 
-        tracemalloc.start()
+        already_tracing = tracemalloc.is_tracing()
+        if not already_tracing:
+            tracemalloc.start()
         try:
+            tracemalloc.reset_peak()
+            baseline = tracemalloc.get_traced_memory()[0]
             self.assertEqual({"1": days}, server.platforms(["1", "new"]))
             replacement.replace(path)
             self.assertEqual({"new": days}, server.platforms(["new"]))
-            peak = tracemalloc.get_traced_memory()[1]
+            peak = tracemalloc.get_traced_memory()[1] - baseline
         finally:
-            tracemalloc.stop()
+            if not already_tracing:
+                tracemalloc.stop()
         # At 49 MB, leave half the 512 MiB limit for the other source, interpreter and allocator overhead.
         self.assertLess(peak, 5 * path.stat().st_size)
 

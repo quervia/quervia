@@ -159,6 +159,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             settings = planner.exits.settings,
             arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.panel,
+            notesOpen = planner.scrolls.notesOpen,
             column = true,
             modifier = rest,
             top = chips.takeIf { chipsInPanel }
@@ -308,7 +309,8 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: Tri
             settings = planner.exits.settings,
             top = placeInPanel,
             arrivalInLine = state.placeLineShown,
-            scroll = planner.scrolls.panel
+            scroll = planner.scrolls.panel,
+            notesOpen = planner.scrolls.notesOpen
         )
     }
 }

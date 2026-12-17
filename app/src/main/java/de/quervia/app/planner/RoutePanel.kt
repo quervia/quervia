@@ -233,6 +233,7 @@ internal fun RoutePanel(
     top: (@Composable () -> Unit)? = null,
     arrivalInLine: Boolean = false,
     scroll: ScrollState = rememberScrollState(),
+    notesOpen: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
     column: Boolean = false
 ) {
     val colors = Quervia.colors
@@ -286,7 +287,7 @@ internal fun RoutePanel(
                     route != null -> RouteResult(state, route, model.now(), arrivalInLine)
                 }
                 if (startScrolls) StartButton(navigate, inset = 0.dp, cut = cut)
-                RouteNotes(state, model, settings, cut, panelHeight = { panelHeight })
+                RouteNotes(state, model, settings, cut, notesOpen, panelHeight = { panelHeight })
                 if (route != null && column) FirstStepsInView(route.steps, panelHeight)
             }
             if (start == StartButtonSpot.AT_FOOT) StartButton(navigate)
@@ -338,10 +339,16 @@ private fun StartButton(navigate: (Int?) -> Unit, inset: Dp = 10.dp, cut: CutRow
  * when the notes are placed; [cut] keeps the toggle out of the panel's fade.
  */
 @Composable
-private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: () -> Unit, cut: CutRows, panelHeight: () -> Int) {
+private fun RouteNotes(
+    state: PlannerState,
+    model: PlannerViewModel,
+    settings: () -> Unit,
+    cut: CutRows,
+    notesOpenState: MutableState<Boolean>,
+    panelHeight: () -> Int
+) {
     val colors = Quervia.colors
-    // Keyed, so the notes stay open when a rotation moves the panel between the layouts.
-    var notesOpen by rememberSaveable(key = "routeNotes") { mutableStateOf(false) }
+    var notesOpen by notesOpenState
     // Opened by a tap, the notes are scrolled into view: across, the panel is low and they would fold out below its edge, with
     // nothing to see but the arrow turning. Notes that a new screen keeps open leave the panel where it was.
     val notesTapped = remember { booleanArrayOf(false) }

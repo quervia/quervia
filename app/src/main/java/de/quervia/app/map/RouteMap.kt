@@ -134,19 +134,20 @@ internal fun RouteMap(
     val latestNavigating by rememberUpdatedState(navigating)
     val mapReady = LocalMapReady.current
     val fixedView = LocalFixedView.current
-    // Saved under fixed keys: across the map sits elsewhere in the tree than upright, and a rotation must still find its camera.
-    var camera by rememberSaveable(key = "$saveKey.camera") { mutableStateOf(doubleArrayOf(50.94, 6.96, 12.4, 0.0, 0.0)) }
+    // Looked up from the screen's hoisted state so a rotation across upright/landscape layouts keeps the camera.
+    val saved = LocalMapStates.current[saveKey] ?: rememberSaveable(saver = RouteMapState.saver) { RouteMapState() }
+    var camera by saved.camera
     // Saved across recreation so a rotation does not undo the user's own panning.
-    var framed by rememberSaveable(key = "$saveKey.framed") { mutableIntStateOf(0) }
+    var framed by saved.framed
     // The map's size as the strip above the connections, until the large map has framed the route anew.
-    var stripSize by rememberSaveable(key = "$saveKey.strip") { mutableIntStateOf(0) }
+    var stripSize by saved.stripSize
     val latestStrip by rememberUpdatedState(strip)
     // The map over the chosen trip fills with the trip, as the large map does with a route; the strip above the list only keeps it in view.
     val latestTrip by rememberUpdatedState(trip)
     // Set by the user's first own move of the map; from then on the first view no longer follows their position.
-    var touched by rememberSaveable(key = "$saveKey.touched") { mutableStateOf(false) }
+    var touched by saved.touched
     // The place view's point the map was last moved to, so a recreated map does not move to it again.
-    var shownPlace by rememberSaveable(key = "$saveKey.shownPlace") { mutableStateOf<String?>(null) }
+    var shownPlace by saved.shownPlace
     val density = LocalDensity.current.density
     val colors = Quervia.colors
     val latestColors by rememberUpdatedState(colors)
@@ -169,7 +170,7 @@ internal fun RouteMap(
     // Where the first view left the camera, or where it opened; anything else that moves it ends the first view.
     var startCamera by remember { mutableStateOf<CameraPosition?>(null) }
     // The position and zoom of a first view that shows five minutes on foot around it, as long as nothing else moved the map.
-    var walkStart by rememberSaveable(key = "$saveKey.walkStart") { mutableStateOf<DoubleArray?>(null) }
+    var walkStart by saved.walkStart
 
     // The free part of the map once the controls around it have been measured; the whole map if they never are.
     suspend fun freeMap(): MapCover? = withTimeoutOrNull(2_000) { snapshotFlow { latestCover }.filterNotNull().first() }

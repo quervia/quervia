@@ -134,7 +134,7 @@ private fun textsOf(root: SemanticsNode): List<ShownText> {
             SemanticsProperties.VerticalScrollAxisRange in config ||
             SemanticsProperties.HorizontalScrollAxisRange in config
         val text = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
-        val drawn = SemanticsActions.GetTextLayoutResult in config && SemanticsProperties.InvisibleToUser !in config
+        val drawn = SemanticsActions.GetTextLayoutResult in config && SemanticsProperties.HideFromAccessibility !in config
         if (text.isNotBlank() && drawn && node.layoutInfo.isPlaced) {
             val shown = node.boundsInWindow
             if (shown.width > 0f && shown.height > 0f) {

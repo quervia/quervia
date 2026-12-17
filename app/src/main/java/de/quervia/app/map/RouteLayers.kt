@@ -5,7 +5,6 @@ import de.quervia.app.planner.MapLeg
 import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.planner.Vehicle
-import de.quervia.app.transit.asColor
 import de.quervia.app.transit.cssHex
 import de.quervia.app.transit.mix
 import de.quervia.app.ui.Palette
@@ -22,11 +21,13 @@ import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
 import org.maplibre.android.style.layers.PropertyFactory.iconAllowOverlap
 import org.maplibre.android.style.layers.PropertyFactory.iconAnchor
 import org.maplibre.android.style.layers.PropertyFactory.iconImage
+import org.maplibre.android.style.layers.PropertyFactory.iconPadding
 import org.maplibre.android.style.layers.PropertyFactory.iconPitchAlignment
 import org.maplibre.android.style.layers.PropertyFactory.iconRotate
 import org.maplibre.android.style.layers.PropertyFactory.iconRotationAlignment
 import org.maplibre.android.style.layers.PropertyFactory.lineCap
 import org.maplibre.android.style.layers.PropertyFactory.lineColor
+import org.maplibre.android.style.layers.PropertyFactory.lineDasharray
 import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.linePattern
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
@@ -54,6 +55,7 @@ internal const val LOOK = "look"
 /** The layers that draw the route; tests read what they drew. */
 internal const val ROUTE_CASING = "route-casing"
 internal const val ROUTE_LINE = "route-line"
+internal const val OFFERED_LINE = "offered-line"
 internal const val CAR_CORE = "car-core"
 internal const val WALK_ROUTE = "walk-route"
 internal const val WALKED_ROUTE = "walked-route"
@@ -127,8 +129,18 @@ internal fun addRouteLayers(style: Style, colors: Palette, densityDpi: Int, unde
         ).withProperties(lineColor(Expression.toColor(Expression.get("casing"))), lineWidth(widthBy(CASING)), *round)
     )
     underNames(
-        LineLayer(ROUTE_LINE, ROUTE_SOURCE).withFilter(Expression.has("color"))
+        LineLayer(ROUTE_LINE, ROUTE_SOURCE).withFilter(Expression.all(Expression.has("color"), Expression.not(lookIs(RouteLook.OFFERED))))
             .withProperties(lineColor(Expression.toColor(Expression.get("color"))), lineWidth(widthBy(LINE)), *round)
+    )
+    // An offered ride in its full line colour, dashed like its pill; square dash ends, as round ones would close the gaps.
+    underNames(
+        LineLayer(OFFERED_LINE, ROUTE_SOURCE).withFilter(lookIs(RouteLook.OFFERED)).withProperties(
+            lineColor(Expression.toColor(Expression.get("color"))),
+            lineWidth(LINE.getValue(RouteLook.OFFERED)),
+            lineDasharray(OFFER_DASH),
+            lineCap(Property.LINE_CAP_BUTT),
+            lineJoin(Property.LINE_JOIN_ROUND)
+        )
     )
     underNames(
         LineLayer(CAR_CORE, ROUTE_SOURCE).withFilter(Expression.any(lookIs(RouteLook.CAR), lookIs(RouteLook.DRIVEN)))
@@ -206,12 +218,19 @@ internal fun addRouteMarks(style: Style, colors: Palette, stopText: Float) {
     )
 }
 
-/** A layer of the route's pills from [ROUTE_PILLS], each sitting on its own track. */
+/**
+ * A layer of the route's pills from [ROUTE_PILLS], each sitting on its own track; a name of the base map, with its own 2 dp,
+ * keeps [PILL_PADDING] more from it.
+ */
 private fun pills(id: String): SymbolLayer = SymbolLayer(id, ROUTE_PILLS).withProperties(
     iconImage(Expression.get("image")),
     iconAllowOverlap(false),
-    iconAnchor(Property.ICON_ANCHOR_CENTER)
+    iconAnchor(Property.ICON_ANCHOR_CENTER),
+    iconPadding(PILL_PADDING)
 )
+
+/** Room kept clear around a pill, in dp: with a base map name's own 2 dp, 8 dp between them. */
+internal const val PILL_PADDING = 6f
 
 /** A layer of the route's stop names from [ROUTE_LABELS]: the next stop's in bold and ink, the others quiet. */
 private fun stopNames(id: String, colors: Palette, stopText: Float): SymbolLayer {
@@ -241,20 +260,23 @@ private fun stopNames(id: String, colors: Palette, stopText: Float): SymbolLayer
 internal fun MapLeg.drawnColor(colors: Palette): Int? {
     val line = line?.background
     return when (look) {
-        RouteLook.RIDE, RouteLook.SCHEMATIC -> line ?: colors.text.toArgb()
+        // An offer keeps its full colour: a lighter one fell below the 3:1 a graphic needs on the map; its dashes tell it apart.
+        RouteLook.RIDE, RouteLook.SCHEMATIC, RouteLook.OFFERED -> line ?: colors.text.toArgb()
         RouteLook.RIDDEN, RouteLook.CANCELLED, RouteLook.DRIVEN -> colors.ridden.toArgb()
-        // Mixed about half-way toward the halo it lies on, so the offer is lighter than a taken ride and stays apart from the map.
-        RouteLook.OFFERED -> mix(colors.surface, (line ?: 0).asColor(), OFFER_SHARE).toArgb()
         RouteLook.BIKE, RouteLook.CAR -> colors.text.toArgb()
         RouteLook.WALK, RouteLook.WALKED, RouteLook.OFFERED_WALK -> null
     }
 }
 
+/** The way to an offered ride is mixed this share toward the halo it lies on, lighter than a walk of the trip. */
 private const val OFFER_SHARE = .5f
+
+/** An offered ride's dash and gap, in widths of its line: twice as long as wide, gaps one and a half. */
+internal val OFFER_DASH = arrayOf(2f, 1.5f)
 
 private const val LABEL_HALO = 1.5f
 
-/** Room kept clear around a stop's name, in dp. */
+/** Room kept clear around a stop's name, in dp: with a base map name's own 2 dp, 8 dp between them. */
 internal const val LABEL_PADDING = 6f
 
 /** The stretches of the route as features: their look, their colour and the halo they lie on. */
@@ -263,7 +285,7 @@ internal fun routeFeatures(legs: List<MapLeg>, colors: Palette): FeatureCollecti
         Feature.fromGeometry(LineString.fromLngLats(leg.points.map { Point.fromLngLat(it.longitude, it.latitude) })).also { feature ->
             feature.addStringProperty(LOOK, leg.look.name)
             leg.drawnColor(colors)?.let { feature.addStringProperty("color", it.cssHex()) }
-            val edged = leg.look == RouteLook.RIDE && leg.line?.edged(colors.dark) == true
+            val edged = (leg.look == RouteLook.RIDE || leg.look == RouteLook.OFFERED) && leg.line?.edged(colors.dark) == true
             feature.addStringProperty("casing", (if (edged) colors.edge else colors.surface).toArgb().cssHex())
         }
     }.toTypedArray()

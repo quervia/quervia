@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -156,19 +157,24 @@ internal class InsetGrowth(private val upright: Boolean) {
     var above by mutableStateOf<Float?>(null)
         private set
 
+    /** Whether no size is left that might name that stop: the card is not drawn. */
+    val ended get() = above.let { it != null && it >= INSET_SCALES.max() }
+
+    /** Whether the card stands at [place]: not once grown past the sizes that have room, nor past the largest. */
+    fun shows(place: InsetPlace?) = !ended && (place != null || above == null)
+
     /**
      * Where the card stands on [map] under [cover], for the route through [points] whose end [names] need room beside it: as
      * [routeInsetPlace] places it, or above [above] the next larger of its sizes that has room, past the share it keeps upright;
-     * with none, the size it had.
+     * none once no size is left ([ended]).
      */
     fun place(density: Density, map: Size, cover: MapCover, points: List<MapPoint>, names: Size): InsetPlace? = with(density) {
         val least = above ?: return routeInsetPlace(map, cover, points, names, upright)
         if (points.isEmpty()) return null
-        val spans = routeSpans(points)
-        placeAtFirst(INSET_SCALES.filter { it > least }.sorted() + least, map, cover, spans, names)
+        placeAtFirst(INSET_SCALES.filter { it > least }.sorted(), map, cover, routeSpans(points), names)
     }
 
-    /** Tells that the card at [place] left out the name of where its first ride is boarded. */
+    /** Tells that the card at [place] left out the name of where its first ride is boarded, or was too small to draw. */
     fun unnamed(place: InsetPlace?) {
         val scale = place?.scale ?: return
         if (above.let { it == null || it < scale }) above = scale
@@ -206,36 +212,31 @@ private fun BoxScope.InsetOnMap(
     var size by remember { mutableStateOf(IntSize.Zero) }
     val density = LocalDensity.current
     val spot = with(density) { insetSpot(scale) }
-    val avoid = state.mapRoute.pills.map { it.at } + listOfNotNull(state.destination?.point)
+    val avoid = state.mapRoute.pills.map { it.at } + listOfNotNull(state.mapRoute.destinationMark(state.destination?.point))
     fun screen(point: MapPoint) = main.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
     // The card's map keeps its points below the title „In Köln“ in its corner, the own position's halo included.
     val measurer = rememberTextMeasurer()
     val titleStyle = Quervia.type.label.copy(fontWeight = FontWeight.SemiBold)
-    val fixed = remember(inset, density, titleStyle, state.mapRoute) {
-        with(density) { fixedInset(inset, state.mapRoute, measurer.measure(inset.label, titleStyle).size.height) }
+    val fixed = remember(inset, density, titleStyle, state.mapRoute, view) {
+        with(density) { fixedInset(inset, state.mapRoute, measurer.measure(inset.label, titleStyle).size.height, view) }
     }
+    // A card too small for its map, or for its walk to be read, gives way to the next larger size, or to none.
+    val latestOnSmall by rememberUpdatedState(onUnnamed)
+    LaunchedEffect(fixed == null, view) { if (fixed == null) latestOnSmall() }
+    if (fixed == null) return
     val frame = remember(rests, size, fixed) {
         frameOf(fixed, view, FIXED_VIEW_PADDING_DP).map(::screen)
     }
     val marks = remember(rests, size, avoid) { avoid.map(::screen) }
-    val route = remember(rests, size, state.mapRoute) {
-        state.mapRoute.legs.flatMap { it.points }.takeIf { it.isNotEmpty() }?.map(::screen)?.let { at ->
-            Rect(at.minOf { it.x }, at.minOf { it.y }, at.maxOf { it.x }, at.maxOf { it.y })
-        }
-    }
-    val free = Rect(
-        cover?.left ?: 0f,
-        cover?.top ?: 0f,
-        size.width - (cover?.right ?: 0f),
-        size.height - (cover?.bottom ?: 0f)
-    )
+    val route = remember(rests, size, state.mapRoute) { state.mapRoute.legs.flatMap { it.points }.map(::screen).box }
+    // The part of the map its cover leaves free.
+    val free = (cover ?: MapCover(0f, 0f)).let { Rect(it.left, it.top, size.width - it.right, size.height - it.bottom) }
     val textPx = stopTextSize(density.fontScale) * density.density
     val names = remember(rests, size, state.mapRoute, textPx) { endNames(state.mapRoute, textPx, ::screen) }
     val at = insetCorner(free, spot, marks, frame, InsetBeside(place?.side, route, names)).takeIf { size != IntSize.Zero }
-    val area = hiddenAround(frame, HIDDEN_AROUND * density.density)
     val own = state.position?.takeUnless { it.approximate }?.point
     val halo = remember(rests, size, own) { own?.let(::screen) }
-    val placed = at?.let { insetMarks(Rect(it, spot.card), frame, halo, area, density.density) }
+    val placed = at?.let { insetMarks(Rect(it, spot.card), frame, halo, density.density, free) }
     val latestOnCard by rememberUpdatedState(onCard)
     DisposableEffect(placed) {
         latestOnCard(placed)
@@ -243,7 +244,7 @@ private fun BoxScope.InsetOnMap(
     }
     Box(Modifier.fillMaxSize().onSizeChanged { size = it }) {
         placed?.let {
-            InsetFrame(frame.takeIf { _ -> it.outlined }, it.pointer, it.area)
+            InsetFrame(frame.takeIf { _ -> it.outlined }, it.pointer, it.area, free)
             InsetCard(state, style, inset, fixed, view, it.card.topLeft, onUnnamed)
         }
     }
@@ -251,10 +252,10 @@ private fun BoxScope.InsetOnMap(
 
 /**
  * The frame on the main map around the inset's area, and the [pointer] from the card to it ([pointerLine]); [hidden] is where the
- * main map names no route stop.
+ * main map names no route stop. Neither runs beyond the [free] map, over the bars around it.
  */
 @Composable
-private fun InsetFrame(frame: List<Offset>?, pointer: Segment, hidden: Rect) {
+private fun InsetFrame(frame: List<Offset>?, pointer: Segment, hidden: Rect, free: Rect) {
     val ink = Quervia.colors.text
     Canvas(
         Modifier.fillMaxSize().semantics {
@@ -263,15 +264,17 @@ private fun InsetFrame(frame: List<Offset>?, pointer: Segment, hidden: Rect) {
             insetFrame = frame
         }
     ) {
-        if (frame != null) {
-            val outline = Path().apply {
-                moveTo(frame[0].x, frame[0].y)
-                frame.drop(1).forEach { lineTo(it.x, it.y) }
-                close()
+        clipRect(free.left, free.top, free.right, free.bottom) {
+            if (frame != null) {
+                val outline = Path().apply {
+                    moveTo(frame[0].x, frame[0].y)
+                    frame.drop(1).forEach { lineTo(it.x, it.y) }
+                    close()
+                }
+                drawPath(outline, ink, style = Stroke(1.5.dp.toPx()))
             }
-            drawPath(outline, ink, style = Stroke(1.5.dp.toPx()))
+            drawLine(ink, pointer.from, pointer.to, strokeWidth = 1.dp.toPx())
         }
-        drawLine(ink, pointer.from, pointer.to, strokeWidth = 1.dp.toPx())
     }
 }
 
@@ -348,6 +351,10 @@ private fun InsetCard(
     }
 }
 
+/** The box around these points on the screen; none for no points. */
+private val List<Offset>.box: Rect?
+    get() = takeIf { it.isNotEmpty() }?.let { at -> Rect(at.minOf { it.x }, at.minOf { it.y }, at.maxOf { it.x }, at.maxOf { it.y }) }
+
 /** How long the card's names rest before it counts which of them are set: its map moves to its area first. */
 private const val NAMES_REST_MS = 600L
 
@@ -402,9 +409,6 @@ private const val TITLE_MARGIN = 6
 private const val TITLE_PADDING = 1
 internal const val TITLE_EDGE = TITLE_MARGIN + 2f * TITLE_PADDING
 private const val MARK_ROOM = 24
-
-// Around the frame on the main map, in dp, where it names no route stop either: the card does.
-private const val HIDDEN_AROUND = 24
 
 // Between the card and the route framed beside it.
 private const val ROUTE_GAP = 16

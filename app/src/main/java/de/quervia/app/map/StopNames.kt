@@ -236,20 +236,21 @@ internal fun MapRoute.labelSides(
     val away = course.vehicle?.takeIf { label.next }?.let { name.at - it } ?: Offset.Zero
     val order = sideOrder(leansWest = name.at.x > room.free.center.x, room.last, away)
     // No name on the route: neither across a walk, whose dots would run through its letters, nor across a ride, its own track
-    // included, nor over a mark of the route other than its own ring. Where no side is free, the name gives way; the stop acted at
-    // next keeps its name, giving up first the marks, then the rides, never the walks; standing at it, also the position's halo.
+    // included, nor over a mark of the route other than its own ring: a stop's ring, the destination's dot, the vehicle. Where no
+    // side is free, the name gives way; the stop acted at next keeps its name, giving up first the rides, then, standing at it, the
+    // position's halo, and only where no side is left the marks; never the walks.
     if (room.hidden?.contains(name.at) == true) return@map emptyList()
     fun offMarks(sides: List<LabelSide>) = sides.filter { side ->
         val box = name.box(side)
         course.marks.none { (it.center - name.at).getDistance() > 1f && it.overlaps(box) }
     }
-    val offRoute = fittingSides(name, order, room.withLines(course.walks + course.rides))
-    val strict = offMarks(offRoute)
+    val strict = offMarks(fittingSides(name, order, room.withLines(course.walks + course.rides)))
     if (strict.isNotEmpty() || !label.next) {
         strict
     } else {
-        offRoute.ifEmpty { fittingSides(name, order, room.withLines(course.walks)) }
-            .ifEmpty { fittingSides(name, order, room.around(room.around.withoutHalo()).withLines(course.walks)) }
+        val offRides = fittingSides(name, order, room.withLines(course.walks))
+        val offHalo by lazy { fittingSides(name, order, room.around(room.around.withoutHalo()).withLines(course.walks)) }
+        offMarks(offRides).ifEmpty { offMarks(offHalo) }.ifEmpty { offRides }.ifEmpty { offHalo }
     }
 }
 
@@ -317,8 +318,8 @@ private const val RING_DP = 10f
  * Sets each stop name of the route on a side of its ring where it lies whole in the map's room, or leaves it out: MapLibre itself
  * only keeps names apart from each other and lets them run off the map or under a card. Sets the names only when that changes.
  */
-internal class RouteNames(private val shown: ShownNames? = null, private val density: Float = 1f) {
-    private var fitted: List<List<LabelSide>>? = null
+internal class RouteNames(private val names: ShownNames? = null, private val density: Float = 1f) {
+    private var fitted: Pair<List<List<LabelSide>>, List<StopLabel>>? = null
     private val regular = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT }
     private val bold = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.DEFAULT_BOLD }
 
@@ -344,32 +345,55 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
         private set
 
     fun fit(style: Style, map: MapLibreMap, route: MapRoute, room: NameRoom?, textPx: Float) {
-        fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
-        val placed = route.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
-        val sides = if (room == null) {
-            route.labels.map { sideOrder(leansWest = false) }
+        val (shown, placed, sides) = if (room == null) {
+            Fitted(route, emptyList(), route.labels.map { sideOrder(leansWest = false) })
         } else {
-            val (walks, rides) = route.legs.partition { it.look.walked }
-            // Only what lies in view: a tilted camera mirrors the ground behind it onto the screen.
-            val seen = map.seenArea()
-            fun List<MapLeg>.segments() = flatMap { leg -> seen.pieces(leg.points).flatMap { it.map(::screen).zipWithNext(::Segment) } }
-            val vehicle = route.vehicle?.let { screen(it.at) }
-            val ring = RING_DP * density
-            val ends = listOfNotNull(route.legs.firstOrNull()?.points?.firstOrNull(), route.legs.lastOrNull()?.points?.lastOrNull())
-            val marks = (placed.map { it.at } + ends.filter(seen::contains).map(::screen) + listOfNotNull(vehicle)).map { Rect(it, ring) }
-            val course = RouteCourse(walks.segments(), rides.segments(), vehicle, marks)
-            val byLabel = route.labels.zip(placed).toMap()
-            val fitting = endsApart(route.labelSides(byLabel::getValue, room, course), placed, 2 * LABEL_PADDING * density)
-            // Above the list only the names that keep apart, of those that fit.
-            val spread = room.around.spread?.let { spreadNames(route.labels, placed.map { it.at }, it) { i -> fitting[i].isNotEmpty() } }
-            fitting.mapIndexed { i, sides -> if (spread == null || i in spread) sides else emptyList() }
+            fitIn(room, map, route, textPx)
         }
-        boxes = room?.let { shownBoxes(route, placed, sides) }.orEmpty()
-        shown?.boxes = room?.let { boxes }
-        shown?.named = room?.let { route.labels.filterIndexed { i, _ -> sides.getOrNull(i)?.isNotEmpty() == true }.map { it.at } }
-        if (sides == fitted) return
-        fitted = sides
-        setLabels(style, route, sides)
+        boxes = room?.let { shownBoxes(shown, placed, sides) }.orEmpty()
+        names?.boxes = room?.let { boxes }
+        names?.named = room?.let { shown.labels.filterIndexed { i, _ -> sides.getOrNull(i)?.isNotEmpty() == true }.map { it.at } }
+        val set = sides to shown.labels
+        if (set == fitted) return
+        fitted = set
+        setLabels(style, shown, sides)
+    }
+
+    /** The route's names fitted into [room]: the route they are set for, where they stand and the sides each may take. */
+    private fun fitIn(room: NameRoom, map: MapLibreMap, route: MapRoute, textPx: Float): Fitted {
+        fun screen(point: MapPoint) = map.projection.toScreenLocation(LatLng(point.latitude, point.longitude)).let { Offset(it.x, it.y) }
+        fun placedOf(r: MapRoute) = r.labels.map { PlacedName(screen(it.at), sizeOf(it, textPx), LABEL_OFFSET * textPx) }
+        val placed = placedOf(route)
+        val course = courseOf(map, route, placed, ::screen)
+        val gap = 2 * LABEL_PADDING * density
+        fun sidesOf(r: MapRoute, at: List<PlacedName>): List<List<LabelSide>> {
+            val byLabel = r.labels.zip(at).toMap()
+            val fitting = besideNext(r, at, endsApart(r.labelSides(byLabel::getValue, room, course), at, gap), gap)
+            // Above the list only the names that keep apart, of those that fit.
+            val spread = room.around.spread?.let { spreadNames(r.labels, at.map { it.at }, it) { i -> fitting[i].isNotEmpty() } }
+            return fitting.mapIndexed { i, sides -> if (spread == null || i in spread) sides else emptyList() }
+        }
+        val fitting = Fitted(route, placed, sidesOf(route, placed))
+        // In a vehicle the stop where the next ride is boarded, where it lies on the free map, comes before „Aussteigen“: the stop
+        // to get off at gives that line up first, and keeps its name where the two still cannot stand.
+        val shorter = route.takeIf { !boardingNamed(it, placed, fitting.sides, room.free) }?.withoutAction()?.takeIf { it != route }
+            ?.let { r -> placedOf(r).let { at -> Fitted(r, at, sidesOf(r, at)) } }
+        return shorter ?: fitting
+    }
+
+    /** The route's lines in view on the screen, and its marks: the names' stops, every ride's rings, start, destination, vehicle. */
+    private fun courseOf(map: MapLibreMap, route: MapRoute, placed: List<PlacedName>, screen: (MapPoint) -> Offset): RouteCourse {
+        val (walks, rides) = route.legs.partition { it.look.walked }
+        // Only what lies in view: a tilted camera mirrors the ground behind it onto the screen.
+        val seen = map.seenArea()
+        fun List<MapLeg>.segments() = flatMap { leg -> seen.pieces(leg.points).flatMap { it.map(screen).zipWithNext(::Segment) } }
+        val vehicle = route.vehicle?.let { screen(it.at) }
+        val ring = RING_DP * density
+        val rings = route.legs.filter { it.line != null && it.points.size >= 2 }.flatMap { listOf(it.points.first(), it.points.last()) }
+        val ends = listOfNotNull(route.legs.firstOrNull()?.points?.firstOrNull(), route.legs.lastOrNull()?.points?.lastOrNull())
+        val marks = (placed.map { it.at } + (rings + ends).distinct().filter(seen::contains).map(screen) + listOfNotNull(vehicle))
+            .map { Rect(it, ring) }
+        return RouteCourse(walks.segments(), rides.segments(), vehicle, marks)
     }
 
     /** Where the names just set stand on the screen, and the ring of the stop acted at next, for what else lies on the map. */
@@ -380,6 +404,9 @@ internal class RouteNames(private val shown: ShownNames? = null, private val den
             listOf(name.box(side)) + listOfNotNull(Rect(name.at, RING_DP * density).takeIf { label.next })
         }
 }
+
+/** A route's names as fitted: the [route] they are set for, where they stand ([placed]) and the [sides] each may take. */
+private data class Fitted(val route: MapRoute, val placed: List<PlacedName>, val sides: List<List<LabelSide>>)
 
 /**
  * The sides a stop's name tries, by the letters of [SIDES] each name carries: only those on which it lies whole on the free map.

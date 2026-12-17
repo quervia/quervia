@@ -45,6 +45,7 @@ import de.quervia.app.ui.CutRow
 import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.LocalCutRows
+import de.quervia.app.ui.MORE_ABOVE
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.moreBelow
@@ -167,10 +168,13 @@ private fun WideGuidance(guidance: GuidanceScreen, state: PlannerState, style: S
     val columnWidth = COLUMN_WIDTH + guidance.startInset()
     val mapBars = WindowInsets.safeDrawing.only(WindowInsetsSides.End + WindowInsetsSides.Bottom).asPaddingValues()
     // The map runs under the status bar and the navigation bar; the rider sits in the lower third of what is left between them.
+    // The status bar's ground fades out below it: no stop name stands in that fade.
+    val fade = with(density) { MORE_ABOVE.toPx() }
     val cover = MapCover(
-        WindowInsets.statusBars.getTop(density).toFloat(),
+        WindowInsets.statusBars.getTop(density).toFloat() + fade,
         WindowInsets.navigationBars.getBottom(density).toFloat(),
-        right = with(density) { mapBars.calculateEndPadding(layoutDirection).toPx() }
+        right = with(density) { mapBars.calculateEndPadding(layoutDirection).toPx() },
+        fade = fade
     )
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().padding(start = columnWidth)) {

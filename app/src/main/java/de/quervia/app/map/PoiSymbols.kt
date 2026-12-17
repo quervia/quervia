@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.toColorInt
+import de.quervia.app.transit.parseLineColor
 
 /**
  * Places of interest from the OpenMapTiles `poi` layer, grouped into a few kinds. Each kind gets a line symbol
@@ -174,22 +175,31 @@ internal const val STOP_DOT = "stop-dot"
 private const val STOP_DOT_RADIUS_DP = 3f
 private const val STOP_DOT_RIM_DP = 1f
 
-/** The image of [STOP_DOT] at the screen's density. */
-internal fun stopDot(densityDpi: Int): Bitmap {
+/** The colours of a stop's dot or H: its [disc] and its [glyph], the H and the rim around the disc. */
+internal data class StopInk(val disc: Int, val glyph: Int)
+
+/** The stop sign's own yellow and green. */
+internal val SIGN_INK = StopInk(opaque(STOP_DISC), opaque(STOP_GLYPH))
+
+/** An opaque colour from "#rrggbb" without Android's parser, so the ink is built in JVM tests too. */
+private fun opaque(hex: String) = checkNotNull(parseLineColor(hex)) or 0xff000000.toInt()
+
+/** The image of [STOP_DOT] at the screen's density, in [ink]. */
+internal fun stopDot(densityDpi: Int, ink: StopInk = SIGN_INK): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val size = (2 * (STOP_DOT_RADIUS_DP + STOP_DOT_RIM_DP) * scale).toInt().coerceAtLeast(1)
     val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val middle = size / 2f
-    canvas.drawCircle(middle, middle, middle, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = STOP_GLYPH.toColorInt() })
-    canvas.drawCircle(middle, middle, STOP_DOT_RADIUS_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = STOP_DISC.toColorInt() })
+    canvas.drawCircle(middle, middle, middle, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.glyph })
+    canvas.drawCircle(middle, middle, STOP_DOT_RADIUS_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.disc })
     return bitmap
 }
 
 /** The H on the same 24-unit grid as the place symbols. */
 internal const val STOP_PATH = "M8.5 6.5v11M15.5 6.5v11M8.5 12h7"
 
-/** Inside the white ring a green rim, then the yellow disc. */
+/** Inside the white ring a rim in the glyph's colour, then the disc. */
 private const val STOP_DISC_INSET_DP = 2.75f
 
 /** How large the H is on the map, in dp. */
@@ -199,13 +209,12 @@ internal const val STOP_SIZE_DP = 22f
  * The stop sign's H: a yellow disc with a green rim and a green H, [sizeDp] across, inside a thin ring that sets it off the map,
  * white by day and in the map's ground at night.
  */
-internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boolean = false): Bitmap {
+internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boolean = false, ink: StopInk = SIGN_INK): Bitmap {
     val scale = densityDpi / DisplayMetrics.DENSITY_DEFAULT.toFloat()
     val size = (sizeDp * scale).toInt().coerceAtLeast(1)
     val bitmap = createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { density = densityDpi }
     val canvas = Canvas(bitmap)
     val radius = size / 2f
-    val green = STOP_GLYPH.toColorInt()
     canvas.drawCircle(
         radius,
         radius,
@@ -214,21 +223,14 @@ internal fun stopSymbol(densityDpi: Int, sizeDp: Float = STOP_SIZE_DP, dark: Boo
             color = if (dark) POI_NIGHT_RING.toColorInt() else Color.WHITE
         }
     )
-    canvas.drawCircle(radius, radius, radius - RING_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green })
-    canvas.drawCircle(
-        radius,
-        radius,
-        radius - STOP_DISC_INSET_DP * scale,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = STOP_DISC.toColorInt()
-        }
-    )
+    canvas.drawCircle(radius, radius, radius - RING_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.glyph })
+    canvas.drawCircle(radius, radius, radius - STOP_DISC_INSET_DP * scale, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink.disc })
     val unit = size / SYMBOL_GRID
     canvas.scale(unit, unit)
     canvas.drawPath(
         PathParser().parsePathString(STOP_PATH).toPath().asAndroidPath(),
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = green
+            color = ink.glyph
             style = Paint.Style.STROKE
             strokeWidth = SYMBOL_STROKE
             strokeCap = Paint.Cap.SQUARE

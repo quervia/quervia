@@ -304,7 +304,7 @@ KOTLIN_STYLE=":app:ktlintCheck :app:detekt"   # fix the layout with ./gradlew :a
 # --- Fast stage (--fast, .claude/verify-fast.sh): only what the changed files need ------------
 # The inner loop while iterating. It never replaces the full run before a PR.
 fast_stage() {
-  local files py mods m tests t kt cls classes gradle_args web
+  local files py fixtures mods m tests t f u kt cls classes gradle_args web
   files=$(changed_files)
   if [ -z "$files" ]; then record PASS schnell "nichts geändert gegenüber main"; return; fi
 
@@ -319,13 +319,22 @@ fast_stage() {
     run schnell-python-syntax python3 -m py_compile $py
     # shellcheck disable=SC2086
     run schnell-python-stil python_style $py
-    if echo "$files" | grep -q '^backend/tests/fixtures/'; then
+  fi
+  fixtures=$(echo "$files" | grep '^backend/tests/fixtures/')
+  if [ -n "$py$fixtures" ]; then
+    if [ -n "$fixtures" ]; then
       tests=$(cd backend/tests && ls test_*.py | sed 's/\.py$//')
     else
       mods=""
-      for f in $(echo "$py" | grep -v '^backend/tests/'); do
-        m=$(basename "$f" .py); mods="$mods $m"
-        for u in backend/*.py; do grep -qE "^(import|from) $m( |$|,)" "$u" && mods="$mods $(basename "$u" .py)"; done
+      for f in $(echo "$py" | grep -vE '^backend/tests/test_.*\.py$'); do
+        if [ "$f" = backend/pipeline/__init__.py ]; then m=pipeline; else m=$(basename "$f" .py); fi
+        mods="$mods $m"
+        for u in backend/*.py backend/pipeline/*.py backend/tests/*.py; do
+          case "$u" in backend/tests/test_*.py) continue ;; esac
+          if grep -qE "^[[:space:]]*(import|from)[[:space:]](.*[^[:alnum:]_])?${m}([^[:alnum:]_]|$)" "$u"; then
+            if [ "$u" = backend/pipeline/__init__.py ]; then mods="$mods pipeline"; else mods="$mods $(basename "$u" .py)"; fi
+          fi
+        done
       done
       tests=$(echo "$py" | grep -E '^backend/tests/test_.*\.py$' | xargs -n1 basename 2>/dev/null | sed 's/\.py$//')
       for m in $mods; do
@@ -382,7 +391,7 @@ fast_stage() {
       run schnell-web bash -c "cd web && npm run --silent lint && npx tsc --noEmit && npx tsc --noEmit -p tsconfig.tests.json && npm run --silent test"
     fi
   fi
-  [ -z "$py$kt$web" ] && record PASS schnell "nur Dateien ohne schnelle Prüfung geändert (Doku, Skripte); vor dem PR verify.sh"
+  [ -z "$py$fixtures$kt$web" ] && record PASS schnell "nur Dateien ohne schnelle Prüfung geändert (Doku, Skripte); vor dem PR verify.sh"
   return 0
 }
 

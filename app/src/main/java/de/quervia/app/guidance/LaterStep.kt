@@ -13,7 +13,9 @@ import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
 import de.quervia.app.transit.minutes
 import de.quervia.app.transit.ownState
+import de.quervia.app.transit.platformWord
 import de.quervia.app.transit.stopsLabel
+import de.quervia.app.transit.unbroken
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
@@ -44,12 +46,7 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
             )
             index == legs.lastIndex -> null
             leg.meters < 1.0 -> null
-            else -> LaterStep(
-                clock(departure),
-                null,
-                "Zu Fuß zu ${legs.getOrNull(index + 1)?.from?.name ?: leg.to?.name ?: "Haltestelle"}$SEP" +
-                    minutes(Duration.between(leg.departure, leg.arrival).seconds)
-            )
+            else -> LaterStep(clock(departure), null, walkText(legs, index))
         }
     }
     val end = legs.lastOrNull()?.let { last ->
@@ -57,6 +54,22 @@ internal fun laterSteps(connection: TransitConnection, times: List<LegTimes>, fr
         LaterStep(clock(arrival), null, listOfNotNull(last.to?.name, "dein Ziel").joinToString(SEP))
     }
     return steps.take(MAX_LATER - 1) + listOfNotNull(end)
+}
+
+/**
+ * The walk of leg [index] as "Danach" says it: between two rides at stops of one name a transfer, "Umsteigen · 3 Min. zu Gleis 2"
+ * where the next ride's platform is known, else "Umsteigen · 3 Min. Fußweg"; to a stop of another name "Zu Fuß zu Köln Hbf · 3 Min.".
+ */
+private fun walkText(legs: List<TransitLeg>, index: Int): String {
+    val leg = legs[index]
+    val time = unbroken(minutes(Duration.between(leg.departure, leg.arrival).seconds))
+    val next = legs.getOrNull(index + 1)
+    val stop = next?.from?.name ?: leg.to?.name
+    val arrivedAt = legs.getOrNull(index - 1)?.takeIf { !it.onStreet }?.to?.name
+    val ride = next?.takeIf { !it.onStreet && stop != null && arrivedAt == stop }
+        ?: return "Zu Fuß zu ${stop ?: "Haltestelle"}$SEP$time"
+    val platform = ride.from?.platform?.let { "zu ${platformWord(ride.mode)}$NBSP$it" } ?: "Fußweg"
+    return "Umsteigen$SEP$time $platform"
 }
 
 /**

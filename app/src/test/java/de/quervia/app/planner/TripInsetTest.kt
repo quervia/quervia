@@ -4,13 +4,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
+import de.quervia.app.map.FixedView
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.PlacedName
+import de.quervia.app.map.metersBetween
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TransitStop
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -218,16 +221,85 @@ internal class TripInsetTest {
         assertTrue(across == null || across.scale > strip.scale)
     }
 
-    @Test fun `a card that left out where its first ride is boarded takes the next larger size, and keeps it with none larger`() {
+    @Test fun `a card that left out where its first ride is boarded takes the next larger size, and none past the largest`() {
         val density = androidx.compose.ui.unit.Density(2.625f)
         val map = Size(1080f, 1900f)
         val cover = MapCover(top = 0f, bottom = 0f)
         val route = listOf(MapPoint(50.94, 6.94), MapPoint(50.73, 6.96))
         val growth = InsetGrowth(upright = true)
-        val sizes = generateSequence { growth.place(density, map, cover, route, Size.Zero)!!.also(growth::unnamed).scale }.take(5).toList()
-        // Upright the card starts at the share it keeps, then takes the sizes above it one by one and stays at the largest.
+        val sizes = generateSequence { growth.place(density, map, cover, route, Size.Zero)?.also(growth::unnamed)?.scale }.take(6).toList()
+        // Upright the card starts at the share it keeps, then takes the sizes above it one by one; past the largest there is none.
         assertTrue(sizes.first() < .7f)
-        assertEquals(listOf(.7f, .85f, 1f, 1f), sizes.drop(1))
+        assertEquals(listOf(.7f, .85f, 1f), sizes.drop(1))
+        assertTrue(growth.ended)
+    }
+
+    @Test fun `the first walk is at least 28 dp long in the card, its stop clear of the position's halo`() {
+        val inset = outOfKoeln.inset()!!
+        assertEquals(listOf(home, neumarkt), inset.walk)
+        // A card of 160 x 120 dp with a tall title: fitted to all its points the walk of 140 m would be about 14 dp.
+        val view = Size(160f, 120f)
+        val fixed = readable(FixedView(inset.points, top = 40f, bottom = 30f), view, inset.walk)!!
+        val perDp = (fixed.points.maxOf { it.latitude } - fixed.points.minOf { it.latitude }) / (view.height - 40f - 30f)
+        val walkDp = metersBetween(home, neumarkt) / 111_320.0 / perDp
+        assertEquals(28.0, walkDp, .5)
+        // The walk lies whole in the area.
+        listOf(home, neumarkt).forEach { at ->
+            assertTrue(at.latitude in fixed.points.minOf { it.latitude }..fixed.points.maxOf { it.latitude })
+            assertTrue(at.longitude in fixed.points.minOf { it.longitude }..fixed.points.maxOf { it.longitude })
+        }
+    }
+
+    @Test fun `a walk that turns back near its start is closed in on as a whole, its ends and its turn in the area`() {
+        val inset = outOfKoeln.inset()!!
+        val turn = MapPoint(home.latitude + .0012, home.longitude + .0004)
+        val back = listOf(home, turn, MapPoint(home.latitude + .0001, home.longitude + .0001))
+        val fixed = readable(FixedView(inset.points, top = 40f, bottom = 30f), Size(160f, 120f), back)!!
+        back.forEach { at ->
+            assertTrue(at.latitude in fixed.points.minOf { it.latitude }..fixed.points.maxOf { it.latitude })
+            assertTrue(at.longitude in fixed.points.minOf { it.longitude }..fixed.points.maxOf { it.longitude })
+        }
+    }
+
+    @Test fun `the area keeps room beside the boarding stop for its name, which reaches into the card's padding`() {
+        val inset = outOfKoeln.inset()!!
+        val view = Size(160f, 120f)
+        val fixed = readable(FixedView(inset.points, top = 40f, bottom = 30f), view, inset.walk, BoardingName(neumarkt, 70f))!!
+        val south = fixed.points.minOf { it.latitude }
+        val north = fixed.points.maxOf { it.latitude }
+        val perDp = (north - south) / (view.height - 40f - 30f)
+        val across = kotlin.math.cos(Math.toRadians((south + north) / 2))
+        // 70 dp each side, 24 of them in the padding: 46 dp of the area on either side of the stop.
+        val reach = 46 * perDp / across
+        assertTrue(neumarkt.longitude - fixed.points.minOf { it.longitude } >= reach * .99)
+        assertTrue(fixed.points.maxOf { it.longitude } - neumarkt.longitude >= reach * .99)
+        listOf(home, neumarkt).forEach { at ->
+            assertTrue(
+                at.longitude in fixed.points.minOf {
+                    it.longitude
+                }..fixed.points.maxOf { it.longitude }
+            )
+        }
+    }
+
+    @Test fun `a card whose map has no room between title and bottom is not drawn, one with a readable walk keeps its area`() {
+        val inset = outOfKoeln.inset()!!
+        assertNull(readable(FixedView(inset.points, top = 80f, bottom = 60f), Size(160f, 120f), inset.walk))
+        val wide = FixedView(listOf(home, neumarkt), top = 30f, bottom = 24f)
+        assertEquals(wide, readable(wide, Size(240f, 186f), inset.walk))
+    }
+
+    @Test fun `a frame not wholly on the map is not drawn, and the hairline then ends at the halo`() {
+        val card = Rect(20f, 800f, 420f, 1100f)
+        val map = Rect(0f, 300f, 1080f, 1600f)
+        val halo = Offset(300f, 900f)
+        val inside = listOf(Offset(250f, 850f), Offset(350f, 850f), Offset(350f, 950f), Offset(250f, 950f))
+        assertTrue(insetMarks(card, inside, halo, 2.625f, map).outlined)
+        // At twice the font size the area reached up over the bar above the map.
+        val beyond = listOf(Offset(60f, -400f), Offset(1500f, -400f), Offset(1500f, 1170f), Offset(60f, 1170f))
+        val marks = insetMarks(card, beyond, halo, 2.625f, map)
+        assertTrue(!marks.outlined)
+        assertTrue(map.contains(marks.pointer.from) && map.contains(marks.pointer.to))
     }
 
     @Test fun `where the first ride is boarded at the inset's southern edge, its map keeps room below for the stop's name`() {
@@ -248,10 +320,20 @@ internal class TripInsetTest {
         val frame = listOf(Offset(500f, 100f), Offset(510f, 100f), Offset(510f, 110f), Offset(500f, 110f))
         val card = Rect(0f, 400f, 300f, 600f)
         val halo = Offset(505f, 105f)
-        val pointer = pointerTo(frame, halo, 52f, card)
+        val pointer = pointerTo(Offset(505f, 105f), halo, 52f, card)
         assertEquals(card.topRight, pointer.from)
         assertEquals(52f, (pointer.to - halo).getDistance(), .01f)
-        // Without a position it runs to the frame's middle.
-        assertEquals(Offset(505f, 105f), pointerTo(frame, null, 52f, card).to)
+        // Without a position it runs to the area's middle.
+        assertEquals(Offset(505f, 105f), pointerTo(Offset(505f, 105f), null, 52f, card).to)
+    }
+
+    @Test fun `a hairline to an area off the map without the position in it ends on the area's part on the map`() {
+        val map = Rect(0f, 0f, 1080f, 2000f)
+        val card = Rect(0f, 1400f, 400f, 1800f)
+        // The area reaches past the map's right edge, so its frame is not drawn; the position lies far from it.
+        val frame = listOf(Offset(900f, 200f), Offset(1300f, 200f), Offset(1300f, 600f), Offset(900f, 600f))
+        val marks = insetMarks(card, frame, Offset(200f, 1000f), 2.625f, map)
+        assertFalse(marks.outlined)
+        assertEquals(Offset(990f, 400f), marks.pointer.to)
     }
 }

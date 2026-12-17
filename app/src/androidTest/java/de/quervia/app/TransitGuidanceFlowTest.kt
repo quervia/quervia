@@ -51,11 +51,13 @@ import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.Turn
 import de.quervia.app.map.BOARDING_PILL
 import de.quervia.app.map.CAR_CORE
+import de.quervia.app.map.END_STOP_LABELS
 import de.quervia.app.map.LABEL_ACTION
 import de.quervia.app.map.LABEL_NAME
 import de.quervia.app.map.LABEL_OFFSET
 import de.quervia.app.map.LABEL_PLATFORM
 import de.quervia.app.map.LOOK
+import de.quervia.app.map.NEXT_STOP_LABEL
 import de.quervia.app.map.ORDER
 import de.quervia.app.map.POSITION_HALO_DP
 import de.quervia.app.map.PlacedName
@@ -65,6 +67,8 @@ import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.map.ROUTE_PILLS
 import de.quervia.app.map.ROUTE_SOURCE
 import de.quervia.app.map.SIDES
+import de.quervia.app.map.STOP_DISC
+import de.quervia.app.map.STOP_DOT
 import de.quervia.app.map.Segment
 import de.quervia.app.map.VEHICLE
 import de.quervia.app.map.WALKED_ROUTE
@@ -77,6 +81,8 @@ import de.quervia.app.map.metersBetween
 import de.quervia.app.map.pillSizes
 import de.quervia.app.map.stopTextSize
 import de.quervia.app.map.visibleLength
+import de.quervia.app.planner.InsetFrameDrawn
+import de.quervia.app.planner.InsetPointer
 import de.quervia.app.planner.NameRank
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.planner.RoutePill
@@ -1934,6 +1940,8 @@ class TransitGuidanceFlowTest {
             // Upright at the usual font the words step down rather than leave one alone on a second line; larger, nothing is cut.
             if (!across() && shownFontScale() <= 1f) assertEquals(1, lineCount("maneuverDistance"))
             assertEquals(null, cutShort("maneuverDistance"))
+            // Where the phrase does not fit beside sign and pill it moves whole below them: never one of its words alone on a line.
+            assertEquals(null, compose.loneWordOfThePhrase())
             waitForTheOffer()
             if (!headLineGaveWayToTheOffer()) {
                 compose.onNodeWithTag("maneuverText").assertTextEquals("Die 12 ist ohne dich abgefahren.")
@@ -2913,6 +2921,30 @@ class TransitGuidanceFlowTest {
     }
 
     /**
+     * "an 08:36 · 7 Min. später · dann [18]": the dot before "dann" is the same joint as the dot between the facts, as wide and
+     * right after them.
+     */
+    @Test fun theOffersCostHasOneKindOfDot() = try {
+        cancelled = setOf("nv:t1")
+        replacement = laterWithATransfer()
+        now = at(7, 58)
+        guided { scenario ->
+            compose.turnTo(scenario, across = false)
+            bringAbout(Break.CANCELLED)
+            compose.waitUntil(
+                5_000
+            ) { compose.onAllNodesWithTag("offerThenJoint", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            compose.onNodeWithTag("offerThenJoint", useUnmergedTree = true).assertIsDisplayed()
+            compose.onNodeWithTag("offerThen", useUnmergedTree = true).assertIsDisplayed()
+            val (between, before) = compose.offerCostJoints()
+            assertEquals("the dot between the facts $between px, the one before „dann“ $before px", between, before, 1f)
+        }
+    } finally {
+        cancelled = emptySet()
+    }
+
+    /**
      * At twice the font size "dann" and the pill of the ride after it share a line in the offer's cost, wherever the line wraps.
      */
     @Test fun atTwiceTheFontSizeDannAndItsPillStayTogether() = try {
@@ -3329,6 +3361,345 @@ class TransitGuidanceFlowTest {
     } else {
         compose.onNode(hasTestTag(name) and hasAnyAncestor(hasTestTag(within)))
     }
+
+    /** Chooses the trip to Bonn Hbf ([BonnTrip]) in the planning, the search finding Köln Zoo as ever. */
+    private fun chooseTheBonnTrip(): ActivityScenario<MainActivity> {
+        planned = { BonnTrip.connection(::at) }
+        return ActivityScenario.launch(MainActivity::class.java).also {
+            compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
+            compose.searchAndPick("destinationField", "Köln Zoo")
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("connection").performScrollTo().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("guideConnection").fetchSemanticsNodes().isNotEmpty() }
+        }
+    }
+
+    private fun startBonnGuidance(): ActivityScenario<MainActivity> = chooseTheBonnTrip().also {
+        compose.onNodeWithTag("guideConnection").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    private fun stage(): TransitStage? = application.navigation.state.value?.transit?.stage
+
+    /** Rides the trip to Bonn in the guidance up to the IC near Bonn, where the stop to get off at is the destination. */
+    private fun rideToBonn() {
+        fixes.trySend(LocationOutcome.Fix(BonnTrip.home, 8f, false))
+        fixes.trySend(LocationOutcome.Fix(BonnTrip.neumarkt, 8f, false))
+        compose.waitUntil(5_000) { stage() is TransitStage.Wait }
+        now = at(8, 5)
+        fixes.trySend(LocationOutcome.Fix(BonnTrip.tramTrack[2], 8f, false))
+        compose.waitUntil(5_000) { (stage() as? TransitStage.Ride)?.leg == 1 }
+        now = at(8, 12)
+        fixes.trySend(LocationOutcome.Fix(BonnTrip.hbf, 8f, false))
+        compose.waitUntil(5_000) { stage().let { it is TransitStage.Wait && it.leg == 3 } }
+        now = at(8, 38)
+        fixes.trySend(LocationOutcome.Fix(BonnTrip.railTrack[5], 8f, false))
+        compose.waitUntil(5_000) { (stage() as? TransitStage.Ride)?.leg == 3 }
+    }
+
+    /**
+     * Getting off at the destination stop, in the chosen trip and in the guidance: the destination's dot stands at the end of the
+     * track, no ring and no dot at the place searched for, and the box of every stop name set lies on no mark of the route.
+     */
+    @Test fun aTripEndingWithARideHasOneMarkAtItsEndAndNoNameOnAMark() {
+        val scenario = chooseTheBonnTrip()
+        try {
+            val map = compose.loadedMap(scenario)
+            compose.waitForStillCamera(scenario, map)
+            assertOneMarkAtTheEnd(scenario, map, "gewählte Fahrt")
+            assertNoNameOnAMark(scenario, map, "gewählte Fahrt")
+        } finally {
+            scenario.close()
+        }
+        val guided = startBonnGuidance()
+        try {
+            rideToBonn()
+            val map = compose.loadedMap(guided)
+            compose.waitForStillCamera(guided, map)
+            assertOneMarkAtTheEnd(guided, map, "Begleitung vor dem Ziel")
+            assertNoNameOnAMark(guided, map, "Begleitung vor dem Ziel")
+        } finally {
+            application.navigation.stop()
+            guided.close()
+        }
+    }
+
+    private fun assertOneMarkAtTheEnd(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, what: String) {
+        val ends = AtomicReference<List<MapPoint>>(emptyList())
+        val rings = AtomicReference<List<MapPoint>>(emptyList())
+        val one = runCatching {
+            compose.waitUntilHolds(10_000) {
+                scenario.onActivity {
+                    val style = map.style!!
+                    ends.set(
+                        style.getSourceAs<GeoJsonSource>("points")!!.querySourceFeatures(null)
+                            .filter {
+                                it.getStringProperty(
+                                    "kind"
+                                ) == "destination"
+                            }.map { (it.geometry() as Point).toMapPoint() }.distinct()
+                    )
+                    rings.set(
+                        listOf("ride-stops", "transfers").flatMap { id ->
+                            style.getSourceAs<GeoJsonSource>(
+                                id
+                            )!!.querySourceFeatures(null).mapNotNull { (it.geometry() as? Point)?.toMapPoint() }
+                        }.filter { metersBetween(it, BonnTrip.bonnHbf) < 100.0 }
+                    )
+                }
+                // The source's features come back cut to its tiles, a few metres off; the searched place lies kilometres away.
+                ends.get().singleOrNull()?.let { metersBetween(it, BonnTrip.bonnHbf) < 30.0 } == true && rings.get().isEmpty()
+            }
+        }
+        assertTrue("Am Ziel nicht genau ein Zeichen ($what): Zielpunkt ${ends.get()}, Ringe ${rings.get()}", one.isSuccess)
+    }
+
+    private fun assertNoNameOnAMark(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, what: String) {
+        val on = AtomicReference<List<String>>(emptyList())
+        val named = AtomicReference<List<String>>(emptyList())
+        val clear = runCatching {
+            compose.waitUntilHolds(10_000) {
+                scenario.onActivity { activity ->
+                    val density = activity.resources.displayMetrics.density
+                    fun screen(p: MapPoint) = map.projection.toScreenLocation(LatLng(p.latitude, p.longitude)).let { Offset(it.x, it.y) }
+                    val rendered = renderedRouteNames(map)
+                    named.set(rendered)
+                    val names = routeNamesOn(map, activity).filter { name -> rendered.any { it.startsWith(name.text) } }
+                    // The rings where rides are boarded and left, the destination's dot and the vehicle, each with its own size; a
+                    // name stands its offset away from its own ring, so it covers none of them either.
+                    val rings = listOf(BonnTrip.neumarkt, BonnTrip.dom, BonnTrip.hbf).map {
+                        it to BonnTrip.RING_RADIUS_DP
+                    } + (BonnTrip.bonnHbf to BonnTrip.DOT_RADIUS_DP)
+                    val vehicle = map.style!!.getSourceAs<GeoJsonSource>(de.quervia.app.map.VEHICLE)!!.querySourceFeatures(null)
+                        .mapNotNull { (it.geometry() as? Point)?.toMapPoint() }.map { it to BonnTrip.VEHICLE_RADIUS_DP }
+                    val marks = (rings + vehicle).map { (point, radius) -> point to Rect(screen(point), radius * density) }
+                    on.set(
+                        names.flatMap { name ->
+                            marks.filter { (_, mark) ->
+                                mark.overlaps(
+                                    name.box
+                                )
+                            }.map { (point, _) -> "${name.text} auf dem Zeichen bei $point" }
+                        }
+                    )
+                }
+                on.get().isEmpty()
+            }
+        }
+        assertTrue("Name auf einem Zeichen ($what): ${on.get()}, gesetzt ${named.get()}", clear.isSuccess)
+    }
+
+    /**
+     * The chosen trip's inset shows the way to the first ride: where it stands, its map names Köln Neumarkt and draws the walk to it
+     * at least 24 dp long; its frame and its line lie on the map, none over the bar above it.
+     */
+    @Test fun theInsetNamesWhereToBoardWithAWalkLongEnoughAndStaysOnTheMap() {
+        val scenario = chooseTheBonnTrip()
+        try {
+            val map = compose.loadedMap(scenario)
+            compose.waitForStillCamera(scenario, map)
+            compose.waitForIdle()
+            val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
+            val mapBox = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot
+            compose.onAllNodes(SemanticsMatcher.keyIsDefined(InsetPointer)).fetchSemanticsNodes().forEach { node ->
+                val origin = node.boundsInRoot.topLeft
+                val pointer = node.config[InsetPointer]
+                val frame = node.config.getOrNull(InsetFrameDrawn).orEmpty()
+                (frame + listOf(pointer.from, pointer.to)).map { it + origin }.forEach { at ->
+                    assertTrue("Rahmen oder Linie des Ausschnitts bei $at außerhalb der Karte $mapBox", mapBox.inflate(1f).contains(at))
+                }
+            }
+            // Up to 1.3 times the font size the card has room to name the boarding stop; larger it may give up, never misname it.
+            val fontScale = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration.fontScale
+            val mustShow = fontScale <= 1.3f
+            if (!mustShow && compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isEmpty()) return
+            assertTrue("Kein Ausschnitt bei Schrift $fontScale", compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty())
+            val named = AtomicReference<List<String>>(emptyList())
+            val walk = AtomicReference(0f)
+            val read = runCatching {
+                compose.waitUntil(20_000) {
+                    scenario.onActivity { activity ->
+                        val view = insetMapIn(activity.window.decorView) ?: return@onActivity
+                        view.getMapAsync { inset ->
+                            named.set(renderedRouteNames(inset))
+                            fun screen(p: MapPoint) = inset.projection.toScreenLocation(LatLng(p.latitude, p.longitude))
+                            walk.set(
+                                screen(
+                                    BonnTrip.home
+                                ).let { a -> screen(BonnTrip.neumarkt).let { b -> Offset(a.x - b.x, a.y - b.y).getDistance() } }
+                            )
+                        }
+                    }
+                    named.get().any { it.startsWith(BonnTrip.stopNeumarkt.name) } && walk.get() >= 24 * density
+                }
+            }
+            val stillShown = compose.onAllNodesWithTag("tripInset").fetchSemanticsNodes().isNotEmpty()
+            assertTrue(
+                "Ausschnitt ohne Einstieg oder mit zu kurzem Fußweg: ${named.get()}, Fußweg ${walk.get() / density} dp",
+                read.isSuccess || !mustShow && !stillShown
+            )
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * In the tram to Köln Dom/Hbf the stop where the IC is boarded next is named whole, or the stop to get off at has given up
+     * „Aussteigen“ first; the stops of the base map are grey while the trip is guided and keep their colours in the planning.
+     */
+    @Test fun inTheVehicleTheNextBoardingIsNamedAndTheStopsAreGrey() {
+        val scenario = startBonnGuidance()
+        try {
+            fixes.trySend(LocationOutcome.Fix(BonnTrip.home, 8f, false))
+            fixes.trySend(LocationOutcome.Fix(BonnTrip.neumarkt, 8f, false))
+            compose.waitUntil(5_000) { stage() is TransitStage.Wait }
+            now = at(8, 5)
+            fixes.trySend(LocationOutcome.Fix(BonnTrip.tramTrack[1], 8f, false))
+            compose.waitUntil(5_000) { (stage() as? TransitStage.Ride)?.leg == 1 }
+            val map = compose.loadedMap(scenario)
+            compose.waitForStillCamera(scenario, map)
+            val named = AtomicReference<List<String>>(emptyList())
+            val lines = AtomicReference<List<List<String>>>(emptyList())
+            val ok = runCatching {
+                compose.waitUntilHolds(10_000) {
+                    scenario.onActivity {
+                        named.set(renderedRouteNames(map))
+                        lines.set(routeLabelLinesOn(map))
+                    }
+                    val exit = lines.get().firstOrNull { it.first() == BonnTrip.stopDom.name }
+                    named.get().any { it.startsWith(BonnTrip.stopHbf.name) } || exit?.contains("Aussteigen") == false
+                }
+            }
+            assertTrue("Nächster Einstieg Köln Hbf nicht genannt: ${named.get()}, Zeilen ${lines.get()}", ok.isSuccess)
+            val ridden = paletteOf(scenario).ridden.toArgb()
+            assertStopDot(scenario, map, ridden, "in der Begleitung")
+        } finally {
+            application.navigation.stop()
+            scenario.close()
+        }
+        val planning = chooseTheBonnTrip()
+        try {
+            assertStopDot(planning, compose.loadedMap(planning), android.graphics.Color.parseColor(STOP_DISC), "in der Planung")
+        } finally {
+            planning.close()
+        }
+    }
+
+    private fun assertStopDot(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, color: Int, what: String) {
+        val middle = AtomicReference<Int?>(null)
+        val right = runCatching {
+            compose.waitUntil(5_000) {
+                scenario.onActivity { middle.set(map.style?.getImage(STOP_DOT)?.let { it.getPixel(it.width / 2, it.height / 2) }) }
+                middle.get() == color
+            }
+        }
+        assertTrue(
+            "Haltestellenpunkt $what: ${middle.get()?.let(Integer::toHexString)} statt ${Integer.toHexString(color)}",
+            right.isSuccess
+        )
+    }
+
+    /**
+     * The 18 is cancelled and the 9 offered from the same stop, running east where the 18 runs north: the two pills keep 24 dp
+     * between their boxes, and no pill lies on the other ride's track.
+     */
+    @Test fun atAForkThePillsKeepApartAndOffTheOtherTrack() {
+        cancelled = setOf("nv:t18")
+        replacement = BonnTrip.offer(::at)
+        val scenario = startBonnGuidance()
+        try {
+            val beside =
+                MapPoint(
+                    BonnTrip.neumarkt.latitude,
+                    BonnTrip.neumarkt.longitude + 20.0 / metersPerDegreeLongitude(BonnTrip.neumarkt.latitude)
+                )
+            fixes.trySend(LocationOutcome.Fix(beside, 8f, false))
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
+            val map = compose.loadedMap(scenario)
+            compose.waitForStillCamera(scenario, map)
+            val problems = AtomicReference<List<String>>(emptyList())
+            val clear = runCatching {
+                compose.waitUntilHolds(10_000) {
+                    scenario.onActivity { activity ->
+                        val density = activity.resources.displayMetrics.density
+                        val pills = pillBoxesOn(map, activity)
+                        val offered = routeLinesOn(map, setOf(RouteLook.OFFERED.name))
+                        val struck = routeLinesOn(map, setOf(RouteLook.CANCELLED.name))
+                        problems.set(
+                            pills.flatMap { (label, box) ->
+                                val others = if (label == "9") struck else offered
+                                listOfNotNull("$label auf der anderen Fahrt".takeIf { others.any { it.crosses(box) } }) +
+                                    pills.filter { it.first != label && it.second.distanceTo(box) < 24 * density - 1f }
+                                        .map { "$label ${it.second.distanceTo(box) / density} dp neben ${it.first}" }
+                            }
+                        )
+                    }
+                    problems.get().isEmpty()
+                }
+            }
+            assertTrue("Pillen an der Gabelung: ${problems.get()}", clear.isSuccess)
+        } finally {
+            application.navigation.stop()
+            replacement = null
+            scenario.close()
+        }
+    }
+
+    /**
+     * Before getting off at Bonn Hbf and in the chosen trip, towns of the base map stand close to the stop's name and along the IC:
+     * none is drawn within 8 dp of a route stop's name or a pill.
+     */
+    @Test fun theBaseMapsNamesKeep8DpFromTheRouteNamesAndPills() {
+        fun east(of: MapPoint, meters: Double) = MapPoint(of.latitude, of.longitude + meters / metersPerDegreeLongitude(of.latitude))
+        fun north(of: MapPoint, meters: Double) = MapPoint(of.latitude + meters / METERS_PER_DEGREE_LATITUDE, of.longitude)
+        style = baseMapStyle(
+            baseTown("Bonn", east(BonnTrip.bonnHbf, -400.0)),
+            baseTown("Poppelsdorf", north(BonnTrip.bonnHbf, 250.0)),
+            baseTown("Brühl", east(BonnTrip.railTrack[3], -1_500.0)),
+            baseTown("Wesseling", east(BonnTrip.railTrack[3], 1_500.0)),
+            baseTown("Bornheim", east(BonnTrip.railTrack[4], -1_200.0)),
+            baseTown("Hürth", east(BonnTrip.railTrack[2], 800.0))
+        )
+        val scenario = chooseTheBonnTrip()
+        try {
+            val map = compose.loadedMap(scenario)
+            compose.waitForStillCamera(scenario, map)
+            assertBaseNamesApart(scenario, map, "gewählte Fahrt")
+        } finally {
+            scenario.close()
+        }
+        val guided = startBonnGuidance()
+        try {
+            rideToBonn()
+            val map = compose.loadedMap(guided)
+            compose.waitForStillCamera(guided, map)
+            assertBaseNamesApart(guided, map, "vor dem Ziel")
+        } finally {
+            application.navigation.stop()
+            guided.close()
+        }
+    }
+
+    private fun assertBaseNamesApart(scenario: ActivityScenario<MainActivity>, map: MapLibreMap, what: String) {
+        val near = AtomicReference<List<String>>(emptyList())
+        val drawn = AtomicReference<List<String>>(emptyList())
+        val apart = runCatching {
+            compose.waitUntilHolds(10_000) {
+                scenario.onActivity { activity ->
+                    val room = BonnTrip.BASE_NAME_APART_DP * activity.resources.displayMetrics.density
+                    drawn.set(baseNamesIn(map, Rect(0f, 0f, map.width, map.height)))
+                    val rendered = renderedRouteNames(map)
+                    val boxes = routeNamesOn(map, activity).filter { name -> rendered.any { it.startsWith(name.text) } }
+                        .map { it.text to it.box } + pillBoxesOn(map, activity)
+                    near.set(boxes.flatMap { (text, box) -> baseNamesIn(map, box.inflate(room)).map { "$it an $text" } })
+                }
+                near.get().isEmpty()
+            }
+        }
+        assertTrue("Ortsname näher als 8 dp ($what): ${near.get()}, gezeichnet ${drawn.get()}", apart.isSuccess)
+    }
 }
 
 /** On board, how far the vehicle and the stop to get off at keep from the edges of the free map at least. */
@@ -3538,4 +3909,108 @@ private const val INK_SLACK = 24
 /** The least pixels of ink that make a name drawn: a few strokes of its letters. */
 private const val MIN_INK_PIXELS = 12
 
+/** A line of the break's phrase in the head ("schaffst du nicht", "fällt aus") that holds one word of it alone; null where none. */
+private fun SemanticsNodeInteractionsProvider.loneWordOfThePhrase(): String? {
+    val layouts = mutableListOf<TextLayoutResult>()
+    onNodeWithTag("maneuverDistance", useUnmergedTree = true).fetchSemanticsNode()
+        .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    val text = layouts.single()
+    val lines = (0 until text.lineCount).map { text.layoutInput.text.text.substring(text.getLineStart(it), text.getLineEnd(it)).trim() }
+    return lines.takeIf { it.size > 1 }?.firstOrNull { ' ' !in it }?.let { "„$it“ alone in $lines" }
+}
+
+/**
+ * In the offer's cost beside "dann": the width of the first dot between its facts as drawn, and of the dot before "dann", both
+ * from where the text before them ends; px.
+ */
+private fun SemanticsNodeInteractionsProvider.offerCostJoints(): Pair<Float, Float> {
+    val costNode = onNode(hasAnyAncestor(hasTestTag("offerCost")) and hasText("an ", substring = true), useUnmergedTree = true)
+        .fetchSemanticsNode()
+    val layouts = mutableListOf<TextLayoutResult>()
+    costNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+    val cost = layouts.single()
+    val shown = cost.layoutInput.text.text
+    val joint = Regex("""[ \u00A0]·[ \u00A0]""").find(shown) ?: error("no dot in „$shown“")
+    val between = cost.getHorizontalPosition(joint.range.last + 1, true) - cost.getHorizontalPosition(joint.range.first, true)
+    val end = costNode.positionInRoot.x + cost.getLineRight(cost.lineCount - 1)
+    val dot = onNodeWithTag("offerThenJoint", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    val then = onNodeWithTag("offerThen", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+    assertTrue("the dot before „dann“ $dot right after the cost ending at $end", kotlin.math.abs(dot.left - end) <= 1f)
+    return between to (then.left - end)
+}
+
 /** A box reaching past every edge of the map view, to ask the map for all it draws. */
+
+/**
+ * A trip that ends with a ride, as from Köln Neumarkt to Bonn Hbf: a walk of 200 m to the tram 18, a transfer on foot at Köln
+ * Dom/Hbf and the IC 35 to Bonn Hbf, where the trip ends.
+ */
+private object BonnTrip {
+    val home = MapPoint(50.9357, 6.9500)
+    val neumarkt = MapPoint(50.9356, 6.9472)
+    val dom = MapPoint(50.9425, 6.9575)
+    val hbf = MapPoint(50.9432, 6.9588)
+    val bonnHbf = MapPoint(50.7320, 7.0970)
+    val stopNeumarkt = TransitStop("Köln Neumarkt", "1", "nv:kn")
+    val stopDom = TransitStop("Köln Dom/Hbf", "1", "nv:kd")
+    val stopHbf = TransitStop("Köln Hbf", "4", "nv:kh")
+    val stopBonn = TransitStop("Bonn Hbf", "2", "nv:bh")
+    val tramTrack = listOf(neumarkt, MapPoint(50.9385, 6.9480), MapPoint(50.9410, 6.9540), dom)
+    val railTrack = listOf(
+        hbf,
+        MapPoint(50.9460, 6.9500),
+        MapPoint(50.9350, 6.9300),
+        MapPoint(50.8800, 6.9600),
+        MapPoint(50.7800, 7.0400),
+        MapPoint(50.7380, 7.0930),
+        bonnHbf
+    )
+
+    /** A ride's ring: 4.5 dp and its 2.5 dp stroke. */
+    const val RING_RADIUS_DP = 7f
+
+    /** The destination's dot: 7 dp and its 2 dp rim. */
+    const val DOT_RADIUS_DP = 9f
+
+    /** The vehicle: 12 dp and its 2.5 dp halo. */
+    const val VEHICLE_RADIUS_DP = 14.5f
+
+    /** The least room between a name of the base map and a route stop's name or a pill. */
+    const val BASE_NAME_APART_DP = 8f
+
+    fun connection(at: (Int, Int) -> ZonedDateTime): TransitConnection {
+        fun i(hour: Int, minute: Int) = at(hour, minute).toInstant()
+        return TransitConnection(
+            i(7, 58),
+            i(8, 40),
+            listOf(
+                TransitLeg("WALK", null, null, null, null, null, stopNeumarkt, i(7, 58), i(8, 2), 200.0, listOf(home, neumarkt)),
+                TransitLeg(
+                    "TRAM", "18", null, null, "Köln Buchheim", stopNeumarkt, stopDom, i(8, 3), i(8, 8), 1_100.0, tramTrack,
+                    trip = "nv:t18", serviceDate = "2026-11-18"
+                ),
+                TransitLeg("WALK", null, null, null, null, stopDom, stopHbf, i(8, 8), i(8, 11), 120.0, listOf(dom, hbf)),
+                TransitLeg(
+                    "RAIL", null, null, "IC 35", "Norddeich Mole", stopHbf, stopBonn, i(8, 15), i(8, 40), 28_000.0, railTrack,
+                    trip = "nv:ic35", serviceDate = "2026-11-18", service = "LONG_DISTANCE"
+                )
+            )
+        )
+    }
+
+    /** The tram 9 from the same stop instead of the 18: east first, where the 18 runs north, then on to Dom/Hbf. */
+    fun offer(at: (Int, Int) -> ZonedDateTime): TransitConnection {
+        val planned = connection(at)
+        val ninth = listOf(neumarkt, MapPoint(50.9352, 6.9520), MapPoint(50.9380, 6.9570), dom)
+        return planned.copy(
+            legs = planned.legs.mapIndexed { i, leg -> if (i == 1) leg.copy(line = "9", points = ninth, trip = "nv:t9") else leg }
+        )
+    }
+}
+
+/** The first lines of the route's stop names MapLibre has drawn, in its three layers of names. Call on the main thread. */
+private fun renderedRouteNames(map: MapLibreMap): List<String> =
+    map.queryRenderedFeatures(RectF(0f, 0f, map.width, map.height), ROUTE_LABELS, END_STOP_LABELS, NEXT_STOP_LABEL)
+        .map { stopLabelOf(it).text }
+
+private fun Point.toMapPoint() = MapPoint(latitude(), longitude())

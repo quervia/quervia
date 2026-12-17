@@ -773,8 +773,9 @@ class TransitFlowTest {
             assertMapShows(scenario, listOf(ridePoints[1], tramPoints.last()))
             // Over the opened connection the start stays a hollow ring and the destination a filled dot, as in the fields.
             compose.assertEndpointsLikeTheFields(scenario, compose.loadedMap(scenario), bonn.point, zoo.point)
-            // Where the rides are boarded and left white dots ringed in their line colours, the transfer a capsule.
-            compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
+            // Where the rides are boarded white dots ringed in their line colours, the transfer a capsule; the trip ends with the
+            // tram, so where it is left the destination's dot stands in place of a ring.
+            compose.assertTransferAndStopsDrawn(scenario, rings = 1, transfers = 1)
             assertInsetLeavesTheDestinationFree(scenario, "Ausschnitt: In Bonn", viaHbf.legs.flatMap { it.points })
             // Zoomed in to the streets the transfer's two stops, about 180 m apart, are two dots and no bar; back out, one capsule.
             // Zoom 16 keeps both on the free map also in landscape, where it is lowest. With large type upright the inset may take
@@ -804,7 +805,7 @@ class TransitFlowTest {
             // Close to the streets there is room: the transfer's names are drawn, still whole and clear of the card and its line.
             assertRouteNamesWhole(scenario, tripMap, compose.onNodeWithTag("map").fetchSemanticsNode().boundsInRoot, atLeastOne = true)
             scenario.onActivity { tripMap.moveCamera(CameraUpdateFactory.newCameraPosition(overview.get())) }
-            compose.assertTransferAndStopsDrawn(scenario, rings = 2, transfers = 1)
+            compose.assertTransferAndStopsDrawn(scenario, rings = 1, transfers = 1)
 
             // Back in the list the mark has not moved, and the map draws the marked connection again.
             compose.onNodeWithTag("closeConnection").performClick()

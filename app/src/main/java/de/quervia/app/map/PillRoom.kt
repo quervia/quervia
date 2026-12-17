@@ -9,7 +9,7 @@ import de.quervia.app.planner.RoutePill
  * What a pill needs on the screen: [least] pixels of its leg besides it and from the stop where its ride is boarded, [clear]
  * pixels from the rides over a cancelled one's and from the marks and halos of [keepOff] such as the vehicle, the start and the
  * position with its halo, off the stops' names and the controls over the map, and inside the free map [within] room for its image
- * of [size] with [edge] pixels to spare around it.
+ * of [size] with [edge] pixels to spare around it; [apart] pixels between its box and another pill's.
  */
 internal class PillRoom(
     val least: Float,
@@ -53,5 +53,6 @@ internal class KeepOff(
     val names: List<Rect> = emptyList(),
     val halos: List<Rect> = emptyList(),
     val controls: List<Rect> = emptyList(),
-    val walkClear: Float = 0f
+    val walkClear: Float = 0f,
+    val pillsApart: Float = 0f
 )

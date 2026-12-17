@@ -317,7 +317,7 @@ private fun LegRows(
                 }
             }
             leg.headsign?.let {
-                Text(
+                JoinedText(
                     "Richtung $it",
                     style = SmallStyle,
                     color = colors.muted,

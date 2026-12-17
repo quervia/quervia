@@ -373,7 +373,9 @@ private fun PlannerMap(planner: Planner, style: String, frame: MapFrame, beside:
             )
         }
         // The chosen trip's first or last legs, enlarged where they are too small to read.
-        if (inset != null) TripInsetOverlay(state, style, inset, main, free, place, onCard = { card = it }) { growth.unnamed(place) }
+        if (inset != null && growth.shows(place)) {
+            TripInsetOverlay(state, style, inset, main, free, place, onCard = { card = it }) { growth.unnamed(place) }
+        }
         // Planning has no following to end.
         NeedleInCorner(main, free?.top, free?.right, card?.card) {}
     }

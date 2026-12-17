@@ -44,12 +44,13 @@ import de.quervia.app.place.STATUS_ICON
 import de.quervia.app.place.placeStatus
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.ui.BottomBar
+import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.FavoriteButton
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.cutRowKey
 import de.quervia.app.ui.landscape
-import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -249,6 +250,8 @@ internal fun RoutePanel(
     val route = state.route.takeIf { !choosing && !state.loading && state.error == null }
     val start = startButtonSpot(route != null, column)
     val startScrolls = start == StartButtonSpot.IN_SCROLL
+    // A control above "Begleiten" stands whole above the fade or is covered whole.
+    val cut = remember { CutRows() }
     frame {
         Column(Modifier.fillMaxWidth().heightIn(max = height)) {
             // In the column the panel fills the room above the switch, so "Begleiten" stands at its foot even when the route
@@ -256,7 +259,11 @@ internal fun RoutePanel(
             Column(
                 Modifier.fillMaxWidth().weight(1f, fill = column).onSizeChanged {
                     panelHeight = it.height
-                }.moreBelow(scroll, colors.surface).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = PANEL_TOP)
+                }.then(
+                    with(cut) {
+                        Modifier.moreBelowWholeLines(scroll, colors.surface)
+                    }
+                ).verticalScroll(scroll).padding(horizontal = 16.dp).padding(top = PANEL_TOP)
                     .testTag("routePanel")
             ) {
                 top?.invoke()
@@ -278,8 +285,8 @@ internal fun RoutePanel(
                     state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
                     route != null -> RouteResult(state, route, model.now(), arrivalInLine)
                 }
-                if (startScrolls) StartButton(navigate, inset = 0.dp)
-                RouteNotes(state, model, settings, panelHeight = { panelHeight })
+                if (startScrolls) StartButton(navigate, inset = 0.dp, cut = cut)
+                RouteNotes(state, model, settings, cut, panelHeight = { panelHeight })
                 if (route != null && column) FirstStepsInView(route.steps, panelHeight)
             }
             if (start == StartButtonSpot.AT_FOOT) StartButton(navigate)
@@ -306,13 +313,18 @@ private fun FirstStepsInView(steps: List<RouteStep>, panelHeight: Int) {
     }
 }
 
-/** "Begleiten", the screen's one filled button. [inset] is what its surroundings do not already keep to the sides. */
+/**
+ * "Begleiten", the screen's one filled button. [inset] is what its surroundings do not already keep to the sides; [cut], where it
+ * scrolls, keeps it out of the fade.
+ */
 @Composable
-private fun StartButton(navigate: (Int?) -> Unit, inset: Dp = 10.dp) {
+private fun StartButton(navigate: (Int?) -> Unit, inset: Dp = 10.dp, cut: CutRows? = null) {
+    val key = cutRowKey(cut)
     Button(
         onClick = { navigate(null) },
         shape = RoundedCornerShape(26.dp),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 10.dp).heightIn(min = 52.dp)
+        modifier = Modifier.fillMaxWidth().padding(horizontal = inset).padding(top = 10.dp)
+            .then(cut?.run { Modifier.cutControl(key) } ?: Modifier).heightIn(min = 52.dp)
             .testTag("startNavigation")
     ) {
         Icon(Glyphs.Go, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -323,10 +335,10 @@ private fun StartButton(navigate: (Int?) -> Unit, inset: Dp = 10.dp) {
 
 /**
  * "Hinweise", folded out below the route: recalculating and the data's state. [panelHeight] is the panel's current height, read
- * when the notes are placed.
+ * when the notes are placed; [cut] keeps the toggle out of the panel's fade.
  */
 @Composable
-private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: () -> Unit, panelHeight: () -> Int) {
+private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: () -> Unit, cut: CutRows, panelHeight: () -> Int) {
     val colors = Quervia.colors
     // Keyed, so the notes stay open when a rotation moves the panel between the layouts.
     var notesOpen by rememberSaveable(key = "routeNotes") { mutableStateOf(false) }
@@ -336,6 +348,7 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
     val notesView = remember { BringIntoViewRequester() }
     var toggleHeight by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val toggleKey = cutRowKey(cut)
     // The row below a hairline: facts of the way at the left where the route has them, "Hinweise" at the right.
     HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
     Row(Modifier.fillMaxWidth().testTag("routeFacts"), horizontalArrangement = Arrangement.End) {
@@ -349,9 +362,12 @@ private fun RouteNotes(state: PlannerState, model: PlannerViewModel, settings: (
             contentPadding = PaddingValues(horizontal = 0.dp),
             colors = ButtonDefaults.textButtonColors(contentColor = colors.text)
         ) {
-            Text("Hinweise", style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(4.dp))
-            Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
+            // What is drawn of it, not its touch target, keeps out of the fade.
+            Row(with(cut) { Modifier.cutControl(toggleKey) }.testTag("routeNotesLabel"), verticalAlignment = Alignment.CenterVertically) {
+                Text("Hinweise", style = Quervia.type.bodySmall, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(4.dp))
+                Icon(if (notesOpen) Glyphs.ChevronUp else Glyphs.ChevronDown, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
         }
     }
     // Asked once they are placed: before that the request finds no bounds and nothing scrolls. "Hinweise" comes into

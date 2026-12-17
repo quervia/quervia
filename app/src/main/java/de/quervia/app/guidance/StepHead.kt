@@ -229,7 +229,8 @@ internal fun GuidanceRows(guidance: GuidanceScreen, room: Int, withMessage: Bool
             )
         }
     }
-    if (withMessage) GuidanceMessageBlock(guidance, compact = false)
+    // Upright, "Andere Verbindungen" for a delay stands in the foot, at the thumb.
+    if (withMessage && guidance.guide.message !is GuidanceMessage.Delay) GuidanceMessageBlock(guidance, compact = false)
     // What keeps the guidance from working as it should is a warning: no position, off the route, no voice.
     guidance.guide.warnings.forEach { WarningRow(it, "navigationNotice") }
     if (layout.noPosition > 0) WarningRow("Gerade kein Standort.", "noPositionNotice")
@@ -246,7 +247,11 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
     Column {
         // Only the stage's row: the "Danach" rows below it give way before it does.
         // Without a notice in the row, none counts in it: a height from an earlier stage would let the rows come back too early.
-        if (stageHoldNotice(connection, transit, guidance.navigation.offeredRide()) == null) SideEffect { layout.rowNotice = 0 }
+        val held = stageHoldNotice(connection, transit, guidance.navigation.offeredRide())
+        if (held == null) SideEffect { layout.rowNotice = 0 }
+        val stripKey = guidance.stripKey()
+        val noticeForStrip = layout.strip.gaveUp(stripKey) >= StripGiveWay.NOTICE_SHORT
+        val noticeShort = wide && (LocalDensity.current.fontScale >= LARGE_FONT || layout.squeezed || noticeForStrip)
         Column(Modifier.onSizeChanged { layout.firstRow = it.height }) {
             TransitStageRow(
                 connection,
@@ -257,11 +262,17 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
                     vertical = wide,
                     stopsRoom = room - (layout.rows - layout.stops - layout.later),
                     stopsHeight = { layout.stops = it },
-                    detailRoom = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
-                    detailHeight = { layout.detail = it },
+                    detail = LineRoom(
+                        room = if (wide) room - (layout.rows - layout.detail - layout.later) else Int.MAX_VALUE,
+                        height = { layout.detail = it },
+                        missing = layout.strip.whenLacking(stripKey, noticeLong = held != null && !noticeShort) {
+                            // A pass before head and foot are measured lacks room the settled column has.
+                            layout.head > 0 && layout.foot > 0
+                        }
+                    ),
                     notice = NoticeForm(
-                        short = wide && (LocalDensity.current.fontScale >= LARGE_FONT || layout.squeezed),
-                        compact = wide && layout.squeezed,
+                        short = noticeShort,
+                        compact = wide && (layout.squeezed || noticeForStrip),
                         height = { layout.rowNotice = it }
                     )
                 ),
@@ -275,6 +286,15 @@ private fun TransitRows(guidance: GuidanceScreen, connection: TransitConnection,
             }
         }
     }
+}
+
+/**
+ * Across, which column and ride the departure strip below the head belongs to, on the way to its stop; null upright, elsewhere
+ * and before the column settled.
+ */
+internal fun GuidanceScreen.stripKey(): Any? {
+    val ride = (navigation.transit?.stage as? TransitStage.Walk)?.leg?.takeIf { wide } ?: return null
+    return layout.columnKey?.let { it to ride }
 }
 
 /**

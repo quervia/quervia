@@ -9,19 +9,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
@@ -37,6 +35,7 @@ import de.quervia.app.transit.TransitConnection
 import de.quervia.app.ui.COLUMN_WIDTH
 import de.quervia.app.ui.QuerviaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -211,32 +210,46 @@ class GuidanceColumnTest {
     @Test fun cancelledStandsWholeAtTwiceTheFont() = assertBreakWhole(cancelled = true, 2.0f)
 
     /**
-     * The steps open on the tram across at twice the font size with "Du bist hier" whole in what scrolls; their title with the
-     * close button scrolls too, above "Andere Verbindungen", and stands whole once scrolled to.
+     * "Schritte" across takes the whole column at [fontScale], the foot included; its title with the close button stands fixed,
+     * "Du bist hier" lies whole in the upper third of what scrolls with the steps after it below, and "Andere Verbindungen" is
+     * the first thing in what scrolls, reached at its top.
      */
-    @Test fun theStepsOpenWithWhereTheRiderIsWholeAtTwiceTheFont() {
+    private fun assertStepsTakeTheColumn(fontScale: Float) {
         val navigation = Navigation(
             BicycleRoute(listOf(a, b), 2_000.0, 600.0),
             "Slabystr.",
             connection = connection,
             transit = TransitProgress(TransitStage.Ride(1, tram12, 3, at(17, 22)), null, at(17, 49), null, emptyList(), at(17, 10))
         )
-        showAcross(navigation, 2.0f, timelineOpen = true)
+        showAcross(navigation, fontScale, timelineOpen = true)
+        val column = with(compose.density) { COLUMN_HEIGHT.toPx() }
+        val sheet = node("timelineSheet").boundsInRoot
+        assertEquals("$fontScale: the sheet $sheet is the column's height", column, sheet.height, 1f)
+        assertTrue("$fontScale: the foot stands beside the sheet", !shown("guidanceFoot"))
         val course = node("timeline").boundsInRoot
+        val close = node("closeTimeline").boundsInRoot
+        assertTrue("$fontScale: the close button $close scrolls with the course $course", close.bottom <= course.top + 1)
+        compose.onNode(hasTestTag("closeTimeline") and !hasAnyAncestor(hasTestTag("timeline"))).assertIsDisplayed()
         val marker = node("hereMarker")
         val top = marker.positionInRoot.y
+        // Lower only where even the course's end would leave it lower: then the steps after it fill the column all the same.
+        val range = node("timeline").config[SemanticsProperties.VerticalScrollAxisRange]
+        val atEnd = top - (range.maxValue() - range.value()) > course.top + course.height / 3
         assertTrue(
-            "„Du bist hier“ $top+${marker.size.height} not whole in the course $course",
-            top >= course.top - 1 && top + marker.size.height <= course.bottom + 1
+            "$fontScale: „Du bist hier“ at $top+${marker.size.height} not whole in the upper third of $course " +
+                "(${range.value()}/${range.maxValue()})",
+            top >= course.top - 1 && (atEnd || top <= course.top + course.height / 3) && top + marker.size.height <= course.bottom + 1
         )
-        compose.onNode(hasTestTag("closeTimeline") and hasAnyAncestor(hasTestTag("timeline"))).assertExists()
-        compose.onNodeWithTag("closeTimeline").performScrollTo()
-        val close = node("closeTimeline").boundsInRoot
-        val shown = node("timeline").boundsInRoot
-        assertTrue("the close button $close not whole in the course $shown", close.top >= shown.top - 1 && close.bottom <= shown.bottom + 1)
+        compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timeline"))).performScrollTo()
         val replan = node("replanTransit").boundsInRoot
-        assertTrue("„Andere Verbindungen“ $replan not below the title $close", replan.top >= close.bottom - 1)
+        assertTrue("$fontScale: „Andere Verbindungen“ $replan not whole at the top of $course", replan.top >= course.top - 1)
     }
+
+    @Test fun acrossTheStepsTakeTheColumn() = assertStepsTakeTheColumn(1.0f)
+
+    @Test fun acrossTheStepsTakeTheColumnAt13() = assertStepsTakeTheColumn(1.3f)
+
+    @Test fun acrossTheStepsTakeTheColumnAtTwiceTheFont() = assertStepsTakeTheColumn(2.0f)
 
     private fun delayed(walking: Boolean = true): Navigation {
         val legs = connection.legs
@@ -561,6 +574,43 @@ class GuidanceColumnTest {
 
     @Test fun aHeldTransfersNoticeBelowTheDepartureKeepsItsFirstSentenceAt13() = assertHeldTransferNotice(1.3f, lateAtTheEnd = 60)
 
+    /** The line under the arrival keeps at least 16 dp from "Beenden", so the two never read as one line. */
+    private fun assertFootGap(navigation: Navigation, fontScale: Float) {
+        showAcross(navigation, fontScale)
+        val line = node("navigationRemaining").boundsInRoot
+        val control = node("stopNavigation").boundsInRoot
+        val gap = with(compose.density) { 16.dp.toPx() }
+        assertTrue(
+            "$fontScale: the line $line ends ${control.left - line.right} px before „Beenden“ $control",
+            line.right + gap <= control.left + 1
+        )
+    }
+
+    @Test fun theFootKeepsItsDistanceWithAnOfferAt13() = assertFootGap(broken(cancelled = true), 1.3f)
+
+    @Test fun theFootKeepsItsDistanceWithAnOfferAtTwiceTheFont() = assertFootGap(broken(cancelled = true), 2.0f)
+
+    @Test fun theFootKeepsItsDistanceWithADelay() = assertFootGap(delayed(), 1.0f)
+
+    /**
+     * Twelve minutes late at the end, with the delay's message and a held transfer's notice in the column: the strip never says
+     * how much later, the footer does. Its second line „… statt …“ stands whole, or the first row ends with the clock time.
+     */
+    @Test fun aDelaysStripSaysNoMinutesLaterAcross() {
+        showAcross(walkingWithAHeldTransfer(lateAtTheEnd = 720), 1.0f)
+        val strip = compose.onAllNodesWithTag("thenManeuver").fetchSemanticsNodes().single()
+        val words = strip.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ")
+        assertFalse("the strip „$words“ says how much later (${sizes()})", words.contains("später"))
+        val countdown = textOf("departureCountdown").layoutInput.text.text
+        assertTrue(
+            "neither „statt“ below nor the clock beside the countdown: „$words“",
+            words.contains("17:08 statt 17:03") || countdown.endsWith("17:08")
+        )
+        val foot = compose.onAllNodesWithTag("navigationRemaining", useUnmergedTree = true).fetchSemanticsNodes().single()
+        val said = foot.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString(" ")
+        assertTrue("the footer „$said“ says how much later", said.contains("später"))
+    }
+
     /**
      * Across at the usual font, walking to the stop and waiting there, "Danach" fills the room under the stage row with as many
      * whole rows as fit: each shown row whole in the rows' area, and where a step is left out, less room below the last one than
@@ -594,38 +644,6 @@ class GuidanceColumnTest {
     @Test fun walkingAcrossLaterRowsFillTheRoomRowByRow() = assertLaterRowsFillTheRoom(TransitStage.Walk(0, null, tram12, at(17, 3)))
 
     @Test fun waitingAcrossLaterRowsFillTheRoomRowByRow() = assertLaterRowsFillTheRoom(TransitStage.Wait(1, tram12, at(17, 3)))
-
-    /**
-     * The steps open on the tram across at the usual font: only their title stands fixed; at least three rows of the course stand
-     * whole below it, and "Andere Verbindungen" is the first thing in what scrolls, reached at its top.
-     */
-    @Test fun acrossTheStepsShowThreeWholeRowsAndAndereVerbindungenScrolls() {
-        val navigation = Navigation(
-            BicycleRoute(listOf(a, b), 2_000.0, 600.0),
-            "Slabystr.",
-            connection = connection,
-            transit = TransitProgress(TransitStage.Ride(1, tram12, 3, at(17, 22)), null, at(17, 49), null, emptyList(), at(17, 10))
-        )
-        showAcross(navigation, 1.0f, timelineOpen = true)
-        val course = node("timeline").boundsInRoot
-        val rows = compose.onAllNodes(
-            (hasTestTag("courseRow") or hasTestTag("stopTime") or hasTestTag("stopPassed") or hasTestTag("stopAhead")) and
-                hasAnyAncestor(hasTestTag("timeline")) and
-                !hasAnyAncestor(hasTestTag("courseRow")),
-            useUnmergedTree = true
-        ).fetchSemanticsNodes().map { Rect(it.positionInRoot, Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-        val whole = rows.count { it.top >= course.top - 1 && it.bottom <= course.bottom + 1 }
-        assertTrue("$whole whole rows in the course $course: $rows", whole >= 3)
-        val close = node("closeTimeline").boundsInRoot
-        assertTrue("the title $close scrolls with the course $course", close.bottom <= course.top + 1)
-        compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timeline"))).assertExists()
-        compose.onNode(hasTestTag("replanTransit") and hasAnyAncestor(hasTestTag("timeline"))).performScrollTo()
-        val replan = node("replanTransit").boundsInRoot
-        assertTrue(
-            "„Andere Verbindungen“ $replan whole at the top of $course",
-            replan.top >= course.top - 1 && replan.bottom <= course.bottom + 1
-        )
-    }
 
     private companion object {
         /** 411 dp less 24 dp of status bar and 24 dp of navigation bar. */

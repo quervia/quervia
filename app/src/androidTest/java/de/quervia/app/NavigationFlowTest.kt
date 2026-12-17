@@ -796,7 +796,8 @@ class NavigationFlowTest {
             waitForText("maneuverText", "Rechts abbiegen auf Rheinufer")
             val turn = along(3_200.0)
             compose.waitUntil(5_000) { cameraOn(scenario, map, along(2_000.0)) && drawnAt(scenario, map, turn, NEXT_TURN) }
-            compose.waitForIdle()
+            // The turn is projected only once the camera rests: projected while it still moves, the mark is measured off its centre.
+            compose.awaitCameraAtRest(scenario, map)
             // Upright head and footer lie over the map; across they stand in the column beside it.
             val area = compose.onNodeWithTag("map").fetchSemanticsNode().boundsInWindow
             val column = compose.onAllNodesWithTag("guidanceColumn").fetchSemanticsNodes().firstOrNull()?.boundsInWindow
@@ -810,7 +811,7 @@ class NavigationFlowTest {
             val at = compose.onScreen(scenario, map, turn)
             assertTrue("Abbiegung $at nicht in der freien Karte $free", free.contains(at))
             scenario.onActivity { assertTrue("zoom ${map.cameraPosition.zoom}", map.cameraPosition.zoom < 17.0) }
-            compose.assertMarkAndBandAt(scenario, map, at, free)
+            assertMarkAndBandAt(at, free)
             compose.waitUntil(5_000) {
                 looksAt(scenario, map, along(1_900.0)) == setOf(RouteLook.DRIVEN.name) &&
                     looksAt(scenario, map, along(2_150.0)) == setOf(RouteLook.CAR.name)
@@ -1296,17 +1297,8 @@ private fun ComposeTestRule.assertMotorwayLines() {
     assertTrue("„Dann“ über zwei Zeilen", linesOf("thenText") <= 2)
 }
 
-/**
- * Far up the tilted map, in the upper half of the [free] map, the mark on the turn at [at] keeps its 14 dp, and the car's
- * band just below its ring is at least 6 dp wide. Measured once the camera has come to rest, so the frame shows its last width.
- */
-private fun ComposeTestRule.assertMarkAndBandAt(
-    scenario: ActivityScenario<MainActivity>,
-    map: MapLibreMap,
-    at: Offset,
-    free: androidx.compose.ui.geometry.Rect
-) {
-    assertTrue("Abbiegung $at nicht oben in der freien Karte $free", at.y < free.center.y)
+/** Waits until the camera has stood still for a while, so what is projected onto the screen is where it is drawn. */
+private fun ComposeTestRule.awaitCameraAtRest(scenario: ActivityScenario<MainActivity>, map: MapLibreMap) {
     var last: org.maplibre.android.camera.CameraPosition? = null
     var since = SystemClock.uptimeMillis()
     waitUntil(10_000) {
@@ -1319,6 +1311,14 @@ private fun ComposeTestRule.assertMarkAndBandAt(
         SystemClock.uptimeMillis() - since >= CAMERA_REST_MS
     }
     waitForIdle()
+}
+
+/**
+ * Far up the tilted map, in the upper half of the [free] map, the mark on the turn at [at] keeps its 14 dp, and the car's
+ * band just below its ring is at least 6 dp wide. [at] is projected once the camera rests, so the frame shows its last width.
+ */
+private fun assertMarkAndBandAt(at: Offset, free: androidx.compose.ui.geometry.Rect) {
+    assertTrue("Abbiegung $at nicht oben in der freien Karte $free", at.y < free.center.y)
     val density = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
     val inked = inkOf()
     val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()

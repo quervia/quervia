@@ -388,6 +388,20 @@ internal fun DelayRow(searching: Boolean, replan: () -> Unit, compact: Boolean =
     }
 }
 
+/**
+ * Upright, "Andere Verbindungen" for a delay at the destination stands at the thumb, above the band, where every other decision
+ * of the guidance stands: outlined, at the start.
+ */
+@Composable
+internal fun DelayButton(replan: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).testTag("transitDelay")) {
+        EdgeButton(REPLAN, "replanDelay", height = THUMB_EDGE_HEIGHT, onClick = replan)
+    }
+}
+
+/** A button at the thumb with an edge only: the least a finger needs. */
+private val THUMB_EDGE_HEIGHT = 48.dp
+
 /** The search for other connections, by one name beside a delay, a problem and in "Schritte". */
 internal const val REPLAN = "Andere Verbindungen"
 

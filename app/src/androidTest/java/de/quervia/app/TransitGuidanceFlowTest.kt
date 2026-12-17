@@ -1495,8 +1495,9 @@ class TransitGuidanceFlowTest {
 
     /**
      * The part of the screen, top to bottom, where the rows between head and foot show: from below the head (across with a large font,
-     * where the head scrolls with the rows, from the top of the column; where the open course takes the head's place, from its top)
-     * to the top of the foot, which begins with the line band, or across to the top of the message below the rows. Measured at the
+     * where the head scrolls with the rows, from the top of the column; across with the course open, which takes the whole column,
+     * from its top) to the top of the foot, which begins with the line band, or across to the top of the message below the rows,
+     * or with the course open to its lower edge. Measured at the
      * fixed parts, not at the scrolling rows, whose bounds may be those of their whole content.
      */
     private fun rowsArea(): Pair<Float, Float> {
@@ -1512,11 +1513,12 @@ class TransitGuidanceFlowTest {
         } else {
             head.boundsInRoot.bottom
         }
-        val foot = compose.onAllNodesWithTag(
-            "guidanceBand"
-        ).fetchSemanticsNodes().firstOrNull() ?: compose.onNodeWithTag("navigationArrival").fetchSemanticsNode()
+        // Across the open course covers the foot as well: it reaches down to the column's lower edge.
+        val foot = compose.onAllNodesWithTag("guidanceBand").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
+            ?: compose.onAllNodesWithTag("navigationArrival").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
+            ?: compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot.bottom
         val message = compose.onAllNodesWithTag("guidanceMessage").fetchSemanticsNodes().firstOrNull()?.boundsInRoot?.top
-        return from to listOfNotNull(foot.boundsInRoot.top, message).min()
+        return from to listOfNotNull(foot, message).min()
     }
 
     /**
@@ -1661,20 +1663,18 @@ class TransitGuidanceFlowTest {
     }
 
     /**
-     * The current step stays in view with the open course: the head above it, across below the status bar; or, across where the
-     * course takes the head's place, where the rider is in the course, whole, and its close button in reach (above 1.3 across it
-     * scrolls with the course).
+     * The current step stays in view with the open course: upright the head above it; across, where the course takes the whole
+     * column below the status bar, where the rider is in the course, whole, with its close button fixed above it.
      */
     private fun assertTheStepInViewWithTheCourse(scenario: ActivityScenario<MainActivity>) {
-        if (compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty()) {
-            assertTrue("nur quer weicht der Kopf dem Verlauf", across())
-            assertWholeInView("hereMarker")
-            compose.onNodeWithTag("closeTimeline").inColumn().assertIsDisplayed()
-            return
-        }
         if (across()) {
+            compose.onAllNodesWithTag("maneuver").assertCountEquals(0)
+            compose.onAllNodesWithTag("guidanceFoot").assertCountEquals(0)
             val sheet = compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().positionInRoot.y
             assertTrue("Verlauf beginnt bei $sheet unter der Statusleiste", sheet >= statusBarHeight(scenario) - 1)
+            assertWholeInView("hereMarker")
+            compose.onNode(hasTestTag("closeTimeline") and !hasAnyAncestor(hasTestTag("timeline"))).assertIsDisplayed()
+            return
         }
         assertTrue(
             compose.onNodeWithTag("maneuver").getUnclippedBoundsInRoot().bottom <=
@@ -1697,7 +1697,10 @@ class TransitGuidanceFlowTest {
         cutShort("departureCountdown")?.let { fail("Verspätung gekürzt: $it") }
     }
 
-    /** At twice the font size the open course leaves the current step in view, and the time of arrival stays on one line. */
+    /**
+     * At twice the font size the time of arrival stays on one line, and the open course leaves the current step in view: upright
+     * below the head, across in the course that takes the column.
+     */
     @Test fun atTwiceTheFontSizeTheCourseLeavesTheStepAndTheArrivalReadable() {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         setFontScale("2.0", ::shell)
@@ -1708,9 +1711,6 @@ class TransitGuidanceFlowTest {
                 fixes.trySend(LocationOutcome.Fix(home, 8f, false))
                 waitForText("maneuverText", "Zur Haltestelle Zollstockgürtel")
                 if (across()) assertTheDelayStandsAboveTheFoot()
-                compose.onNodeWithTag("showTimeline").inColumn().performClick()
-                compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
-                assertTheStepInViewWithTheCourse(scenario)
                 assertEquals(1, lineCount("navigationArrival"))
                 cutShort("navigationArrival")?.let { fail("Ankunft gekürzt: $it") }
                 compose.onNodeWithTag("navigationArrival").assertTextEquals("08:24")
@@ -1718,6 +1718,11 @@ class TransitGuidanceFlowTest {
                 compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).assertTextContains("Min.", substring = true)
                 cutShort("navigationRemaining")?.let { fail("Restzeit gekürzt: $it") }
                 assertTheFootControlsKeepTheirWords()
+                compose.onNodeWithTag("showTimeline").inColumn().performClick()
+                compose.onNodeWithTag("timelineSheet").inColumn().assertIsDisplayed()
+                assertTheStepInViewWithTheCourse(scenario)
+                // Upright the foot stays below the open steps; across they cover it.
+                if (!across()) assertTheFootControlsKeepTheirWords()
                 // The search by hand stands at the top of the open steps, and the course below it keeps a height of its own.
                 compose.onNodeWithTag("replanTransit").inColumn().assertIsDisplayed()
                 compose.onNodeWithTag("timeline").inColumn().assertIsDisplayed()
@@ -2777,9 +2782,10 @@ class TransitGuidanceFlowTest {
     /**
      * A delay at the destination is said once in each place: five minutes late, the footer says it, the departure's first line
      * leaves it to its second ("10:08 statt 10:03"), no row under the head repeats it, and "Andere Verbindungen" waits in
-     * "Schritte". From ten minutes on the button stands alone in a row below the head and searches the rest of the way again.
+     * "Schritte". From ten minutes on the button stands alone and searches the rest of the way again: upright at the thumb right
+     * above the band, at least 48 dp high, across as the column's last row above the foot.
      */
-    @Test fun aDelayIsSaidOnceAndFromTenMinutesOnItsButtonStandsBelowTheHead() {
+    @Test fun aDelayIsSaidOnceAndFromTenMinutesOnItsButtonStandsAtTheThumb() {
         delays = mapOf("nv:t1" to 300L)
         val five = startGuidance()
         try {
@@ -2815,6 +2821,7 @@ class TransitGuidanceFlowTest {
             compose.onAllNodes(hasAnyAncestor(hasTestTag("transitDelay")) and hasText("später", substring = true)).assertCountEquals(0)
             compose.onNodeWithTag("navigationRemaining").assertTextContains("12\u00A0Min. später", substring = true)
             assertWholeInView("replanDelay")
+            assertTheDelaySaidOnceAndAtTheThumb()
             compose.onNodeWithTag("maneuverText").assertTextEquals("Zur Haltestelle Zollstockgürtel")
             compose.onNodeWithTag("replanDelay").assertIsDisplayed().performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("replanOffer").fetchSemanticsNodes().isNotEmpty() }
@@ -2826,6 +2833,36 @@ class TransitGuidanceFlowTest {
             compose.onNodeWithTag("transitDelay").assertDoesNotExist()
         } finally {
             scenario.close()
+        }
+    }
+
+    /**
+     * With the delay's button: the strip never says how much later, its second line says „… statt …“ or its first row ends with
+     * the clock; the line under the arrival keeps 16 dp from „Beenden“; upright the button stands at the thumb right above the
+     * band, at least 48 dp high, and the notice stays under the head.
+     */
+    private fun assertTheDelaySaidOnceAndAtTheThumb() {
+        val strip = compose.onNodeWithTag("thenManeuver").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString(" ")
+        assertFalse("Abfahrt sagt „später“: $strip", strip.contains("später"))
+        val countdown = compose.onNodeWithTag("departureCountdown", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsProperties.Text].joinToString(" ")
+        val clock = Regex("\\d\\d:\\d\\d$").containsMatchIn(countdown)
+        assertTrue("weder „statt“ noch Uhrzeit: $strip", strip.contains(" statt ") || clock)
+        val line = compose.onNodeWithTag("navigationRemaining", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val stop = compose.onNodeWithTag("stopNavigation").fetchSemanticsNode().boundsInRoot
+        val gap = with(compose.density) { 16.dp.toPx() }
+        assertTrue("Fußzeile $line zu nah an „Beenden“ $stop", line.right + gap <= stop.left + 1)
+        if (across()) return
+        val button = compose.onNodeWithTag("replanDelay").fetchSemanticsNode().boundsInRoot
+        val band = compose.onNodeWithTag("guidanceBand").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "„Andere Verbindungen“ $button nicht direkt über dem Band $band",
+            button.bottom <= band.top + 1 && band.top - button.bottom <= gap
+        )
+        assertTrue("„Andere Verbindungen“ $button niedriger als 48 dp", button.height >= with(compose.density) { 48.dp.toPx() } - 1)
+        val head = compose.onNodeWithTag("maneuver").fetchSemanticsNode().boundsInRoot
+        compose.onAllNodesWithTag("transferHolds").fetchSemanticsNodes().forEach {
+            assertTrue("Hinweis ${it.boundsInRoot} nicht unter dem Kopf $head", it.boundsInRoot.top >= head.bottom - 1)
         }
     }
 
@@ -2904,7 +2941,7 @@ class TransitGuidanceFlowTest {
                 val inked = ys.flatMap { y -> xs.filter { x -> !sameColour(image.getPixel(x, y), surface) }.map { x -> x to y } }
                 val ink = inked.size
                 val seen = (inked.take(1) + inked.takeLast(1)).joinToString { (x, y) -> "($x,$y) #%08X".format(image.getPixel(x, y)) }
-                val foot = compose.onNodeWithTag("guidanceFoot").fetchSemanticsNode().boundsInRoot
+                val foot = compose.onAllNodesWithTag("guidanceFoot").fetchSemanticsNodes().firstOrNull()?.boundsInRoot
                 var lane = node.parent
                 while (lane != null && SemanticsProperties.VerticalScrollAxisRange !in lane.config) lane = lane.parent
                 val range = lane?.config?.get(SemanticsProperties.VerticalScrollAxisRange)
@@ -3279,8 +3316,8 @@ class TransitGuidanceFlowTest {
     /**
      * "Schritte" opens with a whole row at the top of its course and "Du bist hier" in view, at the usual font, at 1.3 and at
      * twice its size. Upright its title, its close button and "Andere Verbindungen" stay fixed at its top. Across only the title
-     * and the close button stay, and "Andere Verbindungen" is the first row that scrolls; above 1.3 across the title scrolls too.
-     * Nothing of the sheet lies under the status bar.
+     * and the close button stay, at every font size, and "Andere Verbindungen" is the first row that scrolls in the course, which
+     * takes the whole column. Nothing of the sheet lies under the status bar.
      */
     @Test fun theStepsKeepTheirTopAndOpenOnAWholeRow() = atFontScales("1.0", "1.3", "2.0") { scale ->
         now = at(7, 58)
@@ -3295,12 +3332,32 @@ class TransitGuidanceFlowTest {
             assertStepsTopFixedAndWholeRow(scenario, "$scale, hochkant", fixed = listOf("Schritte", "closeTimeline", "replanTransit"))
             compose.turnTo(scenario, across = true)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("timelineSheet").fetchSemanticsNodes().isNotEmpty() }
-            assertStepsTopFixedAndWholeRow(
-                scenario,
-                "$scale, quer",
-                fixed = if (scale.toFloat() > LARGE_FONT) emptyList() else listOf("Schritte", "closeTimeline")
-            )
+            // Where the steps open comes first: the check of the fixed top scrolls the course to its start.
+            assertStepsTakeTheColumn("$scale, quer")
+            assertStepsTopFixedAndWholeRow(scenario, "$scale, quer", fixed = listOf("Schritte", "closeTimeline"))
         }
+    }
+
+    /**
+     * Across, "Schritte" takes the whole column from the status bar to its lower edge, the foot included, and "Du bist hier"
+     * lies in the upper third of the course, with the steps after it below, unless even the course's end leaves it lower.
+     */
+    private fun assertStepsTakeTheColumn(what: String) {
+        compose.waitForIdle()
+        val column = compose.onNodeWithTag("guidanceColumn").fetchSemanticsNode().boundsInRoot
+        val sheet = compose.onNodeWithTag("timelineSheet").fetchSemanticsNode().boundsInRoot
+        assertTrue("$what: Blatt $sheet reicht nicht bis zum Spaltenende $column", sheet.bottom >= column.bottom - 1)
+        compose.onAllNodesWithTag("guidanceFoot").assertCountEquals(0)
+        val course = compose.onNodeWithTag("timeline").fetchSemanticsNode()
+        val range = course.config[SemanticsProperties.VerticalScrollAxisRange]
+        val marker = compose.onAllNodesWithTag("hereMarker", useUnmergedTree = true).fetchSemanticsNodes().first()
+        val top = marker.positionInRoot.y
+        // Lower only where even the course's end would leave it lower.
+        val third = course.boundsInRoot.top + course.boundsInRoot.height / 3
+        assertTrue(
+            "$what: „Du bist hier“ bei $top nicht im oberen Drittel von ${course.boundsInRoot} (${range.value()}/${range.maxValue()})",
+            top - (range.maxValue() - range.value()) > third || top <= third
+        )
     }
 
     private fun assertStepsTopFixedAndWholeRow(scenario: ActivityScenario<MainActivity>, what: String, fixed: List<String>) {

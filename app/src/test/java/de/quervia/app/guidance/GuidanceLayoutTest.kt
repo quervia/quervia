@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GuidanceLayoutTest {
-    // A column of 1000 px: head 300, foot 200 with its band, rows of 50 px; the open course needs two of them below its top.
+    // A column of 1000 px: head 300, foot 200 with its band, rows of 50 px.
     private fun measured(message: Int = 0, firstRow: Int = 0) = GuidanceLayout().apply {
         head = 300
         foot = 200
@@ -14,7 +14,7 @@ class GuidanceLayoutTest {
         this.firstRow = firstRow
     }
 
-    private val space = ColumnSpace(total = 1000, least = 50f, course = 100f)
+    private val space = ColumnSpace(total = 1000, least = 50f)
 
     @Test fun theHeldTransfersNoticeInTheMessageCountsOnceForTheRowsComingBack() {
         // 1000 - 300 - 200: the first row of 300 with its notice of 100 and a message of 200 just fit.
@@ -88,7 +88,7 @@ class GuidanceLayoutTest {
     }
 
     @Test fun lessThanARowLetsTheHeadScrollWithTheRows() {
-        val fit = ColumnSpace(total = 540, least = 50f, course = 100f).fit(measured(), ride = false, hasMessage = false)
+        val fit = ColumnSpace(total = 540, least = 50f).fit(measured(), ride = false, hasMessage = false)
         assertEquals(40, fit.room)
         assertTrue(fit.tight)
     }
@@ -101,50 +101,27 @@ class GuidanceLayoutTest {
         assertFalse(space.fit(measured(firstRow = 520).apply { detail = 60 }, ride = false, hasMessage = false).tight)
     }
 
-    @Test fun theOpenCourseStaysBelowTheHeadWhereItsTopAndTwoRowsFit() {
-        // Rows get 1000 - 300 - 200 = 500 px: a top of 380 leaves the course its two rows of 50.
-        val fits = measured().apply {
-            timelineOpen = true
-            sheetTop = 380
-        }
-        val fit = space.fit(fits, ride = true, hasMessage = false)
-        assertFalse(fit.pinned)
-        assertFalse(fit.tight)
-    }
-
-    @Test fun theOpenCourseTakesTheHeadsPlaceWhereItsTopLeavesNoRoomForWhereTheRiderIs() {
-        // Across at the usual font the title and "Andere Verbindungen" fit below the head, but "Du bist hier" and the step after
-        // it would not: 500 - 420 = 80 px. The course takes the column, its top fixed.
-        val topOnly = measured().apply {
-            timelineOpen = true
-            sheetTop = 420
-        }
-        val fit = space.fit(topOnly, ride = true, hasMessage = false)
-        assertTrue(fit.pinned)
-        assertFalse(fit.tight)
-        assertTrue("also with a message, which gives way to the course", space.fit(topOnly, ride = true, hasMessage = true).pinned)
-        val withRoom = ColumnSpace(total = 1000, least = 50f, course = 80f)
-        assertFalse("where the course needs less, the head stays", withRoom.fit(topOnly, ride = true, hasMessage = false).pinned)
-        assertFalse(
-            "closed, the course's top does not count",
-            space.fit(measured().apply { sheetTop = 420 }, ride = true, hasMessage = false).pinned
-        )
-    }
-
-    @Test fun theOpenCourseKeepsItsTopFixedEvenWhereTheWholeColumnLeavesItLessThanARow() {
-        // A top of 760 px leaves 1000 - 200 - 760 = 40 px: the head never scrolls with the course, whose top stays.
-        val large = measured().apply {
-            timelineOpen = true
-            sheetTop = 760
-        }
-        val fit = space.fit(large, ride = true, hasMessage = false)
-        assertTrue(fit.pinned)
-        assertFalse(fit.tight)
+    @Test fun theStripsSecondLineOutranksTheNoticesReasonAndTheBandsMarker() {
+        val strip = StripGiveWay()
+        val ride = "column" to 2
+        assertEquals(0, strip.gaveUp(ride))
+        strip.cut(ride, noticeLong = true)
+        assertEquals("first the notice keeps its first sentence", StripGiveWay.NOTICE_SHORT, strip.gaveUp(ride))
+        strip.cut(ride, noticeLong = false)
+        assertEquals("then the band turns compact", StripGiveWay.BAND_COMPACT, strip.gaveUp(ride))
+        strip.cut(ride, noticeLong = false)
+        assertEquals("nothing further: the line itself gives way", StripGiveWay.BAND_COMPACT, strip.gaveUp(ride))
+        val next = "column" to 4
+        assertEquals("another ride starts whole", 0, strip.gaveUp(next))
+        strip.cut(next, noticeLong = false)
+        assertEquals("without a notice the band goes first", StripGiveWay.BAND_COMPACT, strip.gaveUp(next))
+        assertEquals("the ride before is not given up for any more", 0, strip.gaveUp(ride))
+        assertEquals("nothing settled, nothing given up", 0, strip.gaveUp(null))
     }
 
     @Test fun aColumnSettlesOnTheUprightHeadOnceAndKeepsIt() {
         val layout = measured()
-        val short = ColumnSpace(total = 580, least = 50f, course = 100f).fit(measured(), ride = false, hasMessage = false)
+        val short = ColumnSpace(total = 580, least = 50f).fit(measured(), ride = false, hasMessage = false)
         assertTrue(layout.largerHead)
         layout.settle("column", short)
         assertTrue("the first pass only learns the column", layout.largerHead)
@@ -390,7 +367,7 @@ class GuidanceLayoutTest {
     @Test fun atTheUsualFontAcrossALostConnectionsOfferFitsOnceItsLinesAndTheBandHaveGivenWay() {
         // Measured across at 1.0 on the CI emulator: 1017 px below the status bar, head 362, foot 539 with a band of 87,
         // the offer 158; the stops in the vehicle had already given way (rows 0). 42 px were missing.
-        val space = ColumnSpace(total = 1017, least = 131f, course = 262f)
+        val space = ColumnSpace(total = 1017, least = 131f)
         val layout = GuidanceLayout().apply {
             head = 362
             foot = 539

@@ -26,17 +26,18 @@ import java.time.Instant
 /**
  * Where the rows below the head stand: [vertical] across, where in the vehicle the stops up to the one to get off at stand one
  * below the other in at most [stopsRoom] pixels and [stopsHeight] learns the height they take; the departure strip keeps its
- * second line where it fits whole in [detailRoom] pixels, and [detailHeight] learns the height it takes. A held transfer's notice
- * takes the [notice] form.
+ * second line where it fits in the [detail] room. A held transfer's notice takes the [notice] form.
  */
 internal class StageRoom(
     val vertical: Boolean = false,
     val stopsRoom: Int = Int.MAX_VALUE,
     val stopsHeight: (Int) -> Unit = {},
-    val detailRoom: Int = Int.MAX_VALUE,
-    val detailHeight: (Int) -> Unit = {},
+    val detail: LineRoom = LineRoom(),
     val notice: NoticeForm = NoticeForm()
 )
+
+/** A line that stands whole in [room] pixels or not at all: [height] learns the height it takes, [missing] how many pixels it lacked. */
+internal class LineRoom(val room: Int = Int.MAX_VALUE, val height: (Int) -> Unit = {}, val missing: (Int) -> Unit = {})
 
 /**
  * The row below the head for the stage of a connection: on the way to a stop the departure strip of the ride there, at the stop
@@ -96,7 +97,7 @@ private fun WalkStageRow(
         rideLeg == offered -> Unit
         else -> {
             val walk = stage.walkSeconds(legs, rideLeg)
-            DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), room.detailRoom, room.detailHeight)
+            DepartureStripRow(departureStrip(ride, transit.times.getOrNull(rideLeg), now, now, walk), room)
             stageHoldNotice(connection, transit, offered)?.let { RowNotice(it, room.notice) }
         }
     }

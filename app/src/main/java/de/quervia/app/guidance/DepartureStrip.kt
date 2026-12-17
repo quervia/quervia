@@ -49,7 +49,8 @@ import kotlin.math.roundToLong
 /**
  * A departure to catch, as a deadline: [countdown] ("in 4 Min.", "jetzt"), [later] how much it runs behind ("5 Min. später"),
  * [tight] whether the way there leaves less than the transfer rule's margin, [detail] the second line ("10:24 ab Neumarkt, Gleis 2
- * · noch 3 Min. Fußweg", delayed "10:29 statt 10:24 ab Neumarkt, Gleis 2") and [brief] the same in one row after the countdown.
+ * · noch 3 Min. Fußweg", delayed "10:29 statt 10:24 ab Neumarkt, Gleis 2"), [brief] the same in one row after the countdown
+ * and [departs] its clock time alone.
  */
 internal data class DepartureStrip(
     val ride: TransitLeg,
@@ -57,10 +58,14 @@ internal data class DepartureStrip(
     val later: String?,
     val tight: Boolean,
     val detail: String,
-    val brief: String
+    val brief: String,
+    val departs: String
 ) {
-    /** The delay beside the countdown: none where the [detail] stands below it ([detailShown]), which says it as "… statt …". */
-    fun laterBeside(detailShown: Boolean) = later?.takeIf { !detailShown }
+    /**
+     * Beside the countdown on the way to the stop: nothing where the [detail] stands below it ([detailShown]), else the clock time
+     * as the strip before a transfer has it. Never how much later: the footer alone says how much later the rider arrives.
+     */
+    fun besideCountdown(detailShown: Boolean) = departs.takeIf { !detailShown }
 }
 
 /**
@@ -82,7 +87,8 @@ internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, fr
         later = later,
         tight = tightTransfer(Duration.between(from, departure).seconds, walkSeconds),
         detail = listOfNotNull(listOf(time, where).filter { it.isNotEmpty() }.joinToString(" "), walk).joinToString(SEP),
-        brief = listOfNotNull(clock(departure), platform).joinToString(SEP)
+        brief = listOfNotNull(clock(departure), platform).joinToString(SEP),
+        departs = clock(departure)
     )
 }
 
@@ -130,24 +136,31 @@ private fun heldBy(next: TransitLeg, between: Long, walk: Long, departs: Instant
 }
 
 /**
- * The departure strip below the head: pill, countdown as the largest text, the delay in words and the state at the right edge
- * as sign and word; below it [DepartureStrip.detail] and the direction where they fit whole in [detailRoom] pixels, which go first
- * where room is short; [detailHeight] learns the height they take.
+ * The departure strip below the head: pill, countdown as the largest text and the state at the right edge as sign and word;
+ * below it [DepartureStrip.detail] and the direction where they fit whole in the [room]'s detail room, which go first where room
+ * is short, and the clock time then beside the countdown.
  */
 @Composable
-internal fun DepartureStripRow(strip: DepartureStrip, detailRoom: Int = Int.MAX_VALUE, detailHeight: (Int) -> Unit = {}) {
+internal fun DepartureStripRow(strip: DepartureStrip, room: StageRoom = StageRoom()) {
     var detailShown by remember { mutableStateOf(true) }
     GuidanceBlock(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RidePill(strip.ride, strip.ride.ownState())
-                Countdown(strip, strip.laterBeside(detailShown), Modifier.weight(1f), Quervia.type.headlineSmall, FontWeight.Bold)
+                Countdown(
+                    strip.countdown,
+                    later = null,
+                    brief = strip.besideCountdown(detailShown),
+                    Modifier.weight(1f),
+                    Quervia.type.headlineSmall,
+                    FontWeight.Bold
+                )
                 StripState(strip.tight)
             }
-            WholeOrNothing(detailRoom, { height ->
+            WholeOrNothing(room.detail.room, { height ->
                 detailShown = height > 0
-                detailHeight(height)
-            }) {
+                room.detail.height(height)
+            }, room.detail.missing) {
                 Spacer(Modifier.height(3.dp))
                 // The direction only where it fits beside the rest: a line that holds no more drops it.
                 JoinedText(
@@ -162,26 +175,17 @@ internal fun DepartureStripRow(strip: DepartureStrip, detailRoom: Int = Int.MAX_
 }
 
 /**
- * „in 9 Min. · 5 Min. später“: the delay [later] in bold small type after the countdown, on its baseline, and [withBrief] the
- * departure in muted small type after it; on lines of their own, without the dot, where they do not fit beside each other.
+ * „in 9 Min. · 5 Min. später · 10:29“: the delay [later] in bold small type after the [countdown], on its baseline, and [brief]
+ * the departure in muted small type after it; on lines of their own, without the dot, where they do not fit beside each other.
  */
 @Composable
-private fun Countdown(
-    strip: DepartureStrip,
-    later: String?,
-    modifier: Modifier,
-    style: TextStyle,
-    weight: FontWeight,
-    withBrief: Boolean = false
-) {
+private fun Countdown(countdown: String, later: String?, brief: String?, modifier: Modifier, style: TextStyle, weight: FontWeight) {
     val small = Quervia.type.bodySmall.fontSize
     val text = buildAnnotatedString {
-        append(strip.countdown)
+        append(countdown)
         later?.let { withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Bold)) { append("$SEP$it") } }
-        if (withBrief) {
-            withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Normal, color = Quervia.colors.muted)) {
-                append("$SEP${strip.brief}")
-            }
+        brief?.let {
+            withStyle(SpanStyle(fontSize = small, fontWeight = FontWeight.Normal, color = Quervia.colors.muted)) { append("$SEP$it") }
         }
     }
     JoinedText(text, modifier.testTag("departureCountdown"), style = style, fontWeight = weight)
@@ -211,14 +215,23 @@ internal fun StripState(tight: Boolean) {
 internal fun HoldRow(notice: HoldNotice, short: Boolean = false, compact: Boolean = false) {
     val color = if (notice.tight) Quervia.colors.transfer else Quervia.colors.text
     GuidanceRow(Modifier.testTag("transferHolds").semantics(mergeDescendants = true) {}, compact = compact) {
+        // Centred on the headline's first line, however many lines the reason below it takes.
+        val words = remember { FirstLine() }
         Icon(
             if (notice.tight) Glyphs.Alert else Glyphs.Check,
             contentDescription = null,
             tint = color,
-            modifier = Modifier.size(20.dp).align(Alignment.Top)
+            modifier = Modifier.size(20.dp).alignBy(FirstLine.Beside)
         )
-        Column(Modifier.weight(1f)) {
-            Text(notice.headline, style = Quervia.type.body, fontWeight = FontWeight.SemiBold, color = color)
+        Column(Modifier.weight(1f).alignBy(FirstLine.Centre)) {
+            Text(
+                notice.headline,
+                style = Quervia.type.body,
+                fontWeight = FontWeight.SemiBold,
+                color = color,
+                onTextLayout = words::laidOut,
+                modifier = words.line
+            )
             if (!short) Text(notice.why, style = Quervia.type.bodySmall, color = Quervia.colors.muted)
         }
     }
@@ -274,7 +287,7 @@ internal fun TransferStrip(strip: DepartureStrip, walkTo: String?, walk: String?
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 RidePill(strip.ride, strip.ride.ownState())
-                Countdown(strip, strip.later, Modifier.weight(1f), Quervia.type.body, FontWeight.SemiBold, withBrief = true)
+                Countdown(strip.countdown, strip.later, strip.brief, Modifier.weight(1f), Quervia.type.body, FontWeight.SemiBold)
                 StripState(strip.tight)
             }
         }

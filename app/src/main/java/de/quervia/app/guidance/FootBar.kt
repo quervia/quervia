@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import de.quervia.app.transit.LineBand
@@ -52,21 +53,30 @@ internal fun FootBar(guidance: GuidanceScreen) {
     ) {
         Column(Modifier.padding(start = guidance.startInset())) {
             if (!layout.timelineOpen) HorizontalDivider(color = colors.line)
-            // The decision on an offer stands at the thumb, above the band.
             val message = guidance.guide.message
+            ThumbDecision(guidance, message)
             // Across, where the column has to give way for a message, the band turns compact; above font scale 1.3 it may go
-            // while the message stands, which is whole and never scrolls. The head's struck pill still shows a ride gone.
+            // while the message stands, which is whole and never scrolls. The head's struck pill still shows a ride gone. It
+            // turns compact as well before the departure strip's second line gives way.
             val giveWay = if (guidance.wide && message != null && !layout.timelineOpen) layout.giveWay else OfferGiveWay.NONE
-            when (message) {
-                is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
-                is GuidanceMessage.Stranded -> StrandedButtons(guidance)
-                else -> Unit
-            }
             if (connection != null && transit != null && !giveWay.bandGone) {
-                FootBand(guidance, connection, transit, compact = giveWay.bandCompact)
+                val forStrip = layout.strip.gaveUp(guidance.stripKey()) >= StripGiveWay.BAND_COMPACT
+                FootBand(guidance, connection, transit, compact = giveWay.bandCompact || forStrip)
             }
             FootRow(guidance)
         }
+    }
+}
+
+/** The decision on an offer, a dead end or, upright, a delay, at the thumb above the band. */
+@Composable
+private fun ThumbDecision(guidance: GuidanceScreen, message: GuidanceMessage?) {
+    when (message) {
+        is GuidanceMessage.Offer -> OfferButtons(message.offer, guidance)
+        is GuidanceMessage.Stranded -> StrandedButtons(guidance)
+        // Across it stays the last row of the column, right above the foot.
+        is GuidanceMessage.Delay -> if (!guidance.wide && !guidance.layout.timelineOpen) DelayButton(guidance.actions.replan)
+        else -> Unit
     }
 }
 
@@ -94,7 +104,7 @@ private fun FootBand(guidance: GuidanceScreen, connection: TransitConnection, tr
 
 /**
  * The time of arrival and the three controls in one row. The controls keep their words at every font scale; the arrival takes
- * the room beside them, its phrase wrapping below it where one line is too short.
+ * the room beside them, at least [FOOT_GAP] from the first control, so its phrase never reads as one line with "Beenden".
  */
 @Composable
 private fun FootRow(guidance: GuidanceScreen) {
@@ -107,21 +117,30 @@ private fun FootRow(guidance: GuidanceScreen) {
     val time = Quervia.type.time.copy(fontWeight = FontWeight.Bold)
     val open = Quervia.type.bodySmall
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Where the time at its smallest size, or "Ankunft offen", would not stand whole beside the controls, they give up their
+        // Where the phrase below the arrival would lose a part, or the time at its smallest size or "Ankunft offen" would not
+        // stand whole, the controls first move together, down to 8 dp between their words, and only for the time give up their
         // padding: the time never breaks and the words stay.
+        val words = listOf(foot.finish, SOUND, STEPS).map { measurer.measure(it, note, density = density.upToLargeFont()).size.width }
         val controls = with(density) {
-            listOf(foot.finish, SOUND, STEPS).sumOf { word ->
-                val wordWidth = measurer.measure(word, note, density = density.upToLargeFont()).size.width
-                maxOf(CONTROL_WIDTH.roundToPx(), wordWidth + 2 * CONTROL_PADDING.roundToPx())
-            } + ROW_PADDING.roundToPx()
+            ControlFit.entries.associateWith { each ->
+                words.sumOf { maxOf(each.least.roundToPx(), it + 2 * each.padding.roundToPx()) } + ROW_PADDING.roundToPx() +
+                    FOOT_GAP.roundToPx()
+            }
         }
         val timeWidth = (foot.arrivalText?.let { measurer.measure(it, time) } ?: measurer.measure(OPEN_ARRIVAL, open)).size.width
-        val compact = constraints.maxWidth - controls < timeWidth
+        val phraseWidth = foot.remainingChoices(short).firstOrNull()
+            ?.let { measurer.measure(it, open, density = density.upToLargeFont(), softWrap = false).size.width } ?: 0
+        val room = { each: ControlFit -> constraints.maxWidth - controls.getValue(each) }
+        val fit = when {
+            room(ControlFit.USUAL) >= maxOf(timeWidth, phraseWidth) -> ControlFit.USUAL
+            room(ControlFit.TIGHT) >= timeWidth -> ControlFit.TIGHT
+            else -> ControlFit.BARE
+        }
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + navigationBar),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.weight(1f)) {
+            Box(Modifier.weight(1f).padding(end = FOOT_GAP)) {
                 // Holds the height of a time with its phrase, so a state without the phrase or "Ankunft offen" does not move the
                 // foot.
                 Column(Modifier.alpha(0f).clearAndSetSemantics {}) {
@@ -130,9 +149,20 @@ private fun FootRow(guidance: GuidanceScreen) {
                 }
                 FootArrival(foot, short)
             }
-            FootControls(guidance, compact)
+            FootControls(guidance, fit)
         }
     }
+}
+
+/** How close the three controls stand: [least] wide each, with [padding] at both sides of the word. */
+private enum class ControlFit(val least: Dp, val padding: Dp) {
+    USUAL(CONTROL_WIDTH, CONTROL_PADDING),
+
+    /** Together, 8 dp between their words. */
+    TIGHT(CONTROL_LEAST, CONTROL_PADDING),
+
+    /** Without padding, only for the time. */
+    BARE(CONTROL_LEAST, 0.dp)
 }
 
 /**
@@ -203,18 +233,18 @@ private fun FootRemaining(choices: List<String>, said: String) {
 
 /** "Beenden", "Ton" and "Schritte": each a sign with its word below, in the same places in every state. */
 @Composable
-private fun FootControls(guidance: GuidanceScreen, compact: Boolean) {
+private fun FootControls(guidance: GuidanceScreen, fit: ControlFit) {
     val foot = guidance.guide.foot
     val layout = guidance.layout
     val session = guidance.actions.session
     val muted by session.muted.collectAsStateWithLifecycle()
     val open = layout.timelineOpen
     Row(verticalAlignment = Alignment.CenterVertically) {
-        FootControl(foot.finish, "stopNavigation", compact, onClick = guidance.actions.stop) { StopSquare(it) }
+        FootControl(foot.finish, "stopNavigation", fit, onClick = guidance.actions.stop) { StopSquare(it) }
         FootControl(
             SOUND,
             "muteNavigation",
-            compact,
+            fit,
             // The visible word leads the name, so voice control finds it by what it shows.
             said = if (muted) "Ton, Ansagen einschalten" else "Ton, Ansagen stummschalten",
             state = if (muted) "Ansagen stumm" else "Ansagen an",
@@ -230,7 +260,7 @@ private fun FootControls(guidance: GuidanceScreen, compact: Boolean) {
         FootControl(
             STEPS,
             "showTimeline",
-            compact,
+            fit,
             said = if (open) "Schritte schließen" else "Schritte zeigen",
             state = if (open) "Schritte offen" else "Schritte zu",
             onClick = { layout.timelineOpen = !open }
@@ -246,7 +276,7 @@ private fun FootControls(guidance: GuidanceScreen, compact: Boolean) {
 private fun FootControl(
     word: String,
     tag: String,
-    compact: Boolean,
+    fit: ControlFit,
     said: String? = null,
     state: String? = null,
     onClick: () -> Unit,
@@ -260,8 +290,8 @@ private fun FootControl(
                 said?.let { contentDescription = it }
                 state?.let { stateDescription = it }
             }
-            .widthIn(min = if (compact) 48.dp else CONTROL_WIDTH).heightIn(min = 48.dp)
-            .padding(horizontal = if (compact) 0.dp else CONTROL_PADDING, vertical = 4.dp),
+            .widthIn(min = fit.least).heightIn(min = CONTROL_LEAST)
+            .padding(horizontal = fit.padding, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -286,6 +316,12 @@ private const val OPEN_ARRIVAL = "Ankunft offen"
 
 private val CONTROL_WIDTH = 64.dp
 private val CONTROL_PADDING = 4.dp
+
+/** The least a finger needs, each way. */
+private val CONTROL_LEAST = 48.dp
+
+/** Between the arrival with its phrase and the first control. */
+private val FOOT_GAP = 16.dp
 
 /** The foot row's padding at its start and end. */
 private val ROW_PADDING = 24.dp

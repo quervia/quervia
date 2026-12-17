@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -20,15 +23,32 @@ import androidx.compose.ui.layout.onPlaced
  * line is cut through its letters; a row higher than the viewport is left to the fade.
  */
 internal class CutRows(private val whole: Boolean = false) {
-    private class Row(var at: LayoutCoordinates? = null, var firstLine: LayoutCoordinates? = null)
+    private class Row(var at: LayoutCoordinates? = null, var firstLine: LayoutCoordinates? = null, var control: Boolean = false)
 
     private val rows = mutableMapOf<Any, Row>()
     private var viewport: LayoutCoordinates? = null
+    private val controlTops = mutableMapOf<Any, Float?>()
+    private var moved by mutableIntStateOf(0)
 
     private fun row(key: Any) = rows.getOrPut(key, ::Row)
 
     /** On a row, with its own [key]: the row as a whole. */
     fun Modifier.cutRow(key: Any) = onPlaced { placed(key, it) }
+
+    /**
+     * On a link or button, with its own [key]: it stands whole above the fade or is covered whole, never half faded, so nothing
+     * reads as there but not to be tapped.
+     */
+    fun Modifier.cutControl(key: Any) = onPlaced {
+        row(key).control = true
+        placed(key, it)
+        // Placed anew without a scroll, e.g. as the content above it arrives, the end is drawn again for it.
+        val top = viewport?.takeIf { v -> v.isAttached && it.isAttached }?.localPositionOf(it, Offset.Zero)?.y
+        if (top != controlTops[key]) {
+            controlTops[key] = top
+            moved++
+        }
+    }
 
     /** Where the row with [key] as a whole is placed. */
     fun placed(key: Any, at: LayoutCoordinates) {
@@ -42,11 +62,12 @@ internal class CutRows(private val whole: Boolean = false) {
 
     fun left(key: Any) {
         rows.remove(key)
+        controlTops.remove(key)
     }
 
     /**
      * Where the end of a viewport [height] high is covered from: the top of the row the end cuts where less than half its first
-     * line lies above [fade]'s middle; null where no row is cut so.
+     * line lies above [fade]'s middle, or of a control that reaches into the fade; null where no row is cut so.
      */
     private fun coverFrom(height: Float, fade: Float): Float? {
         val viewport = viewport?.takeIf { it.isAttached } ?: return null
@@ -54,6 +75,7 @@ internal class CutRows(private val whole: Boolean = false) {
             val at = row.at?.takeIf { it.isAttached } ?: return@mapNotNull null
             val top = viewport.localPositionOf(at, Offset.Zero).y
             val bottom = top + at.size.height
+            if (row.control) return@mapNotNull top.takeIf { it > 0f && it < height && bottom > height - fade && at.size.height < height }
             if (whole) return@mapNotNull top.takeIf { it > 0f && it < height && bottom > height + 1f && at.size.height < height }
             val line = row.firstLine?.takeIf { it.isAttached } ?: return@mapNotNull null
             val middle = viewport.localPositionOf(line, Offset(0f, line.size.height / 2f)).y
@@ -67,8 +89,9 @@ internal class CutRows(private val whole: Boolean = false) {
      */
     fun Modifier.moreBelowWholeLines(scroll: ScrollState, color: Color) = onPlaced { viewport = it }.drawWithContent {
         drawContent()
-        // Read so every step of the scroll draws the end anew.
+        // Read so every step of the scroll, and a control placed anew, draws the end anew.
         scroll.value
+        moved
         if (!scroll.canScrollForward) return@drawWithContent
         val fade = MORE_BELOW.toPx()
         val cover = coverFrom(size.height, fade)?.coerceAtLeast(0f)
@@ -99,10 +122,9 @@ internal fun CutRow(content: @Composable () -> Unit) {
     Box(with(rows) { Modifier.cutRow(key) }) { content() }
 }
 
-/** A key for one row in [LocalCutRows], given up as the row leaves. */
+/** A key for one row in [rows], by default [LocalCutRows], given up as the row leaves. */
 @Composable
-internal fun cutRowKey(): Any {
-    val rows = LocalCutRows.current
+internal fun cutRowKey(rows: CutRows? = LocalCutRows.current): Any {
     val key = remember { Any() }
     DisposableEffect(rows) { onDispose { rows?.left(key) } }
     return key

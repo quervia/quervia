@@ -1299,6 +1299,8 @@ private fun ComposeTestRule.assertMotorwayLines() {
         assertEquals("Kopfzeilen", 2, linesOf("maneuverText") + linesOf("maneuverJunction"))
     } else {
         assertTrue("Anweisung höchstens zwei Zeilen", linesOf("maneuverText") <= 2)
+        assertWholeText("maneuverText")
+        assertWholeText("maneuverJunction")
     }
     val then = onAllNodesWithTag("thenText", useUnmergedTree = true)[0]
     then.assertIsDisplayed().assertTextEquals("rechts halten auf die B 55 Richtung Bergisch Gladbach")
@@ -1382,6 +1384,16 @@ private fun inkAcross(shot: android.graphics.Bitmap, at: Offset, density: Float,
         val inks = (x - reach..x + reach).filter { it in 0 until shot.width && y in 0 until shot.height && inked(shot.getPixel(it, y)) }
         if (inks.isEmpty()) 0f else (inks.last() - inks.first() + 1).toFloat()
     }
+}
+
+/** The text tagged [tag] is drawn whole: laid out without cut-off lines and not clipped by a parent. */
+private fun ComposeTestRule.assertWholeText(tag: String) {
+    val node = onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed().fetchSemanticsNode()
+    val results = mutableListOf<TextLayoutResult>()
+    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+    assertNull(tag, cutShort(results.single()))
+    assertEquals("$tag Breite", node.size.width.toFloat(), node.boundsInWindow.width, 0.5f)
+    assertEquals("$tag Höhe", node.size.height.toFloat(), node.boundsInWindow.height, 0.5f)
 }
 
 /** How many lines the first text tagged [tag] is laid out in. */

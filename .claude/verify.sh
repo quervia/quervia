@@ -327,12 +327,13 @@ fast_stage() {
     else
       mods=""
       for f in $(echo "$py" | grep -vE '^backend/tests/test_.*\.py$'); do
-        m=$(basename "$f" .py)
-        if [ "$f" = backend/pipeline/__init__.py ]; then m=pipeline; fi
+        if [ "$f" = backend/pipeline/__init__.py ]; then m=pipeline; else m=$(basename "$f" .py); fi
         mods="$mods $m"
         for u in backend/*.py backend/pipeline/*.py backend/tests/*.py; do
-          [[ "$u" == backend/tests/test_*.py ]] && continue
-          grep -qE "^[[:space:]]*(import|from) .*\b${m}\b" "$u" && mods="$mods $(basename "$u" .py)"
+          case "$u" in backend/tests/test_*.py) continue ;; esac
+          if grep -qE "^[[:space:]]*(import|from)[[:space:]](.*[^[:alnum:]_])?${m}([^[:alnum:]_]|$)" "$u"; then
+            if [ "$u" = backend/pipeline/__init__.py ]; then mods="$mods pipeline"; else mods="$mods $(basename "$u" .py)"; fi
+          fi
         done
       done
       tests=$(echo "$py" | grep -E '^backend/tests/test_.*\.py$' | xargs -n1 basename 2>/dev/null | sed 's/\.py$//')

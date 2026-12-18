@@ -71,8 +71,7 @@ internal fun ConnectionList(
     val cut = remember { CutRows() }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
-            // Parts the list from the map strip above it; in the column beside the map the header's own line does.
-            if (divider) HorizontalDivider(color = colors.line)
+            MapConnectionHeader(state, divider)
             // In the column the line with the time keeps close to the header, so the list shows a third connection.
             Column(
                 Modifier.fillMaxSize()
@@ -137,12 +136,21 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
     state.shownConnection?.arrival?.takeIf {
         !state.placeInHeader
     }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
+    Text(
+        if (connections.any { it.live }) "Mit Live-Daten, soweit verfügbar" else "Nach Fahrplan, ohne Live-Daten",
+        style = Quervia.type.label,
+        color = colors.muted,
+        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).testTag("connectionStatus")
+    )
     val times = RowTimes(state.requestedAt?.toInstant(), minuteNow { model.now().toInstant() })
     val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
     val liveColumn = liveColumnOf(connections + suggestions)
     connections.forEachIndexed { index, connection ->
         Box(if (index == 0) firstRow.first else Modifier) {
-            ConnectionRow(connection, times, connection == state.fieldConnection, liveColumn) { model.toggleConnection(index) }
+            val marked = connection == state.fieldConnection
+            ConnectionRow(connection, times, marked, liveColumn, note = if (marked) "Auf der Karte" else null) {
+                model.toggleConnection(index)
+            }
         }
     }
     BikeRows(state, model, times, liveColumn)

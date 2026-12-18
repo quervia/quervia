@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.data.label
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.transit.clock
 import de.quervia.app.transit.description
 import de.quervia.app.transit.label
 import de.quervia.app.transit.timetableNotice
@@ -27,6 +28,22 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.fadeAfter
 import java.time.LocalDate
 import java.time.ZonedDateTime
+
+@Composable
+internal fun MapConnectionHeader(state: PlannerState, divider: Boolean) {
+    // In landscape the column's own header already has a divider.
+    if (divider) HorizontalDivider(color = Quervia.colors.line)
+    val connection = state.shownConnection ?: return
+    val day = state.requestedAt?.toInstant()
+    val departure = clock(connection.departure, day)
+    val arrival = clock(connection.arrival, day ?: connection.departure)
+    Text(
+        "Karte und Öffis: $departure – $arrival",
+        style = Quervia.type.label,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("mapConnection")
+    )
+}
 
 /**
  * The line above the connections: the time ("Ab jetzt"), "Nur Nahverkehr" and, once there are connections, [earlier] on the right.

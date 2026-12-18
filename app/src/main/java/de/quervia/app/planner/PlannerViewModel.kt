@@ -246,9 +246,12 @@ internal class PlannerViewModel(
     fun clearRecents() = updateSaved { it.withoutRecents() }
 
     private fun updateSaved(change: (SavedDestinations) -> SavedDestinations) {
-        val saved = change(state.value.saved)
+        val current = state.value
+        val saved = change(current.saved)
         stores.destinations.save(saved)
-        mutableState.value = state.value.copy(saved = saved, removedFavorite = null)
+        // A pending undo keeps its place only while the favourites stay as they were; clearing recents leaves it.
+        val removed = current.removedFavorite.takeIf { saved.favorites == current.saved.favorites }
+        mutableState.value = current.copy(saved = saved, removedFavorite = removed)
     }
 
     /**

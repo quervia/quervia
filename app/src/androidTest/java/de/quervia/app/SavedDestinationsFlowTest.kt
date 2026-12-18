@@ -181,6 +181,8 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("removedFavorite").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("clearRecents").scrolledToWhere(scenario.across()).performClick()
             compose.onNodeWithTag("noRecents").scrolledToWhere(scenario.across()).assertIsDisplayed()
+            // Clearing the recents leaves the favourite's undo in place.
+            compose.onNodeWithTag("removedFavorite").scrolledToWhere(scenario.across()).assertIsDisplayed()
             compose.onNodeWithTag("closeSearch").performClick()
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             // Closed, the search no longer offers to take it back.

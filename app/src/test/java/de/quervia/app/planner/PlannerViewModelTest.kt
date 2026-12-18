@@ -273,6 +273,14 @@ internal class PlannerViewModelTest : PlannerTestBase() {
         assertEquals(favorites, model.state.value.saved.favorites)
         assertNull(model.state.value.removedFavorite)
 
+        // Clearing the recents in the same open search leaves the undo, and it still puts the favourite back.
+        model.removeFavorite(favorites[2])
+        model.clearRecents()
+        assertEquals(RemovedFavorite(favorites[2], 2), model.state.value.removedFavorite)
+        model.undoRemoveFavorite()
+        assertEquals(favorites, store.load().favorites)
+        assertTrue(store.load().recents.isEmpty())
+
         model.removeFavorite(favorites[0])
         model.closeSearch()
         assertNull(model.state.value.removedFavorite)

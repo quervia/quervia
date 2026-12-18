@@ -306,26 +306,28 @@ class ReadTimetableTest(unittest.TestCase):
 
 
 class Once(threading.Event):
-    """Stops each thread after its first wait, which returns True like a set Event's. Threads that never wait (a source's SIRI
-    helper before its stream answered) see it set once every source thread in sources has waited. One shared stop for all
-    sources would let a quick source stop a slow one before its first fetch."""
+    """Each worker completes one round. A helper whose DELFI stream failed never gets a first round."""
 
-    def __init__(self):
+    def __init__(self, snapshots=None):
         super().__init__()
-        self.waited, self.sources = set(), None
+        self.local = threading.local()
+        self.sources = None
+        self.snapshots = snapshots
 
     def wait(self, timeout=None):
-        self.waited.add(threading.get_ident())
+        self.local.finished = True
         return True
 
     def is_set(self):
-        return threading.get_ident() in self.waited or (self.sources is not None and self.sources <= self.waited)
+        return getattr(self.local, "finished", False) or (
+            self.sources is not None and threading.current_thread() not in self.sources and (self.snapshots / "delfi.json.error").exists()
+        )
 
 
 def fetch_once(release, snapshots):
-    stopped = Once()
+    stopped = Once(snapshots)
     threads = realtime.fetch_all(str(release), str(snapshots), stopped)
-    stopped.sources = {thread.ident for thread in threads}
+    stopped.sources = threads
     for thread in threads:
         thread.join(10)
 
@@ -412,6 +414,65 @@ class SnapshotTest(unittest.TestCase):
         self.assertFalse(self.snapshot.status()["fresh"])
 
 
+class PublicationTest(unittest.TestCase):
+    def setUp(self):
+        self.supplement = realtime.Supplement(
+            "unused",
+            realtime.Timetable(),
+            [("first", "https://first.test", True), ("second", "https://second.test", False)],
+            None,
+            None,
+            clock=lambda: 100,
+        )
+        self.first = self.supplement.feeds[0]
+
+    def test_delivery_is_parsed_before_waiting_for_the_writer_and_published_as_one_unit(self):
+        waiting = threading.Event()
+        lock = threading.Lock()
+
+        class ObservedLock:
+            def __enter__(self):
+                waiting.set()
+                lock.acquire()
+
+            def __exit__(self, *_):
+                lock.release()
+
+        self.supplement.lock = ObservedLock()
+        with mock.patch.object(realtime, "fetch", return_value=(b"<Siri/>", None)):
+            with lock:
+                worker = threading.Thread(target=self.supplement.refresh, args=(self.first,))
+                worker.start()
+                self.assertTrue(waiting.wait(5))
+                before = self.supplement.merged(feed(100), {})["siri"]["feeds"]["first"]
+                self.assertIsNone(before["fetched"])
+                self.assertNotIn("journeys", before)
+            worker.join(5)
+            self.assertFalse(worker.is_alive())
+        after = self.supplement.merged(feed(100), {})["siri"]["feeds"]["first"]
+        self.assertEqual((100, 0, None), (after["fetched"], after["journeys"], after["lastError"]))
+        with self.assertRaises(TypeError):
+            self.first.snapshot.counts["journeys"] = 1
+
+    def test_gzipped_siri_file_without_http_encoding_has_the_same_limit(self):
+        body = gzip.compress(b"<Siri>" + b" " * 1024 + b"</Siri>")
+        with mock.patch.object(realtime, "MAX_BYTES", len(body)), mock.patch.object(realtime, "fetch", return_value=(body, None)):
+            self.supplement.refresh(self.first)
+        status = self.supplement.merged(feed(100), {})["siri"]["feeds"]["first"]
+        self.assertIn("too large", status["lastError"])
+        self.assertIsNone(status["fetched"])
+
+    def test_shutdown_does_not_start_the_next_due_delivery(self):
+        ready, stopped = threading.Event(), threading.Event()
+        ready.set()
+        with (
+            mock.patch.object(self.supplement, "waiting", return_value=self.supplement.feeds),
+            mock.patch.object(realtime, "fetch", return_value=(b"<Siri/>", None)) as fetch,
+        ):
+            realtime.keep_supplementing(self.supplement, stopped, ready, stopped.set)
+        self.assertEqual([self.first.url], [call.args[1] for call in fetch.call_args_list])
+
+
 class FetchTest(unittest.TestCase):
     def setUp(self):
         self.requests, self.payload = [], feed(1_795_200_000, trip_update("bus-7"))
@@ -444,6 +505,15 @@ class FetchTest(unittest.TestCase):
         realtime.FEED_URL = self.saved
         self.source.shutdown()
         self.source.server_close()
+
+    def test_gzip_limit_also_applies_to_the_expanded_response(self):
+        self.payload = b"x" * 1024
+        with mock.patch.object(realtime, "MAX_BYTES", len(self.payload)):
+            self.assertEqual(self.payload, realtime.fetch(None)[0])
+            self.payload += b"x"
+            self.assertLess(len(gzip.compress(self.payload)), realtime.MAX_BYTES)
+            with self.assertRaisesRegex(ValueError, "too large"):
+                realtime.fetch(None)
 
     def test_fixed_request_without_user_data_and_unchanged_files_are_not_sent_again(self):
         body, etag = realtime.fetch(None)

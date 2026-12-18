@@ -1,13 +1,11 @@
 package de.quervia.app.place
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -20,45 +18,8 @@ import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import java.time.Instant
 
-/** The destination's place in the header of the column: when the shown route or connection gets there, and the way to it. */
+/** The destination's place in the route's header: when the shown route or connection gets there, and the way to it. */
 internal class HeaderPlace(val arrival: Instant?, val open: () -> Unit)
-
-/**
- * The line to the destination's place view in the planning: "Ort ansehen" at the right and, when the place is closed at [arrival]
- * or closes right after it, that at the left, on two lines if needed.
- */
-@Composable
-internal fun DestinationPlaceLine(destination: Endpoint, arrival: Instant?, band: Boolean, open: () -> Unit) {
-    val colors = Quervia.colors
-    val status = placeStatus(destination, arrival)
-    // As a band of its own under the map, or across as a line in the panel, which brings its own sides.
-    val line = @Composable {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClickLabel = "Ort ansehen", role = Role.Button, onClick = open)
-                .padding(
-                    start = if (band) 16.dp else 0.dp,
-                    end = if (band) 10.dp else 0.dp,
-                    top = 6.dp,
-                    bottom = 6.dp
-                ).testTag("destinationPlace")
-                .semantics(mergeDescendants = true) {},
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(Modifier.weight(1f).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                status?.let { PlaceStatusText(it, Quervia.type.bodySmall) }
-            }
-            Text("Ort ansehen", style = Quervia.type.bodySmall, color = colors.muted)
-            Icon(Glyphs.ChevronRight, contentDescription = null, tint = colors.muted, modifier = Modifier.padding(start = 2.dp).size(18.dp))
-        }
-    }
-    if (!band) return line()
-    Surface(Modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
-        Column {
-            HorizontalDivider(color = colors.line)
-            line()
-        }
-    }
-}
 
 /**
  * What the planning says about the destination's place: only that it is closed at the arrival or closes soon after it. That it is

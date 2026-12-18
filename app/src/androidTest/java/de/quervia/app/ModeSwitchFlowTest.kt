@@ -327,6 +327,8 @@ class ModeSwitchFlowTest {
         val scenario = launchAndChoose()
         try {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            // Upright too the way to the place is the header's "i", not a band between the map and the panel.
+            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
             scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             compose.waitUntil(5_000) {
                 val window = AtomicReference<IntArray>()

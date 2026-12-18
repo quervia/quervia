@@ -57,8 +57,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The route's header: back closes the planning, the destination with "von …" below it opens the fields to change start
- * and destination, then the star and the swap. With large fonts (across above 1.3) a long destination takes two lines. In the
- * [column] beside the map "von …" stands below it with, for a [place], whether it is open; an "i" before the star opens the place view.
+ * and destination, then the star and the swap. With large fonts (across above 1.3) a long destination takes two lines. For a
+ * [place], "von …" is followed by whether it is closed at the arrival, and an "i" before the star opens the place view.
  */
 @Composable
 internal fun RouteHeader(

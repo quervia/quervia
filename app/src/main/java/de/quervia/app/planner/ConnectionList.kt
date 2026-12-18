@@ -61,7 +61,6 @@ internal fun ConnectionList(
     changeTime: () -> Unit,
     edit: () -> Unit,
     settings: () -> Unit,
-    top: (@Composable () -> Unit)? = null,
     arrivalInLine: Boolean = false,
     scroll: ScrollState,
     divider: Boolean = true,
@@ -90,7 +89,6 @@ internal fun ConnectionList(
                 val connections = state.connections
                 val listed = connections != null && !state.loading && state.error == null
                 Column(Modifier.padding(horizontal = 16.dp)) {
-                    top?.invoke()
                     TransitHeader(
                         state,
                         model.now(),

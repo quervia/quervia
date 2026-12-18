@@ -9,6 +9,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -41,8 +42,6 @@ internal fun SearchField(
     onType: (String) -> Unit,
     onSearch: (String) -> Unit
 ) {
-    val colors = Quervia.colors
-    val label = target.label
     val tag = target.fieldTag
     // The place view replaces the bar for a while; coming back to the hits, the field shows what was searched.
     // [shown] names the place open below the field; when it closes, the field shows the search again.
@@ -53,6 +52,7 @@ internal fun SearchField(
     TakeOutsideQuery(query, free = endpoint == null && shown == null, text) { value = TextFieldValue(it, TextRange(it.length)) }
     // Tapping a field that holds a chosen point selects its text, so typing replaces it; the tap's own cursor comes after.
     var selectOnFocus by remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
     val searchable = text.trim().length >= 2
     val submit = {
@@ -61,15 +61,17 @@ internal fun SearchField(
             onSearch(text)
         }
     }
+    val change = { next: TextFieldValue ->
+        val typed = searchText(next.text)
+        value = typedValue(next, typed, text, selectOnFocus)
+        selectOnFocus = false
+        if (typed != text) onType(typed)
+    }
     TextField(
         value = value,
-        onValueChange = { next ->
-            val typed = searchText(next.text)
-            value = typedValue(next, typed, text, selectOnFocus)
-            selectOnFocus = false
-            if (typed != text) onType(typed)
-        },
+        onValueChange = change,
         modifier = modifier.fillMaxWidth().testTag(tag).onFocusChanged {
+            focused = it.isFocused
             if (it.isFocused) {
                 onFocus()
                 if (endpoint != null && text.isNotEmpty()) {
@@ -88,17 +90,47 @@ internal fun SearchField(
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { submit() }),
         trailingIcon = {
-            if (pill && !searchable) return@TextField
-            IconButton(onClick = submit, enabled = searchable, modifier = Modifier.testTag("${tag}Search")) {
+            FieldActions(
+                tag,
+                target.label,
+                searchable,
+                { change(TextFieldValue()) }.takeIf { focused && text.isNotEmpty() },
+                submit.takeIf { !pill || searchable }
+            )
+        },
+        colors = fieldColors()
+    )
+}
+
+/**
+ * "×" while the focused field holds text, which empties it in one tap as deleting every character would, and the magnifier
+ * where [search] is offered.
+ */
+@Composable
+private fun FieldActions(tag: String, label: String, searchable: Boolean, clear: (() -> Unit)?, search: (() -> Unit)?) {
+    val colors = Quervia.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        clear?.let {
+            IconButton(onClick = it, modifier = Modifier.testTag("${tag}Clear")) {
+                Icon(Glyphs.Close, contentDescription = "Eingabe löschen", tint = colors.muted)
+            }
+        }
+        search?.let {
+            IconButton(onClick = it, enabled = searchable, modifier = Modifier.testTag("${tag}Search")) {
                 Icon(Glyphs.Search, contentDescription = "$label suchen", tint = if (searchable) colors.text else colors.line)
             }
-        },
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
-            focusedLabelColor = colors.accent, unfocusedLabelColor = colors.muted, cursorColor = colors.accent,
-            focusedTextColor = colors.text, unfocusedTextColor = colors.text
-        )
+        }
+    }
+}
+
+@Composable
+private fun fieldColors(): TextFieldColors {
+    val colors = Quervia.colors
+    return TextFieldDefaults.colors(
+        focusedContainerColor = Color.Transparent, unfocusedContainerColor = Color.Transparent,
+        focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+        focusedLabelColor = colors.accent, unfocusedLabelColor = colors.muted, cursorColor = colors.accent,
+        focusedTextColor = colors.text, unfocusedTextColor = colors.text
     )
 }
 

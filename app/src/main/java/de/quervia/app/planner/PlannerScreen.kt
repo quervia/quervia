@@ -25,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import de.quervia.app.about.AboutScreen
 import de.quervia.app.map.LocalMapStates
 import de.quervia.app.map.RouteMapState
-import de.quervia.app.place.DestinationPlaceLine
 import de.quervia.app.place.HeaderPlace
 import de.quervia.app.place.PlaceSheet
 import de.quervia.app.place.StopActions
@@ -172,8 +171,8 @@ internal fun PlannerBars(planner: Planner, wide: Boolean) {
             edit = model::edit,
             toggleFavorite = model::toggleFavorite,
             swap = model::swapEndpoints,
-            // In the column the header says whether the destination's place is closed at the arrival, an "i" opens it.
-            place = if (state.placeLineShown && wide) {
+            // The header says whether the destination's place is closed at the arrival, an "i" opens it.
+            place = if (state.placeLineShown) {
                 HeaderPlace(
                     planner.arrival(),
                     planner.released(model::showDestinationPlace)
@@ -282,14 +281,6 @@ internal fun PlannerSearch(planner: Planner, modifier: Modifier, column: Boolean
         modifier = modifier,
         fadeAtEnd = column
     )
-}
-
-/** The destination's place, at hand in the planning: whether it is closed when the route gets there, and the way to its view. */
-@Composable
-internal fun PlaceLine(planner: Planner, band: Boolean) {
-    planner.state.destination?.let {
-        DestinationPlaceLine(it, planner.arrival(), band, open = planner.released(planner.model::showDestinationPlace))
-    }
 }
 
 /** The open place, as the sheet below the map or as the column beside it. */

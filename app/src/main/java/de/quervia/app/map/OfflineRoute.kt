@@ -73,7 +73,9 @@ internal class CurrentRegion<R : Any>(
     private var generation = 0L
 
     /** Starts a new async creation request and returns its generation; any held region is discarded. */
-    fun begin(): Long {
+    fun begin(): Long = invalidate()
+
+    private fun invalidate(): Long {
         val (next, old, wasActive) = synchronized(this) {
             generation++
             val previous = current
@@ -125,15 +127,7 @@ internal class CurrentRegion<R : Any>(
 
     /** Invalidates any in-flight creation request and forgets the current region, stopping and deleting it. */
     fun discard() {
-        val (old, wasActive) = synchronized(this) {
-            generation++
-            val previous = current
-            val previousActive = active
-            current = null
-            active = false
-            previous to previousActive
-        }
-        teardown(old, wasActive)
+        invalidate()
     }
 
     private fun currentGeneration(): Long = synchronized(this) { generation }

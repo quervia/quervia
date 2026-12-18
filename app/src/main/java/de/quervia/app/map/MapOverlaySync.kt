@@ -6,10 +6,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalResources
+import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
 import de.quervia.app.planner.MapRoute
 import de.quervia.app.planner.PlannerState
 import de.quervia.app.planner.RoutePill
+import de.quervia.app.planner.Vehicle
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.ui.Palette
 import kotlinx.coroutines.delay
@@ -31,7 +33,9 @@ internal class OverlayInputs(
     val stopText: Float,
     val trip: Boolean,
     val fixedView: Boolean
-)
+) {
+    val listMap get() = state.navigation == null && !trip && !fixedView
+}
 
 /**
  * Synchronizes route labels, stop markers, line pills, car band width and rider/accuracy overlays with MapLibre
@@ -41,7 +45,7 @@ internal class MapOverlaySync(
     private val context: Context,
     private val view: MapView,
     private val density: Float,
-    val routeNames: RouteNames,
+    private val routeNames: RouteNames,
     private val obstacles: MapObstacles?,
     private val inputs: State<OverlayInputs>
 ) {
@@ -65,7 +69,7 @@ internal class MapOverlaySync(
         val current = inputs.value
         val now = current.state
         val route = now.mapRoute
-        val listMap = now.navigation == null && !current.trip && !current.fixedView
+        val listMap = current.listMap
         // On the list's map the names keep apart from the start, the position and each other.
         val spread = if (listMap && now.mode == TravelMode.TRANSIT) {
             val marks = listOfNotNull(now.drawnStart?.point, now.ownDot(aboard = false))
@@ -85,7 +89,7 @@ internal class MapOverlaySync(
         val current = inputs.value
         val now = current.state
         val stops = now.mapStops
-        val listMap = now.navigation == null && !current.trip && !current.fixedView
+        val listMap = current.listMap
         // On the list's map a stop right at the start is not drawn as a mark of its own: the start marks it. On a map of the whole
         // trip, the list's or the chosen trip's, neither is a stop close to the position's disc, which marks "here".
         val start = now.drawnStart?.point?.takeIf { listMap }
@@ -169,30 +173,39 @@ internal class MapOverlaySync(
         pillsInView(style, loaded, fresh = true)
     }
 
-    fun syncRider(style: Style, state: PlannerState, route: MapRoute, colors: Palette, densityDpi: Int) {
-        val navigating = state.navigation != null
-        // While navigating, a fix too coarse to guide by is still shown, with its circle, as where the rider is now.
-        val position = if (navigating) state.navigation?.roughFix else state.position
-        // Only the rider on the route has a direction of travel; a coarse fix drawn instead of it stays a dot.
-        val arrow = state.navigation?.heading?.takeIf { position == null }
-        // On board the rider is the vehicle, in the line's colours, instead of the dot.
-        val vehicle = route.vehicle.takeIf { position == null }
-        val ownDot = state.ownDot(route.vehicle != null)
-        updateVehicle(style, vehicle, colors, densityDpi)
+    fun syncRider(style: Style, rider: RiderLook, colors: Palette, densityDpi: Int) {
+        val arrow = rider.arrow
+        updateVehicle(style, rider.vehicle, colors, densityDpi)
         style.getSourceAs<GeoJsonSource>("rider")?.setGeoJson(
             FeatureCollection.fromFeatures(
-                listOfNotNull(ownDot).map {
+                listOfNotNull(rider.ownDot).map {
                     Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude))
                         .apply { if (arrow != null) addNumberProperty(HEADING, arrow) }
                 }.toTypedArray()
             )
         )
-        val area = position?.let { fix ->
+        val area = rider.position?.let { fix ->
             fix.accuracyMeters?.takeIf { it.isFinite() && it > 0f }?.let { accuracyCircle(fix.point, it.toDouble()) }
         }
         style.getSourceAs<GeoJsonSource>("accuracy")?.setGeoJson(
             FeatureCollection.fromFeatures(listOfNotNull(area).map(Feature::fromGeometry).toTypedArray())
         )
+    }
+}
+
+/** How the rider is drawn: a coarse fix with its circle, the arrow on the route, the vehicle on board, and the dot. */
+internal data class RiderLook(val position: LocationOutcome.Fix?, val arrow: Double?, val vehicle: Vehicle?, val ownDot: MapPoint?) {
+    companion object {
+        fun of(state: PlannerState, route: MapRoute): RiderLook {
+            // While navigating, a fix too coarse to guide by is still shown, with its circle, as where the rider is now.
+            val navigation = state.navigation
+            val position = if (navigation != null) navigation.roughFix else state.position
+            // Only the rider on the route has a direction of travel; a coarse fix drawn instead of it stays a dot.
+            val arrow = navigation?.heading?.takeIf { position == null }
+            // On board the rider is the vehicle, in the line's colours, instead of the dot.
+            val vehicle = route.vehicle.takeIf { position == null }
+            return RiderLook(position, arrow, vehicle, state.ownDot(route.vehicle != null))
+        }
     }
 }
 
@@ -212,12 +225,9 @@ internal fun MapOverlayEffects(
 ) {
     val densityDpi = LocalResources.current.displayMetrics.densityDpi
     val navigating = state.navigation != null
-    val position = if (navigating) state.navigation?.roughFix else state.position
-    val arrow = state.navigation?.heading?.takeIf { position == null }
-    val vehicle = route.vehicle.takeIf { position == null }
-    val ownDot = state.ownDot(route.vehicle != null)
-    LaunchedEffect(readyStyle.value, ownDot, position, arrow, vehicle) {
-        readyStyle.value?.let { sync.syncRider(it, state, route, colors, densityDpi) }
+    val rider = RiderLook.of(state, route)
+    LaunchedEffect(readyStyle.value, rider) {
+        readyStyle.value?.let { sync.syncRider(it, rider, colors, densityDpi) }
     }
     // While a guidance runs the stops off the route step back in grey, so the route is the only colour on the map.
     LaunchedEffect(readyStyle.value, navigating, colors) {
@@ -230,7 +240,7 @@ internal fun MapOverlayEffects(
     LaunchedEffect(readyStyle.value, state.start, state.destination, route, navigating) {
         readyStyle.value?.let { sync.syncRoute(it, map, state, route, colors) }
     }
-    MapRefitEffects(readyStyle, map, sync, nameCover, stopText, obstacles, ownDot, following, colors)
+    MapRefitEffects(readyStyle, map, sync, nameCover, stopText, obstacles, rider.ownDot, following)
 }
 
 @Composable
@@ -242,10 +252,8 @@ private fun MapRefitEffects(
     stopText: Float,
     obstacles: MapObstacles?,
     ownDot: MapPoint?,
-    following: Boolean,
-    colors: Palette
+    following: Boolean
 ) {
-    val latestColors by rememberUpdatedState(colors)
     // A card put over the map, a new free map or another font size: the names fit anew, and the pills keep to the free map.
     LaunchedEffect(readyStyle.value, map, nameCover, stopText) {
         val style = readyStyle.value ?: return@LaunchedEffect
@@ -273,7 +281,7 @@ private fun MapRefitEffects(
         if (wait > 0) delay(wait)
         if (readyStyle.value !== style) return@LaunchedEffect
         lastDotFit[0] = SystemClock.uptimeMillis()
-        sync.stopsAtZoom(style, loaded, latestColors)
+        sync.stopsAtZoom(style, loaded)
         sync.refit(style, loaded)
     }
 }

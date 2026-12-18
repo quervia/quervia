@@ -18,6 +18,7 @@ import de.quervia.app.MainActivity
 import de.quervia.app.QuerviaApplication
 import de.quervia.app.R
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.planner.legOf
 import de.quervia.app.transit.asColor
 import de.quervia.app.transit.lineColors
 import de.quervia.app.ui.paletteFor
@@ -212,17 +213,11 @@ internal fun liveBarColors(navigation: Navigation, card: LiveCard, dark: Boolean
     val walk = palette.walk.toArgb()
     val ridden = palette.ridden.toArgb()
     val legs = navigation.connection?.legs?.takeIf { it.size == card.segments.size }
-    val currentLeg = when (val stage = navigation.transit?.stage) {
-        is TransitStage.Walk -> stage.leg
-        is TransitStage.Wait -> stage.leg
-        is TransitStage.Ride -> stage.leg
-        TransitStage.Arrived -> legs?.size ?: Int.MAX_VALUE
-        null -> 0
-    }
+    val currentLeg = navigation.transit?.stage?.let { navigation.connection?.legOf(it) } ?: 0
     val segmentColors = card.segments.mapIndexed { index, segment ->
         when {
-            !segment.ride -> if (legs != null && index < currentLeg) ridden else walk
             legs != null && index < currentLeg -> ridden
+            !segment.ride -> walk
             legs != null -> legs[index].lineColors().background.asColor().toArgb()
             else -> accent
         }

@@ -21,23 +21,14 @@ internal fun wrapLongitude(longitude: Double): Double? = when {
  * Converts raw coordinates into a valid [MapPoint] by checking finiteness, clamping latitude to `[-90, 90]`,
  * and wrapping longitude to `[-180, 180]`.
  */
-internal fun mapPointOf(latitude: Double, longitude: Double): MapPoint? = if (!latitude.isFinite() || !longitude.isFinite()) {
+internal fun mapPointOf(latitude: Double, longitude: Double): MapPoint? = if (!latitude.isFinite()) {
     null
 } else {
     wrapLongitude(longitude)?.let { MapPoint(latitude.coerceIn(-MAX_LATITUDE, MAX_LATITUDE), it) }
 }
 
 /** Converts a MapLibre [LatLng] into a valid [MapPoint], wrapping world-map longitudes across `±180°`. */
-internal fun LatLng.toMapPoint(): MapPoint? {
-    if (!latitude.isFinite() || !longitude.isFinite()) return null
-    val clamped = if (latitude in -MAX_LATITUDE..MAX_LATITUDE) {
-        this
-    } else {
-        LatLng(latitude.coerceIn(-MAX_LATITUDE, MAX_LATITUDE), longitude)
-    }
-    val wrapped = clamped.wrap()
-    return mapPointOf(wrapped.latitude, wrapped.longitude)
-}
+internal fun LatLng.toMapPoint(): MapPoint? = mapPointOf(latitude, longitude)
 
 /** Converts a GeoJSON [Point] into a valid [MapPoint], clamping latitude and wrapping longitude. */
 internal fun Point.toMapPoint(): MapPoint? = mapPointOf(latitude(), longitude())

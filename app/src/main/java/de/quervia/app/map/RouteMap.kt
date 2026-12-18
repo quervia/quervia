@@ -318,11 +318,6 @@ private fun attachGestureListeners(loaded: MapLibreMap, saved: RouteMapState, ca
     }
 }
 
-/**
- * What the guidance of a trip keeps in view: on board the vehicle and what [rideFrame] names, on the way to a stop the rider, the
- * walk there and the stop; with the name of the stop acted at next ([StopLabel.next]) whole beside it, never across a walk. Null
- * outside a trip's guidance, where the camera follows the rider as before. [named] places a name as the map sets it.
- */
 internal class FrameRouteArgs(
     val state: PlannerState,
     val cover: MapCover?,
@@ -422,6 +417,11 @@ private const val CAM_ZOOM = 2
 private const val CAM_TILT = 3
 private const val CAM_BEARING = 4
 
+/**
+ * What the guidance of a trip keeps in view: on board the vehicle and what [rideFrame] names, on the way to a stop the rider, the
+ * walk there and the stop; with the name of the stop acted at next ([StopLabel.next]) whole beside it, never across a walk. Null
+ * outside a trip's guidance, where the camera follows the rider as before. [named] places a name as the map sets it.
+ */
 internal fun nextStopFrame(
     route: MapRoute,
     rider: MapPoint?,
@@ -581,12 +581,17 @@ internal const val RIDER_LOW = .45
 /** The property of the rider's feature that holds the direction of travel in degrees from north, when there is one. */
 internal const val HEADING = "heading"
 
+/** How many degrees of longitude [meters] span at [latitude], at most half the world. */
+private fun degreesEast(latitude: Double, meters: Double): Double {
+    val perLon = metersPerDegreeLongitude(latitude)
+    return if (perLon <= 0.0) MAX_LONGITUDE else (meters / perLon).coerceAtMost(MAX_LONGITUDE)
+}
+
 /** The northern, eastern, southern and western points of a circle of [meters] around [center]. */
 internal fun circleReach(center: MapPoint, meters: Double): List<MapPoint> {
     if (!meters.isFinite() || meters < 0.0) return listOf(center)
     val north = meters / METERS_PER_DEGREE_LATITUDE
-    val perLon = metersPerDegreeLongitude(center.latitude)
-    val east = if (perLon <= 0.0) MAX_LONGITUDE else (meters / perLon).coerceAtMost(MAX_LONGITUDE)
+    val east = degreesEast(center.latitude, meters)
     return listOfNotNull(
         mapPointOf(center.latitude + north, center.longitude),
         mapPointOf(center.latitude, center.longitude + east),
@@ -599,8 +604,7 @@ private const val ACCURACY_RING_STEPS = 48
 
 internal fun accuracyCircle(center: MapPoint, meters: Double): Polygon {
     val north = meters / METERS_PER_DEGREE_LATITUDE
-    val perLon = metersPerDegreeLongitude(center.latitude)
-    val east = if (perLon <= 0.0) MAX_LONGITUDE else (meters / perLon).coerceAtMost(MAX_LONGITUDE)
+    val east = degreesEast(center.latitude, meters)
     val ring = (0..ACCURACY_RING_STEPS).map { step ->
         val angle = 2 * Math.PI * step / ACCURACY_RING_STEPS
         val lat = (center.latitude + north * cos(angle)).coerceIn(-MAX_LATITUDE, MAX_LATITUDE)

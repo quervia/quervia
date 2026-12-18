@@ -185,6 +185,11 @@ class NavigationSessionTest {
         }
     }
 
+    @Test(expected = IllegalArgumentException::class)
+    fun guidanceRejectsALegWithoutGeometryBeforeFollowingIt() {
+        TransitGuide(planned.copy(legs = listOf(tram12.copy(points = emptyList()))))
+    }
+
     @Test fun withoutAWayToReplanTheRiderIsOnlyToldToBeAway() {
         val dispatcher = StandardTestDispatcher()
         runTest(dispatcher) {

@@ -228,13 +228,13 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
         }
     }
 
-    /** The provider continuous fixes come from: GPS when precise, else fused or network; null while the location is off. */
+    /** The provider continuous fixes come from: fused where available, then GPS when precise or network; null while the location is off. */
     private fun provider(manager: LocationManager, access: LocationAccess): String? {
         if (!enabled(manager)) return null
         fun on(provider: String) = runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
         return when {
-            access == LocationAccess.PRECISE && on(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && on(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+            access == LocationAccess.PRECISE && on(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             on(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
             else -> null
         }

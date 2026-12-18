@@ -37,6 +37,7 @@ import de.quervia.app.transit.PlanningZone
 import java.time.LocalDateTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -45,6 +46,7 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -68,6 +70,25 @@ class CarPlanningTest {
     private val screens get() = carContext.getCarService(TestScreenManager::class.java)
 
     // Android Auto only shows screens while the car session runs; without that, popping a screen fails as it was never created.
+    @Test fun failedSurfaceSetupUnwindsAndTheNextDisplayCanReconnect() {
+        val resources = CarSurfaceResources()
+        val released = mutableListOf<String>()
+        resources.setup {
+            onRelease { released += "display" }
+            onRelease {
+                released += "presentation"
+                error("window detached")
+            }
+            onRelease { released += "view" }
+            error("show failed")
+        }
+        assertEquals(listOf("view", "presentation", "display"), released)
+        resources.setup { onRelease { released += "next" } }
+        resources.release()
+        resources.release()
+        assertEquals(listOf("view", "presentation", "display", "next"), released)
+    }
+
     @Before fun carSessionRuns() {
         carContext.lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
     }
@@ -81,7 +102,7 @@ class CarPlanningTest {
         override suspend fun search(query: String) = search(query, null)
         override suspend fun search(query: String, near: MapPoint?): List<Place> {
             searches += query to near
-            return answers.getOrPut(query) { CompletableDeferred() }.await()
+            return withContext(NonCancellable) { answers.getOrPut(query) { CompletableDeferred() }.await() }
         }
         override suspend fun bicycleRoute(start: MapPoint, destination: MapPoint) = error("not by bicycle")
         override suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute {
@@ -270,8 +291,9 @@ class CarPlanningTest {
             search.onSearchSubmitted("Domplatte")
             runCurrent()
             assertEquals("a submitted search goes at once", "Domplatte", service.searches.last().first)
-            service.answers.getValue("Dom").complete(listOf(Place("Falscher Dom", null, null, here)))
             service.answers.getValue("Domplatte").complete(listOf(Place("Domplatte", "Köln", null, dom.point)))
+            runCurrent()
+            service.answers.getValue("Dom").complete(listOf(Place("Falscher Dom", null, null, here)))
             advanceUntilIdle()
             val rows = (search.onGetTemplate() as SearchTemplate).itemList!!.items.map { it as Row }
             assertEquals(listOf("Domplatte"), rows.map { it.title.plain })

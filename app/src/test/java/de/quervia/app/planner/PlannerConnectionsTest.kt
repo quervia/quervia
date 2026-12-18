@@ -342,7 +342,7 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
                 arriveBy: Boolean
             ): List<TransitConnection> {
                 times += time
-                if (time.year == 2027) throw PlanningException("Für diese Zeit liegt kein Sollfahrplan vor.", Recovery.CHANGE_TIME)
+                if (time.year == 2027) throw PlanningException("Für diese Zeit liegt kein Fahrplan vor.", Recovery.CHANGE_TIME)
                 return listOf(direct)
             }
         }

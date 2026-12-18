@@ -9,7 +9,7 @@ import androidx.compose.ui.text.TextStyle
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 
-/** How the own position's name and its accuracy are joined in the start ("Mein Standort · ± 10 m"). */
+/** How the own position's name and its accuracy are joined in the start ("Mein Standort · Genauigkeit ca. 10 m"). */
 private const val JOINT = " · "
 
 /**

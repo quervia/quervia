@@ -135,7 +135,7 @@ class FailureFlowTest {
         serve { start, destination ->
             if (calls.incrementAndGet() == 1) {
                 throw PlanningException(
-                    "Der eigene Routendienst ist gerade nicht verfügbar. Bitte erneut versuchen.",
+                    "Die Route lässt sich gerade nicht berechnen.",
                     Recovery.RETRY
                 )
             }
@@ -146,13 +146,22 @@ class FailureFlowTest {
         try {
             planBonnToZoo()
             waitFor("routeError")
-            compose.onNodeWithTag("routeError").assertTextContains("Routendienst ist gerade nicht verfügbar", substring = true)
+            compose.onNodeWithTag(
+                "routeError"
+            ).assertTextContains("Mit dem Rad: Die Route lässt sich gerade nicht berechnen.", substring = true)
             compose.onNodeWithTag("routeError").assert(!hasText("Gebiet", substring = true))
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true)
+                .assertTextEquals("nicht verfügbar").assert(hasContentDescription("nicht verfügbar"))
             compose.onNodeWithTag("routeDuration").assertDoesNotExist()
             compose.onNodeWithTag("planRoute").assertDoesNotExist()
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Bonn UN Campus", substring = true)
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Köln Zoo/Flora")
 
+            waitFor("useTransit")
+            compose.onNodeWithTag("useTransit").performScrollTo().performClick()
+            waitFor("connection")
+            compose.onNodeWithTag("modeTransit").assertIsSelected()
+            compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("retryPlan").performScrollTo().performClick()
             compose.onNodeWithTag("routeLoading").assertTextContains("Route wird berechnet", substring = true)
             compose.onNodeWithTag("routeError").assertDoesNotExist()
@@ -186,7 +195,7 @@ class FailureFlowTest {
             compose.onNodeWithTag("modeTransit").performClick()
             choose("startField", "Bonn UN Campus")
             waitFor("routeError")
-            compose.onNodeWithTag("routeError").assertIsDisplayed().assertTextContains("kein Sollfahrplan", substring = true)
+            compose.onNodeWithTag("routeError").assertIsDisplayed().assertTextContains("kein Fahrplan", substring = true)
             compose.onNodeWithTag("routeError").assertTextContains("Mi 02.09.2026 bis Sa 12.12.2026", substring = true)
             compose.onNodeWithTag("connection").assertDoesNotExist()
 

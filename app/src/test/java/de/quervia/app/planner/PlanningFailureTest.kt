@@ -44,7 +44,7 @@ class PlanningFailureTest {
                 Box(Modifier.width(360.dp).padding(16.dp)) {
                     PlanningFailure(
                         PlanningProblem(
-                            "Der eigene Routendienst ist gerade nicht verfügbar. Bitte erneut versuchen.",
+                            "Die Route lässt sich gerade nicht berechnen.",
                             Recovery.RETRY
                         ),
                         retry = { retries++ },
@@ -69,7 +69,7 @@ class PlanningFailureTest {
                 Column(Modifier.width(360.dp).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     for (recovery in listOf(Recovery.CHANGE_TIME, Recovery.CHANGE_START, Recovery.CHANGE_DESTINATION)) {
                         PlanningFailure(
-                            PlanningProblem("Für diese Zeit liegt kein Sollfahrplan vor.", recovery),
+                            PlanningProblem("Für diese Zeit liegt kein Fahrplan vor.", recovery),
                             retry = { triggered += "retry" },
                             changeTime = { triggered += "time" },
                             edit = { triggered += "edit:${recovery.name}" }

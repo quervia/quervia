@@ -32,7 +32,7 @@ class ConnectionHeadLayoutTest {
 
     private val now = Instant.parse("2026-11-18T07:00:00Z")
 
-    // On foot only: "85 Min. · zu Fuß", and "Los in 5 Min.".
+    // On foot only: "1 Std. 25 Min. · zu Fuß", and "Los in 5 Min.".
     private val walk = TransitConnection(now.plusSeconds(5 * 60), now.plusSeconds(90 * 60), emptyList())
 
     private val width = mutableIntStateOf(1000)

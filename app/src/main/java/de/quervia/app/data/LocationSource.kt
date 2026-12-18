@@ -87,9 +87,9 @@ internal fun LocationOutcome.Fix.label(): String {
     val name = if (approximate) ROUGH_POSITION else OWN_POSITION
     val radius = accuracyMeters?.takeIf { it.isFinite() && it > 0f } ?: return name
     val distance = if (radius < METERS_PER_KILOMETER) {
-        "± ${maxOf(ACCURACY_STEP_METERS, (radius / ACCURACY_STEP_METERS).roundToInt() * ACCURACY_STEP_METERS)} m"
+        "Genauigkeit ca. ${maxOf(ACCURACY_STEP_METERS, (radius / ACCURACY_STEP_METERS).roundToInt() * ACCURACY_STEP_METERS)} m"
     } else {
-        String.format(Locale.GERMANY, "± %.1f km", radius / METERS_PER_KILOMETER)
+        String.format(Locale.GERMANY, "Genauigkeit ca. %.1f km", radius / METERS_PER_KILOMETER)
     }
     return "$name · $distance"
 }

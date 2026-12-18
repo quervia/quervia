@@ -187,7 +187,7 @@ internal class PlannerLocationTest : PlannerTestBase() {
             model.choose(station)
             assertTrue(model.state.value.locating)
             advanceUntilIdle()
-            assertEquals(Endpoint(start, "Mein Standort · ± 10 m"), model.state.value.start)
+            assertEquals(Endpoint(start, "Mein Standort · Genauigkeit ca. 10 m"), model.state.value.start)
             assertEquals(Endpoint(station.point, "Bonn Hauptbahnhof", detail = "Bahnhof · Zentrum, Bonn"), model.state.value.destination)
             assertEquals(start to station.point, service.routes.last())
             assertFalse(model.state.value.locating)
@@ -382,9 +382,9 @@ internal class PlannerLocationTest : PlannerTestBase() {
     }
 
     @Test fun `approximate location is labelled with its real radius only`() {
-        assertEquals("Ungefährer Standort · ± 1,6 km", LocationOutcome.Fix(start, 1_563f, approximate = true).label())
+        assertEquals("Ungefährer Standort · Genauigkeit ca. 1,6 km", LocationOutcome.Fix(start, 1_563f, approximate = true).label())
         assertEquals("Ungefährer Standort", LocationOutcome.Fix(start, null, approximate = true).label())
-        assertEquals("Mein Standort · ± 40 m", LocationOutcome.Fix(start, 37f, approximate = false).label())
+        assertEquals("Mein Standort · Genauigkeit ca. 40 m", LocationOutcome.Fix(start, 37f, approximate = false).label())
         assertEquals("Mein Standort", LocationOutcome.Fix(start, Float.NaN, approximate = false).label())
         assertEquals(LocationAccess.APPROXIMATE, locationAccess(fine = false, coarse = true))
         assertEquals(LocationAccess.PRECISE, locationAccess(fine = true, coarse = true))

@@ -13,7 +13,7 @@ import data_release
 import pipeline
 import temporary
 from pipeline import build, docker, graphs, motis_import, probes, search, sources, stack, store, update
-from release_inputs import restore, saved
+from release_inputs import pmtiles, restore, saved
 
 
 class ActivationTest(unittest.TestCase):
@@ -100,6 +100,67 @@ class ActivationTest(unittest.TestCase):
         self.assertNotIn("switchingTo", store.registry())
         self.assertFalse(store.MAINTENANCE.exists())
 
+    def test_compose_exception_restores_the_running_release_before_leaving_maintenance(self):
+        running = {}
+
+        def compose(project, environment, *arguments):
+            self.compose(project, environment, *arguments)
+            release = Path(environment["OPEN_MAPS_DATA_DIR"]).name
+            if arguments[0] == "up":
+                running.update(dict.fromkeys(arguments[4:], release))
+                if release == "new":
+                    raise RuntimeError("compose interrupted")
+            else:
+                for service in arguments[3:]:
+                    running.pop(service, None)
+
+        stack.compose = compose
+        with self.assertRaisesRegex(RuntimeError, "compose interrupted"):
+            stack.activate("new")
+        self.assertEqual(dict.fromkeys(stack.stack_services(store.manifest("old")), "old"), running)
+        self.assertIn("OPEN_MAPS_SEARCH_VOLUME=search-old", store.ENV.read_text())
+        self.assertEqual([True], self.maintenance_seen)
+        self.assertEqual({"active": "old", "previous": None}, store.registry())
+        self.assertFalse(store.MAINTENANCE.exists())
+
+    def test_failed_rollback_keeps_maintenance_and_interrupted_switch_visible(self):
+        self.failing.update(("new", "old"))
+        with self.assertRaisesRegex(pipeline.Rejected, "old broken"):
+            stack.activate("new")
+        self.assertTrue(store.MAINTENANCE.exists())
+        self.assertEqual("new", store.registry()["switchingTo"])
+
+    def test_no_previous_release_keeps_maintenance_on_failure(self):
+        store.save_registry({"active": None, "previous": None})
+        self.failing.add("new")
+        with self.assertRaisesRegex(pipeline.Rejected, "new broken"):
+            stack.activate("new")
+        self.assertTrue(store.MAINTENANCE.exists())
+
+    def test_manual_command_cannot_interrupt_the_timer(self):
+        def during_update():
+            with (
+                mock.patch.object(sys, "argv", ["data_release.py", "activate", "new"]),
+                self.assertRaisesRegex(SystemExit, "another data release"),
+            ):
+                data_release.main()
+            self.assertEqual("old", store.registry()["active"])
+
+        with (
+            mock.patch.object(data_release.geoip, "refresh"),
+            mock.patch.object(update, "update", during_update),
+            mock.patch.object(sys, "argv", ["data_release.py", "update"]),
+        ):
+            data_release.main()
+        with mock.patch.object(sys, "argv", ["data_release.py", "activate", "new"]):
+            data_release.main()
+        self.assertEqual("new", store.registry()["active"])
+
+    def active_tiles(self):
+        path = store.RELEASES / "old" / "world.pmtiles"
+        path.write_bytes(pmtiles())
+        return {"file": path.name, "run": "r1", "sha256": sources.sha256(path)}
+
     def run_update(self, now, announced):
         calls, before = [], saved((sources, "published"), (build, "release"), (stack, "validate"), (stack, "activate"), (store, "prune"))
         sources.published = lambda url, since=None: (
@@ -128,13 +189,14 @@ class ActivationTest(unittest.TestCase):
     def test_update_builds_only_timetables_once_per_publication_and_keeps_world_tiles_osm_and_search(self):
         published = "Sat, 14 Nov 2026 09:28:21 GMT"
         old = store.manifest("old")
+        active_tiles = self.active_tiles()
         osm = {"retrievedAt": "2026-11-26T02:00:00+00:00"}
         store.save_manifest(
             "old",
             {
                 **old,
                 "sources": {"gtfs-de-nv.zip": {"lastModified": published}, "germany.osm.pbf": osm},
-                "tiles": {"file": "world.pmtiles", "run": "r1"},
+                "tiles": active_tiles,
                 "images": {"photon": search.PHOTON_IMAGE},
             },
         )
@@ -142,7 +204,7 @@ class ActivationTest(unittest.TestCase):
         saturday = datetime(2026, 11, 28, 9, 45, tzinfo=UTC)
         self.assertEqual([("head", published)], self.run_update(saturday, published))
         newer = "Sat, 28 Nov 2026 09:42:00 GMT"
-        world = (store.RELEASES / "old" / "world.pmtiles", {"file": "world.pmtiles", "run": "r1"})
+        world = (store.RELEASES / "old" / "world.pmtiles", active_tiles)
         self.assertEqual(
             [("head", published), ("prune",), ("build", world, "old"), ("validate", "fresh"), ("activate", "fresh"), ("prune",)],
             self.run_update(saturday, newer),
@@ -416,7 +478,7 @@ class ActivationTest(unittest.TestCase):
 
     def test_a_release_can_be_built_on_the_active_search_streets_and_world_tiles(self):
         old = store.manifest("old")
-        active_tiles = {"file": "world.pmtiles", "run": "r1"}
+        active_tiles = self.active_tiles()
         store.save_manifest("old", {**old, "images": {"photon": search.PHOTON_IMAGE}, "tiles": active_tiles, "bicycle": {"graph": "g1"}})
         builds = []
         with (

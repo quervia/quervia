@@ -272,10 +272,12 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora")
             compose.onNodeWithTag("recentDestination").assertDoesNotExist()
             compose.onNodeWithTag("noRecents").assertDoesNotExist()
+            compose.onNodeWithText("Zuletzt").assertDoesNotExist()
             compose.onNodeWithTag("clearRecents").performScrollTo().assertIsDisplayed().performClick()
             compose.onNodeWithTag("clearRecents").assertDoesNotExist()
             compose.onNodeWithTag("removeFavorite").performScrollTo().performClick()
-            compose.onNodeWithTag("noFavorites").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("removedFavorite").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Zuletzt").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("noRecents").performScrollTo().assertIsDisplayed()
             compose.onNodeWithTag("recentDestination").assertDoesNotExist()
             // Stored too: a restart would bring nothing back.

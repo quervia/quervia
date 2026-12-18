@@ -130,17 +130,22 @@ def activate(release, timeout=900, require_validation=True):
     try:
         failures, seconds = switch(release, timeout, token)
         if failures:
-            if previous and previous != release:
-                rollback_failures, rollback_seconds = switch(previous, timeout, token)
-                still = f", still failing: {rollback_failures}" if rollback_failures else ""
-                print(f"Rolled back to {previous} in {rollback_seconds} s{still}")
-            store.save_registry(state)
             raise Rejected("activation failed: " + "; ".join(failures))
-    finally:
+    except Exception as error:
+        if not previous or previous == release:
+            raise
+        rollback_failures, rollback_seconds = switch(previous, timeout, token)
+        if rollback_failures:
+            raise Rejected(f"{error}; rollback failed: " + "; ".join(rollback_failures)) from error
+        state.pop("switchingTo", None)
+        store.save_registry(state)
         store.MAINTENANCE.unlink(missing_ok=True)
+        print(f"Rolled back to {previous} in {rollback_seconds} s")
+        raise
     value.setdefault("activations", []).append({"at": datetime.now(UTC).isoformat(), "maintenanceSeconds": seconds})
     store.save_manifest(release, value)
     store.save_registry({"active": release, "previous": previous if previous != release else state.get("previous")})
+    store.MAINTENANCE.unlink(missing_ok=True)
     print(f"Release {release} active; maintenance took {seconds} s")
 
 

@@ -84,7 +84,11 @@ def planet(run_id, url):
     target, expected = store.WORLD / f"{run_id}.pmtiles", sums.get("tiles.pmtiles")
     if not expected:
         raise Rejected(f"world tiles run {run_id} has no checksum")
-    if not target.exists():
+    if target.exists():
+        if sources.sha256(target) != expected:
+            target.unlink()
+            raise Rejected(f"removed cached world tiles {target} because they do not match their checksum")
+    else:
         print(f"Downloading world tiles {run_id}", flush=True)
         temporary = target.with_name(target.name + ".download")
         sources.download(url, temporary)
@@ -120,5 +124,8 @@ def active_world(active, current):
     """The map does not need to follow weekly; reusing the active world tiles avoids an 87 GB download."""
     tiles = current.get("tiles", {})
     if tiles.get("file") == "world.pmtiles" and not tiles.get("extract"):
-        return store.RELEASES / active / "world.pmtiles", tiles
+        path = store.RELEASES / active / "world.pmtiles"
+        if not tiles.get("sha256") or sources.sha256(path) != tiles["sha256"]:
+            raise Rejected(f"world tiles of {active} do not match their checksum")
+        return path, tiles
     return None

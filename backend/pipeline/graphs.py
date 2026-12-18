@@ -103,6 +103,7 @@ def heights(bounds):
             raise Rejected(f"height tile {name}: {error}") from None
         finally:
             temporary.unlink(missing_ok=True)
+            temporary.with_name(temporary.name + ".json").unlink(missing_ok=True)
         if len(surface) != TILE_BYTES:
             raise Rejected(f"height tile {name} is not {TILE_BYTES} bytes")
         # Not the download's name, which a later download would resume from.

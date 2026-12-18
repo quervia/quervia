@@ -180,7 +180,7 @@ internal interface PlanningService {
         destination: MapPoint,
         time: ZonedDateTime,
         arriveBy: Boolean
-    ): List<TransitConnection> = throw PlanningException("ÖPNV ist an diesem Dienst nicht verfügbar.")
+    ): List<TransitConnection> = throw PlanningException(NO_TRANSIT_SERVICE)
 
     /**
      * As above; a service that knows stations is told which endpoint is one. [regionalOnly] leaves out what a Deutschlandticket
@@ -337,6 +337,7 @@ internal const val NO_RENTAL_SERVICE = "Der eigene Dienst plant gerade nicht mit
 internal const val NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
 internal const val NO_ROUTE = "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
 internal const val NO_CAR_ROUTE = "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
+internal const val NO_TRANSIT_SERVICE = "Bus und Bahn sind gerade nicht verfügbar."
 internal const val NO_CAR_SERVICE = "Autorouten sind gerade nicht verfügbar."
 
 /** The own gateway slows down one sender that asks too much in a short time; Retry-After says when the next attempt passes. */
@@ -395,7 +396,7 @@ private fun outsideSchedule(answer: JSONObject): PlanningException {
         " Geladen ist der Fahrplan von ${dayLabel(
             first,
             year = true
-        )} bis ${dayLabel(last, year = true)} – bitte eine Zeit in diesem Zeitraum wählen."
+        )} bis ${dayLabel(last, year = true)}."
     }
         ?: " Bitte eine andere Zeit wählen."
     return PlanningException("Für diese Zeit liegt kein Fahrplan vor.$loaded", Recovery.CHANGE_TIME)

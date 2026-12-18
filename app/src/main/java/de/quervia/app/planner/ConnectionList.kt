@@ -299,7 +299,7 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
             )
         }
         FooterLink("Über Quervia", Glyphs.Info, "aboutFromNotes", about)
-        FooterLink("Server auswählen", Glyphs.Settings, "endpointSettings", settings)
+        FooterLink("Server ändern", Glyphs.Settings, "endpointSettings", settings)
     }
 }
 

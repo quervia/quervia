@@ -114,14 +114,16 @@ internal fun RouteStep.instruction(): String {
     }
 }
 
-/** Started minutes; from an hour on as hours and minutes, which long car routes need. */
+/** Keep short trips on one line in the mode switch and trip header, and long drives readable in hours. */
+private const val HOURS_BEFORE_SPLIT = 2
+
 internal fun durationLabel(seconds: Double) = durationMinutes(shownMinutes(seconds))
 
 internal fun durationMinutes(minutes: Int, space: Char = ' '): String {
     val hours = minutes / MINUTES_PER_HOUR
     val rest = minutes % MINUTES_PER_HOUR
     return when {
-        hours == 0 -> "$minutes${space}Min."
+        hours < HOURS_BEFORE_SPLIT -> "$minutes${space}Min."
         rest == 0 -> "$hours${space}Std."
         else -> "$hours${space}Std. $rest${space}Min."
     }
@@ -130,10 +132,10 @@ internal fun durationMinutes(minutes: Int, space: Char = ' '): String {
 internal fun spokenDuration(minutes: Int): String {
     val hours = minutes / MINUTES_PER_HOUR
     val rest = minutes % MINUTES_PER_HOUR
-    val hourText = if (hours == 1) "eine Stunde" else "$hours Stunden"
+    val hourText = "$hours Stunden"
     val minuteText = if (rest == 1) "eine Minute" else "$rest Minuten"
     return when {
-        hours == 0 -> minuteText
+        hours < HOURS_BEFORE_SPLIT -> if (minutes == 1) "eine Minute" else "$minutes Minuten"
         rest == 0 -> hourText
         else -> "$hourText und $minuteText"
     }

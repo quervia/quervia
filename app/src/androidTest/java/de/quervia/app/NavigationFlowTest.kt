@@ -190,7 +190,7 @@ class NavigationFlowTest {
             // A service that plans no cars still shows the car field, but without a duration and with its reason.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("nicht verfügbar"),
+                    hasTestTag("modeCarDuration") and hasText("entfällt"),
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }

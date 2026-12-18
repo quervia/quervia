@@ -234,7 +234,7 @@ class AnnouncerTest {
             RouteStep(Turn.RIGHT, "Konrad-Adenauer-Ufer", fork, 0.0, ref = "B 51").instruction()
         )
         assertEquals("Weiter auf die B 9", RouteStep(Turn.CONTINUE, null, fork, 0.0, ref = "B 9").instruction())
-        assertEquals("eine Stunde und eine Minute", spokenDuration(61))
+        assertEquals("61 Minuten", spokenDuration(61))
         assertEquals("2 Stunden", spokenDuration(120))
         assertEquals("5 Std. 14 Min.", durationLabel(18_834.0))
         assertEquals("59 Min.", durationLabel(3_540.0))

@@ -80,6 +80,7 @@ class AccessibilityFlowTest {
     ).trim()
 
     @Before fun setUp() {
+        application.getSharedPreferences("destinations", 0).edit().clear().commit()
         fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
         application.testService = object : PlanningService {
@@ -270,6 +271,27 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
         } finally {
             scenario.close()
+        }
+    }
+
+    @Test fun acrossAtLargeTypeTwoConnectionsStandWholeAboveTheSwitch() {
+        setFontScale("1.3", ::shell)
+        val scenario = launchAndPlan()
+        try {
+            compose.turnTo(scenario, across = true)
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 2 }
+            compose.waitForIdle()
+            val list = compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot
+            for (row in compose.onAllNodesWithTag("connection").fetchSemanticsNodes()) {
+                val top = row.positionInRoot.y
+                val bottom = top + row.size.height
+                assertTrue("Connection $top..$bottom outside $list", top >= list.top - 1 && bottom <= list.bottom + 1)
+            }
+            compose.transitTimeInView().assertIsDisplayed()
+            compose.onNodeWithTag("earlierConnections").assertIsDisplayed()
+        } finally {
+            scenario.closeUpright()
         }
     }
 

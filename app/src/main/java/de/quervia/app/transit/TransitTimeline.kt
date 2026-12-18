@@ -623,37 +623,15 @@ private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>
     val colors = Quervia.colors
     val riding = here?.beforeStop
     val rail = Rail(ride)
-    if (leg.stops.isEmpty()) {
-        if (here != null && riding != null) BandRow(rail) { HereMarker(here) }
-        return
-    }
     var open by rememberSaveable(riding != null) { mutableStateOf(riding != null) }
-    val count = stopsLabel(leg)
-    BandRow(rail) {
-        Row(
-            Modifier.heightIn(
-                min = 40.dp
-            ).fillMaxWidth().clickable(onClickLabel = if (open) "Halte ausblenden" else "Halte zeigen") { open = !open }
-                .testTag("stopsToggle").semantics(mergeDescendants = true) { stateDescription = if (open) "aufgeklappt" else "zugeklappt" },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(count, style = SmallStyle, color = colors.muted)
-            Icon(
-                if (open) Glyphs.ChevronUp else Glyphs.ChevronDown,
-                contentDescription = null,
-                tint = colors.muted,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-    }
-    if (!open) {
-        if (here != null && riding != null) BandRow(rail) { HereMarker(here) }
+    if (leg.stops.isNotEmpty()) BandRow(rail) { StopsToggle(stopsLabel(leg), open) { open = !open } }
+    if (!open || leg.stops.isEmpty()) {
+        if (riding != null) BandRow(rail) { HereMarker(here) }
         return
     }
     Column(Modifier.testTag("passedStops")) {
         leg.stops.forEachIndexed { k, stop ->
-            if (here != null && riding == k) BandRow(rail) { HereMarker(here) }
+            if (riding == k) BandRow(rail) { HereMarker(here) }
             val passed = behind || (riding != null && k < riding)
             val time = clock(times?.getOrNull(k) ?: stop.arrival, day)
             val name = stop.name ?: "Halt"
@@ -669,7 +647,28 @@ private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>
                 Text(name, style = SmallStyle, color = tone)
             }
         }
-        if (here != null && riding == leg.stops.size) BandRow(rail) { HereMarker(here) }
+        if (riding == leg.stops.size) BandRow(rail) { HereMarker(here) }
+    }
+}
+
+@Composable
+private fun StopsToggle(count: String, open: Boolean, toggle: () -> Unit) {
+    val colors = Quervia.colors
+    Row(
+        Modifier.heightIn(
+            min = 48.dp
+        ).fillMaxWidth().clickable(onClickLabel = if (open) "Halte ausblenden" else "Halte zeigen") { toggle() }
+            .testTag("stopsToggle").semantics(mergeDescendants = true) { stateDescription = if (open) "aufgeklappt" else "zugeklappt" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(count, style = SmallStyle, color = colors.muted)
+        Icon(
+            if (open) Glyphs.ChevronUp else Glyphs.ChevronDown,
+            contentDescription = null,
+            tint = colors.muted,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 

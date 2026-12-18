@@ -151,7 +151,7 @@ internal val NeedleTurn = SemanticsPropertyKey<Float>("NeedleTurn")
 private var SemanticsPropertyReceiver.needleTurn by NeedleTurn
 
 private val NEEDLE_MARGIN = 12.dp
-private val NEEDLE_SIZE = 40.dp
+private val NEEDLE_SIZE = 48.dp
 private const val FULL_CIRCLE = 360.0
 private const val NEEDLE_LEAST_DEGREES = 5.0
 private const val NEEDLE_FADE_MS = 150

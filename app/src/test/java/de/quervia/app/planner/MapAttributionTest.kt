@@ -24,5 +24,7 @@ class FirstRowShiftTest {
 
     @Test fun noShiftWhileTheFirstRowStandsWhole() = assertEquals(0, firstRowShift(view, 250f..400f))
 
+    @Test fun largeTypeLeavesRoomForTheNextRow() = assertEquals(150, firstRowShift(view, 250f..380f, large = true))
+
     @Test fun theFirstRowToTheTopWhereTheTimeLineCutsIt() = assertEquals(150, firstRowShift(view, 250f..450f))
 }

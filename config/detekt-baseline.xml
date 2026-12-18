@@ -32,7 +32,6 @@
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean</ID>
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$private fun problem(now: Instant): TransitProblem?</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun LegRows( connection: TransitConnection, index: Int, rides: List&lt;Int&gt;, times: List&lt;LegTimes&gt;?, here: TimelineHere?, behind: Boolean )</ID>
-    <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List&lt;Instant&gt;?, day: Instant, here: TimelineHere?, behind: Boolean)</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb: String, place: String, live: Boolean, cancelled: Boolean)</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$internal fun TransitProgress.here(): TimelineHere?</ID>
     <ID>CyclomaticComplexMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>

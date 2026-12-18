@@ -38,6 +38,9 @@ import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.ui.LocalCutRows
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.cutRowKey
+import androidx.compose.ui.platform.LocalDensity
+import de.quervia.app.planner.LARGE_TYPE
+import de.quervia.app.ui.wideWindow
 import java.time.Instant
 import kotlin.math.roundToInt
 
@@ -46,6 +49,12 @@ private val BAND_GAP = 3.dp
 
 /** A walk is at least a few dots wide, so even a short one reads as walking. */
 private val WALK_MIN = 10.dp
+
+@Composable
+private fun Modifier.rowInsets(): Modifier {
+    val compact = wideWindow() && LocalDensity.current.fontScale > LARGE_TYPE
+    return padding(horizontal = 16.dp).padding(top = if (compact) 4.dp else 10.dp, bottom = if (compact) 4.dp else 12.dp)
+}
 
 /** The instants a row is read against: the requested [day] for "(+1)" marks and [now] for when to set off. */
 internal class RowTimes(val day: Instant?, val now: Instant)
@@ -93,7 +102,7 @@ internal fun ConnectionRow(
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
-                .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
+                .rowInsets()
         ) {
             ConnectionHead(connection, times.day, times.now) { cut?.firstLinePlaced(key, it) }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -159,7 +168,7 @@ internal fun PendingRow(text: String, tag: String, liveColumn: LiveColumn?, leav
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = colors.line)
         Column(
-            Modifier.testTag(tag).semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
+            Modifier.testTag(tag).semantics(mergeDescendants = true) {}.rowInsets()
         ) {
             PendingHead(leave, seconds, wayNote) {
                 Text(text, style = Quervia.type.time, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

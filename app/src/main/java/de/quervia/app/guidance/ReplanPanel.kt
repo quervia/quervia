@@ -181,7 +181,7 @@ internal fun ReplanOption(option: ReplanChoice, adopt: (TransitConnection) -> Un
         }
     }
     val take = @Composable {
-        EdgeButton(offer.take, "adoptConnection", height = 48.dp, spoken = option.spoken) { adopt(option.connection) }
+        EdgeButton(offer.take, "adoptConnection", spoken = option.spoken) { adopt(option.connection) }
     }
     val row = Modifier.fillMaxWidth().padding(top = 8.dp).testTag("replanOption")
     if (LocalDensity.current.fontScale > LARGE_FONT) {

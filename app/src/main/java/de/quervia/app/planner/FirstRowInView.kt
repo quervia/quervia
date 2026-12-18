@@ -11,15 +11,18 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import de.quervia.app.ui.CutRows
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
 /**
- * In the column beside the map the line with the time scrolls as the first item of the list. Where it leaves no whole
- * connection between the header and the mode fields (large fonts), the list opens with the first connection at its top, the
+ * In the column beside the map the line with the time scrolls as the first item of the list. At large fonts or when the
+ * first connection would be cut, the list opens with the first connection at its top, the
  * time line above it, out of view.
  */
-internal class FirstRowInView {
+internal class FirstRowInView(private val large: Boolean) {
+    val cut = CutRows(whole = large)
+
     /** Top and bottom of the list's viewport and of its first connection, in window pixels as laid out at the list's top. */
     private var view by mutableStateOf<ClosedFloatingPointRange<Float>?>(null)
     private var row by mutableStateOf<ClosedFloatingPointRange<Float>?>(null)
@@ -36,11 +39,11 @@ internal class FirstRowInView {
      */
     @Composable
     fun Keep(request: Any, scroll: ScrollState) {
-        LaunchedEffect(request) {
+        LaunchedEffect(request, large) {
             // The places measured for the list before: a frame later they are those of the list now shown.
             withFrameNanos {}
             val (view, row) = snapshotFlow { view?.let { v -> row?.let { v to it } } }.filterNotNull().first()
-            val shift = firstRowShift(view, row)
+            val shift = firstRowShift(view, row, large)
             if (shift > 0 && scroll.value == 0) scroll.scrollTo(shift)
         }
     }
@@ -49,6 +52,6 @@ internal class FirstRowInView {
 private fun androidx.compose.ui.layout.LayoutCoordinates.span(): ClosedFloatingPointRange<Float> =
     positionInWindow().y.let { it..it + size.height }
 
-/** How far to scroll a list standing at its top so its first row, cut by the viewport's bottom, begins at the viewport's top. */
-internal fun firstRowShift(view: ClosedFloatingPointRange<Float>, row: ClosedFloatingPointRange<Float>): Int =
-    if (row.endInclusive <= view.endInclusive) 0 else (row.start - view.start).toInt().coerceAtLeast(0)
+/** Scroll the time row away for large type or if it leaves the first connection cut. */
+internal fun firstRowShift(view: ClosedFloatingPointRange<Float>, row: ClosedFloatingPointRange<Float>, large: Boolean = false): Int =
+    if (!large && row.endInclusive <= view.endInclusive) 0 else (row.start - view.start).toInt().coerceAtLeast(0)

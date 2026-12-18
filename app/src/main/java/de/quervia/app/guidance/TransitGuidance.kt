@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -40,7 +39,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -192,14 +190,7 @@ internal fun GuidanceBlock(modifier: Modifier = Modifier, background: Color? = n
 
 /** A button with an edge in the role `control`, as in the bar at the bottom, for "Andere Verbindungen" beside a delay. */
 @Composable
-internal fun EdgeButton(
-    text: String,
-    tag: String,
-    enabled: Boolean = true,
-    height: Dp = 40.dp,
-    spoken: String? = null,
-    onClick: () -> Unit
-) {
+internal fun EdgeButton(text: String, tag: String, enabled: Boolean = true, spoken: String? = null, onClick: () -> Unit) {
     val colors = Quervia.colors
     // On the surface also where it stands on the tint of a warning.
     OutlinedButton(
@@ -209,14 +200,13 @@ internal fun EdgeButton(
         border = BorderStroke(1.dp, colors.edgeOf(enabled)),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = colors.surface, disabledContainerColor = colors.surface),
         contentPadding = PaddingValues(horizontal = 14.dp),
-        modifier = Modifier.height(height).testTag(tag).semantics { spoken?.let { contentDescription = it } }
+        modifier = Modifier.heightIn(min = 48.dp).testTag(tag).semantics { spoken?.let { contentDescription = it } }
     ) {
         Text(
             text,
             style = Quervia.type.bodySmall.inControl(),
             fontWeight = FontWeight.SemiBold,
-            color = colors.labelOf(enabled),
-            maxLines = 1
+            color = colors.labelOf(enabled)
         )
     }
 }
@@ -395,12 +385,9 @@ internal fun DelayRow(searching: Boolean, replan: () -> Unit, compact: Boolean =
 @Composable
 internal fun DelayButton(replan: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp).testTag("transitDelay")) {
-        EdgeButton(REPLAN, "replanDelay", height = THUMB_EDGE_HEIGHT, onClick = replan)
+        EdgeButton(REPLAN, "replanDelay", onClick = replan)
     }
 }
-
-/** A button at the thumb with an edge only: the least a finger needs. */
-private val THUMB_EDGE_HEIGHT = 48.dp
 
 /** The search for other connections, by one name beside a delay, a problem and in "Schritte". */
 internal const val REPLAN = "Andere Verbindungen"

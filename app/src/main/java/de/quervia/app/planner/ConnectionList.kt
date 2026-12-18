@@ -11,6 +11,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -39,7 +40,6 @@ import de.quervia.app.transit.label
 import de.quervia.app.transit.leaveLabel
 import de.quervia.app.transit.liveColumnOf
 import de.quervia.app.transit.timetableNotice
-import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.LocalCutRows
@@ -66,8 +66,8 @@ internal fun ConnectionList(
     modifier: Modifier
 ) {
     val colors = Quervia.colors
-    val firstRow = remember { FirstRowInView() }
-    val cut = remember { CutRows() }
+    val large = oneLine && LocalDensity.current.fontScale > LARGE_TYPE
+    val firstRow = remember(large) { FirstRowInView(large) }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
             if (!oneLine) MapConnectionHeader(state, column = false)
@@ -75,7 +75,7 @@ internal fun ConnectionList(
             Column(
                 Modifier.fillMaxSize()
                     .then(
-                        with(cut) {
+                        with(firstRow.cut) {
                             (if (oneLine) firstRow.viewport.moreAbove(scroll, colors.surface) else Modifier)
                                 .moreBelowWholeLines(scroll, colors.surface)
                         }
@@ -111,7 +111,7 @@ internal fun ConnectionList(
                         PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
                     }
                     connections != null -> {
-                        CompositionLocalProvider(LocalCutRows provides cut) {
+                        CompositionLocalProvider(LocalCutRows provides firstRow.cut) {
                             ConnectionRows(state, model, connections, firstRow)
                         }
                         if (oneLine) firstRow.Keep(listOf(state.start, state.destination, state.time, state.regionalOnly), scroll)

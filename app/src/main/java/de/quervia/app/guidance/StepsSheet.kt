@@ -32,6 +32,7 @@ import de.quervia.app.transit.here
 import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.labelColumnWidth
 import de.quervia.app.ui.moreAbove
 import de.quervia.app.ui.windowSize
 import kotlin.math.roundToInt
@@ -277,14 +278,16 @@ private fun RouteSteps(navigation: Navigation) {
     val progress = navigation.progress
     val steps = progress?.let { listOf(it.next to it.metersToNext) + it.upcoming.map { (step, after) -> step to it.metersToNext + after } }
         ?: navigation.route.steps.map { it to it.meters }
-    steps.forEach { (step, meters) ->
+    val distances = steps.map { distanceLabel(it.second) }
+    val distanceWidth = labelColumnWidth(distances, Quervia.type.body.copy(fontWeight = FontWeight.Bold))
+    steps.forEachIndexed { index, (step, _) ->
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(distanceLabel(meters), style = Quervia.type.body, fontWeight = FontWeight.Bold, modifier = Modifier.width(72.dp))
+            Text(distances[index], style = Quervia.type.body, fontWeight = FontWeight.Bold, modifier = Modifier.width(distanceWidth))
             Text(
                 if (step.turn == Turn.ARRIVE) navigation.destination ?: "Ziel" else step.withJunction(),
                 style = Quervia.type.body,

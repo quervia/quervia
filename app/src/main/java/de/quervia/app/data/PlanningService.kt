@@ -28,6 +28,8 @@ import de.quervia.app.transit.parseNearStop
 import de.quervia.app.transit.parseStopDepartures
 import de.quervia.app.transit.parseStopLines
 import de.quervia.app.transit.requestLocalTime
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.SocketTimeoutException
 import java.net.URI
@@ -37,7 +39,10 @@ import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -142,7 +147,7 @@ internal fun placeDetails(json: JSONObject?): PlaceDetails? {
     fun text(key: String, limit: Int) =
         json.optString(key).trim().takeIf { it.isNotEmpty() && it.length <= limit && it.none(Char::isISOControl) }
     val website = text("website", OSM_TAG_MAX_LENGTH)?.takeIf { url ->
-        runCatching {
+        planningResult {
             URI(url)
         }.getOrNull()?.let { (it.scheme == "https" || it.scheme == "http") && !it.host.isNullOrEmpty() && it.userInfo == null } == true
     }
@@ -378,7 +383,7 @@ internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, plann
             }
         }
         "outside_schedule" -> {
-            val days = runCatching {
+            val days = planningResult {
                 val array = answer.getJSONArray("serviceDays")
                 LocalDate.parse(array.getString(0)) to LocalDate.parse(array.getString(1))
             }.getOrNull()?.takeIf { (first, last) -> !last.isBefore(first) }
@@ -423,6 +428,47 @@ internal fun validateEndpoint(value: String): String {
     return uri.toASCIIString().trimEnd('/')
 }
 
+internal inline fun <T> planningResult(block: () -> T): Result<T> =
+    runCatching(block).onFailure { if (it is CancellationException || it !is Exception) throw it }
+
+internal suspend fun <T> HttpURLConnection.cancellable(request: () -> T): T = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation {
+        // Cancellation may originate on the UI thread, and closing a socket can block.
+        Dispatchers.IO.asExecutor().execute {
+            try {
+                disconnect()
+            } catch (_: RuntimeException) {
+                // The request may already have closed the connection in its finally block.
+            }
+        }
+    }
+    if (continuation.isActive) {
+        continuation.resumeWith(
+            runCatching {
+                try {
+                    request()
+                } finally {
+                    disconnect()
+                }
+            }
+        )
+    }
+}
+
+private const val MAX_RESPONSE_BYTES = 8 * 1024 * 1024
+
+private fun InputStream.readJson(): JSONObject = use { input ->
+    val bytes = ByteArrayOutputStream()
+    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+    while (true) {
+        val count = input.read(buffer, 0, minOf(buffer.size, MAX_RESPONSE_BYTES - bytes.size() + 1))
+        if (count < 0) break
+        require(bytes.size() + count <= MAX_RESPONSE_BYTES)
+        bytes.write(buffer, 0, count)
+    }
+    JSONObject(bytes.toString("UTF-8"))
+}
+
 internal class HttpPlanningService(endpoint: String) : PlanningService {
     private val base = validateEndpoint(endpoint)
     override val mapStyle: String = worldStyle(base)
@@ -458,7 +504,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         return json.optJSONObject("place")?.let(::placeFrom)
     }
 
-    private fun placeFrom(place: JSONObject): Place? = runCatching {
+    private fun placeFrom(place: JSONObject): Place? = planningResult {
         Place(
             name = place.getString("name").also { name -> require(name.isNotBlank()) },
             locality = if (place.isNull("locality")) null else place.getString("locality").takeIf { locality -> locality.isNotBlank() },
@@ -467,8 +513,8 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             station = isStation(place.optString("category"), place.optString("type")),
             details = placeDetails(place.optJSONObject("details")),
             // What only adds to a place never costs the place itself.
-            lines = runCatching { parseStopLines(place.optJSONArray("lines")) }.getOrDefault(emptyList()),
-            nearStop = runCatching { parseNearStop(place.optJSONObject("nearestStop")) }.getOrNull()
+            lines = planningResult { parseStopLines(place.optJSONArray("lines")) }.getOrDefault(emptyList()),
+            nearStop = planningResult { parseNearStop(place.optJSONObject("nearestStop")) }.getOrNull()
         )
     }.getOrNull()
 
@@ -486,7 +532,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 else -> notPlannable(answer, PlanningException(NO_CAR_ROUTE), "Autorouten planen")
             }
         }
-        val route = runCatching { parseRoute(json) }.getOrNull()
+        val route = planningResult { parseRoute(json) }.getOrNull()
         return route?.takeIf {
             it.points.size >= 2 && it.meters.isFinite() && it.seconds.isFinite() && it.meters >= 0 && it.seconds >= 0
         } ?: throw PlanningException("Der Routendienst hat keine gültige Route geliefert. Bitte erneut versuchen.", Recovery.RETRY)
@@ -556,7 +602,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         val json = post("/transit", query.json(access), readTimeout = 25_000, "ÖPNV-Dienst") { status, answer ->
             if (status == HTTP_UNPROCESSABLE) transitRefusal(answer, access, query.regionalOnly) else null
         }
-        val connections = runCatching {
+        val connections = planningResult {
             parseConnections(json)
         }.getOrElse {
             throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.", Recovery.RETRY)
@@ -622,37 +668,33 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 else -> null
             }
         }
-        return runCatching { parseStopDepartures(json) }.getOrElse {
+        return planningResult { parseStopDepartures(json) }.getOrElse {
             throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Abfahrten geliefert. Bitte erneut versuchen.", Recovery.RETRY)
         }
     }
 
     override suspend fun dataStatus(): DataStatus? = withContext(Dispatchers.IO) {
-        runCatching {
+        planningResult {
             val connection = URI("$base/status").toURL().openConnection() as HttpURLConnection
-            try {
+            connection.cancellable {
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
                 connection.readTimeout = STATUS_TIMEOUT_MS
                 connection.instanceFollowRedirects = false
                 check(connection.responseCode == HttpURLConnection.HTTP_OK)
-                parseDataStatus(JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
-            } finally {
-                connection.disconnect()
+                parseDataStatus(connection.inputStream.readJson())
             }
         }.getOrNull()
     }
 
     override suspend fun roughLocation(): MapPoint? = withContext(Dispatchers.IO) {
-        runCatching {
+        planningResult {
             val connection = URI("$base/locate").toURL().openConnection() as HttpURLConnection
-            try {
+            connection.cancellable {
                 connection.connectTimeout = LOCATE_TIMEOUT_MS
                 connection.readTimeout = LOCATE_TIMEOUT_MS
                 connection.instanceFollowRedirects = false
                 check(connection.responseCode == HttpURLConnection.HTTP_OK)
-                roughPlace(JSONObject(connection.inputStream.bufferedReader().use { it.readText() }))
-            } finally {
-                connection.disconnect()
+                roughPlace(connection.inputStream.readJson())
             }
         }.getOrNull()
     }
@@ -666,47 +708,52 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         refused: (Int, JSONObject?) -> PlanningException?
     ): JSONObject = withContext(Dispatchers.IO) {
         val connection = URI("$base$path").toURL().openConnection() as HttpURLConnection
-        try {
-            connection.requestMethod = "POST"
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = readTimeout
-            connection.instanceFollowRedirects = false
-            connection.doOutput = true
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
-            val status = connection.responseCode
-            if (status != HttpURLConnection.HTTP_OK) {
-                val answer = runCatching { JSONObject(connection.errorStream.bufferedReader().use { it.readText() }) }.getOrNull()
-                val error = answer?.optString("error")
-                if (status == HttpURLConnection.HTTP_UNAVAILABLE && error == "maintenance") {
-                    throw PlanningException(
-                        MAINTENANCE,
+        connection.cancellable {
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = CONNECT_TIMEOUT_MS
+                connection.readTimeout = readTimeout
+                connection.instanceFollowRedirects = false
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val status = connection.responseCode
+                if (status != HttpURLConnection.HTTP_OK) {
+                    val answer = planningResult { connection.errorStream?.readJson() }.getOrNull()
+                    val error = answer?.optString("error")
+                    if (status == HttpURLConnection.HTTP_UNAVAILABLE && error == "maintenance") {
+                        throw PlanningException(
+                            MAINTENANCE,
+                            Recovery.RETRY
+                        )
+                    }
+                    if (status == HTTP_TOO_MANY_REQUESTS) {
+                        throw PlanningException(
+                            rateLimited(connection.getHeaderField("Retry-After")),
+                            Recovery.RETRY
+                        )
+                    }
+                    throw refused(
+                        status,
+                        answer
+                    ) ?: PlanningException(
+                        "Der eigene $service ist gerade nicht verfügbar. Bitte erneut versuchen.",
                         Recovery.RETRY
                     )
                 }
-                if (status == HTTP_TOO_MANY_REQUESTS) {
-                    throw PlanningException(
-                        rateLimited(connection.getHeaderField("Retry-After")),
-                        Recovery.RETRY
-                    )
-                }
-                throw refused(
-                    status,
-                    answer
-                ) ?: PlanningException("Der eigene $service ist gerade nicht verfügbar. Bitte erneut versuchen.", Recovery.RETRY)
+                connection.inputStream.readJson()
+            } catch (error: PlanningException) {
+                throw error
+            } catch (_: SocketTimeoutException) {
+                throw PlanningException("Der eigene $service antwortet nicht rechtzeitig. Bitte erneut versuchen.", Recovery.RETRY)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                throw PlanningException(
+                    "Keine Verbindung zum eigenen $service. Prüfe Netz und Endpunkt und versuche es erneut.",
+                    Recovery.RETRY
+                )
             }
-            JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-        } catch (error: PlanningException) {
-            throw error
-        } catch (_: SocketTimeoutException) {
-            throw PlanningException("Der eigene $service antwortet nicht rechtzeitig. Bitte erneut versuchen.", Recovery.RETRY)
-        } catch (_: Exception) {
-            throw PlanningException(
-                "Keine Verbindung zum eigenen $service. Prüfe Netz und Endpunkt und versuche es erneut.",
-                Recovery.RETRY
-            )
-        } finally {
-            connection.disconnect()
         }
     }
 }
@@ -731,7 +778,7 @@ private fun JSONObject.stop(key: String) = if (isNull(key)) {
     }
 }
 
-private fun passedStop(json: JSONObject?): PassedStop? = runCatching {
+private fun passedStop(json: JSONObject?): PassedStop? = planningResult {
     val at = json!!.getJSONArray("at")
     PassedStop(
         if (json.has("name")) json.text("name") else null,
@@ -749,6 +796,7 @@ internal fun parseConnections(json: JSONObject): List<TransitConnection> {
             (0 until array.length()).map { legIndex ->
                 val leg = array.getJSONObject(legIndex)
                 val coordinates = leg.getJSONArray("coordinates")
+                require(coordinates.length() > 0)
                 TransitLeg(
                     mode = leg.getString("mode"),
                     line = leg.text("line"),
@@ -801,7 +849,7 @@ private fun rental(json: JSONObject?): Rental? = json?.let {
         electric = it.optBoolean("electric", false),
         returnTo = it.text("returnTo")?.takeIf { value -> value == "station" || value == "same_station" },
         link = it.text("link")?.takeIf { link ->
-            runCatching {
+            planningResult {
                 URI(link)
             }.getOrNull()?.let { uri -> uri.scheme == "https" && uri.host != null && uri.userInfo == null } == true
         }
@@ -811,13 +859,13 @@ private fun rental(json: JSONObject?): Rental? = json?.let {
 /** The gateway's answer to /locate: {"place": {"lat": …, "lon": …}} or {"place": null}. */
 internal fun roughPlace(json: JSONObject): MapPoint? {
     val place = json.optJSONObject("place") ?: return null
-    return runCatching { MapPoint(place.getDouble("lat"), place.getDouble("lon")) }.getOrNull()
+    return planningResult { MapPoint(place.getDouble("lat"), place.getDouble("lon")) }.getOrNull()
 }
 
 internal fun parseDataStatus(json: JSONObject): DataStatus {
     val release = json.optJSONObject("release")
     val timetable = release?.optJSONObject("timetable")
-    fun day(key: String) = timetable?.text(key)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    fun day(key: String) = timetable?.text(key)?.let { planningResult { LocalDate.parse(it) }.getOrNull() }
     val planningArea = release?.text("planningArea")
     val areas = release?.optJSONObject("planningAreas")
     fun area(kind: String) = if (areas != null) areas.text(kind) else planningArea
@@ -827,8 +875,8 @@ internal fun parseDataStatus(json: JSONObject): DataStatus {
         firstDay = day("firstDay"),
         lastDay = day("lastDay"),
         feedVersion = timetable?.text("feedVersion"),
-        osmTimestamp = release?.text("osmTimestamp")?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() },
-        mapDate = release?.text("mapDate")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+        osmTimestamp = release?.text("osmTimestamp")?.let { planningResult { OffsetDateTime.parse(it).toInstant() }.getOrNull() },
+        mapDate = release?.text("mapDate")?.let { planningResult { LocalDate.parse(it) }.getOrNull() },
         planningArea = planningArea,
         transitAttribution = release?.text("transitAttribution"),
         realtime = json.optBoolean("realtime", false),
@@ -860,7 +908,7 @@ internal fun parseRoute(json: JSONObject): BicycleRoute {
 }
 
 /** A step the app cannot place or does not know is left out rather than guessed. */
-internal fun routeStep(json: JSONObject?): RouteStep? = runCatching {
+internal fun routeStep(json: JSONObject?): RouteStep? = planningResult {
     val at = json!!.getJSONArray("at")
     RouteStep(
         turn = Turn.valueOf(json.getString("turn")),

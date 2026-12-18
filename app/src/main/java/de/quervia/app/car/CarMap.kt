@@ -3,7 +3,6 @@ package de.quervia.app.car
 import android.app.Presentation
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
-import android.hardware.display.VirtualDisplay
 import androidx.car.app.CarContext
 import androidx.car.app.SurfaceCallback
 import androidx.car.app.SurfaceContainer
@@ -48,6 +47,33 @@ import org.maplibre.geojson.FeatureCollection
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 
+internal class CarSurfaceResources {
+    private val cleanup = ArrayDeque<() -> Unit>()
+
+    fun setup(create: CarSurfaceResources.() -> Unit) {
+        try {
+            create()
+        } catch (_: RuntimeException) {
+            // The host can withdraw the display even while the presentation is being shown.
+            release()
+        }
+    }
+
+    fun onRelease(action: () -> Unit) {
+        cleanup.addFirst(action)
+    }
+
+    fun release() {
+        while (cleanup.isNotEmpty()) {
+            try {
+                cleanup.removeFirst().invoke()
+            } catch (_: RuntimeException) {
+                // A detached window must not prevent release of the display beneath it.
+            }
+        }
+    }
+}
+
 /**
  * Draws the map into the surface Android Auto lends the app. MapLibre draws only into views, so the map view lives on a
  * private virtual display whose output is that surface. Same style, offline tiles and route colours as the phone's
@@ -60,8 +86,7 @@ internal class CarMap(
     private val onFollowingChanged: () -> Unit
 ) : SurfaceCallback,
     CarMapControls {
-    private var display: VirtualDisplay? = null
-    private var presentation: Presentation? = null
+    private val resources = CarSurfaceResources()
     private var view: MapView? = null
     private var map: MapLibreMap? = null
     private var style: Style? = null
@@ -84,32 +109,44 @@ internal class CarMap(
     override fun onSurfaceAvailable(container: SurfaceContainer) {
         val surface = container.surface ?: return
         release()
-        MapLibre.getInstance(carContext.applicationContext)
-        val virtual = carContext.getSystemService(DisplayManager::class.java).createVirtualDisplay(
-            "Quervia-Auto",
-            container.width,
-            container.height,
-            container.dpi,
-            surface,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
-        )
-        val shown = Presentation(carContext, virtual.display)
-        val mapView = MapView(shown.context).also { it.onCreate(null) }
-        shown.setContentView(mapView)
-        shown.show()
-        mapView.onStart()
-        mapView.onResume()
-        display = virtual
-        presentation = shown
-        view = mapView
-        mapView.getMapAsync { loaded ->
-            if (view !== mapView) return@getMapAsync
-            loaded.uiSettings.isAttributionEnabled = false // The phone app shows the attribution; the car display has no room.
-            loaded.uiSettings.isLogoEnabled = false
-            loaded.uiSettings.isCompassEnabled = false
-            loaded.cameraPosition = start
-            map = loaded
-            applyStyle()
+        resources.setup {
+            MapLibre.getInstance(carContext.applicationContext)
+            val virtual = carContext.getSystemService(DisplayManager::class.java).createVirtualDisplay(
+                "Quervia-Auto",
+                container.width,
+                container.height,
+                container.dpi,
+                surface,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY
+            ) ?: return@setup
+            onRelease(virtual::release)
+            val shown = Presentation(carContext, virtual.display)
+            onRelease(shown::dismiss)
+            val mapView = MapView(shown.context)
+            onRelease(mapView::onDestroy)
+            mapView.onCreate(null)
+            shown.setContentView(mapView)
+            shown.show()
+            mapView.onStart()
+            onRelease(mapView::onStop)
+            mapView.onResume()
+            onRelease(mapView::onPause)
+            view = mapView
+            onRelease {
+                view = null
+                map = null
+                style = null
+                styledDark = null
+            }
+            mapView.getMapAsync { loaded ->
+                if (view !== mapView) return@getMapAsync
+                loaded.uiSettings.isAttributionEnabled = false // The phone app shows the attribution; the car display has no room.
+                loaded.uiSettings.isLogoEnabled = false
+                loaded.uiSettings.isCompassEnabled = false
+                loaded.cameraPosition = start
+                map = loaded
+                applyStyle()
+            }
         }
     }
 
@@ -328,21 +365,7 @@ internal class CarMap(
         }
     }
 
-    fun release() {
-        map = null
-        style = null
-        styledDark = null
-        view?.let {
-            it.onPause()
-            it.onStop()
-            it.onDestroy()
-        }
-        view = null
-        presentation?.dismiss()
-        presentation = null
-        display?.release()
-        display = null
-    }
+    fun release() = resources.release()
 
     private companion object {
         const val MIN_ZOOM = 10.0

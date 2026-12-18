@@ -27,7 +27,7 @@ internal class CutRows(private val whole: Boolean = false) {
 
     private val rows = mutableMapOf<Any, Row>()
     private var viewport: LayoutCoordinates? = null
-    private val controlTops = mutableMapOf<Any, Float?>()
+    private val bounds = mutableMapOf<Any, Pair<Float, Int>>()
     private var moved by mutableIntStateOf(0)
 
     private fun row(key: Any) = rows.getOrPut(key, ::Row)
@@ -42,17 +42,17 @@ internal class CutRows(private val whole: Boolean = false) {
     fun Modifier.cutControl(key: Any) = onPlaced {
         row(key).control = true
         placed(key, it)
-        // Placed anew without a scroll, e.g. as the content above it arrives, the end is drawn again for it.
-        val top = viewport?.takeIf { v -> v.isAttached && it.isAttached }?.localPositionOf(it, Offset.Zero)?.y
-        if (top != controlTops[key]) {
-            controlTops[key] = top
-            moved++
-        }
     }
 
     /** Where the row with [key] as a whole is placed. */
     fun placed(key: Any, at: LayoutCoordinates) {
-        row(key).at = at
+        val row = row(key)
+        row.at = at
+        if (!whole && !row.control) return
+        // A row can move or wrap after the last scroll without changing the viewport.
+        val view = viewport?.takeIf { it.isAttached && at.isAttached } ?: return
+        val extent = view.localPositionOf(at, Offset.Zero).y to at.size.height
+        if (bounds.put(key, extent) != extent) moved++
     }
 
     /** Where the first line of the row with [key] is placed. */
@@ -62,7 +62,7 @@ internal class CutRows(private val whole: Boolean = false) {
 
     fun left(key: Any) {
         rows.remove(key)
-        controlTops.remove(key)
+        if (bounds.remove(key) != null) moved++
     }
 
     /**
@@ -89,7 +89,7 @@ internal class CutRows(private val whole: Boolean = false) {
      */
     fun Modifier.moreBelowWholeLines(scroll: ScrollState, color: Color) = onPlaced { viewport = it }.drawWithContent {
         drawContent()
-        // Read so every step of the scroll, and a control placed anew, draws the end anew.
+        // Read so every step of the scroll, and a row placed anew, draws the end anew.
         scroll.value
         moved
         if (!scroll.canScrollForward) return@drawWithContent

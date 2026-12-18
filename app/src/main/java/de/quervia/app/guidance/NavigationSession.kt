@@ -7,18 +7,20 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.data.NO_CONNECTION
 import de.quervia.app.data.NO_REGIONAL_CONNECTION
 import de.quervia.app.data.PlanningException
+import de.quervia.app.data.planningResult
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import java.time.Instant
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -178,9 +180,10 @@ internal class NavigationSession(
         var awaySince: Long? = null
         var lastAttempt: Long? = null
         var replanning: Job? = null
-        job = scope.launch {
+        job = scope.launch(start = CoroutineStart.LAZY) {
             val session = this
             source.fixes().collect { outcome ->
+                session.ensureActive()
                 val current = mutable.value ?: return@collect
                 val precise = outcome is LocationOutcome.Fix && (outcome.accuracyMeters ?: 0f) <= PRECISE_ENOUGH
                 val progress = (outcome as? LocationOutcome.Fix)?.let(navigator::update) ?: current.progress
@@ -197,11 +200,12 @@ internal class NavigationSession(
                 var replanFrom: LocationOutcome.Fix? = null
                 val routeNotice = when {
                     since == null -> null
+                    !away -> current.routeNotice
                     replanning?.isActive == true -> current.routeNotice
                     replan == null -> "Abseits der Route."
                     now - since >= AWAY_FOR_MS && lastAttempt.let { it == null || now - it >= REPLAN_EVERY_MS } -> {
                         lastAttempt = now
-                        replanFrom = outcome as LocationOutcome.Fix
+                        replanFrom = outcome
                         "Abseits der Route – neue Route wird berechnet …"
                     }
                     else -> current.routeNotice ?: "Abseits der Route."
@@ -229,7 +233,9 @@ internal class NavigationSession(
                 replanFrom?.let { fix ->
                     speaker.announce(Announcement("Abseits der Route. Neue Route wird berechnet.", null), speak = !mutableMuted.value)
                     replanning = session.launch {
-                        val fresh = runCatching { replan!!(fix.point) }.getOrNull()
+                        val fresh = planningResult { replan!!(fix.point) }.getOrNull()
+                        ensureActive()
+                        if (job !== session.coroutineContext[Job]) return@launch
                         val latest = mutable.value ?: return@launch
                         if (fresh == null) {
                             mutable.value = latest.copy(
@@ -242,13 +248,16 @@ internal class NavigationSession(
                         awaySince = null
                         val restarted = navigator.update(fix)
                         mutable.value = latest.copy(route = fresh, progress = restarted, routeNotice = null)
+                        ensureActive()
                         onRoute(fresh)
+                        ensureActive()
                         restarted?.let(announcer::next)?.let { speaker.announce(it, speak = !mutableMuted.value) }
                     }
                 }
                 if (next.arrived) job?.cancel()
             }
         }
+        job?.start()
     }
 
     /**
@@ -325,7 +334,7 @@ internal class NavigationSession(
                     val guide = guide ?: break
                     val trips = guide.trips
                     if (trips.isNotEmpty()) {
-                        runCatching { status(trips.map { it.second }) }.getOrNull()?.let { answers ->
+                        planningResult { status(trips.map { it.second }) }.getOrNull()?.let { answers ->
                             // The answer belongs to the connection it was asked for, not to one the guidance switched to meanwhile.
                             if (this@NavigationSession.guide === guide) {
                                 guide.live(trips.map { it.first }.zip(answers).toMap())
@@ -376,6 +385,7 @@ internal class NavigationSession(
         val replan = mutable.value?.replan ?: return
         val from = replan.from ?: return
         if (option !in replan.options) return
+        search?.cancel()
         switchTo(option, from, "Neue Verbindung, Ankunft ${clockText(option.arrival)}.")
         mutable.value = mutable.value?.copy(replan = null)
     }
@@ -436,19 +446,8 @@ internal class NavigationSession(
             )
         )
         search = scope.launch {
-            val found = try {
-                Result.success(replan(start))
-            } catch (
-                error: CancellationException
-            ) {
-                throw error
-            } catch (
-                // Any failure leaves the guidance on the old connection and says the search found nothing.
-                @Suppress("TooGenericExceptionCaught")
-                error: Exception
-            ) {
-                Result.failure(error)
-            }
+            val found = planningResult { replan(start) }
+            ensureActive()
             // Another connection was taken meanwhile, or the guidance ended: this answer is for nothing shown any more.
             if (this@NavigationSession.guide !== guide) return@launch
             val latest = mutable.value ?: return@launch

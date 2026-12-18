@@ -208,6 +208,9 @@ services:
     logging:
       driver: none
   tiles:
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     restart: unless-stopped
     image: ghcr.io/maplibre/martin@sha256:59902019bf9038926ff0c71174237d6852e64c457830a6349abe7090be8818ca
     command: ["/data/${OPEN_MAPS_TILES_FILE:-world.pmtiles}"]

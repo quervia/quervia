@@ -40,12 +40,10 @@ internal fun insetCorner(
 ): Offset? {
     val card = spot.card
     fun clearOfMarks(at: Offset) = Rect(at, card).inflate(spot.room).let { box -> marks.none { box.contains(it) } }
-    val framed = frame.takeIf { it.isNotEmpty() }?.let { corners ->
-        Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
-    }
+    val framed = frame.takeIf { it.isNotEmpty() }?.bounds
+    val around = PointerAround(route = beside.lines, room = spot.room)
     fun clearOfFrame(at: Offset) = framed == null || !Rect(at, card).overlaps(framed)
-    fun clearOfNames(at: Offset) =
-        keepsNames(Rect(at, card), frame, free, beside.names, PointerAround(route = beside.lines, room = spot.room))
+    fun clearOfNames(at: Offset) = keepsNames(Rect(at, card), frame, free, beside.names, around)
     val corners = cornersOf(free, spot, beside)
     return corners.firstOrNull { clearOfMarks(it) && clearOfNames(it) && clearOfFrame(it) }
         ?: corners.firstOrNull { clearOfMarks(it) && clearOfNames(it) }

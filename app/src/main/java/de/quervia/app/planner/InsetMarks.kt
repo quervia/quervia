@@ -30,19 +30,21 @@ internal data class InsetMarks(val card: Rect, val pointer: Segment, val area: R
  * far as it lies on the map. The hairline keeps clear of the route [around] it where a corner of the card allows it.
  */
 internal fun insetMarks(card: Rect, frame: List<Offset>, density: Float, map: Rect, around: PointerAround = PointerAround()): InsetMarks {
-    val area = frame.bounds.inflate(HIDDEN_AROUND * density)
-    val outlined = frame.longerSide() >= LEAST_FRAME * density && frame.all { it.x in map.left..map.right && it.y in map.top..map.bottom }
+    val bounds = frame.bounds
+    val area = bounds.inflate(HIDDEN_AROUND * density)
+    val outlined = maxOf(bounds.width, bounds.height) >= LEAST_FRAME * density &&
+        frame.all { it.x in map.left..map.right && it.y in map.top..map.bottom }
     val pointer = if (outlined) {
         pointerLine(frame, card, around)
     } else {
-        val inArea = around.copy(halo = around.halo?.takeIf { frame.bounds.contains(it) })
-        pointerTo(frame.bounds.onto(map), POSITION_HALO_DP * density, card, inArea)
+        val inArea = around.copy(halo = around.halo?.takeIf { bounds.contains(it) })
+        pointerTo(bounds.onto(map), POSITION_HALO_DP * density, card, inArea)
     }
     return InsetMarks(card, pointer, area, outlined)
 }
 
 /** The box around these corners. */
-private val List<Offset>.bounds get() = Rect(minOf { it.x }, minOf { it.y }, maxOf { it.x }, maxOf { it.y })
+internal val List<Offset>.bounds get() = Rect(minOf { it.x }, minOf { it.y }, maxOf { it.x }, maxOf { it.y })
 
 /** The middle of the part of this box on the [map], or the point of the map nearest its middle where none of it is. */
 private fun Rect.onto(map: Rect): Offset {
@@ -53,9 +55,6 @@ private fun Rect.onto(map: Rect): Offset {
         Offset(center.x.coerceIn(map.left, map.right), center.y.coerceIn(map.top, map.bottom))
     }
 }
-
-/** The longer side of the box around these corners. */
-private fun List<Offset>.longerSide() = maxOf(maxOf { it.x } - minOf { it.x }, maxOf { it.y } - minOf { it.y })
 
 /** Where the first ride shown in the [inset] is boarded; none where the inset shows no ride's start. */
 internal fun firstBoarding(route: MapRoute, inset: TripInset): MapPoint? {

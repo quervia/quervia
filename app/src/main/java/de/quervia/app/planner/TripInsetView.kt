@@ -229,7 +229,7 @@ private fun BoxScope.InsetOnMap(
     }
     val marks = remember(rests, size, avoid) { avoid.map(::screen) }
     val onScreen = remember(rests, size, state.mapRoute) { state.mapRoute.legs.map { it.points.map(::screen) } }
-    val route = onScreen.flatten().box
+    val route = remember(onScreen) { onScreen.flatten().takeIf { it.isNotEmpty() }?.bounds }
     val lines = remember(onScreen) { onScreen.flatMap { it.zipWithNext(::Segment) } }
     // The part of the map its cover leaves free.
     val free = (cover ?: MapCover(0f, 0f)).let { Rect(it.left, it.top, size.width - it.right, size.height - it.bottom) }
@@ -352,10 +352,6 @@ private fun InsetCard(
         )
     }
 }
-
-/** The box around these points on the screen; none for no points. */
-private val List<Offset>.box: Rect?
-    get() = takeIf { it.isNotEmpty() }?.let { at -> Rect(at.minOf { it.x }, at.minOf { it.y }, at.maxOf { it.x }, at.maxOf { it.y }) }
 
 /** How long the card's names rest before it counts which of them are set: its map moves to its area first. */
 private const val NAMES_REST_MS = 600L

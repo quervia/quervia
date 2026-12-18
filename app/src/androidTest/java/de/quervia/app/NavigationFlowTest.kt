@@ -284,7 +284,7 @@ class NavigationFlowTest {
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             compose.assertMotorwayLines()
-            compose.onNodeWithTag("navigationRemaining").assertTextContains("Std.", substring = true)
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 108 Min.", substring = true)
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(
                 "Navigation gestartet. " +

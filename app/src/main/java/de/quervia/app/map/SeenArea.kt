@@ -1,6 +1,8 @@
 package de.quervia.app.map
 
 import de.quervia.app.data.MapPoint
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.geometry.VisibleRegion
 import org.maplibre.android.maps.MapLibreMap
 
 /**
@@ -25,6 +27,7 @@ internal class SeenArea(val corners: List<MapPoint>) {
 
     /** The part of the line from [a] to [b] inside the corners, or null where none is: Cyrus-Beck, on degrees as a plane. */
     private fun clip(a: MapPoint, b: MapPoint): Pair<MapPoint, MapPoint>? {
+        if (corners.size < MIN_POLYGON_CORNERS) return a to b
         val turn = if (signedArea() < 0) -1.0 else 1.0
         var enter = 0.0
         var leave = 1.0
@@ -58,8 +61,19 @@ internal class SeenArea(val corners: List<MapPoint>) {
 }
 
 /** What [map] shows of the ground as its camera stands now. */
-internal fun MapLibreMap.seenArea(): SeenArea = projection.visibleRegion.let { region ->
-    SeenArea(
-        listOf(region.farLeft, region.farRight, region.nearRight, region.nearLeft).map { MapPoint(it!!.latitude, it.longitude) }
-    )
+internal fun MapLibreMap.seenArea(): SeenArea = seenAreaOf(projection.visibleRegion)
+
+/**
+ * Builds a [SeenArea] from a MapLibre [VisibleRegion], wrapping world-map coordinates and falling back to an
+ * unclipped area when a tilted or unlaid-out camera yields null or non-finite corners.
+ */
+internal fun seenAreaOf(region: VisibleRegion?): SeenArea =
+    if (region == null) SeenArea(emptyList()) else seenAreaOf(region.farLeft, region.farRight, region.nearRight, region.nearLeft)
+
+internal fun seenAreaOf(farLeft: LatLng?, farRight: LatLng?, nearRight: LatLng?, nearLeft: LatLng?): SeenArea {
+    val corners = listOf(farLeft, farRight, nearRight, nearLeft).mapNotNull { it?.toMapPoint() }
+    return SeenArea(if (corners.size == QUAD_CORNERS) corners else emptyList())
 }
+
+private const val MIN_POLYGON_CORNERS = 3
+private const val QUAD_CORNERS = 4

@@ -176,7 +176,7 @@ class GatewayTestCase(unittest.TestCase):
         self.assertEqual([], self.misrouted)
 
     def post(self, body, path="/route", sender=None):
-        headers = {"Content-Type": "application/json"} | ({"X-Forwarded-For": sender} if sender else {})
+        headers = {"Content-Type": "application/json"} | ({"X-Forwarded-For": sender} if sender is not None else {})
         request = urllib.request.Request(self.base + path, json.dumps(body).encode(), headers)
         try:
             with urllib.request.urlopen(request) as response:
@@ -1265,6 +1265,7 @@ class RateLimitTest(GatewayTestCase):
         self.assertEqual([200] * capacity, statuses)
         self.assertEqual((429, {"error": "rate_limited"}), self.post(self.body, "/route", "1.2.3.4, bogus"))
         self.assertGreaterEqual(int(self.retry_after), 1)
+        self.assertEqual((429, {"error": "rate_limited"}), self.post(self.body, "/route", ""))
         # All malformed forwarded headers share one fallback bucket instead of growing memory.
         self.assertEqual(1, len(server.LIMITER.buckets))
 
@@ -1347,6 +1348,14 @@ class GatewayBoundsAndCachingTest(GatewayTestCase):
         self.assertEqual(2, max_active)
         self.assertEqual(3, sum(code == 200 for code, _ in results))
         self.assertEqual(2, sum(code == 503 for code, _ in results))
+
+    def test_release_cache_retries_unchanged_manifest_after_read_failure(self):
+        folder = temporary.folder(self)
+        (folder / "manifest.json").write_text(json.dumps({"id": "available"}))
+        cache = server.ReleaseCache(folder)
+        with patch("release.open", side_effect=OSError):
+            self.assertFalse(cache().found)
+        self.assertEqual("available", cache().status()["id"])
 
     def test_release_cache_reuses_unchanged_manifest_and_reloads_on_change_or_replacement(self):
         folder = temporary.folder(self)
@@ -2626,6 +2635,47 @@ class MotisTransitTest(GatewayTestCase):
                 motis_itinerary("a", "b", [trip]), "20261202_07:12_rv_RB26", BONN["stopId"], KOELN["stopId"], live=False
             ),
         )
+
+    def test_unrelated_cancelled_trip_cannot_supply_status_even_at_the_same_stop(self):
+        leg = {"tripId": "other", "cancelled": True}
+        for other in (leg, {**leg, "from": {"stopId": "a"}}):
+            status = motis.motis_trip_status({"legs": [other]}, "requested", "a", "b")
+            self.assertFalse(status["cancelled"])
+
+    def test_trip_status_uses_deadline_snapshot_for_duplicate_late_results(self):
+        self.realtime_status = {"fresh": True}
+        release_late = threading.Event()
+        self.addCleanup(release_late.set)
+
+        def answer(path, params):
+            trip = params["tripId"]
+            if trip == "late":
+                self.assertTrue(release_late.wait(timeout=5))
+            return 200, {"legs": [{"tripId": trip, "cancelled": True}]}
+
+        def pending_at_deadline(late):
+            # Resume the lookup after wait returns, before the gateway attempts cancellation.
+            release_late.set()
+            late.result(timeout=5)
+            yield late
+
+        def snapshot(futures, timeout):
+            fast, late = futures
+            fast.result(timeout=5)
+            self.assertFalse(late.done())
+            return {fast}, pending_at_deadline(late)
+
+        self.motis_answer = answer
+        fast = {"trip": "fast", "serviceDate": "2026-12-02", "from": BONN["stopId"], "to": KOELN["stopId"]}
+        late = {**fast, "trip": "late"}
+        with patch.object(server, "wait", side_effect=snapshot) as waited:
+            status, response = self.post({"trips": [fast, late, late]}, "/trips")
+        waited.assert_called_once()
+        self.assertEqual(200, status)
+        completed, first, second = response["trips"]
+        self.assertTrue(completed["cancelled"])
+        self.assertTrue(first["timedOut"])
+        self.assertEqual(first, second)
 
     def test_trip_status_reports_cancelled_when_cancelled_trip_omits_requested_stops(self):
         self.realtime_status = {"fresh": True}

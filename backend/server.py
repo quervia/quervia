@@ -814,7 +814,7 @@ class Handler(BaseHTTPRequestHandler):
     def limited(self, kind: str) -> bool:
         """Only the TLS proxy sets X-Forwarded-For; without it the request came from the server itself (loopback port)."""
         forwarded = self.headers.get("X-Forwarded-For")
-        if not forwarded:
+        if forwarded is None:
             return False
         try:
             wait = LIMITER.allow(kind, forwarded.split(",")[-1])
@@ -1021,7 +1021,8 @@ class ReleaseCache:
             if self._cached is not None and self._cached[0] == stamp:
                 return self._cached[1]
             loaded = Release.load(self.folder)
-            self._cached = (stamp, loaded)
+            if loaded.found:
+                self._cached = (stamp, loaded)
             return loaded
 
 

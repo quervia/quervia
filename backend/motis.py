@@ -878,11 +878,10 @@ def motis_place(place: Place, named: bool = True) -> str:
 def motis_trip_status(answer: Any, trip: str, boarding: str, alighting: str, live: bool = True) -> JSON:
     if not live:
         return dict(UNKNOWN_TRIP)
-    legs = [leg for leg in answer.get("legs") or [] if isinstance(leg, dict) and leg.get("tripId") == trip] or [
-        leg for leg in answer.get("legs") or [] if isinstance(leg, dict)
-    ]
+    legs = [leg for leg in answer.get("legs") or [] if isinstance(leg, dict)]
+    matching = [leg for leg in legs if leg.get("tripId") == trip]
     places: dict[str, tuple[Any, bool, bool]] = {}
-    for leg in legs:
+    for leg in matching or [leg for leg in legs if not leg.get("tripId")]:
         for place in [leg.get("from"), *list(leg.get("intermediateStops") or []), leg.get("to")]:
             if isinstance(place, dict) and text(place.get("stopId")):
                 places.setdefault(place["stopId"], (place, leg.get("realTime") is True, leg.get("cancelled") is True))
@@ -896,7 +895,7 @@ def motis_trip_status(answer: Any, trip: str, boarding: str, alighting: str, liv
     cancelled = (
         any(leg_cancelled or place.get("cancelled") is True for place, _, leg_cancelled in chosen)
         if chosen
-        else any(leg.get("cancelled") is True for leg in legs)
+        else any(leg.get("cancelled") is True for leg in matching)
     )
     return {
         "cancelled": cancelled,

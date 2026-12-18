@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import motis
@@ -1269,6 +1270,10 @@ class RateLimitTest(GatewayTestCase):
 
 
 class GatewayBoundsAndCachingTest(GatewayTestCase):
+    def test_gateway_cleanup_preserves_bind_error_on_occupied_port(self):
+        with self.assertRaises(OSError), server.Server(self.gateway.server_address, server.Handler, services=self.gateway.services):
+            self.fail("A second gateway bound the occupied port")
+
     def test_gateway_bounds_concurrent_worker_threads_and_sheds_excess_load(self):
         started = threading.Event()
         release_upstream = threading.Event()
@@ -1347,28 +1352,18 @@ class GatewayBoundsAndCachingTest(GatewayTestCase):
         folder = temporary.folder(self)
         manifest = folder / "manifest.json"
         cache = server.ReleaseCache(folder)
-        loads = 0
-        original_load = Release.load
-
-        @classmethod
-        def counted_load(cls, path):
-            nonlocal loads
-            loads += 1
-            return original_load(path)
-
-        Release.load = counted_load
-        self.addCleanup(setattr, Release, "load", original_load)
+        load = self.enterContext(patch.object(Release, "load", wraps=Release.load))
 
         # Missing manifest returns an empty Release without caching a stale one.
         self.assertFalse(cache().found)
-        self.assertEqual(0, loads)
+        self.assertEqual(0, load.call_count)
 
         manifest.write_text(json.dumps({"id": "rel-1", "transitRouter": "motis"}))
         first = cache()
         second = cache()
         self.assertIs(first, second)
         self.assertEqual("rel-1", first.status()["id"])
-        self.assertEqual(1, loads)
+        self.assertEqual(1, load.call_count)
 
         # Atomic replacement gives a new inode and must reload.
         replacement = folder / "manifest.new"
@@ -1377,7 +1372,7 @@ class GatewayBoundsAndCachingTest(GatewayTestCase):
         third = cache()
         self.assertIsNot(first, third)
         self.assertEqual("rel-2", third.status()["id"])
-        self.assertEqual(2, loads)
+        self.assertEqual(2, load.call_count)
 
         # Removing manifest clears the cached release immediately.
         manifest.unlink()

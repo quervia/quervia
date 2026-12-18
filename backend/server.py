@@ -19,7 +19,7 @@ from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import BaseRequestHandler
-from typing import Any, Literal
+from typing import Any
 
 import geoip
 import transit
@@ -207,118 +207,50 @@ def trip_requests(body: object) -> list[tuple[str, str, str, str]]:
     return requests
 
 
-def trip_status(
-    release: Release,
-    router: transit.Router,
-    trip: str,
-    service_date: str,
-    boarding: str,
-    alighting: str,
-    live: bool = True,
-) -> JSON:
-    """The live state of one ride for a guided connection: cancelled, and delays at the boarding and alighting stop.
-    MOTIS tripId takes precedence over service_date."""
-    if not release.transit:
-        raise Unavailable("transit")
-    if not live:
-        return dict(UNKNOWN_TRIP)
-    return router.trip(trip, boarding, alighting)
-
-
 def trip_statuses(
-    release: Release,
-    router: transit.Router,
+    router: MotisRouter,
     requests: Sequence[tuple[str, str, str, str]],
     live: bool,
     *,
-    budget: float | None = None,
     clock: Callable[[], float] = time.monotonic,
 ) -> list[JSON]:
-    """The live state of each requested ride, in request order.
-
-    When global realtime freshness (live) is False, MOTIS is not queried and no confirmed delays or cancellations are emitted.
-    Otherwise identical trip ids are deduplicated and fetched concurrently under a single shared time budget; entries whose
-    upstream call did not complete within the budget are marked with "timedOut": True. MOTIS tripId takes precedence over
-    serviceDate.
-    """
-    if not release.transit:
-        raise Unavailable("transit")
+    """Fetch each trip once under a shared deadline, then resolve delays for each requested stop pair in order."""
     if not live:
         return [dict(UNKNOWN_TRIP) for _ in requests]
 
-    deadline = clock() + (TRIPS_BUDGET_SECONDS if budget is None else budget)
-    if isinstance(router, MotisRouter):
-        unique_trips = list(dict.fromkeys(trip for trip, _, _, _ in requests))
+    deadline = clock() + TRIPS_BUDGET_SECONDS
 
-        def fetch_raw(trip_id: str) -> JSON | None:
-            remaining = deadline - clock()
-            if remaining <= 0:
-                raise TimedOut("transit")
-            return router.trip_raw(trip_id, timeout=remaining)
-
-        asked_raw: dict[str, Future[JSON | None]] = {trip_id: TRIP_STATUS_WORKERS.submit(fetch_raw, trip_id) for trip_id in unique_trips}
-        wait(asked_raw.values(), timeout=max(0.0, deadline - clock()))
-        raw_results: dict[str, JSON | Literal["timed_out"] | None] = {}
-        try:
-            for trip_id, raw_future in asked_raw.items():
-                if not raw_future.done():
-                    raw_future.cancel()
-                    raw_results[trip_id] = "timed_out"
-                    continue
-                raw_error = raw_future.exception()
-                if isinstance(raw_error, TimedOut):
-                    raw_results[trip_id] = "timed_out"
-                elif raw_error is not None:
-                    raise raw_error
-                else:
-                    raw_results[trip_id] = raw_future.result()
-        except BaseException:
-            for raw_future in asked_raw.values():
-                raw_future.cancel()
-            raise
-
-        statuses: list[JSON] = []
-        for trip_id, _, boarding, alighting in requests:
-            raw = raw_results[trip_id]
-            if raw == "timed_out":
-                statuses.append(dict(TIMED_OUT_TRIP))
-            elif raw is None:
-                statuses.append(dict(UNKNOWN_TRIP))
-            else:
-                try:
-                    statuses.append(motis_trip_status(raw, trip_id, boarding, alighting, live=True))
-                except MOTIS_UNREADABLE as parse_error:
-                    raise Unavailable("transit") from parse_error
-        return statuses
-
-    unique_refs = list(dict.fromkeys((trip, boarding, alighting) for trip, _, boarding, alighting in requests))
-
-    def fetch_ref(ref: tuple[str, str, str]) -> JSON:
-        if deadline - clock() <= 0:
+    def fetch(trip: str) -> JSON | None:
+        remaining = deadline - clock()
+        if remaining <= 0:
             raise TimedOut("transit")
-        return router.trip(*ref)
+        return router.trip_raw(trip, timeout=remaining)
 
-    asked_refs: dict[tuple[str, str, str], Future[JSON]] = {ref: TRIP_STATUS_WORKERS.submit(fetch_ref, ref) for ref in unique_refs}
-    wait(asked_refs.values(), timeout=max(0.0, deadline - clock()))
-    ref_results: dict[tuple[str, str, str], JSON] = {}
-    try:
-        for ref, ref_future in asked_refs.items():
-            if not ref_future.done():
-                ref_future.cancel()
-                ref_results[ref] = dict(TIMED_OUT_TRIP)
-                continue
-            ref_error = ref_future.exception()
-            if isinstance(ref_error, TimedOut):
-                ref_results[ref] = dict(TIMED_OUT_TRIP)
-            elif ref_error is not None:
-                raise ref_error
-            else:
-                ref_results[ref] = ref_future.result()
-    except BaseException:
-        for ref_future in asked_refs.values():
-            ref_future.cancel()
-        raise
-    return [dict(ref_results[(trip, boarding, alighting)]) for trip, _, boarding, alighting in requests]
+    trips = dict.fromkeys(trip for trip, _, _, _ in requests)
+    asked = {trip: TRIP_STATUS_WORKERS.submit(fetch, trip) for trip in trips}
+    done, pending = wait(asked.values(), timeout=max(0.0, deadline - clock()))
+    for future in pending:
+        future.cancel()
+
+    statuses: list[JSON] = []
+    for trip, _, boarding, alighting in requests:
+        future = asked[trip]
+        if future not in done:
+            statuses.append(dict(TIMED_OUT_TRIP))
+            continue
+        try:
+            raw = future.result()
+        except TimedOut:
+            statuses.append(dict(TIMED_OUT_TRIP))
+            continue
+        if raw is None:
+            statuses.append(dict(UNKNOWN_TRIP))
+        else:
+            try:
+                statuses.append(motis_trip_status(raw, trip, boarding, alighting))
+            except MOTIS_UNREADABLE as error:
+                raise Unavailable("transit") from error
+    return statuses
 
 
 DEPARTURES_LIMIT = 20
@@ -1015,7 +947,7 @@ class Handler(BaseHTTPRequestHandler):
             if not release.transit:
                 raise Unavailable("transit")
             live = services.realtime.fresh()
-            self.respond(200, {"live": live, "trips": trip_statuses(release, services.transit, requests, live)})
+            self.respond(200, {"live": live, "trips": trip_statuses(services.transit, requests, live)})
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 
@@ -1108,12 +1040,13 @@ class Server(HTTPServer):
     ) -> None:
         """release gives the active release; each request calls it once and plans with that one only. services are the own
         services behind the gateway; without them those of the Compose stack."""
-        super().__init__(address, handler)
         self.release: Callable[[], Release] = release if release is not None else ReleaseCache(RELEASE_DIR)
         self.services = services or Services.of()
         self.max_workers = max(1, max_workers)
         self._pool = ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="gateway")
         self._slots = threading.Semaphore(self.max_workers + max(0, max_pending))
+        # HTTPServer calls server_close() if binding fails, so the pool must already exist.
+        super().__init__(address, handler)
 
     def process_request_thread(self, request: Any, client_address: Any) -> None:
         try:

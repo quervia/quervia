@@ -49,12 +49,9 @@ def valid_coordinate(lat: object, lon: object) -> bool:
 def place_coordinate(place: object) -> list[float] | None:
     if not isinstance(place, dict):
         return None
-    lat, lon = place.get("lat"), place.get("lon")
-    if not (isinstance(lat, int | float) and type(lat) is not bool and isinstance(lon, int | float) and type(lon) is not bool):
+    if not valid_coordinate(place.get("lat"), place.get("lon")):
         return None
-    if not (-90 <= lat <= 90 and -180 <= lon <= 180 and math.isfinite(lat) and math.isfinite(lon)):
-        return None
-    return [float(lon), float(lat)]
+    return [float(place["lon"]), float(place["lat"])]
 
 
 class HttpPool:

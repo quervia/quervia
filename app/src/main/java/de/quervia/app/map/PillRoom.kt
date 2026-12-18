@@ -20,15 +20,17 @@ internal class PillRoom(
     val keepOff: KeepOff = KeepOff()
 ) {
     /**
-     * Whether [pill] centred at [at] keeps [clear] from the marks and the halos, [KeepOff.walkClear] from the lines of the [walks],
-     * and off the names and the controls.
+     * Whether [pill] centred at [at] keeps [clear] from the marks and the halos, [KeepOff.walkClear] from the lines of the [walks]
+     * and the [KeepOff.lines] over the map, and off the names, controls and cards ([KeepOff.covers]).
      */
     fun clearOfMarks(pill: RoutePill, at: Offset, walks: List<Segment>): Boolean {
         val box = box(pill, at)
+        fun tooClose(line: Segment) = line.distanceTo(box) < keepOff.walkClear
         return keepOff.marks.none { box.distanceTo(it) < clear } &&
             keepOff.halos.none { box.distanceTo(it) < clear } &&
-            (keepOff.names + keepOff.controls).none { it.overlaps(box) } &&
-            walks.none { it.distanceTo(box) < keepOff.walkClear }
+            keepOff.covers.none { it.overlaps(box) } &&
+            walks.none(::tooClose) &&
+            keepOff.lines.none(::tooClose)
     }
 
     /** The box [pill] takes centred at [at]. */
@@ -45,14 +47,15 @@ internal class PillRoom(
 
 /**
  * What no pill lies on, in pixels: the [marks] of "here" and "from here" and the [halos] around them, measured from their edge,
- * the [names] of the stops set on the map, and the [controls] over the map, each grown by its clearance; and the line of every
- * walk, by [walkClear], so the walk's dots stay apart from a pill.
+ * what [covers] the map, each grown by its clearance: the names of the stops set on it, the controls and a card laid over it;
+ * and the line of every walk and the [lines] drawn over the map, such as a card's hairline, by [walkClear], so the walk's dots
+ * stay apart from a pill and a hairline does not run across one.
  */
 internal class KeepOff(
     val marks: List<Offset> = emptyList(),
-    val names: List<Rect> = emptyList(),
     val halos: List<Rect> = emptyList(),
-    val controls: List<Rect> = emptyList(),
+    val covers: List<Rect> = emptyList(),
     val walkClear: Float = 0f,
-    val pillsApart: Float = 0f
+    val pillsApart: Float = 0f,
+    val lines: List<Segment> = emptyList()
 )

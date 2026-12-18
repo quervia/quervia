@@ -25,7 +25,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import de.quervia.app.data.NO_CAR_SERVICE
+import de.quervia.app.data.Recovery
+import de.quervia.app.guidance.spokenDuration
 import de.quervia.app.guidance.switchDuration
+import de.quervia.app.guidance.switchMinutes
 import de.quervia.app.guidance.upToLargeFont
 import de.quervia.app.planner.LARGE_TYPE
 import de.quervia.app.planner.PlannerState
@@ -43,7 +47,7 @@ private val ModeFields = listOf(
 
 /**
  * The three modes at the thumb, fixed above the system's bottom edge. Each field shows its duration as soon as its answer
- * is there, "…" until then and "–" without a route; it stays tappable, and the view then explains why.
+ * is there, "…" until then and the reason when unavailable; it stays tappable, and the view then explains why.
  */
 @Composable
 internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, column: Boolean = false) {
@@ -70,7 +74,7 @@ internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, colum
 }
 
 /**
- * One field of the switch: the mode's name and its duration, "…" while its answer is on its way and "–" without a route. The
+ * One field of the switch: the mode's name and its duration, "…" while its answer is on its way and the reason when unavailable. The
  * duration keeps its number with its unit; the row grows with the tallest field.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -84,7 +88,7 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
     val duration = when {
         loading -> "…"
         seconds != null -> switchDuration(seconds, transit = mode == TravelMode.TRANSIT)
-        else -> "–"
+        else -> state.missingDuration(mode)
     }
     FlowRow(
         Modifier.weight(1f).fillMaxHeight().heightIn(min = if (spec.flat) 44.dp else 48.dp).fieldLook(selected, colors)
@@ -116,10 +120,23 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
                 if (loading) {
                     contentDescription = "wird berechnet"
                 } else if (seconds == null) {
-                    contentDescription = "keine Route"
+                    contentDescription = duration
+                } else {
+                    contentDescription = spokenDuration(switchMinutes(seconds, mode == TravelMode.TRANSIT))
                 }
             }
         )
+    }
+}
+
+private fun PlannerState.missingDuration(mode: TravelMode): String {
+    val problem = error(mode)
+    return when {
+        start == null -> "Start fehlt"
+        destination == null -> "Ziel fehlt"
+        problem?.recovery == Recovery.RETRY || problem?.message == NO_CAR_SERVICE -> "nicht verfügbar"
+        mode == TravelMode.TRANSIT -> "keine Fahrt"
+        else -> "keine Route"
     }
 }
 

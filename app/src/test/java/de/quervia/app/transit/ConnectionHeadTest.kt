@@ -21,7 +21,7 @@ class ConnectionHeadTest {
     @Test fun `when to set off counts the minutes within the hour and says nothing once gone or further away`() {
         assertEquals("Los in 20 Min.", leaveLabel(now.plusSeconds(20 * 60), now))
         assertEquals("Los jetzt", leaveLabel(now.plusSeconds(30), now))
-        assertEquals("Los in 60 Min.", leaveLabel(now.plusSeconds(60 * 60), now))
+        assertEquals("Los in 1 Std.", leaveLabel(now.plusSeconds(60 * 60), now))
         assertNull(leaveLabel(now.plusSeconds(61 * 60), now))
         assertNull(leaveLabel(now.minusSeconds(60), now))
     }

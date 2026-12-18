@@ -421,7 +421,7 @@ class StartScreenTest {
             chooseZoo()
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("endpointSettings").performScrollTo().performClick()
-            compose.onNodeWithText("Eigener Dienstendpunkt").assertIsDisplayed()
+            compose.onNodeWithText("Server auswählen").assertIsDisplayed()
             val hint = compose.onNodeWithTag("endpointHint")
             hint.assertTextEquals(endpointHint(BuildConfig.DEBUG))
             if (BuildConfig.DEBUG) {
@@ -430,7 +430,7 @@ class StartScreenTest {
                 hint.assert(!hasText("adb", substring = true))
             }
             compose.onNodeWithText("Abbrechen").performClick()
-            compose.onNodeWithText("Eigener Dienstendpunkt").assertDoesNotExist()
+            compose.onNodeWithText("Server auswählen").assertDoesNotExist()
         } finally {
             scenario.close()
         }

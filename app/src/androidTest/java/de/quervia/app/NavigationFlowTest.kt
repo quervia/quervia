@@ -190,7 +190,7 @@ class NavigationFlowTest {
             // A service that plans no cars still shows the car field, but without a duration and with its reason.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("–"),
+                    hasTestTag("modeCarDuration") and hasText("nicht verfügbar"),
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }
@@ -259,7 +259,7 @@ class NavigationFlowTest {
             // All three modes are asked at once; the car field shows its duration before it is chosen.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("2\u00A0Std.\u00A05"),
+                    hasTestTag("modeCarDuration") and hasText("2\u00A0Std. 5\u00A0Min."),
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }

@@ -337,7 +337,7 @@ internal const val NO_RENTAL_SERVICE = "Der eigene Dienst plant gerade nicht mit
 internal const val NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
 internal const val NO_ROUTE = "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
 internal const val NO_CAR_ROUTE = "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
-internal const val NO_CAR_SERVICE = "Der eigene Dienst plant gerade keine Autorouten. Fahrrad oder ÖPNV wählen."
+internal const val NO_CAR_SERVICE = "Autorouten sind gerade nicht verfügbar."
 
 /** The own gateway slows down one sender that asks too much in a short time; Retry-After says when the next attempt passes. */
 internal fun rateLimited(retryAfter: String?): String {
@@ -382,22 +382,24 @@ internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, plann
                 else -> nothing
             }
         }
-        "outside_schedule" -> {
-            val days = planningResult {
-                val array = answer.getJSONArray("serviceDays")
-                LocalDate.parse(array.getString(0)) to LocalDate.parse(array.getString(1))
-            }.getOrNull()?.takeIf { (first, last) -> !last.isBefore(first) }
-            val loaded = days?.let { (first, last) ->
-                " Geladen ist der Fahrplan von ${dayLabel(
-                    first,
-                    year = true
-                )} bis ${dayLabel(last, year = true)} – bitte eine Zeit in diesem Zeitraum wählen."
-            }
-                ?: " Bitte eine andere Zeit wählen."
-            PlanningException("Für diese Zeit liegt kein Sollfahrplan vor.$loaded", Recovery.CHANGE_TIME)
-        }
+        "outside_schedule" -> outsideSchedule(answer)
         else -> nothing
     }
+
+private fun outsideSchedule(answer: JSONObject): PlanningException {
+    val days = planningResult {
+        val array = answer.getJSONArray("serviceDays")
+        LocalDate.parse(array.getString(0)) to LocalDate.parse(array.getString(1))
+    }.getOrNull()?.takeIf { (first, last) -> !last.isBefore(first) }
+    val loaded = days?.let { (first, last) ->
+        " Geladen ist der Fahrplan von ${dayLabel(
+            first,
+            year = true
+        )} bis ${dayLabel(last, year = true)} – bitte eine Zeit in diesem Zeitraum wählen."
+    }
+        ?: " Bitte eine andere Zeit wählen."
+    return PlanningException("Für diese Zeit liegt kein Fahrplan vor.$loaded", Recovery.CHANGE_TIME)
+}
 
 /** Every connection with the bicycle took longer than cycling the whole way; gateways before it never send this. */
 internal fun cyclingFaster(answer: JSONObject?): PlanningException? {
@@ -477,7 +479,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
 
     override suspend fun search(query: String, near: MapPoint?): List<Place> {
         val body = JSONObject().put("query", query).apply { near?.let { put("near", it.json()) } }
-        val json = post("/search", body, readTimeout = 15_000, "Suchdienst") { status, _ ->
+        val json = post("/search", body, readTimeout = 15_000, "Die Suche") { status, _ ->
             if (status == HttpURLConnection.HTTP_BAD_REQUEST) {
                 PlanningException(
                     "Diesen Suchtext kann die Suche nicht verarbeiten. Bitte kürzer und ohne Sonderzeichen eingeben."
@@ -492,7 +494,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
 
     override suspend fun place(name: String, point: MapPoint): Place? {
         val body = JSONObject().put("name", name).put("point", point.json())
-        val json = post("/place", body, readTimeout = 15_000, "Suchdienst") { status, _ ->
+        val json = post("/place", body, readTimeout = 15_000, "Die Suche") { status, _ ->
             if (status == HttpURLConnection.HTTP_BAD_REQUEST) {
                 PlanningException(
                     "Zu diesem Ort kann die Suche nichts nachschlagen."
@@ -524,7 +526,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
 
     private suspend fun route(start: MapPoint, destination: MapPoint, car: Boolean): BicycleRoute {
         val body = JSONObject().put("start", start.json()).put("destination", destination.json()).apply { if (car) put("mode", "car") }
-        val json = post("/route", body, readTimeout = 25_000, "Routendienst") { status, answer ->
+        val json = post("/route", body, readTimeout = 25_000, "Die Routenplanung") { status, answer ->
             when {
                 status != HTTP_UNPROCESSABLE -> null
                 !car -> notPlannable(answer, PlanningException(NO_ROUTE), "Fahrradrouten planen")
@@ -535,7 +537,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
         val route = planningResult { parseRoute(json) }.getOrNull()
         return route?.takeIf {
             it.points.size >= 2 && it.meters.isFinite() && it.seconds.isFinite() && it.meters >= 0 && it.seconds >= 0
-        } ?: throw PlanningException("Der Routendienst hat keine gültige Route geliefert. Bitte erneut versuchen.", Recovery.RETRY)
+        } ?: throw PlanningException("Die Route lässt sich gerade nicht berechnen.", Recovery.RETRY)
     }
 
     override suspend fun transitConnections(
@@ -599,13 +601,13 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
     }
 
     private suspend fun connections(query: TransitQuery, access: Access): List<TransitConnection> {
-        val json = post("/transit", query.json(access), readTimeout = 25_000, "ÖPNV-Dienst") { status, answer ->
+        val json = post("/transit", query.json(access), readTimeout = 25_000, "Die Fahrplanauskunft") { status, answer ->
             if (status == HTTP_UNPROCESSABLE) transitRefusal(answer, access, query.regionalOnly) else null
         }
         val connections = planningResult {
             parseConnections(json)
         }.getOrElse {
-            throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.", Recovery.RETRY)
+            throw PlanningException("Verbindungen lassen sich gerade nicht laden.", Recovery.RETRY)
         }
         // A gateway from before Bike & Ride ignores the bicycle and answers with walks; those are no answer to this mode.
         if (access == Access.BIKE_AND_RIDE && connections.isNotEmpty() && connections.none { c -> c.legs.any { it.cycling } }) {
@@ -636,7 +638,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 }
             )
         )
-        val json = post("/trips", body, readTimeout = 15_000, "ÖPNV-Dienst") { _, _ -> null }
+        val json = post("/trips", body, readTimeout = 15_000, "Die Fahrplanauskunft") { _, _ -> null }
         val answers = json.getJSONArray("trips")
         return (0 until answers.length()).map { answers.getJSONObject(it) }.map {
             TripStatus(it.optBoolean("cancelled", false), it.delay("departureDelay"), it.delay("arrivalDelay"))
@@ -655,7 +657,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             val local = requestLocalTime(it, arriveBy = false)
             body.put("date", local.toLocalDate().toString()).put("time", String.format(Locale.ROOT, "%02d:%02d", local.hour, local.minute))
         }
-        val json = post("/departures", body, readTimeout = 15_000, "ÖPNV-Dienst") { status, answer ->
+        val json = post("/departures", body, readTimeout = 15_000, "Die Fahrplanauskunft") { status, answer ->
             when {
                 status == HTTP_UNPROCESSABLE && answer?.optString("error") == "no_stop" -> PlanningException(NO_STOP, Recovery.NONE)
                 status == HTTP_UNPROCESSABLE -> notPlannable(
@@ -669,7 +671,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             }
         }
         return planningResult { parseStopDepartures(json) }.getOrElse {
-            throw PlanningException("Der ÖPNV-Dienst hat keine gültigen Abfahrten geliefert. Bitte erneut versuchen.", Recovery.RETRY)
+            throw PlanningException("Abfahrten lassen sich gerade nicht laden.", Recovery.RETRY)
         }
     }
 
@@ -737,7 +739,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                         status,
                         answer
                     ) ?: PlanningException(
-                        "Der eigene $service ist gerade nicht verfügbar. Bitte erneut versuchen.",
+                        "$service ist gerade nicht verfügbar.",
                         Recovery.RETRY
                     )
                 }
@@ -745,12 +747,12 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             } catch (error: PlanningException) {
                 throw error
             } catch (_: SocketTimeoutException) {
-                throw PlanningException("Der eigene $service antwortet nicht rechtzeitig. Bitte erneut versuchen.", Recovery.RETRY)
+                throw PlanningException("$service dauert gerade zu lange.", Recovery.RETRY)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 throw PlanningException(
-                    "Keine Verbindung zum eigenen $service. Prüfe Netz und Endpunkt und versuche es erneut.",
+                    "Keine Verbindung. Prüfe deine Internetverbindung und versuche es erneut.",
                     Recovery.RETRY
                 )
             }

@@ -141,7 +141,7 @@ private fun CloseRoute(close: () -> Unit, modifier: Modifier) {
 }
 
 /**
- * "von …" below the destination, on one line. Where it does not fit, the own position's accuracy („· ± 10 m“) goes whole first;
+ * "von …" below the destination, on one line. Where it does not fit, the own position's accuracy goes whole first;
  * the start then wraps to a second line before anything is cut, and a number is never cut. With a [status] of the destination's
  * place it follows after " · " where the start fits beside it whole, if need be without its accuracy; else the status takes a
  * line of its own below, so the start is never cut for it. Only where even that line is too short does "Schließt um …" drop
@@ -152,8 +152,8 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val colors = Quervia.colors
     val style = MaterialTheme.typography.bodySmall
     val full = "von ${start.fieldText()}"
-    // Without the own position's accuracy ("± 10 m").
-    val plain = "von ${start.fieldText().substringBefore(" · ±")}"
+    // Without the own position's accuracy ("Genauigkeit ca. 10 m").
+    val plain = "von ${start.fieldText().substringBefore(" · Genauigkeit ca.")}"
     val fromText = @Composable { text: String, modifier: Modifier -> StartText(text, plain, full, style, modifier) }
     if (status == null) return fromText(full, Modifier)
     val measurer = rememberTextMeasurer()
@@ -282,7 +282,7 @@ internal fun RoutePanel(
                         LinearProgressIndicator(Modifier.fillMaxWidth(), color = colors.accent, trackColor = colors.track)
                         Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
                     }
-                    state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
+                    state.error != null -> PlanningFailure(state, model, changeTime, edit)
                     route != null -> RouteResult(state, route, model.now())
                 }
                 if (startScrolls) StartButton(navigate, inset = 0.dp, cut = cut)

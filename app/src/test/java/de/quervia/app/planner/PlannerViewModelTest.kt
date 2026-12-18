@@ -293,18 +293,18 @@ internal class PlannerViewModelTest : PlannerTestBase() {
     @Test fun `the timetable stand is shown as loaded and an expired or future one is said plainly`() {
         val status = DataStatus(false, "r1", java.time.LocalDate.of(2026, 9, 2), java.time.LocalDate.of(2026, 12, 12), "V1", null)
         assertEquals(
-            TimetableNotice("Geladener Sollfahrplan: Mi 02.09.2026 bis Sa 12.12.2026", false),
+            TimetableNotice("Fahrplan: Mi 02.09.2026 bis Sa 12.12.2026", false),
             timetableNotice(status, java.time.LocalDate.of(2026, 12, 12))
         )
         assertEquals(
             TimetableNotice(
-                "Der geladene Sollfahrplan ist am Sa 12.12.2026 abgelaufen. ÖPNV-Verbindungen gibt es erst nach dem nächsten Datenwechsel.",
+                "Der Fahrplan ist am Sa 12.12.2026 abgelaufen. Verbindungen gibt es wieder, sobald der neue Fahrplan vorliegt.",
                 true
             ),
             timetableNotice(status, java.time.LocalDate.of(2026, 12, 13))
         )
         assertEquals(
-            TimetableNotice("Der geladene Sollfahrplan gilt erst ab Mi 02.09.2026.", true),
+            TimetableNotice("Der Fahrplan gilt erst ab Mi 02.09.2026.", true),
             timetableNotice(status, java.time.LocalDate.of(2026, 9, 1))
         )
         assertNull(timetableNotice(status.copy(lastDay = null), java.time.LocalDate.of(2026, 11, 1)))

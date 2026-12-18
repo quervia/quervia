@@ -264,7 +264,7 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("swapEndpoints").assertIsDisplayed()
             // The switch grows with the font instead of cutting the durations.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) compose.onNodeWithTag(tag).assertIsDisplayed()
-            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std.\u00A034")
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std. 34\u00A0Min.")
             assertStartNotCut()
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
@@ -301,7 +301,7 @@ class AccessibilityFlowTest {
                 }.single().lineCount
                 assertEquals("$tag: Dauer in einer Zeile", 1, lines)
             }
-            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std.\u00A034")
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std. 34\u00A0Min.")
             assertStartNotCut()
             // The destination in the head wraps rather than being cut.
             val title = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
@@ -411,12 +411,12 @@ class AccessibilityFlowTest {
             // The test service plans no cars: the car field stays, without a duration.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasContentDescription("keine Route"),
+                    hasTestTag("modeCarDuration") and hasContentDescription("nicht verfügbar"),
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }
-            compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
-            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1\u00A0Std.\u00A034", substring = true)
+            compose.onNodeWithTag("modeCar").assertContentDescriptionContains("nicht verfügbar", substring = true)
+            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1\u00A0Std. 34\u00A0Min.", substring = true)
             compose.onNodeWithTag(
                 "routeNotes"
             ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt")).performClick()
@@ -436,6 +436,9 @@ class AccessibilityFlowTest {
         }.single()
         val shown = from.layoutInput.text.text
         assertTrue("„$shown“ cut", (0 until from.lineCount).none(from::isLineEllipsized))
-        assertTrue("„$shown“ cuts its accuracy", "±" !in shown || Regex("±[ \u00A0][0-9,]+[ \u00A0]k?m$").containsMatchIn(shown))
+        assertTrue(
+            "„$shown“ cuts its accuracy",
+            "Genauigkeit ca." !in shown || Regex("Genauigkeit ca[.][ \u00A0][0-9,]+[ \u00A0]k?m$").containsMatchIn(shown)
+        )
     }
 }

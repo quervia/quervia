@@ -108,7 +108,7 @@ internal fun ConnectionList(
                         )
                     }
                     state.error != null -> Box(Modifier.padding(horizontal = 16.dp)) {
-                        PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
+                        PlanningFailure(state, model, changeTime, edit)
                     }
                     connections != null -> {
                         CompositionLocalProvider(LocalCutRows provides cut) {
@@ -229,7 +229,7 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
                 state.listed && live -> "Ausgefallene Fahrten sind als solche markiert."
                 state.listed -> "Verspätungen sind nicht berücksichtigt."
                 live -> "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
-                else -> "Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt."
+                else -> "Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt."
             },
             style = Quervia.type.label,
             color = colors.muted,
@@ -299,7 +299,7 @@ internal fun SheetFooter(state: PlannerState, now: ZonedDateTime, settings: () -
             )
         }
         FooterLink("Über Quervia", Glyphs.Info, "aboutFromNotes", about)
-        FooterLink("Dienst-Endpunkt", Glyphs.Settings, "endpointSettings", settings)
+        FooterLink("Server auswählen", Glyphs.Settings, "endpointSettings", settings)
     }
 }
 

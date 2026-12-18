@@ -23,7 +23,6 @@
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun DateRange.contains(date: LocalDate): Boolean</ID>
     <ID>CyclomaticComplexMethod:OpeningHours.kt$OpeningHours.Companion$private fun supported(rule: Rule): Boolean</ID>
-    <ID>CyclomaticComplexMethod:PlanningService.kt$internal fun notPlannable(answer: JSONObject?, nothing: PlanningException, planning: String = "suchen und planen"): PlanningException</ID>
     <ID>CyclomaticComplexMethod:RouteMap.kt$@Composable internal fun RouteMap( styleJson: String, state: PlannerState, onPoint: (MapPoint) -&gt; Unit, modifier: Modifier = Modifier, onCenter: (MapPoint) -&gt; Unit = {}, cover: MapCover? = null, onRecentered: (Int) -&gt; Unit = {}, follow: Boolean = true, onGesture: () -&gt; Unit = {}, onPlace: ((String, MapPoint) -&gt; Unit)? = null, placeCover: MapCover? = null, onTouched: () -&gt; Unit = {}, strip: Boolean = false, trip: Boolean = false, frameKey: Int = 0, saveKey: String = "planner" )</ID>
     <ID>CyclomaticComplexMethod:Transit.kt$internal fun TransitConnection.bandSpot(progress: TransitProgress, now: Instant): BandSpot?</ID>
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitAnnouncer$fun next(progress: TransitProgress): Announcement?</ID>
@@ -107,7 +106,6 @@
     <ID>ReturnCount:Transit.kt$internal fun TransitConnection.transferAfter(ride: TransitLeg): Transfer?</ID>
     <ID>ReturnCount:Transit.kt$internal fun TransitStop.label(mode: String): String</ID>
     <ID>ReturnCount:Transit.kt$internal fun bandWidths(seconds: List&lt;Long&gt;, minimums: List&lt;Int&gt;, total: Int): List&lt;Int&gt;</ID>
-    <ID>ReturnCount:Transit.kt$internal fun timetableNotice(status: DataStatus?, today: LocalDate): TimetableNotice?</ID>
     <ID>ReturnCount:TransitGuidance.kt$internal fun TransitProgress.goneRide(): Int?</ID>
     <ID>ReturnCount:TransitGuidance.kt$internal fun bandColumns(stops: List&lt;BandStop&gt;, total: Float, least: Float): List&lt;Pair&lt;BandStop, Float&gt;&gt;</ID>
     <ID>ReturnCount:TransitGuidance.kt$internal fun foldStops(ahead: Int, passed: Boolean, fit: Int): StopFold</ID>

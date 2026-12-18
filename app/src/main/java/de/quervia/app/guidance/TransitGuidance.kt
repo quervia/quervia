@@ -372,7 +372,7 @@ internal fun bandColumns(stops: List<BandStop>, total: Float, least: Float): Lis
 internal fun DelayRow(searching: Boolean, replan: () -> Unit, compact: Boolean = false) {
     // Across, where the column is short, it is scrolled into view when it comes up.
     GuidanceBlock(Modifier.inViewWhenPlaced(Unit).testTag("transitDelay")) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 16.dp, vertical = if (compact) 2.dp else 8.dp)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (compact) 0.dp else 4.dp)) {
             EdgeButton(REPLAN, "replanDelay", enabled = !searching, onClick = replan)
         }
     }

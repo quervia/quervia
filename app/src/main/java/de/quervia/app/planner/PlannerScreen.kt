@@ -272,6 +272,7 @@ internal fun PlannerSearch(planner: Planner, modifier: Modifier, column: Boolean
             model.chooseSaved(endpoint, target)
         },
         remove = model::removeFavorite,
+        undoRemove = model::undoRemoveFavorite,
         clearRecents = model::clearRecents,
         about = planner.released(model::openAbout),
         useLocation = planner.released {

@@ -99,12 +99,29 @@ internal fun NavigationScreen(
     }
     // From 600 dp on the guidance stands as a column beside the map, which keeps the full height, as the planning does.
     val wide = wideWindow()
+    // In a bike mount or on a moving train a stray tap must not end the guidance; at the destination "Fertig" ends it at once.
+    var askingStop by rememberSaveable { mutableStateOf(false) }
+    val arrived = guide.foot.finish == DONE
+    val askStop = { if (arrived) stop() else askingStop = true }
     val guidance =
-        GuidanceScreen(navigation, guide, now, wide, layout, GuidanceActions(stop, replan, adopt, dismissReplan, searchAgain, session))
+        GuidanceScreen(navigation, guide, now, wide, layout, GuidanceActions(askStop, replan, adopt, dismissReplan, searchAgain, session))
     StatusBarSymbols(guide.head, wide)
     CompositionLocalProvider(LocalMapStates provides mapOf("navigation" to mapState)) {
         if (wide) WideGuidance(guidance, state, style) else UprightGuidance(guidance, state, style)
     }
+    if (askingStop && !arrived) StopDialog(stop, keep = { askingStop = false })
+}
+
+@Composable
+private fun StopDialog(stop: () -> Unit, keep: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = keep,
+        title = { Text("Begleitung beenden?") },
+        text = { Text("Die Ansagen hören auf, und du kommst zurück zur Planung.") },
+        confirmButton = { TextButton(onClick = stop, modifier = Modifier.testTag("confirmStop")) { Text(FINISH) } },
+        dismissButton = { TextButton(onClick = keep, modifier = Modifier.testTag("keepGuiding")) { Text("Weiter begleiten") } },
+        modifier = Modifier.testTag("stopDialog")
+    )
 }
 
 /** What the guidance's controls do. */

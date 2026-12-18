@@ -102,6 +102,7 @@ internal fun SearchList(
     retry: () -> Unit,
     chooseSaved: (Endpoint, PointSelection) -> Unit,
     remove: (Endpoint) -> Unit,
+    undoRemove: () -> Unit,
     clearRecents: () -> Unit,
     about: () -> Unit,
     useLocation: () -> Unit,
@@ -118,7 +119,7 @@ internal fun SearchList(
             if (search != null) {
                 SearchHits(search, state.position?.point, state.dataStatus?.searchArea, choose, retry)
             } else {
-                SavedLists(state, target, chooseSaved, remove, clearRecents, about, useLocation)
+                SavedLists(state, target, chooseSaved, remove, undoRemove, clearRecents, about, useLocation)
             }
         }
     }
@@ -185,6 +186,7 @@ private fun SavedLists(
     target: PointSelection,
     choose: (Endpoint, PointSelection) -> Unit,
     remove: (Endpoint) -> Unit,
+    undoRemove: () -> Unit,
     clearRecents: () -> Unit,
     about: () -> Unit,
     useLocation: () -> Unit
@@ -204,20 +206,7 @@ private fun SavedLists(
             HorizontalDivider(color = colors.line)
         }
         ListCaption("Favoriten")
-        if (saved.favorites.isEmpty()) {
-            EmptyNote(
-                "Noch keine Favoriten. Ein gewähltes Ziel lässt sich oben mit dem Stern merken.",
-                "noFavorites"
-            )
-        }
-        saved.favorites.forEachIndexed { index, favorite ->
-            if (index > 0) RowLine()
-            PlaceRow(favorite.fieldText(), favorite.detail, Glyphs.StarFilled, "favorite", onClick = { choose(favorite, target) }) {
-                IconButton(onClick = { remove(favorite) }, modifier = Modifier.testTag("removeFavorite")) {
-                    Icon(Glyphs.Close, contentDescription = "${favorite.fieldText()} aus Favoriten entfernen", tint = colors.muted)
-                }
-            }
-        }
+        FavoriteRows(saved.favorites, state.removedFavorite, choose = { choose(it, target) }, remove, undoRemove)
         ListCaption("Zuletzt")
         if (saved.recents.isEmpty()) EmptyNote("Keine letzten Ziele.", "noRecents")
         saved.recents.forEachIndexed { index, recent ->
@@ -245,7 +234,7 @@ private fun SavedLists(
 
 /** In place of an empty list of saved destinations. */
 @Composable
-private fun EmptyNote(text: String, tag: String) {
+internal fun EmptyNote(text: String, tag: String) {
     Text(
         text,
         style = Quervia.type.note,

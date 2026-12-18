@@ -133,12 +133,12 @@ internal class PlannerViewModel(
 
     /** A field opens the search for [target] as a list over the screen. */
     fun openSearch(target: PointSelection) {
-        mutableState.value = state.value.copy(searchOpen = true, selection = target)
+        mutableState.value = state.value.copy(searchOpen = true, selection = target, removedFavorite = null)
     }
 
     /** Back or the arrow closes the search with its hits; [keep] as for [dismissSearch]. */
     fun closeSearch(keep: Boolean = true) {
-        mutableState.value = state.value.copy(searchOpen = false)
+        mutableState.value = state.value.copy(searchOpen = false, removedFavorite = null)
         dismissSearch(keep)
     }
 
@@ -231,14 +231,24 @@ internal class PlannerViewModel(
         updateSaved { if (it.isFavorite(place)) it.withoutFavorite(place) else it.withFavorite(place) }
     }
 
-    fun removeFavorite(endpoint: Endpoint) = updateSaved { it.withoutFavorite(endpoint) }
+    fun removeFavorite(endpoint: Endpoint) {
+        val index = state.value.saved.favorites.indexOfFirst { it.point == endpoint.point }
+        if (index < 0) return
+        updateSaved { it.withoutFavorite(endpoint) }
+        mutableState.value = state.value.copy(removedFavorite = RemovedFavorite(endpoint, index))
+    }
+
+    fun undoRemoveFavorite() {
+        val removed = state.value.removedFavorite ?: return
+        updateSaved { it.withFavoriteAt(removed.endpoint, removed.index) }
+    }
 
     fun clearRecents() = updateSaved { it.withoutRecents() }
 
     private fun updateSaved(change: (SavedDestinations) -> SavedDestinations) {
         val saved = change(state.value.saved)
         stores.destinations.save(saved)
-        mutableState.value = state.value.copy(saved = saved)
+        mutableState.value = state.value.copy(saved = saved, removedFavorite = null)
     }
 
     /**

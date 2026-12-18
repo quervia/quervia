@@ -408,7 +408,7 @@ class ModeSwitchFlowTest {
                 5_000
             ) { compose.onAllNodesWithTag("modeBicycleDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
-            // Bicycle: header, place line, duration, "Begleiten" and the switch at the foot, all in the column.
+            // Bicycle: header with the way to the place, duration, "Begleiten" and the switch at the foot, all in the column.
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertColumnBesideTheMap(scenario)

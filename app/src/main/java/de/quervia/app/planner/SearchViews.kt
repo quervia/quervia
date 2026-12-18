@@ -226,7 +226,8 @@ private fun SavedLists(
                 color = colors.muted,
                 modifier = Modifier.weight(1f).padding(vertical = 14.dp)
             )
-            if (recents.isNotEmpty()) {
+            // Also where every recent destination is a favourite: the history is stored all the same and comes back when the star goes.
+            if (saved.recents.isNotEmpty()) {
                 TextButton(onClick = clearRecents, modifier = Modifier.heightIn(min = 48.dp).testTag("clearRecents")) {
                     Text("Letzte Ziele löschen", color = colors.accent)
                 }

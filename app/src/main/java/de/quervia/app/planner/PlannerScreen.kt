@@ -144,7 +144,7 @@ internal class Planner(
     /** Starts the guidance along the shown route or connection. */
     fun guide() = exits.navigate(state.expanded)
 
-    /** When the shown route or connection gets there; the place line says whether the place is closed then, as the only note. */
+    /** When the shown route or connection gets there; the header says whether the place is closed then, as the only note. */
     fun arrival(): Instant? = state.arrival(model.now())
 }
 

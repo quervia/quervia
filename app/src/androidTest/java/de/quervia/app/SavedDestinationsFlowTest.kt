@@ -258,6 +258,34 @@ class SavedDestinationsFlowTest {
     }
 
     /**
+     * Where the only recent destination is a favourite, "Zuletzt" is left out but its history can still be deleted; it stays
+     * deleted when the star goes, instead of coming back under "Zuletzt".
+     */
+    @Test fun historyHiddenBehindAFavouriteCanStillBeDeleted() {
+        val flora = Endpoint(zoo.point, zoo.name, station = true)
+        val store = PreferencesDestinationStore(application)
+        store.save(SavedDestinations(favorites = listOf(flora), recents = listOf(flora)))
+        val scenario = launch()
+        try {
+            compose.onNodeWithTag("destinationField").performClick()
+            compose.awaitKeyboard(scenario)
+            compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora")
+            compose.onNodeWithTag("recentDestination").assertDoesNotExist()
+            compose.onNodeWithTag("noRecents").assertDoesNotExist()
+            compose.onNodeWithTag("clearRecents").performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithTag("clearRecents").assertDoesNotExist()
+            compose.onNodeWithTag("removeFavorite").performScrollTo().performClick()
+            compose.onNodeWithTag("noFavorites").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("noRecents").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("recentDestination").assertDoesNotExist()
+            // Stored too: a restart would bring nothing back.
+            compose.waitUntil(5_000) { store.load() == SavedDestinations() }
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
      * A map point has no name, so its field text is „Kartenpunkt · 50.7374, 7.0952“: in the row of saved fields and in the
      * search's lists it wraps at the joint without leaving the „·“ at a line's end.
      */

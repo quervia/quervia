@@ -507,7 +507,7 @@ class GatewayAnswersTest {
         answer("200 OK", body.format("planned").replace("[[6.95, 50.94], [6.96, 50.95]]", "[]"))
         val failure = runCatching { service.transitConnections(MapPoint(50.94, 6.95), MapPoint(50.95, 6.96), now, false) }.exceptionOrNull()
         assertEquals(
-            "Der ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.",
+            "Verbindungen lassen sich gerade nicht laden.",
             (failure as PlanningException).userMessage
         )
     }

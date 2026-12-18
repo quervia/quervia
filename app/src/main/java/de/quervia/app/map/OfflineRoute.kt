@@ -92,7 +92,7 @@ internal class CurrentRegion<R : Any>(
      * Makes [region] the current one if [request] still matches the latest generation; otherwise stops and deletes
      * [region] immediately so a late callback after [discard] or a newer [begin] leaves no tiles behind.
      */
-    fun set(region: R, request: Long = currentGeneration()): Boolean {
+    fun set(region: R, request: Long): Boolean {
         val (accepted, old, wasActive) = synchronized(this) {
             if (request != generation) {
                 Triple(false, null, false)
@@ -129,8 +129,6 @@ internal class CurrentRegion<R : Any>(
     fun discard() {
         invalidate()
     }
-
-    private fun currentGeneration(): Long = synchronized(this) { generation }
 
     private fun teardown(region: R?, wasActive: Boolean) {
         if (region == null) return

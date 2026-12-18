@@ -243,7 +243,7 @@ class PillPlaceTest {
         // below the screen, as if the leg ran off downwards.
         val leg = listOf(MapPoint(-0.950, 6.000), MapPoint(0.500, 6.000))
         fun tilted(point: MapPoint) = if (point.latitude > 0.0) Offset(6000f, 3000f) else screen(point)
-        val view = SeenArea(listOf(MapPoint(0.0, 5.0), MapPoint(0.0, 7.0), MapPoint(-2.0, 7.0), MapPoint(-2.0, 5.0)))
+        val view = SeenArea(listOf(MapPoint(0.0, 5.0), MapPoint(0.0, 7.0), MapPoint(-2.0, 7.0), MapPoint(-2.0, 5.0)).map { it.latLng() })
         val cancelled = pill(leg, LineState.CANCELLED)
         assertTrue(pillsOnScreen(listOf(cancelled), emptyList(), ::tilted, PillRoom(24f, 16f, free, size)).isEmpty())
         val shown = pillsOnScreen(listOf(cancelled), emptyList(), ::tilted, PillRoom(24f, 16f, free, size), view).single()

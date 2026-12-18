@@ -138,6 +138,7 @@ internal fun RouteMap(
     val sync = remember(context, view, density, routeNames, obstacles) {
         MapOverlaySync(context, view, density, routeNames, obstacles, overlayInputs)
     }
+    val latestSync = rememberUpdatedState(sync)
     val callbacks = rememberUpdatedState(
         MapGestureCallbacks(onPoint, onPlace, LocalStopTap.current, onCenter, { if (navigating) onGesture() }, onTouched)
     )
@@ -146,7 +147,7 @@ internal fun RouteMap(
         factory = {
             view.apply {
                 getMapAsync { loaded ->
-                    attachMap(loaded, view, saved, startCamera, density, fixedView != null, sync, readyStyle, callbacks)
+                    attachMap(loaded, view, saved, startCamera, density, fixedView != null, latestSync, readyStyle, callbacks)
                     map = loaded
                     mapReady(loaded)
                 }
@@ -239,7 +240,7 @@ private fun attachMap(
     startCamera: MutableState<CameraPosition?>,
     density: Float,
     fixedView: Boolean,
-    sync: MapOverlaySync,
+    sync: State<MapOverlaySync>,
     readyStyle: State<Style?>,
     callbacks: State<MapGestureCallbacks>
 ) {
@@ -256,12 +257,12 @@ private fun attachMap(
         .bearing(initial[CAM_BEARING])
         .build()
     startCamera.value = loaded.cameraPosition
-    loaded.addOnCameraMoveListener { readyStyle.value?.let { sync.carBand.widen(it, loaded) } }
+    loaded.addOnCameraMoveListener { readyStyle.value?.let { sync.value.carBand.widen(it, loaded) } }
     loaded.addOnCameraIdleListener {
         readyStyle.value?.let {
-            sync.fitLabels(it, loaded)
-            sync.stopsAtZoom(it, loaded)
-            sync.pillsInView(it, loaded)
+            sync.value.fitLabels(it, loaded)
+            sync.value.stopsAtZoom(it, loaded)
+            sync.value.pillsInView(it, loaded)
         }
         saveCamera(loaded, view, saved)
         loaded.cameraPosition.target?.toMapPoint()?.let(callbacks.value.onCenter)
@@ -396,14 +397,21 @@ internal fun applyPlannedRouteFrame(loaded: MapLibreMap, viewSize: Size, density
         } else {
             emptyList()
         }
-        val tripFrame = NameFrame(plan.points + reach, ends, pointEdge = FRAME_SYMBOL_DP * density, nameEdge = NAME_EDGE_DP * density)
-        if (ends.isNotEmpty() && frameTrip(loaded, viewSize, tripFrame, args.cover, density)) return
+        val points = framePoints(plan.points, reach)
+        // NameFrame works in canonical coordinates. Use continuous camera bounds across the date line.
+        if (ends.isNotEmpty() && points.all { it.longitude in -MAX_LONGITUDE..MAX_LONGITUDE }) {
+            val tripFrame = NameFrame(
+                plan.points + reach.mapNotNull { it.toMapPoint() },
+                ends,
+                pointEdge = FRAME_SYMBOL_DP * density,
+                nameEdge = NAME_EDGE_DP * density
+            )
+            if (frameTrip(loaded, viewSize, tripFrame, args.cover, density)) return
+        }
         keepVisibleBetweenOverlays(
             loaded,
-            viewSize.width,
-            viewSize.height,
-            density,
-            plan.points + reach,
+            MapSize(viewSize.width, viewSize.height, density),
+            points,
             // The start's name keeps out of the status bar's fade only where the start is the northernmost point.
             args.cover?.takeIf { plan.points.first().latitude < plan.points.maxOf { p -> p.latitude } }?.copy(fade = 0f) ?: args.cover,
             fillWhenSmall = plan.fromStrip || args.trip
@@ -588,15 +596,15 @@ private fun degreesEast(latitude: Double, meters: Double): Double {
 }
 
 /** The northern, eastern, southern and western points of a circle of [meters] around [center]. */
-internal fun circleReach(center: MapPoint, meters: Double): List<MapPoint> {
-    if (!meters.isFinite() || meters < 0.0) return listOf(center)
+internal fun circleReach(center: MapPoint, meters: Double): List<LatLng> {
+    if (!meters.isFinite() || meters < 0.0) return listOf(center.latLng())
     val north = meters / METERS_PER_DEGREE_LATITUDE
     val east = degreesEast(center.latitude, meters)
-    return listOfNotNull(
-        mapPointOf(center.latitude + north, center.longitude),
-        mapPointOf(center.latitude, center.longitude + east),
-        mapPointOf(center.latitude - north, center.longitude),
-        mapPointOf(center.latitude, center.longitude - east)
+    return listOf(
+        LatLng((center.latitude + north).coerceAtMost(MAX_LATITUDE), center.longitude),
+        LatLng(center.latitude, center.longitude + east),
+        LatLng((center.latitude - north).coerceAtLeast(-MAX_LATITUDE), center.longitude),
+        LatLng(center.latitude, center.longitude - east)
     )
 }
 
@@ -605,13 +613,13 @@ private const val ACCURACY_RING_STEPS = 48
 internal fun accuracyCircle(center: MapPoint, meters: Double): Polygon {
     val north = meters / METERS_PER_DEGREE_LATITUDE
     val east = degreesEast(center.latitude, meters)
-    val ring = (0..ACCURACY_RING_STEPS).map { step ->
+    val ring = (0 until ACCURACY_RING_STEPS).map { step ->
         val angle = 2 * Math.PI * step / ACCURACY_RING_STEPS
         val lat = (center.latitude + north * cos(angle)).coerceIn(-MAX_LATITUDE, MAX_LATITUDE)
-        val lon = wrapLongitude(center.longitude + east * sin(angle)) ?: center.longitude
+        val lon = center.longitude + east * sin(angle)
         Point.fromLngLat(lon, lat)
     }
-    return Polygon.fromLngLats(listOf(ring))
+    return Polygon.fromLngLats(listOf(ring + ring.first()))
 }
 
 /** A map view's size in pixels and its screen density. */
@@ -679,15 +687,16 @@ private const val WALK_LEAST_ZOOM = 14.0
 /** The own position is shown at street level, unless five minutes on foot around it need the map to zoom out. */
 internal const val POSITION_WALK_ZOOM = 15.0
 
-internal fun keepVisibleBetweenOverlays(
+private fun keepVisibleBetweenOverlays(
     map: MapLibreMap,
-    width: Float,
-    height: Float,
-    density: Float,
-    points: List<MapPoint>,
+    size: MapSize,
+    points: List<LatLng>,
     cover: MapCover?,
     fillWhenSmall: Boolean = false
 ) {
+    val width = size.width
+    val height = size.height
+    val density = size.density
     if (width <= 0f || height <= 0f) return
     val side = FRAME_SIDE_DP * density
     // The bounds hold the points' centres; the symbols and a small gap must fit as well: the own position as the start is the widest,
@@ -698,17 +707,17 @@ internal fun keepVisibleBetweenOverlays(
     val right = side + (cover?.right ?: 0f)
     // A card beside the route brings its own gap.
     val left = cover?.left?.takeIf { it > 0f } ?: side
-    val screen = points.map { map.projection.toScreenLocation(it.latLng()).let { at -> at.x to at.y } }
+    val screen = points.map { map.projection.toScreenLocation(it).let { at -> at.x to at.y } }
     val zoom = map.cameraPosition.zoom
     // Back from the strip to the large map a route filling the strip looks lost, so it is framed anew below half the free map.
     val share = if (fillWhenSmall) FRAME_FILL_SHARE else FRAME_MIN_SHARE
     if (!needsFraming(screen, left, top, width - right, height - bottom, zoomedIn = zoom >= FRAME_MAX_ZOOM, minShare = share)) return
     val update = if (points.toSet().size == 1) {
-        CameraUpdateFactory.newLatLng(points[0].latLng())
+        CameraUpdateFactory.newLatLng(points[0])
     } else {
         val padding = intArrayOf(left.toInt(), top.toInt(), right.toInt(), bottom.toInt())
         // The same camera CameraUpdateFactory.newLatLngBounds would move to.
-        val fit = map.getCameraForLatLngBounds(LatLngBounds.fromLatLngs(points.map { it.latLng() }), padding)
+        val fit = map.getCameraForLatLngBounds(LatLngBounds.fromLatLngs(points), padding)
         // A short walk would fill the screen at house level; the camera stops at street level, or where the user already is.
         val limit = maxOf(zoom, FRAME_MAX_ZOOM)
         fit?.let { CameraUpdateFactory.newCameraPosition(if (it.zoom > limit) CameraPosition.Builder(it).zoom(limit).build() else it) }

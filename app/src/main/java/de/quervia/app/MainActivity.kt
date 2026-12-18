@@ -145,11 +145,9 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) receive(intent)
         val prefs = getSharedPreferences("configuration", MODE_PRIVATE)
         setContent {
-            // Across a pan would push the column's fields under the status bar; upright keeps it. Read from the configuration, as a
-            // turn does not always start the activity anew. Set after every composition: set only once, or only when the window's
-            // mode differed, the window still panned when a link opened the app.
-            val across = wideWindow()
-            SideEffect { window.setSoftInputMode(if (across) SOFT_INPUT_ADJUST_RESIZE else SOFT_INPUT_ADJUST_UNSPECIFIED) }
+            val inputMode = plannerInputMode()
+            // Reapply after every composition because opening a link can reset the window mode.
+            SideEffect { window.setSoftInputMode(inputMode) }
             var endpoint by rememberSaveable { mutableStateOf(prefs.getString("endpoint", BuildConfig.DEFAULT_ENDPOINT)!!) }
             val app = application as QuerviaApplication
             val service = remember(endpoint) { app.planningService(endpoint) }
@@ -248,3 +246,7 @@ private val Grant.permissions get() = when (this) {
 
 internal fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
     context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+// Panning would push the wide layout's search fields under the status bar.
+@Composable
+internal fun plannerInputMode() = if (wideWindow()) SOFT_INPUT_ADJUST_RESIZE else SOFT_INPUT_ADJUST_UNSPECIFIED

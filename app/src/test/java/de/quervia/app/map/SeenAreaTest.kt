@@ -14,7 +14,8 @@ import org.maplibre.geojson.Point
 
 class SeenAreaTest {
     // A screen on the ground turned by 45°, so its corners are not a box of latitudes and longitudes.
-    private val seen = SeenArea(listOf(MapPoint(1.0, 0.0), MapPoint(0.0, 1.0), MapPoint(-1.0, 0.0), MapPoint(0.0, -1.0)))
+    private val seen =
+        SeenArea(listOf(MapPoint(1.0, 0.0), MapPoint(0.0, 1.0), MapPoint(-1.0, 0.0), MapPoint(0.0, -1.0)).map { it.latLng() })
 
     @Test fun aLineLeavingAndComingBackIsTwoPieces() {
         // West to east through the middle, out past the east corner, then back in from the north.
@@ -43,7 +44,7 @@ class SeenAreaTest {
         assertTrue(seenAreaOf(null).corners.isEmpty())
     }
 
-    @Test fun visibleRegionWithUnwrappedWorldLongitudesWrapsIntoValidMapPoints() {
+    @Test fun aViewWiderThanOneWorldContainsEveryLongitude() {
         val world = VisibleRegion(
             LatLng(60.0, -210.0),
             LatLng(60.0, 210.0),
@@ -52,11 +53,18 @@ class SeenAreaTest {
             LatLngBounds.from(60.0, 180.0, -60.0, -180.0)
         )
         val area = seenAreaOf(world)
-        assertEquals(4, area.corners.size)
-        assertEquals(150.0, area.corners[0].longitude, 1e-9)
-        assertEquals(-150.0, area.corners[1].longitude, 1e-9)
-        assertEquals(-150.0, area.corners[2].longitude, 1e-9)
-        assertEquals(150.0, area.corners[3].longitude, 1e-9)
+        for (longitude in -180..180) assertTrue(area.contains(MapPoint(0.0, longitude.toDouble())))
+        assertFalse(area.contains(MapPoint(70.0, 0.0)))
+    }
+
+    @Test fun aViewAcrossTheDateLineClipsInTheVisibleWorldCopy() {
+        val area = seenAreaOf(LatLng(5.0, 170.0), LatLng(5.0, 190.0), LatLng(-5.0, 190.0), LatLng(-5.0, 170.0))
+        val crossing = listOf(MapPoint(0.0, 179.0), MapPoint(0.0, -179.0))
+        crossing.forEach { assertTrue(area.contains(it)) }
+        assertFalse(area.contains(MapPoint(0.0, 0.0)))
+        assertEquals(listOf(crossing), area.pieces(crossing))
+        val clipped = area.pieces(listOf(crossing.first(), MapPoint(0.0, -160.0)))
+        assertEquals(-170.0, clipped.single().last().longitude, 1e-9)
     }
 
     @Test fun coordinateConversionWrapsAntimeridianClampsPolesAndRejectsNonFinite() {
@@ -89,13 +97,17 @@ class SeenAreaTest {
     }
 
     @Test fun circleReachStaysValidAcrossAntimeridianAndPoles() {
-        val acrossEast = circleReach(MapPoint(0.0, 179.999), 500.0)
-        assertEquals(4, acrossEast.size)
-        assertTrue(acrossEast[1].longitude < -179.0)
-
-        val acrossWest = circleReach(MapPoint(0.0, -179.999), 500.0)
-        assertEquals(4, acrossWest.size)
-        assertTrue(acrossWest[3].longitude > 179.0)
+        for (longitude in listOf(179.999, -179.999)) {
+            val center = MapPoint(0.0, longitude)
+            val route = listOf(center, MapPoint(0.0, -longitude))
+            val bounds = LatLngBounds.fromLatLngs(framePoints(route, circleReach(center, 500.0)))
+            assertTrue(bounds.longitudeSpan < 0.01)
+            assertEquals(longitude, bounds.center.longitude, 1e-9)
+            val ring = accuracyCircle(center, 500.0).coordinates().single()
+            assertEquals(ring.first(), ring.last())
+            assertEquals(bounds.longitudeWest, ring.minOf { it.longitude() }, 1e-9)
+            assertEquals(bounds.longitudeEast, ring.maxOf { it.longitude() }, 1e-9)
+        }
 
         val nearNorthPole = circleReach(MapPoint(89.999, 10.0), 500.0)
         assertEquals(4, nearNorthPole.size)
@@ -105,6 +117,6 @@ class SeenAreaTest {
         assertEquals(4, atSouthPole.size)
         assertEquals(-90.0, atSouthPole[2].latitude, 1e-9)
 
-        assertEquals(listOf(MapPoint(50.0, 7.0)), circleReach(MapPoint(50.0, 7.0), Double.NaN))
+        assertEquals(listOf(LatLng(50.0, 7.0)), circleReach(MapPoint(50.0, 7.0), Double.NaN))
     }
 }

@@ -27,7 +27,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -59,8 +58,6 @@ class NavigationServiceTest {
             val (fallbackSegs, fallbackPoints) = liveBarColors(street, synthetic, dark)
             assertEquals(listOf(palette.accent.toArgb(), palette.walk.toArgb()), fallbackSegs)
             assertEquals(listOf(palette.accent.toArgb()), fallbackPoints)
-            assertNotEquals(0xff1f7a45.toInt(), fallbackSegs[0])
-            assertNotEquals(0xff5fc28f.toInt(), fallbackSegs[0])
             assertNotEquals(tram12.lineColors().background.asColor().toArgb(), segments[1])
         }
     }
@@ -92,7 +89,6 @@ class NavigationServiceTest {
         assertNull(channel.sound)
         assertEquals(false, channel.shouldVibrate())
         assertNull(manager.getNotificationChannel(NavigationService.OLD_CHANNEL))
-        assertNotNull(shadowOf(manager))
         controller.destroy()
     }
 }

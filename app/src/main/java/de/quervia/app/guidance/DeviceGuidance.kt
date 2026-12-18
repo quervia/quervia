@@ -79,11 +79,8 @@ internal class DeviceGuidance(context: Context) : Guidance {
         if (!speak || !ready || tts == null) return
         // Android 17 refuses the focus and silences the speech of an app in the background without a foreground service.
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) Log.w(TAG, "Audio focus refused for an announcement")
-        tts.speak(announcement.text, TextToSpeech.QUEUE_FLUSH, OFFLINE_ONLY, nextUtteranceId())
+        tts.speak(announcement.text, TextToSpeech.QUEUE_FLUSH, OFFLINE_ONLY, "u-${utterance.incrementAndGet()}")
     }
-
-    /** Anonymous monotonic utterance ID so street and stop names never enter TTS engine logs via the ID parameter. */
-    internal fun nextUtteranceId(): String = "u-${utterance.incrementAndGet()}"
 
     /** An offline voice whose data is missing cannot speak; it must not fall back to the engine's server voice. */
     private fun failed() {

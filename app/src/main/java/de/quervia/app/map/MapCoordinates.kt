@@ -4,6 +4,7 @@ import de.quervia.app.data.FULL_CIRCLE_DEGREES
 import de.quervia.app.data.MAX_LATITUDE
 import de.quervia.app.data.MAX_LONGITUDE
 import de.quervia.app.data.MapPoint
+import kotlin.math.round
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.geojson.Point
 
@@ -34,3 +35,12 @@ internal fun LatLng.toMapPoint(): MapPoint? = mapPointOf(latitude, longitude)
 internal fun Point.toMapPoint(): MapPoint? = mapPointOf(latitude(), longitude())
 
 internal fun MapPoint.latLng(): LatLng = LatLng(latitude, longitude)
+
+// The same point in the world copy nearest the reference, so a shape stays continuous across the date line.
+internal fun longitudeNear(longitude: Double, reference: Double) =
+    longitude + FULL_CIRCLE_DEGREES * round((reference - longitude) / FULL_CIRCLE_DEGREES)
+
+internal fun framePoints(route: List<MapPoint>, reach: List<LatLng>): List<LatLng> {
+    val origin = reach.firstOrNull()?.longitude ?: route.firstOrNull()?.longitude ?: return emptyList()
+    return route.map { LatLng(it.latitude, longitudeNear(it.longitude, origin)) } + reach
+}

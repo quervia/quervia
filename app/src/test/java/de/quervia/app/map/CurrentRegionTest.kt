@@ -20,15 +20,15 @@ class CurrentRegionTest {
     )
 
     @Test fun anOldRegionReportingCompletionAfterReplacementIsIgnored() {
-        slot.set("old")
+        slot.set("old", slot.begin())
         slot.discard()
-        slot.set("new")
+        slot.set("new", slot.begin())
         slot.stop("old")
         assertEquals(listOf("stop old", "delete old"), calls)
     }
 
     @Test fun aRegionIsStoppedOnlyOnce() {
-        slot.set("a")
+        slot.set("a", slot.begin())
         slot.stop("a")
         slot.stop("a")
         slot.discard()
@@ -36,14 +36,14 @@ class CurrentRegionTest {
     }
 
     @Test fun settingANewRegionDiscardsTheOneStillHeld() {
-        slot.set("a")
-        slot.set("b")
+        slot.set("a", slot.begin())
+        slot.set("b", slot.begin())
         assertEquals(listOf("stop a", "delete a"), calls)
     }
 
     @Test fun aNativeErrorWhileStoppingOrDeletingIsLoggedNotThrown() {
         failure = Error("The associated promise has been destructed prior to the associated state becoming ready.")
-        slot.set("a")
+        slot.set("a", slot.begin())
         slot.stop("a")
         slot.discard()
         assertEquals(2, logged.size)
@@ -53,7 +53,7 @@ class CurrentRegionTest {
     @Test fun aNativeErrorLogNeverIncludesRawExceptionMessage() {
         val secretUrl = "https://api.quervia.de/tiles/14/8512/5432.pbf"
         failure = Error("Failed loading $secretUrl")
-        slot.set("a")
+        slot.set("a", slot.begin())
         slot.stop("a")
         slot.discard()
         assertEquals(2, logged.size)

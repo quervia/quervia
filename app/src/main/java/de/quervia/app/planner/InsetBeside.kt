@@ -37,7 +37,7 @@ internal fun insetCorner(
         Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
     }
     fun clearOfFrame(at: Offset) = framed == null || !Rect(at, card).overlaps(framed)
-    fun clearOfNames(at: Offset) = keepsNames(Rect(at, card), frame, free, beside.names)
+    fun clearOfNames(at: Offset) = keepsNames(Rect(at, card), frame, free, beside.names, PointerAround(marks = marks, room = spot.room))
     val corners = cornersOf(free, spot, beside)
     return corners.firstOrNull { clearOfMarks(it) && clearOfNames(it) && clearOfFrame(it) }
         ?: corners.firstOrNull { clearOfMarks(it) && clearOfNames(it) }
@@ -65,8 +65,14 @@ private fun cornersOf(free: Rect, spot: InsetSpot, beside: InsetBeside): List<Of
  * Whether every one of [names] keeps a side whole on the [free] map that neither the [card] nor its line to the [frame] touches:
  * the route's names keep clear of both, and a name with no such side would be left out.
  */
-internal fun keepsNames(card: Rect, frame: List<Offset>, free: Rect, names: List<PlacedName>): Boolean {
-    val line = frame.takeIf { it.isNotEmpty() }?.let { pointerLine(it, card) }
+internal fun keepsNames(
+    card: Rect,
+    frame: List<Offset>,
+    free: Rect,
+    names: List<PlacedName>,
+    around: PointerAround = PointerAround()
+): Boolean {
+    val line = frame.takeIf { it.isNotEmpty() }?.let { pointerLine(it, card, around) }
     return names.all { name ->
         LabelSide.entries.any { side ->
             name.box(side).let { free.holds(it) && !card.overlaps(it) && line?.crosses(it) != true }

@@ -12,6 +12,7 @@ import de.quervia.app.map.FixedView
 import de.quervia.app.map.LABEL_OFFSET
 import de.quervia.app.map.POSITION_HALO_DP
 import de.quervia.app.map.Segment
+import de.quervia.app.map.distanceTo
 import de.quervia.app.map.labelSize
 import de.quervia.app.map.metersBetween
 import de.quervia.app.map.stopTextSize
@@ -26,16 +27,26 @@ internal data class InsetMarks(val card: Rect, val pointer: Segment, val area: R
 /**
  * The marks of a card at [card] for the [frame] of its area, with the area and [HIDDEN_AROUND] dp at [density] around it kept free
  * of names: a frame too small to see beside the marks in it, under [LEAST_FRAME] dp, or not wholly on the [map], is left out, and
- * the hairline then ends at the position's [halo] where that stands in the area, else at the area's middle as far as it lies on the
- * map.
+ * the hairline then ends at the position's halo ([PointerAround.halo]) where that stands in the area, else at the area's middle as
+ * far as it lies on the map. The hairline keeps clear of the marks [around] it where a corner of the card allows it.
  */
-internal fun insetMarks(card: Rect, frame: List<Offset>, halo: Offset?, density: Float, map: Rect): InsetMarks {
+internal fun insetMarks(card: Rect, frame: List<Offset>, density: Float, map: Rect, around: PointerAround = PointerAround()): InsetMarks {
     val area = frame.bounds.inflate(HIDDEN_AROUND * density)
     val outlined = frame.longerSide() >= LEAST_FRAME * density && frame.all { it.x in map.left..map.right && it.y in map.top..map.bottom }
-    val inArea = halo?.takeIf { frame.bounds.contains(it) }
-    val pointer = if (outlined) pointerLine(frame, card) else pointerTo(frame.bounds.onto(map), inArea, POSITION_HALO_DP * density, card)
+    val pointer = if (outlined) {
+        pointerLine(frame, card, around)
+    } else {
+        val inArea = around.copy(halo = around.halo?.takeIf { frame.bounds.contains(it) })
+        pointerTo(frame.bounds.onto(map), POSITION_HALO_DP * density, card, inArea)
+    }
     return InsetMarks(card, pointer, area, outlined)
 }
+
+/**
+ * What the inset's hairline runs to and around: the position's [halo], where it ends, and the [marks], such as the route's pills,
+ * it keeps [room] from, so it does not read as a line of the route.
+ */
+internal data class PointerAround(val halo: Offset? = null, val marks: List<Offset> = emptyList(), val room: Float = 0f)
 
 /** The box around these corners. */
 private val List<Offset>.bounds get() = Rect(minOf { it.x }, minOf { it.y }, maxOf { it.x }, maxOf { it.y })
@@ -51,31 +62,40 @@ private fun Rect.onto(map: Rect): Offset {
 }
 
 /**
- * The hairline to an area whose frame is not drawn: from the [card]'s corner nearest the position's [halo] centre to the halo's edge,
- * [radius] from its centre; without a position in the area to its [middle] on the map.
+ * The hairline to an area whose frame is not drawn: from the [card]'s corner nearest the position's halo centre that keeps clear
+ * of the marks [around] it to the halo's edge, [radius] from its centre; without a position in the area to its [middle] on the map.
  */
-internal fun pointerTo(middle: Offset, halo: Offset?, radius: Float, card: Rect): Segment {
-    val from = card.cornerNearest(halo ?: middle)
-    if (halo == null) return Segment(from, middle)
-    val away = from - halo
-    val length = away.getDistance()
-    return Segment(from, if (length <= radius) halo else halo + away * (radius / length))
+internal fun pointerTo(middle: Offset, radius: Float, card: Rect, around: PointerAround): Segment {
+    val halo = around.halo
+    return card.pointerFrom(halo ?: middle, around) { from ->
+        if (halo == null) return@pointerFrom Segment(from, middle)
+        val away = from - halo
+        val length = away.getDistance()
+        Segment(from, if (length <= radius) halo else halo + away * (radius / length))
+    }
 }
 
 /** The longer side of the box around these corners. */
 private fun List<Offset>.longerSide() = maxOf(maxOf { it.x } - minOf { it.x }, maxOf { it.y } - minOf { it.y })
 
-/** The hairline from the [card]'s corner nearest the [frame]'s middle to the frame's corner nearest that. */
-internal fun pointerLine(frame: List<Offset>, card: Rect): Segment {
-    val from = card.cornerNearest(frame.middle())
-    return Segment(from, frame.minBy { (it - from).getDistanceSquared() })
+/**
+ * The hairline from the [card]'s corner nearest the [frame]'s middle that keeps clear of the marks [around] it to the frame's
+ * corner nearest that.
+ */
+internal fun pointerLine(frame: List<Offset>, card: Rect, around: PointerAround = PointerAround()): Segment =
+    card.pointerFrom(frame.middle(), around) { from -> Segment(from, frame.minBy { (it - from).getDistanceSquared() }) }
+
+/**
+ * The hairline [to] its end from this card's corner nearest [target] whose line keeps clear of the marks [around] it and does
+ * not run back across the card; from the nearest corner where none does.
+ */
+private fun Rect.pointerFrom(target: Offset, around: PointerAround, to: (Offset) -> Segment): Segment {
+    val lines = listOf(topLeft, topRight, bottomLeft, bottomRight).sortedBy { (it - target).getDistanceSquared() }.map(to)
+    val inside = deflate(1f)
+    return lines.firstOrNull { line -> !line.crosses(inside) && around.marks.none { line.distanceTo(it) < around.room } } ?: lines.first()
 }
 
 private fun List<Offset>.middle() = Offset(map { it.x }.average().toFloat(), map { it.y }.average().toFloat())
-
-private fun Rect.cornerNearest(point: Offset) = listOf(topLeft, topRight, bottomLeft, bottomRight).minBy {
-    (it - point).getDistanceSquared()
-}
 
 /** Where the first ride shown in the [inset] is boarded; none where the inset shows no ride's start. */
 internal fun firstBoarding(route: MapRoute, inset: TripInset): MapPoint? {

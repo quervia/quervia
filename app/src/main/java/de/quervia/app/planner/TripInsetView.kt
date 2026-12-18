@@ -236,7 +236,7 @@ private fun BoxScope.InsetOnMap(
     val at = insetCorner(free, spot, marks, frame, InsetBeside(place?.side, route, names)).takeIf { size != IntSize.Zero }
     val own = state.position?.takeUnless { it.approximate }?.point
     val halo = remember(rests, size, own) { own?.let(::screen) }
-    val placed = at?.let { insetMarks(Rect(it, spot.card), frame, halo, density.density, free) }
+    val placed = at?.let { insetMarks(Rect(it, spot.card), frame, density.density, free, PointerAround(halo, marks, spot.room)) }
     val latestOnCard by rememberUpdatedState(onCard)
     DisposableEffect(placed) {
         latestOnCard(placed)
@@ -271,9 +271,9 @@ private fun InsetFrame(frame: List<Offset>?, pointer: Segment, hidden: Rect, fre
                     frame.drop(1).forEach { lineTo(it.x, it.y) }
                     close()
                 }
-                drawPath(outline, ink, style = Stroke(1.5.dp.toPx()))
+                drawPath(outline, ink, style = Stroke(POINTER_WIDTH.dp.toPx()))
             }
-            drawLine(ink, pointer.from, pointer.to, strokeWidth = 1.dp.toPx())
+            drawLine(ink, pointer.from, pointer.to, strokeWidth = POINTER_WIDTH.dp.toPx())
         }
     }
 }
@@ -359,8 +359,8 @@ private val List<Offset>.box: Rect?
 private const val NAMES_REST_MS = 600L
 
 /**
- * The card's size, its [margin] from the free map's edges and the [room] it keeps from a mark; the [gap] between it and the
- * route framed beside it, and the least room the route needs [beside] it.
+ * The card's size, its [margin] from the free map's edges and the [room] it and its hairline keep from a mark; the [gap] between
+ * it and the route framed beside it, and the least room the route needs [beside] it.
  */
 internal class InsetSpot(val card: Size, val margin: Float, val room: Float, val gap: Float = 0f, val beside: Float = 0f)
 
@@ -393,6 +393,9 @@ private fun frameOf(fixed: FixedView, view: Size, padding: Float): List<MapPoint
         MapPoint(middleLat - halfHigh, middleLon - halfWide)
     )
 }
+
+// Frame and hairline alike: thinner, the hairline is lost on the map's streets.
+private const val POINTER_WIDTH = 1.5f
 
 private const val INSET_WIDTH = 240
 private const val INSET_HEIGHT = 186

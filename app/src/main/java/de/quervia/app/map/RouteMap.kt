@@ -249,8 +249,10 @@ internal fun RouteMap(
             val now = latestState
             // No pill beside the position, its halo, the start or the destination's dot, which MapLibre would drop it beside; none
             // over a stop's name, which
-            // the map would hide it behind, as the names are set first, nor under a control over the map.
+            // the map would hide it behind, as the names are set first, nor under a control or card over the map or across the
+            // card's hairline.
             val halo = haloBox(loaded, route)
+            val nameCover = latestNameCover
             val marks = listOfNotNull(
                 (now.navigation?.shownPosition ?: now.position?.point).takeIf { halo == null },
                 route.vehicle?.at,
@@ -264,17 +266,18 @@ internal fun RouteMap(
                 PillRoom(
                     PILL_LEAST_DP * density,
                     PILL_CLEAR_DP * density,
-                    latestNameCover.room(view.width, view.height)?.free,
+                    nameCover.room(view.width, view.height)?.free,
                     pillSizes,
                     PILL_EDGE_DP * density,
                     // MapLibre keeps a pill and a name their paddings apart, or drops the pill.
                     KeepOff(
                         marks,
-                        routeNames.boxes.map { it.inflate((LABEL_PADDING + PILL_PADDING) * density) },
                         listOfNotNull(halo),
-                        controls(),
+                        routeNames.boxes.map { it.inflate((LABEL_PADDING + PILL_PADDING) * density) } + controls() +
+                            listOfNotNull(nameCover.keepClear),
                         (PILL_WALK_DP + WALK_DOT_DP / 2) * density,
-                        PILL_APART_DP * density
+                        PILL_APART_DP * density,
+                        nameCover.lines
                     )
                 ),
                 loaded.seenArea()

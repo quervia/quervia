@@ -38,7 +38,8 @@ Planned = list[tuple[int, int] | None]
 Delay = tuple[int, int, int]
 SnapshotData = dict[str, Any]
 Clock = Callable[[], float]
-Platforms = dict[str, dict[str, dict[str, list[str | None]]]]
+TripPlatforms = dict[str, dict[str, list[str | None]]]
+Platforms = dict[str, TripPlatforms]
 field: Callable[[int, bytes | int], bytes] = protobuf.field
 fields: Callable[[bytes], Iterable[tuple[int, Any]]] = protobuf.fields
 read_lines: Callable[[str], siri.Lines] = siri.read_lines
@@ -502,11 +503,9 @@ def fetch(
 
 @dataclasses.dataclass(frozen=True)
 class SiriSnapshot:
-    found: Mapping[str, bytes] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
-    counts: Mapping[str, int] = dataclasses.field(default_factory=lambda: MappingProxyType({}))
-    platforms: Mapping[str, Mapping[str, Mapping[str, tuple[str | None, ...]]]] = dataclasses.field(
-        default_factory=lambda: MappingProxyType({})
-    )
+    found: Mapping[str, bytes] = MappingProxyType({})
+    counts: Mapping[str, int] = MappingProxyType({})
+    platforms: Mapping[str, TripPlatforms] = MappingProxyType({})
     fetched: float | None = None
     error: str | None = None
 
@@ -580,13 +579,7 @@ class Supplement:
                     if body.startswith(b"\x1f\x8b"):
                         raise ValueError("nested gzip")
                 found, counts, platforms = trip_updates(body, self.trip_lines(), self.timetable.planned, feed.rail)
-                frozen = {
-                    trip: MappingProxyType(
-                        {day: MappingProxyType({station: tuple(pair) for station, pair in stops.items()}) for day, stops in days.items()}
-                    )
-                    for trip, days in platforms.items()
-                }
-                snapshot = SiriSnapshot(MappingProxyType(found), MappingProxyType(counts), MappingProxyType(frozen), arrived)
+                snapshot = SiriSnapshot(MappingProxyType(found), MappingProxyType(counts), MappingProxyType(platforms), arrived)
         except Exception as error:
             feed.etag = None
             snapshot = dataclasses.replace(previous, error=f"{type(error).__name__}: {error}"[:300])
@@ -610,9 +603,7 @@ class Supplement:
             feeds[feed.name] = {**snapshot.counts, "added": len(fresh), "fetched": snapshot.fetched, "lastError": snapshot.error}
             if current:
                 for trip, days in snapshot.platforms.items():
-                    for day, stops in days.items():
-                        if day not in platforms.setdefault(trip, {}):
-                            platforms[trip][day] = {station: list(pair) for station, pair in stops.items()}
+                    platforms[trip] = days | platforms.get(trip, {})
         value = split(body + b"".join(field(2, entity) for entity in added), trips)
         return {**value, "siri": {"added": len(added), "platformTrips": len(platforms), "feeds": feeds}, "platforms": platforms}
 
@@ -672,7 +663,7 @@ def keep_supplementing(supplement: Supplement, stopped: threading.Event, ready: 
     while not ready.wait(1):
         if stopped.is_set():
             return
-    while True:
+    while not stopped.is_set():
         try:
             due = supplement.waiting()
             for feed in due:

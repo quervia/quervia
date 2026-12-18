@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import motis
@@ -175,7 +176,7 @@ class GatewayTestCase(unittest.TestCase):
         self.assertEqual([], self.misrouted)
 
     def post(self, body, path="/route", sender=None):
-        headers = {"Content-Type": "application/json"} | ({"X-Forwarded-For": sender} if sender else {})
+        headers = {"Content-Type": "application/json"} | ({"X-Forwarded-For": sender} if sender is not None else {})
         request = urllib.request.Request(self.base + path, json.dumps(body).encode(), headers)
         try:
             with urllib.request.urlopen(request) as response:
@@ -1240,6 +1241,255 @@ class RateLimitTest(GatewayTestCase):
         self.now += server.FORGET_AFTER + 1
         self.plan("203.0.113.11")
         self.assertEqual(1, len(server.LIMITER.buckets))
+
+    def test_rate_limiter_caps_buckets_by_evicting_oldest_entries(self):
+        now = 100.0
+        limiter = server.RateLimiter(clock=lambda: now, max_buckets=3)
+        self.assertEqual(server.MAX_RATE_BUCKETS, server.LIMITER.max_buckets)
+        for index, address in enumerate(("203.0.113.1", "203.0.113.2", "203.0.113.3")):
+            now = 100.0 + index
+            self.assertIsNone(limiter.allow("route", address))
+        # Touch the first address again so the second becomes the oldest entry.
+        now = 105.0
+        self.assertIsNone(limiter.allow("route", "203.0.113.1"))
+        now = 106.0
+        self.assertIsNone(limiter.allow("route", "203.0.113.4"))
+        self.assertEqual(3, len(limiter.buckets))
+        self.assertNotIn((limiter.sender("203.0.113.2"), "route"), limiter.buckets)
+        for kept in ("203.0.113.1", "203.0.113.3", "203.0.113.4"):
+            self.assertIn((limiter.sender(kept), "route"), limiter.buckets)
+
+    def test_malformed_x_forwarded_for_is_rate_limited_instead_of_failing_open(self):
+        capacity = server.LIMITS["route"][0]
+        statuses = [self.plan(f"not-an-ip-{index}") for index in range(capacity)]
+        self.assertEqual([200] * capacity, statuses)
+        self.assertEqual((429, {"error": "rate_limited"}), self.post(self.body, "/route", "1.2.3.4, bogus"))
+        self.assertGreaterEqual(int(self.retry_after), 1)
+        self.assertEqual((429, {"error": "rate_limited"}), self.post(self.body, "/route", ""))
+        # All malformed forwarded headers share one fallback bucket instead of growing memory.
+        self.assertEqual(1, len(server.LIMITER.buckets))
+
+
+class GatewayBoundsAndCachingTest(GatewayTestCase):
+    def test_gateway_cleanup_preserves_bind_error_on_occupied_port(self):
+        with self.assertRaises(OSError), server.Server(self.gateway.server_address, server.Handler, services=self.gateway.services):
+            self.fail("A second gateway bound the occupied port")
+
+    def test_gateway_bounds_concurrent_worker_threads_and_sheds_excess_load(self):
+        started = threading.Event()
+        release_upstream = threading.Event()
+        lock = threading.Lock()
+        active = 0
+        max_active = 0
+
+        def slow_search(single, multiple):
+            nonlocal active, max_active
+            with lock:
+                active += 1
+                max_active = max(max_active, active)
+                if active == 2:
+                    started.set()
+            release_upstream.wait(timeout=5)
+            with lock:
+                active -= 1
+            return {"features": []}
+
+        self.search_answer = slow_search
+        bounded = server.Server(
+            ("127.0.0.1", 0),
+            server.Handler,
+            release=self.gateway.release,
+            services=self.gateway.services,
+            max_workers=2,
+            max_pending=1,
+        )
+        threading.Thread(target=bounded.serve_forever, kwargs={"poll_interval": POLL}, daemon=True).start()
+        self.addCleanup(bounded.server_close)
+        self.addCleanup(bounded.shutdown)
+        self.addCleanup(release_upstream.set)
+
+        base = f"http://127.0.0.1:{bounded.server_port}"
+        results = []
+        results_lock = threading.Lock()
+        shed_done = threading.Event()
+
+        def call():
+            request = urllib.request.Request(base + "/search", json.dumps({"query": "Dom"}).encode(), {"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(request, timeout=5) as response:
+                    outcome = (response.status, json.load(response))
+            except urllib.error.HTTPError as error:
+                with error:
+                    outcome = (error.code, json.load(error))
+            with results_lock:
+                results.append(outcome)
+                if sum(code == 503 for code, _ in results) >= 2:
+                    shed_done.set()
+
+        # Two workers fill the pool; wait until both are inside the upstream call before sending more.
+        first_wave = [threading.Thread(target=call) for _ in range(2)]
+        for thread in first_wave:
+            thread.start()
+        self.assertTrue(started.wait(timeout=5))
+
+        # One more occupies the single pending slot; two beyond that must shed immediately with 503.
+        second_wave = [threading.Thread(target=call) for _ in range(3)]
+        for thread in second_wave:
+            thread.start()
+
+        self.assertTrue(shed_done.wait(timeout=5))
+        self.assertEqual(2, max_active)
+        self.assertEqual([(503, {"error": "overloaded"})] * 2, [item for item in results if item[0] == 503])
+
+        release_upstream.set()
+        for thread in first_wave + second_wave:
+            thread.join(timeout=5)
+            self.assertFalse(thread.is_alive())
+        self.assertEqual(2, max_active)
+        self.assertEqual(3, sum(code == 200 for code, _ in results))
+        self.assertEqual(2, sum(code == 503 for code, _ in results))
+
+    def test_release_cache_retries_unchanged_manifest_after_read_failure(self):
+        folder = temporary.folder(self)
+        (folder / "manifest.json").write_text(json.dumps({"id": "available"}))
+        cache = server.ReleaseCache(folder)
+        with patch("release.open", side_effect=OSError):
+            self.assertFalse(cache().found)
+        self.assertEqual("available", cache().status()["id"])
+
+    def test_release_cache_reuses_unchanged_manifest_and_reloads_on_change_or_replacement(self):
+        folder = temporary.folder(self)
+        manifest = folder / "manifest.json"
+        cache = server.ReleaseCache(folder)
+        load = self.enterContext(patch.object(Release, "load", wraps=Release.load))
+
+        # Missing manifest returns an empty Release without caching a stale one.
+        self.assertFalse(cache().found)
+        self.assertEqual(0, load.call_count)
+
+        manifest.write_text(json.dumps({"id": "rel-1", "transitRouter": "motis"}))
+        first = cache()
+        second = cache()
+        self.assertIs(first, second)
+        self.assertEqual("rel-1", first.status()["id"])
+        self.assertEqual(1, load.call_count)
+
+        # Atomic replacement gives a new inode and must reload.
+        replacement = folder / "manifest.new"
+        replacement.write_text(json.dumps({"id": "rel-2", "transitRouter": "motis"}))
+        replacement.replace(manifest)
+        third = cache()
+        self.assertIsNot(first, third)
+        self.assertEqual("rel-2", third.status()["id"])
+        self.assertEqual(2, load.call_count)
+
+        # Removing manifest clears the cached release immediately.
+        manifest.unlink()
+        self.assertFalse(cache().found)
+
+    def test_http_pool_reuses_keep_alive_connections_and_retries_stale_socket(self):
+        connections = 0
+        requests_seen = 0
+        drop_next = False
+
+        class KeepAliveHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *_):
+                pass
+
+            def setup(self):
+                nonlocal connections
+                connections += 1
+                super().setup()
+
+            def do_GET(self):
+                nonlocal requests_seen, drop_next
+                if drop_next:
+                    drop_next = False
+                    self.close_connection = True
+                    return
+                requests_seen += 1
+                body = json.dumps({"n": requests_seen}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        upstream = ThreadingHTTPServer(("127.0.0.1", 0), KeepAliveHandler)
+        threading.Thread(target=upstream.serve_forever, kwargs={"poll_interval": POLL}, daemon=True).start()
+        self.addCleanup(upstream.server_close)
+        self.addCleanup(upstream.shutdown)
+
+        pool = motis.HttpPool(f"http://127.0.0.1:{upstream.server_port}")
+        self.addCleanup(pool.close)
+
+        for expected in (1, 2, 3):
+            status, data, _ = pool.request("GET", "/ping", timeout=5)
+            self.assertEqual((200, {"n": expected}), (status, json.loads(data)))
+        self.assertEqual(1, connections)
+
+        # Simulate a stale idle socket closed by the upstream right as the next GET is sent.
+        drop_next = True
+        status, data, _ = pool.request("GET", "/ping", timeout=5)
+        self.assertEqual((200, {"n": 4}), (status, json.loads(data)))
+        self.assertEqual(2, connections)
+
+    def test_huge_integers_and_deeply_nested_json_return_400(self):
+        huge = 10**400
+        for path, payload in [
+            ("/route", {"start": {"lat": huge, "lon": 7}, "destination": {"lat": 50, "lon": 7}}),
+            (
+                "/transit",
+                {"start": {"lat": 50, "lon": huge}, "destination": {"lat": 50, "lon": 7}, "date": "2026-12-02", "time": "08:00"},
+            ),
+            ("/search", {"query": "Dom", "near": {"lat": huge, "lon": 7}}),
+            ("/place", {"name": "Dom", "point": {"lat": 50, "lon": huge}}),
+            ("/departures", {"point": {"lat": huge, "lon": 7}}),
+        ]:
+            with self.subTest(path=path):
+                self.assertEqual((400, {"error": "invalid_request"}), self.post(payload, path))
+        self.assertEqual([], self.upstream_requests)
+
+        deep_json = ('{"a":' + "[" * 1500 + "]" * 1500 + "}").encode()
+        self.assertLessEqual(len(deep_json), 4096)
+        request = urllib.request.Request(self.base + "/route", deep_json, {"Content-Type": "application/json"})
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            urllib.request.urlopen(request)
+        with error.exception:
+            self.assertEqual(400, error.exception.code)
+            self.assertEqual({"error": "invalid_request"}, json.load(error.exception))
+
+    def test_pole_coordinates_produce_finite_clamped_bounding_boxes(self):
+        for pole in ({"lat": 90, "lon": 180}, {"lat": -90, "lon": -180}, {"lat": 90, "lon": 0}):
+            with self.subTest(pole=pole):
+                self.search_requests.clear()
+                status, _ = self.post({"query": "Apotheke", "near": pole}, "/search")
+                self.assertEqual(200, status)
+                for req in self.search_requests:
+                    params = urllib.parse.parse_qs(req.split("?", 1)[1])
+                    if "bbox" in params:
+                        west, south, east, north = map(float, params["bbox"][0].split(","))
+                        self.assertTrue(all(server.math.isfinite(v) for v in (west, south, east, north)))
+                        self.assertTrue(-180.0 <= west <= east <= 180.0)
+                        self.assertTrue(-90.0 <= south <= north <= 90.0)
+
+                self.search_requests.clear()
+                status, _ = self.post({"name": "Nordpol", "point": pole}, "/place")
+                self.assertEqual(200, status)
+                params = urllib.parse.parse_qs(self.search_requests[0].split("?", 1)[1])
+                west, south, east, north = map(float, params["bbox"][0].split(","))
+                self.assertTrue(all(server.math.isfinite(v) for v in (west, south, east, north)))
+                self.assertTrue(-180.0 <= west <= east <= 180.0)
+                self.assertTrue(-90.0 <= south <= north <= 90.0)
+
+                box = motis.around(pole, 250)
+                south, west = map(float, box["min"].split(","))
+                north, east = map(float, box["max"].split(","))
+                self.assertTrue(all(server.math.isfinite(v) for v in (south, west, north, east)))
+                self.assertTrue(-90.0 <= south <= north <= 90.0)
+                self.assertTrue(-180.0 <= west <= east <= 180.0)
 
 
 def encode_polyline(coordinates, precision):
@@ -2349,6 +2599,262 @@ class MotisTransitTest(GatewayTestCase):
         )
         self.assertEqual([{"cancelled": False, "departureDelay": None, "arrivalDelay": None}], answer["trips"])
 
+    def test_trip_status_suppresses_delays_and_cancellations_when_realtime_is_stale(self):
+        self.realtime_status = {"fresh": False}
+        trip = motis_ride(
+            "2026-12-02T07:12:00Z",
+            "2026-12-02T07:42:00Z",
+            {**BONN, "departure": "2026-12-02T07:20:00Z"},
+            {**KOELN, "arrival": "2026-12-02T07:55:00Z"},
+            "RB26",
+            live={},
+            cancelled=True,
+        )
+        self.motis_answer = lambda path, params: (200, motis_itinerary("a", "b", [trip]))
+        status, answer = self.post(
+            {
+                "trips": [
+                    {
+                        "trip": "20261202_07:12_rv_RB26",
+                        "serviceDate": "2026-12-02",
+                        "from": BONN["stopId"],
+                        "to": KOELN["stopId"],
+                    }
+                ]
+            },
+            "/trips",
+        )
+        self.assertEqual(
+            (200, {"live": False, "trips": [{"cancelled": False, "departureDelay": None, "arrivalDelay": None}]}),
+            (status, answer),
+        )
+        self.assertEqual([], self.motis_requests)
+        self.assertEqual(
+            {"cancelled": False, "departureDelay": None, "arrivalDelay": None},
+            motis.motis_trip_status(
+                motis_itinerary("a", "b", [trip]), "20261202_07:12_rv_RB26", BONN["stopId"], KOELN["stopId"], live=False
+            ),
+        )
+
+    def test_unrelated_cancelled_trip_cannot_supply_status_even_at_the_same_stop(self):
+        leg = {"tripId": "other", "cancelled": True}
+        for other in (leg, {**leg, "from": {"stopId": "a"}}):
+            status = motis.motis_trip_status({"legs": [other]}, "requested", "a", "b")
+            self.assertFalse(status["cancelled"])
+
+    def test_trip_status_uses_deadline_snapshot_for_duplicate_late_results(self):
+        self.realtime_status = {"fresh": True}
+        release_late = threading.Event()
+        self.addCleanup(release_late.set)
+
+        def answer(path, params):
+            trip = params["tripId"]
+            if trip == "late":
+                self.assertTrue(release_late.wait(timeout=5))
+            return 200, {"legs": [{"tripId": trip, "cancelled": True}]}
+
+        def pending_at_deadline(late):
+            # Resume the lookup after wait returns, before the gateway attempts cancellation.
+            release_late.set()
+            late.result(timeout=5)
+            yield late
+
+        def snapshot(futures, timeout):
+            fast, late = futures
+            fast.result(timeout=5)
+            self.assertFalse(late.done())
+            return {fast}, pending_at_deadline(late)
+
+        self.motis_answer = answer
+        fast = {"trip": "fast", "serviceDate": "2026-12-02", "from": BONN["stopId"], "to": KOELN["stopId"]}
+        late = {**fast, "trip": "late"}
+        with patch.object(server, "wait", side_effect=snapshot) as waited:
+            status, response = self.post({"trips": [fast, late, late]}, "/trips")
+        waited.assert_called_once()
+        self.assertEqual(200, status)
+        completed, first, second = response["trips"]
+        self.assertTrue(completed["cancelled"])
+        self.assertTrue(first["timedOut"])
+        self.assertEqual(first, second)
+
+    def test_trip_status_reports_cancelled_when_cancelled_trip_omits_requested_stops(self):
+        self.realtime_status = {"fresh": True}
+        cancelled_leg = {
+            **motis_ride(
+                "2026-12-02T07:12:00Z",
+                "2026-12-02T07:42:00Z",
+                {**BONN, "stopId": "other_from"},
+                {**KOELN, "stopId": "other_to"},
+                "RB26",
+                live={},
+                cancelled=True,
+            ),
+            "intermediateStops": [],
+        }
+        self.motis_answer = lambda path, params: (200, motis_itinerary("a", "b", [cancelled_leg]))
+        status, answer = self.post(
+            {
+                "trips": [
+                    {
+                        "trip": "20261202_07:12_rv_RB26",
+                        "serviceDate": "2026-12-02",
+                        "from": BONN["stopId"],
+                        "to": KOELN["stopId"],
+                    }
+                ]
+            },
+            "/trips",
+        )
+        self.assertEqual(
+            (200, {"live": True, "trips": [{"cancelled": True, "departureDelay": None, "arrivalDelay": None}]}),
+            (status, answer),
+        )
+
+    def test_empty_motis_leg_geometry_falls_back_to_stop_coordinates_or_fails_when_endpoints_are_missing(self):
+        empty_geometry_ride = {
+            **motis_ride("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", BONN, KOELN, "RB26"),
+            "legGeometry": {"points": "", "precision": 6, "length": 0},
+        }
+        self.plans["OFF"] = [motis_itinerary("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", [empty_geometry_ride])]
+        status, answer = self.post(self.body, "/transit")
+        self.assertEqual(200, status)
+        leg = answer["connections"][0]["legs"][0]
+        self.assertEqual([[BONN["lon"], BONN["lat"]], [KOELN["lon"], KOELN["lat"]]], leg["coordinates"])
+        self.assertGreater(leg["meters"], 20_000)
+
+        broken_ride = {
+            **empty_geometry_ride,
+            "from": {"name": "Bonn Hbf", "stopId": BONN["stopId"]},
+            "to": {"name": "Köln Hbf", "stopId": KOELN["stopId"]},
+        }
+        self.plans["OFF"] = [motis_itinerary("2026-12-02T07:12:00Z", "2026-12-02T07:42:00Z", [broken_ride])]
+        self.assertEqual((502, {"error": "routing_unavailable"}), self.post(self.body, "/transit"))
+
+    def test_trip_status_deduplicates_runs_concurrently_and_enforces_shared_budget(self):
+        self.assertLess(server.TRIPS_BUDGET_SECONDS, 15.0)
+        self.realtime_status = {"fresh": True}
+        trip_a = motis_ride(
+            "2026-12-02T07:12:00Z",
+            "2026-12-02T07:42:00Z",
+            {**BONN, "departure": "2026-12-02T07:14:00Z"},
+            {**KOELN, "arrival": "2026-12-02T07:45:00Z"},
+            "RB26",
+            trip="20261202_07:12_rv_RB26",
+            live={},
+        )
+        trip_b = motis_ride(
+            "2026-12-02T07:20:00Z",
+            "2026-12-02T07:50:00Z",
+            {**BONN, "departure": "2026-12-02T07:25:00Z", "scheduledDeparture": "2026-12-02T07:20:00Z"},
+            {**KOELN, "arrival": "2026-12-02T07:56:00Z", "scheduledArrival": "2026-12-02T07:50:00Z"},
+            "RE5",
+            trip="20261202_07:20_rv_RE5",
+            live={},
+        )
+        both_started = threading.Barrier(2, timeout=5)
+
+        def concurrent_answer(path, params):
+            both_started.wait()
+            return 200, motis_itinerary("a", "b", [trip_a if params["tripId"] == trip_a["tripId"] else trip_b])
+
+        self.motis_answer = concurrent_answer
+        ref_a = {"trip": trip_a["tripId"], "serviceDate": "2026-12-02", "from": BONN["stopId"], "to": KOELN["stopId"]}
+        ref_b = {"trip": trip_b["tripId"], "serviceDate": "2026-12-02", "from": BONN["stopId"], "to": KOELN["stopId"]}
+        status, answer = self.post({"trips": [ref_a, ref_b, ref_a]}, "/trips")
+        self.assertEqual(
+            (
+                200,
+                {
+                    "live": True,
+                    "trips": [
+                        {"cancelled": False, "departureDelay": 120, "arrivalDelay": 180},
+                        {"cancelled": False, "departureDelay": 300, "arrivalDelay": 360},
+                        {"cancelled": False, "departureDelay": 120, "arrivalDelay": 180},
+                    ],
+                },
+            ),
+            (status, answer),
+        )
+        self.assertEqual(2, len(self.motis_requests))
+
+        # Shared budget: slow trips time out together well below 15 s while fast trips still return in order.
+        original_budget = server.TRIPS_BUDGET_SECONDS
+        server.TRIPS_BUDGET_SECONDS = 0.25
+        self.addCleanup(setattr, server, "TRIPS_BUDGET_SECONDS", original_budget)
+        release_slow = threading.Event()
+        self.addCleanup(release_slow.set)
+
+        def slow_answer(path, params):
+            if params["tripId"] == trip_a["tripId"]:
+                return 200, motis_itinerary("a", "b", [trip_a])
+            release_slow.wait(timeout=2.0)
+            return 200, motis_itinerary("a", "b", [trip_b])
+
+        self.motis_requests.clear()
+        self.motis_answer = slow_answer
+        ref_slow_1 = {**ref_b, "trip": "20261202_07:20_rv_SLOW1"}
+        ref_slow_2 = {**ref_b, "trip": "20261202_07:20_rv_SLOW2"}
+        started = time.monotonic()
+        status, answer = self.post({"trips": [ref_a, ref_slow_1, ref_a, ref_slow_2]}, "/trips")
+        elapsed = time.monotonic() - started
+        release_slow.set()
+        self.assertLess(elapsed, 1.0)
+        self.assertEqual(
+            (
+                200,
+                {
+                    "live": True,
+                    "trips": [
+                        {"cancelled": False, "departureDelay": 120, "arrivalDelay": 180},
+                        {"cancelled": False, "departureDelay": None, "arrivalDelay": None, "timedOut": True},
+                        {"cancelled": False, "departureDelay": 120, "arrivalDelay": 180},
+                        {"cancelled": False, "departureDelay": None, "arrivalDelay": None, "timedOut": True},
+                    ],
+                },
+            ),
+            (status, answer),
+        )
+        self.assertEqual(3, len(self.motis_requests))
+
+    def test_trip_status_trip_id_takes_precedence_over_conflicting_service_date(self):
+        """An overnight ride boarded after midnight carries the next day as serviceDate while MOTIS tripId names the start day;
+        MOTIS tripId takes precedence over serviceDate and is all MOTIS receives."""
+        self.realtime_status = {"fresh": True}
+        trip_id = "20261202_23:45_rv_RB26"
+        ride = motis_ride(
+            "2026-12-02T23:05:00Z",
+            "2026-12-02T23:35:00Z",
+            {**BONN, "departure": "2026-12-02T23:07:00Z", "scheduledDeparture": "2026-12-02T23:05:00Z"},
+            {**KOELN, "arrival": "2026-12-02T23:39:00Z", "scheduledArrival": "2026-12-02T23:35:00Z"},
+            "RB26",
+            trip=trip_id,
+            live={},
+        )
+        self.motis_answer = lambda path, params: (200, motis_itinerary("a", "b", [ride]))
+        status, answer = self.post(
+            {
+                "trips": [
+                    {"trip": trip_id, "serviceDate": "2026-12-03", "from": BONN["stopId"], "to": KOELN["stopId"]},
+                    {"trip": trip_id, "serviceDate": "2026-12-10", "from": BONN["stopId"], "to": KOELN["stopId"]},
+                ]
+            },
+            "/trips",
+        )
+        self.assertEqual(
+            (
+                200,
+                {
+                    "live": True,
+                    "trips": [
+                        {"cancelled": False, "departureDelay": 120, "arrivalDelay": 240},
+                        {"cancelled": False, "departureDelay": 120, "arrivalDelay": 240},
+                    ],
+                },
+            ),
+            (status, answer),
+        )
+        self.assertEqual([("/api/v6/trip", {"tripId": trip_id})], self.motis_requests)
+
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "motis"
 
@@ -2686,6 +3192,7 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         self.assertEqual({"name": "Köln Breslauer Platz/Hbf", "platform": "2", "id": "delfi_de:05315:11212:1:11"}, tram["from"])
 
         trip = recorded("delfi_trip")
+        self.realtime_status = {"fresh": True}
         self.motis_answer = lambda path, params: (trip["status"], trip["body"])
         status, answer = self.post(
             {
@@ -2775,6 +3282,7 @@ class MotisRecordedAnswersTest(GatewayTestCase):
         )
 
     def test_recorded_trip(self):
+        self.realtime_status = {"fresh": True}
         self.recording = recorded("trip")
         status, answer = self.post(
             {"trips": [{"trip": "20261202_07:55_nv_joib", "serviceDate": "2026-12-02", "from": "nv_6i5t", "to": "nv_6vlu"}]}, "/trips"

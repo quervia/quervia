@@ -8,8 +8,8 @@ production that is MOTIS (motis.py); tests use a stand-in with ready-made connec
 """
 
 import math
-from collections.abc import Mapping
-from concurrent.futures import ThreadPoolExecutor
+from collections.abc import Mapping, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from typing import Any, Literal, Protocol, TypedDict
 
@@ -36,6 +36,10 @@ class NotPlannable(Exception):
 
 class Unavailable(Exception):
     """An own service gave no usable answer; the client only learns that planning failed."""
+
+
+class TimedOut(Unavailable):
+    """An own service did not answer before its deadline."""
 
 
 class OutsideSchedule(Exception):
@@ -177,13 +181,24 @@ def plan(
     return {"schedule": "realtime" if live else "planned", "connections": [connection.json() for connection in connections]}
 
 
+# Shared across transit requests so concurrent plans reuse threads and bound upstream fan-out instead of spawning a pool per request.
+PLAN_WORKERS = ThreadPoolExecutor(max_workers=12, thread_name_prefix="transit-plan")
+
+
+def _gather(futures: Sequence[Future[Plan]]) -> list[Plan]:
+    try:
+        return [future.result() for future in futures]
+    except BaseException:
+        for future in futures:
+            future.cancel()
+        raise
+
+
 def as_running(router: Router, query: Query) -> tuple[list[Connection], list[Connection], Cycling | None]:
     """The running connections come from the timetable as it runs: only there do a delayed ride and the whole connection carry the
     same times. Annotated, the router plans by the timetable as planned, so a connection keeps its planned times while its rides
     are late; that answer only shows which trips were cancelled, and those are listed between the running ones."""
-    with ThreadPoolExecutor(2) as pool:
-        asked = pool.submit(router.plan, query, "running"), pool.submit(router.plan, query, "annotated")
-        running, annotated = (future.result() for future in asked)
+    running, annotated = _gather((PLAN_WORKERS.submit(router.plan, query, "running"), PLAN_WORKERS.submit(router.plan, query, "annotated")))
     found = [c for c in running.connections if not c.cancelled]
     connections = worth_taking(quicker(found, running.cycling), query.arrive_by)
     cancelled = quicker([c for c in annotated.connections if c.cancelled], running.cycling)
@@ -211,9 +226,7 @@ def by_rental(router: Router, query: Query, live: bool) -> tuple[list[Connection
     else:
         near = distance(query.start.location, query.destination.location) <= RENTAL_DIRECT_METERS
         sides: tuple[Access, ...] = ("rental_start", "rental_destination") + (("rental_alone",) if near else ())
-        with ThreadPoolExecutor(len(sides)) as pool:
-            asked = [pool.submit(router.plan, replace(query, access=side), timetable) for side in sides]
-            answers = [future.result() for future in asked]
+        answers = _gather([PLAN_WORKERS.submit(router.plan, replace(query, access=side), timetable) for side in sides])
         found = [connection for answer in answers[:2] for connection in answer.connections]
         alone = answers[2].alone if near else None
     if alone:

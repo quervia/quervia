@@ -13,19 +13,32 @@ import threading
 import time
 import unicodedata
 import urllib.parse
-from collections.abc import Callable, Iterable, Mapping
+from collections import OrderedDict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import BaseRequestHandler
 from typing import Any
 
 import geoip
 import transit
-from motis import add_platforms, fill_platforms, motis_time
-from release import JSON, Location, Release
+from motis import (
+    MIN_COS_LAT,
+    UNKNOWN_TRIP,
+    MotisRouter,
+    add_platforms,
+    fill_platforms,
+    motis_time,
+    motis_trip_status,
+    valid_coordinate,
+)
+from motis import (
+    UNREADABLE as MOTIS_UNREADABLE,
+)
+from release import JSON, MANIFEST, Location, Release
 from services import Photon, Services, closure_areas, motorway_stretches
-from transit import NotPlannable, Unavailable, distance
+from transit import NotPlannable, TimedOut, Unavailable, distance
 
 TILE_PATH = re.compile(r"/tiles/(\d{1,2})/(\d{1,7})/(\d{1,7})\Z")
 RELEASE_DIR = os.environ.get("RELEASE_DIR", "/release")
@@ -46,6 +59,19 @@ LIMITS = {
     "locate": (10, 0.1),
 }
 FORGET_AFTER = 300
+# Hard cap on in-memory rate-limit buckets so IP churn cannot grow memory without bound inside the 256 MB container.
+MAX_RATE_BUCKETS = 10_000
+# Bounded worker threads and pending queue for incoming gateway connections.
+MAX_WORKERS = 32
+MAX_PENDING_REQUESTS = 64
+OVERLOADED_RESPONSE = (
+    b"HTTP/1.1 503 Service Unavailable\r\n"
+    b"Content-Type: application/json\r\n"
+    b"Content-Length: 23\r\n"
+    b"Cache-Control: no-store\r\n"
+    b"Connection: close\r\n\r\n"
+    b'{"error": "overloaded"}'
+)
 
 
 def point(value: object) -> Location:
@@ -53,14 +79,7 @@ def point(value: object) -> Location:
         raise ValueError("point")
     lat: Any = value.get("lat")
     lon: Any = value.get("lon")
-    if (
-        type(lat) not in (float, int)
-        or type(lon) not in (float, int)
-        or not math.isfinite(lat)
-        or not math.isfinite(lon)
-        or not -90 <= lat <= 90
-        or not -180 <= lon <= 180
-    ):
+    if not valid_coordinate(lat, lon):
         raise ValueError("point")
     return {"lat": lat, "lon": lon}
 
@@ -157,13 +176,24 @@ TRIP_ID = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
 # No comma: MOTIS reads a place with commas as coordinates.
 STOP_ID = re.compile(r"[^\x00-\x1f\x7f,]{1,80}")
 SERVICE_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+TIMED_OUT_TRIP: JSON = {**UNKNOWN_TRIP, "timedOut": True}
+# Shared deadline across all upstream MOTIS /trip lookups in one /trips request, well below the client's 15 s read timeout.
+TRIPS_BUDGET_SECONDS = 10.0
+# Shared across requests so slow MOTIS /trip calls tie up a bounded number of threads.
+TRIP_STATUS_WORKERS = ThreadPoolExecutor(max_workers=12, thread_name_prefix="trip-status")
 
 
-def trip_requests(body: object) -> list[list[str]]:
+def trip_requests(body: object) -> list[tuple[str, str, str, str]]:
+    """Validates up to six /trips entries as (tripId, serviceDate, fromStop, toStop).
+
+    serviceDate is validated for wire-contract compatibility with clients, while MOTIS tripId already encodes its own service day
+    and takes precedence when querying MOTIS (for example, an overnight ride boarded after midnight carries the boarding calendar
+    day as serviceDate while tripId names the day the trip started).
+    """
     trips = body.get("trips") if isinstance(body, dict) else None
     if not isinstance(trips, list) or not 1 <= len(trips) <= 6:
         raise ValueError("trips")
-    requests = []
+    requests: list[tuple[str, str, str, str]] = []
     for item in trips:
         values: list[Any] = [item.get(key) if isinstance(item, dict) else None for key in ("trip", "serviceDate", "from", "to")]
         if (
@@ -173,15 +203,54 @@ def trip_requests(body: object) -> list[list[str]]:
             or not all(STOP_ID.fullmatch(v) for v in values[2:])
         ):
             raise ValueError("trip")
-        requests.append(values)
+        requests.append((values[0], values[1], values[2], values[3]))
     return requests
 
 
-def trip_status(release: Release, router: transit.Router, trip: str, service_date: str, boarding: str, alighting: str) -> JSON:
-    """The live state of one ride for a guided connection: cancelled, and delays at the boarding and alighting stop."""
-    if not release.transit:
-        raise Unavailable("transit")
-    return router.trip(trip, boarding, alighting)
+def trip_statuses(
+    router: MotisRouter,
+    requests: Sequence[tuple[str, str, str, str]],
+    live: bool,
+    *,
+    clock: Callable[[], float] = time.monotonic,
+) -> list[JSON]:
+    """Fetch each trip once under a shared deadline, then resolve delays for each requested stop pair in order."""
+    if not live:
+        return [dict(UNKNOWN_TRIP) for _ in requests]
+
+    deadline = clock() + TRIPS_BUDGET_SECONDS
+
+    def fetch(trip: str) -> JSON | None:
+        remaining = deadline - clock()
+        if remaining <= 0:
+            raise TimedOut("transit")
+        return router.trip_raw(trip, timeout=remaining)
+
+    trips = dict.fromkeys(trip for trip, _, _, _ in requests)
+    asked = {trip: TRIP_STATUS_WORKERS.submit(fetch, trip) for trip in trips}
+    done, pending = wait(asked.values(), timeout=max(0.0, deadline - clock()))
+    for future in pending:
+        future.cancel()
+
+    statuses: list[JSON] = []
+    for trip, _, boarding, alighting in requests:
+        future = asked[trip]
+        if future not in done:
+            statuses.append(dict(TIMED_OUT_TRIP))
+            continue
+        try:
+            raw = future.result()
+        except TimedOut:
+            statuses.append(dict(TIMED_OUT_TRIP))
+            continue
+        if raw is None:
+            statuses.append(dict(UNKNOWN_TRIP))
+        else:
+            try:
+                statuses.append(motis_trip_status(raw, trip, boarding, alighting))
+            except MOTIS_UNREADABLE as error:
+                raise Unavailable("transit") from error
+    return statuses
 
 
 DEPARTURES_LIMIT = 20
@@ -371,7 +440,7 @@ def places_of(features: Iterable[JSON], labels: dict[str, str] | None = None) ->
     for feature in features:
         try:
             places.append(place(feature, labels))
-        except (KeyError, TypeError, ValueError, IndexError):
+        except (KeyError, TypeError, ValueError, IndexError, OverflowError):
             continue
     return places
 
@@ -398,6 +467,13 @@ def rounded(near: Mapping[str, Any]) -> Location:
     return {"lat": round(near["lat"], 2), "lon": round(near["lon"], 2)}
 
 
+def search_box(center: Mapping[str, Any], reach: float) -> tuple[float, float, float, float]:
+    """Bounding box (west, south, east, north) reaching reach degrees around center, clamped to valid geographic bounds."""
+    lat, lon = center["lat"], center["lon"]
+    span = reach / max(MIN_COS_LAT, math.cos(math.radians(lat)))
+    return (max(-180.0, lon - span), max(-90.0, lat - reach), min(180.0, lon + span), min(90.0, lat + reach))
+
+
 def nearby(index: Photon, categories: list[str], center: Mapping[str, Any]) -> list[JSON]:
     """The closest places of these categories within about 3 km of the rounded centre, or within about 13 km when fewer
     than three are that close.
@@ -406,8 +482,7 @@ def nearby(index: Photon, categories: list[str], center: Mapping[str, Any]) -> l
     approximate = rounded(center)
     places: list[JSON] = []
     for reach in (0.03, 0.12):
-        span = reach / math.cos(math.radians(approximate["lat"]))
-        box = (approximate["lon"] - span, approximate["lat"] - reach, approximate["lon"] + span, approximate["lat"] + reach)
+        box = search_box(approximate, reach)
         found = photon(
             index,
             {
@@ -474,7 +549,7 @@ def town_landmark(index: Photon, text: str, near: Location, features: list[JSON]
             town = feature["properties"].get("city")
             lon, lat = feature["geometry"]["coordinates"][:2]
             gap = distance(near, {"lat": float(lat), "lon": float(lon)})
-        except (AttributeError, KeyError, TypeError, ValueError, IndexError):
+        except (AttributeError, KeyError, TypeError, ValueError, IndexError, OverflowError):
             continue
         if isinstance(town, str) and town.strip() and gap <= 10_000:
             towns.append((gap, town.strip()))
@@ -596,9 +671,7 @@ def place_at(index: Photon, name: str, near: Location) -> JSON | None:
     """The search entry of a place tapped on the map: the same name within about 100 m of its symbol, or None.
 
     Only the public place's own position goes to Photon, never the user's."""
-    reach = 0.001
-    span = reach / math.cos(math.radians(near["lat"]))
-    box = (near["lon"] - span, near["lat"] - reach, near["lon"] + span, near["lat"] + reach)
+    box = search_box(near, 0.001)
     found = photon(
         index,
         {
@@ -644,10 +717,12 @@ def data_status(services: Services, release: Release) -> JSON:
 class RateLimiter:
     """Token buckets per sender, only in memory. Senders are kept as digests under a key that dies with the process."""
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(self, clock: Callable[[], float] = time.monotonic, max_buckets: int = MAX_RATE_BUCKETS) -> None:
         self.clock, self.key, self.lock = clock, secrets.token_bytes(32), threading.Lock()
-        self.buckets: dict[tuple[bytes, str], tuple[float, float]] = {}
+        self.max_buckets = max(1, max_buckets)
+        self.buckets: OrderedDict[tuple[bytes, str], tuple[float, float]] = OrderedDict()
         self.swept = clock()
+        self._unknown_sender = hmac.new(self.key, b"unknown", hashlib.sha256).digest()[:16]
 
     def sender(self, address: str) -> bytes:
         ip = ipaddress.ip_address(address.strip())
@@ -657,22 +732,37 @@ class RateLimiter:
         network = ipaddress.ip_network(f"{ip}/64", strict=False) if ip.version == 6 else ip
         return hmac.new(self.key, str(network).encode(), hashlib.sha256).digest()[:16]
 
-    def allow(self, kind: str, address: str) -> int | None:
-        """None if allowed, otherwise the seconds after which the next request of this kind gets through."""
+    def _allow_sender(self, kind: str, sender: bytes) -> int | None:
         capacity, rate = LIMITS[kind]
         now = self.clock()
         with self.lock:
             if now - self.swept > 60:
-                self.buckets = {key: value for key, value in self.buckets.items() if now - value[1] <= FORGET_AFTER}
+                for expired in [bucket_key for bucket_key, value in self.buckets.items() if now - value[1] > FORGET_AFTER]:
+                    del self.buckets[expired]
                 self.swept = now
-            key = (self.sender(address), kind)
-            tokens, updated = self.buckets.get(key, (capacity, now))
+            key = (sender, kind)
+            existing = self.buckets.get(key)
+            if existing is not None:
+                tokens, updated = existing
+                self.buckets.move_to_end(key)
+            else:
+                while len(self.buckets) >= self.max_buckets:
+                    self.buckets.popitem(last=False)
+                tokens, updated = float(capacity), now
             tokens = min(capacity, tokens + (now - updated) * rate)
             if tokens < 1:
                 self.buckets[key] = (tokens, now)
                 return math.ceil((1 - tokens) / rate)
             self.buckets[key] = (tokens - 1, now)
             return None
+
+    def allow(self, kind: str, address: str) -> int | None:
+        """None if allowed, otherwise the seconds after which the next request of this kind gets through."""
+        return self._allow_sender(kind, self.sender(address))
+
+    def allow_unknown(self, kind: str) -> int | None:
+        """Shared fallback bucket for unparseable forwarded addresses so malformed headers never fail open."""
+        return self._allow_sender(kind, self._unknown_sender)
 
 
 LIMITER = RateLimiter()
@@ -724,12 +814,12 @@ class Handler(BaseHTTPRequestHandler):
     def limited(self, kind: str) -> bool:
         """Only the TLS proxy sets X-Forwarded-For; without it the request came from the server itself (loopback port)."""
         forwarded = self.headers.get("X-Forwarded-For")
-        if not forwarded:
+        if forwarded is None:
             return False
         try:
             wait = LIMITER.allow(kind, forwarded.split(",")[-1])
         except ValueError:
-            wait = None
+            wait = LIMITER.allow_unknown(kind)
         if wait is None:
             return False
         self.respond(429, {"error": "rate_limited"}, headers=[("Retry-After", str(wait))])
@@ -793,7 +883,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         try:
             body = self.json_body()
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError, RecursionError):
             self.respond(400, {"error": "invalid_request"})
             return
         handler(body)
@@ -804,7 +894,7 @@ class Handler(BaseHTTPRequestHandler):
             mode = body.get("mode", "bicycle")
             if mode not in ROUTE_MODES:
                 raise ValueError("mode")
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
@@ -821,7 +911,7 @@ class Handler(BaseHTTPRequestHandler):
             latest_arrival = strict_bool(body.get("arriveBy", False), "arriveBy")
             bicycle = bicycle_access(body.get("bicycle"))
             regional = strict_bool(body.get("regionalOnly", False), "regionalOnly")
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
@@ -854,17 +944,17 @@ class Handler(BaseHTTPRequestHandler):
         try:
             release = self.server.release()
             services = self.server.services
-            self.respond(
-                200,
-                {"live": services.realtime.fresh(), "trips": [trip_status(release, services.transit, *request) for request in requests]},
-            )
+            if not release.transit:
+                raise Unavailable("transit")
+            live = services.realtime.fresh()
+            self.respond(200, {"live": live, "trips": trip_statuses(services.transit, requests, live)})
         except Exception:
             self.respond(502, {"error": "routing_unavailable"})
 
     def post_departures(self, body: JSON) -> None:
         try:
             request = stop_request(body)
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, OverflowError):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
@@ -885,7 +975,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             text = validated_query(body.get("query"))
             near = point(body["near"]) if body.get("near") is not None else None
-        except ValueError:
+        except (ValueError, OverflowError):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
@@ -899,7 +989,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             name = validated_query(body.get("name"))
             near = point(body.get("point"))
-        except ValueError:
+        except (ValueError, OverflowError):
             self.respond(400, {"error": "invalid_request"})
             return
         try:
@@ -910,18 +1000,83 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(502, {"error": "search_unavailable"})
 
 
-class Server(ThreadingHTTPServer):
+class ReleaseCache:
+    """Caches Release.load(folder) by manifest (st_ino, st_mtime_ns, st_size) so unchanged manifests are not reparsed per request."""
+
+    def __init__(self, folder: str | os.PathLike[str]) -> None:
+        self.folder = folder
+        self._manifest = os.path.join(folder, MANIFEST)
+        self._lock = threading.Lock()
+        self._cached: tuple[tuple[int, int, int], Release] | None = None
+
+    def __call__(self) -> Release:
+        try:
+            stat = os.stat(self._manifest)
+        except OSError:
+            with self._lock:
+                self._cached = None
+            return Release(None)
+        stamp = (stat.st_ino, stat.st_mtime_ns, stat.st_size)
+        with self._lock:
+            if self._cached is not None and self._cached[0] == stamp:
+                return self._cached[1]
+            loaded = Release.load(self.folder)
+            if loaded.found:
+                self._cached = (stamp, loaded)
+            return loaded
+
+
+class Server(HTTPServer):
+    request_queue_size = 64
+
     def __init__(
         self,
         address: tuple[str, int],
         handler: Callable[..., BaseRequestHandler],
-        release: Callable[[], Release] = lambda: Release.load(RELEASE_DIR),
+        release: Callable[[], Release] | None = None,
         services: Services | None = None,
+        *,
+        max_workers: int = MAX_WORKERS,
+        max_pending: int = MAX_PENDING_REQUESTS,
     ) -> None:
         """release gives the active release; each request calls it once and plans with that one only. services are the own
         services behind the gateway; without them those of the Compose stack."""
+        self.release: Callable[[], Release] = release if release is not None else ReleaseCache(RELEASE_DIR)
+        self.services = services or Services.of()
+        self.max_workers = max(1, max_workers)
+        self._pool = ThreadPoolExecutor(max_workers=self.max_workers, thread_name_prefix="gateway")
+        self._slots = threading.Semaphore(self.max_workers + max(0, max_pending))
+        # HTTPServer calls server_close() if binding fails, so the pool must already exist.
         super().__init__(address, handler)
-        self.release, self.services = release, services or Services.of()
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            self.finish_request(request, client_address)
+        except Exception:
+            self.handle_error(request, client_address)
+        finally:
+            self.shutdown_request(request)
+            self._slots.release()
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self._slots.acquire(blocking=False):
+            with contextlib.suppress(OSError):
+                # Read the incoming request before closing so clients finish sending before seeing 503 instead of RST/BrokenPipe.
+                request.settimeout(0.02)
+                with contextlib.suppress(OSError):
+                    request.recv(4096)
+                request.sendall(OVERLOADED_RESPONSE)
+            self.shutdown_request(request)
+            return
+        try:
+            self._pool.submit(self.process_request_thread, request, client_address)
+        except RuntimeError:
+            self._slots.release()
+            self.shutdown_request(request)
+
+    def server_close(self) -> None:
+        super().server_close()
+        self._pool.shutdown(wait=True)
 
     def handle_error(self, request: Any, client_address: Any) -> None:
         """The default prints a traceback whose locals can hold request content; the client already got its answer."""

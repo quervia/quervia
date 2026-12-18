@@ -6,26 +6,133 @@ its itineraries into connections in the shape the app reads. It also places a ch
 how one trip runs. Whatever MOTIS answers that cannot be read becomes transit.Unavailable.
 """
 
+import contextlib
+import http.client
 import itertools
 import json
 import math
+import queue
 import re
 import unicodedata
-import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date as date_type
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, TypeGuard
 from zoneinfo import ZoneInfo
 
 from release import JSON, LONG_DISTANCE_TRAIN, Location
-from transit import Connection, Cycling, NotPlannable, OutsideSchedule, Place, Plan, Query, Timetable, Unavailable, distance
+from transit import Connection, Cycling, NotPlannable, OutsideSchedule, Place, Plan, Query, TimedOut, Timetable, Unavailable, distance
 
 BERLIN = ZoneInfo("Europe/Berlin")
 # The timetable a plan is asked in, as transit.py names it.
 REALTIME_MODES = {"planned": "OFF", "running": "REALTIME", "annotated": "REALTIME_ANNOTATION_ONLY"}
+# Clamp cos(lat) near the poles so bounding-box longitude spans never divide by zero or explode.
+MIN_COS_LAT = 1e-4
+UNKNOWN_TRIP: JSON = {"cancelled": False, "departureDelay": None, "arrivalDelay": None}
+
+
+def finite_non_negative(value: object) -> TypeGuard[int | float]:
+    """True for finite int/float >= 0 without overflowing on huge JSON integers."""
+    if type(value) is int:
+        return 0 <= value <= 10**15
+    return type(value) is float and math.isfinite(value) and value >= 0
+
+
+def valid_coordinate(lat: object, lon: object) -> bool:
+    """True for finite WGS84 coordinates, checking range before float conversion so huge ints never overflow."""
+    if not (isinstance(lat, int | float) and type(lat) is not bool and isinstance(lon, int | float) and type(lon) is not bool):
+        return False
+    return -90 <= lat <= 90 and -180 <= lon <= 180 and math.isfinite(lat) and math.isfinite(lon)
+
+
+def place_coordinate(place: object) -> list[float] | None:
+    if not isinstance(place, dict):
+        return None
+    if not valid_coordinate(place.get("lat"), place.get("lon")):
+        return None
+    return [float(place["lon"]), float(place["lat"])]
+
+
+class HttpPool:
+    """Bounded keep-alive connection pool for one local HTTP upstream, using only the standard library."""
+
+    def __init__(self, url: str, *, max_idle: int = 8) -> None:
+        parts = urllib.parse.urlsplit(url)
+        if parts.scheme not in ("http", "https") or not parts.hostname:
+            raise ValueError("url")
+        self.scheme = parts.scheme
+        self.host = parts.hostname
+        self.port = parts.port
+        self.base_path = parts.path.rstrip("/")
+        self._idle: queue.LifoQueue[http.client.HTTPConnection] = queue.LifoQueue(maxsize=max_idle)
+
+    def _connect(self, timeout: float) -> http.client.HTTPConnection:
+        if self.scheme == "https":
+            return http.client.HTTPSConnection(self.host, self.port, timeout=timeout)
+        return http.client.HTTPConnection(self.host, self.port, timeout=timeout)
+
+    def close(self) -> None:
+        while True:
+            try:
+                conn = self._idle.get_nowait()
+            except queue.Empty:
+                return
+            with contextlib.suppress(OSError):
+                conn.close()
+
+    def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: bytes | None = None,
+        headers: Mapping[str, str] | None = None,
+        timeout: float = 20.0,
+        retry_stale: bool | None = None,
+    ) -> tuple[int, bytes, dict[str, str]]:
+        if timeout <= 0:
+            raise TimeoutError("timeout")
+        target = f"{self.base_path}{path}"
+        request_headers = dict(headers) if headers else {}
+        can_retry = (method == "GET") if retry_stale is None else retry_stale
+        for attempt in range(2):
+            conn: http.client.HTTPConnection | None = None
+            reused = False
+            if attempt == 0:
+                with contextlib.suppress(queue.Empty):
+                    conn = self._idle.get_nowait()
+                    reused = True
+            if conn is None:
+                conn = self._connect(timeout)
+            else:
+                conn.timeout = timeout
+                if conn.sock is not None:
+                    conn.sock.settimeout(timeout)
+            try:
+                conn.request(method, target, body=body, headers=request_headers)
+                response = conn.getresponse()
+                data = response.read()
+                status = response.status
+                response_headers = {key.lower(): value for key, value in response.getheaders()}
+                keep = not response.will_close and conn.sock is not None
+            except (http.client.RemoteDisconnected, http.client.BadStatusLine, ConnectionResetError, BrokenPipeError):
+                conn.close()
+                if reused and can_retry:
+                    continue
+                raise
+            except Exception:
+                conn.close()
+                raise
+            if keep:
+                try:
+                    self._idle.put_nowait(conn)
+                except queue.Full:
+                    conn.close()
+            else:
+                conn.close()
+            return status, data, response_headers
+        raise OSError("connection_reset")
 
 
 def text(value: object) -> str | None:
@@ -235,7 +342,7 @@ def motis_steps(values: Any) -> list[JSON]:
             continue
         line = motis_geometry(value.get("polyline"))
         meters: Any = value.get("distance")
-        if not line or type(meters) not in (int, float) or not math.isfinite(meters) or meters < 0:
+        if not line or not finite_non_negative(meters):
             continue
         street = text(value.get("streetName"))
         exit_number: Any = value.get("exit")
@@ -371,7 +478,7 @@ def motis_track(value: object) -> str | None:
 
 def motis_passed_stop(place: Any, live: bool) -> JSON | None:
     lat, lon = place.get("lat"), place.get("lon")
-    if not all(type(x) in (int, float) and math.isfinite(x) for x in [lat, lon]):
+    if not valid_coordinate(lat, lon):
         return None
     try:
         scheduled = instant(place.get("scheduledArrival") or place.get("scheduledDeparture"))
@@ -393,10 +500,15 @@ def motis_leg(leg: Any, local_dates: Callable[[int], str]) -> JSON:
     if end < start:
         raise RuntimeError("upstream")
     coordinates = motis_geometry(leg.get("legGeometry"))
+    if len(coordinates) < 2:
+        start_point, end_point = place_coordinate(leg.get("from")), place_coordinate(leg.get("to"))
+        if start_point is None or end_point is None:
+            raise RuntimeError("upstream")
+        coordinates = [start_point, end_point]
     meters = leg.get("distance")
     if meters is None:
         meters = meters_along(coordinates)
-    if type(meters) not in (int, float) or not math.isfinite(meters) or meters < 0:
+    if not finite_non_negative(meters):
         raise RuntimeError("upstream")
     walking = mode in ("WALK", "BICYCLE")
     live = leg.get("realTime") is True
@@ -446,10 +558,7 @@ TRANSFER_DETOUR_METERS = 200.0
 def motis_transfer_walk(raw: Any, leg: JSON) -> JSON:
     """A transfer walk drawn as a clear detour is shown as the straight line between its two stops instead."""
     ends = [raw.get("from"), raw.get("to")]
-    if not all(
-        isinstance(end, dict) and all(type(end.get(key)) in (int, float) and math.isfinite(end[key]) for key in ("lat", "lon"))
-        for end in ends
-    ):
+    if not all(isinstance(end, dict) and valid_coordinate(end.get("lat"), end.get("lon")) for end in ends):
         return leg
     straight = distance(*ends)
     if leg["meters"] <= max(straight * TRANSFER_DETOUR_FACTOR, straight + TRANSFER_DETOUR_METERS):
@@ -498,9 +607,7 @@ def motis_fastest_cycling(direct: object) -> Cycling | None:
             seconds = (instant(itinerary.get("endTime")) - instant(itinerary.get("startTime"))) // 1000
         except RuntimeError:
             continue
-        meters = sum(
-            leg.get("distance") for leg in legs if type(leg.get("distance")) in (int, float) and math.isfinite(leg.get("distance"))
-        )
+        meters = sum(leg.get("distance") for leg in legs if finite_non_negative(leg.get("distance")))
         if seconds > 0:
             rides.append(Cycling(seconds=seconds, meters=round(meters)))
     return min(rides, key=lambda ride: ride["seconds"], default=None)
@@ -558,19 +665,24 @@ class MotisRouter:
 
     def __init__(self, url: str) -> None:
         self.url = url
+        self._pool = HttpPool(url)
 
-    def get(self, path: str, params: dict[str, str]) -> tuple[int, Any]:
-        """MOTIS' answer as (status, body); an unreadable error body becomes an empty one, no answer at all Unavailable."""
+    def get(self, path: str, params: dict[str, str], *, timeout: float = 20.0) -> tuple[int, Any]:
+        """MOTIS' answer as (status, body); an unreadable error body becomes an empty one, timeouts TimedOut, no answer Unavailable."""
         try:
-            with urllib.request.urlopen(f"{self.url}{path}?{urllib.parse.urlencode(params)}", timeout=20) as response:
-                return response.status, json.load(response)
-        except urllib.error.HTTPError as error:
-            with error:
-                try:
-                    return error.code, json.load(error)
-                except ValueError:
-                    return error.code, {}
-        except (OSError, ValueError) as error:
+            status, data, _ = self._pool.request("GET", f"{path}?{urllib.parse.urlencode(params)}", timeout=timeout)
+        except TimeoutError as error:
+            raise TimedOut("transit") from error
+        except (OSError, http.client.HTTPException) as error:
+            raise Unavailable("transit") from error
+        if status >= 400:
+            try:
+                return status, json.loads(data)
+            except ValueError:
+                return status, {}
+        try:
+            return status, json.loads(data)
+        except ValueError as error:
             raise Unavailable("transit") from error
 
     def place(self, location: Location) -> Place:
@@ -593,7 +705,7 @@ class MotisRouter:
                 or not any(isinstance(mode, str) and mode in MOTIS_TRAIN_MODES for mode in stop["modes"])
             ):
                 continue
-            if type(stop.get("lat")) not in (int, float) or type(stop.get("lon")) not in (int, float):
+            if not valid_coordinate(stop.get("lat"), stop.get("lon")):
                 continue
             meters = distance(location, stop)
             if meters <= MOTIS_STATION_METERS:
@@ -639,15 +751,24 @@ class MotisRouter:
         except UNREADABLE as error:
             raise Unavailable("transit") from error
 
-    def trip(self, trip: str, boarding: str, alighting: str) -> JSON:
-        """The live state of one ride for a guided connection: cancelled, and delays at the boarding and alighting stop."""
-        status, answer = self.get("/api/v6/trip", {"tripId": trip})
+    def trip_raw(self, trip: str, *, timeout: float = 20.0) -> JSON | None:
+        """MOTIS' raw /api/v6/trip answer for trip, or None when MOTIS does not know the trip (400/404)."""
+        status, answer = self.get("/api/v6/trip", {"tripId": trip}, timeout=timeout)
         if status in (400, 404):
-            return {"cancelled": False, "departureDelay": None, "arrivalDelay": None}
+            return None
         if status != 200 or not isinstance(answer, dict):
             raise Unavailable("transit")
+        return answer
+
+    def trip(self, trip: str, boarding: str, alighting: str, *, live: bool = True, timeout: float = 20.0) -> JSON:
+        """The live state of one ride for a guided connection: cancelled, and delays at the boarding and alighting stop."""
+        if not live:
+            return dict(UNKNOWN_TRIP)
+        answer = self.trip_raw(trip, timeout=timeout)
+        if answer is None:
+            return dict(UNKNOWN_TRIP)
         try:
-            return motis_trip_status(answer, trip, boarding, alighting)
+            return motis_trip_status(answer, trip, boarding, alighting, live=live)
         except UNREADABLE as error:
             raise Unavailable("transit") from error
 
@@ -678,7 +799,7 @@ class MotisRouter:
         for stop in stops:
             if not isinstance(stop, dict) or not text(stop.get("stopId")) or not text(stop.get("name")):
                 continue
-            if not all(type(stop.get(key)) in (int, float) and math.isfinite(stop[key]) for key in ("lat", "lon")):
+            if not valid_coordinate(stop.get("lat"), stop.get("lon")):
                 continue
             meters = distance(location, stop)
             if meters <= NEAREST_STOP_METERS:
@@ -740,11 +861,13 @@ class MotisRouter:
 
 
 def around(location: Location, meters: float) -> dict[str, str]:
-    """MOTIS' map box reaching meters to each side of location."""
+    """MOTIS' map box reaching meters to each side of location, clamped to valid geographic bounds."""
     lat, lon = location["lat"], location["lon"]
     dlat = meters / 110_574
-    dlon = meters / (111_320 * math.cos(math.radians(lat)))
-    return {"min": f"{lat - dlat},{lon - dlon}", "max": f"{lat + dlat},{lon + dlon}"}
+    dlon = meters / (111_320 * max(MIN_COS_LAT, math.cos(math.radians(lat))))
+    south, north = max(-90.0, lat - dlat), min(90.0, lat + dlat)
+    west, east = max(-180.0, lon - dlon), min(180.0, lon + dlon)
+    return {"min": f"{south},{west}", "max": f"{north},{east}"}
 
 
 def motis_place(place: Place, named: bool = True) -> str:
@@ -752,24 +875,30 @@ def motis_place(place: Place, named: bool = True) -> str:
     return place.stop if place.stop and (named or not place.named) else f"{place.location['lat']},{place.location['lon']}"
 
 
-def motis_trip_status(answer: Any, trip: str, boarding: str, alighting: str) -> JSON:
-    legs = [leg for leg in answer.get("legs") or [] if isinstance(leg, dict) and leg.get("tripId") == trip] or [
-        leg for leg in answer.get("legs") or [] if isinstance(leg, dict)
-    ]
+def motis_trip_status(answer: Any, trip: str, boarding: str, alighting: str, live: bool = True) -> JSON:
+    if not live:
+        return dict(UNKNOWN_TRIP)
+    legs = [leg for leg in answer.get("legs") or [] if isinstance(leg, dict)]
+    matching = [leg for leg in legs if leg.get("tripId") == trip]
     places: dict[str, tuple[Any, bool, bool]] = {}
-    for leg in legs:
+    for leg in matching or [leg for leg in legs if not leg.get("tripId")]:
         for place in [leg.get("from"), *list(leg.get("intermediateStops") or []), leg.get("to")]:
             if isinstance(place, dict) and text(place.get("stopId")):
                 places.setdefault(place["stopId"], (place, leg.get("realTime") is True, leg.get("cancelled") is True))
 
     def shift(stop_id: str, kind: str) -> int | None:
-        place, live, _ = places.get(stop_id, ({}, False, False))
+        place, leg_live, _ = places.get(stop_id, ({}, False, False))
         actual, scheduled = place.get(kind.lower()), place.get(f"scheduled{kind}")
-        return motis_delay(actual, scheduled, live) if live and actual and scheduled else None
+        return motis_delay(actual, scheduled, leg_live) if leg_live and actual and scheduled else None
 
     chosen = [places[s] for s in (boarding, alighting) if s in places]
+    cancelled = (
+        any(leg_cancelled or place.get("cancelled") is True for place, _, leg_cancelled in chosen)
+        if chosen
+        else any(leg.get("cancelled") is True for leg in matching)
+    )
     return {
-        "cancelled": any(cancelled or place.get("cancelled") is True for place, _, cancelled in chosen),
+        "cancelled": cancelled,
         "departureDelay": shift(boarding, "Departure"),
         "arrivalDelay": shift(alighting, "Arrival"),
     }

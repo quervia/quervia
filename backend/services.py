@@ -3,6 +3,7 @@ transit.Unavailable (GraphHopper also transit.NotPlannable for a route it unders
 Services bundle instead of global URLs, so tests hand in their own and a request can never reach the wrong service.
 """
 
+import http.client
 import itertools
 import json
 import math
@@ -10,25 +11,21 @@ import os
 import re
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, Literal, Self, TypeVar
 
-from motis import MotisRouter, meters_along
+from motis import MIN_COS_LAT, HttpPool, MotisRouter, finite_non_negative, meters_along, valid_coordinate
 from release import JSON, Location, Release
 from transit import NotPlannable, Unavailable
 
 # Errors reading a service's answer; the client only learns that the service failed.
-UNREADABLE = (RuntimeError, ValueError, TypeError, KeyError, AttributeError, IndexError)
+UNREADABLE = (RuntimeError, ValueError, TypeError, KeyError, AttributeError, IndexError, OverflowError)
 
 
 def coordinate(lon: Any, lat: Any) -> list[float]:
-    if not all(type(value) in (int, float) and math.isfinite(value) for value in (lat, lon)) or not (
-        -90 <= lat <= 90 and -180 <= lon <= 180
-    ):
+    if not valid_coordinate(lat, lon):
         raise ValueError("coordinate")
     return [lon, lat]
 
@@ -38,16 +35,19 @@ class Photon:
 
     def __init__(self, url: str) -> None:
         self.url = url
+        self._pool = HttpPool(url)
 
     def features(self, parameters: dict[str, Any]) -> list[JSON]:
         """Photon's GeoJSON features for these query parameters."""
         try:
-            with urllib.request.urlopen(f"{self.url}/api?{urllib.parse.urlencode(parameters, doseq=True)}", timeout=10) as response:
-                return json.load(response).get("features") or []
-        except urllib.error.HTTPError as error:
-            error.close()
-            raise Unavailable("search") from None
-        except (OSError, *UNREADABLE) as error:
+            status, data, _ = self._pool.request("GET", f"/api?{urllib.parse.urlencode(parameters, doseq=True)}", timeout=10)
+            if status != 200:
+                raise Unavailable("search")
+            features = json.loads(data).get("features") or []
+            return features if isinstance(features, list) else []
+        except Unavailable:
+            raise
+        except (OSError, http.client.HTTPException, *UNREADABLE) as error:
             raise Unavailable("search") from error
 
 
@@ -108,7 +108,7 @@ def graphhopper_step(
         or not 0 <= interval[0] < len(coordinates)
     ):
         return None
-    if type(meters) not in (int, float) or not math.isfinite(meters) or meters < 0:
+    if not finite_non_negative(meters):
         return None
     exit_number = instruction.get("exit_number")
     signs = {key: named(instruction.get(field)) for field, key in CAR_SIGNS.items()} if car else {}
@@ -159,6 +159,7 @@ class GraphHopper:
 
     def __init__(self, url: str, kind: Literal["bicycle", "car"]) -> None:
         self.url, self.kind = url, kind
+        self._pool = HttpPool(url)
 
     def route(self, release: Release, start: Location, destination: Location, avoid: list[tuple[Area, str | None]] | None = None) -> JSON:
         """The route in the shape the app reads. release judges whether a point GraphHopper cannot place lies outside the graph.
@@ -179,7 +180,10 @@ class GraphHopper:
                 *(("details", detail) for detail in (CAR_DETAILS if car else BICYCLE_DETAILS)),
             ]
         )
-        request: str | urllib.request.Request = f"{self.url}/route?{query}"
+        method = "GET"
+        path = f"/route?{query}"
+        payload: bytes | None = None
+        headers: dict[str, str] | None = None
         if avoid:
             # GraphHopper reads a POST from its body alone, where the points are [lon, lat].
             body = {
@@ -192,26 +196,33 @@ class GraphHopper:
                 "ch.disable": True,
                 "custom_model": avoiding(avoid),
             }
-            request = urllib.request.Request(
-                f"{self.url}/route", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"}
-            )
+            method = "POST"
+            path = "/route"
+            payload = json.dumps(body).encode()
+            headers = {"Content-Type": "application/json"}
         try:
-            with urllib.request.urlopen(request, timeout=AVOID_TIMEOUT if avoid else 20) as response:
-                answer = json.load(response)
-        except urllib.error.HTTPError as error:
-            with error:
-                if error.code != 400:
-                    raise Unavailable(self.kind) from None
-                try:
-                    answer = json.load(error)
-                except ValueError:
-                    raise Unavailable(self.kind) from None
+            status, data, _ = self._pool.request(
+                method,
+                path,
+                body=payload,
+                headers=headers,
+                timeout=AVOID_TIMEOUT if avoid else 20,
+                retry_stale=True,
+            )
+        except (OSError, http.client.HTTPException) as error:
+            raise Unavailable(self.kind) from error
+        if status == 400:
+            try:
+                answer = json.loads(data)
+            except ValueError:
+                raise Unavailable(self.kind) from None
             raise NotPlannable(
                 graphhopper_not_plannable(answer, {"start": start, "destination": destination}, release, self.kind)
             ) from None
-        except (OSError, ValueError) as error:
-            raise Unavailable(self.kind) from error
+        if status != 200:
+            raise Unavailable(self.kind)
         try:
+            answer = json.loads(data)
             return graphhopper_route(answer, car, heights=bool((release.graph(self.kind) or {}).get("elevation")))
         except UNREADABLE as error:
             raise Unavailable(self.kind) from error
@@ -263,9 +274,9 @@ def graphhopper_route(answer: JSON, car: bool, heights: bool = False) -> JSON:
             ),
         )
     )
-    if len(coordinates) < 2 or not all(type(x) in (int, float) and math.isfinite(x) and x >= 0 for x in [meters, seconds]):
+    if len(coordinates) < 2 or not (finite_non_negative(meters) and finite_non_negative(seconds)):
         raise ValueError("route")
-    route = {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
+    route: JSON = {"coordinates": coordinates, "meters": meters, "seconds": seconds, "steps": steps}
     if car:
         route["classes"] = classes
         return route
@@ -279,7 +290,7 @@ def add_climb(route: JSON, path: JSON) -> None:
     """Adds to a bicycle route the metres it climbs ("upMeters") and descends ("downMeters"), whole metres, when GraphHopper
     gives both."""
     up, down = path.get("ascend"), path.get("descend")
-    if isinstance(up, int | float) and isinstance(down, int | float) and all(math.isfinite(x) and x >= 0 for x in (up, down)):
+    if finite_non_negative(up) and finite_non_negative(down):
         route |= {"upMeters": round(up), "downMeters": round(down)}
 
 
@@ -339,6 +350,7 @@ class Realtime:
 
     def __init__(self, url: str, keep: float = 10.0, clock: Callable[[], float] = time.monotonic) -> None:
         self.url, self.keep, self.clock = url, keep, clock
+        self._pool = HttpPool(url, max_idle=2)
         self.lock = threading.Lock()
         self.known: tuple[float, bool] | None = None
 
@@ -361,8 +373,8 @@ class Realtime:
     def get(self, path: str) -> Any:
         """The service's JSON answer, None when it gives none."""
         try:
-            with urllib.request.urlopen(f"{self.url}{path}", timeout=2) as response:
-                return json.load(response)
+            status, data, _ = self._pool.request("GET", path, timeout=2)
+            return json.loads(data) if status == 200 else None
         except Exception:
             return None
 
@@ -546,7 +558,7 @@ def closure_areas(
 
 def rectangle(a: list[float], b: list[float]) -> Area:
     """The ring CLOSED_HALF_WIDTH either side of the stretch from a to b."""
-    scale = math.cos(math.radians((a[1] + b[1]) / 2))
+    scale = max(MIN_COS_LAT, math.cos(math.radians((a[1] + b[1]) / 2)))
     x, y = (b[0] - a[0]) * scale, b[1] - a[1]
     norm = math.hypot(x, y)
     width = math.degrees(CLOSED_HALF_WIDTH / EARTH_RADIUS) / norm
@@ -631,19 +643,21 @@ class Tiles:
 
     def __init__(self, url: str) -> None:
         self.url = url
+        self._pool = HttpPool(url)
 
     def tile(self, z: int, x: int, y: int, gzip: bool) -> tuple[int, bytes, str | None]:
         """Status, body and content encoding of one vector tile; with gzip Martin's compression is passed through. A tile the map
         does not have is empty (204)."""
-        upstream = urllib.request.Request(f"{self.url}/{z}/{x}/{y}", headers={"Accept-Encoding": "gzip"} if gzip else {})
+        headers = {"Accept-Encoding": "gzip"} if gzip else {}
         try:
-            with urllib.request.urlopen(upstream, timeout=10) as response:
-                return response.status, response.read(), response.headers.get("Content-Encoding")
-        except urllib.error.HTTPError as error:
-            error.close()
-            return 204 if error.code == 404 else 502, b"", None
-        except OSError as error:
+            status, data, response_headers = self._pool.request("GET", f"/{z}/{x}/{y}", headers=headers, timeout=10)
+        except (OSError, http.client.HTTPException) as error:
             raise Unavailable("tiles") from error
+        if status == 404:
+            return 204, b"", None
+        if status >= 400:
+            return 502, b"", None
+        return status, data, response_headers.get("content-encoding")
 
 
 @dataclass

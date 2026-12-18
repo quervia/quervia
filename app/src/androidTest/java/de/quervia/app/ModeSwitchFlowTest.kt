@@ -493,15 +493,11 @@ class ModeSwitchFlowTest {
         ).use { it.readBytes() }
     ).trim()
 
-    /** Top and bottom of a node in the window, not cut by the scrolling list it stands in. */
-    private fun span(node: androidx.compose.ui.semantics.SemanticsNode) =
-        node.positionInWindow.y to node.positionInWindow.y + node.size.height
-
     /**
      * Across the list leads again. In the column the destination's place has no line of its own: the header says whether it
      * is open and its "i" opens the place view, back returns to the planning. The line with the time, "Nur Nahverkehr" and "Früher"
      * stays one line, also at 1.3 times the font size, "Früher" at its right end. Below it stand two whole connections and the start
-     * of a third, at 1.3 times the font size at least one whole.
+     * of a third. At 1.3 the list opens with two whole connections and the time row scrolled out above them.
      */
     @Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections() {
         acrossFixture()
@@ -509,99 +505,62 @@ class ModeSwitchFlowTest {
         val fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         try {
             for (scale in listOf("1.0", "1.3")) {
-                setFontScale(scale, ::shell)
-                val scenario = ActivityScenario.launch(MainActivity::class.java)
-                try {
-                    turn(scenario, across = true)
-                    choose("destinationField", "Café Flora")
-                    choose("startField", "Bonn UN Campus")
-                    compose.onNodeWithTag("modeTransit").performClick()
-                    compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 3 }
-                    compose.waitUntil(5_000) { compose.onAllNodesWithTag("earlierConnections").fetchSemanticsNodes().isNotEmpty() }
-                    compose.waitForIdle()
-
-                    // The header: the start and the "i" to the place view; open at the arrival, the place gets no word; no line in the
-                    // list.
-                    compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).assertDoesNotExist()
-                    // Where the line is short the start is cut with "…"; TalkBack then hears the whole start.
-                    val shownFrom = textOf("routeFrom")
-                    assertTrue(
-                        "Start: $shownFrom",
-                        shownFrom == "von Bonn UN Campus" ||
-                            shownFrom.endsWith("…") &&
-                            "von Bonn UN Campus".startsWith(shownFrom.dropLast(1)) &&
-                            shownFrom.length > "von …".length
-                    )
-                    if (shownFrom != "von Bonn UN Campus") {
-                        compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertContentDescriptionEquals("von Bonn UN Campus")
-                    }
-                    // With large type only the swap stays beside the destination; the "i", the star and "Nur Nahverkehr" move into "⋮".
-                    val large = scale != "1.0"
-                    assertTheWayToThePlace(large)
-
-                    // One line: the time, "Nur Nahverkehr" (with large type in "⋮") and "Früher" side by side, "Früher" at the right end.
-                    val line = compose.onNodeWithTag("transitHeaderLine").fetchSemanticsNode().boundsInWindow
-                    val parts = listOfNotNull(
-                        "transitTime",
-                        "regionalOnly".takeIf { !large },
-                        "earlierConnections"
-                    ).map { compose.onNodeWithTag(it).fetchSemanticsNode() }
-                    // The buttons keep a touch target of 48 dp around their semantic bounds, so the line is a little higher than its
-                    // tallest part; a second line would at least double it. All three stand centred on the one line.
-                    val tallest = parts.maxOf { it.size.height }
-                    assertTrue(
-                        "Zeile mit der Zeitwahl ${line.height} px hoch, höchster Teil $tallest px (Schrift $scale)",
-                        line.height < tallest * 1.5f
-                    )
-                    val centres = parts.map { span(it).let { (t, b) -> (t + b) / 2 } }
-                    assertTrue("Teile nicht auf einer Höhe: $centres (Schrift $scale)", centres.max() - centres.min() <= 2f)
-                    parts.forEach { part ->
-                        val (top, bottom) = span(part)
-                        assertTrue(
-                            "${part.config.getOrElseNullable(
-                                androidx.compose.ui.semantics.SemanticsProperties.TestTag
-                            ) { null }} nicht in der einen Zeile $line (Schrift $scale)",
-                            top >= line.top - 1f && bottom <= line.bottom + 1f
-                        )
-                    }
-                    assertEquals("„Früher“ am rechten Ende (Schrift $scale)", line.right, bounds("earlierConnections").right, 2f)
-                    compose.onNodeWithTag("earlierConnections").assertIsDisplayed()
-
-                    // The connections between the header and the switch.
-                    compose.onNodeWithTag("mapConnection").assertIsDisplayed()
-                    assertTrue("Kartenzeiten außerhalb der Liste", bounds("map").contains(bounds("mapConnection").center))
-                    val top = bounds("routeBar").bottom
-                    val bottom = bounds("modeSwitch").top
-                    val rows = compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map { span(it) }
-                    val whole = rows.count { (t, b) -> t >= top - 1f && b <= bottom + 1f }
-                    if (scale == "1.0") {
-                        assertTrue("Nur $whole ganze Verbindungen bei Schrift 1,0: $rows zwischen $top und $bottom", whole >= 2)
-                        // Of the third, more than its padding: the start of its times.
-                        val cut = 20 * density(scenario)
-                        assertTrue(
-                            "Von der dritten Verbindung weniger als 20 dp zu sehen: ${rows[2]} bis $bottom",
-                            rows[2].first < bottom - cut
-                        )
-                    } else {
-                        assertTrue("Keine ganze Verbindung bei Schrift 1,3: $rows zwischen $top und $bottom", whole >= 1)
-                    }
-
-                    // The "i" opens the place view; back returns to the planning with its list.
-                    openThePlace()
-                    compose.onNodeWithTag("placeView").assertIsDisplayed()
-                    compose.onNodeWithTag("placeName").assertTextEquals("Café Flora")
-                    Espresso.closeSoftKeyboard()
-                    Espresso.pressBack()
-                    compose.onNodeWithTag("placeView").assertDoesNotExist()
-                    compose.onNodeWithTag("connectionList").assertIsDisplayed()
-                    compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Café Flora")
-                    compose.onNodeWithTag(if (large) "headerMore" else "destinationPlace").assertIsDisplayed()
-                } finally {
-                    scenario.closeUpright()
-                }
+                checkListAcross(scale)
             }
         } finally {
             setFontScale(fontScale, ::shell)
+        }
+    }
+
+    private fun checkListAcross(scale: String) {
+        setFontScale(scale, ::shell)
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            turn(scenario, across = true)
+            choose("destinationField", "Café Flora")
+            choose("startField", "Bonn UN Campus")
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 3 }
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("earlierConnections").fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+
+            // The header: the start and the "i" to the place view; open at the arrival, the place gets no word; no line in the
+            // list.
+            compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).assertDoesNotExist()
+            // Where the line is short the start is cut with "…"; TalkBack then hears the whole start.
+            val shownFrom = textOf("routeFrom")
+            assertTrue(
+                "Start: $shownFrom",
+                shownFrom == "von Bonn UN Campus" ||
+                    shownFrom.endsWith("…") &&
+                    "von Bonn UN Campus".startsWith(shownFrom.dropLast(1)) &&
+                    shownFrom.length > "von …".length
+            )
+            if (shownFrom != "von Bonn UN Campus") {
+                compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertContentDescriptionEquals("von Bonn UN Campus")
+            }
+            // With large type only the swap stays beside the destination; the "i", the star and "Nur Nahverkehr" move into "⋮".
+            val large = scale != "1.0"
+            assertTheWayToThePlace(large)
+
+            compose.onNodeWithTag("mapConnection").assertIsDisplayed()
+            assertTrue("Kartenzeiten außerhalb der Liste", bounds("map").contains(bounds("mapConnection").center))
+            compose.assertInitialConnections(density(scenario), scale)
+            if (large) compose.onNodeWithTag("transitHeaderLine").performScrollTo()
+            compose.assertTimeLine(scale, large)
+
+            // The "i" opens the place view; back returns to the planning with its list.
+            openThePlace()
+            compose.onNodeWithTag("placeView").assertIsDisplayed()
+            compose.onNodeWithTag("placeName").assertTextEquals("Café Flora")
+            Espresso.closeSoftKeyboard()
+            Espresso.pressBack()
+            compose.onNodeWithTag("placeView").assertDoesNotExist()
+            compose.onNodeWithTag("connectionList").assertIsDisplayed()
+            compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextEquals("Café Flora")
+            compose.onNodeWithTag(if (large) "headerMore" else "destinationPlace").assertIsDisplayed()
+        } finally {
+            scenario.closeUpright()
         }
     }
 
@@ -918,3 +877,60 @@ private const val RIPPLE_ARRIVED_MS = 500L
 
 /** Longer than a ripple takes to fade after a tap (about 0.8 s on the emulator) plus [RIPPLE_ARRIVED_MS]. */
 private const val RIPPLE_GONE_MS = 5_000L
+
+/** Top and bottom of a node in the window, not cut by the scrolling list it stands in. */
+private fun span(node: androidx.compose.ui.semantics.SemanticsNode) = node.positionInWindow.y to node.positionInWindow.y + node.size.height
+
+private fun ComposeTestRule.assertInitialConnections(density: Float, scale: String) {
+    // The connections between the header and the switch.
+    val top = onNodeWithTag("routeBar").fetchSemanticsNode().boundsInWindow.bottom
+    val bottom = onNodeWithTag("modeSwitch").fetchSemanticsNode().boundsInWindow.top
+    val rows = onAllNodesWithTag("connection").fetchSemanticsNodes().map { span(it) }
+    val whole = rows.count { (t, b) -> t >= top - 1f && b <= bottom + 1f }
+    if (scale == "1.0") {
+        assertTrue("Nur $whole ganze Verbindungen bei Schrift 1,0: $rows zwischen $top und $bottom", whole >= 2)
+        // Of the third, more than its padding: the start of its times.
+        val cut = 20 * density
+        assertTrue(
+            "Von der dritten Verbindung weniger als 20 dp zu sehen: ${rows[2]} bis $bottom",
+            rows[2].first < bottom - cut
+        )
+    } else {
+        assertTrue("Weniger als zwei ganze Verbindungen bei Schrift 1,3: $rows zwischen $top und $bottom", whole >= 2)
+    }
+}
+
+private fun ComposeTestRule.assertTimeLine(scale: String, large: Boolean) {
+    // One line: the time, "Nur Nahverkehr" (with large type in "⋮") and "Früher" side by side, "Früher" at the right end.
+    val line = onNodeWithTag("transitHeaderLine").fetchSemanticsNode().boundsInWindow
+    val parts = listOfNotNull(
+        "transitTime",
+        "regionalOnly".takeIf { !large },
+        "earlierConnections"
+    ).map { onNodeWithTag(it).fetchSemanticsNode() }
+    // The buttons keep a touch target of 48 dp around their semantic bounds, so the line is a little higher than its
+    // tallest part; a second line would at least double it. All three stand centred on the one line.
+    val tallest = parts.maxOf { it.size.height }
+    assertTrue(
+        "Zeile mit der Zeitwahl ${line.height} px hoch, höchster Teil $tallest px (Schrift $scale)",
+        line.height < tallest * 1.5f
+    )
+    val centres = parts.map { span(it).let { (t, b) -> (t + b) / 2 } }
+    assertTrue("Teile nicht auf einer Höhe: $centres (Schrift $scale)", centres.max() - centres.min() <= 2f)
+    parts.forEach { part ->
+        val (top, bottom) = span(part)
+        assertTrue(
+            "${part.config.getOrElseNullable(
+                androidx.compose.ui.semantics.SemanticsProperties.TestTag
+            ) { null }} nicht in der einen Zeile $line (Schrift $scale)",
+            top >= line.top - 1f && bottom <= line.bottom + 1f
+        )
+    }
+    assertEquals(
+        "„Früher“ am rechten Ende (Schrift $scale)",
+        line.right,
+        onNodeWithTag("earlierConnections").fetchSemanticsNode().boundsInWindow.right,
+        2f
+    )
+    onNodeWithTag("earlierConnections").assertIsDisplayed()
+}

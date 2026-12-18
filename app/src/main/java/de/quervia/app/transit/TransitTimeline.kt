@@ -463,6 +463,7 @@ private fun BandRow(
     rail: Rail,
     modifier: Modifier = Modifier,
     center: TextUnit = 10.sp,
+    bottom: Dp = ROW_BOTTOM,
     railTag: String? = null,
     time: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
@@ -482,7 +483,7 @@ private fun BandRow(
         ) {
             drawRail(rail, nodeAt, colors)
         }
-        Column(Modifier.weight(1f).padding(top = ROW_TOP, bottom = ROW_BOTTOM), content = content)
+        Column(Modifier.weight(1f).padding(top = ROW_TOP, bottom = bottom), content = content)
     }
 }
 
@@ -624,7 +625,7 @@ private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>
     val riding = here?.beforeStop
     val rail = Rail(ride)
     var open by rememberSaveable(riding != null) { mutableStateOf(riding != null) }
-    if (leg.stops.isNotEmpty()) BandRow(rail) { StopsToggle(stopsLabel(leg), open) { open = !open } }
+    if (leg.stops.isNotEmpty()) BandRow(rail, bottom = 0.dp) { StopsToggle(stopsLabel(leg), open) { open = !open } }
     if (!open || leg.stops.isEmpty()) {
         if (riding != null) BandRow(rail) { HereMarker(here) }
         return

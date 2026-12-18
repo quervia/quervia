@@ -124,8 +124,7 @@ internal fun RouteMap(
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var mapSize by remember { mutableStateOf(IntSize.Zero) }
     val startCamera = remember { mutableStateOf<CameraPosition?>(null) }
-    var readyStyle by remember { mutableStateOf<Style?>(null) }
-    val latestReadyStyle = rememberUpdatedState(readyStyle)
+    val readyStyle = remember { mutableStateOf<Style?>(null) }
     // Where the route's stop names may stand: the free map under the cover, unless the caller names its own room for them.
     val nameCover = LocalNameCover.current ?: NameCover(cover)
     // Only the stops' names grow with the device's font size, up to 1.3 like the rest of the map's text would crowd it.
@@ -147,7 +146,7 @@ internal fun RouteMap(
         factory = {
             view.apply {
                 getMapAsync { loaded ->
-                    attachMap(loaded, view, saved, startCamera, density, fixedView != null, sync, latestReadyStyle, callbacks)
+                    attachMap(loaded, view, saved, startCamera, density, fixedView != null, sync, readyStyle, callbacks)
                     map = loaded
                     mapReady(loaded)
                 }
@@ -157,7 +156,7 @@ internal fun RouteMap(
             mapSize = it
         }.onGloballyPositioned {
             sync.mapOrigin = it.positionInWindow()
-        }.semantics { contentDescription = if (readyStyle != null) "Karte bereit" else "Karte lädt" }
+        }.semantics { contentDescription = if (readyStyle.value != null) "Karte bereit" else "Karte lädt" }
     )
     // The start map shows the stops in walking distance of a precise position until a destination is chosen; that distance
     // is measured anew only after the user walked a bit, so a fix every second does not refilter the map.
@@ -173,8 +172,8 @@ internal fun RouteMap(
     val latestMasts by rememberUpdatedState(masts)
     val stopLook = StopLook(stopText, state.placeView?.takeIf { it.isStop }?.place?.point)
     val latestStopLook by rememberUpdatedState(stopLook)
-    LaunchedEffect(readyStyle, walkCenter, startMap, masts, stopLook) {
-        readyStyle?.let { showStops(it, walkCenter, startMap, masts, stopLook) }
+    LaunchedEffect(readyStyle.value, walkCenter, startMap, masts, stopLook) {
+        readyStyle.value?.let { showStops(it, walkCenter, startMap, masts, stopLook) }
     }
     DisposableEffect(view, map) {
         val loaded = map
@@ -188,7 +187,7 @@ internal fun RouteMap(
         onDispose { view.removeOnDidBecomeIdleListener(listener) }
     }
     LaunchedEffect(map, themedStyle) {
-        readyStyle = null
+        readyStyle.value = null
         val densityDpi = resources.displayMetrics.densityDpi
         val builder = buildMapStyle(themedStyle, colors, densityDpi)
         map?.setStyle(builder) { style ->
@@ -197,7 +196,7 @@ internal fun RouteMap(
             sync.syncRoute(style, map, current, current.mapRoute, colors)
             updatePlace(style, current.placeView)
             showStops(style, latestWalkCenter, latestStartMap, latestMasts, latestStopLook)
-            readyStyle = style
+            readyStyle.value = style
         }
     }
     // Made once per composition: the route, its pills, labels and vehicle all come from it.

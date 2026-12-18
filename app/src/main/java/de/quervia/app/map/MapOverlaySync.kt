@@ -196,10 +196,10 @@ internal class MapOverlaySync(
     }
 }
 
-/** Keeps rider, stop images, place pin, route layers, labels and pills synchronized with state changes. */
+// setStyle invalidates the previous style immediately, before recomposition cancels pending effects.
 @Composable
 internal fun MapOverlayEffects(
-    readyStyle: Style?,
+    readyStyle: State<Style?>,
     map: MapLibreMap?,
     state: PlannerState,
     route: MapRoute,
@@ -216,26 +216,26 @@ internal fun MapOverlayEffects(
     val arrow = state.navigation?.heading?.takeIf { position == null }
     val vehicle = route.vehicle.takeIf { position == null }
     val ownDot = state.ownDot(route.vehicle != null)
-    LaunchedEffect(readyStyle, ownDot, position, arrow, vehicle) {
-        readyStyle?.let { sync.syncRider(it, state, route, colors, densityDpi) }
+    LaunchedEffect(readyStyle.value, ownDot, position, arrow, vehicle) {
+        readyStyle.value?.let { sync.syncRider(it, state, route, colors, densityDpi) }
     }
     // While a guidance runs the stops off the route step back in grey, so the route is the only colour on the map.
-    LaunchedEffect(readyStyle, navigating, colors) {
-        readyStyle?.let { setStopImages(it, densityDpi, colors, quiet = navigating) }
+    LaunchedEffect(readyStyle.value, navigating, colors) {
+        readyStyle.value?.let { setStopImages(it, densityDpi, colors, quiet = navigating) }
     }
     val placeView = state.placeView
-    LaunchedEffect(readyStyle, placeView?.place?.point, placeView?.isStop) {
-        readyStyle?.let { updatePlace(it, placeView) }
+    LaunchedEffect(readyStyle.value, placeView?.place?.point, placeView?.isStop) {
+        readyStyle.value?.let { updatePlace(it, placeView) }
     }
-    LaunchedEffect(readyStyle, state.start, state.destination, route, navigating) {
-        readyStyle?.let { sync.syncRoute(it, map, state, route, colors) }
+    LaunchedEffect(readyStyle.value, state.start, state.destination, route, navigating) {
+        readyStyle.value?.let { sync.syncRoute(it, map, state, route, colors) }
     }
     MapRefitEffects(readyStyle, map, sync, nameCover, stopText, obstacles, ownDot, following, colors)
 }
 
 @Composable
 private fun MapRefitEffects(
-    readyStyle: Style?,
+    readyStyle: State<Style?>,
     map: MapLibreMap?,
     sync: MapOverlaySync,
     nameCover: NameCover,
@@ -247,29 +247,31 @@ private fun MapRefitEffects(
 ) {
     val latestColors by rememberUpdatedState(colors)
     // A card put over the map, a new free map or another font size: the names fit anew, and the pills keep to the free map.
-    LaunchedEffect(readyStyle, map, nameCover, stopText) {
-        val style = readyStyle ?: return@LaunchedEffect
+    LaunchedEffect(readyStyle.value, map, nameCover, stopText) {
+        val style = readyStyle.value ?: return@LaunchedEffect
         map?.let { sync.refit(style, it) }
     }
     // A control shown or moved over the map: the names and pills keep clear of it once it rests. While the window changes, as
     // the keyboard opens or the screen turns, the controls move every frame; a fit each frame would hold up the main thread.
-    LaunchedEffect(readyStyle, map, obstacles) {
-        val style = readyStyle ?: return@LaunchedEffect
+    LaunchedEffect(readyStyle.value, map, obstacles) {
+        val style = readyStyle.value ?: return@LaunchedEffect
         val loaded = map ?: return@LaunchedEffect
         snapshotFlow { obstacles?.on(Offset.Zero) }.drop(1).collectLatest {
             delay(OBSTACLE_REST_MS)
+            if (readyStyle.value !== style) return@collectLatest
             sync.refit(style, loaded)
         }
     }
     // The position moves: the names and pills keep clear of its halo, though a name changes its side at most once a second, and
     // a stop beside its disc loses its mark. While the camera follows the rider, each fix moves it and its rest fits them already.
     val lastDotFit = remember { longArrayOf(0L) }
-    LaunchedEffect(readyStyle, map, ownDot, following) {
-        val style = readyStyle ?: return@LaunchedEffect
+    LaunchedEffect(readyStyle.value, map, ownDot, following) {
+        val style = readyStyle.value ?: return@LaunchedEffect
         val loaded = map ?: return@LaunchedEffect
         if (following) return@LaunchedEffect
         val wait = lastDotFit[0] + DOT_REFIT_MS - SystemClock.uptimeMillis()
         if (wait > 0) delay(wait)
+        if (readyStyle.value !== style) return@LaunchedEffect
         lastDotFit[0] = SystemClock.uptimeMillis()
         sync.stopsAtZoom(style, loaded, latestColors)
         sync.refit(style, loaded)

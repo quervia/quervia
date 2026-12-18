@@ -22,19 +22,20 @@ import androidx.lifecycle.LifecycleOwner
 import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningException
 import de.quervia.app.data.label
+import de.quervia.app.data.planningResult
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.guidance.durationLabel
 import de.quervia.app.guidance.routeArrival
 import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.LatestRequest
 import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.planner.SUGGEST_FROM
 import de.quervia.app.planner.label
 import de.quervia.app.transit.label
 import java.time.ZonedDateTime
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -55,7 +56,7 @@ private fun Screen.work(parent: CoroutineScope): CoroutineScope {
 private const val FALLBACK_LIST_ROWS = 6
 
 /** How many rows the car allows in a list while driving. */
-private fun CarContext.listLimit(): Int = runCatching {
+private fun CarContext.listLimit(): Int = planningResult {
     getCarService(ConstraintManager::class.java).getContentLimit(ConstraintManager.CONTENT_LIMIT_TYPE_LIST)
 }.getOrDefault(FALLBACK_LIST_ROWS).coerceAtLeast(1)
 
@@ -143,7 +144,7 @@ internal class SearchCarScreen(
     SearchTemplate.SearchCallback {
     private val work = work(scope)
     private var text = asked?.query.orEmpty()
-    private var request: Job? = null
+    private val request = LatestRequest(work)
     private var loading = false
     private var places: List<Place> = emptyList()
     private var message: String? = null
@@ -163,9 +164,9 @@ internal class SearchCarScreen(
     }
 
     private fun query(searchText: String, pauseMillis: Long, minimum: Int, spinner: Boolean = false) {
-        request?.cancel()
         val query = searchText.trim()
         if (query.length < minimum) {
+            request.cancel()
             if (pauseMillis > 0 && query.length < SUGGEST_FROM) {
                 places = emptyList()
                 message = null
@@ -174,24 +175,15 @@ internal class SearchCarScreen(
             }
             return
         }
-        request = work.launch {
+        request.launch({
             delay(pauseMillis)
             // While typing the list just stays until the answer: Android Auto rebuilds a loading search screen without keyboard and text.
             if (spinner) {
                 loading = true
                 invalidate()
             }
-            val answer = try {
-                Result.success(planner.search(query, asked?.near))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (
-                // Every failure goes to the message below the search; a PlanningException brings its own words.
-                @Suppress("TooGenericExceptionCaught")
-                other: Exception
-            ) {
-                Result.failure(other)
-            }
+            planner.search(query, asked?.near)
+        }) { answer ->
             loading = false
             places = answer.getOrDefault(emptyList())
             message = answer.exceptionOrNull()

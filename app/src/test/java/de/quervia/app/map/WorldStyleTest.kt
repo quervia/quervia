@@ -1,5 +1,6 @@
 package de.quervia.app.map
 
+import de.quervia.app.transit.contrast
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +16,24 @@ class WorldStyleTest {
             assertTrue(colour.findAll(night).none { it.value in dayColours })
             assertEquals(day.replace(colour, "#"), night.replace(colour, "#"))
         }
+    }
+
+    @Test fun nightStreetsStandOutFromEveryGroundTheyCross() {
+        val night = darkMapStyle(WORLD_LAYERS)
+        fun colourOf(layer: String) = Regex("""(?s)\{"id":"$layer".*?-color":"#([0-9a-f]{6})"""").find(night)!!
+            .groupValues[1].toInt(radix = 16)
+        val grounds = listOf("background", "landuse-residential", "landuse-work", "buildings").associateWith(::colourOf)
+        val side = colourOf("roads")
+        val main = colourOf("roads-major")
+        val edge = colourOf("roads-major-casing")
+        assertEquals(side, colourOf("roads-medium"))
+        grounds.forEach { (ground, colour) ->
+            assertTrue("Nebenstraße auf $ground: ${contrast(side, colour)}", contrast(side, colour) >= SIDE_STREET_CONTRAST)
+            assertTrue("Hauptstraße auf $ground: ${contrast(main, colour)}", contrast(main, colour) >= MAIN_ROAD_CONTRAST)
+            // The edge is darker than the ground, so a main road keeps its outline where it crosses another street.
+            assertTrue("Rand auf $ground", contrast(edge, 0) < contrast(colour, 0))
+        }
+        assertTrue(contrast(main, 0) > contrast(side, 0))
     }
 
     @Test fun stopsKeepTheirSignColoursAtNight() {
@@ -97,3 +116,7 @@ class WorldStyleTest {
         assertTrue(layers.getValue("fountain-labels").contains(""""minzoom":17"""))
     }
 }
+
+// At night the streets stay faint enough not to glare, yet readable on every ground they cross.
+private const val SIDE_STREET_CONTRAST = 1.35
+private const val MAIN_ROAD_CONTRAST = 1.8

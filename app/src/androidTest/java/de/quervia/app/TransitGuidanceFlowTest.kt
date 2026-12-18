@@ -10,10 +10,23 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,6 +39,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -98,6 +112,7 @@ import de.quervia.app.transit.TripRef
 import de.quervia.app.transit.TripStatus
 import de.quervia.app.transit.cssHex
 import de.quervia.app.transit.modeColor
+import de.quervia.app.ui.CutRows
 import de.quervia.app.ui.Palette
 import de.quervia.app.ui.SEP
 import de.quervia.app.ui.paletteFor
@@ -2885,6 +2900,38 @@ class TransitGuidanceFlowTest {
                 assertEquals("across=$across: Restzeit in einer Zeile", 1, lineCount("navigationRemaining"))
                 compose.onNodeWithTag("navigationRemaining").assertTextContains("noch ", substring = true)
             }
+        }
+    }
+
+    @Test fun stepsCoverFollowsARowPlacedAgainWithoutScrolling() {
+        val cut = mutableStateOf(false)
+        ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                activity.setContent {
+                    val scroll = rememberScrollState()
+                    val rows = remember { CutRows(whole = true) }
+                    with(rows) {
+                        Box(
+                            Modifier.size(120.dp).testTag("steps").background(Color.White)
+                                .moreBelowWholeLines(scroll, Color.White).verticalScroll(scroll)
+                        ) {
+                            Box(Modifier.size(240.dp)) {
+                                Box(
+                                    Modifier.offset { IntOffset(0, (if (cut.value) 60.dp else 10.dp).roundToPx()) }
+                                        .size(80.dp).cutRow(Unit).background(Color.Black)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            fun sample(): Int {
+                val image = compose.onNodeWithTag("steps").captureToImage().asAndroidBitmap()
+                return image.getPixel(image.width / 3, image.height * 3 / 5)
+            }
+            assertEquals(Color.Black.toArgb(), sample())
+            compose.runOnIdle { cut.value = true }
+            assertEquals(Color.White.toArgb(), sample())
         }
     }
 

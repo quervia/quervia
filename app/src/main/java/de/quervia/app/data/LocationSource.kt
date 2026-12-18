@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -174,7 +175,13 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
                 return@synchronized
             }
             try {
-                manager.requestLocationUpdates(provider, UPDATE_MS, 0f, listener, Looper.getMainLooper())
+                // The legacy overload requests balanced accuracy from fused, which can leave GPS off during navigation.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && access == LocationAccess.PRECISE) {
+                    val request = LocationRequest.Builder(UPDATE_MS).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+                    manager.requestLocationUpdates(provider, request, context.mainExecutor, listener)
+                } else {
+                    manager.requestLocationUpdates(provider, UPDATE_MS, 0f, listener, Looper.getMainLooper())
+                }
             } catch (
                 // A revoked permission is an answer of its own: Denied.
                 @Suppress("SwallowedException")
@@ -228,13 +235,13 @@ internal class AndroidLocationSource(context: Context) : LocationSource {
         }
     }
 
-    /** The provider continuous fixes come from: GPS when precise, else fused or network; null while the location is off. */
+    /** The provider continuous fixes come from: fused where available, then GPS when precise or network; null while the location is off. */
     private fun provider(manager: LocationManager, access: LocationAccess): String? {
         if (!enabled(manager)) return null
         fun on(provider: String) = runCatching { manager.isProviderEnabled(provider) }.getOrDefault(false)
         return when {
-            access == LocationAccess.PRECISE && on(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && on(LocationManager.FUSED_PROVIDER) -> LocationManager.FUSED_PROVIDER
+            access == LocationAccess.PRECISE && on(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             on(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
             else -> null
         }

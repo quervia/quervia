@@ -6,7 +6,10 @@ import androidx.compose.ui.geometry.Size
 import de.quervia.app.data.MapPoint
 import de.quervia.app.map.FixedView
 import de.quervia.app.map.MapCover
+import de.quervia.app.map.POSITION_HALO_DP
 import de.quervia.app.map.PlacedName
+import de.quervia.app.map.Segment
+import de.quervia.app.map.distanceTo
 import de.quervia.app.map.metersBetween
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -294,10 +297,10 @@ internal class TripInsetTest {
         val map = Rect(0f, 300f, 1080f, 1600f)
         val halo = Offset(300f, 900f)
         val inside = listOf(Offset(250f, 850f), Offset(350f, 850f), Offset(350f, 950f), Offset(250f, 950f))
-        assertTrue(insetMarks(card, inside, halo, 2.625f, map).outlined)
+        assertTrue(insetMarks(card, inside, 2.625f, map, PointerAround(halo)).outlined)
         // At twice the font size the area reached up over the bar above the map.
         val beyond = listOf(Offset(60f, -400f), Offset(1500f, -400f), Offset(1500f, 1170f), Offset(60f, 1170f))
-        val marks = insetMarks(card, beyond, halo, 2.625f, map)
+        val marks = insetMarks(card, beyond, 2.625f, map, PointerAround(halo))
         assertTrue(!marks.outlined)
         assertTrue(map.contains(marks.pointer.from) && map.contains(marks.pointer.to))
     }
@@ -320,11 +323,37 @@ internal class TripInsetTest {
         val frame = listOf(Offset(500f, 100f), Offset(510f, 100f), Offset(510f, 110f), Offset(500f, 110f))
         val card = Rect(0f, 400f, 300f, 600f)
         val halo = Offset(505f, 105f)
-        val pointer = pointerTo(Offset(505f, 105f), halo, 52f, card)
+        val pointer = pointerTo(Offset(505f, 105f), 52f, card, PointerAround(halo))
         assertEquals(card.topRight, pointer.from)
         assertEquals(52f, (pointer.to - halo).getDistance(), .01f)
         // Without a position it runs to the area's middle.
-        assertEquals(Offset(505f, 105f), pointerTo(Offset(505f, 105f), null, 52f, card).to)
+        assertEquals(Offset(505f, 105f), pointerTo(Offset(505f, 105f), 52f, card, PointerAround()).to)
+    }
+
+    @Test fun `the hairline leaves from another corner of the card where the nearest would run along the route`() {
+        // The card stands top right, the start below its left edge; the ride runs up from the start beside the way straight down.
+        val map = Rect(0f, 0f, 1080f, 1900f)
+        val card = Rect(513f, 270f, 1045f, 680f)
+        val halo = Offset(477f, 1033f)
+        val area = listOf(Offset(470f, 1026f), Offset(484f, 1026f), Offset(484f, 1040f), Offset(470f, 1040f))
+        val ride = listOf(Segment(Offset(480f, 1000f), Offset(528f, 795f)), Segment(Offset(528f, 795f), Offset(560f, 500f)))
+        val room = 24 * 2.625f
+        val nearest = insetMarks(card, area, 2.625f, map, PointerAround(halo)).pointer
+        assertFalse(PointerAround(halo, ride, room).clear(nearest))
+        val pointer = insetMarks(card, area, 2.625f, map, PointerAround(halo, ride, room)).pointer
+        assertTrue(PointerAround(halo, ride, room).clear(pointer))
+        // A pill on the ride's middle stays clear of it.
+        assertTrue("${pointer.distanceTo(Offset(505f, 908f))} px from the pill", pointer.distanceTo(Offset(505f, 908f)) >= room)
+        assertFalse(pointer.crosses(card.deflate(1f)))
+        assertEquals(POSITION_HALO_DP * 2.625f, (pointer.to - halo).getDistance(), .01f)
+    }
+
+    @Test fun `a hairline that cannot keep clear of the route leaves from the nearest corner`() {
+        val card = Rect(0f, 400f, 300f, 600f)
+        val halo = Offset(505f, 105f)
+        // The route rings the card.
+        val ring = listOf(Offset(-50f, 350f), Offset(350f, 350f), Offset(350f, 650f), Offset(-50f, 650f), Offset(-50f, 350f))
+        assertEquals(card.topRight, pointerTo(halo, 52f, card, PointerAround(halo, ring.zipWithNext(::Segment), 20f)).from)
     }
 
     @Test fun `a hairline to an area off the map without the position in it ends on the area's part on the map`() {
@@ -332,7 +361,7 @@ internal class TripInsetTest {
         val card = Rect(0f, 1400f, 400f, 1800f)
         // The area reaches past the map's right edge, so its frame is not drawn; the position lies far from it.
         val frame = listOf(Offset(900f, 200f), Offset(1300f, 200f), Offset(1300f, 600f), Offset(900f, 600f))
-        val marks = insetMarks(card, frame, Offset(200f, 1000f), 2.625f, map)
+        val marks = insetMarks(card, frame, 2.625f, map, PointerAround(Offset(200f, 1000f)))
         assertFalse(marks.outlined)
         assertEquals(Offset(990f, 400f), marks.pointer.to)
     }

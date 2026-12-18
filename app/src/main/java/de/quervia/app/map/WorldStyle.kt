@@ -255,11 +255,11 @@ internal fun darkMapStyle(style: String): String = Regex("#[0-9a-fA-F]{6}").repl
 private val NIGHT = mapOf(
     "#efefeb" to "#101316", "#f6f7f7" to "#1b1f23", "#ebe9df" to "#1a1b19", "#e0e6d9" to "#131a16", "#e6eadf" to "#141a17",
     "#e9eae5" to "#15191d", "#e7e6e8" to "#18191d", "#dde6d5" to "#141d18", "#b8d2e1" to "#17303f", "#dddfd9" to "#1c2126",
-    "#bdb9c2" to "#45414d", "#9a95a1" to "#676270", "#bfc2bf" to "#3a4047", "#a3bccb" to "#2f4a5a", "#fdfdfc" to "#272c33",
-    "#fafaf6" to "#2f353d", "#4a4f56" to "#aeb4bb", "#ffffff" to "#101316", "#5b7f93" to "#6f9bb2", "#555b62" to "#9ea5ad",
+    "#bdb9c2" to "#45414d", "#9a95a1" to "#676270", "#bfc2bf" to "#3a4047", "#a3bccb" to "#2f4a5a", "#fdfdfc" to "#343b45",
+    "#fafaf6" to "#444d59", "#4a4f56" to "#aeb4bb", "#ffffff" to "#101316", "#5b7f93" to "#6f9bb2", "#555b62" to "#9ea5ad",
     "#111418" to "#e9ebed", "#7d7884" to "#a39eab", "#45414b" to "#c9c5d0",
-    // The edge under the main roads: at night the roads are lighter than the ground anyway, so it sinks into it.
-    "#c6c9c3" to "#14181c",
+    // The edge under the main roads: darker than the ground at night, so a road keeps its outline where it crosses another or a bridge.
+    "#c6c9c3" to "#0d1013",
     // Place-of-interest names, see PoiKind.
     "#4f555c" to "#b3b9c0"
 )

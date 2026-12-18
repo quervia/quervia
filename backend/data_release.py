@@ -16,6 +16,7 @@ only then activated. A failing step never replaces the last good release. No use
 """
 
 import argparse
+import fcntl
 import json
 import sys
 
@@ -90,15 +91,23 @@ def parser():
 def main():
     arguments = parser().parse_args()
     try:
-        if arguments.command == "build":
-            build.release(recipe(arguments))
-        elif arguments.command in ("validate", "activate"):
-            {"validate": stack.validate, "activate": stack.activate}[arguments.command](arguments.release)
-        else:
-            if arguments.command == "update":
-                # Rides on the update timer instead of a timer of its own: at most one attempt a day, never failing the update.
-                geoip.refresh(store.DATA / "geoip" / "de.bin")
-            {"rollback": stack.rollback, "status": status, "prune": store.prune, "update": update.update}[arguments.command]()
+        if arguments.command == "status":
+            return status()
+        store.REGISTRY.parent.mkdir(parents=True, exist_ok=True)
+        with store.REGISTRY.with_suffix(".lock").open("a") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Rejected("another data release command is running; retry when it finishes") from None
+            if arguments.command == "build":
+                build.release(recipe(arguments))
+            elif arguments.command in ("validate", "activate"):
+                {"validate": stack.validate, "activate": stack.activate}[arguments.command](arguments.release)
+            else:
+                if arguments.command == "update":
+                    # Rides on the update timer instead of a timer of its own: at most one attempt a day, never failing the update.
+                    geoip.refresh(store.DATA / "geoip" / "de.bin")
+                {"rollback": stack.rollback, "prune": store.prune, "update": update.update}[arguments.command]()
     except Rejected as reason:
         sys.exit(f"Rejected: {reason}")
 

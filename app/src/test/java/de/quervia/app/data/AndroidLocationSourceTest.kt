@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -88,6 +89,23 @@ class AndroidLocationSourceTest {
     }
 
     @Test
+    fun acceptsIndoorFusedPositionsEvenWithGpsEnabled() = runTest {
+        shadowOf(manager).setProviderEnabled(LocationManager.FUSED_PROVIDER, true)
+        shadowOf(manager).setProviderEnabled(LocationManager.GPS_PROVIDER, true)
+        val seen = mutableListOf<LocationOutcome>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            AndroidLocationSource(app).fixes().collect { seen += it }
+        }
+        idle()
+        val request = shadowOf(manager).getLocationRequests(LocationManager.FUSED_PROVIDER).single()
+        assertEquals(LocationRequest.QUALITY_HIGH_ACCURACY, request.quality)
+        shadowOf(manager).simulateLocation(fix(neumarkt).apply { provider = LocationManager.FUSED_PROVIDER })
+        idle()
+        assertEquals(neumarkt, (seen.last() as LocationOutcome.Fix).point)
+    }
+
+    @Test
+    @Config(sdk = [30, 34])
     fun stopsListeningWhenNoLongerCollected() = runTest {
         val collecting = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { AndroidLocationSource(app).fixes().collect { } }
         idle()

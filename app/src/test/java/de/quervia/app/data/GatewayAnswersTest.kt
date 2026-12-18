@@ -15,15 +15,25 @@ import de.quervia.app.transit.kind
 import de.quervia.app.transit.lineColors
 import de.quervia.app.transit.liveSummary
 import de.quervia.app.transit.planningTime
+import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.URI
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -66,6 +76,65 @@ class GatewayAnswersTest {
     private fun answer(status: String, body: String, vararg headers: String) {
         answers += "HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${body.toByteArray().size}\r\n" +
             headers.joinToString("") { "$it\r\n" } + "Connection: close\r\n\r\n$body"
+    }
+
+    @Test fun cancellationClosesOffTheCallingThreadEvenIfTheTransportThrows() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val closed = CountDownLatch(1)
+        val closingThread = CompletableDeferred<Thread>()
+        val transport = object : HttpURLConnection(URI("http://127.0.0.1").toURL()) {
+            override fun connect() = Unit
+            override fun usingProxy() = false
+            override fun disconnect() {
+                if (closingThread.complete(Thread.currentThread())) {
+                    closed.countDown()
+                    error("already closed")
+                }
+            }
+        }
+        val request = launch(Dispatchers.IO) {
+            transport.cancellable {
+                started.complete(Unit)
+                check(closed.await(5, TimeUnit.SECONDS))
+            }
+        }
+        started.await()
+        request.cancel()
+        request.join()
+        assertTrue(request.isCancelled)
+        assertNotSame(Thread.currentThread(), closingThread.await())
+    }
+
+    @Test fun cancellingASearchClosesTheConnectionBeforeTheGatewayResponds() = runBlocking {
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            server.soTimeout = 5000
+            val service = HttpPlanningService("http://127.0.0.1:${server.localPort}")
+            val search = launch(Dispatchers.IO) { service.search("Dom") }
+            server.accept().use { client ->
+                client.soTimeout = 5000
+                val input = client.getInputStream().bufferedReader()
+                val headers = generateSequence { input.readLine() }.takeWhile { it.isNotEmpty() }.toList()
+                val length = headers.first { it.startsWith("Content-Length:", true) }.substringAfter(':').trim().toInt()
+                repeat(length) { check(input.read() >= 0) }
+                search.cancel()
+                assertEquals(-1, input.read())
+            }
+            search.join()
+            assertTrue(search.isCancelled)
+        }
+    }
+
+    @Test fun cancellationIsNeverAPlanningFailure() {
+        assertThrows(CancellationException::class.java) {
+            planningResult { throw CancellationException() }.getOrNull()
+        }
+    }
+
+    @Test fun oversizedSearchAnswersAreRejected() = runBlocking {
+        val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
+        answer("200 OK", """{"places":[]}""" + " ".repeat(8 * 1024 * 1024))
+        val failure = runCatching { service.search("Dom") }.exceptionOrNull()
+        assertTrue(failure is PlanningException)
     }
 
     @Test fun guidanceDataOfAConnectionAndTheLiveStateOfItsRidesArriveAsSent() = runBlocking {
@@ -435,6 +504,12 @@ class GatewayAnswersTest {
         assertEquals(false, service.transitConnections(MapPoint(50.94, 6.95), MapPoint(50.95, 6.96), now, false).single().live)
         val status = service.dataStatus()!!
         assertEquals("Fahrplandaten: gtfs.de" to true, status.transitAttribution to status.realtime)
+        answer("200 OK", body.format("planned").replace("[[6.95, 50.94], [6.96, 50.95]]", "[]"))
+        val failure = runCatching { service.transitConnections(MapPoint(50.94, 6.95), MapPoint(50.95, 6.96), now, false) }.exceptionOrNull()
+        assertEquals(
+            "Der ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.",
+            (failure as PlanningException).userMessage
+        )
     }
 
     @Test fun lineColoursAndTheKindOfTrainArriveAsSentAndAnythingThatIsNoColourIsLeftOut() = runBlocking {

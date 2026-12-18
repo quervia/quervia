@@ -25,10 +25,27 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections.abc import Callable, Iterable, Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socket import socket
+from types import MappingProxyType
+from typing import Any
 
+import protobuf
 import siri
-from protobuf import field, fields
+
+Planned = list[tuple[int, int] | None]
+Delay = tuple[int, int, int]
+SnapshotData = dict[str, Any]
+Clock = Callable[[], float]
+TripPlatforms = dict[str, dict[str, list[str | None]]]
+Platforms = dict[str, TripPlatforms]
+field: Callable[[int, bytes | int], bytes] = protobuf.field
+fields: Callable[[bytes], Iterable[tuple[int, Any]]] = protobuf.fields
+read_lines: Callable[[str], siri.Lines] = siri.read_lines
+trip_updates: Callable[[bytes, siri.Lines, Callable[[str], Planned | None], bool], tuple[dict[str, bytes], dict[str, int], Platforms]] = (
+    siri.trip_updates
+)
 
 FEED_URL = os.environ.get("REALTIME_FEED_URL", "https://realtime.gtfs.de/realtime-free.pb")
 # DELFI-Realtime GTFS-RT Trip Updates (Mobilithek offer 858688352316981248, CC BY-SA 4.0), pulled once a minute through the
@@ -102,25 +119,25 @@ UNKNOWN = 0xFFFF
 MAX_PLATFORM_TRIPS = 64
 
 
-class Timetable(dict):
+class Timetable(dict[str, int]):
     """Stop count per trip id of one feed, read like a Counter, and the planned minutes after midnight of arrival and departure
     at each stop sequence, all trips in one array: a dict entry per stop would not fit for all of Germany. A trip's entry keeps its
     count in the low 16 bits, the number of its sequences above that and where its minutes start (plus one; 0: none) above 32."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.minutes = array.array("H")
 
-    def __getitem__(self, trip):
+    def __getitem__(self, trip: str) -> int:
         return super().__getitem__(trip) & 0xFFFF
 
-    def add(self, trip, count, start=None, sequences=0):
+    def add(self, trip: str, count: int, start: int | None = None, sequences: int = 0) -> None:
         if trip in self:
             # Its rows were not in one block; the count still holds, the minutes are dropped.
             count, start = count + self[trip], None
         super().__setitem__(trip, count | (0 if start is None else sequences << 16 | start + 1 << 32))
 
-    def planned(self, trip):
+    def planned(self, trip: str) -> Planned | None:
         """Per stop sequence (arrival, departure) in seconds after midnight, None where unknown; None without a timetable."""
         value = dict.get(self, trip, 0)
         if not value >> 32:
@@ -130,12 +147,12 @@ class Timetable(dict):
         return [None if UNKNOWN in times[i : i + 2] else (times[i] * 60, times[i + 1] * 60) for i in range(0, len(times), 2)]
 
 
-def minutes(value):
+def minutes(value: str) -> int:
     hours, minutes, _ = value.split(":")
     return int(hours) * 60 + int(minutes)
 
 
-def read_timetable(lines):
+def read_timetable(lines: Iterable[str]) -> Timetable:
     """stop_times.txt as a Timetable. Minutes are kept for trips whose rows come in one block with rising stop sequences."""
     rows = csv.reader(lines)
     header = next(rows, [])
@@ -144,13 +161,15 @@ def read_timetable(lines):
         trip_column = header.index("trip_id")
     except ValueError:
         return table
-    columns = [header.index(name) if name in header else None for name in ("stop_sequence", "arrival_time", "departure_time")]
-    timed = None not in columns
+    names = ("stop_sequence", "arrival_time", "departure_time")
+    columns = [header.index(name) for name in names if name in header]
+    timed = len(columns) == len(names)
+    start: int | None
     trip, count, start, last = None, 0, 0, -1
     for row in rows:
         if row[trip_column] != trip:
             if trip is not None:
-                table.add(trip, count, start if start is not None else None, last + 1)
+                table.add(trip, count, start, last + 1)
             trip, count, start, last = row[trip_column], 0, (len(table.minutes) // 2 if timed else None), -1
         count += 1
         if start is None:
@@ -158,8 +177,8 @@ def read_timetable(lines):
         try:
             sequence, arrival, departure = int(row[columns[0]]), minutes(row[columns[1]]), minutes(row[columns[2]])
         except (ValueError, IndexError):
-            sequence = arrival = departure = None
-        if sequence is None or not last < sequence < last + 1 + 50 or not 0 <= arrival <= departure < UNKNOWN:
+            sequence = arrival = departure = -1
+        if not last < sequence < last + 1 + 50 or not 0 <= arrival <= departure < UNKNOWN:
             del table.minutes[2 * start :]
             start = None
             continue
@@ -170,7 +189,7 @@ def read_timetable(lines):
     return table
 
 
-def release_trips(folder):
+def release_trips(folder: str) -> dict[str, Timetable]:
     """The timetable of each feed of the active release; a feed the release does not have is empty, and a source without any
     of its feeds is not fetched."""
     trips = {}
@@ -183,30 +202,30 @@ def release_trips(folder):
     return trips
 
 
-def trip_id(entity):
+def trip_id(entity: bytes) -> str | None:
     for number, value in fields(entity):
         if number == 3:
             for update_field, update in fields(value):
                 if update_field == 1:
                     for descriptor_field, descriptor in fields(update):
-                        if descriptor_field == 1:
+                        if descriptor_field == 1 and isinstance(descriptor, bytes):
                             return descriptor.decode(errors="replace")
     return None
 
 
-def skipped_everywhere(entity, stops):
+def skipped_everywhere(entity: bytes, stops: int) -> bool:
     """gtfs.de reports a cancelled trip as every stop SKIPPED; a router then drops the stops but may still call the trip running."""
     update = next((value for number, value in fields(entity) if number == 3), b"")
     relations = [dict(fields(value)).get(5, 0) for number, value in fields(update) if number == 2]
     return len(relations) == stops and all(relation == SKIPPED for relation in relations)
 
 
-def signed(value):
+def signed(value: int) -> int:
     """int32/int64 varints carry negative numbers as 64-bit two's complement."""
     return value - (1 << 64) if value >= 1 << 63 else value
 
 
-def stop_delays(entity):
+def stop_delays(entity: bytes) -> tuple[int | None, list[Delay]]:
     """The trip's own delay, and per reported stop (sequence, arrival delay, departure delay), each standing in for the other
     when only one is given; skipped stops and stops given only as clock times are left out."""
     update = next((value for number, value in fields(entity) if number == 3), b"")
@@ -215,7 +234,7 @@ def stop_delays(entity):
         if number == 5 and type(value) is int:
             trip_delay = signed(value)
         elif number == 2:
-            stop = dict.fromkeys((1, 2, 3, 5))
+            stop: dict[int, int | None] = dict.fromkeys((1, 2, 3, 5))
             for stop_field, stop_value in fields(value):
                 if stop_field in (2, 3):
                     stop[stop_field] = next(
@@ -224,12 +243,17 @@ def stop_delays(entity):
                 elif stop_field in (1, 5) and type(stop_value) is int:
                     stop[stop_field] = stop_value
             arrival, departure = stop[2], stop[3]
-            if stop[5] != SKIPPED and stop[1] is not None and (arrival, departure) != (None, None):
-                stops.append((stop[1], arrival if arrival is not None else departure, departure if departure is not None else arrival))
+            sequence = stop[1]
+            if sequence is None or stop[5] == SKIPPED:
+                continue
+            if arrival is not None:
+                stops.append((sequence, arrival, departure if departure is not None else arrival))
+            elif departure is not None:
+                stops.append((sequence, departure, departure))
     return trip_delay, sorted(stops)
 
 
-def caught_up(stops):
+def caught_up(stops: list[Delay]) -> bool:
     """Whether a delay drops by enough below an earlier departure delay for the check against the timetable to find anything;
     the other trips need not be looked up."""
     most = None
@@ -240,7 +264,7 @@ def caught_up(stops):
     return False
 
 
-def driving_times(planned):
+def driving_times(planned: Planned) -> list[int | None]:
     """Per stop sequence the planned time with all earlier planned stops taken out, so delay made up while standing counts."""
     driving, standing = [], 0
     for times in planned:
@@ -250,7 +274,7 @@ def driving_times(planned):
     return driving
 
 
-def implausible(entity, timetable=lambda: None):
+def implausible(entity: bytes, timetable: Callable[[], Planned | None] = lambda: None) -> bool:
     """Whether the feed's times for this trip cannot be right; see EARLIEST and FAST_SPAN. A stop counts by its departure, the
     last one by its arrival: gtfs.de also sends an arrival at the first stop, up to 47 minutes before the departure there, trains
     with slack arrive early but wait, and local trips are often reported on time on arrival and late on departure."""
@@ -264,23 +288,25 @@ def implausible(entity, timetable=lambda: None):
         return False
     driving = driving_times(planned)
     # From a to b in less than the share of the driving time: FAST_SHARE * at(b) - driving(b) < FAST_SHARE * at(a) - driving(a).
+    waiting: collections.deque[tuple[int, int]]
     fastest, waiting, in_a_row = None, collections.deque(), 0
     for sequence, arrival_delay, departure_delay in stops:
-        if planned[sequence] is None:
+        times, driven = planned[sequence], driving[sequence]
+        if times is None or driven is None:
             continue
-        planned_arrival, planned_departure = planned[sequence]
+        planned_arrival, planned_departure = times
         at = planned_arrival + arrival_delay if sequence == len(planned) - 1 else planned_departure + departure_delay
-        while waiting and waiting[0][0] <= driving[sequence] - FAST_SPAN:
+        while waiting and waiting[0][0] <= driven - FAST_SPAN:
             earlier = waiting.popleft()[1]
             fastest = earlier if fastest is None else max(fastest, earlier)
-        in_a_row = in_a_row + 1 if fastest is not None and FAST_SHARE * at - driving[sequence] < fastest else 0
+        in_a_row = in_a_row + 1 if fastest is not None and FAST_SHARE * at - driven < fastest else 0
         if in_a_row == 2:
             return True
-        waiting.append((driving[sequence], FAST_SHARE * (planned_departure + departure_delay) - driving[sequence]))
+        waiting.append((driven, FAST_SHARE * (planned_departure + departure_delay) - driven))
     return False
 
 
-def cancelled(entity):
+def cancelled(entity: bytes) -> bytes:
     """The same trip, cancelled as a whole. Only the descriptor's string and varint fields are carried over."""
     entity_id = next((value for number, value in fields(entity) if number == 1), b"")
     update = next(value for number, value in fields(entity) if number == 3)
@@ -289,24 +315,25 @@ def cancelled(entity):
     return field(1, entity_id) + field(3, field(1, kept + field(4, CANCELED)))
 
 
-def schedule_relationship(entity):
+def schedule_relationship(entity: bytes) -> int:
     update = next((value for number, value in fields(entity) if number == 3), b"")
     descriptor = next((value for number, value in fields(update) if number == 1), b"")
     return next((value for number, value in fields(descriptor) if number == 4 and type(value) is int), 0)
 
 
-def feed_message(header, entities):
+def feed_message(header: bytes, entities: Iterable[bytes]) -> bytes:
     return field(1, header) + b"".join(field(2, entity) for entity in entities)
 
 
-def empty_message(now):
+def empty_message(now: float) -> bytes:
     """A full dataset without updates: the router drops what it applied before and plans by timetable."""
     return feed_message(field(1, b"2.0") + field(2, 0) + field(3, int(now)), [])
 
 
-def split(data, trips):
+def split(data: bytes, trips: Mapping[str, Timetable]) -> SnapshotData:
     """Trip updates sorted into the release's feeds; alerts, vehicle positions, other areas' trips and implausible trips
     are dropped."""
+    kept: dict[str, list[bytes]]
     header, kept, unmatched = None, {feed: [] for feed in trips}, 0
     cancellations, dropped = dict.fromkeys(trips, 0), dict.fromkeys(trips, 0)
     for number, value in fields(data):
@@ -345,18 +372,18 @@ def split(data, trips):
     }
 
 
-def encode(value):
+def encode(value: SnapshotData) -> bytes:
     return json.dumps(
         {**value, "messages": {feed: base64.b64encode(message).decode() for feed, message in value["messages"].items()}}
     ).encode()
 
 
-def decode(data):
+def decode(data: str | bytes) -> SnapshotData:
     # A Germany-wide snapshot repeats the same arrival/departure pairs at hundreds of thousands of stops.
     # Share them as each station map is parsed, before the next one is allocated. The server only reads them.
-    pairs = {}
+    pairs: dict[tuple[Any, ...], list[Any]] = {}
 
-    def share_platforms(mapping):
+    def share_platforms(mapping: SnapshotData) -> SnapshotData:
         for key, value in mapping.items():
             if isinstance(value, list) and len(value) == 2:
                 mapping[key] = pairs.setdefault(tuple(value), value)
@@ -368,22 +395,23 @@ def decode(data):
     return {**value, "messages": {feed: base64.b64decode(message, validate=True) for feed, message in value["messages"].items()}}
 
 
-def write_snapshot(path, value):
+def write_snapshot(path: str, value: SnapshotData) -> None:
     """Replaced in one step, so the server never reads half a file."""
     write_atomically(path, encode(value))
 
 
-def discard_snapshot(path):
+def discard_snapshot(path: str) -> None:
     """A new release renumbers trip ids, so the previous release's delays could land on other trips."""
     with contextlib.suppress(FileNotFoundError):
         os.remove(path)
 
 
 class Snapshot:
-    def __init__(self, path, clock=time.time):
+    def __init__(self, path: str, clock: Clock = time.time) -> None:
+        self.loaded: tuple[tuple[int, int, int] | None, SnapshotData | None]
         self.path, self.clock, self.lock, self.loaded = path, clock, threading.Lock(), (None, None)
 
-    def last(self):
+    def last(self) -> SnapshotData | None:
         try:
             stat = os.stat(self.path)
         except OSError:
@@ -400,18 +428,18 @@ class Snapshot:
                     self.loaded = (version, decode(file.read()))
             return self.loaded[1]
 
-    def is_fresh(self, value):
+    def is_fresh(self, value: SnapshotData | None) -> bool:
         return value is not None and self.clock() - value["timestamp"] <= STALE_AFTER
 
-    def fresh(self):
+    def fresh(self) -> SnapshotData | None:
         value = self.last()
         return value if self.is_fresh(value) else None
 
-    def message(self, feed):
+    def message(self, feed: str) -> bytes:
         value = self.fresh()
         return value["messages"].get(feed, empty_message(self.clock())) if value else empty_message(self.clock())
 
-    def status(self):
+    def status(self) -> SnapshotData:
         last = self.last()
         try:
             with open(f"{self.path}.error", "rb") as file:
@@ -430,15 +458,25 @@ class Snapshot:
         }
 
 
-def source_url(source):
+def source_url(source: str) -> str:
     return {"gtfs.de": FEED_URL, "delfi": DELFI_FEED_URL}[source]
 
 
-def snapshot_path(directory, source):
+def snapshot_path(directory: str, source: str) -> str:
     return os.path.join(directory, "current.json" if source == "gtfs.de" else f"{source}.json")
 
 
-def fetch(etag, url=None, certificate=None, authority=None, timeout=30):
+def unpack_gzip(body: bytes) -> bytes:
+    with gzip.GzipFile(fileobj=io.BytesIO(body)) as stream:
+        expanded = stream.read(MAX_BYTES + 1)
+    if len(expanded) > MAX_BYTES:
+        raise ValueError("too large")
+    return expanded
+
+
+def fetch(
+    etag: str | None, url: str | None = None, certificate: str | None = None, authority: str | None = None, timeout: int = 30
+) -> tuple[bytes | None, str | None]:
     """The whole file, or None when it has not changed since the given ETag. With certificate, the request shows that client
     certificate (a PEM file with its key); nothing else about the server or its users is sent. With authority, the server must
     prove itself with a chain to that root alone."""
@@ -454,7 +492,7 @@ def fetch(etag, url=None, certificate=None, authority=None, timeout=30):
             if len(body) > MAX_BYTES:
                 raise ValueError("too large")
             if response.headers.get("Content-Encoding") == "gzip":
-                body = gzip.decompress(body)
+                body = unpack_gzip(body)
             return body, response.headers.get("ETag")
     except urllib.error.HTTPError as error:
         error.close()
@@ -463,20 +501,31 @@ def fetch(etag, url=None, certificate=None, authority=None, timeout=30):
         raise
 
 
+@dataclasses.dataclass(frozen=True)
+class SiriSnapshot:
+    found: Mapping[str, bytes] = MappingProxyType({})
+    counts: Mapping[str, int] = MappingProxyType({})
+    platforms: Mapping[str, TripPlatforms] = MappingProxyType({})
+    fetched: float | None = None
+    error: str | None = None
+
+
 @dataclasses.dataclass
 class SiriFeed:
-    """One SIRI delivery and what its last round left: rail matches rail trips only (the Bahndaten)."""
-
     name: str
     url: str
     rail: bool
-    attempted: float = None
-    fetched: float = None
-    etag: str = None
-    error: str = None
-    found: dict = dataclasses.field(default_factory=dict)
-    counts: dict = None
-    platforms: dict = dataclasses.field(default_factory=dict)
+    attempted: float | None = None
+    etag: str | None = None
+    snapshot: SiriSnapshot = dataclasses.field(default_factory=SiriSnapshot)
+
+    @property
+    def fetched(self) -> float | None:
+        return self.snapshot.fetched
+
+    @property
+    def error(self) -> str | None:
+        return self.snapshot.error
 
 
 class Supplement:
@@ -486,74 +535,108 @@ class Supplement:
     delivery is fetched every SIRI_INTERVAL; an unchanged one is not matched again, and a failing one keeps its last updates
     until SIRI_STALE_AFTER after they arrived and says why in the status."""
 
-    def __init__(self, timetable_path, timetable, feeds, certificate, authority, clock=time.time):
+    def __init__(
+        self,
+        timetable_path: str,
+        timetable: Timetable,
+        feeds: Iterable[tuple[str, str, bool]],
+        certificate: str | None,
+        authority: str | None,
+        clock: Clock = time.time,
+    ) -> None:
         self.timetable_path, self.timetable, self.certificate, self.authority = timetable_path, timetable, certificate, authority
         self.feeds = [SiriFeed(*feed) for feed in feeds]
-        self.clock, self.lines = clock, None
+        self.clock = clock
+        self.lines: siri.Lines | None = None
+        self.lock = threading.Lock()
 
-    def trip_lines(self):
+    def trip_lines(self) -> siri.Lines:
         if self.lines is None:
-            self.lines = siri.read_lines(self.timetable_path)
+            self.lines = read_lines(self.timetable_path)
         return self.lines
 
-    def waiting(self):
+    def waiting(self) -> list[SiriFeed]:
         """The feeds whose next delivery is due, in order."""
         if not self.trip_lines():
             return []
         now = self.clock()
         return [feed for feed in self.feeds if feed.attempted is None or now - feed.attempted >= SIRI_INTERVAL]
 
-    def refresh(self, feed):
+    def refresh(self, feed: SiriFeed) -> bool:
         """Whether the feed's updates or its error changed, so that the snapshot needs writing."""
-        feed.attempted, error_before = self.clock(), feed.error
+        feed.attempted = self.clock()
+        previous = feed.snapshot
         try:
             body, feed.etag = fetch(feed.etag, feed.url, self.certificate, self.authority, timeout=SIRI_TIMEOUT)
-            # A delivery's age counts from its arrival: a slow one or a long round must not age it before it is used. An
-            # unchanged delivery is confirmed as current just the same.
+            # Age starts at arrival, including when a 304 confirms the previous delivery.
             arrived = self.clock()
-            if body is not None:
-                feed.found, feed.counts, feed.platforms = siri.trip_updates(body, self.trip_lines(), self.timetable.planned, feed.rail)
-            feed.fetched, feed.error = arrived, None
+            if body is None:
+                snapshot = dataclasses.replace(previous, fetched=arrived, error=None)
+            else:
+                # SIRI files can themselves be gzip archives, independent of HTTP content encoding.
+                if body.startswith(b"\x1f\x8b"):
+                    body = unpack_gzip(body)
+                    if body.startswith(b"\x1f\x8b"):
+                        raise ValueError("nested gzip")
+                found, counts, platforms = trip_updates(body, self.trip_lines(), self.timetable.planned, feed.rail)
+                snapshot = SiriSnapshot(MappingProxyType(found), MappingProxyType(counts), MappingProxyType(platforms), arrived)
         except Exception as error:
-            feed.etag, feed.error = None, f"{type(error).__name__}: {error}"[:300]
+            feed.etag = None
+            snapshot = dataclasses.replace(previous, error=f"{type(error).__name__}: {error}"[:300])
             body = None
-        return body is not None or feed.error != error_before
+        with self.lock:
+            feed.snapshot = snapshot
+        return body is not None or snapshot.error != previous.error
 
-    def merged(self, body, trips):
+    def merged(self, body: bytes, trips: Mapping[str, Timetable]) -> SnapshotData:
         """The stream's file with SIRI's updates for the trips it lacks appended, split like a plain stream, and the platforms
         SIRI names per trip and service day (siri.platforms), for every trip: the stream names none."""
         taken = {trip_id(value) for number, value in fields(body) if number == 2}
+        platforms: Platforms
         added, feeds, platforms = [], {}, {}
         for feed in self.feeds:
-            current = feed.fetched is not None and self.clock() - feed.fetched <= SIRI_STALE_AFTER
-            fresh = [(trip, entity) for trip, entity in feed.found.items() if trip not in taken] if current else []
+            snapshot = feed.snapshot
+            current = snapshot.fetched is not None and self.clock() - snapshot.fetched <= SIRI_STALE_AFTER
+            fresh = [(trip, entity) for trip, entity in snapshot.found.items() if trip not in taken] if current else []
             taken.update(trip for trip, _ in fresh)
             added += [entity for _, entity in fresh]
-            feeds[feed.name] = {**(feed.counts or {}), "added": len(fresh), "fetched": feed.fetched, "lastError": feed.error}
+            feeds[feed.name] = {**snapshot.counts, "added": len(fresh), "fetched": snapshot.fetched, "lastError": snapshot.error}
             if current:
-                for trip, days in feed.platforms.items():
+                for trip, days in snapshot.platforms.items():
                     platforms[trip] = days | platforms.get(trip, {})
         value = split(body + b"".join(field(2, entity) for entity in added), trips)
         return {**value, "siri": {"added": len(added), "platformTrips": len(platforms), "feeds": feeds}, "platforms": platforms}
 
 
-def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=None, supplement=None):
+def keep_fetching(
+    path: str,
+    trips: Mapping[str, Timetable],
+    stopped: threading.Event,
+    url: str | None = None,
+    certificate: str | None = None,
+    authority: str | None = None,
+    supplement: Supplement | None = None,
+) -> None:
     """The services keep no logs, so the last failure's kind is left next to the snapshot for /status; it never holds more than
     the exception's own text (no response body, no certificate). A supplement runs in a thread of its own: its deliveries take
     minutes to fetch and match and must not hold up the stream's minute."""
+    latest: bytes | None
     etag, latest, lock, ready = None, None, threading.Lock(), threading.Event()
 
-    def write(body=None):
+    def write(body: bytes | None = None) -> None:
         """Writes the stream's body merged with SIRI; without one the last body that could be written. A body that cannot be
         split is never kept, so the supplement's rounds only ever merge a good one."""
         nonlocal latest
         with lock:
             body = latest if body is None else body
+            if body is None:
+                raise ValueError("no stream snapshot")
             write_snapshot(path, supplement.merged(body, trips) if supplement else split(body, trips))
             latest = body
 
     helper = None
     if supplement and any(trips.values()):
+        supplement.lock = lock
         helper = threading.Thread(target=keep_supplementing, args=(supplement, stopped, ready, write), daemon=True)
         helper.start()
     while any(trips.values()) and not stopped.is_set():
@@ -573,28 +656,31 @@ def keep_fetching(path, trips, stopped, url=None, certificate=None, authority=No
         helper.join(SIRI_TIMEOUT)
 
 
-def keep_supplementing(supplement, stopped, ready, write):
+def keep_supplementing(supplement: Supplement, stopped: threading.Event, ready: threading.Event, write: Callable[[], None]) -> None:
     """Once the stream's first snapshot is written (reading the trips' stations takes minutes on the first round), the due SIRI
     deliveries are fetched and matched, and the snapshot is written again after each one that changed, so a long round does not
-    hold back the deliveries it has already matched; the stream's minute carries an unchanged one's status. A round that has begun is finished."""
+    hold back the deliveries it has already matched; the stream's minute carries an unchanged one's status."""
     while not ready.wait(1):
         if stopped.is_set():
             return
-    while True:
+    while not stopped.is_set():
         try:
             due = supplement.waiting()
             for feed in due:
+                if stopped.is_set():
+                    break
                 if supplement.refresh(feed):
                     write()
         except Exception as error:
             # The thread must outlive any round; the stream's next snapshot carries the reason in each feed's status.
-            for feed in supplement.feeds:
-                feed.error = f"{type(error).__name__}: {error}"[:300]
+            with supplement.lock:
+                for feed in supplement.feeds:
+                    feed.snapshot = dataclasses.replace(feed.snapshot, error=f"{type(error).__name__}: {error}"[:300])
         if stopped.wait(SIRI_POLL):
             return
 
 
-def fetch_all(folder, directory, stopped):
+def fetch_all(folder: str, directory: str, stopped: threading.Event) -> list[threading.Thread]:
     """What the fetcher does for a release: the previous release's snapshots go, each source with feeds in this release is
     fetched in its own thread, and sources.json tells the server which sources the release uses."""
     for source in SOURCES:
@@ -635,12 +721,12 @@ class Snapshots:
     only when every source the release uses is. Without sources.json (a fetcher from before the DELFI sources, or one still loading the
     timetables) only gtfs.de's snapshot is looked at."""
 
-    def __init__(self, directory, clock=time.time):
+    def __init__(self, directory: str, clock: Clock = time.time) -> None:
         self.directory = directory
         self.snapshots = {source: Snapshot(snapshot_path(directory, source), clock) for source in SOURCES}
         self.clock = clock
 
-    def used(self):
+    def used(self) -> list[str]:
         try:
             with open(os.path.join(self.directory, "sources.json"), "rb") as file:
                 value = json.loads(file.read())
@@ -648,21 +734,21 @@ class Snapshots:
         except (OSError, ValueError):
             return ["gtfs.de"]
 
-    def message(self, feed):
+    def message(self, feed: str) -> bytes:
         source = next(name for name, feeds in SOURCES.items() if feed in feeds)
         return self.snapshots[source].message(feed)
 
-    def platforms(self, trips):
+    def platforms(self, trips: list[str]) -> Platforms:
         """{trip: {service day: {station: [arrival, departure platform]}}} for the asked DELFI trips SIRI names platforms for,
         from a fresh snapshot only."""
         value = self.snapshots["delfi"].fresh()
         known = (value or {}).get("platforms") or {}
         return {trip: known[trip] for trip in trips if trip in known}
 
-    def status(self):
+    def status(self) -> SnapshotData:
         sources = {source: self.snapshots[source].status() for source in self.used()}
 
-        def merged(key):
+        def merged(key: str) -> dict[str, int] | None:
             return (
                 {feed: count for value in sources.values() if isinstance(value[key], dict) for feed, count in value[key].items()}
                 if any(isinstance(value[key], dict) for value in sources.values())
@@ -682,26 +768,26 @@ class Snapshots:
         }
 
 
-def write_atomically(path, data):
+def write_atomically(path: str, data: bytes) -> None:
     partial = f"{path}.partial"
     with open(partial, "wb") as file:
         file.write(data)
     os.replace(partial, path)
 
 
-def handler(snapshot):
+def handler(snapshot: Snapshots) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, *_):
+        def log_message(self, format: str, *_: object) -> None:
             pass
 
-        def respond(self, body, content_type):
+        def respond(self, body: bytes, content_type: str) -> None:
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
 
-        def do_GET(self):
+        def do_GET(self) -> None:
             path, _, query = self.path.partition("?")
             feed = path.removeprefix("/trip-updates/")
             if path == "/status":
@@ -718,7 +804,7 @@ def handler(snapshot):
 
 
 class Server(ThreadingHTTPServer):
-    def handle_error(self, request, client_address):
+    def handle_error(self, request: socket | tuple[bytes, socket], client_address: tuple[str, int]) -> None:
         pass
 
 

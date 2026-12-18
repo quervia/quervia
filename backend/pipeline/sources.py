@@ -2,7 +2,9 @@
 
 import hashlib
 import http.client
+import json
 import os
+import re
 import shutil
 import time
 import urllib.error
@@ -14,7 +16,7 @@ from pathlib import Path
 
 from protobuf import fields as protobuf_fields
 
-from pipeline import Rejected, feeds
+from pipeline import Rejected, feeds, store
 
 # MOTIS plans on Germany's streets; timetable-only releases take the extract over.
 GERMANY_OSM_SOURCE = "germany.osm.pbf"
@@ -53,39 +55,66 @@ def fetch(url):
 
 
 def download(url, target, attempts=5):
-    """Resumes with range requests until the announced size is complete; a CDN may end a ~90 GB stream early without an error.
+    """A CDN may end a ~90 GB stream early without an error.
+    Resume with a strong ETag or Last-Modified, otherwise restart from zero.
 
     Returns the server's Last-Modified header, if any."""
     temporary = target if target.name.endswith(".download") else target.with_suffix(target.suffix + ".download")
-    total = modified = None
+    metadata = temporary.with_name(temporary.name + ".json")
+    resume = json.loads(metadata.read_text()) if metadata.exists() else {}
+    if resume.get("url") != url:
+        resume = {}
     for attempt in range(1, attempts + 1):
         offset = temporary.stat().st_size if temporary.exists() else 0
-        headers = {"User-Agent": USER_AGENT, **({"Range": f"bytes={offset}-"} if offset else {})}
+        total = resume.get("total")
+        headers = {"User-Agent": USER_AGENT}
+        if offset and resume.get("validator") and (total is None or offset < total):
+            headers.update({"Range": f"bytes={offset}-", "If-Range": resume["validator"]})
         try:
-            with (
-                urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=600) as response,
-                temporary.open("ab" if response.status == 206 else "wb") as stream,
-            ):
-                announced = (
-                    response.headers.get("Content-Range", "").rpartition("/")[2]
-                    if response.status == 206
-                    else response.headers.get("Content-Length")
-                )
-                total = int(announced) if announced and announced.isdigit() else total
-                modified = response.headers.get("Last-Modified") or modified
-                shutil.copyfileobj(response, stream, 1 << 20)
-        except (OSError, urllib.error.URLError, http.client.HTTPException):
+            with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=600) as response:
+                if response.status == 206:
+                    span = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
+                    if "Range" not in headers or not span or int(span[1]) != offset or not offset <= int(span[2]) < int(span[3]):
+                        raise Rejected(f"{url}: invalid Content-Range for offset {offset}")
+                    previous_total = total
+                    total = int(span[3])
+                    if previous_total is not None and total != previous_total:
+                        resume = {}
+                        metadata.unlink(missing_ok=True)
+                        continue
+                    mode = "ab"
+                elif response.status == 200:
+                    length = response.headers.get("Content-Length")
+                    total = int(length) if length and length.isascii() and length.isdecimal() else None
+                    modified = response.headers.get("Last-Modified")
+                    etag = response.headers.get("ETag", "")
+                    validator = etag if etag and not etag.startswith("W/") else modified
+                    resume = {"url": url, "validator": validator, "modified": modified}
+                    mode = "wb"
+                else:
+                    raise Rejected(f"{url}: unexpected HTTP status {response.status}")
+                resume["total"] = total
+                with temporary.open(mode) as stream:
+                    store.write_atomically(metadata, json.dumps(resume))
+                    shutil.copyfileobj(response, stream, 1 << 20)
+        except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
+            reset_range = isinstance(error, urllib.error.HTTPError) and error.code == 416
+            if reset_range:
+                resume = {}
+                metadata.unlink(missing_ok=True)
             if attempt == attempts:
                 raise
-            time.sleep(30)
+            if not reset_range:
+                time.sleep(30)
             continue
-        if total is None or temporary.stat().st_size >= total:
+        if total is None or temporary.stat().st_size == total:
             break
     else:
-        raise Rejected(f"{url}: only {temporary.stat().st_size} of {total} bytes after {attempts} attempts")
+        raise Rejected(f"{url}: received {temporary.stat().st_size} of {total} bytes after {attempts} attempts")
+    metadata.unlink(missing_ok=True)
     if temporary != target:
         temporary.replace(target)
-    return modified
+    return resume["modified"]
 
 
 def published(url, since=None):

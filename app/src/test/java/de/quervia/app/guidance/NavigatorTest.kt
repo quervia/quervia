@@ -7,15 +7,80 @@ import de.quervia.app.data.Incidents
 import de.quervia.app.data.Jam
 import de.quervia.app.data.LocationOutcome
 import de.quervia.app.data.MapPoint
+import de.quervia.app.data.preciseSource
 import de.quervia.app.guidance.CornerRide.route
 import de.quervia.app.guidance.CornerRide.start
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class NavigatorTest {
+    @Test fun onlyAnotherPreciseFixCanTriggerAReplanAfterSixSecondsAway() = runTest {
+        val fixes = MutableSharedFlow<LocationOutcome>()
+        val asked = mutableListOf<MapPoint>()
+        val session = NavigationSession(backgroundScope, clock = { testScheduler.currentTime })
+        session.start(route, null, preciseSource(fixes)) {
+            asked += it
+            route
+        }
+        runCurrent()
+        val away = LocationOutcome.Fix(MapPoint(50.9312, 6.9310), 5f, false)
+        fixes.emit(away)
+        advanceTimeBy(7000)
+        fixes.emit(LocationOutcome.Disabled)
+        fixes.emit(LocationOutcome.Denied)
+        fixes.emit(LocationOutcome.NoFix)
+        fixes.emit(away.copy(accuracyMeters = 100f))
+        runCurrent()
+        assertTrue(asked.isEmpty())
+        fixes.emit(away)
+        runCurrent()
+        assertEquals(listOf(away.point), asked)
+    }
+
+    @Test fun aLateRouteCannotReplaceTheNextSessionOrAnnounceItself() = runTest {
+        val fixes = MutableSharedFlow<LocationOutcome>()
+        val routes = mutableListOf<BicycleRoute>()
+        val said = mutableListOf<String>()
+        val recorder = object : Guidance {
+            override fun announce(announcement: Announcement, speak: Boolean) {
+                said += announcement.text
+            }
+        }
+        val session =
+            NavigationSession(backgroundScope, guidance = { recorder }, clock = { testScheduler.currentTime }, onRoute = { routes += it })
+        val answer = CompletableDeferred<BicycleRoute>()
+        session.start(route, null, preciseSource(fixes)) {
+            withContext(NonCancellable) { answer.await() }
+        }
+        runCurrent()
+        val away = LocationOutcome.Fix(MapPoint(50.9312, 6.9310), 5f, false)
+        fixes.emit(away)
+        advanceTimeBy(7000)
+        fixes.emit(away)
+        runCurrent()
+        assertEquals("Abseits der Route. Neue Route wird berechnet.", said.last())
+        val before = said.toList()
+        val replacement = route.copy(points = route.points.reversed())
+        session.start(replacement, null, preciseSource(fixes))
+        answer.complete(route)
+        runCurrent()
+        assertEquals(replacement, session.state.value!!.route)
+        assertNull(session.state.value!!.routeNotice)
+        assertEquals(listOf(route, replacement), routes)
+        assertEquals(before, said)
+    }
 
     private fun fix(lat: Double, lon: Double, accuracy: Float? = 8f) = LocationOutcome.Fix(MapPoint(lat, lon), accuracy, false)
 

@@ -152,7 +152,7 @@ class WorldTilesTest(unittest.TestCase):
         root = temporary.folder(self)
         self.saved = saved((store, "WORLD"), (store, "RELEASES"), (store, "REGISTRY"), (sources, "fetch"), (sources, "download"))
         store.WORLD, store.RELEASES, store.REGISTRY = root / "world", root / "releases", root / "releases.json"
-        self.archive, self.downloads = pmtiles(), []
+        self.archive, self.downloads = pmtiles() + b"tile", []
         self.files = {
             tiles.WORLD_INDEX: b"areas/planet/20261101_080013_pt\nareas/planet/20261115_080022_pt\nareas/planet/20261122_080000_pt\n",
             f"{tiles.WORLD_RUNS}/20261101_080013_pt/done": b"",
@@ -177,6 +177,24 @@ class WorldTilesTest(unittest.TestCase):
         self.assertEqual(store.WORLD / "20261115_080022_pt.pmtiles", path)
         tiles.world_tiles()
         self.assertEqual(1, len(self.downloads))
+
+    def test_corrupted_payload_is_rejected_by_both_cache_and_active_release(self):
+        path, info = tiles.world_tiles()
+        active = store.RELEASES / "active"
+        active.mkdir(parents=True)
+        os.link(path, active / info["file"])
+        path.write_bytes(self.archive[:-1] + b"X")
+        tiles.check_pmtiles(path)
+        self.assertTrue(path.samefile(active / info["file"]))
+        with self.assertRaisesRegex(pipeline.Rejected, "checksum"):
+            tiles.world_tiles()
+        with self.assertRaisesRegex(pipeline.Rejected, "checksum"):
+            tiles.active_world(active.name, {"tiles": info})
+        self.assertFalse(path.exists())
+        restored, _ = tiles.world_tiles()
+        self.assertEqual(self.archive, restored.read_bytes())
+        self.assertEqual(2, len(self.downloads))
+        self.assertEqual(self.archive[:-1] + b"X", (active / info["file"]).read_bytes())
 
     def test_a_download_that_does_not_match_its_checksum_never_becomes_world_tiles(self):
         self.archive = pmtiles(addressed=276_000_001)
@@ -336,9 +354,75 @@ class PublishedTest(unittest.TestCase):
 
 
 class DownloadTest(unittest.TestCase):
+    def test_non_numeric_content_length_reads_until_eof(self):
+        payload = b"complete response"
+
+        class UnknownLength(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "abc")
+                self.end_headers()
+                self.wfile.write(payload)
+
+        target = temporary.folder(self) / "dump"
+        with ThreadingHTTPServer(("127.0.0.1", 0), UnknownLength) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                sources.download(f"http://127.0.0.1:{server.server_port}/dump", target, attempts=1)
+            finally:
+                server.shutdown()
+        self.assertEqual(payload, target.read_bytes())
+
+    def test_changed_or_oversized_partial_download_is_replaced_across_runs(self):
+        requests = []
+        modified = "Wed, 18 Nov 2026 10:00:00 GMT"
+        replacement = b"new"
+
+        class Changed(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                requests.append((self.headers.get("Range"), self.headers.get("If-Range")))
+                self.send_response(200)
+                if len(requests) == 1:
+                    self.send_header("Content-Length", "6")
+                    self.send_header("ETag", 'W/"weak"')
+                    self.send_header("Last-Modified", modified)
+                    self.end_headers()
+                    self.wfile.write(b"old")
+                else:
+                    self.send_header("Content-Length", str(len(replacement)))
+                    self.end_headers()
+                    self.wfile.write(replacement)
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Changed) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{server.server_port}/dump"
+            try:
+                for oversized in (False, True):
+                    with self.subTest(oversized=oversized):
+                        requests.clear()
+                        target = temporary.folder(self) / "dump"
+                        with self.assertRaises(pipeline.Rejected):
+                            sources.download(url, target, attempts=1)
+                        self.assertFalse(target.exists())
+                        if oversized:
+                            target.with_suffix(".download").write_bytes(b"too long")
+                        self.assertIsNone(sources.download(url, target, attempts=1))
+                        self.assertEqual([(None, None), (None, None) if oversized else ("bytes=3-", modified)], requests)
+                        self.assertEqual(replacement, target.read_bytes())
+                        self.assertEqual([target], list(target.parent.iterdir()))
+            finally:
+                server.shutdown()
+
     def test_a_stream_that_ends_early_is_resumed_until_the_announced_size(self):
         payload = bytes(range(256)) * 4096
         served = []
+        validators = []
 
         class Flaky(BaseHTTPRequestHandler):
             def log_message(self, *_):
@@ -347,8 +431,10 @@ class DownloadTest(unittest.TestCase):
             def do_GET(self):
                 start = int(self.headers.get("Range", "bytes=0-")[6:].rstrip("-") or 0)
                 served.append(start)
+                validators.append(self.headers.get("If-Range"))
                 body = payload[start:]
                 self.send_response(206 if start else 200)
+                self.send_header("ETag", '"original"')
                 if start:
                     self.send_header("Content-Range", f"bytes {start}-{len(payload) - 1}/{len(payload)}")
                 self.send_header("Content-Length", str(len(body)))
@@ -367,6 +453,7 @@ class DownloadTest(unittest.TestCase):
             server.server_close()
         self.assertEqual(payload, target.read_bytes())
         self.assertEqual([0, len(payload) // 2], served)
+        self.assertEqual([None, '"original"'], validators)
 
 
 if __name__ == "__main__":

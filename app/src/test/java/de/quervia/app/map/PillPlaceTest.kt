@@ -87,6 +87,26 @@ class PillPlaceTest {
         assertTrue("$away px from the walk", away >= 10f)
     }
 
+    @Test fun aPillMovesAlongItsTrackOffTheInsetsHairline() {
+        // The inset's hairline comes down across the middle of the ride, where the pill would stand.
+        val leg = track(6.000, 6.200)
+        val hairline = Segment(Offset(6_100f, -50_100f), Offset(6_100f, -49_900f))
+        val room = PillRoom(24f, 16f, size = size, keepOff = KeepOff(walkClear = 10f, lines = listOf(hairline)))
+        val shown = pillsOnScreen(listOf(pill(leg)), listOf(ride(leg, RouteLook.RIDE)), ::screen, room).single()
+        val box = room.box(shown, screen(shown.at))
+        assertTrue("${hairline.distanceTo(box)} px from the hairline", hairline.distanceTo(box) >= 10f)
+        val on = leg.map(::screen).zipWithNext(::Segment).minOf { it.distanceTo(screen(shown.at)) }
+        assertTrue(on < .5f)
+    }
+
+    @Test fun aPillStaysOffACardOverTheMap() {
+        val leg = track(6.000, 6.200)
+        val card = Rect(6_060f, -50_200f, 6_140f, -49_800f)
+        val room = PillRoom(24f, 16f, size = size, keepOff = KeepOff(covers = listOf(card)))
+        val shown = pillsOnScreen(listOf(pill(leg)), listOf(ride(leg, RouteLook.RIDE)), ::screen, room).single()
+        assertTrue(!room.box(shown, screen(shown.at)).overlaps(card))
+    }
+
     private val free = Rect(0f, 100f, 10000f, 1000f)
     private val size = { _: RoutePill -> Size(56f, 28f) }
 
@@ -168,7 +188,7 @@ class PillPlaceTest {
             listOf(boarded(leg)),
             emptyList(),
             ::screen,
-            PillRoom(24f, 16f, free, size, keepOff = KeepOff(halos = listOf(halo), controls = listOf(control)))
+            PillRoom(24f, 16f, free, size, keepOff = KeepOff(halos = listOf(halo), covers = listOf(control)))
         ).single()
         val at = screen(shown.at)
         val box = Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f)
@@ -211,7 +231,7 @@ class PillPlaceTest {
                 listOf(pill),
                 emptyList(),
                 ::screen,
-                PillRoom(24f, 16f, free, size, keepOff = KeepOff(names = listOf(name)))
+                PillRoom(24f, 16f, free, size, keepOff = KeepOff(covers = listOf(name)))
             ).single()
             val at = screen(shown.at)
             assertTrue("${pill.state} at $at", !Rect(at.x - 28f, at.y - 14f, at.x + 28f, at.y + 14f).overlaps(name))

@@ -141,11 +141,12 @@ internal class MapOverlaySync(
                     // MapLibre keeps a pill and a name their paddings apart, or drops the pill.
                     KeepOff(
                         marks,
-                        routeNames.boxes.map { it.inflate((LABEL_PADDING + PILL_PADDING) * density) },
                         listOfNotNull(halo),
-                        controls(),
+                        routeNames.boxes.map { it.inflate((LABEL_PADDING + PILL_PADDING) * density) } + controls() +
+                            listOfNotNull(current.nameCover.keepClear),
                         (PILL_WALK_DP + WALK_DOT_DP / 2) * density,
-                        PILL_APART_DP * density
+                        PILL_APART_DP * density,
+                        current.nameCover.lines
                     )
                 ),
                 loaded.seenArea()

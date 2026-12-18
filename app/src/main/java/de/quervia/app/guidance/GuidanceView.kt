@@ -185,7 +185,7 @@ private fun streetTop(progress: NavigationProgress?, destination: String?): Guid
 
 /**
  * What remains below the time of arrival: the delay at the destination ("10 Min. später") and how long or far it is still
- * ("noch 34 Min." on a connection, "noch 1 Std. 42 Min. · 29,2 km" by bicycle or car); none with a ride gone for sure.
+ * ("noch 34 Min." on a connection, "noch 102 Min. · 29,2 km" by bicycle or car); none with a ride gone for sure.
  */
 private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String>? {
     val transit = navigation.transit

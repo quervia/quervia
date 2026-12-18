@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.NO_CAR_SERVICE
+import de.quervia.app.data.NO_TRANSIT_SERVICE
 import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.spokenDuration
 import de.quervia.app.guidance.switchDuration
@@ -134,7 +135,8 @@ private fun PlannerState.missingDuration(mode: TravelMode): String {
     return when {
         start == null -> "Start fehlt"
         destination == null -> "Ziel fehlt"
-        problem?.recovery == Recovery.RETRY || problem?.message == NO_CAR_SERVICE -> "nicht verfügbar"
+        problem?.recovery == Recovery.RETRY -> "Ausfall"
+        problem?.message == NO_CAR_SERVICE || problem?.message == NO_TRANSIT_SERVICE -> "entfällt"
         mode == TravelMode.TRANSIT -> "keine Fahrt"
         else -> "keine Route"
     }

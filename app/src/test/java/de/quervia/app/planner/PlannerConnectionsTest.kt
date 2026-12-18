@@ -519,7 +519,7 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
         assertNull(model.state.value.seconds(TravelMode.TRANSIT))
         assertNull(model.state.value.seconds(TravelMode.CAR))
         assertFalse(model.state.value.loading(TravelMode.TRANSIT))
-        assertEquals("ÖPNV ist an diesem Dienst nicht verfügbar.", model.state.value.error(TravelMode.TRANSIT)?.message)
+        assertEquals("Bus und Bahn sind gerade nicht verfügbar.", model.state.value.error(TravelMode.TRANSIT)?.message)
         assertEquals(NO_CAR_SERVICE, model.state.value.error(TravelMode.CAR)?.message)
         assertNull(model.state.value.error)
         model.selectMode(TravelMode.CAR)

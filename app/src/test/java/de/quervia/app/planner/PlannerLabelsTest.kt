@@ -52,14 +52,15 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals(listOf("Start", "500 m"), firstStepPlaces(steps))
     }
 
-    @Test fun `the switch shows minutes and from an hour on hours with minutes`() {
-        assertEquals("1${NBSP}Std. 1${NBSP}Min.", switchDuration(3660.0, transit = true))
-        assertEquals("1${NBSP}Std.", switchDuration(3600.0, transit = false))
+    @Test fun `the switch keeps short trips in minutes and includes both units on long trips`() {
+        assertEquals("61${NBSP}Min.", switchDuration(3660.0, transit = true))
+        assertEquals("60${NBSP}Min.", switchDuration(3600.0, transit = false))
         assertEquals("34${NBSP}Min.", switchDuration(34 * 60.0, transit = true))
         assertEquals("6${NBSP}Min.", switchDuration(5 * 60.0 + 1, transit = false))
         assertEquals("59${NBSP}Min.", switchDuration(59 * 60.0 + 20, transit = true))
-        assertEquals("1${NBSP}Std. 32${NBSP}Min.", switchDuration(92 * 60.0, transit = true))
-        assertEquals("1${NBSP}Std. 50${NBSP}Min.", switchDuration(110 * 60.0, transit = true))
+        assertEquals("92${NBSP}Min.", switchDuration(92 * 60.0, transit = true))
+        assertEquals("110${NBSP}Min.", switchDuration(110 * 60.0, transit = true))
+        assertEquals("2${NBSP}Std. 1${NBSP}Min.", switchDuration(121 * 60.0, transit = false))
         assertEquals("2${NBSP}Std.", switchDuration(119 * 60.0 + 30, transit = false))
     }
 
@@ -349,7 +350,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         // Across the switch to winter time the local clock is still correct.
         val octoberNight = LocalDateTime.of(2026, 10, 25, 2, 30).atZone(PlanningZone).toInstant()
         assertEquals("02:30", clock(octoberNight))
-        assertEquals("1 Std. 3 Min.", minutes(withTransfer.seconds))
+        assertEquals("63 Min.", minutes(withTransfer.seconds))
     }
 
     @Test fun `station, platform and building hits are distinguishable`() {

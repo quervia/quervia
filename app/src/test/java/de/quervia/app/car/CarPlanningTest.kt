@@ -69,7 +69,6 @@ class CarPlanningTest {
     private val carContext = TestCarContext.createCarContext(ApplicationProvider.getApplicationContext())
     private val screens get() = carContext.getCarService(TestScreenManager::class.java)
 
-    // Android Auto only shows screens while the car session runs; without that, popping a screen fails as it was never created.
     @Test fun failedSurfaceSetupUnwindsAndTheNextDisplayCanReconnect() {
         val resources = CarSurfaceResources()
         val released = mutableListOf<String>()
@@ -89,6 +88,7 @@ class CarPlanningTest {
         assertEquals(listOf("view", "presentation", "display", "next"), released)
     }
 
+    // Android Auto only shows screens while the car session runs; without that, popping a screen fails as it was never created.
     @Before fun carSessionRuns() {
         carContext.lifecycleOwner.registry.currentState = Lifecycle.State.RESUMED
     }

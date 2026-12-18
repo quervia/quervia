@@ -140,7 +140,7 @@ internal class TransitGuide private constructor(
     /** [pace]: the walk the rider is on in the connection followed so far, kept where this one walks to the same stop. */
     constructor(connection: TransitConnection, pace: WalkPace? = null) : this(connection, null, null, pace = pace)
 
-    private val legs = connection.legs.also { legs -> require(legs.all { it.points.isNotEmpty() }) }
+    private val legs = connection.legs.also { legs -> require(legs.isNotEmpty() && legs.all { it.points.isNotEmpty() }) }
     private val walkers = legs.withIndex().associate { (i, leg) -> leg to walkRoute(i)?.let(::Navigator) }
 
     // A ride whose line is a single point says nothing about the way along it; such a ride is counted by the clock alone.

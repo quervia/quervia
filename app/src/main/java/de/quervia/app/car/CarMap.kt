@@ -65,8 +65,11 @@ internal class CarSurfaceResources {
 
     fun release() {
         while (cleanup.isNotEmpty()) {
-            // A detached window must not prevent release of the display beneath it.
-            runCatching { cleanup.removeFirst().invoke() }
+            try {
+                cleanup.removeFirst().invoke()
+            } catch (_: RuntimeException) {
+                // A detached window must not prevent release of the display beneath it.
+            }
         }
     }
 }

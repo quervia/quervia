@@ -186,6 +186,11 @@ class NavigationSessionTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
+    fun guidanceRejectsAConnectionWithoutLegs() {
+        TransitGuide(planned.copy(legs = emptyList()))
+    }
+
+    @Test(expected = IllegalArgumentException::class)
     fun guidanceRejectsALegWithoutGeometryBeforeFollowingIt() {
         TransitGuide(planned.copy(legs = listOf(tram12.copy(points = emptyList()))))
     }

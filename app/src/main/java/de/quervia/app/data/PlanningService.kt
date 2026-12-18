@@ -41,6 +41,7 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -430,8 +431,17 @@ internal fun validateEndpoint(value: String): String {
 internal inline fun <T> planningResult(block: () -> T): Result<T> =
     runCatching(block).onFailure { if (it is CancellationException || it !is Exception) throw it }
 
-private suspend fun <T> HttpURLConnection.cancellable(request: () -> T): T = suspendCancellableCoroutine { continuation ->
-    continuation.invokeOnCancellation { disconnect() }
+internal suspend fun <T> HttpURLConnection.cancellable(request: () -> T): T = suspendCancellableCoroutine { continuation ->
+    continuation.invokeOnCancellation {
+        // Cancellation may originate on the UI thread, and closing a socket can block.
+        Dispatchers.IO.asExecutor().execute {
+            try {
+                disconnect()
+            } catch (_: RuntimeException) {
+                // The request may already have closed the connection in its finally block.
+            }
+        }
+    }
     if (continuation.isActive) {
         continuation.resumeWith(
             runCatching {
@@ -709,7 +719,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val status = connection.responseCode
                 if (status != HttpURLConnection.HTTP_OK) {
-                    val answer = planningResult { connection.errorStream.readJson() }.getOrNull()
+                    val answer = planningResult { connection.errorStream?.readJson() }.getOrNull()
                     val error = answer?.optString("error")
                     if (status == HttpURLConnection.HTTP_UNAVAILABLE && error == "maintenance") {
                         throw PlanningException(

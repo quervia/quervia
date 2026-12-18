@@ -222,6 +222,8 @@ internal data class PlannerState(
     val locating: Boolean = false,
     val locationNotice: String? = null,
     val saved: SavedDestinations = SavedDestinations(),
+    /** The favourite just removed from the open search, with its place in the list, until undone or the search closes. */
+    val removedFavorite: RemovedFavorite? = null,
     val dataStatus: DataStatus? = null,
     val navigation: Navigation? = null,
     /** The own position while the app is in front and location is granted; it never leaves the device. */
@@ -426,3 +428,6 @@ internal fun PlannerState.withRoute(mode: TravelMode, answer: RouteAnswer) =
     if (mode == TravelMode.CAR) copy(car = answer) else copy(bicycle = answer)
 
 internal fun Throwable.problem(fallback: String) = (this as? PlanningException)?.problem ?: PlanningProblem(fallback, Recovery.RETRY)
+
+/** A favourite removed by its ×, and where it stood, so "Rückgängig" puts it back in the same place. */
+internal data class RemovedFavorite(val endpoint: Endpoint, val index: Int)

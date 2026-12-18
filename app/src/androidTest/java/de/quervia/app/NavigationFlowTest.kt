@@ -56,6 +56,7 @@ import de.quervia.app.guidance.Guidance
 import de.quervia.app.guidance.Haptic
 import de.quervia.app.guidance.LARGE_FONT
 import de.quervia.app.guidance.NavigationService
+import de.quervia.app.guidance.NavigationSession
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.Turn
 import de.quervia.app.map.CAR_BAND_LEAST_DP
@@ -77,6 +78,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -217,6 +219,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("stopNavigation").assertTextEquals("Fertig").performClick()
 
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag("stopDialog").assertDoesNotExist()
             compose.onNodeWithTag("maneuver").assertDoesNotExist()
         } finally {
             scenario.closeUpright()
@@ -294,7 +297,7 @@ class NavigationFlowTest {
                 Announcement(JETZT_A3_DANN_B55, Haptic.RIGHT),
                 said[1].first
             )
-            compose.onNodeWithTag("stopNavigation").performClick()
+            compose.endGuidance()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
             assertEquals(bicycleRoutes, planned.get())
@@ -350,7 +353,7 @@ class NavigationFlowTest {
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9345, 6.9302), 6f, false))
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("navigationNotice").fetchSemanticsNodes().isEmpty() }
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 4 Min.", substring = true)
-            compose.onNodeWithTag("stopNavigation").performClick()
+            compose.endGuidance()
         } finally {
             scenario.close()
         }
@@ -364,7 +367,8 @@ class NavigationFlowTest {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("startNavigation").fetchSemanticsNodes().isNotEmpty() }
             compose.assertPanelRestsOnTheSwitch(scenario)
             compose.onNodeWithTag("startNavigation").performClick()
-            compose.onNodeWithTag("stopNavigation").assertTextEquals("Beenden").performClick()
+            compose.keepGuidingWhenAsked(scenario, application.navigation)
+            compose.endGuidance()
             compose.onNodeWithTag("routeDuration").assertTextEquals("4 Min.")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Venloer Straße")
             // Back in the planner the panel rests on the switch as before, below the own-position button and the attribution.
@@ -748,7 +752,7 @@ class NavigationFlowTest {
             compose.turnTo(scenario, across = true)
             waitForText("maneuverText", "Venloer")
             compose.onNodeWithTag("guidanceColumn").assertIsDisplayed()
-            compose.onNodeWithTag("stopNavigation").performClick()
+            compose.endGuidance()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("maneuver").fetchSemanticsNodes().isEmpty() }
         } finally {
             scenario.closeUpright()
@@ -1112,6 +1116,31 @@ internal fun ActivityScenario<MainActivity>.lowColumn(): Boolean = across() && f
 
 /** Whether "Begleiten" scrolls with the route: in the column beside the map above font scale 1.3. */
 internal fun ActivityScenario<MainActivity>.startScrolls(): Boolean = lowColumn()
+
+/** "Beenden" during the ride, then "Beenden" in the question it asks. */
+private fun ComposeTestRule.endGuidance() {
+    onNodeWithTag("stopNavigation").assertTextEquals("Beenden").performClick()
+    onNodeWithTag("confirmStop").assertTextEquals("Beenden").performClick()
+    onNodeWithTag("stopDialog").assertDoesNotExist()
+}
+
+/**
+ * A single tap on "Beenden" during the ride only asks, and the question stays across a rebuild of the screen; "Weiter begleiten"
+ * leaves the guidance running as it was.
+ */
+private fun ComposeTestRule.keepGuidingWhenAsked(scenario: ActivityScenario<MainActivity>, session: NavigationSession) {
+    onNodeWithTag("stopNavigation").assertTextEquals("Beenden").performClick()
+    onNodeWithTag("stopDialog").assertIsDisplayed()
+    scenario.recreate()
+    waitUntil(10_000) { onAllNodesWithTag("stopDialog").fetchSemanticsNodes().isNotEmpty() }
+    onNodeWithTag("stopDialog").assertIsDisplayed()
+    onNodeWithText("Begleitung beenden?").assertIsDisplayed()
+    onNodeWithTag("keepGuiding").assertTextEquals("Weiter begleiten").performClick()
+    onNodeWithTag("stopDialog").assertDoesNotExist()
+    onNodeWithTag("stopNavigation").assertIsDisplayed()
+    onNodeWithTag("routeDuration").assertDoesNotExist()
+    assertNotNull(session.state.value)
+}
 
 /** Picks Venloer Straße as the destination and Gottesweg as the start. */
 private fun ComposeTestRule.chooseVenloerFromGottesweg() {

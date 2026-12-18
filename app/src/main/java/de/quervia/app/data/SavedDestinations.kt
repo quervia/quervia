@@ -15,15 +15,16 @@ internal const val MAX_FAVORITES = 50
 internal data class SavedDestinations(val favorites: List<Endpoint> = emptyList(), val recents: List<Endpoint> = emptyList()) {
     fun isFavorite(endpoint: Endpoint) = favorites.any { it.point == endpoint.point }
 
-    fun withFavorite(endpoint: Endpoint) = copy(
-        favorites = (
-            listOf(endpoint) + favorites.filterNot {
-                it.point == endpoint.point
-            }
-            ).take(MAX_FAVORITES)
-    )
+    fun withFavorite(endpoint: Endpoint) = withFavoriteAt(endpoint, 0)
 
     fun withoutFavorite(endpoint: Endpoint) = copy(favorites = favorites.filterNot { it.point == endpoint.point })
+
+    /** [endpoint] back in its place [index] among the favourites, as before it was removed. */
+    fun withFavoriteAt(endpoint: Endpoint, index: Int): SavedDestinations {
+        val updated = favorites.filterNotTo(mutableListOf()) { it.point == endpoint.point }
+        updated.add(index.coerceIn(0, updated.size), endpoint)
+        return copy(favorites = updated.take(MAX_FAVORITES))
+    }
 
     fun withRecent(endpoint: Endpoint) =
         copy(recents = (listOf(endpoint) + recents.filterNot { it.point == endpoint.point }).take(MAX_RECENTS))

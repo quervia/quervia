@@ -255,6 +255,41 @@ internal class PlannerViewModelTest : PlannerTestBase() {
         assertEquals(SavedDestinations(), PlannerViewModel(FakeService(), stores = PlannerStores(destinations = store)).state.value.saved)
     }
 
+    @Test fun `a removed favourite comes back in its place on undo, and the undo goes with the search`() {
+        val favorites = listOf(
+            Endpoint(MapPoint(50.94, 6.95), "Köln Hbf"),
+            Endpoint(station.point, station.name),
+            Endpoint(MapPoint(50.73, 7.10), "Bonn Beuel")
+        )
+        val store = MemoryDestinationStore(SavedDestinations(favorites))
+        val model = PlannerViewModel(FakeService(), stores = PlannerStores(destinations = store))
+        model.openSearch(PointSelection.DESTINATION)
+
+        model.removeFavorite(favorites[1])
+        assertEquals(listOf(favorites[0], favorites[2]), store.load().favorites)
+        assertEquals(RemovedFavorite(favorites[1], 1), model.state.value.removedFavorite)
+        model.undoRemoveFavorite()
+        assertEquals(favorites, store.load().favorites)
+        assertEquals(favorites, model.state.value.saved.favorites)
+        assertNull(model.state.value.removedFavorite)
+
+        // Clearing the recents in the same open search leaves the undo, and it still puts the favourite back.
+        model.removeFavorite(favorites[2])
+        model.clearRecents()
+        assertEquals(RemovedFavorite(favorites[2], 2), model.state.value.removedFavorite)
+        model.undoRemoveFavorite()
+        assertEquals(favorites, store.load().favorites)
+        assertTrue(store.load().recents.isEmpty())
+
+        model.removeFavorite(favorites[0])
+        model.closeSearch()
+        assertNull(model.state.value.removedFavorite)
+        model.undoRemoveFavorite()
+        assertEquals(listOf(favorites[1], favorites[2]), store.load().favorites)
+        model.openSearch(PointSelection.DESTINATION)
+        assertNull(model.state.value.removedFavorite)
+    }
+
     @Test fun `the timetable stand is shown as loaded and an expired or future one is said plainly`() {
         val status = DataStatus(false, "r1", java.time.LocalDate.of(2026, 9, 2), java.time.LocalDate.of(2026, 12, 12), "V1", null)
         assertEquals(

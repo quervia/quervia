@@ -8,6 +8,7 @@ import de.quervia.app.map.FixedView
 import de.quervia.app.map.MapCover
 import de.quervia.app.map.POSITION_HALO_DP
 import de.quervia.app.map.PlacedName
+import de.quervia.app.map.Segment
 import de.quervia.app.map.distanceTo
 import de.quervia.app.map.metersBetween
 import de.quervia.app.transit.TransitConnection
@@ -329,26 +330,30 @@ internal class TripInsetTest {
         assertEquals(Offset(505f, 105f), pointerTo(Offset(505f, 105f), 52f, card, PointerAround()).to)
     }
 
-    @Test fun `the hairline leaves from another corner of the card where the nearest would run across a pill`() {
-        // The card stands top right, the start below its left edge; the ride runs up from the start, its pill on the way.
+    @Test fun `the hairline leaves from another corner of the card where the nearest would run along the route`() {
+        // The card stands top right, the start below its left edge; the ride runs up from the start beside the way straight down.
         val map = Rect(0f, 0f, 1080f, 1900f)
         val card = Rect(513f, 270f, 1045f, 680f)
         val halo = Offset(477f, 1033f)
         val area = listOf(Offset(470f, 1026f), Offset(484f, 1026f), Offset(484f, 1040f), Offset(470f, 1040f))
-        val pill = Offset(505f, 908f)
-        assertTrue(insetMarks(card, area, 2.625f, map, PointerAround(halo)).pointer.distanceTo(pill) < 24 * 2.625f)
-        val clear = PointerAround(halo, listOf(pill), 24 * 2.625f)
-        val pointer = insetMarks(card, area, 2.625f, map, clear).pointer
-        assertTrue("${pointer.distanceTo(pill)} px from the pill", pointer.distanceTo(pill) >= clear.room)
+        val ride = listOf(Segment(Offset(480f, 1000f), Offset(528f, 795f)), Segment(Offset(528f, 795f), Offset(560f, 500f)))
+        val room = 24 * 2.625f
+        val nearest = insetMarks(card, area, 2.625f, map, PointerAround(halo)).pointer
+        assertFalse(PointerAround(halo, ride, room).clear(nearest))
+        val pointer = insetMarks(card, area, 2.625f, map, PointerAround(halo, ride, room)).pointer
+        assertTrue(PointerAround(halo, ride, room).clear(pointer))
+        // A pill on the ride's middle stays clear of it.
+        assertTrue("${pointer.distanceTo(Offset(505f, 908f))} px from the pill", pointer.distanceTo(Offset(505f, 908f)) >= room)
         assertFalse(pointer.crosses(card.deflate(1f)))
         assertEquals(POSITION_HALO_DP * 2.625f, (pointer.to - halo).getDistance(), .01f)
     }
 
-    @Test fun `a hairline that cannot pass a pill leaves from the nearest corner`() {
+    @Test fun `a hairline that cannot keep clear of the route leaves from the nearest corner`() {
         val card = Rect(0f, 400f, 300f, 600f)
         val halo = Offset(505f, 105f)
-        val everywhere = listOf(Offset(400f, 250f), Offset(150f, 250f), Offset(150f, 750f), Offset(400f, 750f))
-        assertEquals(card.topRight, pointerTo(halo, 52f, card, PointerAround(halo, everywhere, 100f)).from)
+        // The route rings the card.
+        val ring = listOf(Offset(-50f, 350f), Offset(350f, 350f), Offset(350f, 650f), Offset(-50f, 650f), Offset(-50f, 350f))
+        assertEquals(card.topRight, pointerTo(halo, 52f, card, PointerAround(halo, ring.zipWithNext(::Segment), 20f)).from)
     }
 
     @Test fun `a hairline to an area off the map without the position in it ends on the area's part on the map`() {

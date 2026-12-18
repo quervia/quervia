@@ -8,14 +8,21 @@ import de.quervia.app.data.MapPoint
 import de.quervia.app.map.LABEL_OFFSET
 import de.quervia.app.map.LabelSide
 import de.quervia.app.map.PlacedName
+import de.quervia.app.map.Segment
 import de.quervia.app.map.endLabels
 import de.quervia.app.map.labelSize
 
 /**
- * The side of the free map the card takes, or null for any corner, the bounding box of the route on the screen, and the [names]
- * of the trip's ends beside their rings, which keep a side of their own clear of the card and its line.
+ * The side of the free map the card takes, or null for any corner, the bounding box of the route on the screen, the [names]
+ * of the trip's ends beside their rings, which keep a side of their own clear of the card and its line, and the route's [lines]
+ * on the screen, which its line keeps clear of.
  */
-internal class InsetBeside(val side: InsetSide?, val route: Rect?, val names: List<PlacedName> = emptyList())
+internal class InsetBeside(
+    val side: InsetSide?,
+    val route: Rect?,
+    val names: List<PlacedName> = emptyList(),
+    val lines: List<Segment> = emptyList()
+)
 
 /**
  * Where the card of [spot] stands in the [free] map: in a corner on the side it takes [beside] the route (any corner where it
@@ -37,7 +44,8 @@ internal fun insetCorner(
         Rect(corners.minOf { it.x }, corners.minOf { it.y }, corners.maxOf { it.x }, corners.maxOf { it.y })
     }
     fun clearOfFrame(at: Offset) = framed == null || !Rect(at, card).overlaps(framed)
-    fun clearOfNames(at: Offset) = keepsNames(Rect(at, card), frame, free, beside.names, PointerAround(marks = marks, room = spot.room))
+    fun clearOfNames(at: Offset) =
+        keepsNames(Rect(at, card), frame, free, beside.names, PointerAround(route = beside.lines, room = spot.room))
     val corners = cornersOf(free, spot, beside)
     return corners.firstOrNull { clearOfMarks(it) && clearOfNames(it) && clearOfFrame(it) }
         ?: corners.firstOrNull { clearOfMarks(it) && clearOfNames(it) }

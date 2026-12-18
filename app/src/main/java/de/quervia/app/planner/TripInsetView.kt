@@ -228,15 +228,17 @@ private fun BoxScope.InsetOnMap(
         frameOf(fixed, view, FIXED_VIEW_PADDING_DP).map(::screen)
     }
     val marks = remember(rests, size, avoid) { avoid.map(::screen) }
-    val route = remember(rests, size, state.mapRoute) { state.mapRoute.legs.flatMap { it.points }.map(::screen).box }
+    val onScreen = remember(rests, size, state.mapRoute) { state.mapRoute.legs.map { it.points.map(::screen) } }
+    val route = onScreen.flatten().box
+    val lines = remember(onScreen) { onScreen.flatMap { it.zipWithNext(::Segment) } }
     // The part of the map its cover leaves free.
     val free = (cover ?: MapCover(0f, 0f)).let { Rect(it.left, it.top, size.width - it.right, size.height - it.bottom) }
     val textPx = stopTextSize(density.fontScale) * density.density
     val names = remember(rests, size, state.mapRoute, textPx) { endNames(state.mapRoute, textPx, ::screen) }
-    val at = insetCorner(free, spot, marks, frame, InsetBeside(place?.side, route, names)).takeIf { size != IntSize.Zero }
+    val at = insetCorner(free, spot, marks, frame, InsetBeside(place?.side, route, names, lines)).takeIf { size != IntSize.Zero }
     val own = state.position?.takeUnless { it.approximate }?.point
     val halo = remember(rests, size, own) { own?.let(::screen) }
-    val placed = at?.let { insetMarks(Rect(it, spot.card), frame, density.density, free, PointerAround(halo, marks, spot.room)) }
+    val placed = at?.let { insetMarks(Rect(it, spot.card), frame, density.density, free, PointerAround(halo, lines, spot.room)) }
     val latestOnCard by rememberUpdatedState(onCard)
     DisposableEffect(placed) {
         latestOnCard(placed)

@@ -231,7 +231,6 @@ internal fun RoutePanel(
     settings: () -> Unit,
     modifier: Modifier = Modifier,
     top: (@Composable () -> Unit)? = null,
-    arrivalInLine: Boolean = false,
     scroll: ScrollState = rememberScrollState(),
     notesOpen: MutableState<Boolean> = rememberSaveable { mutableStateOf(false) },
     column: Boolean = false
@@ -284,7 +283,7 @@ internal fun RoutePanel(
                         Text("Route wird berechnet …", Modifier.padding(vertical = 12.dp).testTag("routeLoading"), color = colors.muted)
                     }
                     state.error != null -> PlanningFailure(state.error!!, retry = model::retry, changeTime = changeTime, edit = edit)
-                    route != null -> RouteResult(state, route, model.now(), arrivalInLine)
+                    route != null -> RouteResult(state, route, model.now())
                 }
                 if (startScrolls) StartButton(navigate, inset = 0.dp, cut = cut)
                 RouteNotes(state, model, settings, cut, notesOpen, panelHeight = { panelHeight })

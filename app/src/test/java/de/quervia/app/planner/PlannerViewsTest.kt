@@ -207,7 +207,7 @@ internal class PlannerViewsTest : PlannerTestBase() {
             assertFalse(model.state.value.savedChipsShown)
             assertFalse(model.state.value.chipsShown)
             // The place of the destination belongs to the header, which the fields replace.
-            assertFalse(model.state.value.placeLineShown)
+            assertFalse(model.state.value.placeInHeader)
 
             // Bus and train: the list stays, with the own position offered for a start that is not it.
             model.stopEditing()
@@ -277,13 +277,13 @@ internal class PlannerViewsTest : PlannerTestBase() {
         advanceUntilIdle()
         assertEquals(PlannerView.CONNECTIONS, model.state.value.view)
         assertTrue(model.state.value.listShown)
-        assertTrue(model.state.value.placeLineShown)
+        assertTrue(model.state.value.placeInHeader)
         assertNull(model.state.value.trip)
         model.toggleConnection(1)
         assertEquals(PlannerView.TRIP, model.state.value.view)
         assertEquals(PlannerBar.TRIP, model.state.value.bar)
         assertEquals(withTransfer, model.state.value.trip)
-        assertFalse(model.state.value.placeLineShown)
+        assertFalse(model.state.value.placeInHeader)
         assertTrue(model.back())
         assertEquals(PlannerView.CONNECTIONS, model.state.value.view)
         // The place view opened from the planning returns to it; back from the list closes the planning.

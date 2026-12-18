@@ -15,6 +15,8 @@ internal const val MAX_FAVORITES = 50
 internal data class SavedDestinations(val favorites: List<Endpoint> = emptyList(), val recents: List<Endpoint> = emptyList()) {
     fun isFavorite(endpoint: Endpoint) = favorites.any { it.point == endpoint.point }
 
+    fun recentsWithoutFavorites() = recents.filterNot(::isFavorite)
+
     fun withFavorite(endpoint: Endpoint) = withFavoriteAt(endpoint, 0)
 
     fun withoutFavorite(endpoint: Endpoint) = copy(favorites = favorites.filterNot { it.point == endpoint.point })

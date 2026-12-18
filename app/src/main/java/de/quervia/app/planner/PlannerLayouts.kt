@@ -146,7 +146,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
         )
         state.listShown -> ConnectionList(
             state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
-            arrivalInLine = state.placeLineShown, scroll = planner.scrolls.list, divider = false, oneLine = true, modifier = rest
+            scroll = planner.scrolls.list, divider = false, oneLine = true, modifier = rest
         )
         !state.idle -> RoutePanel(
             state = state,
@@ -156,7 +156,6 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             changeTime = planner.changeTime,
             edit = model::edit,
             settings = planner.exits.settings,
-            arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.panel,
             notesOpen = planner.scrolls.notesOpen,
             column = true,
@@ -291,7 +290,6 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: Tri
             changeTime = planner.changeTime,
             edit = model::edit,
             settings = planner.exits.settings,
-            arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.list,
             modifier = Modifier.weight(1f)
         )
@@ -303,7 +301,6 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: Tri
             changeTime = planner.changeTime,
             edit = model::edit,
             settings = planner.exits.settings,
-            arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.panel,
             notesOpen = planner.scrolls.notesOpen
         )

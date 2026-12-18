@@ -30,7 +30,7 @@ import java.time.ZonedDateTime
  * scrolls under the button's fade and stays reachable.
  */
 @Composable
-internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime, arrivalInLine: Boolean) {
+internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime) {
     val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
     Text(
         durationLabel(route.travelSeconds),
@@ -39,7 +39,7 @@ internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDat
         modifier = Modifier.testTag("routeDuration")
     )
     RouteFacts(state, route, now, arrival)
-    RouteWarnings(state, route, arrival, arrivalInLine)
+    RouteWarnings(state, route, arrival)
 }
 
 @Composable
@@ -92,10 +92,9 @@ internal fun factLines(facts: List<Fact>, fits: (String) -> Boolean): List<List<
 }
 
 @Composable
-private fun RouteWarnings(state: PlannerState, route: BicycleRoute, arrival: ZonedDateTime, arrivalInLine: Boolean) {
+private fun RouteWarnings(state: PlannerState, route: BicycleRoute, arrival: ZonedDateTime) {
     RouteTrafficLines(route)
-    // The line to the place says it instead, where it is shown.
-    if (!arrivalInLine) ArrivalNote(state.destination, arrival.toInstant())
+    if (!state.placeInHeader) ArrivalNote(state.destination, arrival.toInstant())
 }
 
 /**

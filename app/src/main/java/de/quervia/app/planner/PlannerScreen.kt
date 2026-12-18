@@ -172,7 +172,7 @@ internal fun PlannerBars(planner: Planner, wide: Boolean) {
             toggleFavorite = model::toggleFavorite,
             swap = model::swapEndpoints,
             // The header says whether the destination's place is closed at the arrival, an "i" opens it.
-            place = if (state.placeLineShown) {
+            place = if (state.placeInHeader) {
                 HeaderPlace(
                     planner.arrival(),
                     planner.released(model::showDestinationPlace)

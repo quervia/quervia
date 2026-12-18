@@ -61,7 +61,6 @@ internal fun ConnectionList(
     changeTime: () -> Unit,
     edit: () -> Unit,
     settings: () -> Unit,
-    arrivalInLine: Boolean = false,
     scroll: ScrollState,
     divider: Boolean = true,
     oneLine: Boolean = false,
@@ -116,7 +115,7 @@ internal fun ConnectionList(
                     }
                     connections != null -> {
                         CompositionLocalProvider(LocalCutRows provides cut) {
-                            ConnectionRows(state, model, connections, arrivalInLine, firstRow)
+                            ConnectionRows(state, model, connections, firstRow)
                         }
                         if (oneLine) firstRow.Keep(listOf(state.start, state.destination, state.time, state.regionalOnly), scroll)
                     }
@@ -132,17 +131,11 @@ internal fun ConnectionList(
  * rental bicycle, which are asked after them, also in order of departure. At the end of the list their late answers move nothing.
  */
 @Composable
-private fun ConnectionRows(
-    state: PlannerState,
-    model: PlannerViewModel,
-    connections: List<TransitConnection>,
-    arrivalInLine: Boolean,
-    firstRow: FirstRowInView
-) {
+private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connections: List<TransitConnection>, firstRow: FirstRowInView) {
     val colors = Quervia.colors
     // The marked connection, or the opened one: when it gets there.
     state.shownConnection?.arrival?.takeIf {
-        !arrivalInLine
+        !state.placeInHeader
     }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
     val times = RowTimes(state.requestedAt?.toInstant(), minuteNow { model.now().toInstant() })
     val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)

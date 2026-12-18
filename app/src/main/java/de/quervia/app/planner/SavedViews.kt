@@ -41,7 +41,7 @@ import de.quervia.app.ui.moreAfter
 @Composable
 internal fun SavedColumn(saved: SavedDestinations, choose: (Endpoint) -> Unit, modifier: Modifier) {
     val colors = Quervia.colors
-    val recents = saved.recents.filterNot(saved::isFavorite)
+    val recents = saved.recentsWithoutFavorites()
     val any = saved.favorites.isNotEmpty() || recents.isNotEmpty()
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 12.dp)
@@ -85,7 +85,7 @@ internal fun SavedColumn(saved: SavedDestinations, choose: (Endpoint) -> Unit, m
  */
 @Composable
 internal fun SavedRow(saved: SavedDestinations, choose: (Endpoint) -> Unit) {
-    val entries = saved.favorites.map { it to "Favorit" } + saved.recents.filterNot(saved::isFavorite).map { it to "Zuletzt" }
+    val entries = saved.favorites.map { it to "Favorit" } + saved.recentsWithoutFavorites().map { it to "Zuletzt" }
     val scroll = rememberScrollState()
     BottomBar {
         BoxWithConstraints {

@@ -209,7 +209,7 @@ private fun SavedLists(
         ListCaption("Favoriten")
         FavoriteRows(saved.favorites, state.removedFavorite, choose = { choose(it, target) }, remove, undoRemove)
         // A favourite stands once, under "Favoriten"; where every recent destination is one, "Zuletzt" has nothing to add.
-        val recents = saved.recents.filterNot(saved::isFavorite)
+        val recents = saved.recentsWithoutFavorites()
         if (recents.isNotEmpty() || saved.recents.isEmpty()) {
             ListCaption("Zuletzt")
             if (recents.isEmpty()) EmptyNote("Keine letzten Ziele.", "noRecents")

@@ -185,11 +185,16 @@ class WorldTilesTest(unittest.TestCase):
         os.link(path, active / info["file"])
         path.write_bytes(self.archive[:-1] + b"X")
         tiles.check_pmtiles(path)
+        self.assertTrue(path.samefile(active / info["file"]))
         with self.assertRaisesRegex(pipeline.Rejected, "checksum"):
             tiles.world_tiles()
         with self.assertRaisesRegex(pipeline.Rejected, "checksum"):
             tiles.active_world(active.name, {"tiles": info})
-        self.assertTrue(path.samefile(active / info["file"]))
+        self.assertFalse(path.exists())
+        restored, _ = tiles.world_tiles()
+        self.assertEqual(self.archive, restored.read_bytes())
+        self.assertEqual(2, len(self.downloads))
+        self.assertEqual(self.archive[:-1] + b"X", (active / info["file"]).read_bytes())
 
     def test_a_download_that_does_not_match_its_checksum_never_becomes_world_tiles(self):
         self.archive = pmtiles(addressed=276_000_001)
@@ -349,6 +354,28 @@ class PublishedTest(unittest.TestCase):
 
 
 class DownloadTest(unittest.TestCase):
+    def test_non_numeric_content_length_reads_until_eof(self):
+        payload = b"complete response"
+
+        class UnknownLength(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "abc")
+                self.end_headers()
+                self.wfile.write(payload)
+
+        target = temporary.folder(self) / "dump"
+        with ThreadingHTTPServer(("127.0.0.1", 0), UnknownLength) as server:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                sources.download(f"http://127.0.0.1:{server.server_port}/dump", target, attempts=1)
+            finally:
+                server.shutdown()
+        self.assertEqual(payload, target.read_bytes())
+
     def test_changed_or_oversized_partial_download_is_replaced_across_runs(self):
         requests = []
         modified = "Wed, 18 Nov 2026 10:00:00 GMT"

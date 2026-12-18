@@ -86,7 +86,8 @@ def planet(run_id, url):
         raise Rejected(f"world tiles run {run_id} has no checksum")
     if target.exists():
         if sources.sha256(target) != expected:
-            raise Rejected(f"cached world tiles {run_id} do not match their checksum")
+            target.unlink()
+            raise Rejected(f"removed cached world tiles {target} because they do not match their checksum")
     else:
         print(f"Downloading world tiles {run_id}", flush=True)
         temporary = target.with_name(target.name + ".download")

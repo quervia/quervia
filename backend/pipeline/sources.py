@@ -55,7 +55,8 @@ def fetch(url):
 
 
 def download(url, target, attempts=5):
-    """Resumes with range requests until the announced size is complete; a CDN may end a ~90 GB stream early without an error.
+    """A CDN may end a ~90 GB stream early without an error.
+    Resume with a strong ETag or Last-Modified, otherwise restart from zero.
 
     Returns the server's Last-Modified header, if any."""
     temporary = target if target.name.endswith(".download") else target.with_suffix(target.suffix + ".download")
@@ -75,15 +76,16 @@ def download(url, target, attempts=5):
                     span = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", response.headers.get("Content-Range", ""))
                     if "Range" not in headers or not span or int(span[1]) != offset or not offset <= int(span[2]) < int(span[3]):
                         raise Rejected(f"{url}: invalid Content-Range for offset {offset}")
-                    if total is not None and int(span[3]) != total:
+                    previous_total = total
+                    total = int(span[3])
+                    if previous_total is not None and total != previous_total:
                         resume = {}
                         metadata.unlink(missing_ok=True)
                         continue
-                    total = int(span[3])
                     mode = "ab"
                 elif response.status == 200:
                     length = response.headers.get("Content-Length")
-                    total = int(length) if length else None
+                    total = int(length) if length and length.isascii() and length.isdecimal() else None
                     modified = response.headers.get("Last-Modified")
                     etag = response.headers.get("ETag", "")
                     validator = etag if etag and not etag.startswith("W/") else modified
@@ -96,14 +98,14 @@ def download(url, target, attempts=5):
                     store.write_atomically(metadata, json.dumps(resume))
                     shutil.copyfileobj(response, stream, 1 << 20)
         except (OSError, urllib.error.URLError, http.client.HTTPException) as error:
-            if isinstance(error, urllib.error.HTTPError) and error.code == 416:
+            reset_range = isinstance(error, urllib.error.HTTPError) and error.code == 416
+            if reset_range:
                 resume = {}
                 metadata.unlink(missing_ok=True)
-                if attempt < attempts:
-                    continue
             if attempt == attempts:
                 raise
-            time.sleep(30)
+            if not reset_range:
+                time.sleep(30)
             continue
         if total is None or temporary.stat().st_size == total:
             break

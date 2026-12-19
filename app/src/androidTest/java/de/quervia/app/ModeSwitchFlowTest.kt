@@ -685,7 +685,7 @@ class ModeSwitchFlowTest {
         val fromText = textOf("routeFrom")
         assertTrue(
             "Start: $fromText (Schrift $scale)",
-            fromText == "von Mein Standort · Genauigkeit ca. 10\u00A0m" || fromText == "von Mein Standort"
+            fromText == "von Mein Standort · Radius 10\u00A0m" || fromText == "von Mein Standort"
         )
         val fromNode = compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
         val stateNode = compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).fetchSemanticsNode()

@@ -326,7 +326,7 @@ internal data class PlannerState(
     val savedRowShown get() = view == PlannerView.START && (saved.favorites.isNotEmpty() || saved.recents.isNotEmpty())
 
     /** The destination's place stays at hand in the planning, not in the chosen trip. */
-    val placeLineShown get() = bar == PlannerBar.HEADER && destination?.placeLike == true
+    val placeInHeader get() = bar == PlannerBar.HEADER && destination?.placeLike == true
 
     /** The switch between bicycle, car and transit, while start or destination is chosen and no search, place or trip covers it. */
     val modeSwitchShown get() = when (view) {

@@ -327,6 +327,8 @@ class ModeSwitchFlowTest {
         val scenario = launchAndChoose()
         try {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
+            // Upright too the way to the place is the header's "i", not a band between the map and the panel.
+            assertTheWayToThePlace(compose.headerHasMenu(), regional = false)
             scenario.onActivity { it.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
             compose.waitUntil(5_000) {
                 val window = AtomicReference<IntArray>()
@@ -406,7 +408,7 @@ class ModeSwitchFlowTest {
                 5_000
             ) { compose.onAllNodesWithTag("modeBicycleDuration", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
 
-            // Bicycle: header, place line, duration, "Begleiten" and the switch at the foot, all in the column.
+            // Bicycle: header with the way to the place, duration, "Begleiten" and the switch at the foot, all in the column.
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.assertColumnBesideTheMap(scenario)

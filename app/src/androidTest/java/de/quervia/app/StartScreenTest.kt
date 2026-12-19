@@ -251,7 +251,8 @@ class StartScreenTest {
                 }
             }
 
-            // The search shows both whole lists in their order and hides the row; back from it shows the row again.
+            // The search shows both whole lists in their order, a favourite only under "Favoriten", and hides the row; back from it
+            // shows the row again.
             compose.onNodeWithTag("destinationField").performClick()
             compose.onNodeWithTag("savedList").assertIsDisplayed()
             compose.onNodeWithTag("savedRow").assertDoesNotExist()
@@ -262,7 +263,6 @@ class StartScreenTest {
             assertEquals(
                 listOf(
                     "Köln Zoo/Flora",
-                    "Zuhause",
                     "Bonn Hbf"
                 ),
                 compose.onAllNodesWithTag("recentDestination").fetchSemanticsNodes().map {

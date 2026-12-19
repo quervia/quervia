@@ -37,7 +37,6 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.StatusBarGround
 import de.quervia.app.ui.TripMapFit
 import de.quervia.app.ui.fadeAfter
-import de.quervia.app.ui.landscape
 import de.quervia.app.ui.mapStrip
 import de.quervia.app.ui.tripMap
 import org.maplibre.android.maps.MapLibreMap
@@ -147,7 +146,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
         )
         state.listShown -> ConnectionList(
             state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
-            arrivalInLine = state.placeLineShown, scroll = planner.scrolls.list, divider = false, oneLine = true, modifier = rest
+            scroll = planner.scrolls.list, divider = false, oneLine = true, modifier = rest
         )
         !state.idle -> RoutePanel(
             state = state,
@@ -157,7 +156,6 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             changeTime = planner.changeTime,
             edit = model::edit,
             settings = planner.exits.settings,
-            arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.panel,
             notesOpen = planner.scrolls.notesOpen,
             column = true,
@@ -260,7 +258,7 @@ private fun MapHints(planner: Planner, frame: MapFrame, bottomInset: Dp) {
     }
 }
 
-/** Below the upright map: the place line and the place, the chosen trip, the connections or the route's panel. */
+/** Below the upright map: the place, the chosen trip, the connections or the route's panel. */
 @Composable
 private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: TripMapFit) {
     val density = LocalDensity.current
@@ -270,15 +268,6 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: Tri
     val model = planner.model
     val placeView = state.placeView
     val trip = state.trip
-    // The line stands as a band below the map. Turned sideways below 600 dp, a band would leave the map a sliver, so the line
-    // becomes the first line of the scrolling panel or list instead.
-    val sideways = landscape()
-    val placeInPanel: (@Composable () -> Unit)? = if (state.placeLineShown && sideways) {
-        { PlaceLine(planner, band = false) }
-    } else {
-        null
-    }
-    if (state.placeLineShown && !sideways) PlaceLine(planner, band = true)
     when {
         placeView != null -> PlannerPlace(
             planner,
@@ -296,8 +285,13 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: Tri
             onSpare = { fit.spare(it, density, full, least) }
         )
         state.listShown -> ConnectionList(
-            state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
-            top = placeInPanel, arrivalInLine = state.placeLineShown, scroll = planner.scrolls.list, modifier = Modifier.weight(1f)
+            state,
+            model,
+            changeTime = planner.changeTime,
+            edit = model::edit,
+            settings = planner.exits.settings,
+            scroll = planner.scrolls.list,
+            modifier = Modifier.weight(1f)
         )
         !state.idle && state.view != PlannerView.SEARCH -> RoutePanel(
             state = state,
@@ -307,8 +301,6 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: Tri
             changeTime = planner.changeTime,
             edit = model::edit,
             settings = planner.exits.settings,
-            top = placeInPanel,
-            arrivalInLine = state.placeLineShown,
             scroll = planner.scrolls.panel,
             notesOpen = planner.scrolls.notesOpen
         )

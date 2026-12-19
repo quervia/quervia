@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -95,12 +96,14 @@ class SavedDestinationsFlowTest {
         try {
             compose.onNodeWithTag("destinationField").assert(!hasText("Köln Zoo", substring = true))
             compose.onNodeWithTag("startField").assertDoesNotExist()
-            // The field opens the search with the saved destinations; kind and place survive the restart.
+            // The field opens the search with the saved destinations; kind and place survive the restart. The favourite is also the
+            // recent destination and stands once, under "Favoriten".
             compose.onNodeWithTag("destinationField").performClick()
             compose.awaitKeyboard(scenario)
             compose.onNodeWithText("Nur auf diesem Gerät gespeichert.").scrolledToWhere(scenario.across()).assertIsDisplayed()
-            compose.onNodeWithTag("recentDestination").assertTextContains("Köln Zoo/Flora").assertTextContains("Haltestelle · Riehl, Köln")
-            compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora").scrolledToWhere(scenario.across()).performClick()
+            compose.onNodeWithTag("recentDestination").assertDoesNotExist()
+            compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora").assertTextContains("Haltestelle · Riehl, Köln")
+                .scrolledToWhere(scenario.across()).performClick()
             compose.onNodeWithTag("savedList").assertDoesNotExist()
             choose("startField", "Bonn UN Campus")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
@@ -213,6 +216,72 @@ class SavedDestinationsFlowTest {
             compose.onNodeWithTag("recentDestination").assertTextContains("Köln Zoo/Flora")
             compose.onNodeWithTag("closeSearch").performClick()
             compose.onNodeWithTag("savedList").assertDoesNotExist()
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * "×" empties the field being typed in with one tap: the hits go, the saved destinations come back and the field keeps the
+     * focus for the next word. A favourite stands once in them, under "Favoriten", not again under "Zuletzt".
+     */
+    @Test fun theCrossEmptiesTheFieldAndAFavouriteIsListedOnce() {
+        val hbf = Endpoint(MapPoint(50.7320, 7.0968), "Bonn Hbf", station = true)
+        val flora = Endpoint(zoo.point, zoo.name, station = true)
+        PreferencesDestinationStore(application).save(SavedDestinations(favorites = listOf(hbf), recents = listOf(hbf, flora)))
+        fun titles(tag: String) =
+            compose.onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.config[SemanticsProperties.Text].first().text }
+        val scenario = launch()
+        try {
+            compose.onNodeWithTag("destinationField").performClick()
+            compose.onNodeWithTag("savedList").assertIsDisplayed()
+            assertEquals(listOf("Bonn Hbf"), titles("favorite"))
+            assertEquals(listOf("Köln Zoo/Flora"), titles("recentDestination"))
+            // An empty field has nothing to clear.
+            compose.onNodeWithTag("destinationFieldClear").assertDoesNotExist()
+
+            compose.onNodeWithTag("destinationField").performTextInput("Köln Zoo")
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
+            compose.onNodeWithTag("destinationFieldClear").assertIsDisplayed().assertContentDescriptionEquals("Eingabe löschen")
+                .performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResults").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag(
+                "destinationField"
+            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.EditableText, AnnotatedString("")))
+                .assertIsFocused()
+            compose.onNodeWithTag("savedList").assertIsDisplayed()
+            compose.onNodeWithTag("destinationFieldClear").assertDoesNotExist()
+            assertEquals(listOf("Bonn Hbf"), titles("favorite"))
+        } finally {
+            scenario.close()
+        }
+    }
+
+    /**
+     * Where the only recent destination is a favourite, "Zuletzt" is left out but its history can still be deleted; it stays
+     * deleted when the star goes, instead of coming back under "Zuletzt".
+     */
+    @Test fun historyHiddenBehindAFavouriteCanStillBeDeleted() {
+        val flora = Endpoint(zoo.point, zoo.name, station = true)
+        val store = PreferencesDestinationStore(application)
+        store.save(SavedDestinations(favorites = listOf(flora), recents = listOf(flora)))
+        val scenario = launch()
+        try {
+            compose.onNodeWithTag("destinationField").performClick()
+            compose.awaitKeyboard(scenario)
+            compose.onNodeWithTag("favorite").assertTextContains("Köln Zoo/Flora")
+            compose.onNodeWithTag("recentDestination").assertDoesNotExist()
+            compose.onNodeWithTag("noRecents").assertDoesNotExist()
+            compose.onNodeWithText("Zuletzt").assertDoesNotExist()
+            compose.onNodeWithTag("clearRecents").performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithTag("clearRecents").assertDoesNotExist()
+            compose.onNodeWithTag("removeFavorite").performScrollTo().performClick()
+            compose.onNodeWithTag("removedFavorite").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Zuletzt").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("noRecents").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithTag("recentDestination").assertDoesNotExist()
+            // Stored too: a restart would bring nothing back.
+            compose.waitUntil(5_000) { store.load() == SavedDestinations() }
         } finally {
             scenario.close()
         }

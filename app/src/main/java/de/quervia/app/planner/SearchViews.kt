@@ -92,7 +92,8 @@ internal fun ListCaption(text: String) {
 
 /**
  * The search as a list over the map, for the field of [target]. Without a query it shows the favourites and the recent
- * destinations, for the start "Mein Standort" first; with one the hits with kind, place and distance from the own position.
+ * destinations that are not favourites, for the start "Mein Standort" first; with one the hits with kind, place and distance
+ * from the own position.
  */
 @Composable
 internal fun SearchList(
@@ -207,11 +208,15 @@ private fun SavedLists(
         }
         ListCaption("Favoriten")
         FavoriteRows(saved.favorites, state.removedFavorite, choose = { choose(it, target) }, remove, undoRemove)
-        ListCaption("Zuletzt")
-        if (saved.recents.isEmpty()) EmptyNote("Keine letzten Ziele.", "noRecents")
-        saved.recents.forEachIndexed { index, recent ->
-            if (index > 0) RowLine()
-            PlaceRow(recent.fieldText(), recent.detail, Glyphs.Recent, "recentDestination", onClick = { choose(recent, target) })
+        // A favourite stands once, under "Favoriten"; where every recent destination is one, "Zuletzt" has nothing to add.
+        val recents = saved.recentsWithoutFavorites()
+        if (recents.isNotEmpty() || saved.recents.isEmpty()) {
+            ListCaption("Zuletzt")
+            if (recents.isEmpty()) EmptyNote("Keine letzten Ziele.", "noRecents")
+            recents.forEachIndexed { index, recent ->
+                if (index > 0) RowLine()
+                PlaceRow(recent.fieldText(), recent.detail, Glyphs.Recent, "recentDestination", onClick = { choose(recent, target) })
+            }
         }
         HorizontalDivider(Modifier.padding(top = 12.dp), color = colors.line)
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -221,6 +226,7 @@ private fun SavedLists(
                 color = colors.muted,
                 modifier = Modifier.weight(1f).padding(vertical = 14.dp)
             )
+            // Also where every recent destination is a favourite: the history is stored all the same and comes back when the star goes.
             if (saved.recents.isNotEmpty()) {
                 TextButton(onClick = clearRecents, modifier = Modifier.heightIn(min = 48.dp).testTag("clearRecents")) {
                     Text("Letzte Ziele löschen", color = colors.accent)

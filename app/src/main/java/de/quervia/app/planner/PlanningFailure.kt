@@ -67,7 +67,7 @@ internal fun PlanningFailure(
                 // The point outside the data is preselected: a map tap or the fields replace it.
                 Recovery.CHANGE_START -> FailureOutlinedButton("Start ändern", "changeStart", edit)
                 Recovery.CHANGE_DESTINATION -> FailureOutlinedButton("Ziel ändern", "changeDestination", edit)
-                Recovery.NONE -> Unit
+                Recovery.CHANGE_MODE, Recovery.NONE -> Unit
             }
             if (transit != null) FailureOutlinedButton("Mit Bus und Bahn", "useTransit", transit)
         }

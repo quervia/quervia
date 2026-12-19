@@ -169,7 +169,8 @@ internal interface PlanningService {
     suspend fun bicycleRoute(start: MapPoint, destination: MapPoint): BicycleRoute
 
     /** By car on the own service's roads, with the motorway jams it drives through when the service knows them. */
-    suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute = throw PlanningException(NO_CAR_SERVICE)
+    suspend fun carRoute(start: MapPoint, destination: MapPoint): BicycleRoute =
+        throw PlanningException(NO_CAR_SERVICE, Recovery.CHANGE_MODE)
 
     /**
      * Up to three scheduled connections departing at or after [time], or with [arriveBy] arriving at or before it.
@@ -180,7 +181,7 @@ internal interface PlanningService {
         destination: MapPoint,
         time: ZonedDateTime,
         arriveBy: Boolean
-    ): List<TransitConnection> = throw PlanningException(NO_TRANSIT_SERVICE)
+    ): List<TransitConnection> = throw PlanningException(NO_TRANSIT_SERVICE, Recovery.CHANGE_MODE)
 
     /**
      * As above; a service that knows stations is told which endpoint is one. [regionalOnly] leaves out what a Deutschlandticket
@@ -289,7 +290,7 @@ internal fun coverageText(status: DataStatus?): String {
 }
 
 /** What the user can do so that the next attempt can succeed; the inputs themselves always stay. */
-internal enum class Recovery { RETRY, CHANGE_TIME, CHANGE_START, CHANGE_DESTINATION, NONE }
+internal enum class Recovery { RETRY, CHANGE_TIME, CHANGE_START, CHANGE_DESTINATION, CHANGE_MODE, NONE }
 
 internal data class PlanningProblem(val message: String, val recovery: Recovery)
 
@@ -337,8 +338,8 @@ internal const val NO_RENTAL_SERVICE = "Der eigene Dienst plant gerade nicht mit
 internal const val NO_RENTAL = "Keine Verbindung mit Leihrad und ÖPNV für diese Punkte zur gewählten Zeit gefunden."
 internal const val NO_ROUTE = "Für diese Punkte wurde keine Fahrradroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
 internal const val NO_CAR_ROUTE = "Für diese Punkte wurde keine Autoroute gefunden. Start oder Ziel an einer anderen Stelle wählen."
-internal const val NO_TRANSIT_SERVICE = "Bus und Bahn sind gerade nicht verfügbar."
-internal const val NO_CAR_SERVICE = "Autorouten sind gerade nicht verfügbar."
+internal const val NO_TRANSIT_SERVICE = "Dieser Server bietet keine Fahrpläne an. Wähle Rad oder Auto."
+internal const val NO_CAR_SERVICE = "Dieser Server bietet keine Autorouten an. Wähle Rad oder Bus und Bahn."
 
 /** The own gateway slows down one sender that asks too much in a short time; Retry-After says when the next attempt passes. */
 internal fun rateLimited(retryAfter: String?): String {
@@ -531,7 +532,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
             when {
                 status != HTTP_UNPROCESSABLE -> null
                 !car -> notPlannable(answer, PlanningException(NO_ROUTE), "Fahrradrouten planen")
-                answer?.optString("error") == "no_car" -> PlanningException(NO_CAR_SERVICE)
+                answer?.optString("error") == "no_car" -> PlanningException(NO_CAR_SERVICE, Recovery.CHANGE_MODE)
                 else -> notPlannable(answer, PlanningException(NO_CAR_ROUTE), "Autorouten planen")
             }
         }
@@ -753,7 +754,7 @@ internal class HttpPlanningService(endpoint: String) : PlanningService {
                 throw cancelled
             } catch (_: Exception) {
                 throw PlanningException(
-                    "Keine Verbindung. Prüfe deine Internetverbindung und versuche es erneut.",
+                    "Der Server ist nicht erreichbar. Prüfe Internetverbindung und Serveradresse.",
                     Recovery.RETRY
                 )
             }

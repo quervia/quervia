@@ -266,7 +266,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("modeCar").performClick()
             compose.waitUntil(
                 5_000
-            ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2 Std. 5 Min.")).fetchSemanticsNodes().isNotEmpty() }
+            ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2\u00A0Std. 5\u00A0Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
             // With the dot where it shares the line, without where it opens one.
             compose.onNodeWithTag("routeTraffic").assert(hasText("ohne Verkehrslage") or hasText(" ·\u00A0ohne Verkehrslage"))

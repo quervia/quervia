@@ -116,6 +116,7 @@ internal fun RouteStep.instruction(): String {
 
 internal fun durationLabel(seconds: Double) = durationMinutes(shownMinutes(seconds))
 
+/** [space] joins a minutes-only label. With hours, each number stays with its unit and the pairs may wrap. */
 internal fun durationMinutes(minutes: Int, space: Char = ' '): String {
     val hours = minutes / MINUTES_PER_HOUR
     val rest = minutes % MINUTES_PER_HOUR

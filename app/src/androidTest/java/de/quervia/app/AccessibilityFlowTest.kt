@@ -250,7 +250,7 @@ class AccessibilityFlowTest {
         setFontScale("2.0", ::shell)
         val scenario = launchAndPlan()
         try {
-            compose.onNodeWithTag("routeDuration").assertIsDisplayed()
+            compose.onNodeWithTag("routeDuration").assertIsDisplayed().assert(hasContentDescription("1 Stunde 34 Minuten"))
             compose.onNodeWithTag("modeTransit").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithTag("connection")[1].performScrollTo().assertIsDisplayed().performClick()

@@ -722,9 +722,12 @@ class TransitFlowTest {
             cards[0].assertTextContains("08:02 – 09:05", substring = true)
                 .assertTextContains("1\u00A0Std. 3\u00A0Min.", substring = true)
                 .assertTextContains("RB 26", substring = true).assertTextContains("18", substring = true)
+            val durations = compose.onAllNodesWithTag("connectionDuration", useUnmergedTree = true)
+            durations[0].assert(hasContentDescription("1 Stunde 3 Minuten"))
+            durations[1].assert(hasContentDescription("1 Stunde eine Minute ·\u00A0direkt"))
             // Transfers and walks are drawn in the band and read out from it.
             compose.onAllNodesWithTag("lineBand", useUnmergedTree = true)[0]
-                .assert(hasContentDescription("1 Umstieg · 600 m Fußweg (13 Min.)"))
+                .assert(hasContentDescription("1 Umstieg · 600 m Fußweg (13 Minuten)"))
             compose.onAllNodesWithTag("bandWalk", useUnmergedTree = true).assertCountEquals(2)
             cards[1].assertTextContains("1\u00A0Std. 1\u00A0Min. ·\u00A0direkt", substring = true)
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
@@ -760,6 +763,7 @@ class TransitFlowTest {
             // transfer of 9 minutes is not tight, so no mark.
             compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:02 – 09:05")
             compose.onNodeWithTag("tripDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std. 3\u00A0Min.")
+                .assert(hasContentDescription("1 Stunde 3 Minuten"))
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
             lineNumberIn("tripHead", "18").assertIsDisplayed()
             // "Los in …" once: below the band, or across after the times where their line has room.
@@ -786,7 +790,7 @@ class TransitFlowTest {
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("Umstieg in Köln Hbf: 9 Min., davon 5 Min. Fußweg")
+                        listOf("Umstieg in Köln Hbf: 9 Minuten, davon 5 Minuten Fußweg")
                     )
                 )
             // "Begleiten" stays at the bottom edge, without scrolling.
@@ -1346,7 +1350,7 @@ class TransitFlowTest {
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("Umstieg in Köln Hbf: 6 Min., davon 5 Min. Fußweg, knapp")
+                        listOf("Umstieg in Köln Hbf: 6 Minuten, davon 5 Minuten Fußweg, knapp")
                     )
                 )
             assertEquals(listOf("1\u00A0Umstieg, knapp"), textsIn("tripTight"))

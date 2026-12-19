@@ -3,3 +3,8 @@ export const NBSP = "\u00A0";
 
 /** Separating dot with a non-breaking space before it, so a wrapped line never begins with "·". */
 export const DOT = `${NBSP}· `;
+
+export function durationMinutes(total: number): string {
+  if (total < 60) return `${total}${NBSP}Min.`;
+  return total % 60 === 0 ? `${total / 60}${NBSP}Std.` : `${Math.floor(total / 60)}${NBSP}Std. ${total % 60}${NBSP}Min.`;
+}

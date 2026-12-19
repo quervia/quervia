@@ -29,7 +29,6 @@
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$fun update(fix: LocationOutcome.Fix?, now: Instant): TransitProgress</ID>
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean</ID>
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$private fun problem(now: Instant): TransitProblem?</ID>
-    <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun LegRows( connection: TransitConnection, index: Int, rides: List&lt;Int&gt;, times: List&lt;LegTimes&gt;?, here: TimelineHere?, behind: Boolean )</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb: String, place: String, live: Boolean, cancelled: Boolean)</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$internal fun TransitProgress.here(): TimelineHere?</ID>
     <ID>CyclomaticComplexMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
@@ -48,7 +47,6 @@
     <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun aFasterConnectionWithARentalBicycleIsSuggestedWithItsStationsAndTheOperatorsPage()</ID>
     <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse()</ID>
     <ID>LongMethod:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun aCancelledRideWithoutANewConnectionNoLongerStandsAsIfItRan()</ID>
-    <ID>LongMethod:TransitTimeline.kt$@Composable private fun LegRows( connection: TransitConnection, index: Int, rides: List&lt;Int&gt;, times: List&lt;LegTimes&gt;?, here: TimelineHere?, behind: Boolean )</ID>
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun everyContinentShowsALabelledMapFromTheOwnEndpoint()</ID>
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
     <ID>LongParameterList:Announcer.kt$Pace$( val defaultSpeed: Double, val maxSpeed: Double, val early: ClosedFloatingPointRange&lt;Double&gt;, val now: ClosedFloatingPointRange&lt;Double&gt;, val nowSeconds: Double, val thenWithin: Double, /** From this speed on a first heads-up comes at [farMeters]; null never. */ val farFrom: Double?, val farMeters: Double = 2000.0 )</ID>
@@ -120,6 +118,5 @@
     <ID>TooManyFunctions:Transit.kt$de.quervia.app.transit.Transit.kt</ID>
     <ID>TooManyFunctions:TransitGuidance.kt$de.quervia.app.guidance.TransitGuidance.kt</ID>
     <ID>TooManyFunctions:TransitGuide.kt$TransitGuide</ID>
-    <ID>TooManyFunctions:TransitTimeline.kt$de.quervia.app.transit.TransitTimeline.kt</ID>
   </CurrentIssues>
 </SmellBaseline>

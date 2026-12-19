@@ -1,5 +1,5 @@
 import type { Point, RouteStep } from "./api";
-import { DOT, NBSP } from "./text";
+import { DOT, durationMinutes, NBSP } from "./text";
 
 type Signed = Pick<RouteStep, "turn" | "street" | "exit"> & Partial<Pick<RouteStep, "ref" | "towards" | "towardsRef" | "junction">>;
 
@@ -70,26 +70,13 @@ export function kilometres(meters: number): string {
   return `${oneDecimal.format(meters / 1000)}${NBSP}km`;
 }
 
-export function minutes(seconds: number): string {
-  return `${Math.ceil(seconds / 60)}${NBSP}Min.`;
-}
-
-/** Started minutes; from an hour on as hours and minutes, as in the app. */
+/** Street routes count started minutes. */
 export function duration(seconds: number): string {
-  const total = Math.ceil(seconds / 60);
-  if (total < 60) return `${total}${NBSP}Min.`;
-  return total % 60 === 0 ? `${total / 60}${NBSP}Std.` : `${Math.floor(total / 60)}${NBSP}Std. ${total % 60}${NBSP}Min.`;
+  return durationMinutes(Math.ceil(seconds / 60));
 }
 
-/**
- * A duration in the mode switch, as the app's switchDuration: "34 Min.", "1 Std. 32" (the minutes without their unit), "2 Std.";
- * transit rounds, the street modes start minutes.
- */
 export function switchDuration(seconds: number, transit: boolean): string {
-  const total = transit ? Math.round(seconds / 60) : Math.ceil(seconds / 60);
-  if (total < 60) return `${total}${NBSP}Min.`;
-  const rest = total % 60;
-  return `${Math.floor(total / 60)}${NBSP}Std.${rest > 0 ? `${NBSP}${rest}` : ""}`;
+  return transit ? durationMinutes(Math.round(seconds / 60)) : duration(seconds);
 }
 
 // Times are those of the planning area, like the app's PlanningZone, whatever zone the browser is in.

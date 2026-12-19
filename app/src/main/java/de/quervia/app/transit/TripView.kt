@@ -174,7 +174,12 @@ private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant,
         // Keep the clock range together, reserving room for the departure in the short landscape column.
         val leaveWidth = leave?.takeIf { column }?.let { width(it, leaveStyle) + gap } ?: 0
         val room = constraints.maxWidth - leaveWidth
-        val compact = lineWidth(regularTimes, regularDuration) > room
+        val compact = compactTripHead(
+            lineWidth(regularTimes, regularDuration),
+            lineWidth(regularDuration, leaveStyle),
+            constraints.maxWidth,
+            room
+        )
         val timesStyle = if (compact) regularDuration else regularTimes
         val durationStyle = if (compact) leaveStyle else regularDuration
         val leaveInTimes = leaveWidth > 0 && lineWidth(timesStyle, durationStyle) <= room
@@ -204,6 +209,8 @@ private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant,
         }
     }
 }
+
+private fun compactTripHead(regular: Int, compact: Int, width: Int, room: Int) = regular > width || (regular > room && compact <= room)
 
 private val TIMES_GAP = 12.dp
 

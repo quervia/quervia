@@ -149,8 +149,8 @@ test("all three modes are asked at once; each field shows … until its answer a
   release("transit");
   await expect(durations(page)).toHaveText(["21 Min.", "12 Min.", "…"]);
   release("car");
-  await expect(durations(page)).toHaveText(["21 Min.", "12 Min.", "1 Std. 32"]);
-  await expect(field(page, "Auto")).toHaveAccessibleName("Auto 1 Std. 32");
+  await expect(durations(page)).toHaveText(["21 Min.", "12 Min.", "1 Std. 32 Min."]);
+  await expect(field(page, "Auto")).toHaveAccessibleName("Auto 1 Std. 32 Min.");
 
   // Switching only shows the kept answer; nothing is asked again.
   await field(page, "Öffis").click();
@@ -175,7 +175,7 @@ test("a mode without a route shows – and says why when it is chosen", async ({
 test("the header opens the fields to change a point, back returns unchanged, and the swap asks every mode again", async ({ page }) => {
   const { asked } = await setUp(page);
   await zooToDom(page);
-  await expect(durations(page)).toHaveText(["21 Min.", "12 Min.", "1 Std. 32"]);
+  await expect(durations(page)).toHaveText(["21 Min.", "12 Min.", "1 Std. 32 Min."]);
 
   await page.getByRole("button", { name: /Start und Ziel ändern/ }).click();
   await expect(page.getByRole("searchbox", { name: "Wohin?" })).toBeFocused();

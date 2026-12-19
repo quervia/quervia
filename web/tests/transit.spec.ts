@@ -377,7 +377,7 @@ test.describe("transit", () => {
     await page.mouse.click(900, 400);
     await expect(cards(page)).toHaveCount(1);
     await expect(cards(page).nth(0).locator(".pill")).toHaveText(["Stub 1"]);
-    await expect(page.getByText("Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt.")).toBeVisible();
+    await expect(page.getByText("Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt.")).toBeVisible();
   });
 });
 

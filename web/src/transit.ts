@@ -1,5 +1,5 @@
 import type { Connection, DataStatus, Leg, Stop } from "./api";
-import { DOT, NBSP } from "./text";
+import { DOT, durationMinutes, NBSP } from "./text";
 
 /**
  * Times of the planning area, as in the app's Transit.kt (PlanningZone): requests and shown times are wall-clock times in
@@ -89,13 +89,13 @@ export function clock(ms: number, reference?: number): string {
 
 /** Durations of connections and legs, rounded like the app's Transit.minutes. */
 export function rideMinutes(seconds: number): string {
-  return `${Math.round(seconds / 60)}${NBSP}Min.`;
+  return durationMinutes(Math.round(seconds / 60));
 }
 
 /** Delay as shown, e.g. "+4 Min." or "−1 Min."; null when it rounds to on time. */
 export function delayLabel(seconds: number): string | null {
   const rounded = Math.round(seconds / 60);
-  return rounded > 0 ? `+${rounded}${NBSP}Min.` : rounded < 0 ? `−${-rounded}${NBSP}Min.` : null;
+  return rounded > 0 ? `+${durationMinutes(rounded)}` : rounded < 0 ? `−${durationMinutes(-rounded)}` : null;
 }
 
 export function modeLabel(mode: string): string {

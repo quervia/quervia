@@ -134,6 +134,14 @@ class GuidanceViewTest {
         assertEquals(listOf("Neue Route wird berechnet …", "Standort ungenau"), view(replanning, at(12, 0), muted = true).warnings)
     }
 
+    @Test fun `the short chip switches to the departure clock at an hour`() {
+        val stage = TransitStage.Wait(1, tram12, at(17, 3))
+        fun chip(hour: Int, minute: Int) = statusChip(transit(stage, now = at(hour, minute)), at(16, 0))
+        assertEquals("59 Min.", chip(16, 4))
+        assertEquals("17:03", chip(16, 3))
+        assertEquals("17:03", chip(15, 58))
+    }
+
     @Test fun `waiting for a tram the head, the notification and the chip count the same minutes from the stage's own time`() {
         val waiting = view(transit(TransitStage.Wait(1, tram12, at(17, 3)), now = at(16, 59)), at(16, 0))
         val head = waiting.head as GuidanceTop.Stage

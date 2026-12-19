@@ -1,5 +1,6 @@
 package de.quervia.app.guidance
 
+import de.quervia.app.data.MINUTES_PER_HOUR
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
@@ -245,7 +246,7 @@ private fun transitNotification(transit: TransitProgress, destination: String?, 
 }
 
 /**
- * The chip in the status bar: a few characters, so the minutes to a departure without "in" ("4 Min."), and nothing while the
+ * The status bar chip shows minutes below an hour and the departure clock time for longer waits. It stays empty while the
  * route is replanned, the position missing, or the connection has a problem.
  */
 internal fun statusChip(navigation: Navigation, now: Instant): String? {
@@ -263,7 +264,11 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
 
 private fun TransitStage.chip(at: Instant): String? = when (this) {
     is TransitStage.Walk -> metersShown?.let(::distanceLabel)
-    is TransitStage.Wait -> Duration.between(at, departure).toMinutes().let { if (it < 1) "jetzt" else durationMinutes(it.toInt()) }
+    is TransitStage.Wait -> when (val minutes = Duration.between(at, departure).toMinutes()) {
+        in Long.MIN_VALUE..0L -> "jetzt"
+        in 1L until MINUTES_PER_HOUR.toLong() -> durationMinutes(minutes.toInt())
+        else -> clock(departure)
+    }
     is TransitStage.Ride -> when {
         getOffNext -> "Aussteigen"
         exitNext -> NEXT_STOP

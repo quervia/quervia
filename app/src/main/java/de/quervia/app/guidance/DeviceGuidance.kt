@@ -14,6 +14,7 @@ import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import android.util.Log
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Speaks with a German voice that is installed on the device and never with one that needs the network, ducks other audio
@@ -28,7 +29,9 @@ internal class DeviceGuidance(context: Context) : Guidance {
         .build()
     private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK).setAudioAttributes(attributes).build()
     private var speech: TextToSpeech? = null
-    private var ready = false
+
+    @Volatile private var ready = false
+    private val utterance = AtomicLong(0L)
 
     @Volatile override var problem: String? = null
         private set
@@ -76,7 +79,7 @@ internal class DeviceGuidance(context: Context) : Guidance {
         if (!speak || !ready || tts == null) return
         // Android 17 refuses the focus and silences the speech of an app in the background without a foreground service.
         if (audio.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) Log.w(TAG, "Audio focus refused for an announcement")
-        tts.speak(announcement.text, TextToSpeech.QUEUE_FLUSH, OFFLINE_ONLY, announcement.text)
+        tts.speak(announcement.text, TextToSpeech.QUEUE_FLUSH, OFFLINE_ONLY, "u-${utterance.incrementAndGet()}")
     }
 
     /** An offline voice whose data is missing cannot speak; it must not fall back to the engine's server voice. */

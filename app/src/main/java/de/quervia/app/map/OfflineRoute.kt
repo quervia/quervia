@@ -70,35 +70,78 @@ internal class CurrentRegion<R : Any>(
 ) {
     private var current: R? = null
     private var active = false
+    private var generation = 0L
 
-    /** Makes [region] the current one; a region that was still held is discarded. */
-    fun set(region: R) {
-        discard()
-        current = region
-        active = true
+    /** Starts a new async creation request and returns its generation; any held region is discarded. */
+    fun begin(): Long = invalidate()
+
+    private fun invalidate(): Long {
+        val (next, old, wasActive) = synchronized(this) {
+            generation++
+            val previous = current
+            val previousActive = active
+            current = null
+            active = false
+            Triple(generation, previous, previousActive)
+        }
+        teardown(old, wasActive)
+        return next
+    }
+
+    /**
+     * Makes [region] the current one if [request] still matches the latest generation; otherwise stops and deletes
+     * [region] immediately so a late callback after [discard] or a newer [begin] leaves no tiles behind.
+     */
+    fun set(region: R, request: Long): Boolean {
+        val (accepted, old, wasActive) = synchronized(this) {
+            if (request != generation) {
+                Triple(false, null, false)
+            } else {
+                val previous = current
+                val previousActive = active
+                current = region
+                active = true
+                Triple(true, previous, previousActive)
+            }
+        }
+        if (!accepted) {
+            teardown(region, wasActive = true)
+            return false
+        }
+        teardown(old, wasActive)
+        return true
     }
 
     /** Stops the download of [region] unless it was replaced or already stopped. */
     fun stop(region: R) {
-        if (current !== region || !active) return
-        active = false
-        quietly("angehalten") { deactivate(region) }
+        val shouldStop = synchronized(this) {
+            if (current !== region || !active) {
+                false
+            } else {
+                active = false
+                true
+            }
+        }
+        if (shouldStop) quietly("angehalten") { deactivate(region) }
     }
 
-    /** Forgets the current region, stopping and deleting it. */
+    /** Invalidates any in-flight creation request and forgets the current region, stopping and deleting it. */
     fun discard() {
-        val old = current ?: return
-        stop(old)
-        current = null
-        quietly("gelöscht") { delete(old) }
+        invalidate()
+    }
+
+    private fun teardown(region: R?, wasActive: Boolean) {
+        if (region == null) return
+        if (wasActive) quietly("angehalten") { deactivate(region) }
+        quietly("gelöscht") { delete(region) }
     }
 
     @Suppress("TooGenericExceptionCaught") // native MapLibre signals a torn-down file source with java.lang.Error
     private fun quietly(what: String, call: () -> Unit) {
         try {
             call()
-        } catch (error: Throwable) {
-            log("Offline-Karte nicht $what: $error")
+        } catch (_: Throwable) {
+            log("Offline-Karte nicht $what")
         }
     }
 }
@@ -126,7 +169,7 @@ internal class OfflineRoute(context: Context) {
     )
 
     fun prepare(route: BicycleRoute, styleJson: String, endpoint: String) {
-        clear()
+        val request = region.begin()
         val manager = OfflineManager.getInstance(context)
         // The style is built in the app, not served; the download reads it from the map database instead of asking anyone.
         val styleUrl = "$endpoint/app-style.json"
@@ -154,7 +197,7 @@ internal class OfflineRoute(context: Context) {
             ByteArray(0),
             object : OfflineManager.CreateOfflineRegionCallback {
                 override fun onCreate(offlineRegion: OfflineRegion) {
-                    region.set(offlineRegion)
+                    if (!region.set(offlineRegion, request)) return
                     offlineRegion.setObserver(object : OfflineRegion.OfflineRegionObserver {
                         override fun onStatusChanged(status: OfflineRegionStatus) {
                             if (status.requiredResourceCount > MAX_RESOURCES) {
@@ -177,7 +220,7 @@ internal class OfflineRoute(context: Context) {
                             }
                         }
                         override fun onError(error: OfflineRegionError) {
-                            Log.i(TAG, "Offline-Karte unvollständig: ${error.reason}")
+                            Log.i(TAG, "Offline-Karte unvollständig")
                         }
                         override fun mapboxTileCountLimitExceeded(limit: Long) {
                             region.stop(offlineRegion)
@@ -186,7 +229,7 @@ internal class OfflineRoute(context: Context) {
                     offlineRegion.setDownloadState(OfflineRegion.STATE_ACTIVE)
                 }
                 override fun onError(error: String) {
-                    Log.i(TAG, "Offline-Karte nicht angelegt: $error")
+                    Log.i(TAG, "Offline-Karte nicht angelegt")
                 }
             }
         )

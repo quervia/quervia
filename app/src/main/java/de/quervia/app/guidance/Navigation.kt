@@ -130,14 +130,13 @@ internal fun durationMinutes(minutes: Int, space: Char = ' '): String {
 }
 
 internal fun spokenDuration(minutes: Int): String {
+    fun spokenMinutes(count: Int) = if (count == 1) "eine Minute" else "$count Minuten"
     val hours = minutes / MINUTES_PER_HOUR
     val rest = minutes % MINUTES_PER_HOUR
-    val hourText = "$hours Stunden"
-    val minuteText = if (rest == 1) "eine Minute" else "$rest Minuten"
     return when {
-        hours < HOURS_BEFORE_SPLIT -> if (minutes == 1) "eine Minute" else "$minutes Minuten"
-        rest == 0 -> hourText
-        else -> "$hourText und $minuteText"
+        hours < HOURS_BEFORE_SPLIT -> spokenMinutes(minutes)
+        rest == 0 -> "$hours Stunden"
+        else -> "$hours Stunden und ${spokenMinutes(rest)}"
     }
 }
 

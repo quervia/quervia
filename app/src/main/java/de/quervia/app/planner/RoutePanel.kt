@@ -32,6 +32,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import de.quervia.app.data.ACCURACY_PREFIX
 import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.FirstLine
 import de.quervia.app.guidance.LARGE_FONT
@@ -153,7 +154,7 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val style = MaterialTheme.typography.bodySmall
     val full = "von ${start.fieldText()}"
     // Without the own position's accuracy ("Genauigkeit ca. 10 m").
-    val plain = "von ${start.fieldText().substringBefore(" · Genauigkeit ca.")}"
+    val plain = "von ${start.fieldText().substringBefore(" · $ACCURACY_PREFIX")}"
     val fromText = @Composable { text: String, modifier: Modifier -> StartText(text, plain, full, style, modifier) }
     if (status == null) return fromText(full, Modifier)
     val measurer = rememberTextMeasurer()

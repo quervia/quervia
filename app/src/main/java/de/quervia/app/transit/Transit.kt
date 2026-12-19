@@ -8,6 +8,7 @@ import de.quervia.app.guidance.NBSP
 import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
+import de.quervia.app.guidance.durationMinutes
 import de.quervia.app.planner.MapStop
 import de.quervia.app.ui.SEP
 import java.time.Instant
@@ -258,7 +259,7 @@ internal fun clock(time: Instant, reference: Instant? = null): String {
 /** "10:20 – 10:54", both marked against the requested [day], else the arrival against the departure. */
 internal fun TransitConnection.timesLabel(day: Instant?) = "${clock(departure, day)} – ${clock(arrival, day ?: departure)}"
 
-internal fun minutes(seconds: Long) = de.quervia.app.guidance.durationMinutes((seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt())
+internal fun minutes(seconds: Long) = durationMinutes((seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt())
 
 /** "5 Min.", "2,3 km": a number with its unit, never broken apart. */
 internal fun unbroken(amount: String) = amount.replace(' ', NBSP)

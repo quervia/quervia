@@ -31,11 +31,7 @@ internal fun PlanningFailure(state: PlannerState, model: PlannerViewModel, chang
         changeTime = changeTime,
         edit = edit,
         mode = state.mode,
-        transit = if (alternative) {
-            { model.selectMode(TravelMode.TRANSIT) }
-        } else {
-            null
-        }
+        transit = { model.selectMode(TravelMode.TRANSIT) }.takeIf { alternative }
     )
 }
 

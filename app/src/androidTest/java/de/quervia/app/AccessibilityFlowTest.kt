@@ -80,6 +80,7 @@ class AccessibilityFlowTest {
     ).trim()
 
     @Before fun setUp() {
+        application.clearSavedDestinations()
         fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
         application.testService = object : PlanningService {
@@ -102,7 +103,13 @@ class AccessibilityFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
-            compose.onNodeWithTag(field).performTextInput(query)
+            // After a font change the map can be ready before Android gives the window input focus.
+            compose.waitUntil(5_000) {
+                var focused = false
+                scenario.onActivity { focused = it.hasWindowFocus() }
+                focused
+            }
+            compose.onNodeWithTag(field).performClick().performTextInput(query)
             compose.awaitKeyboard(scenario)
             compose.onNodeWithTag(field).performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
@@ -270,6 +277,43 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
         } finally {
             scenario.close()
+        }
+    }
+
+    @Test fun acrossAtLargeTypeTwoConnectionsStandWholeAboveTheSwitch() {
+        setFontScale("1.3", ::shell)
+        val scenario = launchAndPlan()
+        try {
+            compose.turnTo(scenario, across = true)
+            compose.onNodeWithTag("modeTransit").performClick()
+            compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().size == 2 }
+            compose.waitForIdle()
+            val list = compose.onNodeWithTag("connectionList").fetchSemanticsNode().boundsInRoot
+            for (row in compose.onAllNodesWithTag("connection").fetchSemanticsNodes()) {
+                val top = row.positionInRoot.y
+                val bottom = top + row.size.height
+                assertTrue("Connection $top..$bottom outside $list", top >= list.top - 1 && bottom <= list.bottom + 1)
+            }
+            assertLaterButtonWholeOrHidden(list.bottom)
+            compose.transitTimeInView().assertIsDisplayed()
+            compose.onNodeWithTag("earlierConnections").assertIsDisplayed()
+        } finally {
+            scenario.closeUpright()
+        }
+    }
+
+    private fun assertLaterButtonWholeOrHidden(bottom: Float) {
+        val button = compose.onNodeWithTag("laterConnections").fetchSemanticsNode()
+        val top = button.positionInRoot.y
+        val fade = with(button.layoutInfo.density) { de.quervia.app.ui.MORE_BELOW.toPx() }
+        if (top >= bottom || top + button.size.height <= bottom - fade) return
+
+        // Semantics still expose covered content, so check the pixels where the label and chevron would be.
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val left = button.positionInRoot.x.toInt()
+        for (y in top.toInt() until bottom.toInt()) {
+            val ground = image.getPixel(left, y)
+            assertTrue("Partly visible later button at y=$y", (left until left + button.size.width).all { image.getPixel(it, y) == ground })
         }
     }
 

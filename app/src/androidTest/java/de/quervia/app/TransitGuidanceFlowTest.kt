@@ -527,7 +527,12 @@ class TransitGuidanceFlowTest {
         val notice = compose.onNodeWithTag("transferHolds").inColumn().assertTextContains(headline)
         val whyShown = compose.onAllNodes(hasTestTag("transferHolds") and hasText(why, substring = true)).fetchSemanticsNodes().isNotEmpty()
         when {
-            largeFontAcross() -> assertFalse("„$why“ quer ab 1,3", whyShown)
+            largeFontAcross() -> {
+                assertFalse("„$why“ quer ab 1,3", whyShown)
+                assertWholeInView("thenManeuver")
+                // Below ten minutes the delay is shown in the footer, without a separate replan action.
+                assertWholeInView("navigationRemaining")
+            }
             whyShown -> notice.assertTextContains(why)
             else -> {
                 assertTrue("nur quer kürzt sich der Hinweis", across())

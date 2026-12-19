@@ -36,6 +36,7 @@ import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
+import de.quervia.app.ui.labelColumnWidth
 import de.quervia.app.ui.moreBelow
 import de.quervia.app.ui.windowSize
 import java.net.URI
@@ -160,7 +161,9 @@ private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
                 )
             }
             if (hours != null) {
-                hours.week(now.toLocalDate()).forEach { day ->
+                val week = hours.week(now.toLocalDate())
+                val daysWidth = labelColumnWidth(week.map { it.days }, Quervia.type.note.copy(fontWeight = FontWeight.SemiBold))
+                week.forEach { day ->
                     // One line per day for TalkBack and tests, not two separate texts.
                     Row(Modifier.padding(top = 4.dp).testTag("openingDay").semantics(mergeDescendants = true) {}) {
                         val weight = if (day.today) FontWeight.SemiBold else FontWeight.Normal
@@ -169,7 +172,7 @@ private fun OpeningHoursBlock(text: String, now: LocalDateTime) {
                             style = Quervia.type.note,
                             fontWeight = weight,
                             color = colors.text,
-                            modifier = Modifier.width(72.dp)
+                            modifier = Modifier.padding(end = 8.dp).width(daysWidth)
                         )
                         Text(day.text, style = Quervia.type.note, fontWeight = weight, color = colors.text)
                     }

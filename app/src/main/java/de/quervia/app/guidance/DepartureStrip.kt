@@ -144,7 +144,7 @@ private fun heldBy(next: TransitLeg, between: Long, walk: Long, departs: Instant
 internal fun DepartureStripRow(strip: DepartureStrip, room: StageRoom = StageRoom()) {
     var detailShown by remember { mutableStateOf(true) }
     GuidanceBlock(Modifier.testTag("thenManeuver").semantics(mergeDescendants = true) {}) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 RidePill(strip.ride, strip.ride.ownState())
                 Countdown(

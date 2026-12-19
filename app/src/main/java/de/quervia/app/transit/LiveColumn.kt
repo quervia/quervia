@@ -2,21 +2,18 @@ package de.quervia.app.transit
 
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.ui.Quervia
+import de.quervia.app.ui.labelColumnWidth
 
 internal val PunctualityStyle = Quervia.type.bodySmall.copy(fontWeight = FontWeight.Bold)
 
@@ -33,14 +30,7 @@ internal fun liveColumnOf(connections: List<TransitConnection>): LiveColumn? =
  * small ones (non-linear font scaling), and at 1.3 the text no longer fitted.
  */
 @Composable
-internal fun punctualityWidth(column: LiveColumn): Dp {
-    val measurer = rememberTextMeasurer()
-    val style = LocalTextStyle.current.merge(PunctualityStyle)
-    val density = LocalDensity.current
-    return remember(measurer, style, density, column) {
-        with(density) { column.labels.maxOf { measurer.measure(it, style).size.width }.toDp() + 2.dp }
-    }
-}
+internal fun punctualityWidth(column: LiveColumn): Dp = labelColumnWidth(column.labels, PunctualityStyle) + 2.dp
 
 @Composable
 internal fun PunctualityLabel(connection: TransitConnection, column: LiveColumn) {

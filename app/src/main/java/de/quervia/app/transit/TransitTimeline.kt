@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +41,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
@@ -64,6 +62,7 @@ import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
 import de.quervia.app.ui.WithPalette
+import de.quervia.app.ui.labelColumnWidth
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -171,12 +170,9 @@ private val SmallStyle = Quervia.type.bodySmall.copy(lineHeight = 20.sp, lineHei
  * too narrow at 1.3). Times with a day mark such as "(+1)" wrap below their clock time.
  */
 @Composable
-private fun timeColumnWidth(): Dp {
-    val measurer = rememberTextMeasurer()
-    val style = LocalTextStyle.current.merge(StopTimeStyle)
-    val density = LocalDensity.current
-    return remember(measurer, style, density) { with(density) { measurer.measure("88:88", style).size.width.toDp() + 2.dp } }
-}
+private fun timeColumnWidth(): Dp = labelColumnWidth(TIME_TEMPLATE, StopTimeStyle) + 2.dp
+
+private val TIME_TEMPLATE = listOf("88:88")
 
 /**
  * The legs of [connection] as the vertical line band: times on the left, the rail with its stops in the middle, stops, lines and
@@ -463,6 +459,7 @@ private fun BandRow(
     rail: Rail,
     modifier: Modifier = Modifier,
     center: TextUnit = 10.sp,
+    bottom: Dp = ROW_BOTTOM,
     railTag: String? = null,
     time: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit
@@ -482,7 +479,7 @@ private fun BandRow(
         ) {
             drawRail(rail, nodeAt, colors)
         }
-        Column(Modifier.weight(1f).padding(top = ROW_TOP, bottom = ROW_BOTTOM), content = content)
+        Column(Modifier.weight(1f).padding(top = ROW_TOP, bottom = bottom), content = content)
     }
 }
 
@@ -623,37 +620,15 @@ private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>
     val colors = Quervia.colors
     val riding = here?.beforeStop
     val rail = Rail(ride)
-    if (leg.stops.isEmpty()) {
-        if (here != null && riding != null) BandRow(rail) { HereMarker(here) }
-        return
-    }
     var open by rememberSaveable(riding != null) { mutableStateOf(riding != null) }
-    val count = stopsLabel(leg)
-    BandRow(rail) {
-        Row(
-            Modifier.heightIn(
-                min = 40.dp
-            ).fillMaxWidth().clickable(onClickLabel = if (open) "Halte ausblenden" else "Halte zeigen") { open = !open }
-                .testTag("stopsToggle").semantics(mergeDescendants = true) { stateDescription = if (open) "aufgeklappt" else "zugeklappt" },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(count, style = SmallStyle, color = colors.muted)
-            Icon(
-                if (open) Glyphs.ChevronUp else Glyphs.ChevronDown,
-                contentDescription = null,
-                tint = colors.muted,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-    }
-    if (!open) {
-        if (here != null && riding != null) BandRow(rail) { HereMarker(here) }
+    if (leg.stops.isNotEmpty()) BandRow(rail, bottom = 0.dp) { StopsToggle(stopsLabel(leg), open) { open = !open } }
+    if (!open || leg.stops.isEmpty()) {
+        if (riding != null) BandRow(rail) { HereMarker(here) }
         return
     }
     Column(Modifier.testTag("passedStops")) {
         leg.stops.forEachIndexed { k, stop ->
-            if (here != null && riding == k) BandRow(rail) { HereMarker(here) }
+            if (riding == k) BandRow(rail) { HereMarker(here) }
             val passed = behind || (riding != null && k < riding)
             val time = clock(times?.getOrNull(k) ?: stop.arrival, day)
             val name = stop.name ?: "Halt"
@@ -669,7 +644,28 @@ private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List<Instant>
                 Text(name, style = SmallStyle, color = tone)
             }
         }
-        if (here != null && riding == leg.stops.size) BandRow(rail) { HereMarker(here) }
+        if (riding == leg.stops.size) BandRow(rail) { HereMarker(here) }
+    }
+}
+
+@Composable
+private fun StopsToggle(count: String, open: Boolean, toggle: () -> Unit) {
+    val colors = Quervia.colors
+    Row(
+        Modifier.heightIn(
+            min = 48.dp
+        ).fillMaxWidth().clickable(onClickLabel = if (open) "Halte ausblenden" else "Halte zeigen", onClick = toggle)
+            .testTag("stopsToggle").semantics(mergeDescendants = true) { stateDescription = if (open) "aufgeklappt" else "zugeklappt" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(count, style = SmallStyle, color = colors.muted)
+        Icon(
+            if (open) Glyphs.ChevronUp else Glyphs.ChevronDown,
+            contentDescription = null,
+            tint = colors.muted,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 

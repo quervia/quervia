@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,6 +47,13 @@ private val BAND_GAP = 3.dp
 
 /** A walk is at least a few dots wide, so even a short one reads as walking. */
 private val WALK_MIN = 10.dp
+
+private val rowInsets: PaddingValues
+    @Composable get() = if (LocalCutRows.current?.whole == true) {
+        PaddingValues(horizontal = 16.dp, vertical = 4.dp)
+    } else {
+        PaddingValues(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 12.dp)
+    }
 
 /** The instants a row is read against: the requested [day] for "(+1)" marks and [now] for when to set off. */
 internal class RowTimes(val day: Instant?, val now: Instant)
@@ -93,7 +101,7 @@ internal fun ConnectionRow(
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
-                .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
+                .padding(rowInsets)
         ) {
             ConnectionHead(connection, times.day, times.now) { cut?.firstLinePlaced(key, it) }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -159,7 +167,7 @@ internal fun PendingRow(text: String, tag: String, liveColumn: LiveColumn?, leav
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = colors.line)
         Column(
-            Modifier.testTag(tag).semantics(mergeDescendants = true) {}.padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
+            Modifier.testTag(tag).semantics(mergeDescendants = true) {}.padding(rowInsets)
         ) {
             PendingHead(leave, seconds, wayNote) {
                 Text(text, style = Quervia.type.time, color = colors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)

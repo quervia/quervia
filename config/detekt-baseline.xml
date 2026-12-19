@@ -32,7 +32,6 @@
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$private fun done(i: Int, fix: LocationOutcome.Fix?, now: Instant): Boolean</ID>
     <ID>CyclomaticComplexMethod:TransitGuide.kt$TransitGuide$private fun problem(now: Instant): TransitProblem?</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun LegRows( connection: TransitConnection, index: Int, rides: List&lt;Int&gt;, times: List&lt;LegTimes&gt;?, here: TimelineHere?, behind: Boolean )</ID>
-    <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun PassedStops(leg: TransitLeg, ride: RailStretch, times: List&lt;Instant&gt;?, day: Instant, here: TimelineHere?, behind: Boolean)</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$@Composable private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb: String, place: String, live: Boolean, cancelled: Boolean)</ID>
     <ID>CyclomaticComplexMethod:TransitTimeline.kt$internal fun TransitProgress.here(): TimelineHere?</ID>
     <ID>CyclomaticComplexMethod:WorldMapTest.kt$WorldMapTest$@Test fun startAndDestinationKeepTheNamesOfTheirTownsReadable()</ID>
@@ -40,7 +39,6 @@
     <ID>LargeClass:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest</ID>
     <ID>LongMethod:BicycleFlowTest.kt$internal fun ComposeTestRule.assertEndpointsClearOfTheControls( scenario: ActivityScenario&lt;MainActivity&gt;, map: MapLibreMap, points: List&lt;MapPoint&gt;, own: LocationOutcome.Fix? = null )</ID>
     <ID>LongMethod:MainActivity.kt$MainActivity$override fun onCreate(savedInstanceState: Bundle?)</ID>
-    <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
     <ID>LongMethod:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheMapStandsBesideTheColumnInFullHeightAndFramesTheRouteInItsOwnArea()</ID>
     <ID>LongMethod:NavigationFlowTest.kt$NavigationFlowTest$@Test fun byCarTheFieldShowsItsDurationAndGuidanceNamesTheSigns()</ID>
     <ID>LongMethod:NavigationSession.kt$NavigationSession$fun start( route: BicycleRoute, destination: String?, source: LocationSource, pace: Pace = Pace.BICYCLE, replan: (suspend (MapPoint) -&gt; BicycleRoute)? = null )</ID>
@@ -67,7 +65,6 @@
     <ID>LoopWithTooManyJumpStatements:TransitGuide.kt$TransitGuide$for</ID>
     <ID>MatchingDeclarationName:PoiSymbols.kt$PoiKind</ID>
     <ID>NestedBlockDepth:GuidanceView.kt$internal fun statusChip(navigation: Navigation, now: Instant): String?</ID>
-    <ID>NestedBlockDepth:ModeSwitchFlowTest.kt$ModeSwitchFlowTest$@Test fun acrossTheListLeadsWithThePlaceInTheHeaderAndOneLineAboveTheConnections()</ID>
     <ID>NestedBlockDepth:OpeningHours.kt$OpeningHours$private fun schedule(date: LocalDate): Day</ID>
     <ID>NestedBlockDepth:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun acrossAtLargeFontsEachStopRowStandsWholeOrNotAtAll()</ID>
     <ID>NestedBlockDepth:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun acrossTheMessageStandsFixedBelowTheHeadWithItsButtons()</ID>

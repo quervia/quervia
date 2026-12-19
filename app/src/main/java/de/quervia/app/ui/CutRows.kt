@@ -22,7 +22,7 @@ import androidx.compose.ui.layout.onPlaced
  * never a sliver of its edge, its mark or its padding. [whole]: a row the end cuts at all is not drawn until scrolled to, so no
  * line is cut through its letters; a row higher than the viewport is left to the fade.
  */
-internal class CutRows(private val whole: Boolean = false) {
+internal class CutRows(val whole: Boolean = false) {
     private class Row(var at: LayoutCoordinates? = null, var firstLine: LayoutCoordinates? = null, var control: Boolean = false)
 
     private val rows = mutableMapOf<Any, Row>()

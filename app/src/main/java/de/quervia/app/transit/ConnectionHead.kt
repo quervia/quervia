@@ -41,7 +41,7 @@ import java.time.Instant
 internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: Instant, timesPlaced: (LayoutCoordinates) -> Unit = {}) {
     val struck = if (connection.cancelled) TextDecoration.LineThrough else null
     // Marks relate to the requested day, so a planned date and a change of day stay visible.
-    val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
+    val times = connection.timesLabel(day)
     val leave = leaveLabel(connection.departure, now).takeIf { !connection.cancelled }
     val tight = connection.tightTransfer() && !connection.cancelled
     HeadLayout(

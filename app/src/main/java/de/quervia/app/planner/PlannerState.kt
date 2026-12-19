@@ -369,6 +369,12 @@ internal data class PlannerState(
     /** The connection the map draws: the opened one, else the one the transit field stands for. */
     val shownConnection get() = openConnection ?: fieldConnection?.takeIf { it in connections.orEmpty() }
 
+    /** The connections stand as a list: answered, not loading again and without an error. */
+    val listed get() = connections != null && !loading && error == null
+
+    /** Whether the connections carry live data; before there are any, whether the service reports it. */
+    val live get() = connections?.let { list -> list.any { it.live } } ?: (dataStatus?.realtime == true)
+
     /**
      * What the map draws: the bicycle route as a solid ink band, the car route hollow, or the shown connection; during the
      * guidance with what lies behind the rider in grey.

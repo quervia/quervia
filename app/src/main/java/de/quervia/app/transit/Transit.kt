@@ -255,6 +255,9 @@ internal fun clock(time: Instant, reference: Instant? = null): String {
     }
 }
 
+/** "10:20 – 10:54", both marked against the requested [day], else the arrival against the departure. */
+internal fun TransitConnection.timesLabel(day: Instant?) = "${clock(departure, day)} – ${clock(arrival, day ?: departure)}"
+
 internal fun minutes(seconds: Long) = "${(seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt()} Min."
 
 /** "5 Min.", "2,3 km": a number with its unit, never broken apart. */

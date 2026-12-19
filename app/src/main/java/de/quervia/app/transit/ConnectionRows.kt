@@ -86,6 +86,7 @@ internal fun ConnectionRow(
     // In a list that keeps cut rows whole to their first line, a sliver of this row, its mark with it, is covered.
     val cut = LocalCutRows.current
     val key = cutRowKey()
+    val onMap = "Auf der Karte".takeIf { marked }
     Column(
         Modifier.fillMaxWidth().then(cut?.run { Modifier.cutRow(key) } ?: Modifier)
             .then(if (marked) Modifier.markedRow(colors.text).testTag("markedConnection") else Modifier)
@@ -100,14 +101,15 @@ internal fun ConnectionRow(
             ConnectionHead(connection, times.day, times.now) { cut?.firstLinePlaced(key, it) }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LineBand(connection, Modifier.weight(1f))
-                if (marked && liveColumn == null) {
-                    Text("Auf der Karte", Modifier.padding(start = 10.dp), style = Quervia.type.note, color = colors.muted)
+                if (liveColumn != null) {
+                    PunctualityLabel(connection, liveColumn)
+                } else if (onMap != null) {
+                    Text(onMap, Modifier.padding(start = 10.dp), style = Quervia.type.note, color = colors.muted)
                 }
-                liveColumn?.let { PunctualityLabel(connection, it) }
             }
             ConnectionWarnings(connection)
-            val rowNote = if (marked && liveColumn != null) "Auf der Karte" else note
-            rowNote?.let {
+            // With live data the right column is taken, so the mark's words go below the band.
+            (onMap?.takeIf { liveColumn != null } ?: note)?.let {
                 Text(
                     it,
                     style = Quervia.type.note,

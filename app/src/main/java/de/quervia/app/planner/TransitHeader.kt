@@ -20,9 +20,9 @@ import de.quervia.app.data.label
 import de.quervia.app.guidance.upToLargeFont
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PlanningZone
-import de.quervia.app.transit.clock
 import de.quervia.app.transit.description
 import de.quervia.app.transit.label
+import de.quervia.app.transit.timesLabel
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
@@ -30,42 +30,33 @@ import de.quervia.app.ui.fadeAfter
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MapConnectionHeader(state: PlannerState, column: Boolean) {
     if (!column) HorizontalDivider(color = Quervia.colors.line)
+    if (!state.listed) return
     // Like the mode fields, the fixed caption leaves room for a whole connection at double font size.
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides if (column) density.upToLargeFont() else density) {
-        ConnectionSummary(state)
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ConnectionSummary(state: PlannerState) {
-    val connections = state.connections ?: return
-    if (state.loading || state.error != null) return
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        state.shownConnection?.let { connection ->
-            val day = state.requestedAt?.toInstant()
-            val departure = clock(connection.departure, day)
-            val arrival = clock(connection.arrival, day ?: connection.departure)
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            state.shownConnection?.let { connection ->
+                Text(
+                    "Karte und Öffis: ${connection.timesLabel(state.requestedAt?.toInstant())}",
+                    style = Quervia.type.label,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("mapConnection")
+                )
+            }
             Text(
-                "Karte und Öffis: $departure – $arrival",
+                if (state.live) "Mit Live-Daten, wo verfügbar" else "Ohne Live-Daten",
                 style = Quervia.type.label,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.testTag("mapConnection")
+                color = Quervia.colors.muted,
+                modifier = Modifier.testTag("connectionStatus")
             )
         }
-        Text(
-            if (connections.any { it.live }) "Mit Live-Daten, wo verfügbar" else "Ohne Live-Daten",
-            style = Quervia.type.label,
-            color = Quervia.colors.muted,
-            modifier = Modifier.testTag("connectionStatus")
-        )
     }
 }
 

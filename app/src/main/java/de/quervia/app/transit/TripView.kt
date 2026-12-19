@@ -156,7 +156,7 @@ internal fun TripSheet(
 @Composable
 private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant, column: Boolean) {
     val struck = if (connection.cancelled) TextDecoration.LineThrough else null
-    val times = "${clock(connection.departure, day)} – ${clock(connection.arrival, day ?: connection.departure)}"
+    val times = connection.timesLabel(day)
     val duration = minutes(connection.seconds)
     val leave = leaveLabel(connection.departure, now).takeIf { !connection.cancelled }
     val timesStyle = Quervia.type.headlineSmall.copy(fontWeight = FontWeight.Bold)

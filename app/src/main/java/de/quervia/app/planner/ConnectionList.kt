@@ -84,14 +84,13 @@ internal fun ConnectionList(
                     .padding(top = if (oneLine) 0.dp else 12.dp).testTag("connectionList")
             ) {
                 val connections = state.connections
-                val listed = connections != null && !state.loading && state.error == null
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     TransitHeader(
                         state,
                         model.now(),
                         model::setRegionalOnly,
                         changeTime,
-                        earlier = if (listed) {
+                        earlier = if (state.listed) {
                             { EarlierButton(state, model::loadMore) }
                         } else {
                             null
@@ -217,7 +216,7 @@ private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: (
 @Composable
 private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
     val colors = Quervia.colors
-    val live = state.connections?.let { connections -> connections.any { it.live } } ?: (state.dataStatus?.realtime == true)
+    val live = state.live
     Row(verticalAlignment = Alignment.Top) {
         Box(
             Modifier.padding(

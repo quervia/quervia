@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -26,19 +25,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.ui.LocalCutRows
@@ -52,30 +46,6 @@ private val BAND_GAP = 3.dp
 
 /** A walk is at least a few dots wide, so even a short one reads as walking. */
 private val WALK_MIN = 10.dp
-
-private val PunctualityStyle = Quervia.type.bodySmall.copy(fontWeight = FontWeight.Bold)
-
-/** The right column of a list once any of its rows has live data, holding every label it shows, "pünktlich" among them. */
-internal data class LiveColumn(val labels: List<String>)
-
-/** Null while no connection has live data, so the bands take the whole width. */
-internal fun liveColumnOf(connections: List<TransitConnection>): LiveColumn? =
-    connections.mapNotNull { it.punctuality()?.text }.takeIf { it.isNotEmpty() }?.let { LiveColumn((listOf(ON_TIME) + it).distinct()) }
-
-/**
- * The column's width: its widest label in the row's own type, so "12 Min. später" or "120 Min. später" stays whole and the
- * bands keep what a shorter label leaves. A width in sp would not grow with the font: Android scales large sp values less than
- * small ones (non-linear font scaling), and at 1.3 the text no longer fitted.
- */
-@Composable
-private fun punctualityWidth(column: LiveColumn): Dp {
-    val measurer = rememberTextMeasurer()
-    val style = LocalTextStyle.current.merge(PunctualityStyle)
-    val density = LocalDensity.current
-    return remember(measurer, style, density, column) {
-        with(density) { column.labels.maxOf { measurer.measure(it, style).size.width }.toDp() + 2.dp }
-    }
-}
 
 /** The instants a row is read against: the requested [day] for "(+1)" marks and [now] for when to set off. */
 internal class RowTimes(val day: Instant?, val now: Instant)
@@ -115,6 +85,7 @@ internal fun ConnectionRow(
     // In a list that keeps cut rows whole to their first line, a sliver of this row, its mark with it, is covered.
     val cut = LocalCutRows.current
     val key = cutRowKey()
+    val onMap = "Auf der Karte".takeIf { marked }
     Column(
         Modifier.fillMaxWidth().then(cut?.run { Modifier.cutRow(key) } ?: Modifier)
             .then(if (marked) Modifier.markedRow(colors.text).testTag("markedConnection") else Modifier)
@@ -122,30 +93,22 @@ internal fun ConnectionRow(
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
-                // The mark is a bar beside the row: TalkBack hears it in words.
-                .semantics { if (marked) stateDescription = "im Feld Öffis" }
                 .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
         ) {
             ConnectionHead(connection, times.day, times.now) { cut?.firstLinePlaced(key, it) }
             Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LineBand(connection, Modifier.weight(1f))
-                liveColumn?.let { column ->
-                    val punctuality = connection.punctuality()
-                    Text(
-                        punctuality?.text.orEmpty(),
-                        style = PunctualityStyle,
-                        textAlign = TextAlign.End,
-                        maxLines = 1,
-                        softWrap = false,
-                        // A delay is a word, not an alarm: the red is for a break in the guidance's head.
-                        color = if (punctuality?.late == true) colors.text else colors.muted,
-                        modifier = Modifier.padding(start = 10.dp).width(punctualityWidth(column)).testTag("punctuality")
-                            // Read out in full: which rides the live data cover.
-                            .semantics { connection.liveSummary()?.let { contentDescription = it } }
-                    )
+                if (liveColumn != null) {
+                    PunctualityLabel(connection, liveColumn)
+                } else if (onMap != null) {
+                    Text(onMap, Modifier.padding(start = 10.dp), style = Quervia.type.note, color = colors.muted)
                 }
             }
             ConnectionWarnings(connection)
+            // With live data the right column is taken, so the mark's words go below the band.
+            if (onMap != null && liveColumn != null) {
+                Text(onMap, Modifier.padding(top = 6.dp), style = Quervia.type.note, color = colors.muted)
+            }
             note?.let {
                 Text(
                     it,

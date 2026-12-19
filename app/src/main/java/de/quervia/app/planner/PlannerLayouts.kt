@@ -80,10 +80,12 @@ private fun WideMap(planner: Planner, style: String, frame: MapFrame, modifier: 
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val endSide = WindowInsets.safeDrawing.only(WindowInsetsSides.End)
+    val summary = state.view == PlannerView.CONNECTIONS && state.listed
+    var summaryBottom by remember(summary) { mutableFloatStateOf(0f) }
     // Across, the map runs under the status bar and, on its far side, under the navigation buttons; framing keeps clear of both.
     // A start just below the status bar would crowd it and hide its town's name: the same air there as at the sides.
     val beside = BesideColumn(
-        statusBar = WindowInsets.statusBars.getTop(density).toFloat(),
+        statusBar = maxOf(WindowInsets.statusBars.getTop(density).toFloat(), summaryBottom),
         end = endSide.run {
             if (layoutDirection == LayoutDirection.Ltr) getRight(density, layoutDirection) else getLeft(density, layoutDirection)
         }.toFloat(),
@@ -94,6 +96,17 @@ private fun WideMap(planner: Planner, style: String, frame: MapFrame, modifier: 
     Box(modifier.onGloballyPositioned { frame.map = it.boundsInWindow() }) {
         PlannerMap(planner, style, frame, beside, strip = false)
         StatusBarGround()
+        if (summary) {
+            Surface(
+                Modifier.onGloballyPositioned { summaryBottom = it.boundsInWindow().bottom },
+                color = Quervia.colors.surface,
+                contentColor = Quervia.colors.text
+            ) {
+                Box(Modifier.statusBarsPadding().windowInsetsPadding(endSide)) {
+                    MapConnectionHeader(state, column = true)
+                }
+            }
+        }
         MapAttribution(
             state.roughStart && state.idle,
             frame.map,
@@ -145,8 +158,14 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             column = true
         )
         state.listShown -> ConnectionList(
-            state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
-            scroll = planner.scrolls.list, divider = false, oneLine = true, modifier = rest
+            state,
+            model,
+            changeTime = planner.changeTime,
+            edit = model::edit,
+            settings = planner.exits.settings,
+            scroll = planner.scrolls.list,
+            oneLine = true,
+            modifier = rest
         )
         !state.idle -> RoutePanel(
             state = state,

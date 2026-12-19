@@ -17,16 +17,48 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.label
+import de.quervia.app.guidance.upToLargeFont
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.description
 import de.quervia.app.transit.label
+import de.quervia.app.transit.timesLabel
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.fadeAfter
 import java.time.LocalDate
 import java.time.ZonedDateTime
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MapConnectionHeader(state: PlannerState, column: Boolean) {
+    if (!column) HorizontalDivider(color = Quervia.colors.line)
+    if (!state.listed) return
+    // Like the mode fields, the fixed caption leaves room for a whole connection at double font size.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides if (column) density.upToLargeFont() else density) {
+        FlowRow(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            state.shownConnection?.let { connection ->
+                Text(
+                    "Karte und Öffis: ${connection.timesLabel(state.requestedAt?.toInstant())}",
+                    style = Quervia.type.label,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.testTag("mapConnection")
+                )
+            }
+            Text(
+                if (state.live) "Mit Live-Daten, wo Verkehrsbetriebe sie liefern" else "Nach Sollfahrplan, ohne Live-Daten",
+                style = Quervia.type.label,
+                color = Quervia.colors.muted,
+                modifier = Modifier.testTag("connectionStatus")
+            )
+        }
+    }
+}
 
 /**
  * The line above the connections: the time ("Ab jetzt"), "Nur Nahverkehr" and, once there are connections, [earlier] on the right.

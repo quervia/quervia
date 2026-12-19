@@ -62,7 +62,6 @@ internal fun ConnectionList(
     edit: () -> Unit,
     settings: () -> Unit,
     scroll: ScrollState,
-    divider: Boolean = true,
     oneLine: Boolean = false,
     modifier: Modifier
 ) {
@@ -71,8 +70,7 @@ internal fun ConnectionList(
     val cut = remember { CutRows() }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
-            // Parts the list from the map strip above it; in the column beside the map the header's own line does.
-            if (divider) HorizontalDivider(color = colors.line)
+            if (!oneLine) MapConnectionHeader(state, column = false)
             // In the column the line with the time keeps close to the header, so the list shows a third connection.
             Column(
                 Modifier.fillMaxSize()
@@ -86,14 +84,13 @@ internal fun ConnectionList(
                     .padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")
             ) {
                 val connections = state.connections
-                val listed = connections != null && !state.loading && state.error == null
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     TransitHeader(
                         state,
                         model.now(),
                         model::setRegionalOnly,
                         changeTime,
-                        earlier = if (listed) {
+                        earlier = if (state.listed) {
                             { EarlierButton(state, model::loadMore) }
                         } else {
                             null
@@ -219,7 +216,7 @@ private fun ListFooter(state: PlannerState, model: PlannerViewModel, settings: (
 @Composable
 private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
     val colors = Quervia.colors
-    val live = state.connections?.let { connections -> connections.any { it.live } } ?: (state.dataStatus?.realtime == true)
+    val live = state.live
     Row(verticalAlignment = Alignment.Top) {
         Box(
             Modifier.padding(
@@ -228,10 +225,11 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
             ).size(8.dp).background(if (live) colors.liveDot else colors.walk, RoundedCornerShape(4.dp))
         )
         Text(
-            if (live) {
-                "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
-            } else {
-                "Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt."
+            when {
+                state.listed && live -> "Ausgefallene Fahrten sind als solche markiert."
+                state.listed -> "Verspätungen sind nicht berücksichtigt."
+                live -> "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
+                else -> "Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt."
             },
             style = Quervia.type.label,
             color = colors.muted,

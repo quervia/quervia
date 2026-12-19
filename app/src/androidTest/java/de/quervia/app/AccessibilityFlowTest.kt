@@ -80,7 +80,7 @@ class AccessibilityFlowTest {
     ).trim()
 
     @Before fun setUp() {
-        application.getSharedPreferences("destinations", 0).edit().clear().commit()
+        application.clearSavedDestinations()
         fontScale = shell("settings get system font_scale").takeIf { it.isNotEmpty() && it != "null" } ?: "1.0"
         application.testClock = { LocalDateTime.of(2026, 11, 18, 7, 55).atZone(PlanningZone) }
         application.testService = object : PlanningService {

@@ -887,16 +887,14 @@ private fun ComposeTestRule.assertInitialConnections(density: Float, scale: Stri
     val bottom = onNodeWithTag("modeSwitch").fetchSemanticsNode().boundsInWindow.top
     val rows = onAllNodesWithTag("connection").fetchSemanticsNodes().map { span(it) }
     val whole = rows.count { (t, b) -> t >= top - 1f && b <= bottom + 1f }
+    assertTrue("Nur $whole ganze Verbindungen bei Schrift $scale: $rows zwischen $top und $bottom", whole >= 2)
     if (scale == "1.0") {
-        assertTrue("Nur $whole ganze Verbindungen bei Schrift 1,0: $rows zwischen $top und $bottom", whole >= 2)
         // Of the third, more than its padding: the start of its times.
         val cut = 20 * density
         assertTrue(
             "Von der dritten Verbindung weniger als 20 dp zu sehen: ${rows[2]} bis $bottom",
             rows[2].first < bottom - cut
         )
-    } else {
-        assertTrue("Weniger als zwei ganze Verbindungen bei Schrift 1,3: $rows zwischen $top und $bottom", whole >= 2)
     }
 }
 

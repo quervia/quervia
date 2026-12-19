@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +41,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
@@ -64,6 +62,7 @@ import de.quervia.app.ui.Palette
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
 import de.quervia.app.ui.WithPalette
+import de.quervia.app.ui.labelColumnWidth
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 
@@ -171,12 +170,9 @@ private val SmallStyle = Quervia.type.bodySmall.copy(lineHeight = 20.sp, lineHei
  * too narrow at 1.3). Times with a day mark such as "(+1)" wrap below their clock time.
  */
 @Composable
-private fun timeColumnWidth(): Dp {
-    val measurer = rememberTextMeasurer()
-    val style = LocalTextStyle.current.merge(StopTimeStyle)
-    val density = LocalDensity.current
-    return remember(measurer, style, density) { with(density) { measurer.measure("88:88", style).size.width.toDp() + 2.dp } }
-}
+private fun timeColumnWidth(): Dp = labelColumnWidth(TIME_TEMPLATE, StopTimeStyle) + 2.dp
+
+private val TIME_TEMPLATE = listOf("88:88")
 
 /**
  * The legs of [connection] as the vertical line band: times on the left, the rail with its stops in the middle, stops, lines and
@@ -658,7 +654,7 @@ private fun StopsToggle(count: String, open: Boolean, toggle: () -> Unit) {
     Row(
         Modifier.heightIn(
             min = 48.dp
-        ).fillMaxWidth().clickable(onClickLabel = if (open) "Halte ausblenden" else "Halte zeigen") { toggle() }
+        ).fillMaxWidth().clickable(onClickLabel = if (open) "Halte ausblenden" else "Halte zeigen", onClick = toggle)
             .testTag("stopsToggle").semantics(mergeDescendants = true) { stateDescription = if (open) "aufgeklappt" else "zugeklappt" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)

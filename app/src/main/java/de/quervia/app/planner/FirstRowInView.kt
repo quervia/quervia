@@ -11,7 +11,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import de.quervia.app.ui.CutRows
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
@@ -21,8 +20,6 @@ import kotlinx.coroutines.flow.first
  * time line above it, out of view.
  */
 internal class FirstRowInView(private val large: Boolean) {
-    val cut = CutRows(whole = large)
-
     /** Top and bottom of the list's viewport and of its first connection, in window pixels as laid out at the list's top. */
     private var view by mutableStateOf<ClosedFloatingPointRange<Float>?>(null)
     private var row by mutableStateOf<ClosedFloatingPointRange<Float>?>(null)
@@ -53,5 +50,5 @@ private fun androidx.compose.ui.layout.LayoutCoordinates.span(): ClosedFloatingP
     positionInWindow().y.let { it..it + size.height }
 
 /** Scroll the time row away for large type or if it leaves the first connection cut. */
-internal fun firstRowShift(view: ClosedFloatingPointRange<Float>, row: ClosedFloatingPointRange<Float>, large: Boolean = false): Int =
+internal fun firstRowShift(view: ClosedFloatingPointRange<Float>, row: ClosedFloatingPointRange<Float>, large: Boolean): Int =
     if (!large && row.endInclusive <= view.endInclusive) 0 else (row.start - view.start).toInt().coerceAtLeast(0)

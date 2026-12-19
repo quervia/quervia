@@ -22,9 +22,9 @@ class MapAttributionTest {
 class FirstRowShiftTest {
     private val view = 100f..400f
 
-    @Test fun noShiftWhileTheFirstRowStandsWhole() = assertEquals(0, firstRowShift(view, 250f..400f))
+    @Test fun noShiftWhileTheFirstRowStandsWhole() = assertEquals(0, firstRowShift(view, 250f..400f, large = false))
 
     @Test fun largeTypeLeavesRoomForTheNextRow() = assertEquals(150, firstRowShift(view, 250f..380f, large = true))
 
-    @Test fun theFirstRowToTheTopWhereTheTimeLineCutsIt() = assertEquals(150, firstRowShift(view, 250f..450f))
+    @Test fun theFirstRowToTheTopWhereTheTimeLineCutsIt() = assertEquals(150, firstRowShift(view, 250f..450f, large = false))
 }

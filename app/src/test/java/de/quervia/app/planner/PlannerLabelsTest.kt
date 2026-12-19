@@ -52,12 +52,15 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals(listOf("Start", "500 m"), firstStepPlaces(steps))
     }
 
-    @Test fun `the switch shows minutes and from an hour on hours with minutes`() {
+    @Test fun `the switch keeps short trips in minutes and includes both units on long trips`() {
+        assertEquals("61${NBSP}Min.", switchDuration(3660.0, transit = true))
+        assertEquals("60${NBSP}Min.", switchDuration(3600.0, transit = false))
         assertEquals("34${NBSP}Min.", switchDuration(34 * 60.0, transit = true))
         assertEquals("6${NBSP}Min.", switchDuration(5 * 60.0 + 1, transit = false))
         assertEquals("59${NBSP}Min.", switchDuration(59 * 60.0 + 20, transit = true))
-        assertEquals("1${NBSP}Std.${NBSP}32", switchDuration(92 * 60.0, transit = true))
-        assertEquals("1${NBSP}Std.${NBSP}50", switchDuration(110 * 60.0, transit = true))
+        assertEquals("92${NBSP}Min.", switchDuration(92 * 60.0, transit = true))
+        assertEquals("110${NBSP}Min.", switchDuration(110 * 60.0, transit = true))
+        assertEquals("2${NBSP}Std. 1${NBSP}Min.", switchDuration(121 * 60.0, transit = false))
         assertEquals("2${NBSP}Std.", switchDuration(119 * 60.0 + 30, transit = false))
     }
 

@@ -190,7 +190,7 @@ class NavigationFlowTest {
             // A service that plans no cars still shows the car field, but without a duration and with its reason.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("–"),
+                    hasTestTag("modeCarDuration") and hasText("entfällt"),
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }
@@ -259,14 +259,14 @@ class NavigationFlowTest {
             // All three modes are asked at once; the car field shows its duration before it is chosen.
             compose.waitUntil(5_000) {
                 compose.onAllNodes(
-                    hasTestTag("modeCarDuration") and hasText("2\u00A0Std.\u00A05"),
+                    hasTestTag("modeCarDuration") and hasText("2\u00A0Std. 5\u00A0Min."),
                     useUnmergedTree = true
                 ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("modeCar").performClick()
             compose.waitUntil(
                 5_000
-            ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2 Std. 5 Min.")).fetchSemanticsNodes().isNotEmpty() }
+            ) { compose.onAllNodes(hasTestTag("routeDuration") and hasText("2\u00A0Std. 5\u00A0Min.")).fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("modeCar").assertIsSelected()
             // With the dot where it shares the line, without where it opens one.
             compose.onNodeWithTag("routeTraffic").assert(hasText("ohne Verkehrslage") or hasText(" ·\u00A0ohne Verkehrslage"))
@@ -284,7 +284,7 @@ class NavigationFlowTest {
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             compose.assertMotorwayLines()
-            compose.onNodeWithTag("navigationRemaining").assertTextContains("Std.", substring = true)
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 108 Min.", substring = true)
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(
                 "Navigation gestartet. " +

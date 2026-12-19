@@ -34,14 +34,19 @@ import java.time.ZonedDateTime
 internal fun EndpointDialog(current: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var value by rememberSaveable { mutableStateOf(current) }
     var error by rememberSaveable { mutableStateOf(false) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Eigener Dienstendpunkt") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Server auswählen") }, text = {
         Column {
             Text(endpointHint(BuildConfig.DEBUG), style = Quervia.type.note.inControl(), modifier = Modifier.testTag("endpointHint"))
             OutlinedTextField(value, {
                 value = it
                 error = false
-            }, label = { Text("Basis-URL") }, singleLine = true, isError = error)
-            if (error) Text("HTTPS-URL oder lokale Entwicklungsadresse ohne Pfad eingeben.", color = MaterialTheme.colorScheme.error)
+            }, label = { Text("Serveradresse") }, singleLine = true, isError = error)
+            if (error) {
+                Text(
+                    "Gib die Serveradresse ohne Pfad ein, zum Beispiel https://api.quervia.de.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }, confirmButton = {
         TextButton(onClick = {
@@ -84,7 +89,7 @@ internal fun TimeDialog(current: TransitTime, now: ZonedDateTime, onDismiss: () 
             }
             if (kind == TimeKind.NOW) {
                 Text(
-                    "Plant ab der aktuellen Uhrzeit (Ortszeit Europe/Berlin).",
+                    "Plant ab der aktuellen Uhrzeit (Berliner Zeit).",
                     style = Quervia.type.note.inControl(),
                     color = Quervia.colors.muted
                 )
@@ -121,10 +126,10 @@ private fun DateAndTime(today: LocalDate, date: LocalDate, choose: (LocalDate) -
         )
     }
     TextButton(onClick = pick, modifier = Modifier.testTag("pickDate")) { Text("${dayLabel(date, year = true)} · anderes Datum wählen") }
-    Text("Uhrzeit (Ortszeit Europe/Berlin)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+    Text("Uhrzeit (Berliner Zeit)", fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
     TimeInput(time, Modifier.testTag("timeInput"))
     Text(
-        "Sollfahrplan: Verbindungen gibt es nur im geladenen Fahrplanzeitraum.",
+        "Wähle eine Zeit innerhalb des Fahrplans.",
         style = Quervia.type.label.inControl(),
         color = Quervia.colors.muted
     )

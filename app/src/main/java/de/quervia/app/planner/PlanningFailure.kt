@@ -18,16 +18,42 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.PlanningProblem
 import de.quervia.app.data.Recovery
+import de.quervia.app.transit.TravelMode
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.inControl
 
-/** The cause in words plus the one action that can make the next attempt succeed; start, destination, mode and time stay. */
 @Composable
-internal fun PlanningFailure(problem: PlanningProblem, retry: () -> Unit, changeTime: () -> Unit, edit: () -> Unit) {
+internal fun PlanningFailure(state: PlannerState, model: PlannerViewModel, changeTime: () -> Unit, edit: () -> Unit) {
+    val alternative = state.mode != TravelMode.TRANSIT && state.fieldConnection != null
+    PlanningFailure(
+        requireNotNull(state.error),
+        retry = model::retry,
+        changeTime = changeTime,
+        edit = edit,
+        mode = state.mode,
+        transit = { model.selectMode(TravelMode.TRANSIT) }.takeIf { alternative }
+    )
+}
+
+@Composable
+internal fun PlanningFailure(
+    problem: PlanningProblem,
+    retry: () -> Unit,
+    changeTime: () -> Unit,
+    edit: () -> Unit,
+    mode: TravelMode = TravelMode.TRANSIT,
+    transit: (() -> Unit)? = null
+) {
     val colors = Quervia.colors
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = colors.warnSurface) {
         Column(Modifier.padding(16.dp)) {
-            Text(problem.message, color = colors.warn, modifier = Modifier.testTag("routeError"))
+            val name = when (mode) {
+                TravelMode.BICYCLE -> "Mit dem Rad"
+                TravelMode.CAR -> "Mit dem Auto"
+                TravelMode.TRANSIT -> "Mit Bus und Bahn"
+            }
+            val message = if (problem.recovery == Recovery.RETRY) "$name: ${problem.message}" else problem.message
+            Text(message, color = colors.warn, modifier = Modifier.testTag("routeError"))
             when (problem.recovery) {
                 Recovery.RETRY -> Button(
                     onClick = retry,
@@ -41,8 +67,9 @@ internal fun PlanningFailure(problem: PlanningProblem, retry: () -> Unit, change
                 // The point outside the data is preselected: a map tap or the fields replace it.
                 Recovery.CHANGE_START -> FailureOutlinedButton("Start ändern", "changeStart", edit)
                 Recovery.CHANGE_DESTINATION -> FailureOutlinedButton("Ziel ändern", "changeDestination", edit)
-                Recovery.NONE -> Unit
+                Recovery.CHANGE_MODE, Recovery.NONE -> Unit
             }
+            if (transit != null) FailureOutlinedButton("Mit Bus und Bahn", "useTransit", transit)
         }
     }
 }

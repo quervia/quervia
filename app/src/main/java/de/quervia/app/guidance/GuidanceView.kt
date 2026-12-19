@@ -185,7 +185,7 @@ private fun streetTop(progress: NavigationProgress?, destination: String?): Guid
 
 /**
  * What remains below the time of arrival: the delay at the destination ("10 Min. später") and how long or far it is still
- * ("noch 34 Min." on a connection, "noch 1 Std. 42 · 29,2 km" by bicycle or car); none with a ride gone for sure.
+ * ("noch 34 Min." on a connection, "noch 102 Min. · 29,2 km" by bicycle or car); none with a ride gone for sure.
  */
 private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String>? {
     val transit = navigation.transit
@@ -196,11 +196,10 @@ private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String
         transit != null -> {
             val minutes = ceil(maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE).toInt()
             val late = connection?.let { transit.lateAtDestination(it) }?.let(::delayLabel)
-            late to "noch $minutes${NBSP}Min."
+            late to "noch ${durationMinutes(minutes, NBSP)}"
         }
         else -> {
             val meters = distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)
-            // The time left first, jams included; by bicycle in the mode switch's short form, so a long ride stays one line.
             val seconds = navigation.progress?.remainingSeconds ?: navigation.route.travelSeconds
             val time = if (navigation.pace == Pace.CAR) durationLabel(seconds) else switchDuration(seconds, transit = false)
             null to "noch $time$SEP$meters"

@@ -644,7 +644,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("bikeAndRideSuggestion").assertDoesNotExist()
             // The help text sits below the connections, next to the sources.
             val status = compose.onNodeWithTag("connectionStatus").assertIsDisplayed()
-                .assertTextEquals("Nach Sollfahrplan, ohne Live-Daten")
+                .assertTextEquals("Nach Fahrplan, ohne Live-Daten")
             val list = compose.onNodeWithTag("connection").fetchSemanticsNode().positionInRoot.y
             assertTrue(whole(status.fetchSemanticsNode()).bottom <= list)
             val notice = compose.onNodeWithTag("scheduleNotice").fetchSemanticsNode().positionInRoot.y
@@ -714,7 +714,7 @@ class TransitFlowTest {
             assertEquals(now, departure)
             assertEquals(listOf(false), arriveBys)
             compose.onNodeWithTag("transitTime").assert(hasContentDescription("Abfahrt jetzt", substring = true))
-            compose.onNodeWithTag("connectionStatus").assertIsDisplayed().assertTextContains("Sollfahrplan", substring = true)
+            compose.onNodeWithTag("connectionStatus").assertIsDisplayed().assertTextContains("Fahrplan", substring = true)
             compose.onNodeWithTag("scheduleNotice").assertTextEquals("Verspätungen sind nicht berücksichtigt.")
 
             val cards = compose.onAllNodesWithTag("connection")
@@ -729,7 +729,7 @@ class TransitFlowTest {
             cards[1].assertTextContains("61 Min. ·\u00A0direkt", substring = true)
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
             // The transit field stands for the quickest, the train at 08:30: its row is marked, the map draws it.
-            assertMarked("08:30 – 09:30", "1\u00A0Std.")
+            assertMarked("08:30 – 09:30", "60\u00A0Min.")
             // "Los in 7 Min." at 07:55 for the first; the transfer of 9 minutes with 5 of them walked is not tight.
             cards[0].assertTextContains("Los in 7 Min.", substring = true)
             compose.onNodeWithTag("connectionTight", useUnmergedTree = true).assertDoesNotExist()
@@ -831,7 +831,7 @@ class TransitFlowTest {
             // Back in the list the mark has not moved, and the map draws the marked connection again.
             compose.onNodeWithTag("closeConnection").performClick()
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
-            assertMarked("08:30 – 09:30", "1\u00A0Std.")
+            assertMarked("08:30 – 09:30", "60\u00A0Min.")
             assertMapShows(scenario, unnamed.legs.flatMap { it.points })
 
             // Switching back keeps the points and shows the bicycle route asked beside the connections, without asking again.
@@ -1836,7 +1836,7 @@ class TransitFlowTest {
             assertEquals(false, arriveBys[1])
             cards[3].assertTextContains("09:10 – 10:00", substring = true).assertTextContains("7", substring = true)
             // Quicker than the marked one, the new row leaves the mark and the field where they were.
-            assertMarked("08:30 – 09:30", "1\u00A0Std.")
+            assertMarked("08:30 – 09:30", "60\u00A0Min.")
 
             // "Früher" arrives by a minute before the first shown arrival (09:05) and adds the 07:30 at the top.
             compose.onNodeWithTag("earlierConnections").performScrollTo().assertTextContains("Früher").performClick()
@@ -1845,7 +1845,7 @@ class TransitFlowTest {
             assertEquals(true, arriveBys[2])
             cards[0].assertTextContains("07:30 – 08:20", substring = true)
             cards[1].assertTextContains("08:02 – 09:05", substring = true)
-            assertMarked("08:30 – 09:30", "1\u00A0Std.")
+            assertMarked("08:30 – 09:30", "60\u00A0Min.")
             // A row that moved down the list opens its own trip.
             cards[2].assertTextContains("08:20 – 09:21", substring = true).performScrollTo().performClick()
             compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:20 – 09:21")

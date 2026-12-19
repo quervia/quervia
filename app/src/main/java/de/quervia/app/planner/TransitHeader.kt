@@ -29,20 +29,34 @@ import de.quervia.app.ui.fadeAfter
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MapConnectionHeader(state: PlannerState, divider: Boolean) {
-    // In landscape the column's own header already has a divider.
     if (divider) HorizontalDivider(color = Quervia.colors.line)
-    val connection = state.shownConnection ?: return
-    val day = state.requestedAt?.toInstant()
-    val departure = clock(connection.departure, day)
-    val arrival = clock(connection.arrival, day ?: connection.departure)
-    Text(
-        "Karte und Öffis: $departure – $arrival",
-        style = Quervia.type.label,
-        fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("mapConnection")
-    )
+    val connections = state.connections ?: return
+    if (state.loading || state.error != null) return
+    FlowRow(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        state.shownConnection?.let { connection ->
+            val day = state.requestedAt?.toInstant()
+            val departure = clock(connection.departure, day)
+            val arrival = clock(connection.arrival, day ?: connection.departure)
+            Text(
+                "Karte und Öffis: $departure – $arrival",
+                style = Quervia.type.label,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.testTag("mapConnection")
+            )
+        }
+        Text(
+            if (connections.any { it.live }) "Mit Live-Daten, wo verfügbar" else "Ohne Live-Daten",
+            style = Quervia.type.label,
+            color = Quervia.colors.muted,
+            modifier = Modifier.testTag("connectionStatus")
+        )
+    }
 }
 
 /**

@@ -121,7 +121,6 @@
     <ID>ReturnCount:TransitGuideTest.kt$TransitGuideTest$private fun train(time: Instant, late: Long): MapPoint</ID>
     <ID>TooManyFunctions:CarMap.kt$CarMap : SurfaceCallbackCarMapControls</ID>
     <ID>TooManyFunctions:CarTrip.kt$de.quervia.app.car.CarTrip.kt</ID>
-    <ID>TooManyFunctions:ConnectionRows.kt$de.quervia.app.transit.ConnectionRows.kt</ID>
     <ID>TooManyFunctions:NavigationSession.kt$NavigationSession</ID>
     <ID>TooManyFunctions:OpeningHours.kt$OpeningHours$Companion</ID>
     <ID>TooManyFunctions:PlannerViewModel.kt$PlannerViewModel : ViewModel</ID>

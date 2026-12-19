@@ -643,8 +643,8 @@ class TransitFlowTest {
             compose.onAllNodesWithTag("connection").assertCountEquals(1)
             compose.onNodeWithTag("bikeAndRideSuggestion").assertDoesNotExist()
             // The help text sits below the connections, next to the sources.
-            val status = compose.onNodeWithTag("connectionStatus").performScrollTo().assertIsDisplayed()
-                .assertTextEquals("Nach Fahrplan, ohne Live-Daten")
+            val status = compose.onNodeWithTag("connectionStatus").assertIsDisplayed()
+                .assertTextEquals("Ohne Live-Daten")
             val list = compose.onNodeWithTag("connection").fetchSemanticsNode().positionInRoot.y
             assertTrue(whole(status.fetchSemanticsNode()).bottom <= list)
             val notice = compose.onNodeWithTag("scheduleNotice").fetchSemanticsNode().positionInRoot.y
@@ -1314,7 +1314,7 @@ class TransitFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             chooseEndpointsAndSwitchToTransit()
-            compose.onNodeWithTag("connectionStatus").assertTextEquals("Mit Live-Daten, soweit verfügbar")
+            compose.onNodeWithTag("connectionStatus").assertTextEquals("Mit Live-Daten, wo verfügbar")
             compose.onNodeWithTag("scheduleNotice").assertTextContains("Mit Live-Daten", substring = true)
             val card = compose.onNodeWithTag("connection")
             // The right column names the largest delay, read out with what it covers.

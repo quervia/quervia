@@ -82,7 +82,7 @@ internal fun ConnectionList(
                         }
                     )
                     .verticalScroll(scroll)
-                    .padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")
+                    .padding(top = if (oneLine) 0.dp else 12.dp).testTag("connectionList")
             ) {
                 val connections = state.connections
                 val listed = connections != null && !state.loading && state.error == null
@@ -136,21 +136,12 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
     state.shownConnection?.arrival?.takeIf {
         !state.placeInHeader
     }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
-    Text(
-        if (connections.any { it.live }) "Mit Live-Daten, soweit verfügbar" else "Nach Fahrplan, ohne Live-Daten",
-        style = Quervia.type.label,
-        color = colors.muted,
-        modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 6.dp).testTag("connectionStatus")
-    )
     val times = RowTimes(state.requestedAt?.toInstant(), minuteNow { model.now().toInstant() })
     val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
     val liveColumn = liveColumnOf(connections + suggestions)
     connections.forEachIndexed { index, connection ->
         Box(if (index == 0) firstRow.first else Modifier) {
-            val marked = connection == state.fieldConnection
-            ConnectionRow(connection, times, marked, liveColumn, note = if (marked) "Auf der Karte" else null) {
-                model.toggleConnection(index)
-            }
+            ConnectionRow(connection, times, connection == state.fieldConnection, liveColumn) { model.toggleConnection(index) }
         }
     }
     BikeRows(state, model, times, liveColumn)

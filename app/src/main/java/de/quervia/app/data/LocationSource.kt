@@ -79,11 +79,11 @@ internal fun locationAccess(fine: Boolean, coarse: Boolean) = when {
 internal val Endpoint.isOwnPosition get() = label?.let { it.startsWith(OWN_POSITION) || it.startsWith(ROUGH_POSITION) } == true
 
 private const val OWN_POSITION = "Mein Standort"
-private const val ROUGH_POSITION = "Ungefährer Standort"
+private const val ROUGH_POSITION = "Grober Standort"
 private const val ACCURACY_STEP_METERS = 10
 
 /** Starts the accuracy part of an own position's label, which the route header drops. */
-internal const val ACCURACY_PREFIX = "Genauigkeit ca."
+internal const val ACCURACY_PREFIX = "Radius"
 
 /** Field label for a location start; the shown radius is the reported one, never a made-up precision. */
 internal fun LocationOutcome.Fix.label(): String {

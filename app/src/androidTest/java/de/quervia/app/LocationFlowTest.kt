@@ -106,7 +106,7 @@ class LocationFlowTest {
             compose.onNodeWithTag("useLocation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(listOf(LocationAccess.APPROXIMATE), prompts.toList())
-            compose.assertStartSaidWhole("von Ungefährer Standort · Genauigkeit ca. 1,2\u00A0km")
+            compose.assertStartSaidWhole("von Grober Standort · Radius 1,2\u00A0km")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Bonn Hauptbahnhof")
             assertEquals(listOf(cologneStation to bonnStation.point), routes.toList())
             val read = location.fixes
@@ -144,7 +144,7 @@ class LocationFlowTest {
             compose.waitUntil(20_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithTag("searchResult")[0].performClick()
             compose.waitUntil(60_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Mein Standort · Genauigkeit ca. 20\u00A0m")
+            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Mein Standort · Radius 20\u00A0m")
             compose.onNodeWithTag("routeDistance").assertTextContains(" km", substring = true)
         } finally {
             scenario.close()
@@ -163,7 +163,7 @@ internal fun ComposeTestRule.assertStartSaidWhole(full: String) {
     assertEquals(full, said)
     assertTrue(
         "„$shown“ is neither the start nor the start without its accuracy",
-        shown == full || shown == full.substringBefore(" · Genauigkeit ca.")
+        shown == full || shown == full.substringBefore(" · Radius")
     )
     val shape = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration
     if (shape.orientation == Configuration.ORIENTATION_PORTRAIT && shape.fontScale <= 1f) {

@@ -153,7 +153,7 @@ private fun RouteFrom(start: Endpoint, status: PlaceStatus?) {
     val colors = Quervia.colors
     val style = MaterialTheme.typography.bodySmall
     val full = "von ${start.fieldText()}"
-    // Without the own position's accuracy ("Genauigkeit ca. 10 m").
+    // Without the own position's accuracy ("Radius 10 m").
     val plain = "von ${start.fieldText().substringBefore(" · $ACCURACY_PREFIX")}"
     val fromText = @Composable { text: String, modifier: Modifier -> StartText(text, plain, full, style, modifier) }
     if (status == null) return fromText(full, Modifier)

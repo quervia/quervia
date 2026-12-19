@@ -441,7 +441,7 @@ class OwnPositionFlowTest {
             fixes.trySend(fix)
             compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            compose.assertStartSaidWhole("von Mein Standort · Genauigkeit ca. 60\u00A0m")
+            compose.assertStartSaidWhole("von Mein Standort · Radius 60\u00A0m")
             compose.waitUntil(5_000) { drawnAt(scenario, map, neumarkt, "accuracy") }
             compose.assertEndpointsClearOfTheControls(scenario, map, listOf(neumarkt, rudolfplatz.point), own = fix)
         } finally {

@@ -441,7 +441,7 @@ class AccessibilityFlowTest {
         assertTrue("„$shown“ cut", (0 until from.lineCount).none(from::isLineEllipsized))
         assertTrue(
             "„$shown“ cuts its accuracy",
-            "Genauigkeit ca." !in shown || Regex("Genauigkeit ca[.][ \u00A0][0-9,]+[ \u00A0]k?m$").containsMatchIn(shown)
+            "Radius" !in shown || Regex("Radius[ \u00A0][0-9,]+[ \u00A0]k?m$").containsMatchIn(shown)
         )
     }
 }

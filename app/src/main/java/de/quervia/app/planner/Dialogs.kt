@@ -41,7 +41,12 @@ internal fun EndpointDialog(current: String, onDismiss: () -> Unit, onSave: (Str
                 value = it
                 error = false
             }, label = { Text("Serveradresse") }, singleLine = true, isError = error)
-            if (error) Text("Gib eine Serveradresse wie https://api.quervia.de ein.", color = MaterialTheme.colorScheme.error)
+            if (error) {
+                Text(
+                    "Gib die Serveradresse ohne Pfad ein, zum Beispiel https://api.quervia.de.",
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
         }
     }, confirmButton = {
         TextButton(onClick = {

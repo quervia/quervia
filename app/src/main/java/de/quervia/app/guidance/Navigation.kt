@@ -124,8 +124,8 @@ internal fun durationMinutes(minutes: Int, space: Char = ' '): String {
     val rest = minutes % MINUTES_PER_HOUR
     return when {
         hours < HOURS_BEFORE_SPLIT -> "$minutes${space}Min."
-        rest == 0 -> "$hours${space}Std."
-        else -> "$hours${space}Std. $rest${space}Min."
+        rest == 0 -> "$hours${NBSP}Std."
+        else -> "$hours${NBSP}Std. $rest${NBSP}Min."
     }
 }
 

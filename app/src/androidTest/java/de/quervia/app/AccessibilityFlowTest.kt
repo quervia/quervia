@@ -264,7 +264,10 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag("swapEndpoints").assertIsDisplayed()
             // The switch grows with the font instead of cutting the durations.
             for (tag in listOf("modeTransit", "modeBicycle", "modeCar")) compose.onNodeWithTag(tag).assertIsDisplayed()
-            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("94\u00A0Min.")
+            compose.onNodeWithTag(
+                "modeBicycleDuration",
+                useUnmergedTree = true
+            ).assertTextEquals("94\u00A0Min.").assert(hasContentDescription("94 Minuten"))
             assertStartNotCut()
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()

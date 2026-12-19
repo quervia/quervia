@@ -151,7 +151,7 @@ class FailureFlowTest {
             ).assertTextContains("Mit dem Rad: Die Route lässt sich gerade nicht berechnen.", substring = true)
             compose.onNodeWithTag("routeError").assert(!hasText("Gebiet", substring = true))
             compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true)
-                .assertTextEquals("Ausfall").assert(hasContentDescription("Ausfall"))
+                .assertTextEquals("Fehler").assert(hasContentDescription("Fehler"))
             compose.onNodeWithTag("routeDuration").assertDoesNotExist()
             compose.onNodeWithTag("planRoute").assertDoesNotExist()
             compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextContains("Bonn UN Campus", substring = true)

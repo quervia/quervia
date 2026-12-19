@@ -103,7 +103,13 @@ class AccessibilityFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         compose.waitUntil(15_000) { compose.onAllNodesWithContentDescription("Karte bereit").fetchSemanticsNodes().isNotEmpty() }
         for ((field, query) in listOf("destinationField" to "Köln Zoo", "startField" to "Bonn UN Campus")) {
-            compose.onNodeWithTag(field).performTextInput(query)
+            // After a font change the map can be ready before Android gives the window input focus.
+            compose.waitUntil(5_000) {
+                var focused = false
+                scenario.onActivity { focused = it.hasWindowFocus() }
+                focused
+            }
+            compose.onNodeWithTag(field).performClick().performTextInput(query)
             compose.awaitKeyboard(scenario)
             compose.onNodeWithTag(field).performImeAction()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }

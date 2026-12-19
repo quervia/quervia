@@ -9,6 +9,7 @@ import de.quervia.app.guidance.RouteStep
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
 import de.quervia.app.guidance.durationMinutes
+import de.quervia.app.guidance.spokenDuration
 import de.quervia.app.planner.MapStop
 import de.quervia.app.ui.SEP
 import java.time.Instant
@@ -259,7 +260,11 @@ internal fun clock(time: Instant, reference: Instant? = null): String {
 /** "10:20 – 10:54", both marked against the requested [day], else the arrival against the departure. */
 internal fun TransitConnection.timesLabel(day: Instant?) = "${clock(departure, day)} – ${clock(arrival, day ?: departure)}"
 
-internal fun minutes(seconds: Long) = durationMinutes((seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt())
+private fun roundedMinutes(seconds: Long) = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt()
+
+internal fun minutes(seconds: Long) = durationMinutes(roundedMinutes(seconds))
+
+internal fun spokenMinutes(seconds: Long) = spokenDuration(roundedMinutes(seconds))
 
 /** "5 Min.", "2,3 km": a number with its unit, never broken apart. */
 internal fun unbroken(amount: String) = amount.replace(' ', NBSP)
@@ -269,10 +274,10 @@ internal fun unbroken(amount: String) = amount.replace(' ', NBSP)
  * The number never parts from "Min."; a narrow line may still break before "später".
  */
 internal fun delayLabel(seconds: Long): String? {
-    val rounded = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToInt()
+    val rounded = roundedMinutes(seconds)
     return when {
-        rounded > 0 -> "$rounded${NBSP}Min. später"
-        rounded < 0 -> "${-rounded}${NBSP}Min. früher"
+        rounded > 0 -> "${durationMinutes(rounded, NBSP)} später"
+        rounded < 0 -> "${durationMinutes(-rounded, NBSP)} früher"
         else -> null
     }
 }

@@ -234,7 +234,15 @@ class AnnouncerTest {
             RouteStep(Turn.RIGHT, "Konrad-Adenauer-Ufer", fork, 0.0, ref = "B 51").instruction()
         )
         assertEquals("Weiter auf die B 9", RouteStep(Turn.CONTINUE, null, fork, 0.0, ref = "B 9").instruction())
-        assertEquals("61 Minuten", spokenDuration(61))
+    }
+
+    @Test fun durationUnitsFollowTheRoundedMinuteOnScreenAndInSpeech() {
+        assertEquals("45 Minuten", spokenDuration(45))
+        assertEquals("1 Stunde", spokenDuration(60))
+        assertEquals("1 Stunde eine Minute", spokenDuration(61))
+        assertEquals("1 Stunde 34 Minuten", spokenDuration(94))
+        assertEquals("1\u00A0Std.", durationLabel(3_541.0))
+        assertEquals("1\u00A0Std. 34\u00A0Min.", durationLabel(5_600.0))
         assertEquals("2 Stunden", spokenDuration(120))
         assertEquals("5\u00A0Std. 14\u00A0Min.", durationLabel(18_834.0))
         assertEquals("59 Min.", durationLabel(3_540.0))

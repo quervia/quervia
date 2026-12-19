@@ -36,4 +36,4 @@ internal fun routeJamsLabel(jams: List<Jam>?): String? {
 /** The jam line while driving: "Stau in 4,2 km auf der A5 · 6 Min. länger", inside it "Stau auf der A5 · 6 Min. länger". */
 internal fun jamLabel(ahead: JamAhead): String = "${ahead.jam.kind().replaceFirstChar { it.uppercase() }}${inDistance(
     ahead.meters
-)}${ahead.jam.onRoad()} · ${ahead.jam.minutes()} Min. länger"
+)}${ahead.jam.onRoad()} · ${durationMinutes(ahead.jam.minutes())} länger"

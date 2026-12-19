@@ -25,7 +25,7 @@ internal fun liveColumnOf(connections: List<TransitConnection>): LiveColumn? =
     connections.mapNotNull { it.punctuality()?.text }.takeIf { it.isNotEmpty() }?.let { LiveColumn((listOf(ON_TIME) + it).distinct()) }
 
 /**
- * The column's width: its widest label in the row's own type, so "12 Min. später" or "120 Min. später" stays whole and the
+ * The column's width: its widest label in the row's own type, so "12 Min. später" or "2 Std. später" stays whole and the
  * bands keep what a shorter label leaves. A width in sp would not grow with the font: Android scales large sp values less than
  * small ones (non-linear font scaling), and at 1.3 the text no longer fitted.
  */

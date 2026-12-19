@@ -67,7 +67,8 @@ class GuidanceViewTest {
             remainingMeters = 29_200.0, remainingSeconds = 6_120.0, arrived = false
         )
         val riding = view(Navigation(long, "Bonn", left), at(10, 8))
-        assertEquals("noch 102${NBSP}Min.${SEP}29,2 km", riding.foot.remaining)
+        assertEquals("noch 1 Stunde 42 Minuten${SEP}29,2 km", riding.foot.remainingSpoken)
+        assertEquals("noch 1\u00A0Std. 42\u00A0Min.${SEP}29,2 km", riding.foot.remaining)
         assertEquals("11:50", riding.foot.arrivalText)
     }
 

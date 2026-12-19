@@ -60,7 +60,16 @@ internal fun ConnectionHead(connection: TransitConnection, day: Instant?, now: I
                 if (tight) TightMark()
             }
         },
-        duration = { DurationText(durationText(connection.seconds, connection.wayNote()), Modifier.testTag("connectionDuration"), struck) }
+        duration = {
+            val note = connection.wayNote()
+            DurationText(
+                durationText(connection.seconds, note),
+                Modifier.testTag("connectionDuration").semantics {
+                    contentDescription = listOfNotNull(spokenMinutes(connection.seconds), note).joinToString(SEP)
+                },
+                struck
+            )
+        }
     )
 }
 

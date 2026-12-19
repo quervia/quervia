@@ -114,16 +114,13 @@ internal fun RouteStep.instruction(): String {
     }
 }
 
-/** Keep short trips on one line in the mode switch and trip header, and long drives readable in hours. */
-private const val HOURS_BEFORE_SPLIT = 2
-
 internal fun durationLabel(seconds: Double) = durationMinutes(shownMinutes(seconds))
 
 internal fun durationMinutes(minutes: Int, space: Char = ' '): String {
     val hours = minutes / MINUTES_PER_HOUR
     val rest = minutes % MINUTES_PER_HOUR
     return when {
-        hours < HOURS_BEFORE_SPLIT -> "$minutes${space}Min."
+        hours == 0 -> "$minutes${space}Min."
         rest == 0 -> "$hours${NBSP}Std."
         else -> "$hours${NBSP}Std. $rest${NBSP}Min."
     }
@@ -133,11 +130,9 @@ internal fun spokenDuration(minutes: Int): String {
     fun spokenMinutes(count: Int) = if (count == 1) "eine Minute" else "$count Minuten"
     val hours = minutes / MINUTES_PER_HOUR
     val rest = minutes % MINUTES_PER_HOUR
-    return when {
-        hours < HOURS_BEFORE_SPLIT -> spokenMinutes(minutes)
-        rest == 0 -> "$hours Stunden"
-        else -> "$hours Stunden und ${spokenMinutes(rest)}"
-    }
+    if (hours == 0) return spokenMinutes(minutes)
+    val spokenHours = if (hours == 1) "1 Stunde" else "$hours Stunden"
+    return if (rest == 0) spokenHours else "$spokenHours ${spokenMinutes(rest)}"
 }
 
 /** Match the list's nearest minute for transit and the preview's started minute for road routes. */

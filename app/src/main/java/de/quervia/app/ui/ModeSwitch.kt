@@ -22,9 +22,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import de.quervia.app.data.MINUTES_PER_HOUR
 import de.quervia.app.data.Recovery
 import de.quervia.app.guidance.spokenDuration
 import de.quervia.app.guidance.switchDuration
@@ -35,7 +37,7 @@ import de.quervia.app.planner.PlannerState
 import de.quervia.app.transit.TravelMode
 
 /** One field: its mode, its name, its test tag, and whether name and duration stand side by side ([flat]). */
-private data class ModeFieldSpec(val mode: TravelMode, val name: String, val tag: String, val flat: Boolean)
+private data class ModeFieldSpec(val mode: TravelMode, val name: String, val tag: String, val flat: Boolean, val column: Boolean)
 
 /** The fields of the switch in their fixed order: the mode, its name, and the test tag the device tests use. */
 private val ModeFields = listOf(
@@ -66,7 +68,7 @@ internal fun ModeSwitch(state: PlannerState, select: (TravelMode) -> Unit, colum
             // list no whole connection, so there they stay at 1.3.
             val fields = if (column) density.upToLargeFont() else density
             CompositionLocalProvider(LocalDensity provides fields) {
-                for ((mode, name, tag) in ModeFields) ModeField(state, ModeFieldSpec(mode, name, tag, flat), select)
+                for ((mode, name, tag) in ModeFields) ModeField(state, ModeFieldSpec(mode, name, tag, flat, column), select)
             }
         }
     }
@@ -110,7 +112,7 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
         )
         Text(
             duration,
-            style = MaterialTheme.typography.titleSmall,
+            style = spec.durationStyle(seconds),
             fontWeight = FontWeight.Bold,
             maxLines = 2,
             textAlign = TextAlign.Center,
@@ -126,6 +128,14 @@ private fun RowScope.ModeField(state: PlannerState, spec: ModeFieldSpec, select:
             }
         )
     }
+}
+
+// Keep both units on one line in the narrow landscape column, even at the capped font scale.
+@Composable
+private fun ModeFieldSpec.durationStyle(seconds: Double?): TextStyle {
+    val minutes = seconds?.let { switchMinutes(it, mode == TravelMode.TRANSIT) } ?: 0
+    val bothUnits = minutes >= MINUTES_PER_HOUR && minutes % MINUTES_PER_HOUR != 0
+    return if (column && bothUnits) Quervia.type.label else MaterialTheme.typography.titleSmall
 }
 
 private fun PlannerState.missingDuration(mode: TravelMode): String {

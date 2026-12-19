@@ -274,7 +274,7 @@ class AccessibilityFlowTest {
             compose.onNodeWithTag(
                 "modeBicycleDuration",
                 useUnmergedTree = true
-            ).assertTextEquals("94\u00A0Min.").assert(hasContentDescription("94 Minuten"))
+            ).assertTextEquals("1\u00A0Std. 34\u00A0Min.").assert(hasContentDescription("1 Stunde 34 Minuten"))
             assertStartNotCut()
             compose.onNodeWithTag("modeBicycle").performClick()
             compose.onNodeWithTag("startNavigation").assertIsDisplayed()
@@ -348,7 +348,7 @@ class AccessibilityFlowTest {
                 }.single().lineCount
                 assertEquals("$tag: Dauer in einer Zeile", 1, lines)
             }
-            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("94\u00A0Min.")
+            compose.onNodeWithTag("modeBicycleDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std. 34\u00A0Min.")
             assertStartNotCut()
             // The destination in the head wraps rather than being cut.
             val title = mutableListOf<androidx.compose.ui.text.TextLayoutResult>().also {
@@ -463,7 +463,7 @@ class AccessibilityFlowTest {
                 ).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("entfällt", substring = true)
-            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("94\u00A0Min.", substring = true)
+            compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1\u00A0Std. 34\u00A0Min.", substring = true)
             compose.onNodeWithTag(
                 "routeNotes"
             ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt")).performClick()

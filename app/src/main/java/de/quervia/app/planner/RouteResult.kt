@@ -6,6 +6,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -17,6 +19,8 @@ import de.quervia.app.guidance.durationLabel
 import de.quervia.app.guidance.routeArrival
 import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
+import de.quervia.app.guidance.shownMinutes
+import de.quervia.app.guidance.spokenDuration
 import de.quervia.app.place.ArrivalNote
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TravelMode
@@ -41,7 +45,9 @@ internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDat
             durationLabel(route.travelSeconds),
             style = Quervia.type.display,
             fontWeight = FontWeight.Bold,
-            modifier = Modifier.testTag("routeDuration")
+            modifier = Modifier.testTag("routeDuration").semantics {
+                contentDescription = spokenDuration(shownMinutes(route.travelSeconds))
+            }
         )
     }
     RouteFacts(state, route, now, arrival)

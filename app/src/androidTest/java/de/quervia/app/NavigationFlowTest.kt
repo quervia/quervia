@@ -284,7 +284,7 @@ class NavigationFlowTest {
 
             fixes.trySend(LocationOutcome.Fix(MapPoint(50.9310, 6.93003), 8f, false))
             compose.assertMotorwayLines()
-            compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 108 Min.", substring = true)
+            compose.onNodeWithTag("navigationRemaining").assertTextContains("noch 1\u00A0Std. 48\u00A0Min.", substring = true)
             compose.waitUntil(5_000) { said.isNotEmpty() }
             assertEquals(
                 "Navigation gestartet. " +
@@ -772,7 +772,7 @@ class NavigationFlowTest {
             waitForText("maneuverText", "Rechts abbiegen auf Rheinufer")
             // 3 of 5 km left: the time first, then the distance, which the line leaves out where it has no room; TalkBack hears both.
             compose.waitUntil(5_000) {
-                compose.onAllNodes(hasTestTag("navigationRemaining") and hasContentDescription("Min.${SEP}3,0 km", substring = true))
+                compose.onAllNodes(hasTestTag("navigationRemaining") and hasContentDescription("Minuten${SEP}3,0 km", substring = true))
                     .fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithTag("navigationRemaining").assertTextContains("noch ", substring = true)

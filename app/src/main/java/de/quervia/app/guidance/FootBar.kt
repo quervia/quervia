@@ -194,7 +194,7 @@ private fun FootArrival(foot: GuidanceFoot, short: Boolean) {
                 Modifier.testTag("navigationArrival").semantics { contentDescription = foot.arrivalSpoken },
                 oneLine = true
             )
-            foot.remainingChoices(short).takeIf { it.isNotEmpty() }?.let { FootRemaining(it, foot.remaining ?: it.first()) }
+            foot.remainingChoices(short).takeIf { it.isNotEmpty() }?.let { FootRemaining(it, foot.remainingSpoken ?: it.first()) }
         }
     }
 }

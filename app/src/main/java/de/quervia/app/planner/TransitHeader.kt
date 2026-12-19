@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.label
+import de.quervia.app.guidance.upToLargeFont
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.clock
@@ -29,10 +30,19 @@ import de.quervia.app.ui.fadeAfter
 import java.time.LocalDate
 import java.time.ZonedDateTime
 
+@Composable
+internal fun MapConnectionHeader(state: PlannerState, column: Boolean) {
+    if (!column) HorizontalDivider(color = Quervia.colors.line)
+    // Like the mode fields, the fixed caption leaves room for a whole connection at double font size.
+    val density = LocalDensity.current
+    CompositionLocalProvider(LocalDensity provides if (column) density.upToLargeFont() else density) {
+        ConnectionSummary(state)
+    }
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun MapConnectionHeader(state: PlannerState, divider: Boolean) {
-    if (divider) HorizontalDivider(color = Quervia.colors.line)
+private fun ConnectionSummary(state: PlannerState) {
     val connections = state.connections ?: return
     if (state.loading || state.error != null) return
     FlowRow(

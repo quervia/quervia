@@ -146,7 +146,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
         )
         state.listShown -> ConnectionList(
             state, model, changeTime = planner.changeTime, edit = model::edit, settings = planner.exits.settings,
-            scroll = planner.scrolls.list, divider = false, oneLine = true, modifier = rest
+            scroll = planner.scrolls.list, oneLine = true, modifier = rest
         )
         !state.idle -> RoutePanel(
             state = state,

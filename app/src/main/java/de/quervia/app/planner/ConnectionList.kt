@@ -62,7 +62,6 @@ internal fun ConnectionList(
     edit: () -> Unit,
     settings: () -> Unit,
     scroll: ScrollState,
-    divider: Boolean = true,
     oneLine: Boolean = false,
     modifier: Modifier
 ) {
@@ -71,7 +70,7 @@ internal fun ConnectionList(
     val cut = remember { CutRows() }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
-            MapConnectionHeader(state, divider)
+            MapConnectionHeader(state, column = oneLine)
             // In the column the line with the time keeps close to the header, so the list shows a third connection.
             Column(
                 Modifier.fillMaxSize()

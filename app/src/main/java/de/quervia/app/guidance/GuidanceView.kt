@@ -1,17 +1,15 @@
 package de.quervia.app.guidance
 
-import de.quervia.app.data.SECONDS_PER_MINUTE
+import de.quervia.app.data.MINUTES_PER_HOUR
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TransitLeg
 import de.quervia.app.transit.clock
-import de.quervia.app.transit.delayLabel
 import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.util.Locale
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -124,7 +122,8 @@ internal data class GuidanceFoot(
     /** [DONE] at the destination, else [FINISH]. */
     val finish: String,
     /** The arrival is that of an offer not taken yet: muted, and [remaining] names it ("mit Linie 3 · statt 10:54"). */
-    val offered: Boolean = false
+    val offered: Boolean = false,
+    val remainingSpoken: String? = remaining
 ) {
     val arrivalText get() = arrival?.let { String.format(Locale.GERMANY, "%02d:%02d", it.hour, it.minute) }
     val arrivalSpoken get() = arrival?.let { "Ankunft ca. ${it.hour}:${"%02d".format(it.minute)}" } ?: "Ankunft offen"
@@ -141,6 +140,7 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
     val at = transit?.at ?: now
     val arrived = navigation.arrived
     val message = message(navigation, at)
+    val left = remaining(navigation, at)
     val offered = (message as? GuidanceMessage.Offer)?.let { offeredArrival(navigation) }
     return GuidanceView(
         head = top(navigation, at),
@@ -150,8 +150,9 @@ internal fun guidanceView(navigation: Navigation, muted: Boolean, notificationsO
         notificationsOff = notificationsOff && !arrived,
         foot = offered?.let { offeredFoot(it, arrived) } ?: GuidanceFoot(
             arrival = if (message is GuidanceMessage.Stranded) null else arrival(navigation, at),
-            remaining = remaining(navigation, at)?.let { (late, left) -> listOfNotNull(late, left).joinToString(SEP) },
-            remainingShort = remaining(navigation, at)?.let { (late, left) -> late ?: left },
+            remaining = left?.full,
+            remainingSpoken = left?.spoken,
+            remainingShort = left?.short,
             replan = connection != null && !arrived,
             replanEnabled = navigation.replan?.searching != true,
             finish = if (arrived) DONE else FINISH
@@ -181,31 +182,6 @@ private fun streetTop(progress: NavigationProgress?, destination: String?): Guid
     progress == null -> GuidanceTop.Waiting
     progress.arrived -> GuidanceTop.Arrived(destination, progress.next.turn)
     else -> progress.next.let { GuidanceTop.Step(distanceLabel(progress.metersToNext), it.turn, it.instruction(), it.shownJunction()) }
-}
-
-/**
- * What remains below the time of arrival: the delay at the destination ("10 Min. später") and how long or far it is still
- * ("noch 34 Min." on a connection, "noch 1 Std. 42 · 29,2 km" by bicycle or car); none with a ride gone for sure.
- */
-private fun remaining(navigation: Navigation, at: Instant): Pair<String?, String>? {
-    val transit = navigation.transit
-    val connection = navigation.connection
-    return when {
-        transit?.goneRide() != null -> null
-        navigation.arrived -> null to "angekommen"
-        transit != null -> {
-            val minutes = ceil(maxOf(0L, Duration.between(at, transit.arrival).seconds).toDouble() / SECONDS_PER_MINUTE).toInt()
-            val late = connection?.let { transit.lateAtDestination(it) }?.let(::delayLabel)
-            late to "noch $minutes${NBSP}Min."
-        }
-        else -> {
-            val meters = distanceLabel(navigation.progress?.remainingMeters ?: navigation.route.meters)
-            // The time left first, jams included; by bicycle in the mode switch's short form, so a long ride stays one line.
-            val seconds = navigation.progress?.remainingSeconds ?: navigation.route.travelSeconds
-            val time = if (navigation.pace == Pace.CAR) durationLabel(seconds) else switchDuration(seconds, transit = false)
-            null to "noch $time$SEP$meters"
-        }
-    }
 }
 
 /** When the guidance gets there: the connection's arrival, else the rest of the route from [at]; none with a ride gone for sure. */
@@ -270,26 +246,13 @@ private fun transitNotification(transit: TransitProgress, destination: String?, 
 }
 
 /**
- * The chip in the status bar: a few characters, so the minutes to a departure without "in" ("4 Min."), and nothing while the
+ * The status bar chip shows minutes below an hour and the departure clock time for longer waits. It stays empty while the
  * route is replanned, the position missing, or the connection has a problem.
  */
 internal fun statusChip(navigation: Navigation, now: Instant): String? {
     val transit = navigation.transit
-    val at = transit?.at ?: now
     if (navigation.connection != null && transit != null) {
-        if (transit.problem != null) return null
-        return when (val stage = transit.stage) {
-            is TransitStage.Walk -> stage.metersShown?.let(::distanceLabel)
-            is TransitStage.Wait -> Duration.between(at, stage.departure).toMinutes().let { if (it < 1) "jetzt" else "$it Min." }
-            is TransitStage.Ride -> if (stage.getOffNext) {
-                "Aussteigen"
-            } else if (stage.exitNext) {
-                NEXT_STOP
-            } else {
-                "${stage.stopsLeft} Halte"
-            }
-            TransitStage.Arrived -> "Ziel"
-        }
+        return if (transit.problem == null) transit.stage.chip(transit.at ?: now) else null
     }
     val progress = navigation.progress
     return when {
@@ -297,6 +260,21 @@ internal fun statusChip(navigation: Navigation, now: Instant): String? {
         progress.arrived -> "Ziel"
         else -> distanceLabel(progress.metersToNext)
     }
+}
+
+private fun TransitStage.chip(at: Instant): String? = when (this) {
+    is TransitStage.Walk -> metersShown?.let(::distanceLabel)
+    is TransitStage.Wait -> when (val minutes = Duration.between(at, departure).toMinutes()) {
+        in Long.MIN_VALUE..0L -> "jetzt"
+        in 1L until MINUTES_PER_HOUR.toLong() -> durationMinutes(minutes.toInt())
+        else -> clock(departure)
+    }
+    is TransitStage.Ride -> when {
+        getOffNext -> "Aussteigen"
+        exitNext -> NEXT_STOP
+        else -> "$stopsLeft Halte"
+    }
+    TransitStage.Arrived -> "Ziel"
 }
 
 /**

@@ -114,9 +114,9 @@ private fun TransitStage.Ride.head(last: Boolean): GuidanceHead {
 
 internal const val NEXT_STOP = "Nächster Halt"
 
-/** "in 4 Min." until a departure, "jetzt" in its last minute; never broken within. */
+/** "in 4 Min." until a departure, "jetzt" in its last minute; a longer wait can wrap between hours and minutes. */
 internal fun untilDeparture(now: Instant, departure: Instant) =
-    Duration.between(now, departure).toMinutes().let { if (it < 1) "jetzt" else "in$NBSP$it${NBSP}Min." }
+    Duration.between(now, departure).toMinutes().let { if (it < 1) "jetzt" else "in$NBSP${durationMinutes(it.toInt(), NBSP)}" }
 
 /** A no-break space: in the guidance "Gleis 1", "in 6 Min." and "1 Min. später" never break within. */
 internal const val NBSP = '\u00A0'

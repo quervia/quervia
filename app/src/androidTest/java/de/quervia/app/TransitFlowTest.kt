@@ -280,7 +280,7 @@ class TransitFlowTest {
             cards[0].assertTextContains("08:00 – 09:25", substring = true)
             val card = cards[1]
             card.assertTextContains("07:58 – 09:00", substring = true)
-                .assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = false)
+                .assertTextContains("1\u00A0Std. 2\u00A0Min. ·\u00A0mit dem Rad", substring = false)
                 .assertTextContains("Rad", substring = false)
                 .assertTextContains("RB 26", substring = true)
             card.performScrollTo().performClick()
@@ -371,7 +371,7 @@ class TransitFlowTest {
             assertEquals("Rad + Öffis steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
             assertEquals("Rad + Öffis so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
             if (compose.besideColumn() == null) assertPlaceholderHeightUpright(scenario, before[1], pending)
-            compose.onAllNodesWithTag("connection")[3].assertTextContains("62 Min. ·\u00A0mit dem Rad", substring = true)
+            compose.onAllNodesWithTag("connection")[3].assertTextContains("1\u00A0Std. 2\u00A0Min. ·\u00A0mit dem Rad", substring = true)
             assertRowsWholeAtFontScale(scenario, after)
         } finally {
             scenario.close()
@@ -379,7 +379,7 @@ class TransitFlowTest {
     }
 
     /**
-     * Upright the placeholder is as high as the rows above, up to font scale 1.3. With larger type "62 Min. · mit dem Rad" no
+     * Upright the placeholder is as high as the rows above, up to font scale 1.3. With larger type "1 Std. 2 Min. · mit dem Rad" no
      * longer fits beside the times: the head of the bike and ride row, and so the placeholder, takes exactly the duration's line
      * more than a row whose duration stands beside its times. (In the narrow column across "Los in 3 Min." already takes a line.)
      */
@@ -482,7 +482,7 @@ class TransitFlowTest {
             cards.assertCountEquals(2)
             val card = cards[1]
             card.assertTextContains("08:00 – 09:00", substring = true)
-                .assertTextContains("60 Min. ·\u00A0mit Leihrad", substring = false)
+                .assertTextContains("1\u00A0Std. ·\u00A0mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
             card.performScrollTo().performClick()
             compose.onNodeWithText(
@@ -644,7 +644,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("bikeAndRideSuggestion").assertDoesNotExist()
             // The help text sits below the connections, next to the sources.
             val status = compose.onNodeWithTag("connectionStatus").assertIsDisplayed()
-                .assertTextEquals("Nach Sollfahrplan, ohne Live-Daten")
+                .assertTextEquals("Nach Fahrplan, ohne Live-Daten")
             val list = compose.onNodeWithTag("connection").fetchSemanticsNode().positionInRoot.y
             assertTrue(whole(status.fetchSemanticsNode()).bottom <= list)
             val notice = compose.onNodeWithTag("scheduleNotice").fetchSemanticsNode().positionInRoot.y
@@ -714,19 +714,22 @@ class TransitFlowTest {
             assertEquals(now, departure)
             assertEquals(listOf(false), arriveBys)
             compose.onNodeWithTag("transitTime").assert(hasContentDescription("Abfahrt jetzt", substring = true))
-            compose.onNodeWithTag("connectionStatus").assertIsDisplayed().assertTextContains("Sollfahrplan", substring = true)
+            compose.onNodeWithTag("connectionStatus").assertIsDisplayed().assertTextContains("Fahrplan", substring = true)
             compose.onNodeWithTag("scheduleNotice").assertTextEquals("Verspätungen sind nicht berücksichtigt.")
 
             val cards = compose.onAllNodesWithTag("connection")
             cards.assertCountEquals(3)
             cards[0].assertTextContains("08:02 – 09:05", substring = true)
-                .assertTextContains("63 Min.", substring = true)
+                .assertTextContains("1\u00A0Std. 3\u00A0Min.", substring = true)
                 .assertTextContains("RB 26", substring = true).assertTextContains("18", substring = true)
+            val durations = compose.onAllNodesWithTag("connectionDuration", useUnmergedTree = true)
+            durations[0].assert(hasContentDescription("1 Stunde 3 Minuten"))
+            durations[1].assert(hasContentDescription("1 Stunde eine Minute ·\u00A0direkt"))
             // Transfers and walks are drawn in the band and read out from it.
             compose.onAllNodesWithTag("lineBand", useUnmergedTree = true)[0]
-                .assert(hasContentDescription("1 Umstieg · 600 m Fußweg (13 Min.)"))
+                .assert(hasContentDescription("1 Umstieg · 600 m Fußweg (13 Minuten)"))
             compose.onAllNodesWithTag("bandWalk", useUnmergedTree = true).assertCountEquals(2)
-            cards[1].assertTextContains("61 Min. ·\u00A0direkt", substring = true)
+            cards[1].assertTextContains("1\u00A0Std. 1\u00A0Min. ·\u00A0direkt", substring = true)
             compose.onNodeWithTag("legDetails", useUnmergedTree = true).assertDoesNotExist()
             // The transit field stands for the quickest, the train at 08:30: its row is marked, the map draws it.
             assertMarked("08:30 – 09:30", "1\u00A0Std.")
@@ -759,7 +762,8 @@ class TransitFlowTest {
             // The head on the surface, no line colour as a surface: times, duration, the trip's band and when to set off; the
             // transfer of 9 minutes is not tight, so no mark.
             compose.onNodeWithTag("tripTimes", useUnmergedTree = true).assertTextEquals("08:02 – 09:05")
-            compose.onNodeWithTag("tripDuration", useUnmergedTree = true).assertTextEquals("63 Min.")
+            compose.onNodeWithTag("tripDuration", useUnmergedTree = true).assertTextEquals("1\u00A0Std. 3\u00A0Min.")
+                .assert(hasContentDescription("1 Stunde 3 Minuten"))
             lineNumberIn("tripHead", "RB 26").assertIsDisplayed()
             lineNumberIn("tripHead", "18").assertIsDisplayed()
             // "Los in …" once: below the band, or across after the times where their line has room.
@@ -786,7 +790,7 @@ class TransitFlowTest {
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("Umstieg in Köln Hbf: 9 Min., davon 5 Min. Fußweg")
+                        listOf("Umstieg in Köln Hbf: 9 Minuten, davon 5 Minuten Fußweg")
                     )
                 )
             // "Begleiten" stays at the bottom edge, without scrolling.
@@ -1346,7 +1350,7 @@ class TransitFlowTest {
                 .assert(
                     SemanticsMatcher.expectValue(
                         SemanticsProperties.ContentDescription,
-                        listOf("Umstieg in Köln Hbf: 6 Min., davon 5 Min. Fußweg, knapp")
+                        listOf("Umstieg in Köln Hbf: 6 Minuten, davon 5 Minuten Fußweg, knapp")
                     )
                 )
             assertEquals(listOf("1\u00A0Umstieg, knapp"), textsIn("tripTight"))

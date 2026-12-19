@@ -101,6 +101,9 @@ describe("own position as start", () => {
 
 describe("non-breaking spaces", () => {
   test("numbers keep their units and dots stay attached to the word before them", () => {
+    expect(rideMinutes(3599)).toBe("1\u00A0Std.");
+    expect(rideMinutes(3660)).toBe("1\u00A0Std. 1\u00A0Min.");
+    expect(delayLabel(5640)).toBe("+1\u00A0Std. 34\u00A0Min.");
     expect(rideMinutes(360)).toBe("6\u00A0Min.");
     expect(delayLabel(720)).toBe("+12\u00A0Min.");
     expect(delayLabel(-60)).toBe("−1\u00A0Min.");

@@ -8,7 +8,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -30,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -48,7 +46,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import de.quervia.app.guidance.FirstLine
 import de.quervia.app.guidance.LegTimes
 import de.quervia.app.guidance.TransitProgress
 import de.quervia.app.guidance.TransitStage
@@ -64,7 +61,6 @@ import de.quervia.app.ui.SEP
 import de.quervia.app.ui.WithPalette
 import de.quervia.app.ui.labelColumnWidth
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 
 /**
  * Where the rider is in a guided connection: on leg [leg], [waiting] at the first stop of its ride, or riding before stop
@@ -163,14 +159,7 @@ private val StopStyle = Quervia.type.title.copy(lineHeight = 22.sp, lineHeightSt
 private val StopTimeStyle = StopStyle.copy(fontWeight = FontWeight.SemiBold)
 
 /** The type of the stops passed on the way and of the other lines, set as close. */
-private val SmallStyle = Quervia.type.bodySmall.copy(lineHeight = 20.sp, lineHeightStyle = null)
-
-/**
- * The column of the times, measured in its own type so that it grows with the font (non-linear font scaling would leave an sp width
- * too narrow at 1.3). Times with a day mark such as "(+1)" wrap below their clock time.
- */
-@Composable
-private fun timeColumnWidth(): Dp = labelColumnWidth(TIME_TEMPLATE, StopTimeStyle) + 2.dp
+internal val SmallStyle = Quervia.type.bodySmall.copy(lineHeight = 20.sp, lineHeightStyle = null)
 
 private val TIME_TEMPLATE = listOf("88:88")
 
@@ -207,10 +196,8 @@ internal fun ConnectionTimeline(
  * The palette around the legs behind the rider, whose words are only muted: their rail is drawn faint, and their pill keeps its
  * own ink on its grey fill.
  */
-private val LocalBehind = staticCompositionLocalOf<Palette?> { null }
+internal val LocalBehind = staticCompositionLocalOf<Palette?> { null }
 private const val BEHIND_RAIL_ALPHA = .45f
-
-private fun streetStretch(leg: TransitLeg) = if (leg.cycling) RailStretch.Cycle else RailStretch.Walk
 
 @Composable
 private fun LegRows(
@@ -221,63 +208,18 @@ private fun LegRows(
     here: TimelineHere?,
     behind: Boolean
 ) {
-    val colors = Quervia.colors
     val leg = connection.legs[index]
     val day = connection.departure
     val now = times?.getOrNull(index)
-    val last = index == connection.legs.lastIndex
     if (leg.onStreet) {
-        // Between two rides the street belongs to the transfer and runs inside its capsule.
-        val inTransfer = rides.any { it < index } && rides.any { it > index }
-        val stretch = streetStretch(leg)
-        val rail = if (inTransfer) Rail(stretch, node = RailNode.CAPSULE_MIDDLE) else Rail(stretch)
-        val rental = leg.rental?.takeIf { leg.cycling }
-        when {
-            rental != null -> RentalLegRow(leg, rental, last, here, rail)
-            leg.cycling -> BandRow(rail, railTag = "streetRail") {
-                val to = leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
-                JoinedText(
-                    "Rad ${unbroken(
-                        minutes(leg.departure.until(leg.arrival, ChronoUnit.SECONDS))
-                    )}$SEP${unbroken(distanceLabel(leg.meters))}$to",
-                    style = SmallStyle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colors.text,
-                    modifier = Modifier.testTag("cycleLeg")
-                )
-                // The bicycle stays where the ride after it starts; the planner knows no parkings, so none is named.
-                if (connection.rides.isNotEmpty() && !last) {
-                    Text(
-                        "Rad an der Haltestelle abstellen",
-                        style = SmallStyle,
-                        color = colors.muted,
-                        modifier = Modifier.padding(top = 2.dp).testTag("bicycleParking")
-                    )
-                }
-                here?.let { HereMarker(it) }
-            }
-            else -> BandRow(rail, railTag = "streetRail") {
-                // A walk to a rental bicycle ends at its station, which is no stop.
-                val pickUp = connection.legs.getOrNull(index + 1)?.takeIf { it.rented }?.rental
-                val to = leg.to?.label(
-                    leg.mode
-                )?.let { " zu $it" } ?: pickUp?.let { r -> r.pickUp?.let { " zur Leihradstation $it" } ?: " zum Leihrad" }
-                    ?: if (last) " zum Ziel" else ""
-                JoinedText(
-                    walkLine(leg.departure.until(leg.arrival, ChronoUnit.SECONDS), leg.meters, to),
-                    style = SmallStyle,
-                    color = colors.muted
-                )
-                here?.let { HereMarker(it) }
-            }
-        }
+        StreetRow(connection, index, rides, here)
         return
     }
     val ride = RailStretch.Ride(leg.lineColors())
     val boardedAfterRide = rides.any { it < index }
     val leftBeforeRide = rides.any { it > index }
-    val before = if (index == 0 || boardedAfterRide) RailStretch.None else streetStretch(connection.legs[index - 1])
-    val after = if (last || leftBeforeRide) RailStretch.None else streetStretch(connection.legs[index + 1])
+    val before = if (boardedAfterRide) RailStretch.None else connection.legs.getOrNull(index - 1).streetStretch()
+    val after = if (leftBeforeRide) RailStretch.None else connection.legs.getOrNull(index + 1).streetStretch()
     if (here?.waiting == true) {
         BandRow(if (boardedAfterRide) Rail(RailStretch.None, node = RailNode.CAPSULE_MIDDLE) else Rail(before)) {
             HereMarker(here)
@@ -293,36 +235,7 @@ private fun LegRows(
         connection.live,
         leg.cancelled
     )
-    BandRow(Rail(ride), railTag = "rideRail") {
-        val vehicle = modeLabel(leg.mode)
-        val line = if (leg.lineLabel == vehicle) vehicle else "$vehicle ${leg.lineLabel}"
-        val said = listOfNotNull(line, leg.headsign?.let { "Richtung $it" }).joinToString(" · ")
-        // Read as before: the vehicle, its line and where it goes; the pill shows the line as in the list.
-        // The pill stands at the first line of the direction, as in the head, not at the middle of the lines it wraps to.
-        val words = remember { FirstLine() }
-        Row(
-            Modifier.testTag("rideLine").clearAndSetSemantics { text = AnnotatedString(said) },
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val unmuted = LocalBehind.current
-            Box(Modifier.alignBy(FirstLine.Beside)) {
-                if (unmuted != null) {
-                    WithPalette(unmuted) { LinePill(leg, state = LineState.BEHIND) }
-                } else {
-                    LinePill(leg, state = leg.ownState())
-                }
-            }
-            leg.headsign?.let {
-                JoinedText(
-                    "Richtung $it",
-                    style = SmallStyle,
-                    color = colors.muted,
-                    onTextLayout = words::laidOut,
-                    modifier = Modifier.weight(1f, fill = false).alignBy(FirstLine.Centre).then(words.line)
-                )
-            }
-        }
-    }
+    RideLine(leg, ride)
     PassedStops(leg, ride, now?.stops, day, here, behind)
     StopRow(
         Rail(ride, after, if (leftBeforeRide) RailNode.CAPSULE_TOP else RailNode.STOP),
@@ -334,55 +247,10 @@ private fun LegRows(
         connection.live,
         leg.cancelled
     )
-    connection.transferAfter(leg)?.let { planned ->
-        // During guidance the transfer is as long as the live times leave it.
-        val next = (index + 1 until connection.legs.size).firstOrNull { !connection.legs[it].onStreet }
-        val seconds = next?.let { n ->
-            times?.getOrNull(
-                n
-            )?.departure
-        }?.let { now?.arrival?.until(it, ChronoUnit.SECONDS) } ?: planned.seconds
-        val transfer = planned.copy(seconds = seconds)
-        val walk = if (planned.walkSeconds > 0) ", davon ${minutes(planned.walkSeconds)} Fußweg" else ""
-        BandRow(Rail(RailStretch.None, node = RailNode.CAPSULE_MIDDLE)) {
-            val tight = transfer.tight()
-            val shown = transferText(seconds, planned.walkSeconds, tight)
-            val said = "Umstieg${planned.at?.let { " in ${it.name}" }.orEmpty()}: ${minutes(seconds)}$walk" + if (tight) ", knapp" else ""
-            // A tight transfer says why: the minutes it leaves against the walk in them, with the sign, never in colour alone.
-            Row(
-                Modifier.testTag("transferTime").clearAndSetSemantics {
-                    text = AnnotatedString(shown)
-                    contentDescription = said
-                },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (tight) Icon(Glyphs.Alert, contentDescription = null, tint = colors.transfer, modifier = Modifier.size(18.dp))
-                Text(
-                    shown,
-                    style = SmallStyle,
-                    fontWeight = FontWeight.Bold,
-                    color = if (tight) colors.transfer else colors.text
-                )
-            }
-        }
-    }
+    TransferRow(connection, index, times)
 }
 
 private const val NO_LIVE = "ohne Live-Daten"
-
-/**
- * "Umstieg 9 Min."; tight, why: "Umstieg knapp: 11 Min. für 10 Min. Fußweg", or "Umstieg knapp: 2 Min." without a walk. Each
- * number stays with its unit.
- */
-internal fun transferText(seconds: Long, walkSeconds: Long, tight: Boolean) = when {
-    !tight -> "Umstieg ${unbroken(minutes(seconds))}"
-    walkSeconds > 0 -> "Umstieg knapp: ${unbroken(minutes(seconds))} für ${unbroken(minutes(walkSeconds))} Fußweg"
-    else -> "Umstieg knapp: ${unbroken(minutes(seconds))}"
-}
-
-/** The stops of a ride up to the one to get off at, which counts, as the guidance counts them: "1 Halt", "4 Halte". */
-internal fun stopsLabel(leg: TransitLeg) = (leg.stops.size + 1).let { if (it == 1) "1 Halt" else "$it Halte" }
 
 /**
  * A stop where a ride is boarded ([verb] "ab") or left ("an"): the live time on the left with the timetable time struck through below
@@ -455,7 +323,7 @@ private fun StopRow(rail: Rail, time: Instant, delay: Long?, day: Instant, verb:
  * line, whose half height is [center].
  */
 @Composable
-private fun BandRow(
+internal fun BandRow(
     rail: Rail,
     modifier: Modifier = Modifier,
     center: TextUnit = 10.sp,
@@ -472,7 +340,9 @@ private fun BandRow(
     DisposableEffect(rows) { onDispose { rows?.left(row) } }
     val placed = if (rows == null) Modifier else Modifier.onPlaced { rows.placed(row, it) }
     Row(modifier.then(placed).fillMaxWidth().height(IntrinsicSize.Min).testTag("courseRow")) {
-        Column(Modifier.width(timeColumnWidth()).padding(top = ROW_TOP), horizontalAlignment = Alignment.End, content = time)
+        // Measure with the display font for non-linear scaling. Day marks may wrap below the clock.
+        val timeWidth = labelColumnWidth(TIME_TEMPLATE, StopTimeStyle) + 2.dp
+        Column(Modifier.width(timeWidth).padding(top = ROW_TOP), horizontalAlignment = Alignment.End, content = time)
         Canvas(
             Modifier.width(RAIL_WIDTH).fillMaxHeight().then(if (railTag != null) Modifier.testTag(railTag) else Modifier)
                 .then(if (LocalBehind.current != null) Modifier.alpha(BEHIND_RAIL_ALPHA) else Modifier)
@@ -588,7 +458,7 @@ internal val LocalCourseRows = staticCompositionLocalOf<CourseRows?> { null }
  * with about a row below it, so the step after it shows as well.
  */
 @Composable
-private fun HereMarker(here: TimelineHere) {
+internal fun HereMarker(here: TimelineHere) {
     val colors = Quervia.colors
     val rows = LocalCourseRows.current
     val below = with(LocalDensity.current) { NEXT_ROW.toPx() }
@@ -668,49 +538,3 @@ private fun StopsToggle(count: String, open: Boolean, toggle: () -> Unit) {
         )
     }
 }
-
-/** A ride with a rental bicycle: where to pick it up and leave it, and the operator's own page or app to rent it. */
-@Composable
-private fun RentalLegRow(leg: TransitLeg, rental: Rental, last: Boolean, here: TimelineHere?, rail: Rail) {
-    val colors = Quervia.colors
-    val uri = LocalUriHandler.current
-    val to = rental.dropOff?.let { " zur Station $it" } ?: leg.to?.label(leg.mode)?.let { " zu $it" } ?: if (last) " zum Ziel" else ""
-    BandRow(rail, railTag = "streetRail") {
-        Column(Modifier.testTag("rentalLeg")) {
-            JoinedText(
-                "${if (rental.electric) "Leih-E-Bike" else "Leihrad"} ${minutes(
-                    leg.departure.until(leg.arrival, ChronoUnit.SECONDS)
-                )}$SEP${distanceLabel(leg.meters)}$to",
-                style = SmallStyle,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.text
-            )
-            val where = "${rental.pickUp?.let { "an $it ausleihen" } ?: "ausleihen"}, ${rental.giveBack}"
-            Text(
-                "${rental.system ?: "Leihrad"}: $where",
-                style = SmallStyle,
-                color = colors.muted,
-                modifier = Modifier.padding(top = 2.dp).testTag("rentalWhere")
-            )
-            rental.link?.let { link ->
-                TextButton(onClick = {
-                    runCatching {
-                        uri.openUri(link)
-                    }
-                }, contentPadding = PaddingValues(0.dp), modifier = Modifier.heightIn(min = 48.dp).testTag("rentalLink")) {
-                    Text(
-                        "${rental.system ?: "Leihrad"} öffnen",
-                        style = SmallStyle,
-                        color = colors.accent,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-            here?.let { HereMarker(it) }
-        }
-    }
-}
-
-/** "Fußweg 5 Min. · 110 m zu Zollstockgürtel": the length in the steps of [distanceLabel]; a number never breaks from its unit. */
-internal fun walkLine(seconds: Long, meters: Double, to: String) =
-    "Fußweg ${unbroken(minutes(seconds))}$SEP${unbroken(distanceLabel(meters))}$to"

@@ -122,7 +122,7 @@ describe("mode switch", () => {
     };
     const shownFields = fields({ ...both, answers, carOffered: true });
     expect([shownFields.transit.time, shownFields.bicycle.time, shownFields.car.time]).toEqual([
-      "1\u00A0Std.\u00A032",
+      "1\u00A0Std. 32\u00A0Min.",
       "2\u00A0Min.",
       "1\u00A0Std.",
     ]);

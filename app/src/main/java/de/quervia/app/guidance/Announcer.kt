@@ -153,7 +153,7 @@ internal class Announcer(
     private fun jamWarning(progress: NavigationProgress): Announcement? {
         val ahead = progress.nextJam?.takeIf { it.meters <= pace.farMeters && warnedJams.add(it.jam) } ?: return null
         val minutes = ahead.jam.minutes()
-        val cost = if (minutes == 1) "etwa eine Minute" else "etwa $minutes Minuten"
+        val cost = "etwa ${spokenDuration(minutes)}"
         return Announcement("In ${spokenDistance(ahead.meters)} ${ahead.jam.kind()}${ahead.jam.onRoad()}, $cost länger.", null)
     }
 

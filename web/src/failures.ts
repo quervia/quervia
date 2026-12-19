@@ -1,4 +1,4 @@
-import { distanceLabel, minutes } from "./directions";
+import { distanceLabel, duration } from "./directions";
 import { dayLabel } from "./transit";
 
 /**
@@ -106,7 +106,7 @@ export function explain(failure: Failure): Explanation {
       return { text: NOT_OFFERED[failure.what], recovery: "none" };
     case "cycling_faster": {
       const { seconds, meters } = failure;
-      const way = seconds !== null && meters !== null ? ` (${minutes(seconds)}, ${distanceLabel(meters)})` : "";
+      const way = seconds !== null && meters !== null ? ` (${duration(seconds)}, ${distanceLabel(meters)})` : "";
       return { text: `${CYCLING_FASTER}${way} als mit jeder Verbindung mit Rad und ÖPNV. Modus Fahrrad wählen.`, recovery: "none" };
     }
     case "unexpected":

@@ -71,12 +71,7 @@ internal const val SAME = "gleiche Ankunft"
 /** A comparison in words: "11 Min. später", "1 Std. später", "5 Min. früher", "gleiche Ankunft". */
 internal fun compareText(seconds: Long): String {
     val minutes = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToLong()
-    val size = Math.abs(minutes)
-    val amount = if (size >= MINUTES_PER_HOUR) {
-        "${size / MINUTES_PER_HOUR}${NBSP}Std." + if (size % MINUTES_PER_HOUR > 0) " ${size % MINUTES_PER_HOUR}${NBSP}Min." else ""
-    } else {
-        "$size${NBSP}Min."
-    }
+    val amount = durationMinutes(Math.abs(minutes).toInt(), NBSP)
     return when {
         minutes > 0 -> "$amount später"
         minutes < 0 -> "$amount früher"
@@ -115,7 +110,7 @@ private class OfferParts(connection: TransitConnection, base: OfferBase, rider: 
     val nothingSooner = ride != null && base.departure != null && Duration.between(base.departure, ride.departure).seconds > FAR_SECONDS
     private val arrivesAt = kept.lastOrNull()?.let { leg -> listOfNotNull(leg.arrival, leg.trip?.let(rider.liveArrivals::get)).max() }
     val strip = ride?.let { departureStrip(it, null, now, arrivesAt ?: now, walk) }
-    val walkText = walkMinutes(walk)?.let { "$it${NBSP}Min. Fußweg" }
+    val walkText = walkMinutes(walk)?.let { "$it Fußweg" }
 }
 
 /** The offer of [connection] against [base], as the [rider] sees it. */
@@ -167,7 +162,7 @@ private fun OfferParts.keep(): String? = kept.takeIf { it.isNotEmpty() }?.let { 
     stayIn(rides.singleOrNull()?.takeIf { it.trip != null && it.trip == riding })?.let(::sentence)
         ?: sentence(
             "Erst wie geplant: ${rides.joinToString(", ") { "${it.lineLabel} bis ${it.to?.name ?: "Ausstieg"}" }}" +
-                (walkMinutes(walk)?.let { ", $it${NBSP}Min. zu Fuß" } ?: "")
+                (walkMinutes(walk)?.let { ", $it zu Fuß" } ?: "")
         )
 }
 
@@ -180,7 +175,7 @@ private fun OfferParts.leaveBy(): String? = ride?.takeIf { far && kept.isEmpty()
 private fun OfferParts.chip(): EdgeChipView? = ride?.takeIf { it.points.isNotEmpty() }?.let { r ->
     val last = kept.lastOrNull()
     val how = when {
-        last == null -> walkMinutes(walk)?.let { "$it${NBSP}Min. zu Fuß" } ?: "zu Fuß"
+        last == null -> walkMinutes(walk)?.let { "$it zu Fuß" } ?: "zu Fuß"
         // The pill names the line already: "16 ab Barbarossaplatz", never "… mit der 16".
         last.lineLabel == r.lineLabel -> null
         else -> "mit ${if (last.lineLabel.all(Char::isDigit)) "der ${last.lineLabel}" else last.lineLabel}"
@@ -208,12 +203,12 @@ internal fun offerSpoken(connection: TransitConnection, trips: Set<String>, now:
     return stay?.let { "${stayIn(it)}, dann $then" } ?: "Stattdessen $then"
 }
 
-private fun walkMinutes(seconds: Long) = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToLong().takeIf { it > 0 }
+internal fun walkMinutes(seconds: Long) = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToLong().takeIf {
+    it > 0
+}?.let { durationMinutes(it.toInt(), NBSP) }
 
 /** Beyond half an hour a departure is a clock time, not a countdown, and the replacement "nothing sooner". */
 internal const val FAR_SECONDS = 30L * SECONDS_PER_MINUTE
-
-private const val MINUTES_PER_HOUR = 60L
 
 /** The lines below an offer's departure, top to bottom. */
 internal enum class OfferLine { Where, Cost, Keep, LeaveBy }

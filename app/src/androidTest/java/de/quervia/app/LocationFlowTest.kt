@@ -106,7 +106,7 @@ class LocationFlowTest {
             compose.onNodeWithTag("useLocation").performClick()
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             assertEquals(listOf(LocationAccess.APPROXIMATE), prompts.toList())
-            compose.assertStartSaidWhole("von Ungefährer Standort · ± 1,2 km")
+            compose.assertStartSaidWhole("von Grober Standort · Radius 1,2\u00A0km")
             compose.onNodeWithTag("routeTitle", useUnmergedTree = true).assertTextContains("Bonn Hauptbahnhof")
             assertEquals(listOf(cologneStation to bonnStation.point), routes.toList())
             val read = location.fixes
@@ -144,7 +144,7 @@ class LocationFlowTest {
             compose.waitUntil(20_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
             compose.onAllNodesWithTag("searchResult")[0].performClick()
             compose.waitUntil(60_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Mein Standort · ± 20 m")
+            compose.onNodeWithTag("routeFrom", useUnmergedTree = true).assertTextEquals("von Mein Standort · Radius 20\u00A0m")
             compose.onNodeWithTag("routeDistance").assertTextContains(" km", substring = true)
         } finally {
             scenario.close()
@@ -161,7 +161,10 @@ internal fun ComposeTestRule.assertStartSaidWhole(full: String) {
     val shown = node[SemanticsProperties.Text].joinToString { it.text }
     val said = node.getOrNull(SemanticsProperties.ContentDescription)?.single() ?: shown
     assertEquals(full, said)
-    assertTrue("„$shown“ is neither the start nor the start without its accuracy", shown == full || shown == full.substringBefore(" · ±"))
+    assertTrue(
+        "„$shown“ is neither the start nor the start without its accuracy",
+        shown == full || shown == full.substringBefore(" · Radius")
+    )
     val shape = InstrumentationRegistry.getInstrumentation().targetContext.resources.configuration
     if (shape.orientation == Configuration.ORIENTATION_PORTRAIT && shape.fontScale <= 1f) {
         assertEquals("upright at the usual font the accuracy stands", full, shown)

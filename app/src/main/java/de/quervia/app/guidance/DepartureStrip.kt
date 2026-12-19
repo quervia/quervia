@@ -44,7 +44,6 @@ import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.Instant
-import kotlin.math.roundToLong
 
 /**
  * A departure to catch, as a deadline: [countdown] ("in 4 Min.", "jetzt"), [later] how much it runs behind ("5 Min. später"),
@@ -80,7 +79,7 @@ internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, fr
     val platform = ride.from?.platform?.let(::platformLabel)
     val where = listOfNotNull(ride.from?.name?.let { "ab $it" }, platform).joinToString(", ")
     val time = if (later != null) "${clock(departure)} statt ${clock(planned)}" else clock(departure)
-    val walk = walkMinutes(walkSeconds)?.takeIf { later == null }?.let { "noch $it${NBSP}Min. Fußweg" }
+    val walk = walkMinutes(walkSeconds)?.takeIf { later == null }?.let { "noch $it Fußweg" }
     return DepartureStrip(
         ride = ride,
         countdown = untilDeparture(now, departure),
@@ -91,8 +90,6 @@ internal fun departureStrip(ride: TransitLeg, times: LegTimes?, now: Instant, fr
         departs = clock(departure)
     )
 }
-
-private fun walkMinutes(seconds: Long) = (seconds.toDouble() / SECONDS_PER_MINUTE).roundToLong().takeIf { it > 0 }
 
 /**
  * A delay of the ride before a transfer that the next ride's own delay makes up for: [line] stays reachable, [why] says how.
@@ -130,7 +127,7 @@ private fun heldBy(next: TransitLeg, between: Long, walk: Long, departs: Instant
         tight && walk > 0 -> "${unbroken(minutes(between))} für ${unbroken(minutes(walk))} Fußweg."
         tight -> "${unbroken(minutes(between))} zum Umsteigen."
         else -> "${if (next.from?.platform != null) "Am Gleis" else "An der Haltestelle"} bleiben dir " +
-            "${(between - walk) / SECONDS_PER_MINUTE}${NBSP}Min."
+            "${durationMinutes(((between - walk) / SECONDS_PER_MINUTE).toInt(), NBSP)}"
     }
     return HoldNotice(line, "$later $why", tight)
 }

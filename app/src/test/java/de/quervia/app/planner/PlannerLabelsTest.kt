@@ -52,12 +52,15 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals(listOf("Start", "500 m"), firstStepPlaces(steps))
     }
 
-    @Test fun `the switch shows minutes and from an hour on hours with minutes`() {
+    @Test fun `the switch keeps short trips in minutes and includes both units on long trips`() {
+        assertEquals("1\u00A0Std. 1\u00A0Min.", switchDuration(3660.0, transit = true))
+        assertEquals("1\u00A0Std.", switchDuration(3600.0, transit = false))
         assertEquals("34${NBSP}Min.", switchDuration(34 * 60.0, transit = true))
         assertEquals("6${NBSP}Min.", switchDuration(5 * 60.0 + 1, transit = false))
         assertEquals("59${NBSP}Min.", switchDuration(59 * 60.0 + 20, transit = true))
-        assertEquals("1${NBSP}Std.${NBSP}32", switchDuration(92 * 60.0, transit = true))
-        assertEquals("1${NBSP}Std.${NBSP}50", switchDuration(110 * 60.0, transit = true))
+        assertEquals("1\u00A0Std. 32\u00A0Min.", switchDuration(92 * 60.0, transit = true))
+        assertEquals("1\u00A0Std. 50\u00A0Min.", switchDuration(110 * 60.0, transit = true))
+        assertEquals("2${NBSP}Std. 1${NBSP}Min.", switchDuration(121 * 60.0, transit = false))
         assertEquals("2${NBSP}Std.", switchDuration(119 * 60.0 + 30, transit = false))
     }
 
@@ -347,7 +350,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         // Across the switch to winter time the local clock is still correct.
         val octoberNight = LocalDateTime.of(2026, 10, 25, 2, 30).atZone(PlanningZone).toInstant()
         assertEquals("02:30", clock(octoberNight))
-        assertEquals("63 Min.", minutes(withTransfer.seconds))
+        assertEquals("1\u00A0Std. 3\u00A0Min.", minutes(withTransfer.seconds))
     }
 
     @Test fun `station, platform and building hits are distinguishable`() {
@@ -382,11 +385,11 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertTrue("HTTPS" in endpointHint(debug = false))
     }
 
-    @Test fun `the live column holds every label it shows, three-digit delays included`() {
+    @Test fun `the live column holds every label it shows, multi-hour delays included`() {
         assertNull(liveColumnOf(listOf(withTransfer)))
         val veryLate = withTransfer.copy(legs = withTransfer.legs.map { if (it.walking) it else it.copy(arrivalDelay = 7200) }, live = true)
         assertEquals(
-            LiveColumn(listOf("pünktlich", "2\u00A0Min. später", "120\u00A0Min. später")),
+            LiveColumn(listOf("pünktlich", "2\u00A0Min. später", "2\u00A0Std. später")),
             liveColumnOf(listOf(withTransfer, delayed, veryLate))
         )
     }

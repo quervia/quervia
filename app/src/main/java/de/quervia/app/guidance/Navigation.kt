@@ -114,30 +114,33 @@ internal fun RouteStep.instruction(): String {
     }
 }
 
-/** Started minutes; from an hour on as hours and minutes, which long car routes need. */
-internal fun durationLabel(seconds: Double): String {
-    val minutes = shownMinutes(seconds)
+internal fun durationLabel(seconds: Double) = durationMinutes(shownMinutes(seconds))
+
+/** [space] joins a minutes-only label. With hours, each number stays with its unit and the pairs may wrap. */
+internal fun durationMinutes(minutes: Int, space: Char = ' '): String {
+    val hours = minutes / MINUTES_PER_HOUR
+    val rest = minutes % MINUTES_PER_HOUR
     return when {
-        minutes < MINUTES_PER_HOUR -> "$minutes Min."
-        minutes % MINUTES_PER_HOUR == 0 -> "${minutes / MINUTES_PER_HOUR} Std."
-        else -> "${minutes / MINUTES_PER_HOUR} Std. ${minutes % MINUTES_PER_HOUR} Min."
+        hours == 0 -> "$minutes${space}Min."
+        rest == 0 -> "$hours${NBSP}Std."
+        else -> "$hours${NBSP}Std. $rest${NBSP}Min."
     }
 }
 
-/**
- * The duration in a field of the mode switch, in the words of the summary above it but short: "34 Min.", "1 Std. 32" (the
- * minutes without their unit), "2 Std."; never broken. Routes count started minutes like [durationLabel]; connections are rounded
- * like their row in the list, so both say the same.
- */
-internal fun switchDuration(seconds: Double, transit: Boolean): String {
-    val minutes = if (transit) (seconds / SECONDS_PER_MINUTE).roundToInt() else shownMinutes(seconds)
-    return if (minutes < MINUTES_PER_HOUR) {
-        "$minutes${NBSP}Min."
-    } else {
-        val rest = minutes % MINUTES_PER_HOUR
-        "${minutes / MINUTES_PER_HOUR}${NBSP}Std." + if (rest > 0) "$NBSP$rest" else ""
-    }
+internal fun spokenDuration(minutes: Int): String {
+    fun spokenMinutes(count: Int) = if (count == 1) "eine Minute" else "$count Minuten"
+    val hours = minutes / MINUTES_PER_HOUR
+    val rest = minutes % MINUTES_PER_HOUR
+    if (hours == 0) return spokenMinutes(minutes)
+    val spokenHours = if (hours == 1) "1 Stunde" else "$hours Stunden"
+    return if (rest == 0) spokenHours else "$spokenHours ${spokenMinutes(rest)}"
 }
+
+/** Match the list's nearest minute for transit and the preview's started minute for road routes. */
+internal fun switchMinutes(seconds: Double, transit: Boolean) =
+    if (transit) (seconds / SECONDS_PER_MINUTE).roundToInt() else shownMinutes(seconds)
+
+internal fun switchDuration(seconds: Double, transit: Boolean) = durationMinutes(switchMinutes(seconds, transit), NBSP)
 
 /** Distances are shown and spoken in steps a rider can judge: 10 m below 100 m, 50 m below 1 km, then tenths of a kilometre. */
 internal object DistanceSteps {

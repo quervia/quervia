@@ -3,8 +3,11 @@ package de.quervia.app.planner
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -16,10 +19,13 @@ import de.quervia.app.guidance.durationLabel
 import de.quervia.app.guidance.routeArrival
 import de.quervia.app.guidance.routeClosuresLabel
 import de.quervia.app.guidance.routeJamsLabel
+import de.quervia.app.guidance.shownMinutes
+import de.quervia.app.guidance.spokenDuration
 import de.quervia.app.place.ArrivalNote
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.clock
+import de.quervia.app.ui.Glyphs
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
 import java.time.ZonedDateTime
@@ -32,12 +38,18 @@ import java.time.ZonedDateTime
 @Composable
 internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime) {
     val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
-    Text(
-        durationLabel(route.travelSeconds),
-        style = Quervia.type.display,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier.testTag("routeDuration")
-    )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val car = state.mode == TravelMode.CAR
+        Icon(if (car) Glyphs.Car else Glyphs.Bicycle, if (car) "Mit dem Auto" else "Mit dem Rad", Modifier.size(32.dp))
+        Text(
+            durationLabel(route.travelSeconds),
+            style = Quervia.type.display,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.testTag("routeDuration").semantics {
+                contentDescription = spokenDuration(shownMinutes(route.travelSeconds))
+            }
+        )
+    }
     RouteFacts(state, route, now, arrival)
     RouteWarnings(state, route, arrival)
 }

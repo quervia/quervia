@@ -67,7 +67,8 @@ class GuidanceViewTest {
             remainingMeters = 29_200.0, remainingSeconds = 6_120.0, arrived = false
         )
         val riding = view(Navigation(long, "Bonn", left), at(10, 8))
-        assertEquals("noch 1${NBSP}Std.${NBSP}42${SEP}29,2 km", riding.foot.remaining)
+        assertEquals("noch 1 Stunde 42 Minuten${SEP}29,2 km", riding.foot.remainingSpoken)
+        assertEquals("noch 1\u00A0Std. 42\u00A0Min.${SEP}29,2 km", riding.foot.remaining)
         assertEquals("11:50", riding.foot.arrivalText)
     }
 
@@ -131,6 +132,14 @@ class GuidanceViewTest {
         assertEquals("Neue Route wird berechnet …" to "Ziel: Venloer Straße", loud.notification)
         assertNull(loud.chip)
         assertEquals(listOf("Neue Route wird berechnet …", "Standort ungenau"), view(replanning, at(12, 0), muted = true).warnings)
+    }
+
+    @Test fun `the short chip switches to the departure clock at an hour`() {
+        val stage = TransitStage.Wait(1, tram12, at(17, 3))
+        fun chip(hour: Int, minute: Int) = statusChip(transit(stage, now = at(hour, minute)), at(16, 0))
+        assertEquals("59 Min.", chip(16, 4))
+        assertEquals("17:03", chip(16, 3))
+        assertEquals("17:03", chip(15, 58))
     }
 
     @Test fun `waiting for a tram the head, the notification and the chip count the same minutes from the stage's own time`() {

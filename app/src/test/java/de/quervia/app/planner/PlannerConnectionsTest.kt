@@ -342,7 +342,7 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
                 arriveBy: Boolean
             ): List<TransitConnection> {
                 times += time
-                if (time.year == 2027) throw PlanningException("Für diese Zeit liegt kein Sollfahrplan vor.", Recovery.CHANGE_TIME)
+                if (time.year == 2027) throw PlanningException("Für diese Zeit liegt kein Fahrplan vor.", Recovery.CHANGE_TIME)
                 return listOf(direct)
             }
         }
@@ -519,7 +519,7 @@ internal class PlannerConnectionsTest : PlannerTestBase() {
         assertNull(model.state.value.seconds(TravelMode.TRANSIT))
         assertNull(model.state.value.seconds(TravelMode.CAR))
         assertFalse(model.state.value.loading(TravelMode.TRANSIT))
-        assertEquals("ÖPNV ist an diesem Dienst nicht verfügbar.", model.state.value.error(TravelMode.TRANSIT)?.message)
+        assertEquals("Dieser Server bietet keine Fahrpläne an. Wähle Rad oder Auto.", model.state.value.error(TravelMode.TRANSIT)?.message)
         assertEquals(NO_CAR_SERVICE, model.state.value.error(TravelMode.CAR)?.message)
         assertNull(model.state.value.error)
         model.selectMode(TravelMode.CAR)

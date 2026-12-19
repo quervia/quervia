@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -159,8 +160,8 @@ private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant,
     val times = connection.timesLabel(day)
     val duration = minutes(connection.seconds)
     val leave = leaveLabel(connection.departure, now).takeIf { !connection.cancelled }
-    val timesStyle = Quervia.type.headlineSmall.copy(fontWeight = FontWeight.Bold)
-    val durationStyle = Quervia.type.time.copy(fontWeight = FontWeight.Bold)
+    val regularTimes = Quervia.type.headlineSmall.copy(fontWeight = FontWeight.Bold)
+    val regularDuration = Quervia.type.time.copy(fontWeight = FontWeight.Bold)
     val leaveStyle = Quervia.type.bodySmall.copy(fontWeight = FontWeight.SemiBold)
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(
@@ -169,9 +170,19 @@ private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant,
     ) {
         val gap = with(LocalDensity.current) { TIMES_GAP.roundToPx() }
         fun width(text: String, style: TextStyle) = measurer.measure(text, style, maxLines = 1).size.width
-        val leaveInTimes = column &&
-            leave != null &&
-            width(times, timesStyle) + gap + width(leave, leaveStyle) + gap + width(duration, durationStyle) <= constraints.maxWidth
+        fun lineWidth(clock: TextStyle, length: TextStyle) = width(times, clock) + gap + width(duration, length)
+        // Keep the clock range together, reserving room for the departure in the short landscape column.
+        val leaveWidth = leave?.takeIf { column }?.let { width(it, leaveStyle) + gap } ?: 0
+        val room = constraints.maxWidth - leaveWidth
+        val compact = compactTripHead(
+            lineWidth(regularTimes, regularDuration),
+            lineWidth(regularDuration, leaveStyle),
+            constraints.maxWidth,
+            room
+        )
+        val timesStyle = if (compact) regularDuration else regularTimes
+        val durationStyle = if (compact) leaveStyle else regularDuration
+        val leaveInTimes = leaveWidth > 0 && lineWidth(timesStyle, durationStyle) <= room
         Column {
             // On one baseline, after the times as in the list, the duration at the end.
             Row(horizontalArrangement = Arrangement.spacedBy(TIMES_GAP)) {
@@ -188,7 +199,9 @@ private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant,
                     duration,
                     style = durationStyle,
                     textDecoration = struck,
-                    modifier = Modifier.alignByBaseline().testTag("tripDuration")
+                    modifier = Modifier.alignByBaseline().testTag(
+                        "tripDuration"
+                    ).semantics { contentDescription = spokenMinutes(connection.seconds) }
                 )
             }
             LineBand(connection, Modifier.fillMaxWidth().padding(vertical = 8.dp))
@@ -196,6 +209,8 @@ private fun TripHead(connection: TransitConnection, day: Instant?, now: Instant,
         }
     }
 }
+
+private fun compactTripHead(regular: Int, compact: Int, width: Int, room: Int) = regular > width || (regular > room && compact <= room)
 
 private val TIMES_GAP = 12.dp
 

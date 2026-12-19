@@ -54,7 +54,8 @@ import org.maplibre.android.maps.MapLibreMap
 
 /**
  * The header and the switch at the bottom: every mode is asked at once, each field shows its own duration, "…" while it loads
- * and "–" without a route, and switching asks nothing again. Only the planning boundary is fixed; each mode answers when the test lets it.
+ * and the reason without a route, and switching asks nothing again. Only the planning boundary is fixed.
+ * Each mode answers when the test lets it.
  */
 @RunWith(AndroidJUnit4::class)
 class ModeSwitchFlowTest {
@@ -205,7 +206,7 @@ class ModeSwitchFlowTest {
             transitGate.complete(Unit)
             waitForDuration("modeTransit", "45\u00A0Min.")
             carGate.complete(Unit)
-            waitForDuration("modeCar", "–")
+            waitForDuration("modeCar", "keine Route")
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("keine Route", substring = true)
             duration("modeBicycle").assertTextEquals("20\u00A0Min.")
             duration("modeTransit").assertTextEquals("45\u00A0Min.")
@@ -682,7 +683,10 @@ class ModeSwitchFlowTest {
             )
         }
         val fromText = textOf("routeFrom")
-        assertTrue("Start: $fromText (Schrift $scale)", fromText == "von Mein Standort · ± 10 m" || fromText == "von Mein Standort")
+        assertTrue(
+            "Start: $fromText (Schrift $scale)",
+            fromText == "von Mein Standort · Radius 10\u00A0m" || fromText == "von Mein Standort"
+        )
         val fromNode = compose.onNodeWithTag("routeFrom", useUnmergedTree = true).fetchSemanticsNode()
         val stateNode = compose.onNodeWithTag("arrivalNote", useUnmergedTree = true).fetchSemanticsNode()
         val (fromBounds, stateBounds) = fromNode.boundsInWindow to stateNode.boundsInWindow

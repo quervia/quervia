@@ -48,7 +48,7 @@ export class TransitNotes {
     const live = hasLiveData(state);
     this.live.textContent = live
       ? "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
-      : "Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt.";
+      : "Gerade keine Live-Daten – nach Fahrplan, Verspätungen sind nicht berücksichtigt.";
     this.live.classList.toggle("live", live);
     const timetable = timetableNotice(state.status, wallOf(Date.now()).date);
     this.timetableWarning.hidden = timetable?.warning !== true;

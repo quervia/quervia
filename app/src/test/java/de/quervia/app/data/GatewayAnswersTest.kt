@@ -130,6 +130,14 @@ class GatewayAnswersTest {
         }
     }
 
+    @Test fun unreachableServerSuggestsCheckingBothTheNetworkAndTheAddress() = runBlocking {
+        val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
+        socket.close()
+        val failure = runCatching { service.search("Dom") }.exceptionOrNull() as PlanningException
+        assertEquals(Recovery.RETRY, failure.recovery)
+        assertEquals("Der Server ist nicht erreichbar. Prüfe Internetverbindung und Serveradresse.", failure.userMessage)
+    }
+
     @Test fun oversizedSearchAnswersAreRejected() = runBlocking {
         val service = HttpPlanningService("http://127.0.0.1:${socket.localPort}")
         answer("200 OK", """{"places":[]}""" + " ".repeat(8 * 1024 * 1024))
@@ -507,7 +515,7 @@ class GatewayAnswersTest {
         answer("200 OK", body.format("planned").replace("[[6.95, 50.94], [6.96, 50.95]]", "[]"))
         val failure = runCatching { service.transitConnections(MapPoint(50.94, 6.95), MapPoint(50.95, 6.96), now, false) }.exceptionOrNull()
         assertEquals(
-            "Der ÖPNV-Dienst hat keine gültigen Verbindungen geliefert. Bitte erneut versuchen.",
+            "Verbindungen lassen sich gerade nicht laden.",
             (failure as PlanningException).userMessage
         )
     }

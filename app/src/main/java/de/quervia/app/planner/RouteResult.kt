@@ -3,6 +3,7 @@ package de.quervia.app.planner
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -33,7 +34,7 @@ import java.time.ZonedDateTime
 @Composable
 internal fun RouteResult(state: PlannerState, route: BicycleRoute, now: ZonedDateTime) {
     val arrival = routeArrival(now, route.travelSeconds).withZoneSameInstant(PlanningZone)
-    Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         val car = state.mode == TravelMode.CAR
         Icon(if (car) Glyphs.Car else Glyphs.Bicycle, if (car) "Mit dem Auto" else "Mit dem Rad", Modifier.size(32.dp))
         Text(

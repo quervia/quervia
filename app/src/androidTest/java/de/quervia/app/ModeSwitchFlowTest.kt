@@ -568,6 +568,8 @@ class ModeSwitchFlowTest {
                     compose.onNodeWithTag("earlierConnections").assertIsDisplayed()
 
                     // The connections between the header and the switch.
+                    compose.onNodeWithTag("mapConnection").assertIsDisplayed()
+                    assertTrue("Kartenzeiten außerhalb der Liste", bounds("map").contains(bounds("mapConnection").center))
                     val top = bounds("routeBar").bottom
                     val bottom = bounds("modeSwitch").top
                     val rows = compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map { span(it) }

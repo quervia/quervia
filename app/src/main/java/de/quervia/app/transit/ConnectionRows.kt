@@ -30,7 +30,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -94,8 +93,6 @@ internal fun ConnectionRow(
         HorizontalDivider(color = colors.line)
         Column(
             Modifier.testTag("connection").clickable(onClickLabel = "Fahrt ansehen", role = Role.Button, onClick = open)
-                // The mark is a bar beside the row: TalkBack hears it in words.
-                .semantics { if (marked) stateDescription = "im Feld Öffis" }
                 .padding(horizontal = 16.dp).padding(top = 10.dp, bottom = 12.dp)
         ) {
             ConnectionHead(connection, times.day, times.now) { cut?.firstLinePlaced(key, it) }
@@ -109,7 +106,10 @@ internal fun ConnectionRow(
             }
             ConnectionWarnings(connection)
             // With live data the right column is taken, so the mark's words go below the band.
-            (onMap?.takeIf { liveColumn != null } ?: note)?.let {
+            if (onMap != null && liveColumn != null) {
+                Text(onMap, Modifier.padding(top = 6.dp), style = Quervia.type.note, color = colors.muted)
+            }
+            note?.let {
                 Text(
                     it,
                     style = Quervia.type.note,

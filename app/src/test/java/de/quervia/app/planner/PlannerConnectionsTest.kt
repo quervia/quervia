@@ -1,6 +1,7 @@
 package de.quervia.app.planner
 
 import de.quervia.app.data.BicycleRoute
+import de.quervia.app.data.DataStatus
 import de.quervia.app.data.MapPoint
 import de.quervia.app.data.NO_CAR_SERVICE
 import de.quervia.app.data.NO_CONNECTION
@@ -25,6 +26,16 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class PlannerConnectionsTest : PlannerTestBase() {
+    @Test fun `service live status applies only until there is a connection to judge`() {
+        val service = DataStatus(false, "r1", null, null, null, null, realtime = true)
+        val state = PlannerState(dataStatus = service, connections = emptyList())
+        assertTrue(state.live)
+        assertFalse(state.copy(dataStatus = service.copy(realtime = false)).live)
+        val trip = ride(at(8, 20), at(9, 1), "16", "a")
+        assertFalse(state.copy(connections = listOf(trip.copy(live = false))).live)
+        assertTrue(state.copy(dataStatus = null, connections = listOf(trip.copy(live = true))).live)
+    }
+
     @Test fun `earlier and later add connections beyond the shown ones and the open one stays open`() = runTest(dispatcher) {
         val first = ride(at(8, 20, 0).plusSeconds(30), at(9, 1), "16", "a")
         val second = ride(at(8, 40), at(9, 21), "16", "b")

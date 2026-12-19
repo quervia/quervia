@@ -644,7 +644,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("bikeAndRideSuggestion").assertDoesNotExist()
             // The help text sits below the connections, next to the sources.
             val status = compose.onNodeWithTag("connectionStatus").assertIsDisplayed()
-                .assertTextEquals("Ohne Live-Daten")
+                .assertTextEquals("Nach Sollfahrplan, ohne Live-Daten")
             val list = compose.onNodeWithTag("connection").fetchSemanticsNode().positionInRoot.y
             assertTrue(whole(status.fetchSemanticsNode()).bottom <= list)
             val notice = compose.onNodeWithTag("scheduleNotice").fetchSemanticsNode().positionInRoot.y
@@ -714,7 +714,8 @@ class TransitFlowTest {
             assertEquals(now, departure)
             assertEquals(listOf(false), arriveBys)
             compose.onNodeWithTag("transitTime").assert(hasContentDescription("Abfahrt jetzt", substring = true))
-            compose.onNodeWithTag("scheduleNotice").assertTextContains("Sollfahrplan", substring = true)
+            compose.onNodeWithTag("connectionStatus").assertIsDisplayed().assertTextContains("Sollfahrplan", substring = true)
+            compose.onNodeWithTag("scheduleNotice").assertTextEquals("Verspätungen sind nicht berücksichtigt.")
 
             val cards = compose.onAllNodesWithTag("connection")
             cards.assertCountEquals(3)
@@ -1314,8 +1315,9 @@ class TransitFlowTest {
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             chooseEndpointsAndSwitchToTransit()
-            compose.onNodeWithTag("connectionStatus").assertTextEquals("Mit Live-Daten, wo verfügbar")
-            compose.onNodeWithTag("scheduleNotice").assertTextContains("Mit Live-Daten", substring = true)
+            compose.onNodeWithTag("connectionStatus").assertIsDisplayed()
+                .assertTextEquals("Mit Live-Daten, wo Verkehrsbetriebe sie liefern")
+            compose.onNodeWithTag("scheduleNotice").assertTextEquals("Ausgefallene Fahrten sind als solche markiert.")
             val card = compose.onNodeWithTag("connection")
             // The right column names the largest delay, read out with what it covers.
             compose.onNodeWithTag("punctuality", useUnmergedTree = true).assertTextEquals("4\u00A0Min. später")

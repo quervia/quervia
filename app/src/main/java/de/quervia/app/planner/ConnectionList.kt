@@ -70,7 +70,7 @@ internal fun ConnectionList(
     val cut = remember { CutRows() }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
         Column {
-            MapConnectionHeader(state, column = oneLine)
+            if (!oneLine) MapConnectionHeader(state, column = false)
             // In the column the line with the time keeps close to the header, so the list shows a third connection.
             Column(
                 Modifier.fillMaxSize()
@@ -81,7 +81,7 @@ internal fun ConnectionList(
                         }
                     )
                     .verticalScroll(scroll)
-                    .padding(top = if (oneLine) 0.dp else 12.dp).testTag("connectionList")
+                    .padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")
             ) {
                 val connections = state.connections
                 Column(Modifier.padding(horizontal = 16.dp)) {
@@ -225,10 +225,11 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
             ).size(8.dp).background(if (live) colors.liveDot else colors.walk, RoundedCornerShape(4.dp))
         )
         Text(
-            if (live) {
-                "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
-            } else {
-                "Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt."
+            when {
+                state.listed && live -> "Ausgefallene Fahrten sind als solche markiert."
+                state.listed -> "Verspätungen sind nicht berücksichtigt."
+                live -> "Mit Live-Daten, wo Verkehrsbetriebe sie liefern. Ausgefallene Fahrten sind als solche markiert."
+                else -> "Gerade keine Live-Daten – nach Sollfahrplan, Verspätungen sind nicht berücksichtigt."
             },
             style = Quervia.type.label,
             color = colors.muted,

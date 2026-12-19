@@ -373,7 +373,7 @@ internal data class PlannerState(
     val listed get() = connections != null && !loading && error == null
 
     /** Whether the connections carry live data; before there are any, whether the service reports it. */
-    val live get() = connections?.let { list -> list.any { it.live } } ?: (dataStatus?.realtime == true)
+    val live get() = connections?.takeIf { it.isNotEmpty() }?.any { it.live } ?: (dataStatus?.realtime == true)
 
     /**
      * What the map draws: the bicycle route as a solid ink band, the car route hollow, or the shown connection; during the

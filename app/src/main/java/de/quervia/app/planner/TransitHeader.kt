@@ -51,7 +51,7 @@ internal fun MapConnectionHeader(state: PlannerState, column: Boolean) {
                 )
             }
             Text(
-                if (state.live) "Mit Live-Daten, wo verfügbar" else "Ohne Live-Daten",
+                if (state.live) "Mit Live-Daten, wo Verkehrsbetriebe sie liefern" else "Nach Sollfahrplan, ohne Live-Daten",
                 style = Quervia.type.label,
                 color = Quervia.colors.muted,
                 modifier = Modifier.testTag("connectionStatus")

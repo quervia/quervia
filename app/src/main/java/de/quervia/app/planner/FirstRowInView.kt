@@ -28,10 +28,10 @@ internal class FirstRowInView(private val large: Boolean) {
     val viewport = Modifier.onGloballyPositioned { view = it.span() }
 
     /** Window bounds would be clipped to the viewport, so measure the rows from their positions and sizes. */
-    fun track(index: Int): Modifier = when {
-        index == 0 -> Modifier.onGloballyPositioned { row = it.span() }
-        large && index == 1 -> Modifier.onGloballyPositioned { secondBottom = it.span().endInclusive }
-        else -> Modifier
+    fun Modifier.track(index: Int): Modifier = when {
+        index == 0 -> onGloballyPositioned { row = it.span() }
+        large && index == 1 -> onGloballyPositioned { secondBottom = it.span().endInclusive }
+        else -> this
     }
 
     /**

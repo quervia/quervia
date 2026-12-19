@@ -141,7 +141,7 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
     val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
     val liveColumn = liveColumnOf(connections + suggestions)
     connections.forEachIndexed { index, connection ->
-        Box(firstRow.track(index)) {
+        Box(with(firstRow) { Modifier.track(index) }) {
             ConnectionRow(connection, times, connection == state.fieldConnection, liveColumn) { model.toggleConnection(index) }
         }
     }

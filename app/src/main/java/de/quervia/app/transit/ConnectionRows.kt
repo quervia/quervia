@@ -38,9 +38,6 @@ import de.quervia.app.guidance.distanceLabel
 import de.quervia.app.ui.LocalCutRows
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.cutRowKey
-import androidx.compose.ui.platform.LocalDensity
-import de.quervia.app.planner.LARGE_TYPE
-import de.quervia.app.ui.wideWindow
 import java.time.Instant
 import kotlin.math.roundToInt
 
@@ -52,7 +49,7 @@ private val WALK_MIN = 10.dp
 
 @Composable
 private fun Modifier.rowInsets(): Modifier {
-    val compact = wideWindow() && LocalDensity.current.fontScale > LARGE_TYPE
+    val compact = LocalCutRows.current?.whole == true
     return padding(horizontal = 16.dp).padding(top = if (compact) 4.dp else 10.dp, bottom = if (compact) 4.dp else 12.dp)
 }
 

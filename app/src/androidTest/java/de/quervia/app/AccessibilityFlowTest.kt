@@ -288,10 +288,26 @@ class AccessibilityFlowTest {
                 val bottom = top + row.size.height
                 assertTrue("Connection $top..$bottom outside $list", top >= list.top - 1 && bottom <= list.bottom + 1)
             }
+            assertLaterButtonWholeOrHidden(list.bottom)
             compose.transitTimeInView().assertIsDisplayed()
             compose.onNodeWithTag("earlierConnections").assertIsDisplayed()
         } finally {
             scenario.closeUpright()
+        }
+    }
+
+    private fun assertLaterButtonWholeOrHidden(bottom: Float) {
+        val button = compose.onNodeWithTag("laterConnections").fetchSemanticsNode()
+        val top = button.positionInRoot.y
+        val fade = with(button.layoutInfo.density) { de.quervia.app.ui.MORE_BELOW.toPx() }
+        if (top >= bottom || top + button.size.height <= bottom - fade) return
+
+        // Semantics still expose covered content, so check the pixels where the label and chevron would be.
+        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val left = button.positionInRoot.x.toInt()
+        for (y in top.toInt() until bottom.toInt()) {
+            val ground = image.getPixel(left, y)
+            assertTrue("Partly visible later button at y=$y", (left until left + button.size.width).all { image.getPixel(it, y) == ground })
         }
     }
 

@@ -278,16 +278,17 @@ private fun RouteSteps(navigation: Navigation) {
     val progress = navigation.progress
     val steps = progress?.let { listOf(it.next to it.metersToNext) + it.upcoming.map { (step, after) -> step to it.metersToNext + after } }
         ?: navigation.route.steps.map { it to it.meters }
-    val distances = steps.map { distanceLabel(it.second) }
-    val distanceWidth = labelColumnWidth(distances, Quervia.type.body.copy(fontWeight = FontWeight.Bold))
-    steps.forEachIndexed { index, (step, _) ->
+    // Tabular digits keep the column stable across fixes, including routes longer than the kilometre template.
+    val labels = remember(navigation.route.meters) { listOf("888 m", "88,8 km", distanceLabel(navigation.route.meters)) }
+    val distanceWidth = labelColumnWidth(labels, Quervia.type.body.copy(fontWeight = FontWeight.Bold))
+    steps.forEach { (step, meters) ->
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics(mergeDescendants = true) {},
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(Glyphs.turn(step.turn), contentDescription = null, modifier = Modifier.size(20.dp))
-            Text(distances[index], style = Quervia.type.body, fontWeight = FontWeight.Bold, modifier = Modifier.width(distanceWidth))
+            Text(distanceLabel(meters), style = Quervia.type.body, fontWeight = FontWeight.Bold, modifier = Modifier.width(distanceWidth))
             Text(
                 if (step.turn == Turn.ARRIVE) navigation.destination ?: "Ziel" else step.withJunction(),
                 style = Quervia.type.body,

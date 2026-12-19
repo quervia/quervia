@@ -46,6 +46,7 @@ import de.quervia.app.ui.JoinedText
 import de.quervia.app.ui.LocalCutRows
 import de.quervia.app.ui.Quervia
 import de.quervia.app.ui.SEP
+import de.quervia.app.ui.cutRowKey
 import de.quervia.app.ui.inControl
 import de.quervia.app.ui.moreAbove
 import java.time.ZonedDateTime
@@ -116,7 +117,7 @@ internal fun ConnectionList(
                         CompositionLocalProvider(LocalCutRows provides cut) {
                             ConnectionRows(state, model, connections, firstRow)
                         }
-                        if (oneLine) firstRow.Keep(listOf(state.start, state.destination, state.time, state.regionalOnly), scroll)
+                        if (oneLine) firstRow.Keep(state, scroll, connections.size)
                     }
                 }
                 ListFooter(state, model, settings)
@@ -140,7 +141,7 @@ private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connect
     val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
     val liveColumn = liveColumnOf(connections + suggestions)
     connections.forEachIndexed { index, connection ->
-        Box(if (index == 0) firstRow.first else Modifier) {
+        Box(firstRow.track(index)) {
             ConnectionRow(connection, times, connection == state.fieldConnection, liveColumn) { model.toggleConnection(index) }
         }
     }
@@ -320,12 +321,14 @@ private fun FooterLink(text: String, glyph: ImageVector, tag: String, onClick: (
 private fun PageButton(direction: PageDirection, state: PlannerState, load: (PageDirection) -> Unit) {
     val colors = Quervia.colors
     val busy = state.paging == direction
+    val cut = LocalCutRows.current
+    val key = cutRowKey(cut)
     Column(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         TextButton(
             onClick = { load(direction) },
             enabled = state.paging == null,
             colors = ButtonDefaults.textButtonColors(contentColor = colors.accent, disabledContentColor = colors.muted),
-            modifier = Modifier.heightIn(min = 48.dp).testTag("laterConnections")
+            modifier = (cut?.run { Modifier.cutControl(key) } ?: Modifier).heightIn(min = 48.dp).testTag("laterConnections")
         ) {
             if (busy) {
                 CircularProgressIndicator(Modifier.size(16.dp), color = colors.accent, strokeWidth = 2.dp)

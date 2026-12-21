@@ -26,9 +26,10 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="quervia.de" android:path="/route"/>
             </intent-filter>
-            <!-- Navigation requests ("Navigiere zu …") as geo: addresses. For Android Auto the filter belongs on this activity
-                 (developer.android.com/training/cars/apps/navigation, "Support navigation intents"); in the car the request
-                 then reaches QuerviaCarSession, on the phone this activity. -->
+            <!-- Navigation requests ("Navigiere zu …") as geo: or google.navigation: URIs. For Android Auto the filter belongs on
+                 this activity (developer.android.com/training/cars/apps/navigation, "Support navigation intents"); in the car the
+                 request then reaches QuerviaCarSession, on the phone this activity, which passes it on to a running or connecting
+                 car. VIEW also makes Quervia a choice for "show on map" geo: links; those search on the phone only. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <action android:name="androidx.car.app.action.NAVIGATE"/>
@@ -46,7 +47,7 @@
                 <action android:name="androidx.car.app.CarAppService" />
                 <category android:name="androidx.car.app.category.NAVIGATION" />
             </intent-filter>
-            <!-- Navigation requests from Android Auto (voice, contacts, calendar) as geo: addresses; see MainActivity's filter too. -->
+            <!-- Navigation requests from Android Auto (voice, contacts, calendar) as geo: or google.navigation: URIs; see MainActivity's filter too. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <action android:name="androidx.car.app.action.NAVIGATE" />

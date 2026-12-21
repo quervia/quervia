@@ -21,6 +21,9 @@ internal sealed interface NavigationRequest {
 internal const val CAR_NAVIGATE = "androidx.car.app.action.NAVIGATE"
 internal const val PHONE_NAVIGATE = "android.intent.action.NAVIGATE"
 
+/** Google's URI scheme for a navigation request, which Android Auto and other apps send with any of the actions or with VIEW. */
+internal const val GOOGLE_NAVIGATION = "google.navigation"
+
 /**
  * Reads a navigation request (Android's geo URI, as the Assistant sends it): `geo:lat,lon`, `geo:0,0?q=lat,lon(Name)`,
  * `geo:0,0?q=Adresse` or `geo:lat,lon?q=Adresse`, the last searched near lat,lon (in the car); `address=` stands for `q=`.
@@ -30,7 +33,7 @@ internal const val PHONE_NAVIGATE = "android.intent.action.NAVIGATE"
 internal fun navigationRequest(uri: String?): NavigationRequest? {
     val body = when (uri?.substringBefore(':')?.lowercase()) {
         "geo" -> uri.substringAfter(':')
-        "google.navigation" -> "?" + uri.substringAfter(':').removePrefix("?")
+        GOOGLE_NAVIGATION -> "?" + uri.substringAfter(':').removePrefix("?")
         else -> return null
     }
     val position = point(body.substringBefore('?').substringBefore(';'))?.takeIf { it != MapPoint(0.0, 0.0) }

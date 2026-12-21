@@ -29,7 +29,10 @@ class NavigationIntentManifestTest {
     @Test fun googleNavigationResolvesOnBothComponents() {
         for (action in listOf(CarContext.ACTION_NAVIGATE, "android.intent.action.NAVIGATE", Intent.ACTION_VIEW)) {
             val intent = Intent(action, Uri.parse("google.navigation:q=Dom"))
-            assertEquals(MainActivity::class.java.name, context.packageManager.resolveActivity(intent, 0)?.activityInfo?.name)
+            assertEquals(
+                MainActivity::class.java.name,
+                context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.name
+            )
             assertEquals(QuerviaCarAppService::class.java.name, context.packageManager.resolveService(intent, 0)?.serviceInfo?.name)
         }
     }

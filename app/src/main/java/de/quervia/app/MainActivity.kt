@@ -49,6 +49,7 @@ import de.quervia.app.map.MapObstacles
 import de.quervia.app.map.OfflineRoute
 import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.EndpointDialog
+import de.quervia.app.planner.GOOGLE_NAVIGATION
 import de.quervia.app.planner.Grant
 import de.quervia.app.planner.LocationAction
 import de.quervia.app.planner.NavigationRequest
@@ -67,11 +68,16 @@ import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
 
-class QuerviaApplication : Application() {
+open class QuerviaApplication : Application() {
     internal val carRequests = CarRequests()
 
     override fun onCreate() {
         super.onCreate()
+        startMaps()
+    }
+
+    // MapLibre's native library does not load in JVM tests; they start the application without it.
+    protected open fun startMaps() {
         MapLibre.getInstance(this)
         // Tile URLs carry z/x/y; MapLibre logs them for failed and cancelled requests, which puts the viewed area into the system log.
         HttpRequestUtil.setLogEnabled(false)
@@ -131,16 +137,17 @@ class MainActivity : ComponentActivity() {
         when (intent.action) {
             Intent.ACTION_VIEW -> {
                 val route = RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))
-                if (route != null) sharedRoute = route else receiveDestination(intent)
+                // A geo: link only shows a place; google.navigation asks to drive there, as the NAVIGATE actions do.
+                if (route != null) sharedRoute = route else receiveDestination(intent, toCar = intent.data?.scheme == GOOGLE_NAVIGATION)
             }
-            CAR_NAVIGATE, PHONE_NAVIGATE -> receiveDestination(intent)
+            CAR_NAVIGATE, PHONE_NAVIGATE -> receiveDestination(intent, toCar = true)
         }
     }
 
-    private fun receiveDestination(intent: Intent) {
+    private fun receiveDestination(intent: Intent, toCar: Boolean) {
         navigationRequest(intent.dataString)?.let {
             askedDestination = it
-            (application as QuerviaApplication).carRequests.offer(it)
+            if (toCar) (application as QuerviaApplication).carRequests.offer(it)
         }
     }
 

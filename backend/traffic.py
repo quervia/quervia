@@ -12,11 +12,16 @@ A jam ends by leaving the publication; there are no end records. Nor are there c
 The closures, roadworks and accidents come from the Mobilithek subscription of the traffic information centre NRW (VIZ.NRW) as
 DATEX II 2.2, also a whole publication every minute. Each situation there carries a German text, and its place both as ALERT-C
 codes of the same table and as TPEG coordinates from start to end in the direction of travel; a closure always closes one
-direction. Much of it is planned for later; only what holds now is written."""
+direction. Much of it is planned for later; only what holds now is written.
+
+Municipal subscriptions (CITY_SUBSCRIPTIONS) add the reports of some cities, placed by the coordinates of a street section
+(a linear element or a GML line) without a direction; a section counts in the order it is drawn. A city report the national
+one already covers (same situation id, or both ends within about 100 m in the same direction) is left out."""
 
 import contextlib
 import csv
 import io
+import itertools
 import json
 import math
 import os
@@ -36,17 +41,18 @@ FEED_URL = os.environ.get("TRAFFIC_FEED_URL", realtime.SUBSCRIPTION + "106599490
 TRAFFIC_FILE = os.environ.get("TRAFFIC_FILE", "/traffic/current.json")
 # VIZ.NRW Germany (offer 648516815296524288), DATEX II 2.2, a new publication every minute.
 INCIDENTS_URL = os.environ.get("INCIDENTS_FEED_URL", realtime.SUBSCRIPTION + "1067151290533642240")
+# Municipal DATEX II 2.2 publications that add what VIZ.NRW lacks, in priority order (README and NOTICE name their licences).
 CITY_SUBSCRIPTIONS = (
-    "1071188096782872576",
-    "1071188141578035200",
-    "1071188024179445760",
-    "1071188140164366336",
-    "1071188131411046400",
-    "1071188088536866816",
-    "1071188072241807360",
-    "1071188148205039616",
-    "1071188063299551232",
-    "1071188034090606592",
+    "1071188096782872576",  # Stadt Leipzig
+    "1071188141578035200",  # Stadt Köln, roadworks
+    "1071188024179445760",  # Stadt Köln, events
+    "1071188140164366336",  # Verkehrsmanagementzentrale Bremen, roadworks
+    "1071188131411046400",  # Stadt Köln, city roadworks
+    "1071188088536866816",  # Stadt Kassel
+    "1071188072241807360",  # Stadt Flensburg
+    "1071188148205039616",  # Stadt Rüsselsheim am Main
+    "1071188063299551232",  # Stadt Karlsruhe
+    "1071188034090606592",  # Landkreis Heidekreis
 )
 INCIDENTS_FILE = os.environ.get("INCIDENTS_FILE", "/traffic/nrw.json")
 # The records a driver is told about on the way, by their kind element; a jam comes from the motorway feed with its delay, a
@@ -242,10 +248,12 @@ def coordinates(point):
 
 def extended_line(places):
     """Read one continuous line, never joining disconnected parts across a junction."""
+    within = {id(part): element for element in places.iter() if siri.local(element.tag) == "linearWithinLinearElement" for part in element}
     for element in places.iter():
         name = siri.local(element.tag)
         if name == "linearElement":
             line = [coordinates(p) for p in element.iter() if siri.local(p.tag) == "pointCoordinates"]
+            line = section(line, within.get(id(element)))
         elif name == "gmlLineString" and text(element, "srsName") in ("WGS84", "WGS84 EPSG 4326"):
             values = (text(element, "posList") or "").split()
             line = [[number(lon), number(lat)] for lat, lon in zip(values[::2], values[1::2], strict=True)]
@@ -258,6 +266,42 @@ def extended_line(places):
         ):
             return line, [0, 0], text(element, "roadName", "values", "value")
     return None
+
+
+def section(line, within):
+    """The part of a linear element's line between its fromPoint and toPoint: a street element often runs past the works on it.
+    Only distances from the element's start are read; with any other kind, or distances that do not fit, the whole line."""
+    if within is None or any(None in point for point in line):
+        return line
+    ends = [child(within, name) for name in ("fromPoint", "toPoint")]
+    if any(end is None or not (end.get(XSI_TYPE) or "").endswith("DistanceFromLinearElementStart") for end in ends):
+        return line
+    start, end = (number(text(point, "distanceAlong")) for point in ends)
+    if start is None or end is None or not 0 <= start < end:
+        return line
+    cut, along = [], 0.0
+    for a, b in itertools.pairwise(line):
+        length = metres(a, b)
+        for at in (start, end):
+            if along < at < along + length:
+                share = (at - along) / length
+                cut.append((at, [a[0] + (b[0] - a[0]) * share, a[1] + (b[1] - a[1]) * share]))
+        if start <= along <= end:
+            cut.append((along, a))
+        along += length
+    if start <= along <= end:
+        cut.append((along, line[-1]))
+    if start >= along:
+        return line
+    return [point for _, point in sorted(cut, key=lambda item: item[0])]
+
+
+XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
+
+
+def metres(a, b):
+    """Distance between two [lon, lat] points, flat over a few kilometres."""
+    return math.hypot((b[0] - a[0]) * 111200 * math.cos(math.radians(a[1])), (b[1] - a[1]) * 111200)
 
 
 def stretch(record, points):
@@ -367,7 +411,6 @@ def incidents_snapshot(body, points, now, cities=()):
         result["unplaced"] += extra["unplaced"]
         for key in ("closures", "notices"):
             for item in extra[key]:
-                # Both reports hold at the snapshot time. Keep opposite directions separate.
                 if item["id"] in coverage["ids"] or any(nearby(item["points"], line) for line in coverage[key]):
                     continue
                 result[key].append(item)
@@ -438,21 +481,31 @@ def load(path):
         return json.load(file)["points"]
 
 
+def readable(body):
+    """Raises ParseError for a body that is no XML, so a broken city delivery shows in its error file and then goes stale."""
+    for _, element in ET.iterparse(io.BytesIO(body)):
+        element.clear()
+
+
+def keep_fetching_city(subscription, latest, stopped, clock=time.time):
+    """Keeps latest[subscription] at (time, body) of the city's last readable delivery; failures go to its error file."""
+
+    def remember(body, now):
+        if latest[subscription] is None or latest[subscription][1] is not body:
+            readable(body)
+        latest[subscription] = (now, body)
+
+    poll(realtime.SUBSCRIPTION + subscription, stopped, remember, f"{INCIDENTS_FILE}.{subscription}.error", clock)
+
+
 def start_incidents(points, stopped):
-    subscriptions = os.environ.get("CITY_SUBSCRIPTIONS", " ".join(CITY_SUBSCRIPTIONS)).split()
-    latest = dict.fromkeys(subscriptions)
-
-    def fetch_city(subscription):
-        def remember(body, now):
-            latest[subscription] = (now, body)
-
-        poll(realtime.SUBSCRIPTION + subscription, stopped, remember, f"{INCIDENTS_FILE}.{subscription}.error")
+    latest = dict.fromkeys(os.environ.get("CITY_SUBSCRIPTIONS", " ".join(CITY_SUBSCRIPTIONS)).split())
 
     def combine(body, table, now):
         return incidents_snapshot(body, table, now, filter(None, latest.copy().values()))
 
     for subscription in latest:
-        threading.Thread(target=fetch_city, args=(subscription,), daemon=True).start()
+        threading.Thread(target=keep_fetching_city, args=(subscription, latest, stopped), daemon=True).start()
     threading.Thread(
         target=keep_fetching, args=(INCIDENTS_FILE, points, stopped), kwargs={"url": INCIDENTS_URL, "convert": combine}, daemon=True
     ).start()

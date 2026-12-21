@@ -90,7 +90,8 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    # The location table (38,000 points) and the two publications (about 300 KB of jams, 24 MB unpacked from VIZ.NRW, parsed one situation at a time).
+    # The location table (38,000 points), the two national publications (about 300 KB of jams, 24 MB unpacked from VIZ.NRW, parsed one
+    # situation at a time) and the municipal ones (5 MB together): 96 MB at the peak, measured 21.12.2026.
     mem_limit: 256m
     logging:
       driver: none

@@ -245,7 +245,9 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
 }
 
 private const val INCIDENT_ATTRIBUTION =
-    "Verkehrsmeldungen für ganz Deutschland von der Verkehrsinformationszentrale NRW (VIZ.NRW). " +
+    "Verkehrsmeldungen für ganz Deutschland von der Verkehrsinformationszentrale NRW (VIZ.NRW), " +
+        "dazu Baustellen und Sperrungen der Städte Bremen, Flensburg, Karlsruhe, Kassel, Köln, Leipzig und " +
+        "Rüsselsheim am Main und des Landkreises Heidekreis (Mobilithek; Bremen, Kassel: DL-DE-BY 2.0). " +
         "Verortet mit der Location Code List der BASt (CC BY 4.0)."
 
 /** Where the shown answer comes from and how far to trust it. */

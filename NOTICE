@@ -35,5 +35,13 @@ instance has to credit them where their data is shown, as the app and the websit
   - Motorway jams: Die Autobahn GmbH des Bundes, "Verkehrsmeldungen" via the Mobilithek: https://mobilithek.info
   - Closures, roadworks and accidents across Germany: Verkehrsinformationszentrale NRW (VIZ.NRW), "Verkehrsmeldungen"
     via the Mobilithek, GeoNutzV: https://mobilithek.info
+  - Municipal roadworks, closures and events via the Mobilithek (https://mobilithek.info), each under the terms of its offer:
+    Verkehrsmanagementzentrale Bremen, "Arbeitsstellen/Baustellen in Bremen", Datenlizenz Deutschland – Namensnennung 2.0;
+    Stadt Kassel, "Verkehrsmeldungen", Datenlizenz Deutschland – Namensnennung 2.0 under the city's terms of use;
+    Stadt Köln, "Verkehrsmeldungen Baustellen", "Verkehrsinformationen Ereignisse" and "Baustellen im Kölner Stadtgebiet",
+    Datenlizenz Deutschland – Zero 2.0; Stadt Rüsselsheim am Main, "Verkehrsmeldungen / Baustelleninformation", GeoNutzV;
+    Stadt Leipzig (Verkehrs- und Tiefbauamt), "Verkehrsmeldungen Stadt Leipzig", and Stadt Karlsruhe (Tiefbauamt), "Baustellen
+    und Veranstaltungen", free of charge under the city's terms of use; Stadt Flensburg, "Verkehrsinformationen im Stadtgebiet
+    Flensburg", and Landkreis Heidekreis, "Baustelleninformationen", without a stated licence, under the terms of the subscription
   - TMC location code list (LCL 22.0) to place them: Bundesanstalt für Straßen- und Verkehrswesen (BASt), CC BY 4.0:
     https://www.bast.de/DE/Themen/Digitales/HF_1/Massnahmen/LCL/location-code-list.html

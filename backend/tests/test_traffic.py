@@ -171,6 +171,62 @@ class IncidentsTest(unittest.TestCase):
         [notice] = traffic.incidents_snapshot(body, {}, 0)["notices"]
         self.assertEqual([[8, 51], [8.1, 51.1], [8.2, 51]], notice["points"])
 
+    def test_a_linear_element_is_cut_to_the_section_its_report_names(self):
+        def works(start, end, kinds=("DistanceFromLinearElementStart", "DistanceFromLinearElementStart")):
+            return f"""<situation id="works" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><situationRecord>
+                <validity><validityStatus>active</validityStatus></validity>
+                <roadMaintenanceType>roadworks</roadMaintenanceType>
+                <generalPublicComment><comment><values><value>Baustelle</value></values></comment></generalPublicComment>
+                <groupOfLocations><linearExtension><extendedLinear><linearWithinLinearElement><linearElement>
+                <startPointOfLinearElement><pointCoordinates><latitude>51</latitude><longitude>9</longitude></pointCoordinates></startPointOfLinearElement>
+                <intermediatePointOnLinearElement><pointCoordinates><latitude>51.001</latitude><longitude>9</longitude></pointCoordinates></intermediatePointOnLinearElement>
+                <endPointOfLinearElement><pointCoordinates><latitude>51.002</latitude><longitude>9</longitude></pointCoordinates></endPointOfLinearElement>
+                </linearElement>
+                <fromPoint xsi:type="{kinds[0]}"><distanceAlong>{start}</distanceAlong></fromPoint>
+                <toPoint xsi:type="{kinds[1]}"><distanceAlong>{end}</distanceAlong></toPoint>
+                </linearWithinLinearElement></extendedLinear></linearExtension></groupOfLocations>
+                </situationRecord></situation>""".encode()
+
+        def points(body):
+            [notice] = traffic.incidents_snapshot(body, {}, 0)["notices"]
+            return [[round(lon, 6), round(lat, 6)] for lon, lat in notice["points"]]
+
+        # 111.2 m between the element's points, northwards.
+        self.assertEqual([[9, 51.0005], [9, 51.001], [9, 51.0015]], points(works(55.6, 166.8)))
+        self.assertEqual([[9, 51.0005], [9, 51.002]], points(works(55.6, 222.4))[::2])
+        self.assertEqual([[9, 51], [9, 51.001], [9, 51.002]], points(works(0, 230)))
+        whole = [[9, 51], [9, 51.001], [9, 51.002]]
+        self.assertEqual(whole, points(works(0, 0, ("DistanceFromLinearElementStart", "DistanceFromLinearElementReferent"))))
+        self.assertEqual(whole, points(works(300, 400)))
+
+    def test_a_broken_city_delivery_is_noted_and_the_last_readable_one_kept(self):
+        folder = temporary.folder(self)
+        stopped = threading.Event()
+        good = b"<d2LogicalModel/>"
+        answers = iter([(good, "e1"), (b"<html><body>Wartung", "e2"), (None, "e2")])
+        asked = []
+
+        def fetch(etag, url, *_, **__):
+            asked.append((etag, url))
+            answer = next(answers)
+            if answer[0] is None:
+                stopped.set()
+            return answer
+
+        latest = {"city": None}
+        clock = iter(range(10, 100))
+        with (
+            mock.patch.object(traffic, "INCIDENTS_FILE", str(folder / "nrw.json")),
+            mock.patch.object(traffic.realtime, "fetch", fetch),
+            mock.patch.object(stopped, "wait", lambda _: stopped.is_set()),
+        ):
+            traffic.keep_fetching_city("city", latest, stopped, clock=lambda: next(clock))
+        self.assertEqual(good, latest["city"][1])
+        self.assertTrue((folder / "nrw.json.city.error").read_text().startswith("ParseError"))
+        # After a broken delivery the next request asks for the whole publication again.
+        self.assertEqual([None, "e1", None], [etag for etag, _ in asked])
+        self.assertTrue(all(url.endswith("city") for _, url in asked))
+
     SAMPLE = (Path(__file__).parent / "data" / "nrw_sample.xml").read_bytes()
     # The A4 between Reichshof/Bergneustadt and Gummersbach, westbound the negative direction.
     A4 = {

@@ -36,8 +36,8 @@ android {
         minSdk = 26
         // Google Play takes new apps and updates only with targetSdk 36 or higher since 31.08.2026 (docs/play.md).
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.4.0"
+        versionCode = 7
+        versionName = "0.5.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField(
             "String",

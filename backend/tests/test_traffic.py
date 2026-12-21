@@ -131,6 +131,102 @@ class JamsTest(unittest.TestCase):
 class IncidentsTest(unittest.TestCase):
     """The closures and notices of VIZ.NRW: an excerpt of its publication of 7.12.2026 with one situation of each kind."""
 
+    def test_city_reports_fill_gaps_only_while_fresh_and_active(self):
+        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
+
+        def report(identifier, coordinates):
+            return f"""<situation id="{identifier}"><situationRecord>
+                <validity><validityStatus>active</validityStatus></validity>
+                <groupOfLocations><linearExtension><linearExtended><gmlLineString>
+                <srsName>WGS84</srsName><posList>{coordinates}</posList>
+                </gmlLineString></linearExtended></linearExtension></groupOfLocations>
+                <roadMaintenanceType>installationWork</roadMaintenanceType></situationRecord>
+                <situationExtension><situationExtended><overallSituation><generalPublicComment>
+                <comment><values><value>{identifier}</value></values></comment>
+                </generalPublicComment></overallSituation></situationExtended></situationExtension>
+                </situation>""".encode()
+
+        national = report("national", "51 8 51 8.01")
+        city = report("city", "52 8 52 8.01")
+        feeds = [report("national", "53 8 53 8.01"), report("local", "51.0001 8 51 8.01"), b"<broken", city, report("copy", "52 8 52 8.01")]
+        result = traffic.incidents_snapshot(national, {}, now, [(now, body) for body in feeds])
+        self.assertEqual(["national", "city"], [item["text"] for item in result["notices"]])
+        self.assertEqual([[8, 52], [8.01, 52]], result["notices"][1]["points"])
+        reverse = report("reverse", "51 8.0005 51 8")
+        both = traffic.incidents_snapshot(report("forward", "51 8 51 8.0005"), {}, now, [(now, reverse)])
+        self.assertEqual(["forward", "reverse"], [item["id"] for item in both["notices"]])
+        expired = traffic.incidents_snapshot(national, {}, now, [(now - 300, city)])
+        self.assertEqual(["national"], [item["text"] for item in expired["notices"]])
+
+    def test_extended_linear_preserves_intermediate_points(self):
+        body = b"""<situation id="works"><situationRecord><validity><validityStatus>active</validityStatus></validity>
+            <constructionWorkType>constructionWork</constructionWorkType>
+            <generalPublicComment><comment><values><value>Baustelle</value></values></comment></generalPublicComment>
+            <groupOfLocations><linearExtension><extendedLinear><linearWithinLinearElement><linearElement>
+            <startPointOfLinearElement><pointCoordinates><latitude>51</latitude><longitude>8</longitude></pointCoordinates></startPointOfLinearElement>
+            <intermediatePointOnLinearElement><pointCoordinates><latitude>51.1</latitude><longitude>8.1</longitude></pointCoordinates></intermediatePointOnLinearElement>
+            <endPointOfLinearElement><pointCoordinates><latitude>51</latitude><longitude>8.2</longitude></pointCoordinates></endPointOfLinearElement>
+            </linearElement></linearWithinLinearElement></extendedLinear></linearExtension></groupOfLocations>
+            </situationRecord></situation>"""
+        [notice] = traffic.incidents_snapshot(body, {}, 0)["notices"]
+        self.assertEqual([[8, 51], [8.1, 51.1], [8.2, 51]], notice["points"])
+
+    def test_a_linear_element_is_cut_to_the_section_its_report_names(self):
+        def works(start, end, kinds=("DistanceFromLinearElementStart", "DistanceFromLinearElementStart")):
+            return f"""<situation id="works" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><situationRecord>
+                <validity><validityStatus>active</validityStatus></validity>
+                <roadMaintenanceType>roadworks</roadMaintenanceType>
+                <generalPublicComment><comment><values><value>Baustelle</value></values></comment></generalPublicComment>
+                <groupOfLocations><linearExtension><extendedLinear><linearWithinLinearElement><linearElement>
+                <startPointOfLinearElement><pointCoordinates><latitude>51</latitude><longitude>9</longitude></pointCoordinates></startPointOfLinearElement>
+                <intermediatePointOnLinearElement><pointCoordinates><latitude>51.001</latitude><longitude>9</longitude></pointCoordinates></intermediatePointOnLinearElement>
+                <endPointOfLinearElement><pointCoordinates><latitude>51.002</latitude><longitude>9</longitude></pointCoordinates></endPointOfLinearElement>
+                </linearElement>
+                <fromPoint xsi:type="{kinds[0]}"><distanceAlong>{start}</distanceAlong></fromPoint>
+                <toPoint xsi:type="{kinds[1]}"><distanceAlong>{end}</distanceAlong></toPoint>
+                </linearWithinLinearElement></extendedLinear></linearExtension></groupOfLocations>
+                </situationRecord></situation>""".encode()
+
+        def points(body):
+            [notice] = traffic.incidents_snapshot(body, {}, 0)["notices"]
+            return [[round(lon, 6), round(lat, 6)] for lon, lat in notice["points"]]
+
+        # 111.2 m between the element's points, northwards.
+        self.assertEqual([[9, 51.0005], [9, 51.001], [9, 51.0015]], points(works(55.6, 166.8)))
+        self.assertEqual([[9, 51.0005], [9, 51.002]], points(works(55.6, 222.4))[::2])
+        self.assertEqual([[9, 51], [9, 51.001], [9, 51.002]], points(works(0, 230)))
+        whole = [[9, 51], [9, 51.001], [9, 51.002]]
+        self.assertEqual(whole, points(works(0, 0, ("DistanceFromLinearElementStart", "DistanceFromLinearElementReferent"))))
+        self.assertEqual(whole, points(works(300, 400)))
+
+    def test_a_broken_city_delivery_is_noted_and_the_last_readable_one_kept(self):
+        folder = temporary.folder(self)
+        stopped = threading.Event()
+        good = b"<d2LogicalModel/>"
+        answers = iter([(good, "e1"), (b"<html><body>Wartung", "e2"), (None, "e2")])
+        asked = []
+
+        def fetch(etag, url, *_, **__):
+            asked.append((etag, url))
+            answer = next(answers)
+            if answer[0] is None:
+                stopped.set()
+            return answer
+
+        latest = {"city": None}
+        clock = iter(range(10, 100))
+        with (
+            mock.patch.object(traffic, "INCIDENTS_FILE", str(folder / "nrw.json")),
+            mock.patch.object(traffic.realtime, "fetch", fetch),
+            mock.patch.object(stopped, "wait", lambda _: stopped.is_set()),
+        ):
+            traffic.keep_fetching_city("city", latest, stopped, clock=lambda: next(clock))
+        self.assertEqual(good, latest["city"][1])
+        self.assertTrue((folder / "nrw.json.city.error").read_text().startswith("ParseError"))
+        # After a broken delivery the next request asks for the whole publication again.
+        self.assertEqual([None, "e1", None], [etag for etag, _ in asked])
+        self.assertTrue(all(url.endswith("city") for _, url in asked))
+
     SAMPLE = (Path(__file__).parent / "data" / "nrw_sample.xml").read_bytes()
     # The A4 between Reichshof/Bergneustadt and Gummersbach, westbound the negative direction.
     A4 = {

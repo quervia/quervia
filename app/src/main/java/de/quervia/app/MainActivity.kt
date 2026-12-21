@@ -129,9 +129,10 @@ class MainActivity : ComponentActivity() {
         // Reopened from the recent apps, the app is handed its first intent again; that route was shown back then.
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         when (intent.action) {
-            Intent.ACTION_VIEW -> RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))?.let {
-                sharedRoute = it
-            } ?: receiveDestination(intent)
+            Intent.ACTION_VIEW -> {
+                val route = RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))
+                if (route != null) sharedRoute = route else receiveDestination(intent)
+            }
             CAR_NAVIGATE, PHONE_NAVIGATE -> receiveDestination(intent)
         }
     }

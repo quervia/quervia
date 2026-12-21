@@ -34,13 +34,16 @@ import siri
 # Verkehrsmeldungen BAB (Die Autobahn GmbH des Bundes), DATEX II 2.0, a new publication every minute.
 FEED_URL = os.environ.get("TRAFFIC_FEED_URL", realtime.SUBSCRIPTION + "1065994902495264768")
 TRAFFIC_FILE = os.environ.get("TRAFFIC_FILE", "/traffic/current.json")
-# Verkehrsmeldungen VIZ.NRW, DATEX II 2.2, a new publication every minute.
-INCIDENTS_URL = os.environ.get("INCIDENTS_FEED_URL", realtime.SUBSCRIPTION + "1065996102682943488")
+# VIZ.NRW Germany (offer 648516815296524288), DATEX II 2.2, a new publication every minute.
+INCIDENTS_URL = os.environ.get("INCIDENTS_FEED_URL", realtime.SUBSCRIPTION + "1067151290533642240")
 INCIDENTS_FILE = os.environ.get("INCIDENTS_FILE", "/traffic/nrw.json")
 # The records a driver is told about on the way, by their kind element; a jam comes from the motorway feed with its delay, a
 # lane closure from the roadworks it belongs to.
-NOTICE_KINDS = ("accidentType", "roadMaintenanceType", "vehicleObstructionType", "obstructionType")
+NOTICE_KINDS = ("accidentType", "roadMaintenanceType", "constructionWorkType", "vehicleObstructionType", "obstructionType")
 ROAD = re.compile(r"[ABLK] ?\d+")
+# Congestion becomes a notice only on a named road off the motorways; the motorway feed knows the delay there.
+QUEUES = ("stationaryTraffic", "queuingTraffic", "slowTraffic")
+LOCAL_ROAD = re.compile(r"[BLK] ?\d+[a-z]?\b")
 LCL_FILE = os.environ.get("TRAFFIC_LCL", "/lcl/lcl.json")
 INTERVAL = 60
 # The Mobilithek took up to 30 s to answer this subscription (7.12.2026).
@@ -230,20 +233,21 @@ def stretch(record, points):
 
 def incidents(body, points, now):
     """The publication's closures and notices that hold at now, one per report: a situation with a closed carriageway is a
-    closure, else one with roadworks, an accident or an obstruction is a notice; each with id, road, kind, text, points and
-    offsets like a jam. A report published under several situations is listed once. A situation that holds now but cannot be
-    placed or read is counted as unplaced."""
-    root = ET.fromstring(body)
+    closure, else one with roadworks, an accident, an obstruction or congestion on a B, L or K road is a notice; each with
+    id, road, kind, text, points and offsets like a jam. A report published under several situations is listed once. A
+    situation that holds now but cannot be placed or read is counted as unplaced."""
     found = {"closures": [], "notices": [], "unplaced": 0}
     # VIZ.NRW publishes one report under several situations (one per source and record), identical in text and place.
     seen = set()
-    for situation in root.iter():
+    # The national XML tree alone would use most of the fetcher's memory budget.
+    for _, situation in ET.iterparse(io.BytesIO(body)):
         if siri.local(situation.tag) != "situation":
             continue
         try:
             entry = incident(situation, points, now)
         except (ValueError, TypeError, KeyError, IndexError):
             entry = False
+        situation.clear()
         if entry is False:
             found["unplaced"] += 1
         elif entry is not None:
@@ -259,7 +263,9 @@ def incident(situation, points, now):
     """("closures" or "notices", entry) for a situation that holds now; None when none of it does, False when it cannot be placed."""
     records = [record for record in situation if siri.local(record.tag) == "situationRecord" and holds(record, now)]
     closed = [record for record in records if text(record, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
-    told = [record for record in records if any(child(record, name) is not None for name in NOTICE_KINDS)]
+    told = [record for record in records if any(child(record, name) is not None for name in NOTICE_KINDS)] or [
+        record for record in records if text(record, "abnormalTrafficType") in QUEUES and LOCAL_ROAD.match(description(record) or "")
+    ]
     if not closed and not told:
         return None
     record, key = (closed[0], "closures") if closed else (told[0], "notices")

@@ -38,13 +38,13 @@ def reusable_base(active, current):
     )
 
 
-def renew(active, current, base, attempt, timeout):
+def renew(active, current, base, attempt, timeout, now):
     store.prune()
     full = base is None
-    bicycle = graphs.renewed("bicycle", current, full)
+    bicycle = graphs.renewed("bicycle", current, full, now)
     # Two new graphs would both start fresh on the validation stack and make the night's build twice as long; the car waits for
     # the next full refresh, about a week later.
-    car = graphs.renewed("car", current, full and bicycle == current.get("bicycle"))
+    car = graphs.renewed("car", current, full and bicycle == current.get("bicycle"), now)
     world = tiles.active_world(active, current)
     release = build.release(build.Recipe(bicycle=bicycle, car=car, timetable=feeds.timetable_of(current), base=base, world=world))
     # Only a release that got built counts as an attempt: a failed download is tried again on the next run.
@@ -76,8 +76,8 @@ def update(timeout=900, now=None):
     if publication_check_due(now, max((moment for moment in seen if moment), default=None)):
         announced = publication([sources.published(sources.SOURCES[name]["url"], since=since) for name, since in zip(names, known)])
         if announced not in (publication(known), attempted):
-            renew(active, current, active if reusable_base(active, current) else None, {"lastAttempt": announced}, timeout)
+            renew(active, current, active if reusable_base(active, current) else None, {"lastAttempt": announced}, timeout, now)
             return
         print(f"No new timetables since {announced}")
     if base_refresh_due(now, current, state.get("lastBaseAttempt")):
-        renew(active, current, None, {"lastBaseAttempt": now.date().isoformat()}, timeout)
+        renew(active, current, None, {"lastBaseAttempt": now.date().isoformat()}, timeout, now)

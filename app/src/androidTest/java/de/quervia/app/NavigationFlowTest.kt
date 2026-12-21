@@ -333,6 +333,7 @@ class NavigationFlowTest {
             compose.onNodeWithTag("routeNotes").performScrollTo().performClick()
             compose.onNodeWithTag("transitAttribution").performScrollTo().assertIsDisplayed()
                 .assertTextContains("Die Autobahn GmbH des Bundes", substring = true)
+                .assertTextContains("Verkehrsmeldungen für ganz Deutschland", substring = true)
                 .assertTextContains("Verkehrsinformationszentrale NRW", substring = true)
             // "Begleiten" stays at the foot while the notes are open, also across; above font scale 1.3 there it scrolls with them.
             compose.onNodeWithTag("startNavigation").scrolledToWhere(scenario.startScrolls()).performClick()

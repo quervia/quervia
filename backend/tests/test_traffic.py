@@ -166,6 +166,18 @@ class IncidentsTest(unittest.TestCase):
         self.assertNotIn("A31", json.dumps(found))
         self.assertNotIn("Stau", json.dumps(found))
 
+    def test_construction_and_non_motorway_queues_reach_the_route_as_notices(self):
+        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00")
+        works = self.SAMPLE.replace(b"roadMaintenanceType", b"constructionWorkType").replace(b"resurfacingWork", b"constructionWork")
+        [notice] = traffic.incidents(works, {}, now)["notices"]
+        self.assertEqual("constructionWork", notice["kind"])
+        queue = works.replace(b"constructionWorkType", b"abnormalTrafficType").replace(b"constructionWork", b"queuingTraffic")
+        self.assertEqual([], traffic.incidents(queue, {}, now)["notices"])
+        [notice] = traffic.incidents(queue.replace(b"A1 ", b"B1 "), {}, now)["notices"]
+        self.assertEqual(("B1", "queuingTraffic"), (notice["road"], notice["kind"]))
+        [notice] = traffic.incidents(queue.replace(b"A1 ", b"B 56n "), {}, now)["notices"]
+        self.assertEqual("queuingTraffic", notice["kind"])
+
     def test_a_report_published_under_several_situations_is_listed_once(self):
         body = self.SAMPLE.decode()
         start = body.index("<situation ")

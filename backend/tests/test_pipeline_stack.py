@@ -42,7 +42,7 @@ class ActivationTest(unittest.TestCase):
                     "timetable": {"firstDay": "2026-09-02", "lastDay": "2026-12-12"},
                     "transitRouter": "motis",
                     "validation": {"passed": validated},
-                    # A young graph, so an update never renews it here (see renewed_graph).
+                    # Young at the updates' injected times, so no update here renews it.
                     "bicycle": {"graph": f"g-{release}", "source": {"retrievedAt": "2026-11-20T02:00:00+00:00"}},
                 },
             )

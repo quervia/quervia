@@ -5,11 +5,16 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.view.PixelCopy
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -122,6 +127,7 @@ import java.time.ZonedDateTime
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlinx.coroutines.channels.Channel
@@ -2962,41 +2968,63 @@ class TransitGuidanceFlowTest {
                 }
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("timeline").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitForIdle()
-                awaitCommittedFrame(scenario)
-                assertNoLineCutThroughItsLetters("across=$across", "timeline", surface)
+                assertNoLineCutThroughItsLetters(scenario, "across=$across", "timeline", surface)
             }
         }
     }
 
     /**
-     * After rotation the sheet scrolls to the rider. PixelCopy can still see the previous frame while semantics already
-     * report the new positions, so wait until a frame drawn after this call has been committed.
+     * The window's own pixels in a frame drawn after this call, without the map. Where the map's SurfaceView lies under a node,
+     * captureToImage takes a screenshot of the display instead, and a committed frame need not have reached the display yet.
      */
-    private fun awaitCommittedFrame(scenario: ActivityScenario<MainActivity>) {
-        if (Build.VERSION.SDK_INT < 29) return
-        val committed = CountDownLatch(1)
+    private fun windowPixels(scenario: ActivityScenario<MainActivity>): Bitmap {
+        val drawn = CountDownLatch(1)
+        val shown = AtomicReference<Window>()
         scenario.onActivity {
+            shown.set(it.window)
             val view = it.window.decorView
-            if (view.isHardwareAccelerated) {
-                view.viewTreeObserver.registerFrameCommitCallback { committed.countDown() }
+            if (Build.VERSION.SDK_INT >= 29 && view.isHardwareAccelerated) {
+                view.viewTreeObserver.registerFrameCommitCallback { drawn.countDown() }
                 view.invalidate()
             } else {
-                committed.countDown()
+                drawn.countDown()
             }
         }
-        assertTrue("Bild gezeichnet", committed.await(5, TimeUnit.SECONDS))
+        assertTrue("Bild gezeichnet", drawn.await(5, TimeUnit.SECONDS))
+        val window = shown.get()
+        val image = Bitmap.createBitmap(window.decorView.width, window.decorView.height, Bitmap.Config.ARGB_8888)
+        val copied = CountDownLatch(1)
+        val result = AtomicInteger()
+        PixelCopy.request(window, image, {
+            result.set(it)
+            copied.countDown()
+        }, Handler(Looper.getMainLooper()))
+        assertTrue("Bild kopiert", copied.await(5, TimeUnit.SECONDS))
+        assertEquals("Ergebnis von PixelCopy", PixelCopy.SUCCESS, result.get())
+        return image
     }
 
     /**
      * Every line of text in [container] that its lower edge cuts is covered whole in the [surface] colour: what of it lies inside
      * shows no letter. Pixels, as the cover is drawn, not laid out.
      */
-    private fun assertNoLineCutThroughItsLetters(what: String, container: String, surface: Int) {
-        val image = compose.onRoot().captureToImage().asAndroidBitmap()
-        val view = compose.onNodeWithTag(container).fetchSemanticsNode().boundsInRoot
-        val texts = compose.onAllNodes(hasAnyAncestor(hasTestTag(container)), useUnmergedTree = true).fetchSemanticsNodes()
-            .filter { SemanticsActions.GetTextLayoutResult in it.config && it.layoutInfo.isPlaced }
-        texts.forEach { node ->
+    private fun assertNoLineCutThroughItsLetters(scenario: ActivityScenario<MainActivity>, what: String, container: String, surface: Int) {
+        val texts = {
+            compose.onAllNodes(hasAnyAncestor(hasTestTag(container)), useUnmergedTree = true).fetchSemanticsNodes()
+                .filter { SemanticsActions.GetTextLayoutResult in it.config && it.layoutInfo.isPlaced }
+        }
+        val bounds = { compose.onNodeWithTag(container).fetchSemanticsNode().boundsInRoot }
+        val places = { bounds() to texts().map { Triple(it.id, it.positionInRoot, it.size) } }
+        lateinit var image: Bitmap
+        // The sheet scrolls again as its sizes settle; picture and places belong together only where nothing moved in between.
+        compose.waitUntil(5_000) {
+            val before = places()
+            image = windowPixels(scenario)
+            places() == before
+        }
+        val view = bounds()
+        assertEquals("$what: Inhalt am Ursprung des Fensters", Offset.Zero, compose.onRoot().fetchSemanticsNode().positionInWindow)
+        texts().forEach { node ->
             val layouts = mutableListOf<TextLayoutResult>()
             node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
             val layout = layouts.firstOrNull() ?: return@forEach

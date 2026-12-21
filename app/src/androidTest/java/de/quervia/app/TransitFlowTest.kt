@@ -379,8 +379,9 @@ class TransitFlowTest {
     }
 
     /**
-     * At large font sizes even the reference row's hours and minutes can wrap below the times. Replace its entire
-     * heading with the bike and ride heading when predicting the placeholder height.
+     * Upright the placeholder is as high as the rows above, up to font scale 1.3. With larger type "1 Std. 2 Min. · mit dem Rad"
+     * no longer fits beside the times, and a row's plain "1 Std. 25 Min." may or may not. So the placeholder is as high as a row
+     * whose head, however it wraps, is replaced by times, duration and "Los in 3 Min." on a line each.
      */
     private fun assertPlaceholderHeightUpright(scenario: ActivityScenario<MainActivity>, row: Rect, pending: Rect) {
         var fontScale = 1f
@@ -395,13 +396,14 @@ class TransitFlowTest {
         val times = part("connectionTimes", 3)
         val duration = part("connectionDuration", 3)
         assertTrue("Dauer $duration unter den Zeiten $times", duration.top >= times.bottom)
-        val referenceTimes = part("connectionTimes", 1)
-        val referenceDuration = part("connectionDuration", 1)
-        val referenceHead = maxOf(referenceTimes.bottom, referenceDuration.bottom) - minOf(referenceTimes.top, referenceDuration.top)
+        val leave = part("connectionLeave", 3)
+        assertTrue("„Los in …“ $leave unter der Dauer $duration", leave.top >= duration.bottom)
+        val reference = listOf("connectionTimes", "connectionDuration", "connectionLeave").map { part(it, 1) }
+        val referenceHead = reference.maxOf { it.bottom } - reference.minOf { it.top }
         val line = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         assertEquals(
-            "Platzhalter so hoch wie die Vergleichszeile mit zweizeiligem Rad-Kopf",
-            row.height - referenceHead + times.height + line + duration.height,
+            "Platzhalter so hoch wie die Vergleichszeile mit dreizeiligem Rad-Kopf",
+            row.height - referenceHead + times.height + line + duration.height + line + leave.height,
             pending.height,
             2f
         )

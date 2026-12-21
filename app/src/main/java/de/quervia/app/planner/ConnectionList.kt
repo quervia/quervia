@@ -244,16 +244,18 @@ private fun TransitNotes(state: PlannerState, now: ZonedDateTime) {
     }
 }
 
+private const val INCIDENT_ATTRIBUTION =
+    "Verkehrsmeldungen für ganz Deutschland von der Verkehrsinformationszentrale NRW (VIZ.NRW). " +
+        "Verortet mit der Location Code List der BASt (CC BY 4.0)."
+
 /** Where the shown answer comes from and how far to trust it. */
 private fun sourceText(state: PlannerState): String = when {
     state.mode == TravelMode.BICYCLE -> "Entfernung und Fahrzeit sind Schätzungen."
     state.mode == TravelMode.CAR && state.route?.let { it.incidents != null && it.jams != null } == true ->
-        "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: Die Autobahn GmbH des Bundes; Sperrungen, Baustellen " +
-            "und Unfälle in NRW: Verkehrsinformationszentrale NRW; verortet mit der Location Code List der BASt (CC BY 4.0). " +
-            "Verkehr in der Stadt und Baustellen außerhalb von NRW fehlen."
+        "Entfernung und Fahrzeit sind Schätzungen. Die Autobahn GmbH des Bundes meldet Staus auf Autobahnen. " +
+            INCIDENT_ATTRIBUTION
     state.mode == TravelMode.CAR && state.route?.incidents != null ->
-        "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Staus. Sperrungen, Baustellen und Unfälle in NRW: " +
-            "Verkehrsinformationszentrale NRW, verortet mit der Location Code List der BASt (CC BY 4.0)."
+        "Entfernung und Fahrzeit sind Schätzungen ohne aktuelle Stauzeiten. $INCIDENT_ATTRIBUTION"
     state.mode == TravelMode.CAR && state.route?.jams != null ->
         "Entfernung und Fahrzeit sind Schätzungen. Staus auf Autobahnen: $JAM_ATTRIBUTION. Baustellen und Verkehr in der Stadt fehlen."
     state.mode == TravelMode.CAR -> "Entfernung und Fahrzeit sind Schätzungen, ohne aktuelle Verkehrslage, Staus und Baustellen."

@@ -42,8 +42,8 @@ class ActivationTest(unittest.TestCase):
                     "timetable": {"firstDay": "2026-09-02", "lastDay": "2026-12-12"},
                     "transitRouter": "motis",
                     "validation": {"passed": validated},
-                    # A young graph, so an update never renews it here (graphs.renewed uses wall time).
-                    "bicycle": {"graph": f"g-{release}", "source": {"retrievedAt": datetime.now(UTC).isoformat()}},
+                    # Young at the updates' injected times, so no update here renews it.
+                    "bicycle": {"graph": f"g-{release}", "source": {"retrievedAt": "2026-11-20T02:00:00+00:00"}},
                 },
             )
         store.save_registry({"active": "old", "previous": None})
@@ -419,7 +419,7 @@ class ActivationTest(unittest.TestCase):
             self.assertEqual(["bicycle"], built)
             self.assertEqual([({"graph": "bicycle-new"}, {"graph": "c1", "source": stale})], self.graphs)
             store.save_manifest(
-                "old", {**store.manifest("old"), "bicycle": {"graph": "b2", "source": {"retrievedAt": datetime.now(UTC).isoformat()}}}
+                "old", {**store.manifest("old"), "bicycle": {"graph": "b2", "source": {"retrievedAt": "2026-11-27T02:00:00+00:00"}}}
             )
             store.save_registry({"active": "old", "previous": None})
             # Saturday night belongs to the new timetables; the next full refresh comes on Sunday.

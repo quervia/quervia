@@ -20,10 +20,16 @@ private val OTHERS = mapOf(
     "brokenDownVehicle" to "Pannenfahrzeug",
     "vehicleInDifficulty" to "Pannenfahrzeug",
     "objectOnTheRoad" to "Gegenstand auf der Fahrbahn",
-    "clearanceWork" to "Bergungsarbeiten"
+    "clearanceWork" to "Bergungsarbeiten",
+    "stationaryTraffic" to "Stau",
+    "queuingTraffic" to "stockender Verkehr",
+    "slowTraffic" to "stockender Verkehr"
 )
 
-/** "Vollsperrung", "Baustelle", "Unfall": what the report is, in a word or two; "Behinderung" for kinds the app does not name. */
+/**
+ * "Vollsperrung", "Baustelle", "Stau", "stockender Verkehr": what the report is, in a word or two, lower case where German
+ * writes it so mid-sentence; "Behinderung" for kinds the app does not name.
+ */
 internal fun Incident.what() = when {
     closed -> "Vollsperrung"
     kind in ACCIDENTS -> "Unfall"
@@ -50,7 +56,8 @@ internal fun routeClosuresLabel(incidents: Incidents?): String? {
 }
 
 /** The line while driving: "Baustelle in 4,2 km auf der A1", inside it "Baustelle auf der A1". */
-internal fun incidentLabel(ahead: IncidentAhead) = "${ahead.incident.what()}${inDistance(ahead.meters)}${ahead.incident.onRoad()}"
+internal fun incidentLabel(ahead: IncidentAhead) =
+    "${ahead.incident.what().replaceFirstChar { it.uppercase() }}${inDistance(ahead.meters)}${ahead.incident.onRoad()}"
 
 /** The report shown while driving: a closure coming up within reach before the report the driver is in, else that one. */
 internal fun shownIncident(progress: NavigationProgress): IncidentAhead? =

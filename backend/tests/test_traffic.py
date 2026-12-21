@@ -175,6 +175,8 @@ class IncidentsTest(unittest.TestCase):
         self.assertEqual([], traffic.incidents(queue, {}, now)["notices"])
         [notice] = traffic.incidents(queue.replace(b"A1 ", b"B1 "), {}, now)["notices"]
         self.assertEqual(("B1", "queuingTraffic"), (notice["road"], notice["kind"]))
+        [notice] = traffic.incidents(queue.replace(b"A1 ", b"B 56n "), {}, now)["notices"]
+        self.assertEqual("queuingTraffic", notice["kind"])
 
     def test_a_report_published_under_several_situations_is_listed_once(self):
         body = self.SAMPLE.decode()

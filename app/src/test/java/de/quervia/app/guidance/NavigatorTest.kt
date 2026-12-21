@@ -270,6 +270,13 @@ class NavigatorTest {
         assertEquals("Behinderung", incidentLabel(IncidentAhead(odd.copy(kind = null), 0.0)))
     }
 
+    @Test fun congestionOffTheMotorwayIsCalledAJamLikeTheMotorwayOnes() {
+        val queue = Incident(0.0, 10.0, "B 1", "queuingTraffic", "B1 Stau", closed = false)
+        assertEquals("Stockender Verkehr in 1,5 km auf der B 1", incidentLabel(IncidentAhead(queue, 1_500.0)))
+        assertEquals("Stau auf der B 1", incidentLabel(IncidentAhead(queue.copy(kind = "stationaryTraffic"), 0.0)))
+        assertEquals("Stockender Verkehr", incidentLabel(IncidentAhead(queue.copy(road = null, kind = "slowTraffic"), 0.0)))
+    }
+
     @Test fun theJamsOfARouteAreNamedWithTheirRoads() {
         assertEquals(
             "Mit 7 Min. Stau auf der A 59 und A 3",

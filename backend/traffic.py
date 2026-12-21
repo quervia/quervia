@@ -43,7 +43,7 @@ NOTICE_KINDS = ("accidentType", "roadMaintenanceType", "constructionWorkType", "
 ROAD = re.compile(r"[ABLK] ?\d+")
 # Congestion becomes a notice only on a named road off the motorways; the motorway feed knows the delay there.
 QUEUES = ("stationaryTraffic", "queuingTraffic", "slowTraffic")
-LOCAL_ROAD = re.compile(r"[BLK] ?\d+\b")
+LOCAL_ROAD = re.compile(r"[BLK] ?\d+[a-z]?\b")
 LCL_FILE = os.environ.get("TRAFFIC_LCL", "/lcl/lcl.json")
 INTERVAL = 60
 # The Mobilithek took up to 30 s to answer this subscription (7.12.2026).

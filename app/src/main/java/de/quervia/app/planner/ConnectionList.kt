@@ -253,7 +253,7 @@ private fun sourceText(state: PlannerState): String = when {
     state.mode == TravelMode.BICYCLE -> "Entfernung und Fahrzeit sind Schätzungen."
     state.mode == TravelMode.CAR && state.route?.let { it.incidents != null && it.jams != null } == true ->
         "Entfernung und Fahrzeit sind Schätzungen. Die Autobahn GmbH des Bundes meldet Staus auf Autobahnen. " +
-            INCIDENT_ATTRIBUTION
+            "$INCIDENT_ATTRIBUTION Verkehr in der Stadt fehlt."
     state.mode == TravelMode.CAR && state.route?.incidents != null ->
         "Entfernung und Fahrzeit sind Schätzungen ohne aktuelle Stauzeiten. $INCIDENT_ATTRIBUTION"
     state.mode == TravelMode.CAR && state.route?.jams != null ->

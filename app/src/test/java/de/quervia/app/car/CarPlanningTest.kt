@@ -15,6 +15,7 @@ import androidx.car.app.testing.TestCarContext
 import androidx.car.app.testing.TestScreenManager
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
+import de.quervia.app.CarRequests
 import de.quervia.app.data.BicycleRoute
 import de.quervia.app.data.DataStatus
 import de.quervia.app.data.LocationAccess
@@ -33,6 +34,7 @@ import de.quervia.app.guidance.Turn
 import de.quervia.app.map.metersBetween
 import de.quervia.app.planner.Endpoint
 import de.quervia.app.planner.NavigationRequest
+import de.quervia.app.planner.navigationRequest
 import de.quervia.app.transit.PlanningZone
 import java.time.LocalDateTime
 import kotlinx.coroutines.CompletableDeferred
@@ -327,6 +329,31 @@ class CarPlanningTest {
             click(refused.actions.single())
             advanceUntilIdle()
             assertTrue(again.onGetTemplate() is RoutePreviewNavigationTemplate)
+        }
+    }
+
+    @Test fun connectingCarShowsTheRequestedPlaceWithoutTyping() {
+        val dispatcher = StandardTestDispatcher()
+        runTest(dispatcher) {
+            val service = Service()
+            val planner =
+                CarPlanner(
+                    { service },
+                    { SavedDestinations() },
+                    { Position(LocationOutcome.NoFix) },
+                    NavigationSession(TestScope(dispatcher))
+                )
+            val requests = CarRequests()
+            requests.offer(requireNotNull(navigationRequest("google.navigation:q=K%C3%B6lner+Dom")))
+            val search =
+                SearchCarScreen(carContext, planner, null, TestScope(dispatcher), { noon }, requests.take() as NavigationRequest.Search)
+            runCurrent()
+            val place = Place("Kölner Dom", "Köln", null, dom.point)
+            service.answers.getValue(place.name).complete(listOf(place))
+            advanceUntilIdle()
+            val result = (search.onGetTemplate() as SearchTemplate).itemList!!.items.single() as Row
+            assertEquals(place.name, result.title.plain)
+            assertEquals(null, requests.take())
         }
     }
 

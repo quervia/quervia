@@ -26,6 +26,17 @@ class NavigationIntentManifestTest {
         .queryIntentActivities(Intent(action, Uri.parse("geo:0,0?q=K%C3%B6lner+Dom")), PackageManager.MATCH_DEFAULT_ONLY)
         .map { it.activityInfo.name }
 
+    @Test fun googleNavigationResolvesOnBothComponents() {
+        for (action in listOf(CarContext.ACTION_NAVIGATE, "android.intent.action.NAVIGATE", Intent.ACTION_VIEW)) {
+            val intent = Intent(action, Uri.parse("google.navigation:q=Dom"))
+            assertEquals(
+                MainActivity::class.java.name,
+                context.packageManager.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.name
+            )
+            assertEquals(QuerviaCarAppService::class.java.name, context.packageManager.resolveService(intent, 0)?.serviceInfo?.name)
+        }
+    }
+
     @Test fun navigationRequestsFromTheCarAndThePhoneReachTheApp() {
         assertEquals(listOf(MainActivity::class.java.name), handlers(CarContext.ACTION_NAVIGATE))
         assertEquals(listOf(MainActivity::class.java.name), handlers("android.intent.action.NAVIGATE"))

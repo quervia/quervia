@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED
 import androidx.activity.ComponentActivity
@@ -48,6 +49,7 @@ import de.quervia.app.map.MapObstacles
 import de.quervia.app.map.OfflineRoute
 import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.EndpointDialog
+import de.quervia.app.planner.GOOGLE_NAVIGATION
 import de.quervia.app.planner.Grant
 import de.quervia.app.planner.LocationAction
 import de.quervia.app.planner.NavigationRequest
@@ -66,9 +68,16 @@ import kotlinx.coroutines.launch
 import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
 
-class QuerviaApplication : Application() {
+open class QuerviaApplication : Application() {
+    internal val carRequests = CarRequests()
+
     override fun onCreate() {
         super.onCreate()
+        startMaps()
+    }
+
+    // MapLibre's native library does not load in JVM tests; they start the application without it.
+    protected open fun startMaps() {
         MapLibre.getInstance(this)
         // Tile URLs carry z/x/y; MapLibre logs them for failed and cancelled requests, which puts the viewed area into the system log.
         HttpRequestUtil.setLogEnabled(false)
@@ -126,8 +135,19 @@ class MainActivity : ComponentActivity() {
         // Reopened from the recent apps, the app is handed its first intent again; that route was shown back then.
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         when (intent.action) {
-            Intent.ACTION_VIEW -> RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))?.let { sharedRoute = it }
-            CAR_NAVIGATE, PHONE_NAVIGATE -> navigationRequest(intent.dataString)?.let { askedDestination = it }
+            Intent.ACTION_VIEW -> {
+                val route = RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))
+                // A geo: link only shows a place; google.navigation asks to drive there, as the NAVIGATE actions do.
+                if (route != null) sharedRoute = route else receiveDestination(intent, toCar = intent.data?.scheme == GOOGLE_NAVIGATION)
+            }
+            CAR_NAVIGATE, PHONE_NAVIGATE -> receiveDestination(intent, toCar = true)
+        }
+    }
+
+    private fun receiveDestination(intent: Intent, toCar: Boolean) {
+        navigationRequest(intent.dataString)?.let {
+            askedDestination = it
+            if (toCar) (application as QuerviaApplication).carRequests.offer(it)
         }
     }
 
@@ -250,3 +270,25 @@ internal fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < Bu
 // Panning would push the wide layout's search fields under the status bar.
 @Composable
 internal fun plannerInputMode() = if (wideWindow()) SOFT_INPUT_ADJUST_RESIZE else SOFT_INPUT_ADJUST_UNSPECIFIED
+
+/** Activity and projected session share a process and dispatch intents on the main thread. */
+internal class CarRequests(private val now: () -> Long = SystemClock::elapsedRealtime) {
+    var receiver: ((NavigationRequest) -> Unit)? = null
+    private var pending: Pair<Long, NavigationRequest>? = null
+
+    fun offer(request: NavigationRequest) {
+        val active = receiver
+        if (active == null) pending = now() to request else active(request)
+    }
+
+    // Allow time for the host to bind, without replaying a phone search on a later drive.
+    fun take(): NavigationRequest? {
+        val last = pending
+        pending = null
+        return last?.takeIf { now() - it.first < BIND_WINDOW_MS }?.second
+    }
+
+    private companion object {
+        const val BIND_WINDOW_MS = 30_000L
+    }
+}

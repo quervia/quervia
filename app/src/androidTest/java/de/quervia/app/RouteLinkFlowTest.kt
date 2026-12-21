@@ -16,6 +16,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
 import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.transit.TransitConnection
 import java.time.ZonedDateTime
 import java.util.Collections
@@ -153,6 +154,34 @@ class RouteLinkFlowTest {
 
     /** As Android Auto, the Assistant or another app asks to navigate somewhere. */
     private fun navigate(geo: String) = Intent(CAR_NAVIGATE, Uri.parse(geo)).setClass(application, MainActivity::class.java)
+
+    private fun view(uri: String) = Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setClass(application, MainActivity::class.java)
+
+    @Test fun navigationRequestsReachTheConnectingOrConnectedCarAndShownPlacesDoNot() {
+        val scenario = ActivityScenario.launch<MainActivity>(view("google.navigation:q=K%C3%B6lner+Dom"))
+        val received = Collections.synchronizedList(mutableListOf<NavigationRequest>())
+        try {
+            // Taken at once: a car connecting later than half a minute after the request no longer gets it.
+            scenario.onActivity {
+                assertEquals(NavigationRequest.Search(dom.name), application.carRequests.take())
+                assertEquals(null, application.carRequests.take())
+                application.carRequests.receiver = { received.add(it) }
+            }
+            waitForMap()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
+            compose.onNodeWithTag("searchResult").assertTextContains(dom.name, substring = true).assertIsDisplayed()
+
+            // The phone hands a request to the car before it searches for it, so the search marks that the car had its turn.
+            application.startActivity(view("geo:0,0?q=Roncalliplatz+4").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            compose.waitUntil(10_000) { "Roncalliplatz 4" in searches }
+            application.startActivity(navigate("geo:0,0?q=Neumarkt").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            compose.waitUntil(10_000) { "Neumarkt" in searches }
+            assertEquals(listOf(NavigationRequest.Search("Neumarkt")), received.toList())
+        } finally {
+            scenario.onActivity { application.carRequests.receiver = null }
+            scenario.close()
+        }
+    }
 
     @Test fun aNavigationRequestOpensTheDestinationSearchWithItsPlace() {
         val scenario = ActivityScenario.launch<MainActivity>(navigate("geo:0,0?q=K%C3%B6lner+Dom&mode=d&intent=navigation"))

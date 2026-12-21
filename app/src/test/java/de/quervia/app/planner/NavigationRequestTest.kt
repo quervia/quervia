@@ -9,6 +9,13 @@ import org.junit.Test
 class NavigationRequestTest {
     private val dom = MapPoint(50.9413, 6.9583)
 
+    @Test fun navigationUrisDecodePlacesAddressesAndCoordinates() {
+        assertEquals(NavigationRequest.Search("Kölner Dom"), navigationRequest("google.navigation:mode=d&q=K%C3%B6lner+Dom"))
+        assertEquals(NavigationRequest.Search("Roncalliplatz 4"), navigationRequest("geo:0,0?address=Roncalliplatz%204"))
+        assertEquals(NavigationRequest.Point(Endpoint(dom)), navigationRequest("google.navigation:q=50.9413%2C6.9583"))
+        assertNull(navigationRequest("google.navigation:q=%ZZ"))
+    }
+
     @Test fun pointsBecomeDestinations() {
         assertEquals(NavigationRequest.Point(Endpoint(dom)), navigationRequest("geo:50.9413,6.9583"))
         assertEquals(NavigationRequest.Point(Endpoint(dom)), navigationRequest("geo:50.9413,6.9583?entry=assistant"))

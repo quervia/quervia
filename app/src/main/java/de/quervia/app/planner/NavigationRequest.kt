@@ -21,15 +21,24 @@ internal sealed interface NavigationRequest {
 internal const val CAR_NAVIGATE = "androidx.car.app.action.NAVIGATE"
 internal const val PHONE_NAVIGATE = "android.intent.action.NAVIGATE"
 
+/** Google's URI scheme for a navigation request, which Android Auto and other apps send with any of the actions or with VIEW. */
+internal const val GOOGLE_NAVIGATION = "google.navigation"
+
 /**
  * Reads a navigation request (Android's geo URI, as the Assistant sends it): `geo:lat,lon`, `geo:0,0?q=lat,lon(Name)`,
- * `geo:0,0?q=Adresse` or `geo:lat,lon?q=Adresse`, the last searched near lat,lon (in the car). Further parameters (`mode`, `intent`,
+ * `geo:0,0?q=Adresse` or `geo:lat,lon?q=Adresse`, the last searched near lat,lon (in the car); `address=` stands for `q=`.
+ * Google's `google.navigation:q=…` reads like a geo URI without a position. Further parameters (`mode`, `intent`,
  * `avoid`, `entry`) change nothing: Quervia shows the car route to one destination. Anything else is not a destination.
  */
 internal fun navigationRequest(uri: String?): NavigationRequest? {
-    val body = uri?.takeIf { it.startsWith("geo:", ignoreCase = true) }?.substring("geo:".length) ?: return null
+    val body = when (uri?.substringBefore(':')?.lowercase()) {
+        "geo" -> uri.substringAfter(':')
+        GOOGLE_NAVIGATION -> "?" + uri.substringAfter(':').removePrefix("?")
+        else -> return null
+    }
     val position = point(body.substringBefore('?').substringBefore(';'))?.takeIf { it != MapPoint(0.0, 0.0) }
-    val query = body.substringAfter('?', "").split('&').firstOrNull { it.startsWith("q=") }?.substring(2)
+    val parameters = body.substringAfter('?', "").split('&')
+    val query = parameters.firstOrNull { it.startsWith("q=") || it.startsWith("address=") }?.substringAfter('=')
         ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
     return when (query) {
         null -> position?.let { NavigationRequest.Point(Endpoint(it)) }

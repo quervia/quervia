@@ -90,7 +90,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    # The location table (38,000 points) and the two publications (about 300 KB of jams, 5 MB unpacked from NRW).
+    # The location table (38,000 points) and the two publications (about 300 KB of jams, 24 MB unpacked from VIZ.NRW, parsed one situation at a time).
     mem_limit: 256m
     logging:
       driver: none

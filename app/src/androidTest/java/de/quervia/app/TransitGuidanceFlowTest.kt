@@ -2962,24 +2962,29 @@ class TransitGuidanceFlowTest {
                 }
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("timeline").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitForIdle()
-                // After rotation the sheet scrolls to the rider. PixelCopy can still see the previous frame
-                // while semantics already report the new positions.
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val committed = CountDownLatch(1)
-                    scenario.onActivity {
-                        val view = it.window.decorView
-                        if (view.isHardwareAccelerated) {
-                            view.viewTreeObserver.registerFrameCommitCallback { committed.countDown() }
-                            view.invalidate()
-                        } else {
-                            committed.countDown()
-                        }
-                    }
-                    assertTrue("Schritte gezeichnet", committed.await(5, TimeUnit.SECONDS))
-                }
+                awaitCommittedFrame(scenario)
                 assertNoLineCutThroughItsLetters("across=$across", "timeline", surface)
             }
         }
+    }
+
+    /**
+     * After rotation the sheet scrolls to the rider. PixelCopy can still see the previous frame while semantics already
+     * report the new positions, so wait until a frame drawn after this call has been committed.
+     */
+    private fun awaitCommittedFrame(scenario: ActivityScenario<MainActivity>) {
+        if (Build.VERSION.SDK_INT < 29) return
+        val committed = CountDownLatch(1)
+        scenario.onActivity {
+            val view = it.window.decorView
+            if (view.isHardwareAccelerated) {
+                view.viewTreeObserver.registerFrameCommitCallback { committed.countDown() }
+                view.invalidate()
+            } else {
+                committed.countDown()
+            }
+        }
+        assertTrue("Bild gezeichnet", committed.await(5, TimeUnit.SECONDS))
     }
 
     /**

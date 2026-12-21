@@ -36,6 +36,18 @@ FEED_URL = os.environ.get("TRAFFIC_FEED_URL", realtime.SUBSCRIPTION + "106599490
 TRAFFIC_FILE = os.environ.get("TRAFFIC_FILE", "/traffic/current.json")
 # VIZ.NRW Germany (offer 648516815296524288), DATEX II 2.2, a new publication every minute.
 INCIDENTS_URL = os.environ.get("INCIDENTS_FEED_URL", realtime.SUBSCRIPTION + "1067151290533642240")
+CITY_SUBSCRIPTIONS = (
+    "1071188096782872576",
+    "1071188141578035200",
+    "1071188024179445760",
+    "1071188140164366336",
+    "1071188131411046400",
+    "1071188088536866816",
+    "1071188072241807360",
+    "1071188148205039616",
+    "1071188063299551232",
+    "1071188034090606592",
+)
 INCIDENTS_FILE = os.environ.get("INCIDENTS_FILE", "/traffic/nrw.json")
 # The records a driver is told about on the way, by their kind element; a jam comes from the motorway feed with its delay, a
 # lane closure from the roadworks it belongs to.
@@ -172,8 +184,20 @@ def holds(record, now):
     if start is None or start > now or (end is not None and end <= now):
         return False
     periods = [element for element in spec if siri.local(element.tag) == "validPeriod"]
+    # Some publishers spell out the entire week even for continuous work.
+    week = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
+
+    def unrestricted(part):
+        return (
+            siri.local(part.tag) == "recurringDayWeekMonthPeriod"
+            and all(siri.local(day.tag) == "applicableDay" for day in part)
+            and {day.text for day in part} == week
+        )
+
     # Hours of the day or exceptions within a period are not read: such a record is left out rather than taken to hold all day.
-    if any(siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") for period in periods for part in period):
+    if any(
+        siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") and not unrestricted(part) for period in periods for part in period
+    ):
         return False
     return not periods or any(
         (moment(text(period, "startOfPeriod")) or now) <= now < (moment(text(period, "endOfPeriod")) or LATEST) for period in periods
@@ -191,8 +215,10 @@ def moment(value):
 
 def description(record):
     """The record's German text, its lines joined."""
+    if record is None:
+        return None
     for comment in record:
-        if siri.local(comment.tag) == "generalPublicComment" and text(comment, "commentType") == "description":
+        if siri.local(comment.tag) == "generalPublicComment" and text(comment, "commentType") in (None, "description"):
             value = text(comment, "comment", "values", "value")
             if value:
                 return ", ".join(line.strip() for line in value.splitlines() if line.strip())
@@ -200,11 +226,39 @@ def description(record):
 
 
 def kind(record):
-    """The record's kind, such as roadClosed or roadworks, from the first element whose name ends in Type."""
+    """The notice kind, ignoring qualifiers such as mobilityType."""
     return next(
-        (element.text.strip() for element in record if siri.local(element.tag).endswith("Type") and element.text and element.text.strip()),
+        (
+            element.text.strip()
+            for element in record
+            if siri.local(element.tag) in (*NOTICE_KINDS, "abnormalTrafficType") and element.text and element.text.strip()
+        ),
         None,
     )
+
+
+def extended_line(places):
+    """Read one continuous line, never joining disconnected parts across a junction."""
+    for element in places.iter():
+        name = siri.local(element.tag)
+        if name == "linearElement":
+            line = [
+                [number(text(p, "longitude")), number(text(p, "latitude"))]
+                for p in element.iter()
+                if siri.local(p.tag) == "pointCoordinates"
+            ]
+        elif name == "gmlLineString" and text(element, "srsName") in ("WGS84", "WGS84 EPSG 4326"):
+            values = (text(element, "posList") or "").split()
+            line = [[number(lon), number(lat)] for lat, lon in zip(values[::2], values[1::2], strict=True)]
+        else:
+            continue
+        if (
+            len(line) >= 2
+            and line[0] != line[-1]
+            and all(lon is not None and lat is not None and abs(lon) <= 180 and abs(lat) <= 90 for lon, lat in line)
+        ):
+            return line, [0, 0], text(element, "roadName", "values", "value")
+    return None
 
 
 def stretch(record, points):
@@ -221,7 +275,7 @@ def stretch(record, points):
             return [[entry[0], entry[1]] for entry in entries], [tail[1], head[1]], entries[-1][4] or entries[0][4]
     tpeg = child(places, "tpegLinearLocation")
     if tpeg is None:
-        return None
+        return extended_line(places) if places is not None else None
     ends = [
         (number(text(child(tpeg, end, "pointCoordinates"), "longitude")), number(text(child(tpeg, end, "pointCoordinates"), "latitude")))
         for end in ("from", "to")
@@ -231,7 +285,7 @@ def stretch(record, points):
     return [list(end) for end in ends], [0, 0], None
 
 
-def incidents(body, points, now):
+def incidents(body, points, now, coverage=None):
     """The publication's closures and notices that hold at now, one per report: a situation with a closed carriageway is a
     closure, else one with roadworks, an accident, an obstruction or congestion on a B, L or K road is a notice; each with
     id, road, kind, text, points and offsets like a jam. A report published under several situations is listed once. A
@@ -244,7 +298,7 @@ def incidents(body, points, now):
         if siri.local(situation.tag) != "situation":
             continue
         try:
-            entry = incident(situation, points, now)
+            entry = incident(situation, points, now, coverage)
         except (ValueError, TypeError, KeyError, IndexError):
             entry = False
         situation.clear()
@@ -259,7 +313,7 @@ def incidents(body, points, now):
     return found
 
 
-def incident(situation, points, now):
+def incident(situation, points, now, coverage=None):
     """("closures" or "notices", entry) for a situation that holds now; None when none of it does, False when it cannot be placed."""
     records = [record for record in situation if siri.local(record.tag) == "situationRecord" and holds(record, now)]
     closed = [record for record in records if text(record, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
@@ -269,29 +323,71 @@ def incident(situation, points, now):
     if not closed and not told:
         return None
     record, key = (closed[0], "closures") if closed else (told[0], "notices")
-    place, words = stretch(record, points), description(record)
+    place = stretch(record, points)
+    words = description(record) or description(child(situation, "situationExtension", "situationExtended", "overallSituation"))
     if place is None or words is None:
         return False
     line, offsets, road = place
+    if coverage is not None:
+        # ALERT-C table points may be kilometres away from the actual ends after offsets.
+        original = stretch(record, {}) if child(record, "groupOfLocations", "alertCLinear") is not None else place
+        if original:
+            coverage[key].append(original[0])
+        if situation.get("id"):
+            coverage["ids"].add(situation.get("id"))
     named = ROAD.match(words)
     return key, {
         "id": situation.get("id"),
         "road": road or (named.group().replace(" ", "") if named else None),
-        "kind": kind(record),
+        "kind": text(record, "roadOrCarriagewayOrLaneManagementType") if closed else kind(record),
         "text": words,
         "points": line,
         "offsets": offsets,
     }
 
 
-def incidents_snapshot(body, points, now):
-    return {"fetched": now, **incidents(body, points, datetime.fromtimestamp(now, UTC))}
+def nearby(line, other):
+    """Both directed ends within roughly 100 m in Germany."""
+    if sum((line[-1][i] - line[0][i]) * (other[-1][i] - other[0][i]) for i in (0, 1)) <= 0:
+        return False
+    return all(((line[i][0] - other[i][0]) * 70000) ** 2 + ((line[i][1] - other[i][1]) * 111200) ** 2 <= 100**2 for i in (0, -1))
+
+
+def incidents_snapshot(body, points, now, cities=()):
+    at = datetime.fromtimestamp(now, UTC)
+    ids = set()
+    coverage = {"closures": [], "notices": [], "ids": ids}
+    result = incidents(body, points, at, coverage)
+    for fetched, publication in cities:
+        if now - fetched >= 300:
+            continue
+        try:
+            extra = incidents(publication, points, at)
+        except (ET.ParseError, ValueError, LookupError):
+            continue
+        result["unplaced"] += extra["unplaced"]
+        for key in ("closures", "notices"):
+            for item in extra[key]:
+                # Both reports hold at the snapshot time. Keep opposite directions separate.
+                if item["id"] in ids or any(nearby(item["points"], line) for line in coverage[key]):
+                    continue
+                result[key].append(item)
+                coverage[key].append(item["points"])
+                if item["id"]:
+                    ids.add(item["id"])
+    return {"fetched": now, **result}
 
 
 def keep_fetching(path, points, stopped, clock=time.time, url=FEED_URL, convert=snapshot):
-    """The last failure's kind is left next to the file; the gateway ignores a file older than a few minutes, so a failing
-    fetch shows no jams rather than old ones. convert(body, points, now) makes the file's content. An unchanged publication is
-    converted again: a closure planned for later begins, and one that is over ends, without a new publication."""
+    def publish(body, now):
+        value = convert(body, points, now)
+        realtime.write_atomically(path, json.dumps(value, separators=(",", ":")).encode())
+
+    poll(url, stopped, publish, f"{path}.error", clock)
+
+
+def poll(url, stopped, publish, error_path, clock=time.time):
+    """Re-evaluate validity even after a 304. Failed fetches never renew a snapshot."""
     etag, last = None, None
     while not stopped.is_set():
         started = clock()
@@ -300,13 +396,12 @@ def keep_fetching(path, points, stopped, clock=time.time, url=FEED_URL, convert=
             last = body if body is not None else last
             if last is None:
                 raise ValueError("unchanged before the first publication")
-            value = convert(last, points, clock())
-            realtime.write_atomically(path, json.dumps(value, separators=(",", ":")).encode())
-            realtime.discard_snapshot(f"{path}.error")
+            publish(last, clock())
+            realtime.discard_snapshot(error_path)
         except Exception as error:
             etag = None
             with contextlib.suppress(OSError):
-                realtime.write_atomically(f"{path}.error", f"{type(error).__name__}: {error}"[:300].encode())
+                realtime.write_atomically(error_path, f"{type(error).__name__}: {error}"[:300].encode())
         stopped.wait(max(1, INTERVAL - (clock() - started)))
 
 
@@ -344,6 +439,26 @@ def load(path):
         return json.load(file)["points"]
 
 
+def start_incidents(points, stopped):
+    subscriptions = os.environ.get("CITY_SUBSCRIPTIONS", " ".join(CITY_SUBSCRIPTIONS)).split()
+    latest = dict.fromkeys(subscriptions)
+
+    def fetch_city(subscription):
+        def remember(body, now):
+            latest[subscription] = (now, body)
+
+        poll(realtime.SUBSCRIPTION + subscription, stopped, remember, f"{INCIDENTS_FILE}.{subscription}.error")
+
+    def combine(body, table, now):
+        return incidents_snapshot(body, table, now, filter(None, latest.copy().values()))
+
+    for subscription in latest:
+        threading.Thread(target=fetch_city, args=(subscription,), daemon=True).start()
+    threading.Thread(
+        target=keep_fetching, args=(INCIDENTS_FILE, points, stopped), kwargs={"url": INCIDENTS_URL, "convert": combine}, daemon=True
+    ).start()
+
+
 if __name__ == "__main__":
     if sys.argv[1:2] == ["lcl"] and len(sys.argv) == 4:
         made = {"made": datetime.now().astimezone().isoformat(timespec="seconds"), "points": table(sys.argv[2])}
@@ -357,10 +472,5 @@ if __name__ == "__main__":
                 realtime.write_atomically(f"{TRAFFIC_FILE}.error", f"no location table at {LCL_FILE}".encode())
             time.sleep(INTERVAL)
         points, stopped = load(LCL_FILE), threading.Event()
-        threading.Thread(
-            target=keep_fetching,
-            args=(INCIDENTS_FILE, points, stopped),
-            kwargs={"url": INCIDENTS_URL, "convert": incidents_snapshot},
-            daemon=True,
-        ).start()
+        start_incidents(points, stopped)
         keep_fetching(TRAFFIC_FILE, points, stopped)

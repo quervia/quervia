@@ -131,6 +131,46 @@ class JamsTest(unittest.TestCase):
 class IncidentsTest(unittest.TestCase):
     """The closures and notices of VIZ.NRW: an excerpt of its publication of 7.12.2026 with one situation of each kind."""
 
+    def test_city_reports_fill_gaps_only_while_fresh_and_active(self):
+        now = datetime.fromisoformat("2026-12-07T20:30:00+00:00").timestamp()
+
+        def report(identifier, coordinates):
+            return f"""<situation id="{identifier}"><situationRecord>
+                <validity><validityStatus>active</validityStatus></validity>
+                <groupOfLocations><linearExtension><linearExtended><gmlLineString>
+                <srsName>WGS84</srsName><posList>{coordinates}</posList>
+                </gmlLineString></linearExtended></linearExtension></groupOfLocations>
+                <roadMaintenanceType>installationWork</roadMaintenanceType></situationRecord>
+                <situationExtension><situationExtended><overallSituation><generalPublicComment>
+                <comment><values><value>{identifier}</value></values></comment>
+                </generalPublicComment></overallSituation></situationExtended></situationExtension>
+                </situation>""".encode()
+
+        national = report("national", "51 8 51 8.01")
+        city = report("city", "52 8 52 8.01")
+        feeds = [report("national", "53 8 53 8.01"), report("local", "51.0001 8 51 8.01"), b"<broken", city, report("copy", "52 8 52 8.01")]
+        result = traffic.incidents_snapshot(national, {}, now, [(now, body) for body in feeds])
+        self.assertEqual(["national", "city"], [item["text"] for item in result["notices"]])
+        self.assertEqual([[8, 52], [8.01, 52]], result["notices"][1]["points"])
+        reverse = report("reverse", "51 8.0005 51 8")
+        both = traffic.incidents_snapshot(report("forward", "51 8 51 8.0005"), {}, now, [(now, reverse)])
+        self.assertEqual(["forward", "reverse"], [item["id"] for item in both["notices"]])
+        expired = traffic.incidents_snapshot(national, {}, now, [(now - 300, city)])
+        self.assertEqual(["national"], [item["text"] for item in expired["notices"]])
+
+    def test_extended_linear_preserves_intermediate_points(self):
+        body = b"""<situation id="works"><situationRecord><validity><validityStatus>active</validityStatus></validity>
+            <constructionWorkType>constructionWork</constructionWorkType>
+            <generalPublicComment><comment><values><value>Baustelle</value></values></comment></generalPublicComment>
+            <groupOfLocations><linearExtension><extendedLinear><linearWithinLinearElement><linearElement>
+            <startPointOfLinearElement><pointCoordinates><latitude>51</latitude><longitude>8</longitude></pointCoordinates></startPointOfLinearElement>
+            <intermediatePointOnLinearElement><pointCoordinates><latitude>51.1</latitude><longitude>8.1</longitude></pointCoordinates></intermediatePointOnLinearElement>
+            <endPointOfLinearElement><pointCoordinates><latitude>51</latitude><longitude>8.2</longitude></pointCoordinates></endPointOfLinearElement>
+            </linearElement></linearWithinLinearElement></extendedLinear></linearExtension></groupOfLocations>
+            </situationRecord></situation>"""
+        [notice] = traffic.incidents_snapshot(body, {}, 0)["notices"]
+        self.assertEqual([[8, 51], [8.1, 51.1], [8.2, 51]], notice["points"])
+
     SAMPLE = (Path(__file__).parent / "data" / "nrw_sample.xml").read_bytes()
     # The A4 between Reichshof/Bergneustadt and Gummersbach, westbound the negative direction.
     A4 = {

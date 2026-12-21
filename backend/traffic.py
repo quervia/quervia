@@ -184,16 +184,6 @@ def holds(record, now):
     if start is None or start > now or (end is not None and end <= now):
         return False
     periods = [element for element in spec if siri.local(element.tag) == "validPeriod"]
-    # Some publishers spell out the entire week even for continuous work.
-    week = {"monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"}
-
-    def unrestricted(part):
-        return (
-            siri.local(part.tag) == "recurringDayWeekMonthPeriod"
-            and all(siri.local(day.tag) == "applicableDay" for day in part)
-            and {day.text for day in part} == week
-        )
-
     # Hours of the day or exceptions within a period are not read: such a record is left out rather than taken to hold all day.
     if any(
         siri.local(part.tag) not in ("startOfPeriod", "endOfPeriod") and not unrestricted(part) for period in periods for part in period
@@ -205,6 +195,16 @@ def holds(record, now):
 
 
 LATEST = datetime.max.replace(tzinfo=UTC)
+WEEK = frozenset(("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))
+
+
+def unrestricted(part):
+    """Whether a period part names every day of the week, as some publishers do even for continuous work."""
+    return (
+        siri.local(part.tag) == "recurringDayWeekMonthPeriod"
+        and all(siri.local(day.tag) == "applicableDay" for day in part)
+        and {day.text for day in part} == WEEK
+    )
 
 
 def moment(value):
@@ -215,8 +215,6 @@ def moment(value):
 
 def description(record):
     """The record's German text, its lines joined."""
-    if record is None:
-        return None
     for comment in record:
         if siri.local(comment.tag) == "generalPublicComment" and text(comment, "commentType") in (None, "description"):
             value = text(comment, "comment", "values", "value")
@@ -237,16 +235,17 @@ def kind(record):
     )
 
 
+def coordinates(point):
+    """[lon, lat] of a pointCoordinates element."""
+    return [number(text(point, "longitude")), number(text(point, "latitude"))]
+
+
 def extended_line(places):
     """Read one continuous line, never joining disconnected parts across a junction."""
     for element in places.iter():
         name = siri.local(element.tag)
         if name == "linearElement":
-            line = [
-                [number(text(p, "longitude")), number(text(p, "latitude"))]
-                for p in element.iter()
-                if siri.local(p.tag) == "pointCoordinates"
-            ]
+            line = [coordinates(p) for p in element.iter() if siri.local(p.tag) == "pointCoordinates"]
         elif name == "gmlLineString" and text(element, "srsName") in ("WGS84", "WGS84 EPSG 4326"):
             values = (text(element, "posList") or "").split()
             line = [[number(lon), number(lat)] for lat, lon in zip(values[::2], values[1::2], strict=True)]
@@ -273,16 +272,15 @@ def stretch(record, points):
         if codes and len(codes) >= 2:
             entries = [points[str(code)] for code in codes]
             return [[entry[0], entry[1]] for entry in entries], [tail[1], head[1]], entries[-1][4] or entries[0][4]
+    if places is None:
+        return None
     tpeg = child(places, "tpegLinearLocation")
     if tpeg is None:
-        return extended_line(places) if places is not None else None
-    ends = [
-        (number(text(child(tpeg, end, "pointCoordinates"), "longitude")), number(text(child(tpeg, end, "pointCoordinates"), "latitude")))
-        for end in ("from", "to")
-    ]
+        return extended_line(places)
+    ends = [coordinates(child(tpeg, end, "pointCoordinates")) for end in ("from", "to")]
     if any(value is None for end in ends for value in end) or ends[0] == ends[1]:
         return None
-    return [list(end) for end in ends], [0, 0], None
+    return ends, [0, 0], None
 
 
 def incidents(body, points, now, coverage=None):
@@ -324,13 +322,14 @@ def incident(situation, points, now, coverage=None):
         return None
     record, key = (closed[0], "closures") if closed else (told[0], "notices")
     place = stretch(record, points)
-    words = description(record) or description(child(situation, "situationExtension", "situationExtended", "overallSituation"))
+    overall = child(situation, "situationExtension", "situationExtended", "overallSituation")
+    words = description(record) or (description(overall) if overall is not None else None)
     if place is None or words is None:
         return False
     line, offsets, road = place
     if coverage is not None:
         # ALERT-C table points may be kilometres away from the actual ends after offsets.
-        original = stretch(record, {}) if child(record, "groupOfLocations", "alertCLinear") is not None else place
+        original = stretch(record, {})
         if original:
             coverage[key].append(original[0])
         if situation.get("id"):
@@ -339,7 +338,7 @@ def incident(situation, points, now, coverage=None):
     return key, {
         "id": situation.get("id"),
         "road": road or (named.group().replace(" ", "") if named else None),
-        "kind": text(record, "roadOrCarriagewayOrLaneManagementType") if closed else kind(record),
+        "kind": "roadClosed" if closed else kind(record),
         "text": words,
         "points": line,
         "offsets": offsets,
@@ -347,16 +346,16 @@ def incident(situation, points, now, coverage=None):
 
 
 def nearby(line, other):
-    """Both directed ends within roughly 100 m in Germany."""
+    """Both directed ends within roughly 100 m."""
     if sum((line[-1][i] - line[0][i]) * (other[-1][i] - other[0][i]) for i in (0, 1)) <= 0:
         return False
-    return all(((line[i][0] - other[i][0]) * 70000) ** 2 + ((line[i][1] - other[i][1]) * 111200) ** 2 <= 100**2 for i in (0, -1))
+    across = 111200 * math.cos(math.radians(line[0][1]))
+    return all(((line[i][0] - other[i][0]) * across) ** 2 + ((line[i][1] - other[i][1]) * 111200) ** 2 <= 100**2 for i in (0, -1))
 
 
 def incidents_snapshot(body, points, now, cities=()):
     at = datetime.fromtimestamp(now, UTC)
-    ids = set()
-    coverage = {"closures": [], "notices": [], "ids": ids}
+    coverage = {"closures": [], "notices": [], "ids": set()}
     result = incidents(body, points, at, coverage)
     for fetched, publication in cities:
         if now - fetched >= 300:
@@ -369,12 +368,12 @@ def incidents_snapshot(body, points, now, cities=()):
         for key in ("closures", "notices"):
             for item in extra[key]:
                 # Both reports hold at the snapshot time. Keep opposite directions separate.
-                if item["id"] in ids or any(nearby(item["points"], line) for line in coverage[key]):
+                if item["id"] in coverage["ids"] or any(nearby(item["points"], line) for line in coverage[key]):
                     continue
                 result[key].append(item)
                 coverage[key].append(item["points"])
                 if item["id"]:
-                    ids.add(item["id"])
+                    coverage["ids"].add(item["id"])
     return {"fetched": now, **result}
 
 

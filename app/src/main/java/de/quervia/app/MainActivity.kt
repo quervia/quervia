@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED
 import androidx.activity.ComponentActivity
@@ -67,6 +68,8 @@ import org.maplibre.android.MapLibre
 import org.maplibre.android.module.http.HttpRequestUtil
 
 class QuerviaApplication : Application() {
+    internal val carRequests = CarRequests()
+
     override fun onCreate() {
         super.onCreate()
         MapLibre.getInstance(this)
@@ -126,8 +129,17 @@ class MainActivity : ComponentActivity() {
         // Reopened from the recent apps, the app is handed its first intent again; that route was shown back then.
         if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
         when (intent.action) {
-            Intent.ACTION_VIEW -> RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))?.let { sharedRoute = it }
-            CAR_NAVIGATE, PHONE_NAVIGATE -> navigationRequest(intent.dataString)?.let { askedDestination = it }
+            Intent.ACTION_VIEW -> RouteLink.parse(intent.dataString, intent.getStringExtra(RouteLink.EXTRA))?.let {
+                sharedRoute = it
+            } ?: receiveDestination(intent)
+            CAR_NAVIGATE, PHONE_NAVIGATE -> receiveDestination(intent)
+        }
+    }
+
+    private fun receiveDestination(intent: Intent) {
+        navigationRequest(intent.dataString)?.let {
+            askedDestination = it
+            (application as QuerviaApplication).carRequests.offer(it)
         }
     }
 
@@ -250,3 +262,25 @@ internal fun notificationsAllowed(context: Context) = Build.VERSION.SDK_INT < Bu
 // Panning would push the wide layout's search fields under the status bar.
 @Composable
 internal fun plannerInputMode() = if (wideWindow()) SOFT_INPUT_ADJUST_RESIZE else SOFT_INPUT_ADJUST_UNSPECIFIED
+
+/** Activity and projected session share a process and dispatch intents on the main thread. */
+internal class CarRequests(private val now: () -> Long = SystemClock::elapsedRealtime) {
+    var receiver: ((NavigationRequest) -> Unit)? = null
+    private var pending: Pair<Long, NavigationRequest>? = null
+
+    fun offer(request: NavigationRequest) {
+        val active = receiver
+        if (active == null) pending = now() to request else active(request)
+    }
+
+    // Allow time for the host to bind, without replaying a phone search on a later drive.
+    fun take(): NavigationRequest? {
+        val last = pending
+        pending = null
+        return last?.takeIf { now() - it.first < BIND_WINDOW_MS }?.second
+    }
+
+    private companion object {
+        const val BIND_WINDOW_MS = 30_000L
+    }
+}

@@ -16,6 +16,7 @@ import de.quervia.app.data.Place
 import de.quervia.app.data.PlanningService
 import de.quervia.app.planner.CAR_NAVIGATE
 import de.quervia.app.planner.Endpoint
+import de.quervia.app.planner.NavigationRequest
 import de.quervia.app.transit.TransitConnection
 import java.time.ZonedDateTime
 import java.util.Collections
@@ -153,6 +154,28 @@ class RouteLinkFlowTest {
 
     /** As Android Auto, the Assistant or another app asks to navigate somewhere. */
     private fun navigate(geo: String) = Intent(CAR_NAVIGATE, Uri.parse(geo)).setClass(application, MainActivity::class.java)
+
+    @Test fun googleNavigationReachesThePhoneAndTheConnectingOrConnectedCar() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("google.navigation:q=K%C3%B6lner+Dom")).setPackage(application.packageName)
+        val scenario = ActivityScenario.launch<MainActivity>(intent)
+        val received = Collections.synchronizedList(mutableListOf<NavigationRequest>())
+        try {
+            waitForMap()
+            compose.waitUntil(10_000) { compose.onAllNodesWithTag("searchResult").fetchSemanticsNodes().size == 1 }
+            compose.onNodeWithTag("searchResult").assertTextContains(dom.name, substring = true).assertIsDisplayed()
+            scenario.onActivity {
+                assertEquals(NavigationRequest.Search(dom.name), application.carRequests.take())
+                assertEquals(null, application.carRequests.take())
+                application.carRequests.receiver = { received.add(it) }
+            }
+            application.startActivity(navigate("geo:0,0?q=Roncalliplatz+4").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            compose.waitUntil(10_000) { received.isNotEmpty() }
+            assertEquals(listOf(NavigationRequest.Search("Roncalliplatz 4")), received.toList())
+        } finally {
+            scenario.onActivity { application.carRequests.receiver = null }
+            scenario.close()
+        }
+    }
 
     @Test fun aNavigationRequestOpensTheDestinationSearchWithItsPlace() {
         val scenario = ActivityScenario.launch<MainActivity>(navigate("geo:0,0?q=K%C3%B6lner+Dom&mode=d&intent=navigation"))

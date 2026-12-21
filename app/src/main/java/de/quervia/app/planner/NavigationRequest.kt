@@ -27,9 +27,16 @@ internal const val PHONE_NAVIGATE = "android.intent.action.NAVIGATE"
  * `avoid`, `entry`) change nothing: Quervia shows the car route to one destination. Anything else is not a destination.
  */
 internal fun navigationRequest(uri: String?): NavigationRequest? {
-    val body = uri?.takeIf { it.startsWith("geo:", ignoreCase = true) }?.substring("geo:".length) ?: return null
+    val body = when (uri?.substringBefore(':')?.lowercase()) {
+        "geo" -> uri.substringAfter(':')
+        "google.navigation" -> "?" + uri.substringAfter(':').removePrefix("?")
+        else -> return null
+    }
     val position = point(body.substringBefore('?').substringBefore(';'))?.takeIf { it != MapPoint(0.0, 0.0) }
-    val query = body.substringAfter('?', "").split('&').firstOrNull { it.startsWith("q=") }?.substring(2)
+    val query = body.substringAfter(
+        '?',
+        ""
+    ).split('&').firstOrNull { it.startsWith("q=") || it.startsWith("address=") }?.substringAfter('=')
         ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }?.trim()?.takeIf { it.isNotEmpty() }
     return when (query) {
         null -> position?.let { NavigationRequest.Point(Endpoint(it)) }

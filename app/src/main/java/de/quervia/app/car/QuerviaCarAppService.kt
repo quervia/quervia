@@ -20,6 +20,7 @@ import de.quervia.app.QuerviaApplication
 import de.quervia.app.R
 import de.quervia.app.data.PreferencesDestinationStore
 import de.quervia.app.planner.NavigationRequest
+import de.quervia.app.planner.PHONE_NAVIGATE
 import de.quervia.app.planner.navigationRequest
 import de.quervia.app.transit.clock
 import java.time.ZonedDateTime
@@ -94,29 +95,41 @@ internal class QuerviaCarSession : Session() {
                 }
             }
         }
+        val receive: (NavigationRequest) -> Unit = ::showRequest
+        app.carRequests.receiver = receive
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onDestroy(owner: LifecycleOwner) {
+                if (app.carRequests.receiver === receive) app.carRequests.receiver = null
                 link.close()
                 carMap.release()
                 map = null
             }
         })
-        val target = target(intent) ?: return screen
+        val pending = app.carRequests.take()
+        val target = target(intent.request() ?: pending) ?: return screen
         screens.push(screen)
         return target
     }
 
     /** Another app, or the driver's voice, asks Quervia to navigate somewhere: plan there, or search for it. */
     override fun onNewIntent(intent: Intent) {
-        val screen = target(intent) ?: return
+        intent.request()?.let(::showRequest)
+    }
+
+    private fun showRequest(request: NavigationRequest) {
+        val screen = target(request) ?: return
         screens.popToRoot()
         screens.push(screen)
     }
 
-    private fun target(intent: Intent): Screen? {
-        if (intent.action != CarContext.ACTION_NAVIGATE) return null
+    private fun Intent.request(): NavigationRequest? = when (action) {
+        CarContext.ACTION_NAVIGATE, PHONE_NAVIGATE, Intent.ACTION_VIEW -> navigationRequest(dataString)
+        else -> null
+    }
+
+    private fun target(request: NavigationRequest?): Screen? {
         val planner = planner ?: return null
-        return when (val request = navigationRequest(intent.dataString)) {
+        return when (request) {
             is NavigationRequest.Point -> RoutePreviewCarScreen(carContext, planner, map, lifecycleScope, clock, request.endpoint)
             is NavigationRequest.Search -> SearchCarScreen(carContext, planner, map, lifecycleScope, clock, request)
             null -> null

@@ -86,7 +86,6 @@
     <ID>ReturnCount:OpeningHours.kt$OpeningHours$fun stateAt(time: LocalDateTime): OpenState?</ID>
     <ID>ReturnCount:OpeningHours.kt$OpeningHours$private fun applies(rule: Rule, date: LocalDate): Boolean</ID>
     <ID>ReturnCount:OpeningHours.kt$OpeningHours.Companion$private fun WeekDayRange.contains(date: LocalDate): Boolean</ID>
-    <ID>ReturnCount:QuerviaCarAppService.kt$QuerviaCarSession$private fun target(intent: Intent): Screen?</ID>
     <ID>ReturnCount:RouteLink.kt$RouteLink$fun parse(link: String?, extra: String? = null): SharedRoute?</ID>
     <ID>ReturnCount:RouteLink.kt$RouteLink$private fun point(parts: Map&lt;String, String&gt;, prefix: String): Endpoint?</ID>
     <ID>ReturnCount:RouteLinkColdStartTest.kt$RouteLinkColdStartTest$private fun visible(node: AccessibilityNodeInfo?, label: String, selected: Boolean): Boolean</ID>

@@ -30,10 +30,12 @@
                  (developer.android.com/training/cars/apps/navigation, "Support navigation intents"); in the car the request
                  then reaches QuerviaCarSession, on the phone this activity. -->
             <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
                 <action android:name="androidx.car.app.action.NAVIGATE"/>
                 <action android:name="android.intent.action.NAVIGATE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <data android:scheme="geo"/>
+                <data android:scheme="google.navigation"/>
             </intent-filter>
         </activity>
         <service android:name=".guidance.NavigationService" android:exported="false" android:foregroundServiceType="location" />
@@ -46,9 +48,12 @@
             </intent-filter>
             <!-- Navigation requests from Android Auto (voice, contacts, calendar) as geo: addresses; see MainActivity's filter too. -->
             <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
                 <action android:name="androidx.car.app.action.NAVIGATE" />
+                <action android:name="android.intent.action.NAVIGATE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="geo" />
+                <data android:scheme="google.navigation" />
             </intent-filter>
         </service>
         <!-- Only the name of Android Auto's app description; no Google Play services are used. -->

@@ -41,6 +41,9 @@ INCIDENTS_FILE = os.environ.get("INCIDENTS_FILE", "/traffic/nrw.json")
 # lane closure from the roadworks it belongs to.
 NOTICE_KINDS = ("accidentType", "roadMaintenanceType", "constructionWorkType", "vehicleObstructionType", "obstructionType")
 ROAD = re.compile(r"[ABLK] ?\d+")
+# Congestion becomes a notice only on a named road off the motorways; the motorway feed knows the delay there.
+QUEUES = ("stationaryTraffic", "queuingTraffic", "slowTraffic")
+LOCAL_ROAD = re.compile(r"[BLK] ?\d+\b")
 LCL_FILE = os.environ.get("TRAFFIC_LCL", "/lcl/lcl.json")
 INTERVAL = 60
 # The Mobilithek took up to 30 s to answer this subscription (7.12.2026).
@@ -230,9 +233,9 @@ def stretch(record, points):
 
 def incidents(body, points, now):
     """The publication's closures and notices that hold at now, one per report: a situation with a closed carriageway is a
-    closure, else one with roadworks, an accident or an obstruction is a notice; each with id, road, kind, text, points and
-    offsets like a jam. A report published under several situations is listed once. A situation that holds now but cannot be
-    placed or read is counted as unplaced."""
+    closure, else one with roadworks, an accident, an obstruction or congestion on a B, L or K road is a notice; each with
+    id, road, kind, text, points and offsets like a jam. A report published under several situations is listed once. A
+    situation that holds now but cannot be placed or read is counted as unplaced."""
     found = {"closures": [], "notices": [], "unplaced": 0}
     # VIZ.NRW publishes one report under several situations (one per source and record), identical in text and place.
     seen = set()
@@ -260,15 +263,9 @@ def incident(situation, points, now):
     """("closures" or "notices", entry) for a situation that holds now; None when none of it does, False when it cannot be placed."""
     records = [record for record in situation if siri.local(record.tag) == "situationRecord" and holds(record, now)]
     closed = [record for record in records if text(record, "roadOrCarriagewayOrLaneManagementType") == "roadClosed"]
-    told = [record for record in records if any(child(record, name) is not None for name in NOTICE_KINDS)]
-    # Only use congestion as a notice on explicitly named non-motorway roads. BAB already supplies motorway delays.
-    if not closed and not told:
-        told = [
-            record
-            for record in records
-            if text(record, "abnormalTrafficType") in ("stationaryTraffic", "queuingTraffic", "slowTraffic")
-            and re.match(r"[BLK] ?\d+\b", description(record) or "")
-        ]
+    told = [record for record in records if any(child(record, name) is not None for name in NOTICE_KINDS)] or [
+        record for record in records if text(record, "abnormalTrafficType") in QUEUES and LOCAL_ROAD.match(description(record) or "")
+    ]
     if not closed and not told:
         return None
     record, key = (closed[0], "closures") if closed else (told[0], "notices")

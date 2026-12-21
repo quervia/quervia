@@ -379,9 +379,8 @@ class TransitFlowTest {
     }
 
     /**
-     * Upright the placeholder is as high as the rows above, up to font scale 1.3. With larger type "1 Std. 2 Min. · mit dem Rad" no
-     * longer fits beside the times: the head of the bike and ride row, and so the placeholder, takes exactly the duration's line
-     * more than a row whose duration stands beside its times. (In the narrow column across "Los in 3 Min." already takes a line.)
+     * At large font sizes even the reference row's hours and minutes can wrap below the times. Replace its entire
+     * heading with the bike and ride heading when predicting the placeholder height.
      */
     private fun assertPlaceholderHeightUpright(scenario: ActivityScenario<MainActivity>, row: Rect, pending: Rect) {
         var fontScale = 1f
@@ -396,11 +395,13 @@ class TransitFlowTest {
         val times = part("connectionTimes", 3)
         val duration = part("connectionDuration", 3)
         assertTrue("Dauer $duration unter den Zeiten $times", duration.top >= times.bottom)
-        val rowFirstLine = maxOf(part("connectionTimes", 1).height, part("connectionDuration", 1).height)
+        val referenceTimes = part("connectionTimes", 1)
+        val referenceDuration = part("connectionDuration", 1)
+        val referenceHead = maxOf(referenceTimes.bottom, referenceDuration.bottom) - minOf(referenceTimes.top, referenceDuration.top)
         val line = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         assertEquals(
-            "Platzhalter eine Zeile der Dauer höher als eine Zeile",
-            row.height - rowFirstLine + times.height + line + duration.height,
+            "Platzhalter so hoch wie die Vergleichszeile mit zweizeiligem Rad-Kopf",
+            row.height - referenceHead + times.height + line + duration.height,
             pending.height,
             2f
         )

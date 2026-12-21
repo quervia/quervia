@@ -120,6 +120,8 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZonedDateTime
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlinx.coroutines.channels.Channel
@@ -2960,6 +2962,21 @@ class TransitGuidanceFlowTest {
                 }
                 compose.waitUntil(5_000) { compose.onAllNodesWithTag("timeline").fetchSemanticsNodes().isNotEmpty() }
                 compose.waitForIdle()
+                // After rotation the sheet scrolls to the rider. PixelCopy can still see the previous frame
+                // while semantics already report the new positions.
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val committed = CountDownLatch(1)
+                    scenario.onActivity {
+                        val view = it.window.decorView
+                        if (view.isHardwareAccelerated) {
+                            view.viewTreeObserver.registerFrameCommitCallback { committed.countDown() }
+                            view.invalidate()
+                        } else {
+                            committed.countDown()
+                        }
+                    }
+                    assertTrue("Schritte gezeichnet", committed.await(5, TimeUnit.SECONDS))
+                }
                 assertNoLineCutThroughItsLetters("across=$across", "timeline", surface)
             }
         }

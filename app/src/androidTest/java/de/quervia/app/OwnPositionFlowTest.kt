@@ -504,7 +504,16 @@ class OwnPositionFlowTest {
             compose.searchAndPick("destinationField", "Rudolfplatz")
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.waitForStillCamera(scenario, map)
-            compose.waitUntil(5_000) { names(scenario, map, "stops-near").isEmpty() }
+            // Hiding the H layer can precede MapLibre placing the replacement dot.
+            try {
+                compose.waitUntil(5_000) {
+                    names(scenario, map, "stops-near").isEmpty() && "Nahe Haltestelle" in names(scenario, map, "stops-dot")
+                }
+            } catch (timeout: ComposeTimeoutException) {
+                assertNearbyDot(scenario, map, listOf(near, nearMast))
+                throw timeout
+            }
+            assertTrue(names(scenario, map, "stops-near").isEmpty())
             assertTrue(names(scenario, map, "stops").isEmpty())
             assertNearbyDot(scenario, map, listOf(near, nearMast))
         } finally {

@@ -58,7 +58,7 @@ internal fun PlannerScreen(
     }
     // Hoisted, so a rotation between the layouts keeps where each was scrolled to, the map camera and whether "Hinweise" is open.
     val scrolls = PlannerScrolls(
-        list = rememberScrollState(),
+        list = rememberDepartureAnchor(),
         trip = rememberScrollState(),
         panel = rememberScrollState(),
         notesOpen = rememberSaveable(state.idle) { mutableStateOf(false) }
@@ -113,7 +113,12 @@ internal class PlannerExits(
 )
 
 /** How far the list, the chosen trip and the route's panel are scrolled, and whether the route notes are open; kept above both layouts. */
-internal class PlannerScrolls(val list: ScrollState, val trip: ScrollState, val panel: ScrollState, val notesOpen: MutableState<Boolean>)
+internal class PlannerScrolls(
+    val list: DepartureAnchor,
+    val trip: ScrollState,
+    val panel: ScrollState,
+    val notesOpen: MutableState<Boolean>
+)
 
 /**
  * What the parts of the planning screen share: the state they lay out, the model they act on, and the focus they let go of.

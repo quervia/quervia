@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -39,7 +38,7 @@ import org.junit.runner.RunWith
 /** What a screen reader announces and how the flow holds up with large system fonts; only the planning boundary is fixed. */
 @RunWith(AndroidJUnit4::class)
 class AccessibilityFlowTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = emptyComposeRule()
 
     @get:Rule val layout = LayoutGuard()
 
@@ -140,7 +139,7 @@ class AccessibilityFlowTest {
         }
     }
 
-    /** What the system knows about focus and windows. CI keeps the JUnit failure, but not the emulator and its event buffer. */
+    /** What the system knows about focus and windows, in short for the failure itself; [FailureEvidence] keeps the whole of it. */
     private fun windowReport(): String = listOf(
         Triple("logcat -d -b events -v epoch -t $launchedAt", Regex("input_focus|configuration_changed|am_anr| wm_"), 120),
         Triple("dumpsys window", Regex("^ *Window #|mDrawState|isReadyForDisplay|mCurrentFocus|mFocusedApp"), 60),

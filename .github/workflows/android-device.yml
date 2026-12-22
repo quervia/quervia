@@ -287,7 +287,16 @@ jobs:
           path: |
             .claude/verify-out/device-${{ matrix.variant }}-results/**/TEST-*.xml
             .claude/verify-out/device-${{ matrix.variant }}.judged
-          retention-days: 1
+          retention-days: 7
+          if-no-files-found: ignore
+      # A red shard, and one with a warning after a hang, leaves for each failed test its logcat, and the screen, windows and
+      # input focus from before it gave way (verify.sh, at most 5 tests). A green shard leaves nothing to upload.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: device-diagnostics-${{ matrix.variant }}-${{ matrix.shard }}
+          path: .claude/verify-out/device-${{ matrix.variant }}-diagnostics
+          retention-days: 7
           if-no-files-found: ignore
       - name: Compare with the known failures
         if: ${{ !cancelled() && matrix.variant == 'quer20' }}

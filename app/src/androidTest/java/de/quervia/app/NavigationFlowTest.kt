@@ -26,7 +26,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
-import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
@@ -91,7 +90,7 @@ import org.maplibre.android.maps.MapLibreMap
 /** Start, follow and finish a bicycle or car navigation; only the planning boundary and the device location are fixed. */
 @RunWith(AndroidJUnit4::class)
 class NavigationFlowTest {
-    @get:Rule val compose = createEmptyComposeRule()
+    @get:Rule val compose = emptyComposeRule()
 
     @get:Rule val layout = LayoutGuard()
 
@@ -949,7 +948,7 @@ internal fun awaitSettledConfiguration() {
     }
 }
 
-private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
+internal fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(
     InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
 ).use { it.readBytes().decodeToString() }
 

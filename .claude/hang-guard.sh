@@ -10,6 +10,11 @@
 # The app runs under the Test Orchestrator, one process per test: the orchestrator records the ended test as failed and
 # goes on with the next one in a fresh process.
 #
+# A test's own cleanup dies with its process, so before ending it the guard puts back the font scale and auto-rotation it
+# found at its start, those of the variant (device-variant.sh); the next test would inherit what the ended one had set.
+#
+# VERIFY_DIAGNOSTICS=DIR  the guard saves there the screen, the windows, the input focus and the event log of a test it ends,
+#                         while the test still hangs, in files that begin with Class.method.
 # VERIFY_HUNG_FILE=PATH   the guard appends each test it ended there, one per line as Class#method (for verify.sh).
 # Only time between a test's start and end counts: a hang before "started" (process start, @BeforeClass) is left to
 # the outer limits (VERIFY_VARIANT_LIMIT, the CI job).
@@ -33,6 +38,10 @@ dev() { "$ADB" -s "$ANDROID_SERIAL" "$@"; }
 
 limit="${VERIFY_TEST_HANG:-210}"
 app="${VERIFY_APP_PACKAGE:-de.quervia.app.dev}"
+setting() { dev shell settings get system "$1" | tr -d '\r'; }
+font=$(setting font_scale) && rotates=$(setting accelerometer_rotation) && [ -n "$font" ] && [ -n "$rotates" ] ||
+  { echo "hang-guard: Schriftgröße oder Drehung von $ANDROID_SERIAL nicht lesbar" >&2; exit 2; }
+[ "$font" != null ] || font=1.0
 events=$(mktemp)
 window=$(mktemp)
 logger=""; command=""
@@ -93,6 +102,39 @@ lost() {
     hung "$(as_filter "$1")"
   fi
 }
+# save_state TEST: at most 20 s, as a hung graphics driver may hold up any of the commands.
+save_state() {
+  [ -n "${VERIFY_DIAGNOSTICS:-}" ] || return 0
+  local filter class name jobs="" job
+  filter=$(as_filter "$1"); class=${filter%#*}
+  name="$VERIFY_DIAGNOSTICS/${class##*.}.${filter#*#}"
+  mkdir -p "$VERIFY_DIAGNOSTICS"
+  "$ADB" -s "$ANDROID_SERIAL" exec-out screencap -p > "$name.screen-at-hang.png" 2>/dev/null & jobs="$jobs $!"
+  "$ADB" -s "$ANDROID_SERIAL" shell dumpsys window > "$name.window-at-hang.txt" 2>&1 & jobs="$jobs $!"
+  "$ADB" -s "$ANDROID_SERIAL" shell dumpsys input > "$name.input-at-hang.txt" 2>&1 & jobs="$jobs $!"
+  "$ADB" -s "$ANDROID_SERIAL" logcat -d -b events -v threadtime -t 3000 > "$name.events-at-hang.txt" 2>&1 & jobs="$jobs $!"
+  for _ in $(seq 20); do
+    # shellcheck disable=SC2086
+    kill -0 $jobs 2>/dev/null || break
+    sleep 1
+  done
+  for job in $jobs; do kill "$job" 2>/dev/null && echo "hang-guard: Diagnose zu $filter unvollständig (nach 20 s abgebrochen)" >&2; done
+  # shellcheck disable=SC2086
+  wait $jobs 2>/dev/null
+  return 0
+}
+# While the hung process still holds the run up, so the next test cannot start before the system has the font.
+reset_settings() {
+  local now
+  dev shell settings put system font_scale "$font"
+  dev shell settings put system accelerometer_rotation "$rotates"
+  for _ in $(seq 20); do
+    now=$(dev shell dumpsys window 2>/dev/null | sed -n 's/.*mGlobalConfiguration={\([0-9.]*\).*/\1/p' | head -n 1)
+    awk -v now="${now:-0}" -v font="$font" 'BEGIN { exit !(now - font < 0.01 && font - now < 0.01) }' && return
+    sleep 0.5
+  done
+  echo "hang-guard: Schriftgröße $font kam im System nicht an (dort ${now:-unbekannt})" >&2
+}
 current=""; since=0; ended=""
 check_lost() {
   [ -n "$current" ] && [ "$current" != "$ended" ] || return 0
@@ -109,6 +151,9 @@ while kill -0 "$command" 2>/dev/null; do
   [ -z "$test" ] || [ "$test" = "$ended" ] && continue
   if [ $(( $(date +%s) - since )) -ge "$limit" ]; then
     echo "hang-guard: $(as_filter "$test") läuft seit $limit s ohne Ende, App-Prozess wird beendet" >&2
+    save_state "$test"
+    [ "$(running)" = "$test" ] || continue   # it did end, while its state was saved
+    reset_settings
     dev shell am force-stop "$app" >/dev/null 2>&1
     hung "$(as_filter "$test")"
     ended=$test

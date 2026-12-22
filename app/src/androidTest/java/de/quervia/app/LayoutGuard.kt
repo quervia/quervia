@@ -19,6 +19,7 @@ import androidx.test.runner.lifecycle.ActivityLifecycleCallback
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import de.quervia.app.ui.paletteFor
+import org.junit.AssumptionViolatedException
 import org.junit.rules.TestRule
 import org.junit.runner.Description
 import org.junit.runners.model.Statement
@@ -32,6 +33,8 @@ import org.junit.runners.model.Statement
  * A test thus checks its last screen in whatever orientation and font scale it runs: `verify.sh --device --variant` runs the
  * suite upright, across and at large fonts. A test that means to check a screen in the middle calls [assertLayoutWhole].
  *
+ * When the test fails, it has [FailureEvidence] write down what the screen showed.
+ *
  * Before each test it waits until the system's configuration has settled: run across, the display turns back to the upright
  * launcher after every test, and an activity launched into that turn can stall its window (no frames, the test hangs).
  */
@@ -41,10 +44,14 @@ class LayoutGuard : TestRule {
     private val onPause = ActivityLifecycleCallback { activity, stage ->
         when (stage) {
             Stage.CREATED -> createdAcross[activity] = activity.resources.configuration.isLandscape()
-            Stage.PAUSED -> if (!turnedAway(activity)) {
-                // The lifecycle monitor only logs what a callback throws; the test must not pass unchecked.
-                val found = runCatching { layoutFaults(activity) }.getOrElse { listOf("Layout nicht prüfbar: $it") }
-                synchronized(findings) { findings += found }
+            Stage.PAUSED -> {
+                // Not when it is about to be recreated: the screen stays, and the next instance is already on its way.
+                if (!activity.isChangingConfigurations) FailureEvidence.atPause(activity)
+                if (!turnedAway(activity)) {
+                    // The lifecycle monitor only logs what a callback throws; the test must not pass unchecked.
+                    val found = runCatching { layoutFaults(activity) }.getOrElse { listOf("Layout nicht prüfbar: $it") }
+                    synchronized(findings) { findings += found }
+                }
             }
             else -> Unit
         }
@@ -64,14 +71,18 @@ class LayoutGuard : TestRule {
     override fun apply(base: Statement, description: Description) = object : Statement() {
         override fun evaluate() {
             synchronized(findings) { findings.clear() }
+            FailureEvidence.clear()
             awaitSettledConfiguration()
             val registry = ActivityLifecycleMonitorRegistry.getInstance()
             registry.addLifecycleCallback(onPause)
-            val outcome = runCatching { base.evaluate() }
+            val outcome = runCatching {
+                base.evaluate()
+                val found = synchronized(findings) { findings.distinct() }
+                if (found.isNotEmpty()) throw AssertionError("Layout nicht ganz:\n" + found.joinToString("\n"))
+            }
             registry.removeLifecycleCallback(onPause)
-            outcome.getOrThrow()
-            val found = synchronized(findings) { findings.distinct() }
-            if (found.isNotEmpty()) throw AssertionError("Layout nicht ganz:\n" + found.joinToString("\n"))
+            // A test skipped by an assumption ends with an exception too.
+            outcome.onFailure { if (it !is AssumptionViolatedException) FailureEvidence.save(description) }.getOrThrow()
         }
     }
 }

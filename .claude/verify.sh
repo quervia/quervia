@@ -48,7 +48,7 @@ flow_classes() {
   esac
 }
 FLOWS="suche fahrrad oepnv navigation eigene-dienste position fehler oepnv-begleiten ziele barrierefreiheit routenlink weltkarte regional"
-HELPERS="NoLocation LayoutGuard"   # androidTest files without tests
+HELPERS="NoLocation LayoutGuard FailureEvidence"   # androidTest files without tests
 
 KNOWN_QUER20=.claude/quer20-known-failures.txt
 # The tests a list of known failures names (Class#method first on the line, "#" starts a comment line), sorted.
@@ -528,23 +528,25 @@ connected() {  # connected NAME EXTRA_GRADLE_ARGS...
 # VERIFY_KNOWN_FAILURES=FILE (CI, for quer20) names tests that may fail: a run in which only they failed is a WARN that names
 # them, and the rules above apply to the others. NAME.judged then holds a line per test: new (failed, not listed), known
 # (failed, listed) or passes (listed, green).
+# A FAIL, and a WARN after a hang, leaves NAME-diagnostics: per failed test its logcat, and the screen, windows and input focus
+# from before it gave way (FailureEvidence.kt; hang-guard.sh for a test it ended). CI uploads it.
 device_run() {
   local name="$1" variant="$2" filter="$3"
   local results=app/build/outputs/androidTest-results/connected
-  local log="$OUT/$1.log" hung="$OUT/$1.hung" judged="$OUT/$1.judged" start end rc again failed hanging listed="" known=""
+  local log="$OUT/$1.log" hung="$OUT/$1.hung" judged="$OUT/$1.judged" diagnostics="$OUT/$1-diagnostics" start end rc again failed hanging listed="" known=""
   local cmd=("$ROOT/.claude/emulator-lock.sh")
   [ -n "$variant" ] && cmd+=("$ROOT/.claude/device-variant.sh" "$variant")
   cmd+=("$ROOT/.claude/clean-install.sh" "$ADB")
   cmd+=("$ROOT/.claude/hang-guard.sh" ./gradlew --console=plain connectedDebugAndroidTest "${GRADLE_ARGS[@]}")
   rm -f "$hung" "$judged"
-  rm -rf "$results"
+  rm -rf "$results" "$diagnostics" "$ADDITIONAL_OUTPUT"
   if [ -n "${VERIFY_KNOWN_FAILURES:-}" ]; then
     [ -r "$VERIFY_KNOWN_FAILURES" ] || { record FAIL "$name" "VERIFY_KNOWN_FAILURES: $VERIFY_KNOWN_FAILURES nicht lesbar"; return; }
     listed=$(known_tests "$VERIFY_KNOWN_FAILURES")
   fi
   echo "==> $name: ${cmd[*]}"
   start=$(date +%s)
-  VERIFY_HUNG_FILE="$hung" "${cmd[@]}" ${filter:+"-Pandroid.testInstrumentationRunnerArguments.class=$filter"} >"$log" 2>&1
+  VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics" "${cmd[@]}" ${filter:+"-Pandroid.testInstrumentationRunnerArguments.class=$filter"} >"$log" 2>&1
   rc=$?
   end=$(date +%s)
   summarize_instrumented "$name"
@@ -558,13 +560,14 @@ device_run() {
       [ -n "$known" ] && sed 's/^/known /' <<< "$known" >> "$judged"
     fi
   fi
-  if [ $rc = 0 ]; then rm -f "$hung"; record PASS "$name" "$((end - start)) s"; return; fi
+  if [ $rc = 0 ]; then rm -rf "$hung" "$diagnostics"; record PASS "$name" "$((end - start)) s"; return; fi
   tail -n 40 "$log" | sed 's/^/    /'
   if [ -z "$failed" ] && [ -n "$known" ]; then
     rm -f "$hung"
     record WARN "$name" "$((end - start)) s; nur bekannte Fehler ($VERIFY_KNOWN_FAILURES): $(paste -sd, - <<< "$known")"
     return
   fi
+  keep_diagnostics "$diagnostics" "$results" "$failed"
   hanging=""
   [ -s "$hung" ] && hanging=$(without "$(cat "$hung")" "$known")
   if [ -z "$hanging" ] || [ "$failed" != "$hanging" ]; then
@@ -575,17 +578,34 @@ device_run() {
   again=$(paste -sd, - <<< "$failed")
   echo "==> $name: hing im Emulator, einmal einzeln: $again"
   rm -f "$hung"
-  rm -rf "$results"
-  if VERIFY_HUNG_FILE="$hung" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
+  rm -rf "$results" "$ADDITIONAL_OUTPUT"
+  if VERIFY_HUNG_FILE="$hung" VERIFY_DIAGNOSTICS="$diagnostics/again" "${cmd[@]}" "-Pandroid.testInstrumentationRunnerArguments.class=$again" \
       >"$OUT/$name-wiederholung.log" 2>&1 && [ -z "$(failed_tests "$results")" ] \
       && [ -n "$(find "$results" -name 'TEST-*.xml' 2>/dev/null)" ]; then
     rm -f "$hung"
     record WARN "$name" "$((end - start)) s; hing ohne Ende (Muster Emulator-Grafiktreiber, #162), vom Wächter beendet, einzeln wiederholt grün: $again${known:+; dazu bekannte Fehler: $(paste -sd, - <<< "$known")}"
   else
+    keep_diagnostics "$diagnostics/again" "$results" "$(failed_tests "$results")"
     [ -n "$listed" ] && sed 's/^/new /' <<< "$failed" >> "$judged"
     record FAIL "$name" "$((end - start)) s; hing und war auch einzeln rot$([ -s "$hung" ] && echo ' (hing wieder)'): $again, Log: .claude/verify-out/$name-wiederholung.log"
     tail -n 40 "$OUT/$name-wiederholung.log" | sed 's/^/    /'
   fi
+}
+# keep_diagnostics DIR RESULTS TESTS: collects in DIR what the run left about TESTS, for at most 5 of them: when everything
+# fails, the first ones show why, and 18 such shards would fill CI's 500 MB of artifact storage.
+ADDITIONAL_OUTPUT=app/build/outputs/connected_android_test_additional_output
+keep_diagnostics() {
+  local dir="$1" test name number=0
+  while IFS= read -r test; do
+    [ -n "$test" ] || continue
+    number=$((number + 1))
+    name=${test%#*}; name="${name##*.}.${test#*#}"
+    if [ $number -gt 5 ]; then rm -f "$dir/$name."*; continue; fi
+    mkdir -p "$dir"
+    find "$2" -name "logcat-${test%#*}-${test#*#}.txt" -exec cp {} "$dir/$name.logcat.txt" \;
+    [ -d "$ADDITIONAL_OUTPUT" ] && find "$ADDITIONAL_OUTPUT" -name "$name.*" -exec cp {} "$dir/" \;
+  done <<< "$3"
+  [ $number -le 5 ] || echo "Diagnose nur für die ersten 5 von $number Tests" | tee "$dir/README.txt"
 }
 # Lists of tests, one per line: those in both, and those of the first that are not in the second; sorted, no empty line.
 both() { comm -12 <(sort -u <<< "$1") <(sort -u <<< "$2") | grep . || true; }

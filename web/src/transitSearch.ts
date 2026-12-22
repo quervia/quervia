@@ -51,6 +51,7 @@ export interface TransitState {
   loading: boolean;
   failure: ServiceError | null;
   connections: Connection[] | null;
+  /** The connection the map shows while none is open: the first that ran on the first page, for as long as it runs. */
   preview: Connection | null;
   /** Bike & Ride and the rental bicycle, each only while it is faster than every connection in the list. */
   bikeAndRide: Connection | null;
@@ -143,10 +144,7 @@ export class TransitSearch {
             loading: false,
             failure: new ServiceError({ kind: "nothing_found", planning: "transit", regionalOnly: query.regionalOnly }),
           });
-        else {
-          const connections = atMostThreeRunning(found);
-          this.#set({ loading: false, connections, preview: connections.find((it) => !cancelled(it)) ?? null });
-        }
+        else this.#set({ loading: false, connections: atMostThreeRunning(found) });
         this.onChange({ kind: "connections", retired: false });
       },
       (error: unknown) => {
@@ -321,12 +319,13 @@ export class TransitSearch {
     this.#liveRequest = null;
   }
 
-  /** The next snapshot; the shown suggestions follow from the connections each time. */
+  /** The next snapshot; the shown suggestions and the marked connection follow from the connections each time. */
   #set(change: Partial<TransitState>) {
     const next = { ...this.#state, ...change };
     const connections = next.connections ?? [];
     this.#state = {
       ...next,
+      preview: next.preview && !cancelled(next.preview) ? next.preview : (connections.find((it) => !cancelled(it)) ?? null),
       bikeAndRide: fasterBikeAndRide(connections, this.#bikeAndRide),
       rental: fasterBikeAndRide(connections, this.#rental),
       askingBikeAndRide: this.#bikeAndRideRequest !== null,

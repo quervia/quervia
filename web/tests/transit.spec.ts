@@ -504,6 +504,13 @@ test.describe("Bike & Ride", () => {
     cancelled: false,
     legs: [leg("BICYCLE", 10, 26, { meters: 4200, to: HBF_RAIL }), ...FIRST.legs.slice(3)],
   };
+  /** 14:00 – 14:40 with live data, before and quicker than every connection on foot. */
+  const LEAVING_FIRST = {
+    ...QUICK,
+    departure: at(0),
+    arrival: at(40),
+    legs: [leg("BICYCLE", 0, 10, { to: FLORA }), ride("TRAM", "12", "Bonn", FLORA, BONN, 10, 40, { departureDelay: 0, arrivalDelay: 0 })],
+  };
 
   for (const scrolled of [false, true]) {
     test(`late first departure preserves ${scrolled ? "the scroll anchor" : "a press on the original first row"}`, async ({ page }) => {
@@ -555,6 +562,98 @@ test.describe("Bike & Ride", () => {
       }
     });
   }
+
+  /** The list on foot stands; the bicycle, by default leaving first, answers when the returned function is called. */
+  async function heldBicycle(page: Page, connections: unknown[], pages: unknown[] = [], bicycle: unknown = LEAVING_FIRST) {
+    await setUp(
+      page,
+      (_, call) => ({ body: answer(call === 1 ? connections : pages) }),
+      STATUS,
+      () => ({ body: answer([bicycle]) }),
+    );
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route("**/api/transit", async (route) => {
+      if (route.request().postDataJSON().bicycle === "park") await gate;
+      return route.fallback();
+    });
+    await zooToDom(page);
+    await expect(cards(page)).toHaveCount(connections.length);
+    return release;
+  }
+
+  for (const input of ["mouse", "touch"]) {
+    test(`a press by ${input} opens its own row although the arriving bicycle redraws and moves it`, async ({ page }) => {
+      await page.setViewportSize({ width: 1200, height: 900 });
+      // None of these has live data, the bicycle has: its answer adds the live column to every row.
+      const release = await heldBicycle(page, [THIRD, LATER]);
+      await expect(page.locator("#connection-list .punctuality")).toHaveCount(0);
+      const times = (await cards(page).first().locator(".times").boundingBox())!;
+      const [x, y] = [times.x + 5, times.y + 5];
+      const touch = await page.context().newCDPSession(page);
+      if (input === "mouse") {
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+      } else await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+      release();
+      await expect(suggestions(page)).toHaveCount(1);
+      await expect(page.locator("#connection-list .punctuality")).toHaveCount(3);
+      expect((await cards(page).first().boundingBox())!.y).toBeGreaterThan(y);
+      if (input === "mouse") await page.mouse.up();
+      else await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect(trip(page)).toHaveAccessibleName(/^14:24/);
+    });
+  }
+
+  test("a press dragged off its row opens nothing", async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await heldBicycle(page, [THIRD, LATER]);
+    await cards(page).first().hover();
+    await page.mouse.down();
+    await cards(page).last().hover();
+    await page.mouse.up();
+    // A click after it is handled later than one the release would have caused.
+    await cards(page).last().getByRole("button").click();
+    await expect(trip(page)).toHaveAccessibleName(/^14:40/);
+    await back(page).click();
+    await expect(cards(page).last().getByRole("button")).toBeFocused();
+  });
+
+  test("back from a trip the rows stand where they were, also when the bicycle came meanwhile", async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 450 });
+    const release = await heldBicycle(page, [FIRST, THIRD, LATER]);
+    await cards(page).last().scrollIntoViewIfNeeded();
+    const row = cards(page).last().getByRole("button");
+    // Hovering scrolls the row clear of what is pinned to the bottom, as the click would.
+    await row.hover();
+    await expect.poll(() => page.locator("#content").evaluate((it) => it.scrollTop)).toBeGreaterThan(0);
+    const y = (await row.boundingBox())!.y;
+    await row.click();
+    await expect(trip(page)).toHaveAccessibleName(/^14:40/);
+    release();
+    await expect(suggestions(page)).toHaveCount(1);
+    await back(page).click();
+    await expect(row).toBeFocused();
+    expect((await row.boundingBox())!.y).toBeCloseTo(y, 0);
+  });
+
+  test("Früher shows the earlier rows although the list is scrolled a little", async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 450 });
+    const earlier = { ...FIRST, departure: at(-6), arrival: at(48), legs: [walk(-6, 0), ride("TRAM", "12", "Bonn", FLORA, BONN, 0, 48)] };
+    await heldBicycle(page, [FIRST, THIRD, LATER], [earlier]);
+    const content = page.locator("#content");
+    await content.evaluate((it) => it.scrollTo(0, 5));
+    await expect(page.locator("#earlier")).toBeInViewport({ ratio: 1 });
+    const first = (await cards(page).first().boundingBox())!.y;
+    await page.locator("#earlier").click();
+    await expect(cards(page)).toHaveCount(4);
+    await expect(cards(page).first()).toContainText("13:54");
+    // Two frames later the browser has done its own scroll anchoring, if any.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    expect((await cards(page).first().boundingBox())!.y).toBeCloseTo(first, 0);
+  });
 
   test("keeps the bicycle between departures across both pages", async ({ page }) => {
     const earlier = { ...FIRST, departure: at(-6), arrival: at(48), legs: [walk(-6, 0), ride("TRAM", "12", "Bonn", FLORA, BONN, 0, 48)] };

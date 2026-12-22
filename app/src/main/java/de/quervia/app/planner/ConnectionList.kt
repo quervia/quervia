@@ -1,7 +1,6 @@
 package de.quervia.app.planner
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +27,7 @@ import de.quervia.app.transit.ConnectionRow
 import de.quervia.app.transit.PageDirection
 import de.quervia.app.transit.PlanningZone
 import de.quervia.app.transit.RowTimes
+import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.label
@@ -46,7 +46,7 @@ import java.time.ZonedDateTime
 
 /**
  * Bus and train: time, "Nur Nahverkehr" and "Früher", then the connections as rows with their line bands, Bike & Ride
- * and the rental bicycle in departure order, "Später", then the notes. A tapped row opens the chosen trip; [scroll] outlives
+ * and the rental bicycle in departure order, "Später", then the notes. A tapped row opens the chosen trip; [anchor] outlives
  * the list meanwhile, so back from the trip finds the list where it was.
  */
 @Composable
@@ -56,13 +56,13 @@ internal fun ConnectionList(
     changeTime: () -> Unit,
     edit: () -> Unit,
     settings: () -> Unit,
-    scroll: ScrollState,
+    anchor: DepartureAnchor,
     oneLine: Boolean = false,
     modifier: Modifier
 ) {
     val colors = Quervia.colors
     val large = oneLine && LocalDensity.current.fontScale > LARGE_TYPE
-    val anchor = remember(scroll) { DepartureAnchor(scroll) }
+    val pressed = remember { mutableStateOf(false) }
     val firstRow = remember(large) { FirstRowInView(large) }
     val cut = remember(large) { CutRows(whole = large) }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
@@ -73,11 +73,11 @@ internal fun ConnectionList(
                 Modifier.fillMaxSize()
                     .then(
                         with(cut) {
-                            (if (oneLine) firstRow.viewport.moreAbove(scroll, colors.surface) else Modifier)
-                                .moreBelowWholeLines(scroll, colors.surface)
+                            (if (oneLine) firstRow.viewport.moreAbove(anchor.scroll, colors.surface) else Modifier)
+                                .moreBelowWholeLines(anchor.scroll, colors.surface)
                         }
                     )
-                    .verticalScroll(scroll).then(anchor.origin)
+                    .reportPress(pressed).verticalScroll(anchor.scroll).then(anchor.origin)
                     .padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")
             ) {
                 val connections = state.connections
@@ -109,9 +109,9 @@ internal fun ConnectionList(
                     }
                     connections != null -> {
                         CompositionLocalProvider(LocalCutRows provides cut) {
-                            ConnectionRows(state, model, firstRow, anchor)
+                            ConnectionRows(state, heldWhile(pressed, state.departureRows()), model, firstRow, anchor)
                         }
-                        if (oneLine) firstRow.Keep(state, scroll, state.departureRows().size)
+                        if (oneLine) firstRow.Keep(state, anchor, state.departureRows().size)
                     }
                 }
                 ListFooter(state, model, settings)
@@ -121,16 +121,21 @@ internal fun ConnectionList(
 }
 
 @Composable
-private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, firstRow: FirstRowInView, anchor: DepartureAnchor) {
+private fun ConnectionRows(
+    state: PlannerState,
+    rows: List<IndexedValue<TransitConnection>>,
+    model: PlannerViewModel,
+    firstRow: FirstRowInView,
+    anchor: DepartureAnchor
+) {
     val colors = Quervia.colors
     // The marked connection, or the opened one: when it gets there.
     state.shownConnection?.arrival?.takeIf {
         !state.placeInHeader
     }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
     val times = RowTimes(state.requestedAt?.toInstant(), minuteNow { model.now().toInstant() })
-    val rows = state.departureRows()
     val liveColumn = liveColumnOf(rows.map { it.value })
-    val follow = remember(anchor, rows) { anchor.follow(rows.map { it.value }) }
+    val follow = remember(anchor, rows) { anchor.follow(rows) }
     rows.forEachIndexed { position, (index, connection) ->
         key(connection) {
             val tag = when (index) {

@@ -132,8 +132,7 @@ export function connectionRow(connection: Connection, options: RowOptions): HTML
   button.type = "button";
   button.append(...rowNotes(connection, gone, options.note ?? null));
   button.addEventListener("click", options.open);
-  // A late departure can move the button between press and release. A stationary mouse must not select the new row.
-  button.addEventListener("pointerdown", (event) => button.setPointerCapture(event.pointerId));
+  // Not "mouseenter": a late departure can push another row under a mouse that stands still, which must not mark it.
   button.addEventListener("mousemove", () => options.point(true));
   button.addEventListener("mouseleave", () => options.point(false));
   button.addEventListener("focus", () => options.point(true));

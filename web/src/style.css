@@ -740,6 +740,10 @@ button.page:disabled {
   font: inherit;
   cursor: pointer;
 }
+/* A press starts on the row itself, so it survives its content being drawn anew before the release. */
+.connection .row > * {
+  pointer-events: none;
+}
 .connection button.row:hover,
 .connection.shown .row {
   background: var(--track);

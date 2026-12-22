@@ -24,6 +24,9 @@ export interface ListHost {
   notes(): void;
 }
 
+/** Listed connections and how far below the top of the window each one's row starts. */
+type Place = [Connection, number][];
+
 /**
  * The connections as rows with their line bands: in departure order including bicycle suggestions.
  * An open trip takes their place. The map follows the row under the pointer or the keyboard.
@@ -46,8 +49,11 @@ export class TransitList {
   private pointed: Connection | null = null;
   /** Rides of the open trip whose passed stops are shown. */
   private openStops = new Set<number>();
-  /** Where the list was scrolled when the trip opened, so going back lands at the same place. */
+  /** Where the list stood when the trip opened, so going back lands at the same place, also when rows joined it meanwhile. */
   private listScroll = 0;
+  private listPlace: Place = [];
+  /** The row a pointer went down on, and where it stood then. */
+  private pressed: { connection: Connection; box: DOMRect; mouse: boolean } | null = null;
 
   constructor(
     private readonly search: TransitSearch,
@@ -55,6 +61,8 @@ export class TransitList {
     private readonly host: ListHost,
   ) {
     for (const direction of DIRECTIONS) this.pageButtons[direction].addEventListener("click", () => this.loadMore(direction));
+    this.list.addEventListener("pointerdown", (event) => this.press(event));
+    this.list.addEventListener("click", (event) => this.release(event), { capture: true });
     this.trip.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && search.state.open) this.closeTrip();
     });
@@ -70,6 +78,7 @@ export class TransitList {
   /** Drops what the list showed; the search was cleared or asks anew. */
   clear() {
     this.pointed = null;
+    this.pressed = null;
     this.rows.clear();
     this.list.replaceChildren();
     this.trip.replaceChildren();
@@ -135,6 +144,7 @@ export class TransitList {
     this.show();
     this.host.draw();
     this.content.scrollTop = this.listScroll;
+    this.keep(this.listPlace);
     if (!connection) return;
     const item = this.rows.get(connection);
     item?.querySelector<HTMLButtonElement>(".row")?.focus();
@@ -142,6 +152,61 @@ export class TransitList {
 
   private hidePageNotices() {
     for (const notice of Object.values(this.pageNotices)) notice.hidden = true;
+  }
+
+  /** The captured pointer finds its row again wherever that is when it is released. */
+  private press(event: PointerEvent) {
+    const button = (event.target as Element).closest("button");
+    const connection = button && [...this.rows].find(([, item]) => item.contains(button))?.[0];
+    this.pressed = null;
+    if (!button || !connection) return;
+    const mouse = event.pointerType === "mouse";
+    if (mouse) button.setPointerCapture(event.pointerId);
+    this.pressed = { connection, box: button.getBoundingClientRect(), mouse };
+  }
+
+  /**
+   * A press opens the row it went down on: a tap would open the row that an arriving suggestion pushed under the finger. A mouse
+   * dragged off its row opens nothing, as with any button, although the captured pointer still clicks it.
+   */
+  private release(event: MouseEvent) {
+    const pressed = this.pressed;
+    this.pressed = null;
+    // The keyboard and screen readers click without a pointer.
+    if (!pressed || event.detail === 0) return;
+    const { box, connection, mouse } = pressed;
+    const inside = event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+    if (!inside && !mouse) return;
+    event.stopPropagation();
+    if (inside && this.rows.has(connection)) this.openTrip(connection);
+  }
+
+  /** The rows in view or below it, from the top; none while the list stands at its top, where a new first row is to be seen. */
+  private place(): Place {
+    if (this.content.scrollTop <= 0) return [];
+    const top = this.content.getBoundingClientRect().top;
+    return [...this.rows]
+      .map(([connection, item]) => ({ connection, box: item.getBoundingClientRect() }))
+      .filter(({ box }) => box.bottom > top)
+      .map(({ connection, box }): Place[number] => [connection, box.top])
+      .sort(([, a], [, b]) => a - b);
+  }
+
+  /** Scrolls the first row of [place] that is still listed back to where it stood. */
+  private keep(place: Place) {
+    const kept = place.find(([connection]) => this.rows.has(connection));
+    if (kept) this.content.scrollTop += this.rows.get(kept[0])!.getBoundingClientRect().top - kept[1];
+  }
+
+  /** "Früher" was asked for with the first row in view: its rows are to be seen, not kept above the view. */
+  private showsEarlier(all: Connection[]): boolean {
+    const first = this.list.firstElementChild;
+    if (!first || first.getBoundingClientRect().top < this.content.getBoundingClientRect().top) return false;
+    const added = all.slice(
+      0,
+      all.findIndex((it) => this.rows.has(it)),
+    );
+    return added.some((it) => this.search.state.connections?.includes(it));
   }
 
   /** Keep existing buttons mounted so an insertion preserves focus, screen reader position and pointer capture. */
@@ -154,12 +219,7 @@ export class TransitList {
     const liveColumn = all.some((connection) => punctuality(connection) !== null);
     const visible = new Set(all);
     if (this.pointed && !visible.has(this.pointed)) this.pointed = null;
-    const top = this.content.getBoundingClientRect().top;
-    const anchor =
-      this.content.scrollTop > 0 && !trip
-        ? all.map((it) => this.rows.get(it)).find((item) => item && item.getBoundingClientRect().bottom > top)
-        : null;
-    const before = anchor?.getBoundingClientRect().top;
+    const place = trip || this.showsEarlier(all) ? [] : this.place();
     for (const [connection, item] of this.rows) {
       if (!visible.has(connection)) {
         item.remove();
@@ -199,7 +259,7 @@ export class TransitList {
     });
     this.rowTheme = dark;
     this.hasLiveColumn = liveColumn;
-    if (anchor && before !== undefined) this.content.scrollTop += anchor.getBoundingClientRect().top - before;
+    this.keep(place);
     this.showPaging();
     this.pageButtons.earlier.hidden = connections.length === 0 || trip;
     this.pageNotices.earlier.hidden ||= trip;
@@ -236,6 +296,7 @@ export class TransitList {
   /** Opens a connection as the trip in the column, framed on the map; the list keeps its place for the way back. */
   private openTrip(connection: Connection) {
     this.listScroll = this.content.scrollTop;
+    this.listPlace = this.place();
     this.search.open(connection);
     this.pointed = null;
     this.openStops = new Set();

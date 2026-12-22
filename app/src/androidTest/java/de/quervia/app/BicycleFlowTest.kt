@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -64,6 +65,7 @@ class BicycleFlowTest {
 
     @Test fun chooseTwoMapPointsAndReadBicycleRoute() {
         val application = ApplicationProvider.getApplicationContext<QuerviaApplication>()
+        application.clearSavedDestinations()
         application.testService = object : PlanningService {
             override val mapStyle = PLAIN_MAP_STYLE
             override suspend fun search(query: String) = emptyList<Place>()
@@ -91,17 +93,7 @@ class BicycleFlowTest {
             compose.onNodeWithTag("map").performTouchInput { click(Offset(width * .65f, height * .47f)) }
             compose.waitUntil(15_000) { compose.onAllNodesWithTag("routeDuration").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithTag("routeDuration").assertTextEquals("12 Min.")
-            // Distance and arrival stay under the duration in every layout; the climb may scroll under the button's fade.
-            compose.onNodeWithTag("routeDistance").assertIsDisplayed().assertTextEquals("3,2 km")
-            compose.onNodeWithTag("routeArrival").assertIsDisplayed()
-            // Whole above the fade, not only partly displayed: assertIsDisplayed passes for a line cut in half.
-            val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
-            val fade = with(compose.density) { MORE_BELOW.toPx() }
-            for (tag in listOf("routeDistance", "routeArrival")) {
-                val line = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-                assertTrue("$tag whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
-            }
-            compose.assertControlWholeOrAbsent(scenario, "routeNotesLabel", "routePanel")
+            assertRouteFacts(scenario)
             compose.onNodeWithTag("routeClimb").performScrollTo().assertIsDisplayed()
                 .assertTextEquals("48\u00A0m bergauf, 12\u00A0m bergab")
             // The first tap chose the destination, the second the start; the map draws each like its field.
@@ -133,6 +125,23 @@ class BicycleFlowTest {
             scenario.close()
             application.testService = null
         }
+    }
+
+    private fun assertRouteFacts(scenario: ActivityScenario<MainActivity>) {
+        // In the low column move the facts clear of the fade before measuring them.
+        if (scenario.lowColumn()) compose.scrollPastRouteFade()
+        compose.onNodeWithTag("routeDistance").assertIsDisplayed().assertTextEquals("3,2 km")
+        compose.onNodeWithTag("routeArrival").assertIsDisplayed()
+        // Whole above the fade, not only partly displayed: assertIsDisplayed passes for a line cut in half.
+        val panel = compose.onNodeWithTag("routePanel").fetchSemanticsNode().boundsInRoot
+        val fade = with(compose.density) { MORE_BELOW.toPx() }
+        for (tag in listOf("routeDistance", "routeArrival")) {
+            val node = compose.onNodeWithTag(tag).fetchSemanticsNode()
+            val line = node.boundsInRoot
+            assertEquals("$tag height", node.size.height.toFloat(), line.height, .5f)
+            assertTrue("$tag whole above the fade: $line in $panel", line.bottom <= panel.bottom - fade)
+        }
+        compose.assertControlWholeOrAbsent(scenario, "routeNotesLabel", "routePanel")
     }
 
     /** Street and town names of the base map that lie on the bicycle's band move beside it or give way in the planning. */
@@ -728,4 +737,10 @@ internal fun ComposeTestRule.assertNoBaseNamesOnTheRoute(scenario: ActivityScena
         }
     }
     assertTrue("Namen der Grundkarte auf der Route ($where): ${found.get()} ${clear.exceptionOrNull() ?: ""}", clear.isSuccess)
+}
+
+/** performScrollTo ends at the panel edge, where the fade can still cover a label. */
+internal fun ComposeTestRule.scrollPastRouteFade() {
+    val by = with(density) { MORE_BELOW.toPx() }
+    onNodeWithTag("routePanel").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
 }

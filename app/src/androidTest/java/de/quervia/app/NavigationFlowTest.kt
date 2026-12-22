@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
@@ -69,6 +70,7 @@ import de.quervia.app.map.ROUTE_LINE
 import de.quervia.app.map.TURN_MARK_DP
 import de.quervia.app.planner.RouteLook
 import de.quervia.app.transit.PlanningZone
+import de.quervia.app.ui.MORE_BELOW
 import de.quervia.app.ui.SEP
 import java.time.Duration
 import java.time.LocalDateTime
@@ -1198,6 +1200,29 @@ private fun ComposeTestRule.assertStartStays(scenario: ActivityScenario<MainActi
 /** Scrolls to the node only where its column [scrolls] it out of view; elsewhere it has to stand in view as it is. */
 internal fun SemanticsNodeInteraction.scrolledToWhere(scrolls: Boolean): SemanticsNodeInteraction = if (scrolls) performScrollTo() else this
 
+/** Scrolls [node] into view and clear of the fade that says more is below: performScrollTo alone ends under it. */
+internal fun ComposeTestRule.inView(node: SemanticsNodeInteraction): SemanticsNodeInteraction {
+    val fade = with(density) { MORE_BELOW.toPx() }
+    return scrolledBy(node) { scroller -> node.fetchSemanticsNode().boundsInRoot.bottom - (scroller.boundsInRoot.bottom - fade) }
+}
+
+/**
+ * Scrolls [node] into view in the list that holds it, then on by [distance] from that list where it is positive; a node in
+ * no list stays as it is.
+ */
+internal fun ComposeTestRule.scrolledBy(node: SemanticsNodeInteraction, distance: (SemanticsNode) -> Float): SemanticsNodeInteraction {
+    var parent = node.fetchSemanticsNode().parent
+    while (parent != null && SemanticsActions.ScrollBy !in parent.config) parent = parent.parent
+    val scroller = parent ?: return node
+    node.performScrollTo()
+    val by = distance(scroller)
+    if (by > 0) {
+        runOnUiThread { scroller.config[SemanticsActions.ScrollBy].action?.invoke(0f, by) }
+        waitForIdle()
+    }
+    return node
+}
+
 /**
  * The emulator's lock screen for a test: locks it with a PIN, reads what System UI shows on it, and takes the PIN away
  * again. Every step waits for the device's own state instead of a fixed time: on a slow emulator the screen takes seconds
@@ -1373,9 +1398,7 @@ private fun ComposeTestRule.assertMotorwayLines(lowColumn: Boolean) {
 
 /** The next turn can exceed the viewport. Bring each line to the top, or as far as the end of the rows allows. */
 private fun ComposeTestRule.assertScrollableLines(text: SemanticsNodeInteraction) {
-    val results = mutableListOf<TextLayoutResult>()
-    text.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-    val layout = results.single()
+    val layout = text.fetchSemanticsNode().textLayout()
     assertNull("thenText", cutShort(layout))
     val rows = onNodeWithTag("guidanceRows")
     val top = rows.fetchSemanticsNode().boundsInWindow.top
@@ -1471,21 +1494,19 @@ private fun inkAcross(shot: android.graphics.Bitmap, at: Offset, density: Float,
 /** The text tagged [tag] is drawn whole: laid out without cut-off lines and not clipped by a parent. */
 private fun ComposeTestRule.assertWholeText(tag: String) {
     val node = onAllNodesWithTag(tag, useUnmergedTree = true)[0].assertIsDisplayed().fetchSemanticsNode()
-    val results = mutableListOf<TextLayoutResult>()
-    node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-    assertNull(tag, cutShort(results.single()))
+    assertNull(tag, cutShort(node.textLayout()))
     assertEquals("$tag Breite", node.size.width.toFloat(), node.boundsInWindow.width, 0.5f)
     assertEquals("$tag Höhe", node.size.height.toFloat(), node.boundsInWindow.height, 0.5f)
 }
 
 /** How many lines the first text tagged [tag] is laid out in. */
-private fun ComposeTestRule.linesOf(tag: String): Int {
+private fun ComposeTestRule.linesOf(tag: String): Int =
+    onAllNodesWithTag(tag, useUnmergedTree = true)[0].fetchSemanticsNode().textLayout().lineCount
+
+private fun SemanticsNode.textLayout(): TextLayoutResult {
     val results = mutableListOf<TextLayoutResult>()
-    onAllNodesWithTag(
-        tag,
-        useUnmergedTree = true
-    )[0].fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-    return results.first().lineCount
+    config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+    return results.first()
 }
 
 /** How the route is drawn at [point]: the looks of its stretches there. */

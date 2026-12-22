@@ -514,12 +514,10 @@ class AccessibilityFlowTest {
             }
             compose.onNodeWithTag("modeCar").assertContentDescriptionContains("entfällt", substring = true)
             compose.onNodeWithTag("modeBicycle").assertIsSelected().assertTextContains("1\u00A0Std. 34\u00A0Min.", substring = true)
-            compose.onNodeWithTag(
-                "routeNotes"
-            ).assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt"))
-                .scrolledToWhere(scenario.lowColumn())
-            if (scenario.lowColumn()) compose.scrollPastRouteFade()
-            compose.onNodeWithTag("routeNotes").assertIsDisplayed().performClick()
+            val notes = compose.onNodeWithTag("routeNotes")
+            notes.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "zugeklappt"))
+            if (scenario.lowColumn()) compose.inView(notes)
+            notes.assertIsDisplayed().performClick()
             compose.onNodeWithTag("routeNotes").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "aufgeklappt"))
             assertEquals(emptyList<String>(), unnamedControls())
         } finally {

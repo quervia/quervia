@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
@@ -129,7 +128,7 @@ class BicycleFlowTest {
 
     private fun assertRouteFacts(scenario: ActivityScenario<MainActivity>) {
         // In the low column move the facts clear of the fade before measuring them.
-        if (scenario.lowColumn()) compose.scrollPastRouteFade()
+        if (scenario.lowColumn()) compose.inView(compose.onNodeWithTag("routeArrival"))
         compose.onNodeWithTag("routeDistance").assertIsDisplayed().assertTextEquals("3,2 km")
         compose.onNodeWithTag("routeArrival").assertIsDisplayed()
         // Whole above the fade, not only partly displayed: assertIsDisplayed passes for a line cut in half.
@@ -737,10 +736,4 @@ internal fun ComposeTestRule.assertNoBaseNamesOnTheRoute(scenario: ActivityScena
         }
     }
     assertTrue("Namen der Grundkarte auf der Route ($where): ${found.get()} ${clear.exceptionOrNull() ?: ""}", clear.isSuccess)
-}
-
-/** performScrollTo ends at the panel edge, where the fade can still cover a label. */
-internal fun ComposeTestRule.scrollPastRouteFade() {
-    val by = with(density) { MORE_BELOW.toPx() }
-    onNodeWithTag("routePanel").performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, by) }
 }

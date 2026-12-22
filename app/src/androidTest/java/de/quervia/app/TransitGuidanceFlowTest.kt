@@ -2783,8 +2783,9 @@ class TransitGuidanceFlowTest {
     }
 
     /** The middle of the rider's marker above the line band at the bottom, and the bounds of the pill of [line] there. */
-    private fun bandDot() = compose.onNode(hasTestTag("bandHere") and hasAnyAncestor(hasTestTag("guidanceBand")), useUnmergedTree = true)
-        .getUnclippedBoundsInRoot().let { (it.left + it.right) / 2 }
+    private fun bandHere() = compose.onNode(hasTestTag("bandHere") and hasAnyAncestor(hasTestTag("guidanceBand")), useUnmergedTree = true)
+
+    private fun bandDot() = bandHere().getUnclippedBoundsInRoot().let { (it.left + it.right) / 2 }
     private fun bandPill(line: String) = lineNumberIn("guidanceBand", line).getUnclippedBoundsInRoot()
 
     /**
@@ -2805,8 +2806,7 @@ class TransitGuidanceFlowTest {
             // The marker gives way to the departure detail on foot. It returns as soon as the wait begins.
             val walking = if (aboveLargeFontAcross()) {
                 lineNumberIn("guidanceBand", "12").assertIsDisplayed()
-                compose.onNode(hasTestTag("bandHere") and hasAnyAncestor(hasTestTag("guidanceBand")), useUnmergedTree = true)
-                    .assertDoesNotExist()
+                bandHere().assertDoesNotExist()
                 null
             } else {
                 bandDot().also { assertTrue("Punkt zu Fuß $it vor der 12 ${bandPill("12")}", it < bandPill("12").left) }

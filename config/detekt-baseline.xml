@@ -44,7 +44,6 @@
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aHitIsPlannedAtOnceAndItsPlaceStaysAtHandInThePlanning()</ID>
     <ID>LongMethod:SearchFlowTest.kt$SearchFlowTest$@Test fun aPlaceTappedOnTheMapOpensThePlaceViewWithWhatTheSearchKnows()</ID>
     <ID>LongMethod:StartScreenTest.kt$StartScreenTest$@Test fun theSavedDestinationsLieAtTheThumbFavouritesFirst()</ID>
-    <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun aFasterConnectionWithARentalBicycleIsSuggestedWithItsStationsAndTheOperatorsPage()</ID>
     <ID>LongMethod:TransitFlowTest.kt$TransitFlowTest$@Test fun compareThreeConnectionsAndOpenOneInlineWithItsMapCourse()</ID>
     <ID>LongMethod:TransitGuidanceFlowTest.kt$TransitGuidanceFlowTest$@Test fun aCancelledRideWithoutANewConnectionNoLongerStandsAsIfItRan()</ID>
     <ID>LongMethod:WorldMapTest.kt$WorldMapTest$@Test fun everyContinentShowsALabelledMapFromTheOwnEndpoint()</ID>

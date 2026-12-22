@@ -246,7 +246,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         assertEquals("18", late.endangeredConnection()?.lineLabel)
     }
 
-    @Test fun `the list holds a place for bike and ride while it is asked and the map keeps the marked connection`() = runTest(dispatcher) {
+    @Test fun `the list stays usable during the bike search and the map keeps the marked connection`() = runTest(dispatcher) {
         val gate = CompletableDeferred<Unit>()
         val service = object : FakeService() {
             override suspend fun transitConnections(
@@ -284,7 +284,7 @@ internal class PlannerLabelsTest : PlannerTestBase() {
         advanceUntilIdle()
         assertFalse(model.state.value.bikeAndRideLoading)
         assertEquals(quickBikeAndRide, model.state.value.suggestion)
-        // The rows above stay as they were.
+        assertEquals(listOf(quickBikeAndRide, direct, noName), model.state.value.departureRows().map { it.value })
         assertEquals(listOf(direct, noName), model.state.value.connections)
         assertEquals(noName, model.state.value.shownConnection)
         // A new time starts over with the quickest connection of its first page.

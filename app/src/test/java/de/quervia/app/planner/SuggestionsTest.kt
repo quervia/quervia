@@ -39,6 +39,26 @@ internal class SuggestionsTest : PlannerTestBase() {
         assertEquals(listOf("bikeAndRide", "bikeAndRide"), service.asked)
     }
 
+    @Test fun `pending empty and filtered bike answers leave the ordinary departures alone`() = runTest(dispatcher) {
+        for (answer in listOf(emptyList(), listOf(bikeAndRide))) {
+            val state = MutableStateFlow(shown(TravelMode.TRANSIT))
+            val service = BikeAndRideService(answer)
+            Suggestions(state, { service }, this).ask()
+            assertEquals(true, state.value.bikeAndRideLoading)
+            assertEquals(listOf(direct), state.value.departureRows().map { it.value })
+            advanceUntilIdle()
+            assertEquals(false, state.value.bikeAndRideLoading)
+            assertEquals(listOf(direct), state.value.departureRows().map { it.value })
+        }
+    }
+
+    @Test fun `a later bike answer can follow the last departure or sit between two departures`() {
+        val early = shown(TravelMode.TRANSIT).copy(connections = listOf(withTransfer), bikeAndRide = quickBikeAndRide)
+        assertEquals(listOf(withTransfer, quickBikeAndRide), early.departureRows().map { it.value })
+        val both = early.copy(connections = listOf(withTransfer, direct), rental = quickRental)
+        assertEquals(listOf(withTransfer, quickRental, quickBikeAndRide, direct), both.departureRows().map { it.value })
+    }
+
     @Test fun `a refusal leaves the suggestion out`() = runTest(dispatcher) {
         val service = BikeAndRideService(listOf(quickBikeAndRide)).apply {
             refusal = PlanningException("Mit dem Rad direkt bist du schneller am Ziel")
@@ -46,6 +66,7 @@ internal class SuggestionsTest : PlannerTestBase() {
         val state = MutableStateFlow(shown(TravelMode.TRANSIT))
         Suggestions(state, { service }, this).ask()
         advanceUntilIdle()
+        assertEquals(listOf(direct), state.value.departureRows().map { it.value })
         assertNull(state.value.bikeAndRide)
         assertEquals(false, state.value.bikeAndRideLoading)
     }

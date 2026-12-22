@@ -163,7 +163,7 @@ private fun ColumnScope.ColumnSheet(planner: Planner, chipsInPanel: Boolean) {
             changeTime = planner.changeTime,
             edit = model::edit,
             settings = planner.exits.settings,
-            scroll = planner.scrolls.list,
+            anchor = planner.scrolls.list,
             oneLine = true,
             modifier = rest
         )
@@ -309,7 +309,7 @@ private fun ColumnScope.UprightSheet(planner: Planner, frame: MapFrame, fit: Tri
             changeTime = planner.changeTime,
             edit = model::edit,
             settings = planner.exits.settings,
-            scroll = planner.scrolls.list,
+            anchor = planner.scrolls.list,
             modifier = Modifier.weight(1f)
         )
         !state.idle && state.view != PlannerView.SEARCH -> RoutePanel(

@@ -70,6 +70,7 @@ class TransitFlowTest {
 
     @Before @After
     fun allConnections() {
+        application.clearSavedDestinations()
         ApplicationProvider.getApplicationContext<QuerviaApplication>().getSharedPreferences(
             TRANSIT_PREFERENCES,
             android.content.Context.MODE_PRIVATE
@@ -250,17 +251,18 @@ class TransitFlowTest {
         if (waitForConnections) compose.waitUntil(5_000) { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().isNotEmpty() }
     }
 
-    @Test fun aFasterBikeAndRideIsSuggestedApartAndCyclesToTheStopWhereTheBicycleStays() {
-        // 85 minutes on foot and by train against 62 with the bicycle to the first stop.
-        val slow = TransitConnection(
-            at(8, 0),
-            at(9, 25),
-            listOf(
-                leg("WALK", null, unCampus, at(8, 0), at(8, 30), listOf(bonn.point, ridePoints.first())),
-                leg("RAIL", unCampus, hbf, at(8, 35), at(9, 5), ridePoints, tripName = "RB 48", headsign = "Köln Hbf"),
-                leg("WALK", hbf, null, at(9, 5), at(9, 25), listOf(ridePoints.last(), zoo.point))
-            )
+    private val slow = TransitConnection(
+        at(8, 0),
+        at(9, 25),
+        listOf(
+            leg("WALK", null, unCampus, at(8, 0), at(8, 30), listOf(bonn.point, ridePoints.first())),
+            leg("RAIL", unCampus, hbf, at(8, 35), at(9, 5), ridePoints, tripName = "RB 48", headsign = "Köln Hbf"),
+            leg("WALK", hbf, null, at(9, 5), at(9, 25), listOf(ridePoints.last(), zoo.point))
         )
+    )
+
+    @Test fun aFasterBikeAndRideLeavesFirstAndCyclesToTheStopWhereTheBicycleStays() {
+        // 85 minutes on foot and by train against 62 with the bicycle to the first stop.
         answer(listOf(slow), bicycle = listOf(bikeAndRide))
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
@@ -273,12 +275,12 @@ class TransitFlowTest {
             compose.onNodeWithTag("modeTransit").assertIsSelected()
             val suggestion = compose.onNodeWithTag("bikeAndRideSuggestion")
             suggestion.performScrollTo()
-            assertUnderMitRad(suggestion)
+            suggestion.assertIsDisplayed()
             compose.onNodeWithText("Fahrradständer", substring = true).assertDoesNotExist()
             val cards = compose.onAllNodesWithTag("connection")
             cards.assertCountEquals(2)
-            cards[0].assertTextContains("08:00 – 09:25", substring = true)
-            val card = cards[1]
+            cards[1].assertTextContains("08:00 – 09:25", substring = true)
+            val card = cards[0]
             card.assertTextContains("07:58 – 09:00", substring = true)
                 .assertTextContains("1\u00A0Std. 2\u00A0Min. ·\u00A0mit dem Rad", substring = false)
                 .assertTextContains("Rad", substring = false)
@@ -307,7 +309,7 @@ class TransitFlowTest {
             // Back in the list, the connection on foot opens in its place.
             compose.onNodeWithTag("closeConnection").performClick()
             compose.onAllNodesWithTag("connection").assertCountEquals(2)
-            cards[0].performScrollTo().performClick()
+            cards[1].performScrollTo().performClick()
             compose.onNodeWithTag("cycleLeg", useUnmergedTree = true).assertDoesNotExist()
             compose.onAllNodesWithTag("legDetails", useUnmergedTree = true).assertCountEquals(1)
         } finally {
@@ -315,27 +317,32 @@ class TransitFlowTest {
         }
     }
 
-    /** Bike & Ride stands below the connections under its own label, "Mit Rad". */
-    private fun assertUnderMitRad(row: SemanticsNodeInteraction) {
-        val label = compose.onNodeWithTag("bikeRowsLabel", useUnmergedTree = true).assertTextEquals("Mit Rad")
-        assertTrue(label.fetchSemanticsNode().boundsInRoot.bottom <= row.fetchSemanticsNode().boundsInRoot.top)
+    @Test fun pagingWhileTheBikeIsPendingKeepsTheScrolledDepartureInPlace() {
+        val gate = CompletableDeferred<Unit>()
+        val page = (1..3).map { hour ->
+            val start = at(8 + hour, 0)
+            val end = at(9 + hour, 20)
+            TransitConnection(start, end, listOf(leg("TRAM", null, null, start, end, listOf(bonn.point, zoo.point), line = "$hour")))
+        }
+        answer(listOf(slow, viaHbf), bicycle = listOf(bikeAndRide), bicycleGate = gate) { page }
+        val scenario = ActivityScenario.launch(MainActivity::class.java)
+        try {
+            chooseEndpointsAndSwitchToTransit()
+            val cards = compose.onAllNodesWithTag("connection")
+            compose.onNodeWithTag("laterConnections").performScrollTo().performClick()
+            compose.waitUntil(5_000) { cards.fetchSemanticsNodes().size == 5 }
+            compose.onNodeWithTag("planRoute").performScrollTo()
+            val top = whole(cards[4].fetchSemanticsNode()).top
+            gate.complete(Unit)
+            compose.waitUntil(5_000) { cards.fetchSemanticsNodes().size == 6 }
+            cards[5].assertTextContains("11:00 – 12:20", substring = true)
+            assertEquals(top, whole(cards[5].fetchSemanticsNode()).top, 1f)
+        } finally {
+            scenario.close()
+        }
     }
 
-    /**
-     * Three connections and Bike & Ride fit on one screen as rows; while Bike & Ride is asked a quiet row as high as its answer
-     * holds its place, and its answer moves none of the rows above. The bands follow the durations: RB 26 (30 min) is wider than
-     * tram 18 (9 min).
-     */
-    @Test fun rowsWithLineBandsFitOnOneScreenAndBikeAndRideMovesNothingAbove() {
-        val slow = TransitConnection(
-            at(8, 0),
-            at(9, 25),
-            listOf(
-                leg("WALK", null, unCampus, at(8, 0), at(8, 30), listOf(bonn.point, ridePoints.first())),
-                leg("RAIL", unCampus, hbf, at(8, 35), at(9, 5), ridePoints, tripName = "RB 48", headsign = "Köln Hbf"),
-                leg("WALK", hbf, null, at(9, 5), at(9, 25), listOf(ridePoints.last(), zoo.point))
-            )
-        )
+    @Test fun rowsWithLineBandsFitOnOneScreenAndStayUsableWhileTheBikeIsPending() {
         val slower = TransitConnection(
             at(8, 20),
             at(9, 45),
@@ -346,32 +353,35 @@ class TransitFlowTest {
             )
         )
         val gate = CompletableDeferred<Unit>()
-        answer(listOf(viaHbf, slow, slower), bicycle = listOf(bikeAndRide), bicycleGate = gate)
+        answer(listOf(slow, viaHbf, slower), bicycle = listOf(bikeAndRide), bicycleGate = gate)
         val scenario = ActivityScenario.launch(MainActivity::class.java)
         try {
             chooseEndpointsAndSwitchToTransit()
-            compose.waitUntil(5_000) { compose.onAllNodesWithTag("bikeAndRidePending").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("bikeAndRidePending").assertTextEquals("Rad + Öffis wird gesucht …")
+            compose.waitUntil(5_000) { bikeRequests.isNotEmpty() }
+            compose.onNode(hasText("Rad", substring = true) and hasAnyAncestor(hasTestTag("connectionList"))).assertDoesNotExist()
             val rows = { compose.onAllNodesWithTag("connection").fetchSemanticsNodes().map(::whole) }
             val before = rows()
             assertEquals(3, before.size)
-            val pending = whole(compose.onNodeWithTag("bikeAndRidePending").fetchSemanticsNode())
             val band = { line: String ->
                 compose.onAllNodes(hasTestTag("lineBadge") and hasAnyDescendant(hasText(line)), useUnmergedTree = true)[0]
                     .fetchSemanticsNode().size.width.toFloat()
             }
             assertTrue("RB 26 ${band("RB 26")} breiter als 18 ${band("18")}", band("RB 26") > 2 * band("18"))
 
+            compose.onAllNodesWithTag("connection")[0].performScrollTo().assertIsDisplayed().performClick()
+            compose.onNodeWithTag("tripView").assertIsDisplayed()
+            compose.onNodeWithTag("closeConnection").performClick()
+            compose.onNodeWithTag("transitHeaderLine").performScrollTo()
             gate.complete(Unit)
             compose.waitUntil(5_000) { compose.onAllNodesWithTag("bikeAndRideSuggestion").fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag("bikeAndRidePending").assertDoesNotExist()
             val after = rows()
             assertEquals(4, after.size)
-            assertEquals("Zeilen darüber bleiben stehen", before, after.take(3))
-            assertEquals("Rad + Öffis steht, wo der Platzhalter stand", pending.top, after[3].top, 1f)
-            assertEquals("Rad + Öffis so hoch wie der Platzhalter", pending.height, after[3].height, 2f)
-            if (compose.besideColumn() == null) assertPlaceholderHeightUpright(scenario, before[1], pending)
-            compose.onAllNodesWithTag("connection")[3].assertTextContains("1\u00A0Std. 2\u00A0Min. ·\u00A0mit dem Rad", substring = true)
+            assertEquals(before.map { it.height }, after.drop(1).map { it.height })
+            compose.onAllNodesWithTag("connection")[1].assertTextContains("08:00 – 09:25", substring = true)
+            compose.onAllNodesWithTag("connection")[2].assertTextContains("08:02 – 09:05", substring = true)
+            compose.onAllNodesWithTag("connection")[3].assertTextContains("08:20 – 09:45", substring = true)
+            if (compose.besideColumn() == null) assertBikeHeightUpright(scenario, after[1], after[0])
+            compose.onAllNodesWithTag("connection")[0].assertTextContains("1\u00A0Std. 2\u00A0Min. ·\u00A0mit dem Rad", substring = true)
             assertRowsWholeAtFontScale(scenario, after)
         } finally {
             scenario.close()
@@ -379,32 +389,32 @@ class TransitFlowTest {
     }
 
     /**
-     * Upright the placeholder is as high as the rows above, up to font scale 1.3. With larger type "1 Std. 2 Min. · mit dem Rad"
-     * no longer fits beside the times, and a row's plain "1 Std. 25 Min." may or may not. So the placeholder is as high as a row
+     * Upright the bike row is as high as the ordinary rows, up to font scale 1.3. With larger type "1 Std. 2 Min. · mit dem Rad"
+     * no longer fits beside the times, and a row's plain "1 Std. 25 Min." may or may not. So the bike row is as high as a row
      * whose head, however it wraps, is replaced by times, duration and "Los in 3 Min." on a line each.
      */
-    private fun assertPlaceholderHeightUpright(scenario: ActivityScenario<MainActivity>, row: Rect, pending: Rect) {
+    private fun assertBikeHeightUpright(scenario: ActivityScenario<MainActivity>, row: Rect, bike: Rect) {
         var fontScale = 1f
         scenario.onActivity { fontScale = it.resources.configuration.fontScale }
         if (fontScale <= LARGE_FONT) {
-            assertEquals("Platzhalter so hoch wie eine Zeile", row.height, pending.height, 2f)
+            assertEquals("Radzeile so hoch wie eine Zeile", row.height, bike.height, 2f)
             return
         }
         val part = { tag: String, index: Int ->
             compose.onAllNodesWithTag(tag, useUnmergedTree = true)[index].fetchSemanticsNode().let(::whole)
         }
-        val times = part("connectionTimes", 3)
-        val duration = part("connectionDuration", 3)
+        val times = part("connectionTimes", 0)
+        val duration = part("connectionDuration", 0)
         assertTrue("Dauer $duration unter den Zeiten $times", duration.top >= times.bottom)
-        val leave = part("connectionLeave", 3)
+        val leave = part("connectionLeave", 0)
         assertTrue("„Los in …“ $leave unter der Dauer $duration", leave.top >= duration.bottom)
         val reference = listOf("connectionTimes", "connectionDuration", "connectionLeave").map { part(it, 1) }
         val referenceHead = reference.maxOf { it.bottom } - reference.minOf { it.top }
         val line = InstrumentationRegistry.getInstrumentation().targetContext.resources.displayMetrics.density
         assertEquals(
-            "Platzhalter so hoch wie die Vergleichszeile mit dreizeiligem Rad-Kopf",
+            "Radzeile so hoch wie die Vergleichszeile mit dreizeiligem Rad-Kopf",
             row.height - referenceHead + times.height + line + duration.height + line + leave.height,
-            pending.height,
+            bike.height,
             2f
         )
     }
@@ -444,15 +454,6 @@ class TransitFlowTest {
     @Test fun aFasterConnectionWithARentalBicycleIsSuggestedWithItsStationsAndTheOperatorsPage() {
         // A rental bicycle as MOTIS plans it: on foot to a KVB-Rad station, by rental bicycle to one at the stop, where it is
         // returned.
-        val slow = TransitConnection(
-            at(8, 0),
-            at(9, 25),
-            listOf(
-                leg("WALK", null, unCampus, at(8, 0), at(8, 30), listOf(bonn.point, ridePoints.first())),
-                leg("RAIL", unCampus, hbf, at(8, 35), at(9, 5), ridePoints, tripName = "RB 48", headsign = "Köln Hbf"),
-                leg("WALK", hbf, null, at(9, 5), at(9, 25), listOf(ridePoints.last(), zoo.point))
-            )
-        )
         val kvb = Rental("KVB Rad", "UN Campus Nord", "Bonn UN Campus", link = "https://nxtb.it/p/430479")
         val rented = TransitConnection(
             at(8, 0),
@@ -483,7 +484,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("rentalSystems", useUnmergedTree = true).assertTextEquals("Braucht ein Konto bei KVB Rad.")
             val cards = compose.onAllNodesWithTag("connection")
             cards.assertCountEquals(2)
-            val card = cards[1]
+            val card = cards[0]
             card.assertTextContains("08:00 – 09:00", substring = true)
                 .assertTextContains("1\u00A0Std. ·\u00A0mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)
@@ -515,15 +516,6 @@ class TransitFlowTest {
 
     @Test fun theWholeWayByRentalBicycleIsSuggestedWithoutARideAdded() {
         // The service no longer adds a minute by bus to a rental ride past the destination; the rental bicycle alone comes instead.
-        val slow = TransitConnection(
-            at(8, 0),
-            at(9, 25),
-            listOf(
-                leg("WALK", null, unCampus, at(8, 0), at(8, 30), listOf(bonn.point, ridePoints.first())),
-                leg("RAIL", unCampus, hbf, at(8, 35), at(9, 5), ridePoints, tripName = "RB 48", headsign = "Köln Hbf"),
-                leg("WALK", hbf, null, at(9, 5), at(9, 25), listOf(ridePoints.last(), zoo.point))
-            )
-        )
         val welo = Rental("welo", null, null)
         val alone = TransitConnection(
             at(8, 0),
@@ -550,7 +542,7 @@ class TransitFlowTest {
             compose.onNodeWithTag("rentalSystems", useUnmergedTree = true).assertTextEquals("Braucht ein Konto bei welo.")
             val cards = compose.onAllNodesWithTag("connection")
             cards.assertCountEquals(2)
-            val card = cards[1]
+            val card = cards[0]
             card.assertTextContains("08:00 – 08:19", substring = true)
                 .assertTextContains("19 Min. ·\u00A0mit Leihrad", substring = false)
                 .assertTextContains("Rad", substring = false)

@@ -1,7 +1,6 @@
 package de.quervia.app.planner
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -19,25 +18,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import de.quervia.app.data.Recovery
-import de.quervia.app.data.SECONDS_PER_MINUTE
 import de.quervia.app.data.coverageText
 import de.quervia.app.data.label
 import de.quervia.app.map.JAM_ATTRIBUTION
 import de.quervia.app.map.ROUGH_START_ATTRIBUTION
 import de.quervia.app.place.ArrivalNote
-import de.quervia.app.transit.BIKE_WAY
 import de.quervia.app.transit.ConnectionRow
-import de.quervia.app.transit.LiveColumn
 import de.quervia.app.transit.PageDirection
-import de.quervia.app.transit.PendingRow
 import de.quervia.app.transit.PlanningZone
-import de.quervia.app.transit.RENTAL_WAY
 import de.quervia.app.transit.RowTimes
 import de.quervia.app.transit.TransitConnection
 import de.quervia.app.transit.TravelMode
 import de.quervia.app.transit.dayLabel
 import de.quervia.app.transit.label
-import de.quervia.app.transit.leaveLabel
 import de.quervia.app.transit.liveColumnOf
 import de.quervia.app.transit.timetableNotice
 import de.quervia.app.ui.CutRows
@@ -53,7 +46,7 @@ import java.time.ZonedDateTime
 
 /**
  * Bus and train: time, "Nur Nahverkehr" and "Früher", then the connections as rows with their line bands, Bike & Ride
- * and the rental bicycle at the end of them, "Später", then the notes. A tapped row opens the chosen trip; [scroll] outlives
+ * and the rental bicycle in departure order, "Später", then the notes. A tapped row opens the chosen trip; [anchor] outlives
  * the list meanwhile, so back from the trip finds the list where it was.
  */
 @Composable
@@ -63,12 +56,13 @@ internal fun ConnectionList(
     changeTime: () -> Unit,
     edit: () -> Unit,
     settings: () -> Unit,
-    scroll: ScrollState,
+    anchor: DepartureAnchor,
     oneLine: Boolean = false,
     modifier: Modifier
 ) {
     val colors = Quervia.colors
     val large = oneLine && LocalDensity.current.fontScale > LARGE_TYPE
+    val pressed = remember { mutableStateOf(false) }
     val firstRow = remember(large) { FirstRowInView(large) }
     val cut = remember(large) { CutRows(whole = large) }
     Surface(modifier.fillMaxWidth(), color = colors.surface, contentColor = colors.text) {
@@ -79,11 +73,11 @@ internal fun ConnectionList(
                 Modifier.fillMaxSize()
                     .then(
                         with(cut) {
-                            (if (oneLine) firstRow.viewport.moreAbove(scroll, colors.surface) else Modifier)
-                                .moreBelowWholeLines(scroll, colors.surface)
+                            (if (oneLine) firstRow.viewport.moreAbove(anchor.scroll, colors.surface) else Modifier)
+                                .moreBelowWholeLines(anchor.scroll, colors.surface)
                         }
                     )
-                    .verticalScroll(scroll)
+                    .reportPress(pressed).verticalScroll(anchor.scroll).then(anchor.origin)
                     .padding(top = if (oneLine) 6.dp else 12.dp).testTag("connectionList")
             ) {
                 val connections = state.connections
@@ -115,9 +109,9 @@ internal fun ConnectionList(
                     }
                     connections != null -> {
                         CompositionLocalProvider(LocalCutRows provides cut) {
-                            ConnectionRows(state, model, connections, firstRow)
+                            ConnectionRows(state, heldWhile(pressed, state.departureRows()), model, firstRow, anchor)
                         }
-                        if (oneLine) firstRow.Keep(state, scroll, connections.size)
+                        if (oneLine) firstRow.Keep(state, anchor, state.departureRows().size)
                     }
                 }
                 ListFooter(state, model, settings)
@@ -126,73 +120,48 @@ internal fun ConnectionList(
     }
 }
 
-/**
- * The connections in order of departure, the one the transit field stands for marked; then under "Mit Rad" Bike & Ride and the
- * rental bicycle, which are asked after them, also in order of departure. At the end of the list their late answers move nothing.
- */
 @Composable
-private fun ConnectionRows(state: PlannerState, model: PlannerViewModel, connections: List<TransitConnection>, firstRow: FirstRowInView) {
+private fun ConnectionRows(
+    state: PlannerState,
+    rows: List<IndexedValue<TransitConnection>>,
+    model: PlannerViewModel,
+    firstRow: FirstRowInView,
+    anchor: DepartureAnchor
+) {
     val colors = Quervia.colors
     // The marked connection, or the opened one: when it gets there.
     state.shownConnection?.arrival?.takeIf {
         !state.placeInHeader
     }?.let { Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) { ArrivalNote(state.destination, it) } }
     val times = RowTimes(state.requestedAt?.toInstant(), minuteNow { model.now().toInstant() })
-    val suggestions = listOfNotNull(state.suggestion, state.rentalSuggestion)
-    val liveColumn = liveColumnOf(connections + suggestions)
-    connections.forEachIndexed { index, connection ->
-        Box(with(firstRow) { Modifier.track(index) }) {
-            ConnectionRow(connection, times, connection == state.fieldConnection, liveColumn) { model.toggleConnection(index) }
-        }
-    }
-    BikeRows(state, model, times, liveColumn)
-    HorizontalDivider(color = colors.line)
-    PageButton(PageDirection.LATER, state, model::loadMore)
-}
-
-/** Bike & Ride and the rental bicycle under "Mit Rad": the answered ones in order of departure, then the ones still asked. */
-@Composable
-private fun BikeRows(state: PlannerState, model: PlannerViewModel, times: RowTimes, liveColumn: LiveColumn?) {
-    val own = state.suggestion?.takeIf { !state.bikeAndRideLoading }
-    val rental = state.rentalSuggestion?.takeIf { !state.rentalLoading }
-    val asked = state.bikeAndRideLoading || state.rentalLoading
-    if (own == null && rental == null && !asked) return
-    Text(
-        "Mit Rad",
-        style = Quervia.type.label,
-        color = Quervia.colors.muted,
-        modifier = Modifier.padding(start = 16.dp, top = 10.dp, bottom = 2.dp).testTag("bikeRowsLabel")
-    )
-    listOfNotNull(own, rental).sortedBy { it.departure }.forEach { suggestion ->
-        if (suggestion == own) {
-            Box(Modifier.testTag("bikeAndRideSuggestion")) {
-                ConnectionRow(suggestion, times, marked = false, liveColumn) { model.toggleConnection(SUGGESTION) }
+    val liveColumn = liveColumnOf(rows.map { it.value })
+    val follow = remember(anchor, rows) { anchor.follow(rows) }
+    rows.forEachIndexed { position, (index, connection) ->
+        key(connection) {
+            val tag = when (index) {
+                SUGGESTION -> Modifier.testTag("bikeAndRideSuggestion")
+                RENTAL_SUGGESTION -> Modifier.testTag("rentalSuggestion")
+                else -> Modifier
             }
-        } else {
-            val systems = suggestion.legs.mapNotNull { it.rental?.system }.distinct().joinToString(", ")
-            Box(Modifier.testTag("rentalSuggestion")) {
+            Box(with(firstRow) { tag.track(position).then(follow(connection)) }) {
+                val systems = connection.legs.mapNotNull { it.rental?.system }.distinct().joinToString(", ")
                 ConnectionRow(
-                    suggestion,
+                    connection,
                     times,
-                    marked = false,
+                    marked = connection == state.fieldConnection,
                     liveColumn,
                     note = systems.takeIf { it.isNotEmpty() }?.let { "Braucht ein Konto bei $it." },
                     noteTag = "rentalSystems"
                 ) {
-                    model.toggleConnection(RENTAL_SUGGESTION)
+                    val current = model.state.value
+                    val target = if (index < 0) index else current.connections.orEmpty().indexOf(connection)
+                    if (current.connectionAt(target) == connection) model.toggleConnection(target)
                 }
             }
         }
     }
-    if (!asked) return
-    // A suggestion leaves about when the first running connection does and is shown only when at least a minute faster
-    // than all of them: its head is expected alike.
-    val running = state.connections.orEmpty().filterNot { it.cancelled }
-    val leave = running.minByOrNull { it.departure }?.let { leaveLabel(it.departure, times.now) }
-    val minute = SECONDS_PER_MINUTE.toLong()
-    val seconds = ((running.minOfOrNull { it.seconds } ?: 0L) - minute).coerceAtLeast(minute)
-    if (state.bikeAndRideLoading) PendingRow("Rad + Öffis wird gesucht …", "bikeAndRidePending", liveColumn, leave, seconds, BIKE_WAY)
-    if (state.rentalLoading) PendingRow("Leihrad + Öffis wird gesucht …", "rentalPending", liveColumn, leave, seconds, RENTAL_WAY)
+    HorizontalDivider(color = colors.line)
+    PageButton(PageDirection.LATER, state, model::loadMore)
 }
 
 /** "Verbindungen aktualisieren", where the failure does not offer its own retry, and the footer with the data's state. */

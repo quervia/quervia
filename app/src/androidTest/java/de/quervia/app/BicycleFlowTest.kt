@@ -6,16 +6,21 @@ import android.graphics.Color
 import android.graphics.PointF
 import android.graphics.RectF
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.children
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -293,8 +298,71 @@ internal fun ComposeTestRule.searchAndPick(field: String, query: String, timeout
     onNodeWithTag(field).performTextInput(query)
     onNodeWithTag(field).performImeAction()
     waitUntil(timeoutMillis) { onAllNodesWithTag("searchResult").fetchSemanticsNodes().isNotEmpty() }
-    onAllNodesWithTag("searchResult")[0].performScrollTo().performClick()
+    tapHit()
 }
+
+/**
+ * Taps the search hit [hit], once, where it stands on the screen at that moment, and fails with where it tapped when the app does not
+ * take the hit. The keyboard may still slide in or out after a search was sent, a cold one seconds later, and across it moves the list.
+ * `performClick` reads the hit's place on the test's thread and touches it on the main thread afterwards; when the list moves in
+ * between, the touch lands beside the hit and nothing is chosen. Here both happen in one turn of the main thread, after any pending
+ * layout, so nothing can move in between. While the keyboard leaves the list no room, it waits for the hit to show.
+ */
+internal fun ComposeTestRule.tapHit(hit: SemanticsNodeInteraction = onAllNodesWithTag("searchResult").onFirst()) {
+    hit.performScrollTo()
+    var tapped: String? = null
+    waitUntil(5_000) {
+        val node = hit.fetchSemanticsNode()
+        val root = node.root as? ViewRootForTest ?: return@waitUntil false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            root.measureAndLayoutForTest()
+            val shown = node.boundsInRoot
+            if (node.layoutInfo.isAttached && !shown.isEmpty) {
+                tapped = "${shown.center} in the hit's $shown, ${root.view.surroundings()}"
+                root.view.tap(shown.center)
+            }
+        }
+        tapped != null
+    }
+    // A choice closes the search in the same turn, whatever the planning then does.
+    try {
+        waitUntil(5_000) { onAllNodesWithTag("searchList").fetchSemanticsNodes().isEmpty() }
+    } catch (timeout: ComposeTimeoutException) {
+        val now = runCatching { hit.fetchSemanticsNode().run { "$boundsInRoot, ${(root as? ViewRootForTest)?.view?.surroundings()}" } }
+        throw AssertionError("The search did not take the tap at $tapped. The hit now: ${now.getOrElse { "gone: $it" }}", timeout)
+    }
+}
+
+/** Where this view stands on the screen and how high the keyboard reaches into it, for a failure message. */
+private fun View.surroundings(): String {
+    val onScreen = IntArray(2).also(::getLocationOnScreen)
+    val keyboard = ViewCompat.getRootWindowInsets(this)?.getInsets(WindowInsetsCompat.Type.ime())?.bottom
+    return "view ${width}x$height at ${onScreen.toList()}, keyboard $keyboard px"
+}
+
+/** A finger down and up at [at] in this view, on the main thread. */
+private fun View.tap(at: Offset) {
+    val onScreen = IntArray(2).also(::getLocationOnScreen)
+    val finger = arrayOf(MotionEvent.PointerProperties().apply { toolType = MotionEvent.TOOL_TYPE_FINGER })
+    val place = arrayOf(
+        MotionEvent.PointerCoords().apply {
+            x = onScreen[0] + at.x
+            y = onScreen[1] + at.y
+            pressure = 1f
+            size = 1f
+        }
+    )
+    val down = SystemClock.uptimeMillis()
+    for ((action, time) in listOf(MotionEvent.ACTION_DOWN to down, MotionEvent.ACTION_UP to down + TAP_MILLIS)) {
+        val event = MotionEvent.obtain(down, time, action, 1, finger, place, 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
+        event.offsetLocation(-onScreen[0].toFloat(), -onScreen[1].toFloat())
+        dispatchTouchEvent(event)
+        event.recycle()
+    }
+}
+
+/** How long the finger of a tap stays down, by the events' own clock. */
+private const val TAP_MILLIS = 50L
 
 internal fun ComposeTestRule.loadedMap(scenario: ActivityScenario<MainActivity>): MapLibreMap {
     waitUntil(15_000) { onAllNodes(hasContentDescription("Karte bereit")).fetchSemanticsNodes().isNotEmpty() }

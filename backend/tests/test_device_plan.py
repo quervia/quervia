@@ -124,7 +124,7 @@ class DevicePlanTest(unittest.TestCase):
         self.assertIn("app/src/test/some/file.kt", filled)
         others = ["app/build.gradle.kts", "app/src/androidTest/A.kt", "app/src/tests/A.kt", "gradle/wrapper/gradle-wrapper.properties"]
         others += ["sub/build.gradle.kts", "sub/gradle.properties", "README.md", "docs/a.md", "backend/server.py", "web/src/app/a.ts"]
-        others += [".claude/verify-fast.sh", ".claude/quer20-known-failures.txt", ".github/workflows/android.yml", "tools/app/a.py"]
+        others += [".claude/verify-fast.sh", ".github/workflows/android.yml", "tools/app/a.py"]
         for name in filled + others:
             with self.subTest(name):
                 _, values, _ = self.pull_request(name)

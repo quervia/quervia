@@ -2,9 +2,8 @@ name: Android device tests
 # The instrumented tests on an emulator, upright (hoch), across (quer), and at larger fonts: across at font scale 1.3 (quer13),
 # upright and across at 2.0 (hoch20, quer20). Most interface bugs that slipped through showed only across or at a large font.
 # Each variant runs in shards; the job "device (VARIANT)" sums them up under the name the main ruleset requires.
-# Which run tests which variants: .github/ci/device-plan.sh. quer20 is red only for tests that
-# .claude/quer20-known-failures.txt does not list (why some fail there: see that file). A red run on main and a red nightly
-# run each open or update an issue of their own (job "alert").
+# Which run tests which variants: .github/ci/device-plan.sh. A red run on main and a red nightly run each open or update an
+# issue of their own (job "alert").
 on:
   push:
     branches: [main]
@@ -244,8 +243,6 @@ jobs:
         env:
           # Ends a hung run with the name of its test, before the job's own limit ends it without a trace.
           VERIFY_VARIANT_LIMIT: '1800'
-          # The tests that may fail in this variant; verify.sh judges the others as ever.
-          VERIFY_KNOWN_FAILURES: ${{ matrix.variant == 'quer20' && '.claude/quer20-known-failures.txt' || '' }}
         with:
           api-level: 35
           target: google_apis
@@ -273,31 +270,14 @@ jobs:
             [ "$(adb shell getprop debug.ci.settled | tr -d '\r')" = 1 ] || { echo '::error::the emulator cold-booted instead of loading the snapshot; see "Loading snapshot" in this log'; exit 1; }
             adb shell settings put global hide_error_dialogs 1
             (tail -n +1 -F --pid=$$ .claude/verify-out/device-${{ matrix.variant }}.log 2>/dev/null &) ; (adb logcat -b events -v time 'am_anr:*' 'input_focus:*' '*:S' >/tmp/focus.log 2>&1 &) ; .claude/verify.sh --device --device-only --variant ${{ matrix.variant }} ; rc=$? ; echo '--- ANRs and window focus on the emulator during the run:' ; cat /tmp/focus.log ; exit $rc
-      # Only the JUnit results (about 10 KB a shard): each test's duration on the runner, and the failures in full. With them,
-      # at quer20, how the failures compare with the known ones; the job alert reads it.
+      # Only the JUnit results (about 10 KB a shard): each test's duration on the runner, and the failures in full.
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: device-results-${{ matrix.variant }}-${{ matrix.shard }}
-          path: |
-            .claude/verify-out/device-${{ matrix.variant }}-results/**/TEST-*.xml
-            .claude/verify-out/device-${{ matrix.variant }}.judged
+          path: .claude/verify-out/device-${{ matrix.variant }}-results/**/TEST-*.xml
           retention-days: 1
           if-no-files-found: ignore
-      - name: Compare with the known failures
-        if: ${{ !cancelled() && matrix.variant == 'quer20' }}
-        run: |
-          judged=.claude/verify-out/device-quer20.judged
-          [ -f "$judged" ] || { echo 'No test results to compare; see the steps above.'; exit 0; }
-          while read -r verdict test; do
-            case "$verdict" in
-              new) echo "::error title=device (quer20)::$test failed and is not in .claude/quer20-known-failures.txt." ;;
-              passes) echo "::warning title=device (quer20)::$test passes again; once it stays green, take it off .claude/quer20-known-failures.txt." ;;
-              known) ;;
-              *) echo "::error::unreadable line in $judged: $verdict $test"; exit 1 ;;
-            esac
-            echo "- $verdict: \`$test\`" >> "$GITHUB_STEP_SUMMARY"
-          done < "$judged"
 
   # The required checks carry the variant's name only; each one is green when all shards of its variant passed, or when the
   # plan says why this run tests nothing. A failed or cancelled job changes turns them red: skipped, the matrix would report
@@ -333,8 +313,8 @@ jobs:
           [ "$(wc -l < shards)" = "$SHARD_COUNT" ] || { echo "::error::expected $SHARD_COUNT shards of $VARIANT, found $(wc -l < shards)"; exit 1; }
           if grep -v '^success ' shards; then echo "::error::a shard of $VARIANT did not pass; see its job above"; exit 1; fi
 
-  # Nobody waits for a run on main, so a red one must not go unseen: it opens an issue, or comments on the one still open. For
-  # a push it names the failed checks, for the nightly run the failures at quer20 that are not known.
+  # Nobody waits for a run on main, so a red one must not go unseen: it opens an issue, or comments on the one still open, with
+  # the failed checks and the run. The nightly run has an issue of its own.
   alert:
     concurrency: device-alert-${{ github.event_name }}
     needs: device
@@ -345,29 +325,21 @@ jobs:
       actions: read
       issues: write
     steps:
-      - if: github.event_name == 'schedule'
-        uses: actions/download-artifact@v4
-        with:
-          pattern: device-results-quer20-*
       - shell: bash  # with -o pipefail
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TITLE: ${{ github.event_name == 'schedule' && 'New device test failures at quer20 (nightly run)' || 'Device tests red on main' }}
+          TITLE: ${{ github.event_name == 'schedule' && 'Device tests red at quer20 (nightly run)' || 'Device tests red on main' }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           # shellcheck disable=SC2016 # a jq program, not shell
           failed=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
-            --jq '.jobs[] | select(.name | startswith("device (")) | select(.conclusion == "failure") | "- `\(.name)`"')
-          # shellcheck disable=SC2016 # Markdown, not shell
-          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
-            new=$(find . -name 'device-quer20.judged' -exec sed -n 's/^new \(.*\)$/- `\1`/p' {} + | sort -u)
-            body=$(printf 'Nightly run %s on %s, across at font scale 2.0. Failed and not in `.claude/quer20-known-failures.txt`:\n\n%s\n\nFailed jobs:\n\n%s\n\nFix the test or the app. Only a failure that is accepted at this font goes on the list, with its reason.' \
-              "$RUN" "${GITHUB_SHA:0:8}" "${new:-"- (no test named: a job failed before or outside the tests)"}" "${failed:-"- (none; see the run)"}")
-          else
-            failed=$(grep -v ', shard ' <<< "$failed" || true)
-            body=$(printf 'Run %s on %s failed:\n\n%s\n\nmain alone runs the larger-font variants; fix or file the failures before the next merge.' "$RUN" "${GITHUB_SHA:0:8}" "${failed:-"- (no summary job failed; see the run)"}")
-          fi
+            --jq '.jobs[] | select(.name | startswith("device (")) | select(.name | contains(", shard ") | not) | select(.conclusion == "failure") | "- `\(.name)`"')
+          case "$GITHUB_EVENT_NAME" in
+            schedule) why='Only the nightly run tests quer20 (across at font scale 2.0) by itself; fix or file the failures.' ;;
+            *) why='main alone runs the larger-font variants; fix or file the failures before the next merge.' ;;
+          esac
+          body=$(printf 'Run %s on %s failed:\n\n%s\n\n%s' "$RUN" "${GITHUB_SHA:0:8}" "${failed:-"- (no summary job failed; see the run)"}" "$why")
           # Listed, not searched: the search index lags behind a just-opened issue.
           issue=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&per_page=100" \
             | jq -r '.[] | select(.pull_request == null and .title == env.TITLE) | .number' | sed -n '1p')
